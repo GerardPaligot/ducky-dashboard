@@ -1,22 +1,10 @@
-import {
-  Check,
-  Circle,
-  CircleCheck,
-  CircleDot,
-  CircleMinus,
-  CirclePause,
-  CircleX,
-  Play,
-  Square,
-  X,
-} from "lucide-react";
+import { Check, CirclePause, CircleX, Play, Square, X } from "lucide-react";
 import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { progressOf } from "../../shared/progress.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
-import { type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   author,
   type ShownRun,
@@ -24,7 +12,6 @@ import {
 } from "../../shared/schema/workflows.ts";
 import {
   agentsOf,
-  authorName,
   canResume,
   canReview,
   canStop,
@@ -41,22 +28,12 @@ import { pageHash } from "../lib/navigation.ts";
 import { stepOf } from "../lib/stage.ts";
 import { type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
-import { BotTag } from "./BotTag.tsx";
+import { DesignSteps } from "./DesignSteps.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { GoesOn } from "./Quotas.tsx";
+import { needsYou, StepBot, StepRow, states } from "./Steps.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
-
-const states = {
-  done: { icon: CircleCheck, tone: "passed", label: "Done" },
-  now: { icon: CircleDot, tone: "running", label: "Now" },
-  next: { icon: Circle, tone: "idle", label: "Next" },
-  skipped: { icon: CircleMinus, tone: "idle", label: "Not needed" },
-  stopped: { icon: CirclePause, tone: "waiting", label: "Stopped here" },
-};
-
-// Its agent ended with something that only the owner can take care of.
-const needsYou = { ...states.stopped, label: "Needs you" };
 
 // Several reviewers work at once, so each one has its own state.
 const reviews = {
@@ -125,16 +102,6 @@ export function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
   if (local && (step === "review" || step === "fix"))
     return pull ? "You can still look at its pull request." : byHandHere;
   return byHand[step];
-}
-
-// Who does a step. A bot that was deleted keeps its name.
-export function StepBot({ by, use }: { by?: string; use?: ProfileId }) {
-  const { data } = useDucky();
-  if (by === "you") return "You";
-  if (by === author) return authorName;
-  if (!by) return "An agent without a bot";
-  const bot = data.bots?.find((b) => b.id === by);
-  return bot ? <BotTag bot={bot} use={use} /> : "A bot that was deleted";
 }
 
 // Where a reviewer works, once it started.
@@ -320,6 +287,7 @@ export function RunNotes({ run }: { run: ShownRun }) {
 export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   const { data } = useDucky();
   const { local } = run;
+  const design = data.designs?.find((d) => d.builder.requestId === run.id);
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const asksYou = (step: ShownRun["steps"][number]) => {
     const ids = agentsOf({ steps: [step] }, data.assignments);
@@ -330,48 +298,46 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   return (
     <div className="run-steps">
       <ol>
+        {design && <DesignSteps design={design} />}
+        {run.undesigned && (
+          <StepRow
+            look={{ ...states.skipped, label: "Left out" }}
+            title="Without a design"
+          >
+            <small>{run.undesigned}</small>
+          </StepRow>
+        )}
         {run.steps.map((step) => {
           const { id, by, reason, requestId, review, use } = step;
-          const {
-            icon: Icon,
-            tone,
-            label,
-          } = asksYou(step) ? needsYou : stateOf(run, step);
+          const look = asksYou(step) ? needsYou : stateOf(run, step);
           return (
-            <li key={requestId ?? id}>
-              <Icon className={tone} aria-hidden />
-              <span>
-                <b>{stepNames[id]}</b>
-                <small>
-                  {/* The agent of a repair or of the rules opens it. */}
-                  <StepBot
-                    by={opensItself(run) && id === "open" ? author : by}
-                    use={use}
-                  />
-                </small>
-                {review && <Place requestId={requestId} inDucky={!!local} />}
-                {reason && <small>Skipped: {reason}</small>}
-                {reason && requestId && canReview(run) && (
-                  <button
-                    className="secondary"
-                    aria-label={
-                      "Start it anyway: " + (nameOf(by) ?? "reviewer")
-                    }
-                    disabled={change.busy}
-                    onClick={() =>
-                      change.act({ type: "review", id: run.id, requestId })
-                    }
-                  >
-                    <Play />
-                    Start it anyway
-                  </button>
-                )}
-                {id === "final" && run.byYou && (
-                  <small>You merge this one yourself.</small>
-                )}
-              </span>
-              <span className={tone}>{label}</span>
-            </li>
+            <StepRow key={requestId ?? id} look={look} title={stepNames[id]}>
+              <small>
+                {/* The agent of a repair or of the rules opens it. */}
+                <StepBot
+                  by={opensItself(run) && id === "open" ? author : by}
+                  use={use}
+                />
+              </small>
+              {review && <Place requestId={requestId} inDucky={!!local} />}
+              {reason && <small>Skipped: {reason}</small>}
+              {reason && requestId && canReview(run) && (
+                <button
+                  className="secondary"
+                  aria-label={"Start it anyway: " + (nameOf(by) ?? "reviewer")}
+                  disabled={change.busy}
+                  onClick={() =>
+                    change.act({ type: "review", id: run.id, requestId })
+                  }
+                >
+                  <Play />
+                  Start it anyway
+                </button>
+              )}
+              {id === "final" && run.byYou && (
+                <small>You merge this one yourself.</small>
+              )}
+            </StepRow>
           );
         })}
       </ol>

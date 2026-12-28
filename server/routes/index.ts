@@ -10,6 +10,7 @@ export { cleared } from "./cleared.ts";
 export { comments } from "./comments.ts";
 export { conflicts } from "./conflicts.ts";
 export { costs } from "./costs.ts";
+export { designCheck } from "./design-check.ts";
 export { designs } from "./designs.ts";
 export { devices } from "./devices.ts";
 export { finished } from "./finished.ts";

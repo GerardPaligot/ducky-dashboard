@@ -23,7 +23,7 @@ import { isTeam } from "../lib/team.ts";
 import { factsOf } from "../lib/follow.ts";
 import { agentEntry } from "../lib/work.ts";
 import { canCreateIssues, leadJob, talkOf } from "../../shared/chat.ts";
-import { designs } from "../../shared/designs.ts";
+import { designs, hasSteps } from "../../shared/designs.ts";
 import { wayOf } from "../../shared/follow.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -269,6 +269,12 @@ function Details({
         <>
           <h3>Format of the design</h3>
           {bot.format ? <pre>{bot.format}</pre> : <p>The default format.</p>}
+          {bot.format && !hasSteps(bot.format) && (
+            <p className="waiting">
+              It has no steps for the bot that writes the code. Change the bot
+              to add them.
+            </p>
+          )}
         </>
       )}
       {!inTeam && (

@@ -68,6 +68,7 @@ export function openTeam(path: string) {
       );
       const merging = changes(was?.merging, is?.merging, placeOf);
       const answering = changes(was?.answering, is?.answering, placeOf);
+      const approving = changes(was?.approving, is?.approving, placeOf);
       const follows = changes(before.follows, after.follows, placeOf);
       transaction(db, () => {
         // Only a new My team does it. A project keeps the row for the names of its agents.
@@ -86,6 +87,9 @@ export function openTeam(path: string) {
         // Without a row, the owner answers.
         for (const sourceId of answering.gone)
           db.prepare("DELETE FROM answering WHERE sourceId=?").run(sourceId);
+        // Without a row, it follows the bots of the project.
+        for (const sourceId of approving.gone)
+          db.prepare("DELETE FROM approving WHERE sourceId=?").run(sourceId);
         for (const sourceId of follows.gone) stop(sourceId);
         follows.saved.forEach(write);
       });

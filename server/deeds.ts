@@ -7,6 +7,7 @@ import {
   tailOf,
   withUnsent,
 } from "../shared/blocked.ts";
+import { designLabel, needsReview } from "../shared/designs.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
@@ -26,6 +27,7 @@ import { mergesItself, showRun, stepNames } from "../shared/workflows.ts";
 import { type TalkKey } from "./access.ts";
 import { historyOf } from "./blocks.ts";
 import { type Context } from "./context.ts";
+import { designHistory } from "./design-checks.ts";
 import { withoutAddresses } from "./leads.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { describeFinding } from "./reviews.ts";
@@ -83,13 +85,14 @@ async function find(
 
 // The agents of the task, each once with what it was last asked to do.
 function agentsOf(
-  { projects }: Context,
+  { designs, projects }: Context,
   { work }: Talk,
   { agents }: Catalog,
 ): { agent: Catalog["agents"][number]; launch: Assignment }[] {
   const last = new Map<string, Assignment>();
+  const own = [work, designs.ofWork(work)?.id];
   for (const a of projects.allAssignments()) {
-    if (a.requestId !== work && a.workflow !== work) continue;
+    if (!own.includes(a.requestId) && a.workflow !== work) continue;
     const id = a.agentId ?? a.existingAgentId;
     const known = id && last.get(id);
     if (
@@ -153,6 +156,25 @@ const whereIs = (run: Run) => {
   };
 };
 
+// The design that the code of this task follows, or waits for.
+async function designAt(
+  { designEngine, designs }: Context,
+  { work }: Talk,
+  catalog: Catalog,
+) {
+  const design = designs.ofWork(work);
+  if (!design) return;
+  const shown = await designEngine
+    .view(design.id, catalog)
+    .catch(() => undefined);
+  const { detail, label } = shown ? designLabel(shown) : {};
+  return {
+    ...{ file: design.path, state: label, says: detail },
+    waitsForTheOwner: (shown && needsReview(shown)) || undefined,
+    earlier: designHistory(design),
+  };
+}
+
 export async function describeTalk(
   ducky: Context,
   key: TalkKey,
@@ -162,6 +184,7 @@ export async function describeTalk(
   const { talk, catalog, project } = found;
   const { bots, checks, local, projects, services, workflows } = ducky;
   const run = workflows.run(talk.work);
+  const design = await designAt(ducky, talk, catalog);
   const data = run
     ? undefined
     : await ducky.overview.recent().catch(() => null);
@@ -209,7 +232,10 @@ export async function describeTalk(
       },
       workflow: run
         ? whereIs(run)
-        : "This task follows no workflow, so you can only read here and talk with the owner.",
+        : projects.assignment(talk.work)
+          ? "This task follows no workflow, so you can only read here and talk with the owner."
+          : "The code of this task did not start yet, so you can only read here and talk with the owner.",
+      design,
       steps: shown?.steps.map((step) => ({
         name: stepNames[step.id],
         does: step.use && profileOf(step.use).use,

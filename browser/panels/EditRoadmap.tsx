@@ -13,11 +13,13 @@ import { instructionLimit } from "../../shared/schema/launch.ts";
 import { detailsOf } from "../components/BotChoice.tsx";
 import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import {
+  reasonLimit,
   type After,
   type ShownRoadmap,
   type ShownStep,
   type Until,
 } from "../../shared/schema/roadmaps.ts";
+import { canFollow, designerAt, workflowOf } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
@@ -27,7 +29,15 @@ type Props = { id: string };
 
 type Draft = Pick<
   ShownStep,
-  "key" | "title" | "reason" | "botId" | "use" | "direction" | "after"
+  | "key"
+  | "title"
+  | "reason"
+  | "taskId"
+  | "botId"
+  | "use"
+  | "direction"
+  | "after"
+  | "without"
 >;
 
 function EditRoadmap({ id }: Props) {
@@ -41,9 +51,10 @@ function EditRoadmap({ id }: Props) {
   );
 }
 
-const pick = ({ key, botId, use, direction, after }: Draft) => ({
+const pick = ({ key, botId, use, direction, after, without }: Draft) => ({
   ...{ key, botId, use, after },
   direction: direction.trim(),
+  without: without?.trim(),
 });
 
 function Form({ opened }: { opened: ShownRoadmap }) {
@@ -60,6 +71,12 @@ function Form({ opened }: { opened: ShownRoadmap }) {
     (b) => stepUses(b.kind).length,
   );
   const now = data.roadmaps?.find((r) => r.id === id);
+  const designer =
+    project &&
+    designerAt(workflowOf(data.workflows?.saved, project.sourceId), data.bots);
+  const unsaid = steps.some(
+    (s) => s.without !== undefined && !s.without.trim(),
+  );
   const stale = now?.version !== version || now.state.kind !== "proposed";
   const earlier = earlierSteps(opened, data);
   const edited =
@@ -89,6 +106,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
             bots={data.bots ?? []}
             steps={steps}
             earlier={earlier}
+            designer={designer}
             edit={(part) => edit(step.key, part)}
             remove={() => {
               setSteps(withoutStep(steps, step.key));
@@ -127,7 +145,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
         </button>
         <button
           className="primary"
-          disabled={busy || stale || !edited}
+          disabled={busy || stale || !edited || unsaid}
           onClick={() =>
             act({
               type: "edit",
@@ -151,6 +169,7 @@ function StepFields({
   bots,
   steps,
   earlier,
+  designer,
   edit,
   remove,
 }: {
@@ -162,16 +181,20 @@ function StepFields({
   bots: Bot[];
   steps: Draft[];
   earlier: Pick<ShownStep, "key" | "title" | "use">[];
+  // Who designs each task of the project first.
+  designer?: Bot;
   edit: (part: Partial<Draft>) => void;
   remove: () => void;
 }) {
-  const { after, botId, use, direction, reason, title } = step;
+  const { after, botId, use, direction, reason, taskId, title, without } = step;
   const old = bots.find((b) => b.id === botId);
   const mate = team.find((b) => b.id === botId);
   // What it had stays a choice, also when the bot is of another kind now.
   const uses = mate
     ? [...new Set([...(use ? [use] : []), ...stepUses(mate.kind)])]
     : [];
+  // What the save gives it when it says nothing.
+  const doing = mate && stepUse(mate.kind, use);
   const name = (key: string) => {
     const at = steps.findIndex((s) => s.key === key);
     const { title } = steps[at] ?? earlier.find((s) => s.key === key) ?? {};
@@ -240,6 +263,30 @@ function StepFields({
           onChange={(e) => edit({ direction: e.target.value })}
         />
       </label>
+      {designer && doing && canFollow({ profile: doing, taskId }) && (
+        <>
+          <label className="related-option">
+            <input
+              type="checkbox"
+              checked={without === undefined}
+              onChange={(e) =>
+                edit({ without: e.target.checked ? undefined : "" })
+              }
+            />
+            {designer.name} designs it first
+          </label>
+          {without !== undefined && (
+            <label>
+              Why does it need no design?
+              <textarea
+                value={without}
+                maxLength={reasonLimit}
+                onChange={(e) => edit({ without: e.target.value })}
+              />
+            </label>
+          )}
+        </>
+      )}
       <div className="step-waits" role="group" aria-label="What it waits for">
         <small>
           {after.length

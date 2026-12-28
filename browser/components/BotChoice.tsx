@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { botsOf, sameBot } from "../../shared/bots.ts";
+import { formatOf } from "../../shared/designs.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { kindFor, kindOf, kindsWith } from "../../shared/schema/kinds.ts";
@@ -36,7 +37,7 @@ const keyOf = (bot: Picked) => (bot.planned ? plannedKey : bot.id!);
 
 // What a plan keeps, also when its bot changed or was deleted since.
 export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
-  const { bot, profile, comments } = request;
+  const { bot, profile, comments, design } = request;
   const { orchestrator, provider, model, reasoning, account } = request;
   const known = bots.find((b) => b.id === bot?.id);
   return {
@@ -47,8 +48,11 @@ export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
     instructions: bot?.instructions ?? "",
     // Work that is no review says nothing about them, so it is no difference.
     comments: canPost(profile) ? !!comments : !!known?.comments,
-    // The plan does not use it, so it is no difference.
-    format: known?.format,
+    // Only the one of a design counts in a plan.
+    format:
+      design?.kind === "write" && known && design.format !== formatOf(known)
+        ? design.format
+        : known?.format,
     settings: { orchestrator, provider, model, reasoning, account },
     planned: true,
   };

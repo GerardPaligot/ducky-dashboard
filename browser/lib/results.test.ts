@@ -233,6 +233,7 @@ test("the cost of a bot is unknown only when nobody could read it", () => {
     periods: [
       {
         ...{ days: 30, total: cost, tasks: [], merged: { count: 0 } },
+        designs: { with: { count: 0 }, without: { count: 0 } },
         bots: [{ botId, cost, times: 1 }],
       },
     ],

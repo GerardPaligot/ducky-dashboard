@@ -91,7 +91,7 @@ test("A project becomes My team, with every choice except those of the project",
       ...{ sourceId: teamId, on: true, openPR: true },
       review: [2, 5, 6].map((n) => idOf(uuid(n))),
       ...{ fix: idOf(uuid(3)), final: idOf(lead) },
-      ...{ ci: idOf(uuid(4)), conflicts: idOf(uuid(4)) },
+      ...{ ci: idOf(uuid(4)), conflicts: idOf(uuid(4)), design: undefined },
     },
     reviewers: 4,
     rules: [

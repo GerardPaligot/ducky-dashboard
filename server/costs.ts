@@ -86,9 +86,10 @@ export function createCosts(
   {
     chats,
     costs,
+    designs,
     projects,
     workflows,
-  }: Pick<Stores, "chats" | "costs" | "projects" | "workflows">,
+  }: Pick<Stores, "chats" | "costs" | "designs" | "projects" | "workflows">,
   // Whether an agent of Ducky can be in this tool.
   wasUsed: (tool: OrchestratorId) => boolean,
 ) {
@@ -499,10 +500,26 @@ export function createCosts(
       settle(tasks);
       const spent = spentOn(isWanted, history);
       const times = costs.merged();
+      // The tasks whose code followed a design.
+      const designed = new Set(
+        designs
+          .all()
+          .filter(
+            (d) =>
+              d.end?.kind === "approved" &&
+              projects.assignment(d.build.requestId),
+          )
+          .map((d) => d.taskId),
+      );
       const merged = [...Map.groupBy(spent, (s) => s.turn.taskId)].flatMap(
         ([taskId, spent]) => {
           const at = taskId && times.get(taskId);
-          return at ? { taskId, at, cost: totalOf(spent) } : [];
+          return at
+            ? {
+                ...{ taskId, at, cost: totalOf(spent) },
+                designed: designed.has(taskId),
+              }
+            : [];
         },
       );
       return {

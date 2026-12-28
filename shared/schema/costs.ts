@@ -65,17 +65,21 @@ const botCost = z.object({
 
 export type BotCost = z.infer<typeof botCost>;
 
+// Merged tasks, with all that they cost. `average` is absent without such a task, or without
+// a known price. It is `partial` when the cost of one of them is not complete. The real one
+// can be higher or lower, because `average` leaves out a task without an amount.
+const merged = z.object({
+  count,
+  average: z.number().optional(),
+  partial: z.literal(true).optional(),
+});
+
+export type Merged = z.infer<typeof merged>;
+
 // What is compared with the days before.
 const compared = z.object({
-  // The tasks whose pull request was merged in these days, with all that they cost.
-  // `average` is absent without such a task, or without a known price. It is `partial` when
-  // the cost of one of them is not complete. The real one can be higher or lower, because
-  // `average` leaves out a task without an amount.
-  merged: z.object({
-    count,
-    average: z.number().optional(),
-    partial: z.literal(true).optional(),
-  }),
+  // The tasks whose pull request was merged in these days.
+  merged,
   // Those that worked, the most expensive first.
   bots: z.array(botCost),
 });
@@ -86,6 +90,8 @@ export const costPeriod = compared.extend({
   total: cost,
   // The five most expensive ones, the first one first.
   tasks: z.array(taskCost).max(5),
+  // The same merged tasks: those whose code followed an approved design, and the others.
+  designs: z.object({ with: merged, without: merged }),
   // The conversations of the project, which are in no task. Absent without one.
   chats: cost.optional(),
   // As many days before them. Absent for everything.

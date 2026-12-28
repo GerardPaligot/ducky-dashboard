@@ -62,12 +62,19 @@ export function createStarts({
     );
   const get = (id: string): Start | undefined =>
     plans.get(id) ?? steps().find((s) => s.id === id);
+  // The one that starts this agent first. With a design, that is the designer.
+  const startedBy = (requestId: string): Start | undefined =>
+    get(requestId) ??
+    [...plans.list(), ...steps()].find(
+      (s) => s.request.designer?.requestId === requestId,
+    );
   // A stop can come while a tool starts the agent, so the plan may not run any more.
   const holderOf = (id: string) =>
     roadmaps.list().find((r) => r.steps.some((s) => s.launch.requestId === id));
   return {
     list: (): Start[] => [...plans.list(), ...steps()],
     get,
+    startedBy,
     setState(id: string, state: PlanState) {
       const holder = holderOf(id);
       if (holder) roadmaps.changeStep(holder.id, id, { state });

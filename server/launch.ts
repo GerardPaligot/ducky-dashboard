@@ -439,8 +439,8 @@ export type Planning = {
     // Why this is not the design that the owner saw.
     refuse?: () => Promise<string | undefined>;
   };
-  // Only for an agent of a workflow that ended its turn before its step was done: the title
-  // of its task. The message to it goes only to the agent that did nothing since `updatedAt`.
+  // Only for an agent that got no answer yet, or whose design changes: the title of its task.
+  // The message to it goes only to the agent that did nothing since `updatedAt`.
   blocked?: { title: string; updatedAt?: string };
   // Only for the conversation of a task: its title, and the worktree of who writes the code.
   talk?: { title: string; place?: string };
@@ -586,19 +586,21 @@ export async function launch(
   const finishes = profile === "final-fixer";
   const { blocked } = planning;
   const looks = profile === "block-checker";
+  const approves = profile === "design-checker";
   const replies = profile === "block-fixer";
   // Messages to the conversation of the task.
-  const tells = checks || looks;
+  const tells = checks || looks || approves;
   if (
     ((checks || finishes) && !planning.workflow) ||
-    (looks || replies) !== !!blocked ||
+    (looks || approves || replies) !== !!blocked ||
     (tells && !request.existingAgentId)
   )
     return error(400, "Only the workflow of a task starts this.");
   const { talk } = planning;
   if ((profile === talkJob) !== !!talk)
     return error(400, "Start this conversation from its task.");
-  if (request.design && !planning.design)
+  // Only the design engine knows who starts first.
+  if (request.designer || (request.design && !planning.design))
     return error(400, "Start a design from the form of a task.");
   const targets = [
     ...[taskId, prNumber, revision, request.design],
@@ -1470,6 +1472,7 @@ export async function launch(
           createdAt: record.createdAt,
           next: request.workflow,
           talks: request.workflow.final && true,
+          undesigned: request.undesigned,
           rules: rulesOf(
             request.workflow.review ?? [],
             planning.rules ?? workflows.rules(),

@@ -50,6 +50,31 @@ until the reader shares it.
 
 ## Testing
 A week that starts in one year and ends in the next one.
+
+# Steps for the builder
+
+## Files
+- \`app/week/page.tsx\`: new. The page **Week**.
+- \`app/recipes/actions.tsx\`: add **Add to a day** after **Save**.
+- \`server/weeks.ts\`: new. The two routes.
+
+## Data
+\`Week = { id: string; days: { recipes: string[] }[] }\`, always with seven days.
+
+## Steps
+1. Write the type and its storage, with its tests.
+2. Add the two routes. Check that a fourth recipe on a day is refused.
+3. Build the page with an empty week, then with recipes.
+4. Add the button to the page of a recipe.
+
+## Tests
+\`server/weeks.test.ts\`: a day keeps three recipes at most, and week 1 can start in December.
+
+## Check
+Run the tests, then add a recipe to Tuesday without a network.
+
+## Do not change
+The shopping list of one recipe.
 `;
 
 const photo = `Read the text on the device, then let the reader correct it before it is saved.
@@ -67,6 +92,22 @@ Is the photo kept? Recommended: no.
 ## Notes
 The other approach sends the photo to a server. It reads handwriting better, but the
 photo would leave the device.
+
+# Steps for the builder
+
+## Files
+- \`app/photos/read.ts\`: new. Reads the text of a photo on the device.
+- \`app/recipes/new.tsx\`: the button **From a photo**.
+
+## Steps
+1. Read the text, and split it into a title, ingredients and steps.
+2. Fill in the form, and mark each line that is not sure.
+
+## Tests
+\`app/photos/read.test.ts\`: a page with two columns, and one without a title.
+
+## Do not change
+How a recipe is saved.
 `;
 
 const doubts = `1. **Two readers can lose a meal.** Both open Tuesday, and each adds a recipe. \`PUT\` replaces
@@ -142,6 +183,7 @@ const record = (
       createdAt: ago(minutes),
       build: build(start + "2", task),
       bots: [writer, ...reviewers],
+      checks: [],
     },
     file,
   };
@@ -155,7 +197,38 @@ approved.design.end = {
   text: photo,
   version: versionOf(photo),
   at: ago(40),
+  by: "lead",
 };
+approved.design.checks = [
+  {
+    id: "20000000-0000-4000-8000-000000000034",
+    version: versionOf(photo),
+    at: ago(44),
+    answer: {
+      ...{ kind: "approve", at: ago(40) },
+      reason:
+        "It solves the task without a server, and each step names its file. The code of the form is as the design says.",
+      decisions: ["The photo is not kept, as the design recommends."],
+    },
+  },
+];
+
+// The Chief of Staff read it, and asks the owner.
+review.design.checks = [
+  {
+    id: "20000000-0000-4000-8000-000000000014",
+    version: versionOf(mealPlan),
+    at: ago(8),
+    answer: {
+      ...{ kind: "ask", at: ago(6), because: "loss" },
+      question:
+        "Should a past week stay for eight weeks, or be deleted at once?",
+      reason:
+        "The task does not say how long the app keeps what a family ate, and the choice is hard to change later.",
+      recommend: { do: "approve" },
+    },
+  },
+];
 
 review.opinion = doubts;
 review.design.opinions = [

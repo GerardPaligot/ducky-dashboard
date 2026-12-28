@@ -128,6 +128,7 @@ await proveDemo(async (demo) => {
     await openMore();
     await newAgent.click();
     await pickBot("Cook");
+    await demo.withoutDesign();
   };
   await form("Scale a recipe for more people");
   const always = dialog.getByLabel("Always for this task");

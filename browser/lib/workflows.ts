@@ -12,7 +12,7 @@ import { useEdit } from "./team.ts";
 import { withWorkflow } from "./work.ts";
 
 const notices: Record<
-  Exclude<WorkflowRequest["type"], "answering" | "merging">,
+  Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
   string
 > = {
   save: "Workflow saved",
@@ -41,9 +41,13 @@ const noticeOf = (request: WorkflowRequest) =>
       ? request.by === "lead"
         ? "The Chief of Staff answers from now on"
         : "You answer from now on"
-      : request.type === "anyway" && request.head
-        ? "The workflow goes on with this pull request"
-        : notices[request.type];
+      : request.type === "approving"
+        ? request.by === "lead"
+          ? "The Chief of Staff approves the designs from now on"
+          : "You approve the designs from now on"
+        : request.type === "anyway" && request.head
+          ? "The workflow goes on with this pull request"
+          : notices[request.type];
 
 // The stop on screen, so that an old page cannot resume a later one.
 export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({

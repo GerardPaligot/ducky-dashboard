@@ -20,7 +20,8 @@ import { MergeButton, MergeNote } from "./Merge.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
-import { byHandOn, ResumeButton, RunNotes, StepBot } from "./TaskWorkflow.tsx";
+import { StepBot } from "./Steps.tsx";
+import { byHandOn, ResumeButton, RunNotes } from "./TaskWorkflow.tsx";
 
 // What every part of the screen of a task gets.
 export type PartProps = {

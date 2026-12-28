@@ -34,6 +34,7 @@ import {
   workflowOf,
 } from "../../shared/workflows.ts";
 import { answersOf } from "./blocked.ts";
+import { designEvents } from "./designs.ts";
 import { emptyLabel, reviewLabel, unresolvedLabel } from "./labels.ts";
 import { type LineId } from "./navigation.ts";
 import { overlapLabel, overlapsOf } from "./overlaps.ts";
@@ -487,8 +488,8 @@ function silenceOf(now: Now, subject: Subject) {
 function wordsOf(now: Now, subject: Subject, need?: Need): Words {
   switch (now.kind) {
     case "design": {
-      const { state, opinion } = now.design;
-      const { detail, label, tone } = designLabel(state, opinion);
+      const { state } = now.design;
+      const { detail, label, tone } = designLabel(now.design);
       return {
         ...{ label, tone, text: detail },
         since: "at" in state ? state.at : undefined,
@@ -1006,13 +1007,17 @@ export const historyOf = ({ agents, prs, view }: Subject) =>
   events({ ...view, agents, prs });
 
 function historyLine(subject: Subject): Said {
-  const [last] = historyOf(subject);
+  const { design } = subject;
+  const [last] = [
+    ...historyOf(subject).slice(0, 1),
+    ...(design ? designEvents(design).slice(0, 1) : []),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return last && { result: `Last change ${since(last.at)}` };
 }
 
 function designLine({ design }: Subject): Said {
   if (!design) return;
-  const { label, tone } = designLabel(design.state, design.opinion);
+  const { label, tone } = designLabel(design);
   return { result: label, tone };
 }
 

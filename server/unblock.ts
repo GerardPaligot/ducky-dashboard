@@ -476,6 +476,7 @@ export function createUnblock(
     // that the owner can send.
     if (
       block.step === "code" &&
+      !("onlyYou" in decision && decision.onlyYou) &&
       (asked
         ? projects.publication(asked.requestId)
         : facts.turns.code.kind === "done" && facts.work === "some")
@@ -632,7 +633,8 @@ export function createUnblock(
     const step = "blocked" in decision ? decision.blocked : undefined;
     if (!step) return;
     const launch = "launch" in decision ? decision.launch : undefined;
-    const looks = !whyOwner(stores, run);
+    const onlyYou = "onlyYou" in decision ? decision.onlyYou : undefined;
+    const looks = !onlyYou && !whyOwner(stores, run);
     const failed = hasFailed(turnAt(facts, { launch, step }));
     const { agentId, existingAgentId } =
       launchAt(run, step, projects, launch) ?? {};
@@ -642,11 +644,12 @@ export function createUnblock(
     if (!agent || !isAtRest(agent)) return;
     // One that ended its turn can have asked something, so who can read it goes first.
     const again =
-      !!run.again ||
-      ((failed || !looks) &&
-        !whyNotAgain(stores, run) &&
-        !wasRestarted(run, step, agent.id));
-    if (!looks && !again) return;
+      !onlyYou &&
+      (!!run.again ||
+        ((failed || !looks) &&
+          !whyNotAgain(stores, run) &&
+          !wasRestarted(run, step, agent.id)));
+    if (!looks && !again && !onlyYou) return;
     const place = placeIn(run, { step, ...(failed && { failed }) });
     if (run.restored) return stop(place, restored);
     if (useless.get(agent.id) === agent.updatedAt) return;
@@ -680,7 +683,11 @@ export function createUnblock(
       ...{ id: randomUUID(), step, launch, agentId: agent.id },
       ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
       ...(failed && { failed }),
-      events: again ? [sent] : [],
+      events: onlyYou
+        ? [{ kind: "asked", at: now(), reason: onlyYou }]
+        : again
+          ? [sent]
+          : [],
     });
     run = workflows.run(run.id)!;
     return openBlock(run) ? answer(run, facts, catalog, checkedAt) : undefined;

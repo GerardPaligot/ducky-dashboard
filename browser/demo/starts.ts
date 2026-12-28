@@ -10,6 +10,7 @@ import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { ago } from "./data/basics.ts";
 import { quotas } from "./data/quotas.ts";
+import { startDesign } from "./routes/designs.ts";
 import { startAgent } from "./routes/launch.ts";
 import { withRun } from "./runs.ts";
 
@@ -89,13 +90,18 @@ function held(
   );
 }
 
-export const startPlan = (data: Snapshot, plan: Plan): Snapshot => ({
-  ...startAgent(data, plan.request),
-  plans: {
-    ...data.plans!,
-    list: data.plans!.list.filter((p) => p.id !== plan.id),
-  },
-});
+export function startPlan(data: Snapshot, plan: Plan): Snapshot {
+  const { designer, ...build } = plan.request;
+  return {
+    ...(designer
+      ? startDesign(data, { request: designer, build })
+      : startAgent(data, build)),
+    plans: {
+      ...data.plans!,
+      list: data.plans!.list.filter((p) => p.id !== plan.id),
+    },
+  };
+}
 
 // The last launch is one that Ducky did by itself.
 function byItself(data: Snapshot, more: Partial<Assignment>): Snapshot {

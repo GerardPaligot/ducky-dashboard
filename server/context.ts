@@ -6,12 +6,14 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
+import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
 import { createCosts } from "./costs.ts";
 import { undecided } from "./decisions.ts";
+import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createLessons } from "./lessons.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -299,13 +301,20 @@ export function createContext(
     () => worktreeCheck.changed(),
     talks,
   );
+  const approvalEngine = createApprovals(
+    stores,
+    designEngine,
+    workflowEngine,
+    agents.linkedAgents,
+    address,
+  );
   const roadmapEngine = createRoadmaps(
     services,
     stores,
     agents.linkedAgents,
-    workflowEngine.turnOf,
+    workflowEngine,
+    designEngine,
     directory,
-    (project, catalog) => snapshots.projectSnapshot(project, catalog),
   );
   const lessonEngine = createLessons(
     ...([services, stores, slots, workflowEngine.turnOf, directory] as const),
@@ -392,15 +401,16 @@ export function createContext(
       roadmaps,
       workflows,
       designs,
+      designEngine.start,
       slots,
       agents.linkedAgents,
       directory,
-      snapshots.projectSnapshot,
       fillReview,
     ),
     fillReview,
     costEngine,
     designEngine,
+    approvalEngine,
     images,
     workflowEngine,
     resultEngine,
@@ -410,6 +420,7 @@ export function createContext(
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
+    findDesignCheck: (key: string) => findDesignCheck(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
     findFix: (key: string) => findFix(stores, key),
     findReview: (key: string) => findReview(stores, key),

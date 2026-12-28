@@ -351,8 +351,19 @@ const StepNumber = ({ number }: { number: number }) => (
 function StepWho({ step, names }: Pick<StepProps, "step" | "names">) {
   const { data } = useDucky();
   const bot = data.bots?.find((b) => b.id === step.botId);
+  const designer = data.bots?.find((b) => b.id === step.designerId);
   return (
     <span className="step-who">
+      {step.designerId && (
+        <>
+          {designer ? (
+            <BotTag bot={designer} use="architect" />
+          ) : (
+            <span>A teammate that was deleted</span>
+          )}
+          <span>first, then</span>
+        </>
+      )}
       {bot ? (
         <BotTag bot={bot} use={step.use} />
       ) : (
@@ -367,7 +378,7 @@ function StepWho({ step, names }: Pick<StepProps, "step" | "names">) {
 }
 
 function Reasons({
-  step: { direction, reason, rules, state },
+  step: { direction, reason, rules, state, without },
 }: {
   step: ShownStep;
 }) {
@@ -377,6 +388,7 @@ function Reasons({
     <>
       {!isOver(state) && <Said name="Why">{reason}</Said>}
       {direction && waits && <Said name="Direction">{direction}</Said>}
+      {without && <Said name="Without a design">{without}</Said>}
       {waits &&
         rules?.map((rule) => (
           <p key={rule.botId}>

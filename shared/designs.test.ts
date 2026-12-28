@@ -2,14 +2,19 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cannotWork,
   countWords,
   defaultFormat,
   designLabel,
   fileBlank,
   fillFile,
+  hasSteps,
   isOpen,
   needsReview,
+  partsOf,
   speaksFor,
+  whyStuck,
+  withSteps,
 } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
@@ -95,8 +100,10 @@ test("A builder follows the design in the same worktree, and never names the fil
   const text = prompt({ design: { kind: "follow" } });
   for (const rule of [
     /git fetch origin.*git merge --ff-only --no-overwrite-ignore origin\/HEAD/,
-    /Then read the tech design in `<file of the design>`\. The owner approved it, so follow it/,
-    /In the pull request, say where your work departs from it/,
+    /Then read the tech design in `<file of the design>`\. It is approved, so follow it, with its steps in their order/,
+    /Do not compare approaches again, and start no other agent/,
+    /Name each one in the pull request/,
+    /If the design cannot work, .* begins with "The design cannot work:"/,
     /Never name or link this file in the pull request/,
     /Fixes #1/,
   ])
@@ -118,6 +125,42 @@ test("Ducky fills in every place of the file, whatever its name", () => {
     fillFile(text, "specs/a.md"),
     "Read specs/a.md. Then keep specs/a.md.",
   );
+});
+
+test("A design has a part for who approves it, and one for who builds it", () => {
+  const text =
+    "# Plan\n\nKeep it small.\n\n# Steps for the builder\n\n1. Go.\n";
+  assert.deepEqual(partsOf(text), {
+    first: "# Plan\n\nKeep it small.",
+    build: "# Steps for the builder\n\n1. Go.\n",
+  });
+  // A sentence about the steps begins no part.
+  const one = "Read the steps for the builder.\n# Steps for the builders\n";
+  assert.deepEqual(partsOf(one), { first: one });
+  assert.equal(countWords(text), 5);
+});
+
+test("A format of the owner stays as it is, and can get the steps for the builder", () => {
+  assert(hasSteps(defaultFormat));
+  const own = "Write one page.";
+  assert(!hasSteps(own));
+  const more = withSteps(own);
+  assert(more.startsWith(own + "\n\n# Steps for the builder\n"));
+  assert(hasSteps(more));
+  assert.equal(withSteps(more), more);
+  assert.equal(withSteps(defaultFormat), defaultFormat);
+});
+
+test("Only a line of the builder says that its design cannot work", () => {
+  const { length } = cannotWork;
+  assert(length > 0);
+  assert.equal(
+    whyStuck("I read it.\n\n**" + cannotWork + "** No table."),
+    "No table.",
+  );
+  assert.equal(whyStuck("I read it."), undefined);
+  assert.equal(whyStuck(`I would write “${cannotWork}” then.`), undefined);
+  assert.equal(whyStuck(cannotWork), undefined);
 });
 
 test("Words are counted as an editor does", () => {
@@ -171,7 +214,7 @@ test("While a teammate challenges a design, it runs, and speaks for the teammate
   });
   assert.equal(needsReview(design("working")), false);
   assert.equal(needsReview(design("ready")), true);
-  const label = (kind: "working" | "ready") => designLabel(review, asked(kind));
+  const label = (kind: "working" | "ready") => designLabel(design(kind));
   assert.equal(label("working").label, "Getting a second opinion");
   assert.equal(label("working").tone, "running");
   assert.equal(label("ready").label, "Design to review");
@@ -204,22 +247,24 @@ test("A teammate challenges one version of the design, and writes only its opini
 
 test("The label of a design says when it waits for the owner", () => {
   assert.deepEqual(
-    states.map((state) => designLabel(state).label),
+    states.map((state) => designLabel({ state }).label),
     [
       ...["Writing the design", "Writing the design", "Design to review"],
       ...["No design", "Design approved", "Started without a design"],
       "Design stopped",
     ],
   );
-  const changed = designLabel({ kind: "approved", at, changed: true });
+  const changed = designLabel({
+    state: { kind: "approved", at, changed: true },
+  });
   assert.deepEqual(
     [changed.tone, changed.label],
     ["waiting", "Design changed"],
   );
-  assert.equal(designLabel(states[3]).detail, "The file is empty.");
+  assert.equal(designLabel({ state: states[3] }).detail, "The file is empty.");
   for (const state of [states[2], states[3]])
     assert.equal(
-      designLabel({ ...state, failed: true } as DesignState).tone,
+      designLabel({ state: { ...state, failed: true } as DesignState }).tone,
       "failed",
     );
 });

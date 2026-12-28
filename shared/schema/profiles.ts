@@ -299,7 +299,21 @@ export const profiles = [
     shares: true,
   },
   {
+    // Only Ducky sends it, to the conversation of a task, when its design is written.
+    id: "design-checker",
+    label: "Design approval",
+    use: "Approve a design",
+    description:
+      "Read the design of a task before anything is built, and give Ducky one answer. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: true,
+  },
+  {
     // Only a workflow sends it, to the agent that was blocked. Its step says what it can do.
+    // Also a message between who writes the design of a task and who builds it.
     id: "block-fixer",
     label: "Go on after an answer",
     use: "Go on after an answer",

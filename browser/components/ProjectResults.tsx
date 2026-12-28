@@ -10,6 +10,7 @@ import {
   workflowIn,
   type ProjectDays,
 } from "../../shared/results.ts";
+import { designNote } from "../../shared/costs.ts";
 import { type CostPeriod } from "../../shared/schema/costs.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Results } from "../../shared/schema/results.ts";
@@ -133,6 +134,7 @@ function HowItGoes({
             )}
           />
         </dl>
+        {period && <Designs period={period} />}
         {compared ? (
           <p className="muted">“Before” is the {days} days before these.</p>
         ) : (
@@ -153,6 +155,37 @@ function HowItGoes({
             : "You noted no problem after a merge in these days."}
         </p>
       </div>
+    </section>
+  );
+}
+
+// Whether a design makes a merged task cheaper. Nothing while no task had one.
+function Designs({ period }: { period: CostPeriod }) {
+  const note = designNote(period);
+  if (!note) return null;
+  const { with: designed, without } = period.designs;
+  return (
+    <section aria-label="With and without a design">
+      <h3>With and without a design</h3>
+      <dl className="figures">
+        {[
+          { name: "With a design", ...designed },
+          { name: "Without a design", ...without },
+        ].map(({ average, count, name, partial }) => (
+          <Figure
+            key={name}
+            name={name}
+            value={count ? averageText({ amount: average }) : none}
+            note={
+              counted(count, "merged task") + (partial ? " · Not complete" : "")
+            }
+          />
+        ))}
+      </dl>
+      <p className="muted mt-2">
+        This is the average cost of a merged task, with its design, the
+        approval, the code, the reviews, the fixes and the final checks. {note}
+      </p>
     </section>
   );
 }

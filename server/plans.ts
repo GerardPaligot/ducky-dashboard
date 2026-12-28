@@ -1,4 +1,4 @@
-import { launchBranch } from "../shared/launch.ts";
+import { firstOf, launchBranch } from "../shared/launch.ts";
 import { agentIdOf } from "../shared/launches.ts";
 import { linksTask } from "../shared/links.ts";
 import {
@@ -18,7 +18,6 @@ import {
 import { type PR } from "../shared/schema/pulls.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
@@ -30,8 +29,10 @@ import {
   usesTool,
 } from "../shared/services.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
-import { launch, type Planning } from "./launch.ts";
 import { type Agents } from "./agents.ts";
+import { waitingDesigns } from "./decisions.ts";
+import { type DesignEngine } from "./designs.ts";
+import { type Planning } from "./launch.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { toolNames, uncheckedGitHub } from "./messages.ts";
 import {
@@ -42,6 +43,7 @@ import {
 } from "./orchestrators/index.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
+import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
@@ -124,13 +126,11 @@ export function createPlanner(
   roadmaps: Roadmaps,
   workflows: Workflows,
   designs: Designs,
+  // Starts an agent, and first the design of its task if it has a designer.
+  begin: DesignEngine["start"],
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
   directory: Directory,
-  projectSnapshot: (
-    project: DuckyProject,
-    catalog: Catalog,
-  ) => Promise<Snapshot>,
   fillReview: (requestId: string, prompt: string, runId: string) => string,
 ) {
   const { git } = services;
@@ -189,18 +189,15 @@ export function createPlanner(
   }
 
   const start = (value: ApprovedLaunch, catalog: Catalog, how: Planning) =>
-    launch(
-      services,
-      projects,
-      bots,
-      workflows,
-      designs,
-      catalog,
-      directory,
-      projectSnapshot,
-      value,
-      { ...how, fillReview },
-    );
+    begin(value, catalog, { ...how, fillReview });
+
+  // Two new worktrees at once can fail on the lock of the Git config. A designer waits for
+  // its turn itself, once Ducky knows the file of its design.
+  const inTurn = <T>(
+    { designer }: ApprovedLaunch,
+    sourceId: string,
+    work: () => Promise<T>,
+  ) => (designer ? work() : alone("start " + sourceId, work));
 
   async function readTask(id: string, repository: string, catalog: Catalog) {
     try {
@@ -410,7 +407,9 @@ export function createPlanner(
       kind: "unconfirmed",
       reason: `An agent was already started from this plan. Check ${orchestratorNames[request.orchestrator]}.`,
     };
-    if (catalog.agents.some((a) => a.launchId === id)) return again;
+    const ids = [id, request.designer?.requestId];
+    if (catalog.agents.some((a) => a.launchId && ids.includes(a.launchId)))
+      return again;
     try {
       if ((await git.branchesOf(sourceId, launchBranch(id))).length)
         return again;
@@ -423,7 +422,7 @@ export function createPlanner(
 
   // The launch record is the only proof of a start. True when there is one.
   function settle({ id, request }: Start) {
-    const record = projects.assignment(id);
+    const record = projects.assignment(firstOf(request).requestId);
     if (!record) return false;
     if (record.status === "started") starts.started(id);
     else
@@ -461,6 +460,7 @@ export function createPlanner(
       bots: bots.list(),
       projects: projects.list(),
       runs: workflows.runs(),
+      designs: waitingDesigns({ designs, projects }),
     };
     const isStep = condition.type === "steps";
     const steps = isStep ? roadmaps.get(condition.roadmap)?.steps : undefined;
@@ -476,9 +476,13 @@ export function createPlanner(
           ...work,
           runs: asApproved ? [] : work.runs,
           own: new Set(
-            [...(steps ?? []).map((s) => s.launch), ...answered].map(
-              (l) => l.requestId,
-            ),
+            [
+              ...(steps ?? []).flatMap(({ launch }) => [
+                launch,
+                ...(launch.designer ? [launch.designer] : []),
+              ]),
+              ...answered,
+            ].map((l) => l.requestId),
           ),
         }
       : factsFor({ ...plan, condition }, work);
@@ -576,8 +580,10 @@ export function createPlanner(
     const early = await checkPlan(plan, first);
     if (early.verdict.kind !== "ready" || !early.project) return early.verdict;
     const { sourceId } = early.project;
+    const starting = firstOf(plan.request);
     const place = {
-      ...{ id: plan.id, launcher: plan.request, owner: plan.id, sourceId },
+      ...{ id: starting.requestId, launcher: starting },
+      ...{ owner: plan.id, sourceId },
     };
     const held = slots.held(first, place);
     if (held) return queue(plan, held);
@@ -620,8 +626,7 @@ export function createPlanner(
       let full: Held | undefined;
       let late: string | undefined;
       let others: Verdict | undefined;
-      // Two new worktrees at once can fail on the lock of the Git config.
-      const { status, body } = await alone("start " + project.sourceId, () =>
+      const answer = await inTurn(plan.request, project.sourceId, () =>
         start(plan.request, catalog, {
           ...{ planned: true, always: plan.always },
           ...{ rules: plan.rules, asApproved: plan.asApproved },
@@ -651,8 +656,8 @@ export function createPlanner(
       if (late) return wait(late);
       if (others) return others;
       if (services.points.held()) return unchecked("GitHub");
-      const error = "error" in body ? body.error : "The start was refused.";
-      return status === 502 ? wait(error) : stop(error);
+      const error = errorIn(answer) ?? "The start was refused.";
+      return answer.status === 502 ? wait(error) : stop(error);
     } catch {
       if (settle(plan)) return;
       return unchecked(
@@ -662,6 +667,9 @@ export function createPlanner(
       release();
     }
   }
+
+  const hasStarted = (request: ApprovedLaunch) =>
+    !!projects.assignment(firstOf(request).requestId);
 
   const turn = <T>(id: string, work: () => Promise<T>) =>
     alone("plan " + id, work);
@@ -682,7 +690,8 @@ export function createPlanner(
       return failure(400, "Only a new agent can be planned.");
     if (request.worktreeId)
       return failure(400, "A planned agent always gets a new worktree.");
-    if (!request.account) return failure(400, "Choose an account.");
+    if (!firstOf(request).account || !request.account)
+      return failure(400, "Choose an account.");
     if (
       condition.type === "task"
         ? condition.id === request.taskId
@@ -699,7 +708,7 @@ export function createPlanner(
         JSON.stringify([request, condition, always])
         ? { status: 200, body: { ok: true } }
         : failure(409, "This launch ID was already used.");
-    if (projects.assignment(id))
+    if (projects.assignment(id) || hasStarted(request))
       return failure(409, "This launch ID was already used.");
     const catalog = await directory();
     // A plan that is changed keeps its bot as it was, also after the bot changed.
@@ -708,7 +717,8 @@ export function createPlanner(
       check: true,
       approvedBot:
         old?.profile === request.profile &&
-        JSON.stringify(old.bot) === JSON.stringify(request.bot),
+        JSON.stringify([old.bot, old.designer?.bot]) ===
+          JSON.stringify([request.bot, request.designer?.bot]),
     });
     if (checked.status !== 200) return checked;
     if (
@@ -756,7 +766,8 @@ export function createPlanner(
       ? await services.readProjectSources(source, repository)
       : { tasks: [] };
     // Nothing below waits, so what started or was planned meanwhile counts.
-    if (replaces && (!plans.get(replaces) || projects.assignment(replaces)))
+    const replaced = replaces && plans.get(replaces);
+    if (replaces && (!replaced || hasStarted(replaced.request)))
       return failure(
         409,
         "The plan that you changed is gone or already started. Check Overview.",
@@ -806,7 +817,7 @@ export function createPlanner(
       return failure(409, prepared.reason);
     }
     try {
-      return await alone("start " + project.sourceId, () =>
+      return await inTurn(plan.request, project.sourceId, () =>
         start(plan.request, catalog, {
           asApproved: true,
           approvedBot: true,
@@ -873,7 +884,7 @@ export function createPlanner(
           if (
             plan &&
             plan.state.kind !== "unconfirmed" &&
-            projects.assignment(value.id)
+            hasStarted(plan.request)
           )
             return failure(409, "This agent is already starting.");
           if (!plan && projects.assignment(value.id)?.status === "started")
