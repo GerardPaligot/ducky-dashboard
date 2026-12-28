@@ -5,6 +5,7 @@ import { checkState, lastCheck } from "../shared/final.ts";
 import { healthItem } from "../shared/health.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
+import { type Check } from "../shared/schema/checks.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -100,6 +101,10 @@ const resetMoves = 10 * 60 * 1000;
 
 // Without a reset, the owner hears again of an account that nothing waited for since a day.
 const withoutReset = 24 * 60 * 60 * 1000;
+
+// What the owner reads about a merge: what was decided without them.
+const detailOf = ({ answer }: Check) =>
+  answer?.decisions?.length ? answer.decisions.join(" ") : answer?.reason;
 
 // The starts that wait for an account that is almost used, the longest first.
 function waitingForAccount({
@@ -238,7 +243,7 @@ export async function compare(
     const at = last && checkState(last);
     if (at?.kind === "merging" && !run.dismissed) return { run, done: false };
     return at?.kind === "merged" && at.by === "ducky"
-      ? { run, done: true, detail: last!.answer?.reason }
+      ? { run, done: true, detail: detailOf(last!) }
       : [];
   });
   const mergeOf = (url: string) =>

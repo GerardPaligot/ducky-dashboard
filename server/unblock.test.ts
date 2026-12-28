@@ -169,7 +169,6 @@ for (const [name, end] of [
 
 for (const [name, prepare] of [
   ["whose project says You", () => {}],
-  ["that failed", (l: Planned) => l.w.end(l.author, { status: "failed" })],
   [
     "that waits for a permission",
     (l: Planned) => l.w.set(l.author, { status: "waiting" }),
@@ -211,18 +210,41 @@ for (const [name, prepare] of [
     assert.equal((await l.task()).blocks, undefined);
   });
 
-test("A blocked agent without a plan stays with the owner", async (t) => {
+test("A blocked agent gets an answer without a plan too", async (t) => {
   const l = await planned(t);
   const { w } = l;
   const { requestId } = await l.busy(2);
-  w.state.answers[w.agent(requestId)] = question;
-  w.end(w.agent(requestId));
+  const author = w.agent(requestId);
+  w.state.answers[author] = question;
+  w.end(author);
   await l.look();
-  assert.deepEqual(looks(w), []);
+  assert.equal(looks(w).length, 1);
+  const { body } = await ask(w);
+  assert.equal(body.task.id, "example/app#2");
+  assert.equal(body.stepOfThePlan, undefined);
+  await answer(w);
+  await l.look();
   assert.match(
-    JSON.stringify((await w.run(requestId)).state),
-    /no work to send/,
+    w.state.sent.find((s) => s.id === author)!.prompt,
+    /\n> Run them again\.\n/,
   );
+});
+
+test("Ducky refuses a question without one of the few reasons", async (t) => {
+  const l = await looking(t);
+  const { because: _, ...others } = asks as { because: string };
+  for (const body of [others, { ...asks, because: "I am not sure" }]) {
+    const { status, body: said } = await ask(l.w, body);
+    assert.equal(status, 400);
+    assert.deepEqual(
+      said.problems.map((p: { at: string }) => p.at),
+      ["because"],
+    );
+    assert.match(said.how.because.loss, /nobody can get it back/);
+  }
+  assert.equal((await l.block())!.answer, undefined);
+  await answer(l.w, asks);
+  assert.equal((await l.block())!.answer!.because, "loss");
 });
 
 test("Ducky reads the answer again when its tool is silent, then the owner looks", async (t) => {
@@ -297,14 +319,6 @@ for (const [name, change, said] of [
     "the setting is You",
     (l: Planned) => setAnswerer(l.w, "you"),
     /^You answer the blocked agents/,
-  ],
-  [
-    "the plan is stopped",
-    async (l: Planned) => {
-      const { id } = (await l.approved())!;
-      await l.ok("roadmaps", { type: "stop", id });
-    },
-    /plan of this task is not at work/,
   ],
   [
     "the workflow of the project is off",

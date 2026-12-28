@@ -1,5 +1,6 @@
 // What the Chief of Staff reads about one blocked agent, and its one answer. `unblock.ts`
 // decides what follows.
+import { howToAsk } from "../shared/asking.ts";
 import {
   answeringOf,
   blockPath,
@@ -18,7 +19,7 @@ import {
 import { reasonLimit } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { stepNames, workflowOf } from "../shared/workflows.ts";
+import { mergesItself, stepNames, workflowOf } from "../shared/workflows.ts";
 import { type BlockKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
@@ -37,9 +38,11 @@ export function launchAt(
   if (step === "code" || step === "commit" || step === "open")
     return projects.assignment(run.id);
   if (step === "review") return projects.assignment(launch);
-  // On GitHub, nobody answers who fixes the findings.
   if (step === "fix")
-    return projects.assignment(run.local?.sends?.at(-1)?.requestId ?? "");
+    return projects.assignment(
+      (run.next.local ? run.local?.sends?.at(-1) : run.next.fix)?.requestId ??
+        "",
+    );
   if (step === "conflicts")
     return (run.next.conflicts?.requestIds ?? [])
       .flatMap((id) => projects.assignment(id) ?? [])
@@ -88,9 +91,25 @@ export function whyOwner(stores: Rules, run: Run): string | undefined {
     return "You answer the blocked agents of this project.";
   if (!workflowOf(stores.workflows.list(), sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";
-  if (!plannedStep(stores, run))
-    return "The plan of this task is not at work any more, so the Chief of Staff answers no agent.";
+  if (!run.taskId)
+    return "This work has no task, so the Chief of Staff answers no agent.";
   if (!chiefFor(stores, run)) return noChief;
+}
+
+// Why Ducky does not start an agent of this workflow again by itself. The owner gave that
+// away together with the merge.
+export function whyNotAgain(stores: Rules, run: Run): string | undefined {
+  const { bots, checks, workflows } = stores;
+  const sourceId = projectOf(stores, run)?.sourceId;
+  const data = {
+    bots: bots.list(),
+    workflows: {
+      ...{ saved: workflows.list(), runs: [] },
+      merging: checks.merging(),
+    },
+  };
+  if (!sourceId || !mergesItself(sourceId, data))
+    return "You start the agents of this project again.";
 }
 
 // The blocked agent that this key belongs to, as long as it is the last one of its
@@ -107,8 +126,13 @@ export function findBlock(
 export const howToUnblock = {
   send: "One of these as JSON, once.",
   answer: { answer: "answer", message: "…", reason: "…" },
-  ask: { answer: "ask", question: "…", message: "…", reason: "…" },
+  ask: {
+    ...{ answer: "ask", because: howToAsk.because },
+    ...{ question: "…", message: "…", reason: "…" },
+  },
+  because: howToAsk.reasons,
   rules: [
+    "Ducky refuses ask without one of the reasons in `because`. For anything else, decide yourself with answer.",
     `Each text has at most ${reasonLimit} characters.`,
     "The message goes to the blocked agent after your turn. With ask, the owner reads it first and can change it.",
   ],
@@ -143,7 +167,8 @@ const sameAnswer = ({ answer: known }: Block, value: Unblocking) =>
   known?.kind === value.answer &&
   known.reason === value.reason &&
   known.message === value.message &&
-  known.question === ("question" in value ? value.question : undefined);
+  known.question === ("question" in value ? value.question : undefined) &&
+  known.because === ("because" in value ? value.because : undefined);
 
 export async function receiveAnswer(
   ducky: Context,
@@ -184,7 +209,7 @@ export const historyOf = ({ answer, at, events, said, step, why }: Block) => ({
   why,
   agentSaid: said,
   chiefOfStaff: answer && {
-    answer: answer.kind,
+    ...{ answer: answer.kind, because: answer.because },
     question: answer.question,
     message: answer.message,
     reason: answer.reason,

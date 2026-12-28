@@ -12,6 +12,35 @@ export const words = text
   .max(reasonLimit)
   .regex(/^[^\0]*$/u);
 
+// The only reasons to ask the owner, for a final check and for a blocked agent. Their words
+// are in `shared/asking.ts`.
+export const askReason = z.enum([
+  "scope",
+  "loss",
+  "access",
+  "cost",
+  "injection",
+]);
+
+export type AskReason = z.infer<typeof askReason>;
+
+// What the owner can do with a question about finished work, with one click. It never
+// starts by itself.
+export const recommendation = z.discriminatedUnion("do", [
+  z.strictObject({ do: z.literal("merge") }),
+  // For the author. The owner can change it.
+  z.strictObject({ do: z.literal("send"), message: words }),
+]);
+
+export type Recommendation = z.infer<typeof recommendation>;
+
+export const decisionLimits = { count: 12, length: 300 };
+
+// What the agent decided without the owner, one short sentence each.
+const decisions = z
+  .array(words.max(decisionLimits.length))
+  .max(decisionLimits.count);
+
 // Who does what is missing: the one that fixes the findings of the workflow, or the bot
 // that fixes CI.
 const target = z.enum(["findings", "ci"]);
@@ -28,6 +57,9 @@ export const verdict = z.discriminatedUnion("answer", [
     answer: z.literal("merge"),
     commit: commitId,
     reason: words,
+    decisions,
+    // What only the owner can check, after the merge.
+    toTry: words.optional(),
     findings,
   }),
   z.strictObject({
@@ -35,13 +67,21 @@ export const verdict = z.discriminatedUnion("answer", [
     commit: commitId,
     to: target,
     reason: words,
+    decisions,
+    // For the owner, once an agent has nothing left to fix. The next check asks it, if it
+    // still matters.
+    question: words.optional(),
     findings,
   }),
   z.strictObject({
     answer: z.literal("ask"),
     commit: commitId,
+    because: askReason,
     question: words,
     reason: words,
+    recommend: recommendation,
+    decisions,
+    toTry: words.optional(),
     findings,
   }),
 ]);
@@ -64,8 +104,9 @@ export const checkEvent = z.discriminatedUnion("kind", [
     // What the owner wrote. Without it, the agent gets the reason of the check.
     text: words.optional(),
   }),
-  // The owner wants another check of the same commit.
-  z.object({ kind: z.literal("again"), at }),
+  // The owner wants another check of the same commit. With `failed`, Ducky starts it,
+  // because its agent failed or gave no answer.
+  z.object({ kind: z.literal("again"), at, failed: text.optional() }),
   // The pull request has another commit, so the answer does not count any more.
   z.object({ kind: z.literal("outdated"), at }),
   // Ducky asked GitHub for the merge, which can have happened.
@@ -90,8 +131,15 @@ export const check = z.object({
       reason: text,
       to: target.optional(),
       question: text.optional(),
+      // An answer from before Ducky asked for them has none of these.
+      because: askReason.optional(),
+      recommend: recommendation.optional(),
+      decisions: z.array(text).optional(),
+      toTry: text.optional(),
     })
     .optional(),
+  // When the owner tried what only they can check.
+  tried: at.optional(),
   events: z.array(checkEvent),
 });
 
@@ -139,6 +187,8 @@ export const checkHistory = z.object({
   // without asking for a change.
   merge: z.number(),
   agreed: z.number(),
+  // How many of the last answers were decided without the owner.
+  alone: z.number(),
 });
 
 export type CheckHistory = z.infer<typeof checkHistory>;

@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
+import { recommendationOf } from "../shared/asking.ts";
 import { mergeChecked } from "./final.ts";
 import { hashOf } from "./leads.ts";
 import { after, leadWorld, step } from "./roadmaps.fixture.ts";
@@ -103,6 +104,8 @@ test("A question of the check goes to the owner", async (t) => {
   await w.observe();
   assert.equal(await w.at(), "ready");
   assert.equal(await lastState(w), "asks: Read all of it.");
+  const run = await w.run();
+  assert.deepEqual(recommendationOf(run), question.recommend);
   assert.equal((await news(w)).at(-1), "workflow-asks");
   await w.observe();
   assert.deepEqual(w.state.merges, []);
@@ -171,6 +174,8 @@ test("The bot that fixes findings gets the work back in place of the author", as
   assert.equal(w.state.sent.length, 0);
   assert.equal(w.state.started.length, 3);
   assert.match(w.state.started[2].prompt, /The final check says:/);
+  // Without this, Ducky first starts it again.
+  await setMerger(w, "you");
   w.end(w.agent(w.state.started[2].requestId));
   w.pass(3);
   await w.observe();
@@ -204,7 +209,7 @@ test("An agent that ends without an answer never means Merge", async (t) => {
     [false, "done"],
     [true, "failed"],
   ] as const) {
-    const w = await checking(t);
+    const w = await checking(t, { by: "you" });
     w.state.completed = completed;
     w.end(w.agent(checkers(w)[0].requestId), { status });
     w.pass(3);
@@ -779,6 +784,21 @@ test("New commits do not start checks without end", async (t) => {
   await w.post("workflows", { type: "recheck", id, check });
   await w.observe();
   assert.equal(checkers(w).length, 7);
+});
+
+test("A failed check does not start again beyond the limit", async (t) => {
+  const w = await checking(t);
+  for (let n = 0; n < 5; n++) {
+    pushes(w);
+    w.end(w.agent(checkers(w).at(-1)!.requestId));
+    await w.observe();
+  }
+  assert.equal(checkers(w).length, 6);
+  w.end(w.agent(checkers(w).at(-1)!.requestId), { status: "failed" });
+  w.pass(3);
+  await w.observe();
+  assert.equal(checkers(w).length, 6);
+  assert.match(await lastState(w), /^asks: The final check gave no answer/);
 });
 
 test("GitHub does not decide forever", async (t) => {

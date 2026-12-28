@@ -14,7 +14,13 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows.ts";
-import { lessons, raiseFormat, raiseForSteps, repairs } from "./format.ts";
+import {
+  blockSince,
+  lessons,
+  raiseFormat,
+  raiseForSteps,
+  repairs,
+} from "./format.ts";
 import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
@@ -175,12 +181,16 @@ export function openWorkflows(path: string) {
       }
     },
     // The latest one of each task, the latest repair of each project, and those that still
-    // need something, the latest first.
+    // need something, also what the owner has to try after the merge, the latest first.
     runs: (): Run[] =>
       db
         .prepare(
           `SELECT record FROM workflowRuns
-          WHERE json_extract(record, '$.dismissed') IS NULL OR rowid IN
+          WHERE json_extract(record, '$.dismissed') IS NULL
+            OR (record ->> '$.checks[#-1].answer.toTry' IS NOT NULL
+              AND record ->> '$.checks[#-1].tried' IS NULL
+              AND record ->> '$.checks[#-1].events[#-1].kind' = 'merged')
+            OR rowid IN
             (SELECT max(rowid) FROM workflowRuns GROUP BY ${work})
           ORDER BY rowid DESC`,
         )
@@ -358,6 +368,7 @@ export function openWorkflows(path: string) {
     addBlock(id: string, value: Block) {
       const known = get(id);
       if (!known || known.dismissed || known.state.kind === "stopped") return;
+      raiseFormat(db, blockSince(value));
       replace({ ...known, blocks: [...(known.blocks ?? []), value] });
     },
     // Changes the last blocked agent, unless something else happened to it since `seen`.
@@ -373,6 +384,18 @@ export function openWorkflows(path: string) {
       const blocks = [...known.blocks!.slice(0, -1), value];
       replace({ ...known, ...more, blocks });
       return true;
+    },
+    // Also for one that is over, because the owner tries it after the merge.
+    setTried(id: string, requestId: string) {
+      const known = get(id);
+      if (!known) return;
+      const tried = new Date().toISOString();
+      replace({
+        ...known,
+        checks: known.checks?.map((c) =>
+          c.requestId === requestId ? { ...c, tried } : c,
+        ),
+      });
     },
     // Also for one that stopped, because its reviewers go on.
     review(id: string, reviews: Run["reviews"]) {

@@ -11,6 +11,7 @@ import {
   merge,
   setMerger,
 } from "./final.fixture.ts";
+import { looks, setAnswerer } from "./unblock.fixture.ts";
 import {
   automatic,
   broken,
@@ -311,4 +312,31 @@ test("The bots of the workflow keep their place in a repair", async (t) => {
   const { workflow } = w.repair();
   assert.equal(workflow!.review!.length, 1);
   assert.equal(workflow!.fix?.bot?.id, uuid(3));
+});
+
+test("Nobody answers the agent of a repair, which has no task to read", async (t) => {
+  const w = await brokenWorld(t, { ...automatic, final: lead });
+  await setAnswerer(w, "lead");
+  const request = await w.launch(w.repair());
+  w.state.answers[w.agent(request.requestId)] = "Which test is right?";
+  w.end(w.agent(request.requestId));
+  for (const _ of [1, 2, 3]) {
+    w.pass(3);
+    await w.observe();
+  }
+  assert.deepEqual(looks(w), []);
+  assert.deepEqual(w.state.sent, []);
+  // It is for the owner.
+  const { state } = await w.run();
+  assert.ok(state.kind === "waiting" && state.you, JSON.stringify(state));
+});
+
+test("A repair whose agent failed starts again, and still opens its pull request", async (t) => {
+  const w = await brokenWorld(t, { ...automatic, final: lead });
+  await setMerger(w, "lead");
+  const { requestId } = await w.launch(w.repair());
+  w.end(w.agent(requestId), { status: "failed" });
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  assert.match(w.state.sent[0].prompt, /open the pull request as your first/);
 });

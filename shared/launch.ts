@@ -272,6 +272,8 @@ export function occupied(
 export function eligibleAgents(
   data: Snapshot,
   projectId: string,
+  // Ducky can tell an agent that failed to go on.
+  failed = false,
 ): (Agent & { provider: Provider })[] {
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return [];
@@ -283,7 +285,7 @@ export function eligibleAgents(
       !agent.workspace ||
       !!agent.chat ||
       agent.reusable === false ||
-      !["idle", "done"].includes(agent.status) ||
+      !["idle", "done", ...(failed ? ["failed"] : [])].includes(agent.status) ||
       (agent.workspace.id !== project.workspaceId &&
         !data.assignments?.some(
           (a) =>

@@ -272,8 +272,10 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("merging"),
     ...merging.pick({ sourceId: true, by: true }).shape,
+    // Who answers a blocked agent, when the same click also decides that.
+    answering: answering.shape.by.optional(),
   }),
-  // Who answers an agent that is blocked in a task of a plan.
+  // Who answers an agent that is blocked in a task.
   z.strictObject({
     type: z.literal("answering"),
     ...answering.pick({ sourceId: true, by: true }).shape,
@@ -308,6 +310,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("answer"),
     ...{ id: z.uuid(), block: z.uuid(), text: words },
+  }),
+  // The owner tried what only they can check, or does not need it.
+  z.strictObject({
+    type: z.literal("tried"),
+    ...{ id: z.uuid(), check: z.uuid() },
   }),
   z.strictObject({
     type: z.literal("recheck"),

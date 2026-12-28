@@ -1,14 +1,70 @@
-import { RotateCcw, Send } from "lucide-react";
+import { Check as Done, RotateCcw, Send } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { reasonLimit, type Check } from "../../shared/schema/checks.ts";
+import { askReasons, recommendationOf } from "../../shared/asking.ts";
+import {
+  reasonLimit,
+  type AskReason,
+  type Check,
+} from "../../shared/schema/checks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { lastCheck } from "../../shared/final.ts";
+import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { finalAnswer } from "../../shared/workflows.ts";
 import { answerLabel, eventText, whatHappened } from "../lib/checks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { ago, type Entry } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { MergeState } from "./Merge.tsx";
+
+// Which of the few reasons a question has.
+export const Because = ({ reason }: { reason: AskReason }) => (
+  <p className="because">
+    <small>Why it asks you</small>
+    {askReasons[reason].label}.
+  </p>
+);
+
+// What was decided without the owner, one sentence each.
+export function Decisions({ check }: { check?: Check }) {
+  const { decisions = [] } = check?.answer ?? {};
+  if (!decisions.length) return null;
+  return (
+    <section className="decisions" aria-label="Decisions">
+      <h5>What the Chief of Staff decided</h5>
+      <ul>
+        {decisions.map((text, i) => (
+          <li key={i}>{text}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// What only the owner can check, once the work is merged.
+export function ToTry({
+  run,
+  change: { act, busy },
+}: {
+  run: ShownRun;
+  change: ReturnType<typeof useWorkflowChange>;
+}) {
+  const text = toTryOf(run);
+  return text ? (
+    <section className="final-decision" aria-label="To try yourself">
+      <h4>To try yourself</h4>
+      <p>{text}</p>
+      <button
+        className="primary"
+        disabled={busy}
+        onClick={() =>
+          act({ type: "tried", id: run.id, check: lastCheck(run)!.requestId })
+        }
+      >
+        <Done />
+        Mark as done
+      </button>
+    </section>
+  ) : null;
+}
 
 // One final check: its answer for its commit, the reason, and what happened next.
 export function FinalCheck({
@@ -40,8 +96,21 @@ export function FinalCheck({
           {ago(answer?.at ?? at)}
         </span>
       </summary>
-      {answer?.question && <p>{answer.question}</p>}
+      {answer?.because && <Because reason={answer.because} />}
+      {answer?.question && (
+        <p>
+          {answer.kind === "back" && "It keeps a question for you: "}
+          {answer.question}
+        </p>
+      )}
       {answer && <p>{answer.reason}</p>}
+      <Decisions check={check} />
+      {answer?.toTry && (
+        <p>
+          <b>To try yourself</b> {answer.toTry}
+          {check.tried && ` You marked it as done ${ago(check.tried)}.`}
+        </p>
+      )}
       {label === "Checking" && <p>Its agent did not answer yet.</p>}
       {whatHappened(check).map((event) => (
         <p key={event.kind + event.at} className="next">
@@ -74,26 +143,45 @@ export function FinalChecks({ run }: { run: ShownRun }) {
   );
 }
 
-// What the owner can do with the answer of the last final check.
-export function Decision({
-  run,
-  source,
-  change: { act, busy },
-}: {
+type DecisionProps = {
   run: ShownRun;
   // The panel to return to.
   source?: Entry;
   change: ReturnType<typeof useWorkflowChange>;
-}) {
+};
+
+// What the owner can do with the answer of the last final check. The text of one question
+// never stays for the next one.
+export function Decision(props: DecisionProps) {
+  const { run } = props;
+  const last = lastCheck(run);
+  return finalAnswer(run) && last && !run.dismissed ? (
+    <Answer
+      key={`${last.requestId} ${last.events.length}`}
+      {...props}
+      last={last}
+    />
+  ) : null;
+}
+
+function Answer({
+  run,
+  source,
+  change: { act, busy },
+  last,
+}: DecisionProps & { last: Check }) {
   const { pulls } = useDucky();
-  const [text, setText] = useState("");
+  const recommended = recommendationOf(run);
+  const message = recommended?.do === "send" ? recommended.message : "";
+  const [text, setText] = useState(message);
   const help = useId();
-  const state = finalAnswer(run);
-  const check = lastCheck(run)?.requestId;
-  if (!state || !check || run.dismissed) return null;
+  const state = finalAnswer(run)!;
   const { id, pull } = run;
+  const check = last.requestId;
   const pr = pulls.find((p) => p.url.toLowerCase() === pull?.url.toLowerCase());
-  const merge = pr && <MergeState pr={pr} source={source} />;
+  const merge = pr && (
+    <MergeState pr={pr} source={source} main={recommended?.do === "merge"} />
+  );
   const answer = (
     <>
       <label>
@@ -106,11 +194,12 @@ export function Decision({
         />
       </label>
       <small id={help}>
-        It goes to the bot that wrote the code. A new final check follows.
+        {message && "This is the recommendation. Change what you want. "}It goes
+        to the bot that wrote the code. A new final check follows.
       </small>
       <div className="flex flex-wrap gap-2">
         <button
-          className="secondary"
+          className={message ? "primary" : "secondary"}
           disabled={busy || !text.trim()}
           onClick={() => act({ type: "reply", id, check, text: text.trim() })}
         >
@@ -133,12 +222,25 @@ export function Decision({
       {state.kind === "asks" ? (
         <>
           {/* The question is already above. */}
+          {state.because && <Because reason={state.because} />}
           {state.question && <p>{state.reason}</p>}
-          {answer}
-          {merge}
+          <Decisions check={last} />
+          {recommended?.do === "merge" ? (
+            <>
+              <p>The Chief of Staff recommends to merge it.</p>
+              {merge}
+              {answer}
+            </>
+          ) : (
+            <>
+              {answer}
+              {merge}
+            </>
+          )}
         </>
       ) : (
         <>
+          <Decisions check={last} />
           {merge}
           <details>
             <summary>Ask for a change, or for a new check</summary>

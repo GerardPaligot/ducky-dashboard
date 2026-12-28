@@ -16,6 +16,7 @@ export const go: Unblocking = {
 };
 export const asks: Unblocking = {
   ...{ answer: "ask", question: "Can the app forget the old photos?" },
+  because: "loss",
   ...{ message: "Keep the old photos.", reason: "It deletes stored data." },
 };
 

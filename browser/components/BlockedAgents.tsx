@@ -15,6 +15,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
+import { Because } from "./FinalChecks.tsx";
 
 // Each time that an agent of this task stopped before its step was done, the latest first.
 export function BlockedAgents({ run }: { run: ShownRun }) {
@@ -23,7 +24,7 @@ export function BlockedAgents({ run }: { run: ShownRun }) {
   const now = openBlock(run)?.block.id;
   return (
     <section className="blocked-agents" aria-label="Blocked agents">
-      <h4>When its agent was blocked</h4>
+      <h4>When its agent failed or was blocked</h4>
       {blocks.toReversed().map((block) => (
         <Blocked
           key={block.id}
@@ -49,25 +50,32 @@ function Blocked({
   // Whether the bots review this task in Ducky.
   inDucky: boolean;
 }) {
-  const { answer, at, events, said, step, why } = block;
+  const { answer, at, events, said, why } = block;
   const { tone, label } = blockLabel(block, stopped);
   return (
     <details className="final-check" open={open}>
       <summary>
         <span className={tone}>{label}</span>
         <span className="muted">
-          {stepNames[placeOf(step, inDucky)]} · {ago(answer?.at ?? at)}
+          {stepNames[placeOf(block, inDucky)]} · {ago(answer?.at ?? at)}
         </span>
       </summary>
       <p>{why}</p>
-      <h5>The agent wrote</h5>
-      <Message text={said} />
+      {said.trim() && (
+        <>
+          <h5>The agent wrote</h5>
+          <Message text={said} />
+        </>
+      )}
       {answer && (
         <>
           <h5>The Chief of Staff wrote</h5>
+          {answer.because && <Because reason={answer.because} />}
           {answer.question && <p className="words">{answer.question}</p>}
           <p className="words">
-            {answer.kind === "ask" && <small>What it suggests to answer</small>}
+            {answer.kind === "ask" && (
+              <small>What it recommends to answer</small>
+            )}
             {answer.message}
           </p>
           <p className="words">
@@ -104,7 +112,7 @@ export function OwnAnswer({ run, change }: { run: ShownRun; change: Change }) {
 function Form({
   runId,
   block,
-  asks: { message = "", question, reason, yours },
+  asks: { because, message = "", question, reason, yours },
   change: { act, busy },
 }: {
   runId: string;
@@ -125,6 +133,7 @@ function Form({
       }}
     >
       {/* Without a question, the reason is already above. */}
+      {because && <Because reason={because} />}
       {question && <p>{reason}</p>}
       <label>
         Your answer to the agent
@@ -139,7 +148,7 @@ function Form({
         {message &&
           (yours
             ? "This is your last text, which Ducky could not send. "
-            : "The Chief of Staff suggests this text. Change what you want. ")}
+            : "This is the recommendation. Change what you want. ")}
         It goes to the agent in its own conversation, and gives it no other
         permission.
       </small>

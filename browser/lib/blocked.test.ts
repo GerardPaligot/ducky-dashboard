@@ -9,7 +9,7 @@ import { withWorkflow } from "./work.ts";
 
 const at = "2026-03-10T10:00:00.000Z";
 const id = "00000000-0000-4000-8000-000000000001";
-const sent = (by: "you" | "lead"): BlockEvent => ({
+const sent = (by: "you" | "lead" | "ducky"): BlockEvent => ({
   ...{ kind: "sent", at, by, text: "Go on.", requestId: id },
 });
 const over = (how: "on" | "changed"): BlockEvent => ({ kind: "over", at, how });
@@ -35,6 +35,21 @@ test("each blocked moment says who answered", () => {
   assert.equal(label(sent("lead"), over("on")), "The Chief of Staff answered");
   assert.equal(label(sent("you")), "You answered");
   assert.equal(label(over("changed")), "No answer was sent");
+  assert.equal(label(sent("ducky")), "Ducky started it again");
+});
+
+test("the task says that Ducky started a failed agent again, without the owner", () => {
+  const again = block({ failed: true, events: [sent("ducky")] });
+  const { label, tone, detail } = runLabel(
+    run({ blocks: [again], state: { kind: "waiting", step: "code" } }),
+  );
+  assert.equal(tone, "running");
+  assert.notEqual(label, "Needs you");
+  assert.match(detail!, /so Ducky started it again\.$/);
+  assert.match(
+    blockEventText(again.events[0], again),
+    /^Ducky started it again, with what was already done/,
+  );
 });
 
 test("an answer that never went out does not count as one", () => {

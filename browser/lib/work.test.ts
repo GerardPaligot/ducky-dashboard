@@ -1330,10 +1330,55 @@ test("Who merges and the files that Ducky never merges change apart, each in one
       ["/two", "you", ["a/"]],
     ],
   );
+  // Both choices of one click.
+  const answers = withWorkflow(two, {
+    ...{ type: "merging", sourceId: "/one", by: "lead", answering: "lead" },
+  });
+  assert.deepEqual(answers.answering, [{ sourceId: "/one", by: "lead" }]);
+  assert.equal(answers.merging!.find((m) => m.sourceId === "/one")!.by, "lead");
   // A change of the workflow keeps them.
   const workflow = { sourceId: "/one", on: true, openPR: false };
   const saved = withWorkflow(two, { type: "save", workflow });
   assert.deepEqual(saved.merging, two.merging);
+});
+
+test("What only the owner can try is in the list after the merge, until it is done", () => {
+  const answer = {
+    ...{ kind: "merge" as const, at: answeredAt, reason: "Done." },
+    toTry: "Open it on your phone.",
+  };
+  const before = checked(answer);
+  const listed = (data: Snapshot) =>
+    queue(data).map(({ entry, reason }) => [entry.kind, reason]);
+  assert.deepEqual(listed(before), [["Workflow", "Ready to merge"]]);
+  const [run] = before.workflows!.runs;
+  const merged = {
+    ...before,
+    prs: [],
+    workflows: {
+      ...before.workflows!,
+      runs: [
+        {
+          ...run,
+          state: {
+            ...{ kind: "stopped" as const, step: "final" as const },
+            ...{ at: answeredAt, reason: "Ducky merged the pull request." },
+          },
+          dismissed: true as const,
+          checks: run.checks!.map((c) => ({
+            ...c,
+            events: [
+              { kind: "merged" as const, at: answeredAt, by: "ducky" as const },
+            ],
+          })),
+        },
+      ],
+    },
+  };
+  assert.deepEqual(listed(merged), [["Workflow", "To try yourself"]]);
+  const request = { type: "tried", id: finalId, check: finalId } as const;
+  const workflows = withWorkflow(merged.workflows, request);
+  assert.deepEqual(listed({ ...merged, workflows }), []);
 });
 
 test("After an answer to the final check, the workflow goes on without the owner", () => {

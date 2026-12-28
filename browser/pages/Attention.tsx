@@ -41,6 +41,7 @@ import {
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";
+import { toTryOf } from "../../shared/final.ts";
 import { redOf } from "../../shared/health.ts";
 import {
   progressLabel,
@@ -77,7 +78,7 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
     entry.kind === "Plan"
       ? planStatus(entry.value, false).detail
       : entry.kind === "Workflow"
-        ? runLabel(entry.value).detail
+        ? (toTryOf(entry.value) ?? runLabel(entry.value).detail)
         : entry.kind === "Design"
           ? designLabel(entry.value.state, entry.value.opinion).detail
           : entry.kind === "Branch"

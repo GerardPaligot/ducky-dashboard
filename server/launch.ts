@@ -295,6 +295,7 @@ export const readyAgents = async (
   project: DuckyProject,
   catalog: Catalog,
   assignments: Assignment[],
+  failed = false,
 ) =>
   eligibleAgents(
     {
@@ -305,6 +306,7 @@ export const readyAgents = async (
       agents: await describeAgents(catalog, project.sourceId),
     },
     project.id,
+    failed,
   );
 
 // Finds the agent that wrote a pull request, if it can work on it now. The page only
@@ -1246,7 +1248,7 @@ export async function launch(
             uncheckedTools(current, ", where this checkout may be busy"),
           );
         const target = (
-          await readyAgents(projects, project, current, others())
+          await readyAgents(projects, project, current, others(), !!blocked)
         ).find(
           (a) =>
             a.id === existingAgentId &&
