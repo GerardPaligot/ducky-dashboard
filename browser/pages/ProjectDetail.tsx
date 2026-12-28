@@ -44,9 +44,14 @@ export function ProjectDetail({
   const [other, setOther] = useState<string>(history.state?.tab ?? "Overview");
   useEffect(() => {
     const back = () => setOther((old) => history.state?.tab ?? old);
-    window.addEventListener("hashchange", back);
-    return () => window.removeEventListener("hashchange", back);
+    // Two of these tabs have the same address, so the hash may not change.
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
   }, []);
+  // An address that was just opened has no tab yet.
+  useEffect(() => {
+    if (!history.state?.tab) history.replaceState({ tab: other }, "");
+  });
   const chosen = projectTab ?? other;
   const { app } = project.services.crashes ?? {};
   const crashes = app

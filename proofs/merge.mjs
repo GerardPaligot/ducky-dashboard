@@ -40,7 +40,7 @@ const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, card, openTask, shot } = demo;
-  const { attention, wide, narrow, fits, tabs } = demo;
+  const { attention, wide, narrow, fits, nav, tabs } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
   const mergeOf = (name) => button("Merge " + name);
@@ -243,9 +243,33 @@ await proveDemo(async (demo) => {
   await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
   assert.equal(await map.locator(".worktree b").count(), 2);
   await views("offer-project");
-  await page.goBack();
-  await map.getByRole("heading", { name: "Needs attention" }).waitFor();
-  assert(page.url().endsWith("#projects/notes"));
+  // Back returns to the tab of the button, also after a visit to other tabs.
+  const tab = (name) =>
+    tabs.getByRole("button", { name: new RegExp("^" + name) });
+  const backTo = async (name, ...visited) => {
+    for (const other of visited) await tab(other).click();
+    await page.goBack();
+    await tabs
+      .locator("[aria-pressed=true]")
+      .filter({ hasText: new RegExp("^" + name) })
+      .waitFor();
+    assert(page.url().endsWith("#projects/notes"), page.url());
+  };
+  const again = async () => {
+    await page.evaluate(
+      () => (location.hash = "#projects/notes/worktrees/pull/example/notes/17"),
+    );
+    await map.getByText("worktrees of the pull request #17").waitFor();
+  };
+  await backTo("Overview", "Tasks");
+  await again();
+  await backTo("Overview", "Tasks", "Worktrees");
+  // The menu leads to the project that is already on screen.
+  await nav.getByRole("button", { name: "notes", exact: true }).click();
+  await again();
+  await backTo("Overview", "Tasks", "Worktrees");
+  await again();
+  await backTo("Overview");
   await page.goForward();
   for (const name of [own, review])
     await map.getByLabel(name, { exact: true }).waitFor();
@@ -327,14 +351,15 @@ await proveDemo(async (demo) => {
   assert.equal(await map.locator(".worktree b").count(), 2);
   await page.goBack();
   await inTasks();
-  await page.evaluate(
-    () => (location.hash = "#projects/notes/worktrees/pull/example/notes/17"),
-  );
-  await map.getByText("worktrees of the pull request #17").waitFor();
+  await again();
   await page.reload();
   await map.getByText("worktrees of the pull request #17").waitFor();
   await page.goBack();
   await inTasks();
+  await again();
+  await backTo("Tasks", "Activity");
+  await again();
+  await backTo("Tasks", "Activity", "Worktrees");
 });
 
 // What the page sends, and what it does with each answer.
