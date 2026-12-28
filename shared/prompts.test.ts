@@ -14,7 +14,7 @@ const before: Record<string, string> = {
   "ci-fixer": "4d75a2bb7c2bd9c5",
   "conflict-fixer": "acb202110f35cb4f",
   custom: "a7e20344e05b49ed",
-  "final-checker": "17ae3661e348ef37",
+  "final-checker": "521213762b05d8bc",
   "final-fixer": "1ef383ca93ae8fe4",
   "findings-fixer": "ffef298bdee8b677",
   investigator: "29710aea1fef6755",
@@ -40,7 +40,7 @@ const added = {
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
-  "block-checker": "7ee649fcb495e4e0",
+  "block-checker": "fc015b1af3bc3215",
   "block-fixer": "82adb2d8d91dc2cc",
 };
 

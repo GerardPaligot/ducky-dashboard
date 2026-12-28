@@ -428,7 +428,7 @@ export function ProjectWorkflow({
             <ul>
               {triggers.filter((t) => t.id === "conflicts").map(slotOf)}
               <li className="panel trigger">
-                <b>An agent of a plan stops before its step is done</b>
+                <b>An agent stops before its step is done</b>
                 {inTeam ? (
                   <p>
                     You answer it in each new project, until you change it

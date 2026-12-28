@@ -6,11 +6,13 @@ import assert from "node:assert/strict";
 import { studio, type Studio } from "../designs.fixture.ts";
 import { setPlace } from "../local.fixture.ts";
 import { folder } from "../../testing/folder.ts";
+import { type Block } from "../../shared/schema/blocks.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
 import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
+import { blockSince } from "./format.ts";
 
 // A project with this many reviewers. `needsCopy` says if the release from before the
 // step cannot read what the step stored.
@@ -200,4 +202,19 @@ test("An activity from before the merges of Ducky still shows", () => {
     );
     activity.close();
   }
+});
+
+test("A blocked agent needs the first release that knows its step and who wrote to it", () => {
+  const at = "2026-03-10T10:00:00.000Z";
+  const id = "00000000-0000-4000-8000-000000000001";
+  const since = (step: Block["step"], ...by: ("lead" | "ducky")[]) =>
+    blockSince({
+      ...{ id, step, agentId: "a", updatedAt: at, at, said: "", why: "" },
+      events: by.map((by) => ({
+        ...{ kind: "sent", at, by, text: "Go on.", requestId: id },
+      })),
+    });
+  assert.deepEqual([since("code"), since("open", "lead")], [17, 17]);
+  assert.deepEqual([since("review"), since("fix", "lead")], [19, 19]);
+  assert.equal(since("code", "ducky"), 20);
 });

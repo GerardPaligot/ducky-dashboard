@@ -1,4 +1,6 @@
 // What the agent of a final check reads, and its one answer.
+import { isDeepStrictEqual } from "node:util";
+import { howToAsk } from "../shared/asking.ts";
 import {
   checkPath,
   checkState,
@@ -7,6 +9,7 @@ import {
 } from "../shared/final.ts";
 import { acceptedIn, lessonsGoal } from "../shared/lessons.ts";
 import {
+  decisionLimits,
   reasonLimit,
   type Check,
   type Verdict,
@@ -37,21 +40,31 @@ export function findCheck(
   return run ? { runId: run.id, requestId } : undefined;
 }
 
+const always = { commit: "<commit>", reason: "…", decisions: ["…"] };
+
 export const howToAnswer = {
   send: "One of these as JSON, once.",
-  merge: { answer: "merge", commit: "<commit>", reason: "…" },
-  back: {
-    ...{ answer: "back", to: '"findings" or "ci"' },
-    ...{ commit: "<commit>", reason: "…" },
-  },
+  merge: { answer: "merge", ...always },
+  back: { answer: "back", to: '"findings" or "ci"', ...always },
   ask: {
-    ...{ answer: "ask", commit: "<commit>" },
-    ...{ question: "…", reason: "…" },
+    ...{ answer: "ask", because: howToAsk.because },
+    ...{ ...always, question: "…" },
+    recommend: { do: "merge or send", message: "…" },
+  },
+  because: howToAsk.reasons,
+  more: {
+    message: "In recommend, only with send: what the author gets.",
+    question: "With back, for the owner once nothing is left to fix.",
+    toTry:
+      "With merge or ask, what you could not check and only the owner can, such as on a phone. Leave it out for a doubt or a choice, which goes in decisions.",
   },
   findings: [{ ids: ["<id>"], value: importance.options.join(" or ") }],
   rules: [
     "The commit is the head of the pull request that you checked.",
-    `A reason and a question have at most ${reasonLimit} characters each.`,
+    "Ducky refuses ask without one of the reasons in `because`. For anything else, decide yourself with merge or back.",
+    `Each text has at most ${reasonLimit} characters. \`decisions\` has at most ${decisionLimits.count} sentences of ${decisionLimits.length} characters, and is empty if you decided nothing.`,
+    "The images show the change as a test took them. Download each one with the same header to a temporary folder outside the worktree, then delete it. They prove nothing alone, and those of another commit can be wrong.",
+    'Judge each finding by the problem in the code and not by what became of it. The value is "bug" for a real bug, "test" for a missing test, "improvement" for a small improvement, or "none" for no value. One row is one problem, with the IDs of every finding about it, also from another reviewer.',
     "With `findings`, each finding of the list is in one row at most. Ducky reads this part alone, so an error in it changes nothing else.",
   ],
 };
@@ -110,15 +123,21 @@ function wasAlive(ducky: Context, key: CheckKey, catalog?: Catalog) {
   return alive;
 }
 
-const sameAnswer = (
-  { answer: known, head }: Check,
-  { answer, commit, reason, ...others }: Verdict,
-) =>
-  commit === head &&
-  known?.kind === answer &&
-  known.reason === reason &&
-  known.to === ("to" in others ? others.to : undefined) &&
-  known.question === ("question" in others ? others.question : undefined);
+// The answer as Ducky keeps it. What the findings are worth is kept elsewhere.
+const wordsOf = ({
+  answer: kind,
+  commit: _,
+  findings: __,
+  ...words
+}: Verdict) => ({
+  kind,
+  ...words,
+});
+
+function sameAnswer({ answer, head }: Check, value: Verdict) {
+  const { at: _, ...known } = answer!;
+  return value.commit === head && isDeepStrictEqual(known, wordsOf(value));
+}
 
 export async function receiveVerdict(
   ducky: Context,
@@ -147,15 +166,15 @@ export async function receiveVerdict(
       409,
       `This check is about the commit ${found.check.head}. Ducky did not take the answer.`,
     );
-  const { answer: kind, commit: _, findings, ...words } = value;
+  const { findings } = value;
   try {
     if (findings !== undefined) ducky.resultEngine.judge(found.run, findings);
   } catch {
     process.stderr.write("Ducky could not note what the findings are worth.\n");
   }
   ducky.workflows.answer(key.runId, key.requestId, {
-    ...{ kind, at: new Date().toISOString() },
-    ...words,
+    ...wordsOf(value),
+    at: new Date().toISOString(),
   });
   return ok();
 }
@@ -163,13 +182,18 @@ export async function receiveVerdict(
 const earlier = ({ head, answer, events }: Check) => ({
   commit: head,
   answer: answer?.kind ?? "none",
-  reason: answer?.reason,
-  question: answer?.question,
+  ...{ reason: answer?.reason, question: answer?.question },
+  ...{ because: answer?.because, decisions: answer?.decisions },
   then: events.map((event) => ({
     what: event.kind,
     to: event.kind === "sent" ? event.to : undefined,
     fromTheOwner: event.kind === "sent" ? event.text : undefined,
-    reason: event.kind === "asked" ? event.reason : undefined,
+    reason:
+      event.kind === "asked"
+        ? event.reason
+        : event.kind === "again"
+          ? event.failed
+          : undefined,
   })),
 });
 

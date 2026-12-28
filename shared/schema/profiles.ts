@@ -291,7 +291,7 @@ export const profiles = [
     label: "Blocked agent",
     use: "Unblock an agent",
     description:
-      "Look at an agent that is blocked in a task of an approved plan, and give Ducky one answer. Do not edit code.",
+      "Look at an agent that failed or is blocked in a task, and give Ducky one answer. Do not edit code.",
     requiresPR: false,
     edits: false,
     pushes: false,

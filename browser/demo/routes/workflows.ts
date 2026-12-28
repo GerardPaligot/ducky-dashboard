@@ -1,5 +1,10 @@
 import { askingBlock } from "../../../shared/blocked.ts";
-import { lastCheck, mayMerge, mergingOf } from "../../../shared/final.ts";
+import {
+  lastCheck,
+  mayMerge,
+  mergingOf,
+  toTryOf,
+} from "../../../shared/final.ts";
 import { limitsOf, reviewersName } from "../../../shared/limits.ts";
 import {
   countFindings,
@@ -57,6 +62,11 @@ function check(request: WorkflowRequest) {
         !finalAnswer(run) ||
         lastCheck(run)?.requestId !== request.check
       )
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
+    if (request.type === "tried") {
+      if (!toTryOf(run) || lastCheck(run)?.requestId !== request.check)
         throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
@@ -289,6 +299,7 @@ function answerMerge(id: string) {
                 ...{ kind: "merge", at: ago(0) },
                 reason:
                   "The last point is settled. No comment is open, and CI passed.",
+                decisions: ["Kept the other texts, because they are clear."],
               },
             },
       ),

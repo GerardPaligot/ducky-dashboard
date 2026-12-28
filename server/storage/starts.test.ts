@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import {
   automatic,
   byHand,
+  lead,
   review,
   thread,
   uuid,
@@ -17,10 +18,15 @@ import {
   lastState,
   merge,
   pushes,
+  setMerger,
   verdictOf,
   written,
 } from "../final.fixture.ts";
-import { answer as answerBlocked, looking } from "../unblock.fixture.ts";
+import {
+  answer as answerBlocked,
+  looking,
+  planned,
+} from "../unblock.fixture.ts";
 import assert from "node:assert/strict";
 import {
   closeSync,
@@ -652,6 +658,28 @@ test("An older release gets nothing about a blocked agent that it cannot read", 
   db.close();
   assert.match(left, new RegExp(l.id));
   assert.doesNotMatch(left, /block-checker|block-fixer|blocks/);
+});
+
+test("An older release gets nothing about an agent that Ducky started again", async (t) => {
+  const l = await planned(t, {
+    settings: { final: lead },
+    prepare: (w) => setMerger(w, "lead"),
+  });
+  const { w } = l;
+  const older = new DatabaseSync(backUp(w.dbPath, copy));
+  older.exec("PRAGMA user_version = 19");
+  older.close();
+  w.end(l.author, { status: "failed" });
+  await l.look();
+  assert.equal(w.state.sent.length, 1);
+  await goBack(w);
+  let left = "";
+  const db = new DatabaseSync(w.dbPath);
+  for (const table of ["assignments", "workflowRuns"])
+    left += JSON.stringify(db.prepare(`SELECT record FROM ${table}`).all());
+  db.close();
+  assert.match(left, new RegExp(l.id));
+  assert.doesNotMatch(left, /ducky\\"|block-fixer|\\"blocks/);
 });
 
 test("The owner can ask for another check after a restore, without Resume", async (t) => {

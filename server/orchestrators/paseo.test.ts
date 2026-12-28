@@ -247,9 +247,11 @@ test("Paseo says which agent only another one in its folder keeps from a message
     );
     return agents.map((a) => [a.id, a.reusable, a.crowded]);
   };
-  assert.deepEqual(await crowded(row("author", "idle")), [
-    ["author", true, undefined],
-  ]);
+  // One that failed takes a message too.
+  for (const status of ["idle", "error"])
+    assert.deepEqual(await crowded(row("author", status)), [
+      ["author", true, undefined],
+    ]);
   assert.deepEqual(
     await crowded(row("author", "idle"), row("reader", "running")),
     [

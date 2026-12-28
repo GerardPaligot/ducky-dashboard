@@ -1,4 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { asksOnly } from "../../shared/asking.ts";
 import { answerLimit } from "../../shared/blocked.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -15,10 +16,10 @@ function ConfirmAnswering({ project: { name, sourceId } }: Props) {
     <>
       <Dialog.Title>Let the Chief of Staff answer in {name}?</Dialog.Title>
       <p>
-        When an agent of an approved plan stops before its step is done, the
-        Chief of Staff reads its answer and its work. It answers what is already
-        settled, and asks you everything else.
+        When an agent stops before its step is done, the Chief of Staff reads
+        what it wrote and its work, and answers it. You read the answers later.
       </p>
+      <p>{asksOnly}</p>
       <ul className="merge-risks">
         <li className="waiting">
           Nobody else reads an answer before the agent gets it.

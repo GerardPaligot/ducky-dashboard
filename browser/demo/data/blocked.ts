@@ -69,12 +69,12 @@ export const runs = [
     {
       said: "Two ways can save space:\n\n1. Keep a **smaller copy** of each photo.\n2. **Delete** the photos that are older than one year.\n\nWhich one do you want? I also need to know if a test on a real phone is necessary.",
       answer: {
-        ...{ kind: "ask", at: ago(10) },
+        ...{ kind: "ask", at: ago(10), because: "loss" },
         question: spaceQuestion,
         message:
           "Keep every photo, and store a smaller copy of each one. A test on a real phone is not necessary.",
         reason:
-          "The second way deletes stored photos, and neither the task nor the plan allows it. The plan already answers the question about the phone.",
+          "The second way deletes stored photos for good, and neither the task nor the plan allows it. The plan already answers the question about the phone.",
       },
       events: [],
     },

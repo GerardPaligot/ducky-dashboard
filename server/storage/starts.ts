@@ -22,7 +22,7 @@ import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
 import {
-  blocks,
+  blockSince,
   canWaitLong,
   formatOf,
   knowsLaunch,
@@ -397,15 +397,16 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
       theirs.prepare(`SELECT record FROM ${table} WHERE id=?`).get(id);
     return row ? recordOf(row) : undefined;
   };
-  // Its steps stay as in the copy, because the release that goes live wrote them there.
+  const format = formatOf(db);
+  // Its steps stay as in the copy, because the release that goes live wrote them there. It
+  // may not know every blocked agent, or their launches.
   const findRun = (id: string) => {
     const found = find("workflowRuns", id);
     if (!found) return;
     const value = run.omit({ next: true }).parse(found);
-    return answers ? value : { ...value, blocks: undefined };
+    const blocks = value.blocks?.filter((b) => blockSince(b) <= format);
+    return { ...value, blocks: blocks?.length ? blocks : undefined };
   };
-  // An older release cannot read the launches of the blocked agents, or what was said.
-  const answers = formatOf(db) >= blocks;
   if (!lacks("workflowRuns")) takeLocalIds(db, theirs);
   const runs = liveRuns(db);
   const plans = plansOf(db);
@@ -418,12 +419,11 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...runs.map(({ id, next, local }) => idsOf(id, next, local)),
     // Only the replaced database knows the checks since the copy.
     ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),
-    ...runs.map((r) => (answers ? blockLaunches(findRun(r.id) ?? r) : [])),
+    ...runs.map((r) => blockLaunches(findRun(r.id) ?? r)),
     ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
     ...launches.map((l) => idsOf(l.requestId, l.workflow)),
   ].flat();
   // Of the other launches, an older release may not know the use or the project.
-  const format = formatOf(db);
   const known = ownUses.filter((use) => knowsUse(format, use));
   const projects = db
     .prepare("SELECT id FROM projects")

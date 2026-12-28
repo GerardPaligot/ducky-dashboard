@@ -76,11 +76,20 @@ test("Ducky takes one answer, also after a lost response", async (t) => {
   assert.equal((await ask(w)).status, 401);
 });
 
+test("A question with another reason to ask is another answer", async (t) => {
+  const { w } = await looking(t);
+  assert.equal((await ask(w, asks)).status, 200);
+  assert.equal((await ask(w, asks)).status, 200);
+  assert.equal((await ask(w, { ...asks, because: "cost" })).status, 409);
+});
+
 for (const [name, value] of [
   ["no reason", { ...go, reason: "" }],
   ["a word that Ducky does not know", { ...go, answer: "merge" }],
   ["a permission", { ...go, permissions: ["push"] }],
   ["a question without a message", { ...asks, message: undefined }],
+  ["a question without a reason to ask", { ...asks, because: undefined }],
+  ["a reason that is not in the list", { ...asks, because: "I am not sure" }],
   ["a text that is too long", { ...go, message: "a".repeat(1501) }],
 ] as const)
   test(`An answer with ${name} is refused, and can be corrected`, async (t) => {

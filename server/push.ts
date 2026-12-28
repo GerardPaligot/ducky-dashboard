@@ -130,11 +130,16 @@ export function messageFor(
       path: "/#overview",
     };
   const [{ kind, item, title, detail }] = alerts;
+  // The decisions of a merge are all worth reading. A push service takes 4 KB at most.
+  const limit = kind === "workflow-merged" ? 1000 : 200;
+  const text = [title, detail].filter(Boolean).join(" · ");
   const number = kind.startsWith("pr-") ? "PR #" + item.split("#")[1] : "";
   return {
     title: activityLabels[kind] + (number && " · " + number),
     body: titles
-      ? [title, detail].filter(Boolean).join(" · ").slice(0, 200)
+      ? text.length > limit
+        ? text.slice(0, limit - 1) + "…"
+        : text
       : "Open Ducky to see it.",
     path: "/#open/" + encodeURIComponent(item),
   };

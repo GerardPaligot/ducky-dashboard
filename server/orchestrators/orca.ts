@@ -288,7 +288,10 @@ const agentOptions = (request: LaunchInput) => [
 function statusOf(agent: z.infer<typeof agentRow>): Agent["status"] {
   if (agent.state === "blocked" || agent.state === "waiting") return "waiting";
   if (agent.state === "done")
-    return agent.mainAgent?.outcome === "failure" ? "failed" : "done";
+    // The owner stopped it, which can also look like a failure.
+    return agent.mainAgent?.outcome === "failure" && !agent.interrupted
+      ? "failed"
+      : "done";
   // An unknown state must never look safe to reuse.
   return "running";
 }
