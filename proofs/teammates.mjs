@@ -14,7 +14,7 @@ await proveDemo(async (demo) => {
   const views = viewsOf(demo);
   const open = async (task) => {
     await page.goto(base + "/?demo#" + task);
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await demo.newAgent.click();
   };
   const details = dialog.locator(".launch-details");
   const line = details.locator("summary");
@@ -53,11 +53,11 @@ await proveDemo(async (demo) => {
 
   // Details opened for the account of Swift, and stays open until the owner closes it.
   await line.click();
-  // Two rows of teammates, what Cook does and where the bots review still leave most of
-  // the dialog in view.
+  // Two rows of teammates, what Cook does, one step under the other and where the bots
+  // review still leave most of the dialog in view.
   assert.equal(await details.evaluate((el) => el.open), false);
   const height = await dialog.evaluate((el) => el.scrollHeight);
-  assert(height <= 1050, height + " pixels");
+  assert(height <= 1150, height + " pixels");
   assert.match(
     await line.innerText(),
     /Paseo · Codex · Default model · Starts now/,
@@ -169,7 +169,8 @@ await prove(async (live) => {
     bot("p1", "Helper", { kind: "implementer" }),
   ];
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
-  await dialog.getByRole("button", { name: "New agent" }).click();
+  await live.openMore();
+  await live.newAgent.click();
   const cards = dialog.locator(".cards").first().locator(".mate");
   assert.equal(await cards.count(), 14);
   const rows = async () =>
@@ -208,7 +209,8 @@ await prove(async (live) => {
   const isOpen = () => details.evaluate((el) => el.open);
   const address = `${base}/#projects/${projectId}/tasks/123`;
   await page.goto(address);
-  await button("New agent").click();
+  await live.openMore();
+  await live.newAgent.click();
   await pickBot("Ann");
   await dialog.getByText("was signed out in Paseo").waitFor();
   await details.locator(":scope > summary").click();

@@ -197,10 +197,16 @@ export const findingOf = (pr: PR, data: Snapshot) =>
   data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
 
 // The agent got the findings, and pushed nothing and answered nothing.
-const unhandled = (pr: PR, data: Snapshot) =>
+export const unhandled = (pr: PR, data: Snapshot) =>
   findingOf(pr, data)?.sent?.state === "nothing";
 
 export const unhandledLabel = "Findings not handled";
+
+// An agent could not solve them, and no workflow does.
+export const conflictsRemain = (pr: PR, data: Snapshot) =>
+  !!pr.conflicts &&
+  fixOf(pr, data)?.state === "remain" &&
+  !handlesConflicts(pr, data);
 
 // The workflow of a task: the one that goes on, or the last one.
 export const runOf = (taskId: string, { workflows }: Snapshot) =>
@@ -895,13 +901,7 @@ export function queue(page: Snapshot, overview = page) {
     // The design or the workflow says it for its task.
     const said = [...reviews, ...urgent].some((x) => x.taskId === task.id);
     const reasons = [
-      ...(!said &&
-      prs.some(
-        (p) =>
-          p.conflicts &&
-          fixOf(p, data)?.state === "remain" &&
-          !handlesConflicts(p, data),
-      )
+      ...(!said && prs.some((p) => conflictsRemain(p, data))
         ? ["Conflicts remain"]
         : []),
       ...(!said && prs.some((p) => unhandled(p, data)) ? [unhandledLabel] : []),

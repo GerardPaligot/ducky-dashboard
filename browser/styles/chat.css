@@ -96,10 +96,7 @@
   }
 }
 .task-talk {
-  margin-block: 16px;
-  padding: 14px;
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
+  margin-bottom: 14px;
   overflow-wrap: anywhere;
 }
 .task-talk:focus {
@@ -108,32 +105,32 @@
 .task-talk:focus-visible {
   outline: 2px solid var(--accent);
 }
-.popup .task-talk p {
-  margin-block: 6px;
-}
 .popup .task-talk .secondary {
   width: fit-content;
-  margin-block: 10px 0;
+  margin-block: 6px 0;
   padding: 7px 10px;
   color: var(--mid);
 }
-.task-talk h4 {
+.talk-deeds {
   margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.talk-deeds h4 {
   font-weight: 600;
 }
-.task-talk li {
+.talk-deeds li {
   margin-top: 8px;
   padding-left: 10px;
   border-left: 2px solid var(--stroke);
   font-size: 12px;
 }
-.task-talk b {
+.talk-deeds b {
   font-weight: 500;
 }
-.task-talk time {
+.talk-deeds time {
   color: var(--dim);
 }
-.task-talk .words {
+.talk-deeds .words {
   color: var(--mid);
   white-space: pre-wrap;
 }

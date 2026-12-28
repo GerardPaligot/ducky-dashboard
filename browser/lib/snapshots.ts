@@ -199,7 +199,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
         }
       : known;
   const linked = task && info.data?.prs;
-  const shown: Snapshot = !linked
+  const onPage: Snapshot = !linked
     ? checked
     : {
         ...checked,
@@ -217,6 +217,9 @@ export function useSnapshots(projectId?: string, taskId?: string) {
           ),
         ],
       };
+  // Not a copy of the overview, because `queue` takes another snapshot as the one of a
+  // project.
+  const shown = projectId ? onPage : data;
   return {
     live,
     detail,

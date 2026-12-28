@@ -168,7 +168,7 @@ try {
   const launchOf = async (name) => {
     await page.goto("about:blank");
     await page.goto(base + "/#projects/" + id + "/tasks/42");
-    await button("New agent").click();
+    await button("Start").click();
     await mate(dialog, name).check();
   };
   // The form of a new bot, where the default account of the project applies.
@@ -339,7 +339,7 @@ try {
   // A run outside a project asks the server where it starts.
   await page.goto("about:blank");
   await page.goto(base + "/#open/Task%3A43");
-  await button("Run with dstack").click();
+  await button("Start").click();
   await openDetails(dialog);
   await provider.selectOption("claude");
   await field.selectOption("work");

@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A stack in merge order, and the way from one pull request to the next.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, addProject, pickBot } = demo;
+  const { tabs, addProject, pickBot, openLine } = demo;
   await button("Pull requests").click();
   const stack = map.getByRole("group").filter({ hasText: "Stack ·" });
   await stack
@@ -107,7 +107,8 @@ await proveDemo(async (demo) => {
     .getByRole("heading", { name: "Add shortcuts to the downloads screen" })
     .waitFor();
   assert.equal(page.url(), address);
-  await linkedRow("Agent").first().click();
+  const agents = await openLine("Agents");
+  await agents.locator(".session .row").first().click();
   await button("New agent").click();
   await pickBot("Implementer");
   await button("Start Implementer").click();

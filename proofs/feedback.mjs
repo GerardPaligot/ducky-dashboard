@@ -7,7 +7,7 @@ import { answerProject } from "./lib/server.mjs";
 await prove(async (tools) => {
   const { page, base, map, dialog, button, shot } = tools;
   const { tabs, rows, unread, board, card, working } = tools;
-  const { inspectCard, feedback } = tools;
+  const { inspectCard, feedback, newAgent, openLine, openMore } = tools;
   const { taskChoice, model, reasoning, readPrompt, pickBot, adjust } = tools;
   const agents = dialog.getByRole("group", { name: "Which agent continues?" });
   const session = agents.getByRole("radio", { name: /Test session/ });
@@ -62,11 +62,14 @@ await prove(async (tools) => {
   await page.goto(base + "/#projects/" + projectId + "/tasks/123");
   await page.reload();
   await dialog.getByRole("link", { name: "Open Asana" }).waitFor();
+  // Also with every line open.
+  for (const line of await dialog.locator(".task-line > summary").all())
+    await line.click();
   assert.equal(await dialog.getByText("Private Asana description").count(), 0);
   const nativeLink = (scope) =>
     scope.getByRole("link", { name: "Open in Paseo" });
   assert.equal(
-    await nativeLink(dialog).getAttribute("href"),
+    await nativeLink(await openLine("Agents")).getAttribute("href"),
     "paseo://h/local/agent/sample1",
   );
   await unread.getByText("Linked only").waitFor();
@@ -77,7 +80,8 @@ await prove(async (tools) => {
   await rows.getByText("Second task").waitFor();
   assert.equal(await rows.getByText("Linked only").count(), 0);
   await page.goto(base + "/#projects/" + projectId + "/tasks/tasks/123");
-  await dialog.getByText("New agent").click();
+  await openMore();
+  await newAgent.click();
   await pickBot("Builder");
   const prompt = await readPrompt();
   assert.match(prompt, /123[\s\S]*example\/android/);
@@ -86,7 +90,7 @@ await prove(async (tools) => {
   await button("Start Builder").click();
   await dialog.getByText(/Test interruption/).waitFor();
   await button("Start Builder").click();
-  await dialog.getByText(/Unconfirmed/).waitFor();
+  await (await openLine("Agents")).getByText(/Unconfirmed/).waitFor();
   assert.equal(launches.length, 2);
   assert.deepEqual(launches[0], launches[1]);
   assert.equal(launches[0].projectId, projectId);
@@ -94,7 +98,7 @@ await prove(async (tools) => {
   assert.equal(launches[0].existingAgentId, undefined);
   assert.equal(launches[0].prompt, prompt);
   await page.reload();
-  await dialog.getByText(/Unconfirmed/).waitFor();
+  await (await openLine("Agents")).getByText(/Unconfirmed/).waitFor();
   await page.keyboard.press("Escape");
   await map.getByRole("button", { name: /^Board/ }).click();
   assert.equal(
@@ -104,7 +108,7 @@ await prove(async (tools) => {
   assert.equal(await card("Unlinked session").getByRole("button").count(), 1);
   await working.getByText("Unlinked session").waitFor();
   await inspectCard("Finished without PR");
-  await dialog.getByText("New agent").click();
+  await newAgent.click();
   assert.equal(await taskChoice.inputValue(), "789");
   // A task that only a branch names cannot be chosen.
   const tasks = await taskChoice.locator("option").allInnerTexts();
@@ -176,6 +180,7 @@ await prove(async (tools) => {
   Object.assign(scoped.agents[0], { status: "done" });
   await page.goto("about:blank");
   await page.goto(base + "/#projects/" + projectId + "/tasks/123");
+  await openMore();
   await button("Reuse agent").click();
   await session.check();
   await dialog

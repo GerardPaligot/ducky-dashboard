@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
-import { later, openTask } from "./lib/page.mjs";
+import { later, nowOf, openLine, openTask } from "./lib/page.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
 const output = fileURLToPath(new URL("output/conflicts", import.meta.url));
@@ -37,6 +37,10 @@ async function open(answer) {
     dialog,
     map,
     button: (name) => dialog.getByRole("button", { name, exact: true }),
+    // The line of the task that names each conflict, once it is open.
+    pulls: () => openLine(dialog, "Pull requests"),
+    fix: (area) =>
+      area.getByRole("button", { name: "Fix conflicts", exact: true }),
     // The agents that exist and the bots that start a new one, in one choice.
     who: dialog.getByRole("group", { name: "Who fixes the conflicts?" }),
     author: dialog.getByRole("radio", { name: /Wrote this pull request$/ }),
@@ -68,6 +72,7 @@ async function demo() {
     return route.abort();
   });
   const { page, dialog, map, button, who, author, names, worktree, views } = ui;
+  const { pulls, fix } = ui;
   await page.goto(base + "/?demo");
   await page.evaluate(() => document.fonts.ready);
   await page.goto(base + "/?demo#projects/notes/tasks");
@@ -81,9 +86,10 @@ async function demo() {
 
   // From the task to the form, and back without sending anything.
   await openTask(page, task);
-  await dialog.getByText("notes #15 conflicts with main").waitFor();
+  const line = await pulls();
+  await line.getByText("notes #15 conflicts with main").waitFor();
   await views("details");
-  await button("Fix conflicts").click();
+  await fix(line).click();
   await dialog
     .getByText("notes · #15 · Fix conflicts · Conflicts with main")
     .waitFor();
@@ -128,11 +134,19 @@ async function demo() {
   await page.goto(
     base + "/?demo#projects/notes/tasks/tasks/example%2Fnotes%2313",
   );
-  await button("Fix conflicts").click();
+  // The card has the same button, which also chooses the author.
+  await fix(nowOf(dialog)).click();
+  await dialog
+    .getByRole("radio", { name: /Wrote this pull request$/, checked: true })
+    .waitFor();
+  await button("Cancel").click();
+  await fix(await pulls()).click();
   await button("Cancel").click();
   await dialog.getByRole("heading", { name: task }).waitFor();
+  // The line that was open still is.
+  await line.getByText("#15 conflicts with main").waitFor();
   await views("panel");
-  await button("Fix conflicts").click();
+  await fix(line).click();
   await button("Send to agent").click();
   await dialog.getByText("Fixing conflicts", { exact: true }).last().waitFor();
   assert.equal(await button("Fix conflicts").count(), 0);
@@ -317,6 +331,7 @@ async function live() {
     });
   });
   const { page, dialog, map, button, who, author, names, worktree, views } = ui;
+  const { pulls, fix } = ui;
   const fixer = mate(who, "Fixer");
   await page.goto(base + "/#projects/" + id);
   await map.getByRole("button", { name: /^Board/ }).click();
@@ -325,19 +340,20 @@ async function live() {
     .filter({ hasText: "Conflicts remain" })
     .filter({ hasText: "Sample task" })
     .click();
-  await dialog
+  const line = await pulls();
+  await line
     .getByText("The last fix ended and the conflicts remain.")
     .waitFor();
   // The branch of a fork has a reason instead of the button.
-  await dialog.getByText("#8 conflicts with main").waitFor();
+  await line.getByText("#8 conflicts with main").waitFor();
   await dialog.getByText("The branch is in a fork").waitFor();
-  assert.equal(await button("Fix conflicts").count(), 1);
+  assert.equal(await fix(line).count(), 1);
   await views("remain");
 
   // Nothing can be sent before Ducky knows who wrote the pull request.
   let release;
   hold = new Promise((resolve) => (release = resolve));
-  await button("Fix conflicts").click();
+  await fix(line).click();
   await dialog.getByText("Checking which agent wrote").waitFor();
   assert(await button("Start Fixer").isDisabled());
   await dialog.getByText("Looking for its author…").waitFor();
@@ -382,7 +398,7 @@ async function live() {
   await dialog.getByRole("heading", { name: "Sample task" }).waitFor();
 
   written = undefined;
-  await button("Fix conflicts").click();
+  await fix(line).click();
   await dialog.getByText("Ducky could not check it.").waitFor();
   // Without its author, the form has only the bot.
   assert.deepEqual(await names(), ["Fixer"]);
@@ -400,7 +416,8 @@ async function live() {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await openTask(page, "Sample task");
-  await button("Fix conflicts").click();
+  await pulls();
+  await fix(line).click();
   await dialog.getByText("It is working.").waitFor();
   assert.deepEqual(await names(), ["Fixer", "Untangler"]);
   assert(await fixer.isChecked());
@@ -409,7 +426,7 @@ async function live() {
 
   // It can work again, and stays first and selected before them.
   written = { id: "author" };
-  await button("Fix conflicts").click();
+  await fix(line).click();
   await author.waitFor();
   assert(await author.isChecked());
   assert.deepEqual(await names(), ["Builder", "Fixer", "Untangler"]);
@@ -465,7 +482,9 @@ async function live() {
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await map.getByText("Conflicts remain").waitFor({ state: "hidden" });
   await openTask(page, "Sample task");
-  await dialog.getByText("Conflicts · Fixing conflicts").waitFor();
+  // The card says what goes on, and the line has both.
+  await nowOf(dialog).getByText("Fixing conflicts", { exact: true }).waitFor();
+  await dialog.getByText("2 open · Fixing conflicts · Conflicts").waitFor();
   await page.close();
 }
 

@@ -5,6 +5,7 @@ import { proveDemo } from "./lib/demo.mjs";
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, rows } = demo;
   const { wide, narrow, fits, openTask, readPrompt } = demo;
+  const { newAgent, openLine, openMore } = demo;
   const state = (title) =>
     rows.filter({ hasText: title }).locator(".task-state");
   await page.goto(base + "/?demo#projects/notes/tasks");
@@ -34,25 +35,39 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("asana-mobile");
   await openTask("Audit background sync retries");
-  await dialog.locator(".relation").waitFor();
-  await dialog.getByText("Ducky could not check 1 task.").waitFor();
+  const linked = await openLine("Linked tasks");
+  await linked.locator(".relation").waitFor();
+  await linked.getByText("Ducky could not check 1 task.").waitFor();
   assert(await fits(dialog));
   await shot("blocked-details-mobile");
-  await button("Run with dstack").click();
+  await newAgent.click();
   await dialog
     .locator(".blocked-by")
     .getByText("Ducky could not check 1 task.")
     .waitFor();
+  // Once for the form, and once for the task under it.
+  await page.keyboard.press("Escape");
+  await newAgent.waitFor();
   await page.keyboard.press("Escape");
   await wide();
   // A task opened outside its project shows the comments too.
   await openTask("Resolve edits made offline");
-  await dialog.getByText("1 unresolved comment", { exact: true }).waitFor();
+  await (
+    await openLine("Pull requests")
+  )
+    .getByText("1 unresolved comment", { exact: true })
+    .waitFor();
   await shot("linked-comments-dark");
   await page.keyboard.press("Escape");
   await openTask("Sync notes between devices");
-  await button("Run with dstack").click();
+  await openMore();
+  await newAgent.click();
   assert.match(await readPrompt(), /issues\/12 with gh/);
+  // The task comes back, with the focus where it was.
   await button("Cancel").click();
+  await dialog
+    .getByRole("heading", { name: "Sync notes between devices" })
+    .waitFor();
+  assert(await newAgent.evaluate((el) => el === document.activeElement));
   await page.keyboard.press("Escape");
 });

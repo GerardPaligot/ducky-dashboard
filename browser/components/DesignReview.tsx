@@ -1,10 +1,8 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   Copy,
   FastForward,
-  ListChecks,
   MessagesSquare,
   Rocket,
   Square,
@@ -30,14 +28,7 @@ import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
-import { taskHash } from "../lib/navigation.ts";
-import {
-  age,
-  designEntry,
-  designOf,
-  projectFor,
-  projectProblem,
-} from "../lib/work.ts";
+import { age, designEntry, projectFor, projectProblem } from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { Folded, Text } from "./DesignText.tsx";
@@ -181,7 +172,8 @@ function useChange(
   };
 }
 
-function Review({ design }: { design: ShownDesign }) {
+// The design of a task, and what the owner can do with it.
+export function DesignReview({ design }: { design: ShownDesign }) {
   const { data, show } = useDucky();
   const { id, path, designer, builder } = design;
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id);
@@ -258,8 +250,7 @@ function Review({ design }: { design: ShownDesign }) {
     ),
   ];
   return (
-    <section className="design-review" aria-label="Design">
-      <h3>Design</h3>
+    <div className="design-review">
       <Status tone={tone}>
         {label}
         {"at" in state && " · " + age(state.at)}
@@ -447,40 +438,6 @@ function Review({ design }: { design: ShownDesign }) {
           </button>
         </div>
       )}
-    </section>
-  );
-}
-
-// The design of a task, and what the owner can do with it.
-export function TaskDesign({ taskId }: { taskId: string }) {
-  // Only the overview has the latest state.
-  const { data } = useDucky();
-  const design = designOf(taskId, data);
-  return design ? <Review key={design.id} design={design} /> : null;
-}
-
-// Stands in for a task that the page on screen does not list.
-export function DesignDetails({ design }: { design: ShownDesign }) {
-  const { data } = useDucky();
-  const project = projectFor(designEntry(design), data);
-  return (
-    <>
-      <p className="label">Design</p>
-      <Dialog.Title>{design.title}</Dialog.Title>
-      {project ? (
-        <button
-          className="secondary"
-          onClick={() => {
-            location.hash = taskHash(project.id, design.taskId);
-          }}
-        >
-          <ListChecks />
-          Open its task in {project.name}
-        </button>
-      ) : (
-        <p className="muted">Its project is unavailable.</p>
-      )}
-      <Review key={design.id} design={design} />
-    </>
+    </div>
   );
 }

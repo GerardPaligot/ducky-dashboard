@@ -30,7 +30,7 @@ A reviewer that the owner starts later waits for whoever fixes the findings, and
 
 ## The findings
 
-- The snapshot has only counts. The page reads the texts with `GET /api/workflows/:id/findings` when the panel is open, and again when the counts change.
+- The snapshot has only counts. The page reads the texts with `GET /api/workflows/:id/findings` when the owner first opens the line **Review comments** of the [task](task-screen.md), and again when the counts change.
 - The ID of a finding is its launch and its place in the list, so a repeated request adds nothing.
 - An agent wrote each text. The page shows it as text, never as Markdown or HTML. In the pull request, it is inside a fence, so a name, a number or an address links to nothing and notifies nobody. About a secret, the summary gives no place, no text and no reason. In a prompt it is data.
 - Ducky refuses a text with a secret, a path of this Mac, or a title or link of a task in Asana. The name of a file is checked in the same way. Only the files that Git has at the reviewed commit, or that the change removed, can look like an ID or a secret.

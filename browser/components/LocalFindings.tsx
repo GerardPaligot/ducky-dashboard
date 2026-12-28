@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound, RotateCcw, Send } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { countFindings, findingDays } from "../../shared/local.ts";
 import {
@@ -227,74 +227,5 @@ function Finding({
           </>
         ))}
     </li>
-  );
-}
-
-// The open pull request misses commits of the work, which a rebase or a squash also does.
-export function OtherCommits({ run, change }: { run: Local; change: Change }) {
-  const { id, state } = run;
-  const head = state.kind === "waiting" ? state.head : undefined;
-  if (!head) return null;
-  return (
-    <div className="unanswered">
-      <div className="run-actions">
-        <button
-          className="secondary"
-          disabled={change.busy}
-          onClick={() => change.act({ type: "anyway", id, head })}
-        >
-          <Send />
-          Go on with this pull request
-        </button>
-      </div>
-      <small>
-        Choose this only if the pull request has all the work, as after a rebase
-        or a squash.
-      </small>
-    </div>
-  );
-}
-
-// Who fixes the findings ended without an answer to all of them, or nobody can fix them.
-// The state of the workflow says which.
-export function Unanswered({ run, change }: { run: Local; change: Change }) {
-  const { id, local, pull, steps } = run;
-  const { act, busy } = change;
-  const send = local.sends.at(-1);
-  if (!local.unanswered) return null;
-  const secret = local.secrets > 0;
-  const byYou = steps.some((s) => s.id === "open" && s.by === "you");
-  return (
-    <div className="unanswered">
-      <div className="run-actions">
-        {send && (
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => act({ type: "resend", id, send })}
-          >
-            <RotateCcw />
-            Send again
-          </button>
-        )}
-        <button
-          className="secondary"
-          disabled={busy || secret}
-          onClick={() => act({ type: "anyway", id, send })}
-        >
-          <Send />
-          {pull ? "Go on anyway" : "Open the pull request anyway"}
-        </button>
-      </div>
-      <small>
-        {secret
-          ? "Replace the secret first. The history of the pull request would show it."
-          : pull
-            ? "The findings without an answer stay in this list."
-            : byYou
-              ? "You then choose Open PR on its agent."
-              : "Ducky then asks its agent to push the work and to open the pull request."}
-      </small>
-    </div>
   );
 }

@@ -12,7 +12,7 @@ const focused = (at) => at.evaluate((el) => el === document.activeElement);
 // The bot that looks at the security, from its form to what it asks the owner to read.
 await proveDemo(async (demo) => {
   const { page, base, map, tabs, dialog, button, field } = demo;
-  const { mate, pickBot, readPrompt } = demo;
+  const { mate, pickBot, readPrompt, newAgent, openLine, openMore } = demo;
   const views = areaViewsOf(demo);
   const visit = async (hash) => {
     await page.goto("about:blank");
@@ -86,6 +86,7 @@ await proveDemo(async (demo) => {
 
   // Its button on a pull request says what it does. The review leaves the code alone.
   await visit("projects/browser/tasks/1000");
+  await openMore();
   const review = button("Review security").first();
   await review.waitFor();
   await views("button", dialog, review);
@@ -103,6 +104,7 @@ await proveDemo(async (demo) => {
   await button("Start Guardian").focus();
   await page.keyboard.press("Enter");
   await dialog.locator(".launch-actions").waitFor({ state: "detached" });
+  await openLine("Agents");
   await dialog
     .locator(".session", { hasText: "Fix native input focus… · Guardian" })
     .filter({ hasText: "Working" })
@@ -110,7 +112,8 @@ await proveDemo(async (demo) => {
 
   // On a task it fixes, or looks for problems. It posts nothing there.
   await visit("projects/browser/tasks/1007");
-  await button("New agent").click();
+  await openMore();
+  await newAgent.click();
   await mate("Guardian").check();
   assert(await use("^Fix a security problem").isChecked());
   assert.equal(await use("^Review the security").count(), 0);
@@ -124,9 +127,10 @@ await proveDemo(async (demo) => {
   const waiting = map.locator(".session", { hasText: "Guardian" });
   await waiting.getByText("Needs you", { exact: true }).waitFor();
   await visit("projects/browser/tasks/1004");
+  const agents = await openLine("Agents");
   const agent = dialog.locator(".session", { hasText: "Guardian" });
   await agent.getByText("Needs you", { exact: true }).waitFor();
-  await dialog.getByText(older).waitFor();
+  await agents.getByText(older).waitFor();
   await views("needs-you-task", dialog, agent);
   await agent.locator(".row").focus();
   await page.keyboard.press("Enter");
@@ -159,7 +163,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: a workflow that ended does not hide what its reviewer found, and a
 // pull request from a fork only gets what reads it.
 await prove(async (live) => {
-  const { page, base, map, dialog, button } = live;
+  const { page, base, map, dialog, button, openLine, openMore } = live;
   const views = areaViewsOf(live);
   const { synthetic, scoped, projectId } = await answerProject(page);
   const guardian = bot("p1", "Guardian", {
@@ -213,11 +217,12 @@ await prove(async (live) => {
   });
   await waiting.getByText("Needs you", { exact: true }).first().waitFor();
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
-  const panel = dialog.getByRole("region", { name: "Workflow" });
-  const step = panel.locator("ol > li", { hasText: "Guardian" });
+  const steps = await openLine("Steps");
+  const step = steps.locator("ol > li", { hasText: "Guardian" });
   await step.getByText("Needs you", { exact: true }).waitFor();
   assert.equal(await step.getByText("Done", { exact: true }).count(), 0);
   await views("workflow-needs-you", dialog, step);
+  await openMore();
   await button("Review security").waitFor();
   assert.equal(await button("Test PR").count(), 0);
   console.log("a workflow does not hide an older problem");

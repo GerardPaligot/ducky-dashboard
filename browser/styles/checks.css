@@ -28,35 +28,6 @@
   padding-left: 10px;
   border-left: 2px solid var(--stroke);
 }
-.task-workflow .final-checks {
-  grid-column: 2 / -1;
-}
-.task-workflow:focus {
-  outline: none;
-}
-.task-workflow:focus-visible {
-  outline: 2px solid var(--accent);
-}
-.final-decision {
-  margin-block: 10px 14px;
-}
-.final-decision label {
-  margin-top: 10px;
-  font-weight: 500;
-}
-.final-decision textarea {
-  min-height: 72px;
-  width: 100%;
-  margin-block: 6px 4px;
-}
-.final-decision small {
-  margin-block: 0 10px;
-}
-.final-decision .ways small {
-  display: block;
-  margin-block: 0 6px;
-  overflow-wrap: anywhere;
-}
 .unsent {
   margin-block: 10px 14px;
   padding: 10px 12px;
@@ -71,9 +42,6 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.final-decision > .mb-4 {
-  margin-block: 10px;
-}
 .decisions h5 {
   margin-block: 10px 4px;
   color: var(--dim);
@@ -86,15 +54,18 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-:is(.task-workflow, .workflow) .decisions li {
+.workflow .decisions li {
   display: list-item;
   padding: 0;
 }
 .decisions li + li {
   margin-top: 4px;
 }
-.because small {
-  display: block;
+.popup .because small {
+  display: inline;
+}
+.because small::after {
+  content: ": ";
 }
 .workflow small + small {
   margin-top: 6px;
@@ -139,8 +110,7 @@ label.merge-answers {
 .workflow :is(.check-history, .guard) h4 {
   font-weight: 560;
 }
-.check-history a,
-.merged-link {
+.check-history a {
   display: inline-flex;
   padding: 0;
   margin-bottom: 10px;
@@ -188,11 +158,6 @@ label.merge-answers {
 }
 .blocked-agents {
   margin-block: 16px;
-}
-/* The lists that an agent wrote are not the steps of the workflow. */
-.blocked-agents .answer li {
-  display: list-item;
-  padding: 0;
 }
 .blocked-agents h4 {
   font-weight: 600;

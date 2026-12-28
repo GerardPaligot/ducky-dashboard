@@ -1,13 +1,6 @@
 import { Send } from "lucide-react";
-import { useId, useState } from "react";
-import {
-  askingBlock,
-  openBlock,
-  placeOf,
-  type BlockState,
-} from "../../shared/blocked.ts";
+import { type askingBlock, openBlock, placeOf } from "../../shared/blocked.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
-import { reasonLimit } from "../../shared/schema/checks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { runItem, stepNames } from "../../shared/workflows.ts";
 import { answersOf, blockEventText, blockLabel } from "../lib/blocked.ts";
@@ -15,7 +8,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
-import { Because } from "./FinalChecks.tsx";
+import { Because, OwnWords } from "./FinalChecks.tsx";
 
 // Each time that an agent of this task stopped before its step was done, the latest first.
 export function BlockedAgents({ run }: { run: ShownRun }) {
@@ -93,69 +86,59 @@ function Blocked({
   );
 }
 
-type Change = ReturnType<typeof useWorkflowChange>;
-
 // What the owner answers to a blocked agent, starting from what is suggested.
-export function OwnAnswer({ run, change }: { run: ShownRun; change: Change }) {
-  const asking = askingBlock(run);
-  return asking ? (
-    <Form
-      key={asking.block.id}
-      runId={run.id}
-      block={asking.block}
-      asks={asking.asks}
-      change={change}
-    />
-  ) : null;
-}
-
-function Form({
-  runId,
-  block,
-  asks: { because, message = "", question, reason, yours },
+export function AgentAnswer({
+  run: { id },
+  asking: { asks, block },
   change: { act, busy },
+  draft,
+  write,
 }: {
-  runId: string;
-  block: Block;
-  asks: Extract<BlockState, { kind: "asks" }>;
-  change: Change;
+  run: ShownRun;
+  asking: NonNullable<ReturnType<typeof askingBlock>>;
+  change: ReturnType<typeof useWorkflowChange>;
+  // Undefined as long as the field has what is suggested.
+  draft?: string;
+  write: (draft?: string) => void;
 }) {
-  const [text, setText] = useState(message);
-  const help = useId();
-  const words = text.trim();
+  const { because, message = "", question, reason, yours } = asks;
+  const words = (draft ?? message).trim();
   return (
     <form
-      className="final-decision"
       onSubmit={(e) => {
         e.preventDefault();
         if (words && !busy)
-          act({ type: "answer", id: runId, block: block.id, text: words });
+          act({ type: "answer", id, block: block.id, text: words });
       }}
     >
-      {/* Without a question, the reason is already above. */}
       {because && <Because reason={because} />}
-      {question && <p>{reason}</p>}
-      <label>
-        Your answer to the agent
-        <textarea
-          value={text}
-          maxLength={reasonLimit}
-          aria-describedby={help}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      <small id={help}>
-        {message &&
-          (yours
-            ? "This is your last text, which Ducky could not send. "
-            : "This is the recommendation. Change what you want. ")}
-        It goes to the agent in its own conversation, and gives it no other
-        permission.
-      </small>
-      <button className="primary" disabled={busy || !words}>
-        <Send />
-        Send to the agent
-      </button>
+      {/* Without a question, the reason is already above. */}
+      {question && (
+        <details className="more">
+          <summary>Its reason</summary>
+          <p>{reason}</p>
+        </details>
+      )}
+      <OwnWords
+        label="Your answer to the agent"
+        recommended={message}
+        own={yours}
+        draft={draft}
+        write={write}
+        help={
+          <>
+            {yours && "Ducky could not send it. "}
+            It goes to the agent in its own conversation, and gives it no other
+            permission.
+          </>
+        }
+      />
+      <div className="now-buttons">
+        <button className="primary" disabled={busy || !words}>
+          <Send />
+          Send to the agent
+        </button>
+      </div>
     </form>
   );
 }
@@ -177,7 +160,7 @@ export function Unblocked({ runId, title }: { runId: string; title: string }) {
         <button
           className="inline-action"
           aria-label={"Read the answer for " + title}
-          onClick={() => open(entry)}
+          onClick={() => open(entry, "decisions")}
         >
           Read it
         </button>

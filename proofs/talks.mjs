@@ -14,7 +14,7 @@ const talkTo = "Talk to the Chief of Staff";
 
 const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
-// The part of a task that every step below uses.
+// The part of a task that every step below uses. It is under More.
 function talkTools(tools) {
   const { page, dialog } = tools;
   const talk = dialog.getByRole("region", {
@@ -38,7 +38,7 @@ function talkTools(tools) {
 // The demo plays the server, so nothing here starts an agent.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, rows } = demo;
-  const { narrow, wide, fits, shot } = demo;
+  const { narrow, wide, fits, shot, openLine, openMore } = demo;
   const { talk, says, press, views } = talkTools(demo);
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
@@ -51,38 +51,42 @@ await proveDemo(async (demo) => {
     await dialog.getByRole("heading", { name: title }).waitFor();
     // The panel takes the focus after it opens, and then it is back at its top.
     await dialog.locator("button:focus").waitFor();
+    await openMore();
   };
   const close = async () => {
     await button("Close").click();
     await dialog.waitFor({ state: "detached" });
   };
 
-  // The button opens the conversation, and the history has what the owner asked for.
+  // The button opens the conversation, and Decisions has what the owner asked for.
   await visit("plants");
   await open(talked);
   await says("It waits for a message from you or from Ducky.");
   await press(talk.getByRole("button", { name: talkTo }));
   await said("Orca shows the folder of this task. Look for “#89 · Chief");
   assert(await focused(talk.getByRole("button", { name: talkTo })));
-  const deeds = talk.getByRole("listitem");
+  await views("conversation");
+  await dialog.getByText(/ · 1 request in the conversation$/).waitFor();
+  const decisions = await openLine("Decisions");
+  const deeds = decisions
+    .getByRole("list", { name: "What you asked for in the conversation" })
+    .getByRole("listitem");
   assert.equal(await deeds.count(), 1);
   assert.match(
     await deeds.innerText(),
     /^Asked for a new final check 32m ago\s+The owner accepts .*\nLook at a plant/,
   );
-  await views("conversation");
+  await deeds.scrollIntoViewIfNeeded();
+  await viewsOf(demo)("decisions");
   // The history of the workflow does not say that the owner typed it on this page.
-  const workflow = dialog.getByRole("region", { name: "Workflow" });
-  const checks = workflow.locator(".final-checks details");
+  const checks = decisions.locator(".final-checks details");
   assert.equal(await checks.count(), 2);
   await checks.nth(1).locator("summary").click();
   await checks
     .getByText("You asked for a new final check in the conversation: “The")
     .waitFor();
   // It is nobody who works on the task.
-  const agents = dialog.locator("section").filter({
-    has: page.getByRole("heading", { name: /^Agents/ }),
-  });
+  const agents = await openLine("Agents");
   await agents.getByText("Gardener").first().waitFor();
   assert.equal(await agents.getByText("Chief of Staff").count(), 0);
   assert.equal(await agents.getByText("Agent unavailable").count(), 0);
@@ -99,6 +103,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByText("not about a task").count(), 0);
   await viewsOf(demo)("agent");
   await press(dialog.getByRole("button", { name: talked }));
+  await openMore();
   await talk.waitFor();
   await close();
 
@@ -130,17 +135,18 @@ await proveDemo(async (demo) => {
   // A project without a Chief of Staff has none either.
   await visit("notes");
   await open("Sync notes between devices");
-  await dialog.getByRole("heading", { name: /^Agents/ }).waitFor();
   assert.equal(await talk.count(), 0);
   await close();
   // The panel of a task outside its project has it too.
   await demo.openTask(talked);
+  await openMore();
   await says("It waits for a message");
 });
 
 // What the page sends, and what it says when something is wrong.
 await prove(async (tools) => {
   const { page, base, map, dialog, button, narrow, wide, fits, shot } = tools;
+  const { now: card, openLine, openMore } = tools;
   const { talk, says, press, views } = talkTools(tools);
   const { projectId, scoped, synthetic } = await answerProject(page);
   const [builder] = synthetic.bots;
@@ -191,6 +197,7 @@ await prove(async (tools) => {
   const visit = async (from = base) => {
     await page.goto("about:blank");
     await page.goto(`${from}/#projects/${projectId}/tasks/123`);
+    await openMore();
     await talk.waitFor();
   };
   const alert = talk.getByRole("alert");
@@ -260,12 +267,15 @@ await prove(async (tools) => {
   const last = requests.at(-1);
   assert.deepEqual(last, { work, id: last.id, replaces });
   assert.notEqual(last.id, requests[0].id);
-  assert.deepEqual(await talk.locator("li b").allInnerTexts(), [
+  // Also without a workflow, whose checks would be there too.
+  const decisions = await openLine("Decisions");
+  assert.deepEqual(await decisions.locator("li b").allInnerTexts(), [
     "Sent a message to the agent",
     "Changed the answer of the final check to Merge",
     "Resumed the workflow",
   ]);
-  await views("history");
+  await decisions.scrollIntoViewIfNeeded();
+  await viewsOf(tools)("history");
 
   // Paseo opens the exact conversation, also from a paired device.
   const link = talk.getByRole("link", { name: talkTo });
@@ -313,6 +323,14 @@ await prove(async (tools) => {
   );
   await visit();
   await says("It waits for a permission. Answer it in Paseo.");
+  // It is also in the card, or in what else needs the owner.
+  const permission = card.getByText("Waits for a permission", { exact: true });
+  await permission.waitFor();
+  const other = card.getByRole("button", { name: /Example · Boss/ });
+  if (await other.count()) await press(other);
+  await card.getByText("Example · Boss", { exact: true }).waitFor();
+  const inPaseo = card.getByRole("link", { name: "Open in Paseo" });
+  assert.equal(await inPaseo.getAttribute("href"), agent.url);
   await views("permission");
   await (await board()).waitFor();
   await map.getByText("Waits for a permission").waitFor();

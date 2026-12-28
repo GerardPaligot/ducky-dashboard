@@ -37,7 +37,7 @@ export const bots = [reviewer];
 
 const result = { open: 0, fixed: true as const };
 
-const answered = (
+export const answered = (
   minutes: number,
   commit: string,
   answer: Omit<NonNullable<Check["answer"]>, "at">,
@@ -49,7 +49,7 @@ const answered = (
   events,
 });
 
-const toAuthor = (minutes: number): CheckEvent => ({
+export const toAuthor = (minutes: number): CheckEvent => ({
   ...{ kind: "sent", at: ago(minutes), to: "author" },
   requestId: crypto.randomUUID(),
 });

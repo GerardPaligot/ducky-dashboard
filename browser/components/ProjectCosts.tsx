@@ -107,7 +107,9 @@ function Period({
               <ol aria-label="Most expensive tasks">
                 {tasks.map(({ taskId, cost }) => (
                   <li key={taskId}>
-                    <a href={taskHash(projectId, taskId)}>{titleOf(taskId)}</a>
+                    <a href={taskHash(projectId, taskId, "costs")}>
+                      {titleOf(taskId)}
+                    </a>
                     <b>{amountText(cost)}</b>
                   </li>
                 ))}

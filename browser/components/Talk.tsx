@@ -16,7 +16,7 @@ import { useOpening } from "./AgentLink.tsx";
 
 const talkTo = "Talk to the Chief of Staff";
 
-// The conversation of a task with the Chief of Staff, and what the owner asked for there.
+// The conversation of a task with the Chief of Staff.
 export function Talk({ task }: { task: Task }) {
   // Only the overview has the conversations.
   const { data } = useDucky();
@@ -54,7 +54,6 @@ export function Talk({ task }: { task: Task }) {
           done={() => section.current?.focus()}
         />
       )}
-      {talk && <Deeds actions={talk.actions} />}
     </section>
   );
 }
@@ -151,10 +150,11 @@ function StartTalk({
   );
 }
 
-function Deeds({ actions }: Pick<ShownTalk, "actions">) {
+// What the owner asked for in every conversation of the task.
+export function Deeds({ actions }: Pick<ShownTalk, "actions">) {
   if (!actions.length) return null;
   return (
-    <>
+    <section className="talk-deeds" aria-labelledby="talk-deeds">
       <h4 id="talk-deeds">What you asked for in the conversation</h4>
       <ol aria-labelledby="talk-deeds">
         {actions.map(({ answer, at, do: deed, text }, i) => (
@@ -170,6 +170,6 @@ function Deeds({ actions }: Pick<ShownTalk, "actions">) {
           </li>
         ))}
       </ol>
-    </>
+    </section>
   );
 }

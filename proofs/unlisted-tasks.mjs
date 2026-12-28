@@ -20,7 +20,19 @@ const proveOn = (size) =>
     const { synthetic, scoped, projectId } = await answerProject(page);
     synthetic.projects[0].tasks = { tracker: "github" };
     synthetic.errors = {};
-    const task = issue(merged, "Synthetic merged task", { completed: false });
+    const beside = issue("example/android#14", "Synthetic linked task", {
+      ...{ completed: false, linkedOnly: true },
+    });
+    const task = issue(merged, "Synthetic merged task", {
+      completed: false,
+      relations: {
+        blockedBy: { tasks: [], unchecked: 0 },
+        blocking: {
+          tasks: [beside],
+          unchecked: 0,
+        },
+      },
+    });
     const other = issue("example/android#13", "Synthetic other task");
     const pull = {
       ...scoped.prs[0],
@@ -40,7 +52,7 @@ const proveOn = (size) =>
     ];
     Object.assign(scoped, {
       agents: synthetic.agents,
-      tasks: [task, other],
+      tasks: [task, other, beside],
       prs: [pull],
     });
     const worktree = {
@@ -66,6 +78,7 @@ const proveOn = (size) =>
     // What Ducky answers for one task that it reads alone.
     const alone = new Map([
       [merged, () => ({ json: { task, prs: scoped.prs } })],
+      [beside.id, () => ({ json: { task: beside, prs: [] } })],
       [
         old,
         () => ({
@@ -106,6 +119,10 @@ const proveOn = (size) =>
         `${base}/#projects/${projectId}/tasks/tasks/${encodeURIComponent(id)}`,
       );
     const heading = (name) => dialog.getByRole("heading", { name });
+    // The line under the title. The card can say the same word.
+    const facts = dialog.locator(".task-facts");
+    const inAgents = async (title) =>
+      (await tools.openLine("Agents")).getByText(title).first().waitFor();
     const show = async (name) => {
       assert(await fits(dialog));
       await shot(name + "-" + size);
@@ -114,7 +131,23 @@ const proveOn = (size) =>
     // From now on, the page notes each title that the details had.
     await go(merged);
     await heading(task.title).waitFor();
-    await dialog.getByText("Open", { exact: true }).waitFor();
+    await facts.getByText("Open", { exact: true }).waitFor();
+    // A linked task that the list does not hold gets its own agent, not the one of the
+    // task behind it.
+    const linked = await tools.openLine("Linked tasks");
+    await linked.getByRole("button", { name: /Synthetic linked task/ }).click();
+    await heading("Synthetic linked task").waitFor();
+    await button("Start").or(tools.newAgent).first().click();
+    await button("Cancel").waitFor();
+    await dialog.getByText("Synthetic linked task").first().waitFor();
+    assert.equal(await dialog.getByText(task.title).count(), 0);
+    await show("linked-start");
+    await button("Cancel").click();
+    await heading("Synthetic linked task").waitFor();
+    await go(merged);
+    await page.reload();
+    await heading(task.title).waitFor();
+
     await dialog.getByRole("button", { name: /^Merge/ }).click();
     await button("Merge").waitFor();
     await page.evaluate(() => {
@@ -134,16 +167,17 @@ const proveOn = (size) =>
     await button("Merge").click();
     await reread;
     await heading(task.title).waitFor();
-    await dialog.getByText("Open", { exact: true }).waitFor();
-    await dialog.getByText("No linked open pull requests.").waitFor();
-    await dialog.getByText("Author of the change").first().waitFor();
+    await facts.getByText("Open", { exact: true }).waitFor();
+    // Without a pull request, there is no line for them.
+    await heading("Pull requests").waitFor({ state: "detached" });
+    await inAgents("Author of the change");
     await show("merged-open");
 
     // GitHub closes the issue, still without listing it.
     task.completed = true;
     await page.clock.runFor(61000);
-    await dialog.getByText("Completed", { exact: true }).waitFor();
-    await dialog.getByText("Author of the change").first().waitFor();
+    await facts.getByText("Completed", { exact: true }).waitFor();
+    await inAgents("Author of the change");
     await later(button("Remove its worktrees"));
     await show("merged-completed");
     const titles = await page.evaluate(() => [...window.titles]);
@@ -154,17 +188,18 @@ const proveOn = (size) =>
 
     await page.reload();
     await heading(task.title).waitFor();
-    await dialog.getByText("Completed", { exact: true }).waitFor();
+    await facts.getByText("Completed", { exact: true }).waitFor();
 
     // An old one opens from its address, and the list keeps its size.
     await go(old);
     await heading("Old task").waitFor();
-    await dialog.getByText("Completed", { exact: true }).waitFor();
-    await dialog.getByText("Agent of the old task").first().waitFor();
+    await facts.getByText("Completed", { exact: true }).waitFor();
+    await inAgents("Agent of the old task");
     await show("old");
 
     // It also gets a new agent.
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await tools.openMore();
+    await tools.newAgent.click();
     await later(dialog.getByRole("radio", { name: /^Builder/ }));
     await dialog.getByRole("radio", { name: /^Builder/ }).check();
     assert.equal(await dialog.getByText(/not in the project/).count(), 0);

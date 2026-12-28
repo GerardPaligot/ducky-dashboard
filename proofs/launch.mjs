@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
+import { openMore } from "./lib/page.mjs";
 
 // A form must never start work in a tool that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -181,7 +182,7 @@ try {
   }
 
   await page.goto(base + "/#projects/" + id + "/tasks/42");
-  await button("New agent").click();
+  await button("Start").click();
   await choose("Builder");
   await adjust();
   await losesOrca(
@@ -232,6 +233,7 @@ try {
     exact: true,
   });
   // Without a pull request there is no worktree to share, and no bot that needs one.
+  await openMore(dialog);
   await button("New agent").click();
   await choose("Builder");
   await adjust();
@@ -312,6 +314,7 @@ try {
   const panel = async () => {
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     await page.reload();
+    await openMore(dialog);
     await button("Review PR").waitFor();
   };
   await panel();
@@ -344,7 +347,7 @@ try {
   ];
   await page.goto(base + "/#projects/" + id + "/tasks/42");
   await page.reload();
-  await button("New agent").click();
+  await button("Start").click();
   await choose("Builder");
   await adjust();
   await dialog.getByLabel("Start later").check();
@@ -397,20 +400,23 @@ try {
   await button("Change").click();
   await dialog.locator(".place").getByText("Planned agent").waitFor();
   await button("Plan Builder").click();
-  await dialog.waitFor({ state: "detached" });
+  // Back to the task of the plan.
+  await dialog.locator(".launch-actions").waitFor({ state: "detached" });
   const [replaced] = planned.splice(0);
   assert.equal(replaced.replaces, saved.id);
   assert.notEqual(replaced.request.requestId, saved.id);
   assert.equal(replaced.request.prompt, saved.request.prompt);
   const { orchestrator, provider, account } = replaced.request;
   assert.deepEqual({ orchestrator, provider, account }, other);
+  plans.list.shift();
+  await page.goto("about:blank");
   await open(unsure);
   await dialog.getByText("Check Paseo before you start another").waitFor();
   assert.equal(await button("Start now").count(), 0);
   assert.equal(await button("Change").count(), 0);
   await page.screenshot({ path: output + "/plan-unconfirmed.png" });
   await button("Dismiss").click();
-  await dialog.waitFor({ state: "detached" });
+  await page.getByText("Plan removed").waitFor();
   assert.deepEqual(planned, [{ type: "cancel", id: unsure }]);
   // A plan that started opens its agent.
   await open(agents[0].launchId);

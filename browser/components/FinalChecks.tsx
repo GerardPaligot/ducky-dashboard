@@ -1,5 +1,5 @@
 import { Check as Done, Copy, RotateCcw, Send, Trash2 } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { askReasons, recommendationOf } from "../../shared/asking.ts";
 import {
   reasonLimit,
@@ -16,12 +16,13 @@ import {
   targets,
   whatHappened,
 } from "../lib/checks.ts";
-import { stored } from "../lib/connection.ts";
 import { useCopy } from "../lib/copy.ts";
+import { type Draft } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { ago, type Entry } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
-import { MergeState } from "./Merge.tsx";
+import { MergeButton, MergeNote } from "./Merge.tsx";
+import { FirstScreenshots } from "./Screenshots.tsx";
 
 // Which of the few reasons a question has.
 export const Because = ({ reason }: { reason: AskReason }) => (
@@ -32,20 +33,17 @@ export const Because = ({ reason }: { reason: AskReason }) => (
 );
 
 // What was decided without the owner, one sentence each.
-export function Decisions({ check }: { check?: Check }) {
-  const { decisions = [] } = check?.answer ?? {};
-  if (!decisions.length) return null;
-  return (
-    <section className="decisions" aria-label="Decisions">
+const Decisions = ({ decisions = [] }: { decisions?: string[] }) =>
+  decisions.length > 0 && (
+    <div className="decisions">
       <h5>What the Chief of Staff decided</h5>
       <ul>
         {decisions.map((text, i) => (
           <li key={i}>{text}</li>
         ))}
       </ul>
-    </section>
+    </div>
   );
-}
 
 // What only the owner can check, once the work is merged.
 export function ToTry({
@@ -57,7 +55,7 @@ export function ToTry({
 }) {
   const text = toTryOf(run);
   return text ? (
-    <section className="final-decision" aria-label="To try yourself">
+    <section aria-label="To try yourself">
       <h4>To try yourself</h4>
       <p>{text}</p>
       <button
@@ -117,7 +115,7 @@ export function FinalCheck({
       )}
       {answer && <p>{answer.reason}</p>}
       {answer?.talk && <p>You asked for this answer in the conversation.</p>}
-      <Decisions check={check} />
+      <Decisions decisions={answer?.decisions} />
       {answer?.toTry && (
         <p>
           <b>To try yourself</b> {answer.toTry}
@@ -139,129 +137,121 @@ export function FinalCheck({
   );
 }
 
-// Every final check of a task, the latest first.
-export function FinalChecks({ run }: { run: ShownRun }) {
-  const { checks = [] } = run;
-  const said = !!finalAnswer(run) && !run.dismissed;
-  return (
-    <div className="final-checks">
-      {checks.toReversed().map((check, i, all) => (
-        // The workflow already says what the last one answered. What the owner wrote stays
-        // on screen until a check answers it.
-        <FinalCheck
-          key={check.requestId}
-          check={check}
-          open={
-            i === 0
-              ? !said
-              : check.events.some(ownText) &&
-                all.slice(0, i).every((c) => !c.answer)
-          }
-        />
-      ))}
-    </div>
-  );
+// Every final check of a task, the latest first. What the owner wrote stays on screen until
+// a check answers it.
+export const FinalChecks = ({ checks }: { checks: Check[] }) => (
+  <div className="final-checks">
+    {checks.toReversed().map((check, i, all) => (
+      <FinalCheck
+        key={check.requestId}
+        check={check}
+        open={
+          i === 0 ||
+          (check.events.some(ownText) &&
+            all.slice(0, i).every((c) => !c.answer))
+        }
+      />
+    ))}
+  </div>
+);
+
+// What the owner wrote for a question that is not on screen any more.
+export function Unsent({
+  drafts,
+  remove,
+}: {
+  drafts: Draft[];
+  remove: (draft: Draft) => void;
+}) {
+  const copy = useCopy("Text copied");
+  return drafts.map((draft) => (
+    <section
+      key={`${draft.check} ${draft.events}`}
+      className="unsent"
+      aria-label="Text that was not sent"
+    >
+      <h4>Text that was not sent</h4>
+      <p>You wrote it for an earlier question.</p>
+      <p className="words">{draft.text}</p>
+      <div className="flex flex-wrap gap-2">
+        <button className="secondary" onClick={() => copy(draft.text)}>
+          <Copy />
+          Copy
+        </button>
+        <button className="secondary" onClick={() => remove(draft)}>
+          <Trash2 />
+          Remove
+        </button>
+      </div>
+    </section>
+  ));
 }
 
-type DecisionProps = {
-  run: ShownRun;
-  // The panel to return to.
-  source?: Entry;
-  change: ReturnType<typeof useWorkflowChange>;
-};
-
-// What the owner wrote for one answer, until it is sent. `events` is how many the check had.
-type Draft = { check: string; events: number; text: string };
-
-const wasSent = ({ checks = [] }: ShownRun, draft: Draft) =>
-  checks
-    .find((c) => c.requestId === draft.check)
-    ?.events.slice(draft.events)
-    .some((e) => ownText(e) === draft.text.trim());
-
-// What the owner can do with the answer of the last final check. This tab of the browser
-// keeps what they wrote, and never puts it in the field of another answer.
-export function Decision(props: DecisionProps) {
-  const { run } = props;
-  const name = stored("answers." + run.id);
-  const copy = useCopy("Text copied");
-  const [drafts, setDrafts] = useState<Draft[]>(() =>
-    JSON.parse(sessionStorage.getItem(name) ?? "[]"),
-  );
-  const unsent = drafts.filter((d) => d.text.trim() && !wasSent(run, d));
-  const kept = JSON.stringify(unsent);
-  useEffect(() => sessionStorage.setItem(name, kept), [name, kept]);
-  const last = finalAnswer(run) && !run.dismissed ? lastCheck(run) : undefined;
-  const isHere = ({ check, events }: Draft) =>
-    check === last?.requestId && events === last.events.length;
+// The field for a text of the owner. It starts with what is recommended.
+export function OwnWords({
+  label,
+  recommended = "",
+  own,
+  draft,
+  write,
+  help,
+}: {
+  label: string;
+  recommended?: string;
+  // It is the last text of the owner, and not a recommendation.
+  own?: boolean;
+  // Undefined as long as the field has what Ducky put there.
+  draft?: string;
+  write: (draft?: string) => void;
+  // Who gets it.
+  help: ReactNode;
+}) {
+  const id = useId();
   return (
     <>
-      {last && (
-        <Answer
-          key={`${last.requestId} ${last.events.length}`}
-          {...props}
-          last={last}
-          draft={drafts.find(isHere)?.text}
-          write={(text) =>
-            setDrafts([
-              ...drafts.filter((d) => !isHere(d)),
-              ...(text === undefined
-                ? []
-                : [
-                    { check: last.requestId, events: last.events.length, text },
-                  ]),
-            ])
+      <label>
+        {label}
+        {recommended && draft === undefined && (
+          <small>{own ? "This is your last text" : "Recommended"}</small>
+        )}
+        <textarea
+          rows={3}
+          value={draft ?? recommended}
+          maxLength={reasonLimit}
+          aria-describedby={id}
+          onChange={({ target: { value } }) =>
+            write(value === recommended ? undefined : value)
           }
         />
-      )}
-      {unsent
-        .filter((d) => !isHere(d))
-        .map((draft) => (
-          <section
-            key={`${draft.check} ${draft.events}`}
-            className="unsent"
-            aria-label="Text that was not sent"
-          >
-            <h4>Text that was not sent</h4>
-            <p>You wrote it for an earlier answer of the final check.</p>
-            <p className="words">{draft.text}</p>
-            <div className="flex flex-wrap gap-2">
-              <button className="secondary" onClick={() => copy(draft.text)}>
-                <Copy />
-                Copy
-              </button>
-              <button
-                className="secondary"
-                onClick={(e) => {
-                  // This button goes away.
-                  e.currentTarget
-                    .closest<HTMLElement>(".task-workflow")
-                    ?.focus();
-                  setDrafts(drafts.filter((d) => d !== draft));
-                }}
-              >
-                <Trash2 />
-                Remove
-              </button>
-            </div>
-          </section>
-        ))}
+      </label>
+      <small id={id} className="help">
+        {help}
+      </small>
     </>
   );
 }
 
-function Answer({
+// What the owner can do with the answer of the last final check: its question, or a pull
+// request that is ready.
+export function FinalAnswer({
   run,
   source,
   change: { act, busy },
-  last,
   draft,
   write,
-}: DecisionProps & {
-  last: Check;
-  // What the owner wrote for it. Undefined as long as the field has what Ducky put there.
+  seeFinding,
+  changed,
+}: {
+  run: ShownRun;
+  // The panel to return to.
+  source?: Entry;
+  change: ReturnType<typeof useWorkflowChange>;
   draft?: string;
   write: (draft?: string) => void;
+  // Absent when no finding is on screen.
+  seeFinding?: () => void;
+  // It is not the last answer any more, and a merge would take the new commit.
+  changed: boolean;
 }) {
   const { data, pulls } = useDucky();
   const recommended = recommendationOf(run);
@@ -269,123 +259,146 @@ function Answer({
   const message = sends?.message ?? "";
   // Not each time that the field gets a text or loses it.
   const [open] = useState(!!draft?.trim());
-  const help = useId();
   const state = finalAnswer(run)!;
   const { id, pull } = run;
-  const check = last.requestId;
-  const text = draft ?? message;
-  const words = text.trim();
+  const { requestId: check } = lastCheck(run)!;
+  const words = (draft ?? message).trim();
   // A recommendation is not a text of the owner until they change it.
-  const isMine = sends?.own || words !== message;
-  const named = (role: "author" | "check", botId?: string) => {
-    const name = data.bots?.find((b) => b.id === botId)?.name;
-    return name ? `${name}, ${targets[role]}` : targets[role];
-  };
-  const checker = named("check", run.steps.find((s) => s.id === "final")?.by);
+  const isMine = !!sends?.own || words !== message;
+  const nameOf = (botId?: string) =>
+    data.bots?.find((b) => b.id === botId)?.name;
+  const author = nameOf(run.botId);
+  const checker = nameOf(run.steps.find((s) => s.id === "final")?.by);
   const home = data.projects?.find((p) => p.id === run.projectId);
   const automatic = !run.byYou && !!home && mergesItself(home.sourceId, data);
   const pr = pulls.find((p) => p.url.toLowerCase() === pull?.url.toLowerCase());
-  const merge = pr && (
-    <MergeState pr={pr} source={source} main={recommended?.do === "merge"} />
-  );
-  const answer = (
-    <>
-      <label>
-        {state.kind === "asks"
-          ? "Your answer"
-          : "What must change, or what to check"}
-        <textarea
-          value={text}
-          maxLength={reasonLimit}
-          aria-describedby={help}
-          onChange={(e) => {
-            const { value } = e.target;
-            write(value === message ? undefined : value);
-          }}
-        />
-      </label>
-      <div id={help} className="ways">
-        {message && draft === undefined && (
-          <small>
-            {sends?.own
-              ? "This is your last text."
-              : "This is the recommendation. Change what you want."}
-          </small>
-        )}
-        <small>
-          <b>Send to the author</b> gives it to {named("author", run.botId)}. A
-          new final check follows.
-        </small>
-        <small>
+  const asks = state.kind === "asks";
+  const secret = !!run.local?.secrets && seeFinding;
+  const main = !asks
+    ? "merge"
+    : secret
+      ? "secret"
+      : (recommended?.do ?? "send");
+  const look = (name: string) => (main === name ? "primary" : "secondary");
+  const buttons = {
+    merge: pr && !changed && (
+      <MergeButton
+        key="merge"
+        pr={pr}
+        source={source}
+        main={main === "merge"}
+      />
+    ),
+    send: (
+      <button
+        key="send"
+        className={look("send")}
+        disabled={busy || !words}
+        onClick={() => act({ type: "reply", id, check, text: words })}
+      >
+        <Send />
+        Send to the author
+      </button>
+    ),
+    check: (
+      <button
+        key="check"
+        className={look("check")}
+        disabled={busy}
+        onClick={() =>
+          act({
+            ...{ type: "recheck", id, check },
+            text: (isMine && words) || undefined,
+          })
+        }
+      >
+        <RotateCcw />
+        New final check
+      </button>
+    ),
+  };
+  const field = (
+    <OwnWords
+      label={asks ? "Your answer" : "What must change, or what to check"}
+      recommended={message}
+      own={sends?.own}
+      draft={draft}
+      write={write}
+      help={
+        <>
+          <b>Send to the author</b> gives it to {author ?? targets.author}.{" "}
           <b>New final check</b>{" "}
           {isMine || !message
-            ? `gives it to ${checker}, which looks at all the work again. The author does not get it.`
-            : `does not use this recommendation. If you change it, your text goes to ${checker}.`}
-          {automatic && " If the answer is Merge, Ducky merges it."}
-        </small>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button
-          className={message ? "primary" : "secondary"}
-          disabled={busy || !words}
-          onClick={() => act({ type: "reply", id, check, text: words })}
-        >
-          <Send />
-          Send to the author
-        </button>
-        <button
-          className={recommended?.do === "check" ? "primary" : "secondary"}
-          disabled={busy}
-          onClick={() =>
-            act({
-              ...{ type: "recheck", id, check },
-              text: (isMine && words) || undefined,
-            })
-          }
-        >
-          <RotateCcw />
-          New final check
-        </button>
-      </div>
+            ? `gives it to ${checker ?? targets.check}.`
+            : "does not use it, unless you change it."}
+        </>
+      }
+    />
+  );
+  const after = (
+    <>
+      <p>
+        A new final check follows what you send to the author. When you ask only
+        for a new final check, it looks at all the work again, and the author
+        gets nothing.
+      </p>
+      {automatic && <p>If the next answer is Merge, Ducky merges it.</p>}
     </>
   );
+  if (!asks)
+    return (
+      <>
+        {pr && <MergeNote pr={pr} />}
+        <div className="now-buttons">{buttons.merge}</div>
+        {pull && <FirstScreenshots url={pull.url} />}
+        <details className="more" open={open}>
+          <summary>Ask for a change, or for a new check</summary>
+          {field}
+          {after}
+          <div className="now-buttons">
+            {buttons.send}
+            {buttons.check}
+          </div>
+        </details>
+      </>
+    );
+  const order = (
+    main === "merge"
+      ? ["merge", "send", "check"]
+      : main === "check"
+        ? ["check", "send", "merge"]
+        : ["send", "check", "merge"]
+  ) as (keyof typeof buttons)[];
   return (
-    <div className="final-decision">
-      {state.kind === "asks" ? (
-        <>
-          {/* The question is already above. */}
-          {state.because && <Because reason={state.because} />}
-          {state.question && <p>{state.reason}</p>}
-          <Decisions check={last} />
-          {recommended?.do === "merge" ? (
-            <>
-              <p>The Chief of Staff recommends to merge it.</p>
-              {merge}
-              {answer}
-            </>
-          ) : (
-            <>
-              {recommended?.do === "check" && (
-                <p>
-                  Nobody checked the work as it is now. Ducky recommends a new
-                  final check.
-                </p>
-              )}
-              {answer}
-              {merge}
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          <Decisions check={last} />
-          {merge}
-          <details open={open}>
-            <summary>Ask for a change, or for a new check</summary>
-            {answer}
-          </details>
-        </>
+    <>
+      {state.because && <Because reason={state.because} />}
+      {recommended?.do === "merge" && (
+        <p>The Chief of Staff recommends to merge it.</p>
       )}
-    </div>
+      {recommended?.do === "check" && (
+        <p>
+          Nobody checked the work as it is now. Ducky recommends a new final
+          check.
+        </p>
+      )}
+      <details className="more">
+        <summary>Its reason, and what each button does</summary>
+        {state.question && <p>{state.reason}</p>}
+        {after}
+      </details>
+      {field}
+      {pr && <MergeNote pr={pr} />}
+      <div className="now-buttons">
+        {secret && (
+          <button className="primary" onClick={secret}>
+            See the finding
+          </button>
+        )}
+        {/* A secret in the review stops a merge. */}
+        {order
+          .filter((name) => name !== "merge" || !secret)
+          .map((name) => buttons[name])}
+      </div>
+    </>
   );
 }

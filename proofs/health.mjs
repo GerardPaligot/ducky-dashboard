@@ -8,7 +8,7 @@ const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
   const { page, base, nav, map, dialog, button, board, card, shot } = demo;
-  const { attention, readPrompt, wide, narrow, fits } = demo;
+  const { attention, readPrompt, wide, narrow, fits, openLine } = demo;
   const views = viewsOf(demo);
   const area = areaViewsOf(demo);
   const notice = (name) => map.getByRole("region", { name, exact: true });
@@ -122,7 +122,7 @@ await proveDemo(async (demo) => {
   await dialog
     .getByRole("heading", { name: "Fix main", exact: true })
     .waitFor();
-  await dialog.getByText("Write the code").waitFor();
+  await (await openLine("Steps")).getByText("Write the code").waitFor();
   assert.equal(await button("Open its task in recipes").count(), 0);
   await views("workflow");
   await button("Open recipes").click();
@@ -333,6 +333,33 @@ await prove(async (tools) => {
   await page.keyboard.press("Escape");
   await closed(dialog);
   await shot("waits");
+
+  // Its workflow is of that project, also when it opens from the page of this one.
+  const reason = "Its folder is not there.";
+  twin.outage = { blocked: true, reason };
+  Object.assign(synthetic.prs[0], { ci: "failed", mine: true });
+  synthetic.workflows = {
+    saved: [],
+    runs: [
+      {
+        ...{ id: requestId, projectId: twin.id, title: "Fix trunk" },
+        ...{ createdAt: ago(100), steps: [{ id: "code", requestId }] },
+        pull: { number: 77, url: site + "pull/77" },
+        state: { kind: "ready", at: ago(50), open: 0 },
+      },
+    ],
+  };
+  await refresh();
+  await button("See its workflow").click();
+  await button("Open Its twin").waitFor();
+  await tools.now.getByRole("button", { name: /^CI failed/ }).click();
+  await tools.now.getByText(reason).first().waitFor();
+  assert(await button("Fix CI").isDisabled());
+  await shot("workflow-of-the-other-project");
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  delete twin.outage;
+  delete synthetic.workflows;
   synthetic.assignments = [];
   synthetic.prs = [];
 

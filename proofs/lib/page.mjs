@@ -46,6 +46,30 @@ export async function openTask(page, title) {
   await dialog.getByRole("heading", { name: title }).waitFor();
 }
 
+// What the screen of a task has to do now.
+export const nowOf = (dialog) =>
+  dialog.getByRole("region", { name: "Now", exact: true });
+
+// Opens a line of the screen of a task, if it is closed. Returns its content.
+export async function openLine(dialog, name) {
+  const line = dialog.locator("details.task-line").filter({
+    has: dialog.page().getByRole("heading", { name, exact: true }),
+  });
+  const summary = line.locator("> summary");
+  await summary.waitFor();
+  if ((await line.getAttribute("open")) === null) await summary.click();
+  return line.locator("> [role=region]");
+}
+
+// Shows what the owner needs less often, if it is closed.
+export async function openMore(dialog) {
+  const more = nowOf(dialog).locator("details.task-more");
+  const summary = more.locator("> summary");
+  await summary.waitFor();
+  if ((await more.getAttribute("open")) === null) await summary.click();
+  return more;
+}
+
 // The parts of the page and the steps that several proofs use, by name.
 export function tools(page) {
   const map = page.getByRole("main");
@@ -83,8 +107,11 @@ export function tools(page) {
     await map.getByRole("button", { name: "Remove from Ducky" }).click();
   }
 
-  // The button has the second name on a task with a planned agent.
-  const newAgent = /^(New agent|Start another agent)$/;
+  // The button of the form for a new agent. Nobody works on a task with the first name,
+  // and one with the last name has a planned agent.
+  const newAgent = dialog.getByRole("button", {
+    name: /^(Start|New agent|Start another agent)$/,
+  });
   // Opens a card of a project's board, which offers a new or an existing agent.
   async function inspectCard(title) {
     const target = card(title)
@@ -94,7 +121,12 @@ export function tools(page) {
     await target.first().waitFor();
     assert.equal(await target.count(), 1);
     await target.click();
-    await dialog.getByRole("button", { name: newAgent }).waitFor();
+    // Only a task has the screen with More. An agent and a pull request show the buttons.
+    await dialog
+      .locator("button", { hasText: "Reuse agent" })
+      .waitFor({ state: "attached" });
+    if (await nowOf(dialog).count()) await openMore(dialog);
+    await newAgent.waitFor();
     await dialog.getByRole("button", { name: "Reuse agent" }).waitFor();
     assert.equal(await dialog.locator(".launch-actions").count(), 0);
   }
@@ -103,9 +135,7 @@ export function tools(page) {
   async function feedback(title, number, reuse = false) {
     await inspectCard(title);
     await dialog.getByText("Address feedback", { exact: true }).waitFor();
-    await dialog
-      .getByRole("button", { name: reuse ? "Reuse agent" : "New agent" })
-      .click();
+    await (reuse ? button("Reuse agent") : newAgent).click();
     assert.equal(await taskChoice.count(), 0);
     if (!reuse) {
       await mate(dialog, "Fixer").or(mate(dialog, "Implementer")).check();
@@ -140,6 +170,11 @@ export function tools(page) {
     attention,
     remove,
     inspectCard,
+    // The screen of a task.
+    now: nowOf(dialog),
+    newAgent,
+    openLine: (name) => openLine(dialog, name),
+    openMore: () => openMore(dialog),
     openTask: (title) => openTask(page, title),
     feedback,
     // Opens the form of a run, from a crash.

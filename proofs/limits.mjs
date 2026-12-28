@@ -3,13 +3,14 @@ import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
+import { readable } from "./lib/steps.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 
 const upTo = (most) => Array.from({ length: most }, (_, i) => String(i + 1));
 const timer = "projects/recipes/tasks/example%2Frecipes%2341";
 const change = "Change this limit";
 
-const parts = ({ page, map, dialog }) => ({
+const parts = ({ page, map, now }) => ({
   // The limit of the Mac on Settings, or the one of a project in its tab.
   running: map.getByLabel("Agents at the same time"),
   reviewing: map.getByLabel("Reviewers for one pull request"),
@@ -21,7 +22,7 @@ const parts = ({ page, map, dialog }) => ({
     name: "A pull request opens",
     exact: true,
   }),
-  panel: dialog.getByRole("region", { name: "Workflow" }),
+  panel: now,
   hash: () => new URL(page.url()).hash,
   saved: () => page.getByText("Limit saved").waitFor(),
 });
@@ -73,9 +74,11 @@ await proveDemo(async (demo) => {
 
   // A task waits for the limit of its project. The link opens the tab under the task,
   // also after a reload.
-  const line = (name) => panel.locator("ol > li").filter({ hasText: name });
+  const steps = dialog.getByRole("region", { name: "Steps", exact: true });
+  const line = (name) => steps.locator("ol > li").filter({ hasText: name });
   const waiting = async (note, ...names) => {
     await panel.getByText(note).waitFor();
+    await demo.openLine("Steps");
     for (const name of ["Taster", "Stopwatch"])
       await line(name)
         .getByText(names.includes(name) ? "Waiting for room" : "Working", {
@@ -167,12 +170,13 @@ await proveDemo(async (demo) => {
   await running.selectOption("none");
   await saved();
   await goTo(timer);
+  await demo.openLine("Steps");
   await line("Stopwatch").getByText("Working", { exact: true }).waitFor();
   assert.equal(
-    await panel.getByText(/\d+ agents? (is|are) running/).count(),
+    await dialog.getByText(/\d+ agents? (is|are) running/).count(),
     0,
   );
-  assert.equal(await panel.getByRole("link", { name: change }).count(), 0);
+  assert.equal(await dialog.getByRole("link", { name: change }).count(), 0);
   await goTo("projects/recipes/workflow");
   await above.waitFor({ state: "detached" });
 
@@ -463,48 +467,22 @@ await prove(async (tools) => {
   await shot("ten-in-trigger-phone");
   await wide();
   await visit(`projects/${id}/tasks/42`);
-  await button("New agent").click();
+  await button("Start").click();
   await dialog.getByRole("radio", { name: /^Coder/ }).check();
   const group = dialog.getByRole("group", { name: "Reviewers for this task" });
   const boxes = group.getByRole("checkbox");
   await button("Start Coder").click({ trial: true });
   assert.equal(await boxes.count(), 10);
-  // Each one is whole, and none covers another one.
-  const apart = async () => {
-    const outer = await dialog.boundingBox();
-    const steps = await dialog
-      .getByRole("list", { name: "Next steps" })
-      .locator(".member")
-      .evaluateAll((all) =>
-        all.map((el) => {
-          const { left, right, top, bottom } = el.getBoundingClientRect();
-          return { left, right, top, bottom };
-        }),
-      );
-    // The word beside them stays on one line.
-    const word = group.locator("xpath=..").getByText("review", { exact: true });
-    assert((await word.boundingBox()).height < 25);
-    // The author opens the pull request and fixes the findings, and the owner merges.
-    assert.equal(steps.length, 13);
-    for (const [i, a] of steps.entries()) {
-      assert(a.left >= outer.x && a.right <= outer.x + outer.width);
-      for (const b of steps.slice(i + 1))
-        assert(
-          a.right <= b.left ||
-            b.right <= a.left ||
-            a.bottom <= b.top ||
-            b.bottom <= a.top,
-          "Two members of the team overlap.",
-        );
-    }
-  };
+  // The author opens the pull request and fixes the findings, and the owner merges.
+  const steps = dialog.getByRole("list", { name: "Next steps" });
+  assert.equal(await steps.locator(".member").count(), 13);
   for (const [resize, size] of [
     [wide, "computer"],
     [narrow, "phone"],
   ]) {
     await resize();
     assert(await fits(dialog), size);
-    await apart();
+    await readable(steps, size, { joined: true });
     for (const theme of ["dark", "light"]) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;

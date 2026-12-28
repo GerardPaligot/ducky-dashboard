@@ -12,7 +12,7 @@ const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, nav, card } = demo;
-  const { attention, narrow, wide, fits, shot } = demo;
+  const { attention, narrow, wide, fits, shot, now, openLine } = demo;
   const area = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { keyboard } = page;
@@ -92,8 +92,7 @@ await proveDemo(async (demo) => {
 
   // The plan says that the Chief of Staff answered, and links to the task.
   const plan = page.getByRole("region", { name: "Plan at work" });
-  const panel = dialog.getByRole("region", { name: "Workflow" });
-  const blocked = panel.getByRole("region", { name: "Blocked agents" });
+  const blocked = dialog.getByRole("region", { name: "Blocked agents" });
   await visit("projects/plants/tasks");
   const answeredStep = plan.locator("details.step").filter({
     has: page.getByRole("heading", { name: answered }),
@@ -106,7 +105,7 @@ await proveDemo(async (demo) => {
     .getByRole("button", { name: "Read the answer for " + answered })
     .focus();
   await keyboard.press("Enter");
-  await panel.getByText("Writing the code").waitFor();
+  await now.getByText("Writing the code").waitFor();
   const moment = blocked.locator("details");
   await moment.locator("summary").focus();
   if (!(await moment.evaluate((el) => el.open))) await keyboard.press("Enter");
@@ -115,7 +114,7 @@ await proveDemo(async (demo) => {
   await blocked.getByText("this test fails at random").waitFor();
   await blocked.getByText("Ducky sent this answer to the agent.").waitFor();
   // The owner has nothing to do.
-  assert.equal(await panel.getByLabel("Your answer to the agent").count(), 0);
+  assert.equal(await dialog.getByLabel("Your answer to the agent").count(), 0);
   await views("answered");
   await button("Close").click();
   await dialog.waitFor({ state: "detached" });
@@ -130,10 +129,12 @@ await proveDemo(async (demo) => {
   // The owner changes the suggested message and sends it from a phone, with the keyboard.
   await narrow();
   await card(asking).getByRole("button").first().click();
-  await panel.getByText("Needs you", { exact: true }).waitFor();
-  await panel.getByText("deletes stored photos").first().waitFor();
-  const text = panel.getByLabel("Your answer to the agent");
+  await now.getByText("Needs you", { exact: true }).waitFor();
+  await now.getByText("Its reason").click();
+  await now.getByText("deletes stored photos").first().waitFor();
+  const text = now.getByLabel("Your answer to the agent");
   assert.match(await text.inputValue(), /^Keep every photo/);
+  await openLine("Decisions");
   await blocked.getByText("Two ways can save space").waitFor();
   assert(await fits(dialog));
   await shot("asks-phone");
@@ -153,12 +154,12 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await said("Your answer goes to the agent soon");
   await send.waitFor({ state: "detached" });
-  assert(await focused(panel));
+  assert(await focused(now));
   await blocked
     .getByText("“Keep every photo. Make the copies small.”")
     .waitFor();
   assert(await fits(dialog));
-  await later(panel.getByText("Writing the code"), { within: 10_000 });
+  await later(now.getByText("Writing the code"), { within: 10_000 });
   await shot("sent-phone");
   await button("Close").click();
   await dialog.waitFor({ state: "detached" });

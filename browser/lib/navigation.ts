@@ -7,7 +7,25 @@ import { type Entry } from "./work.ts";
 
 export type Page = (typeof pages)[number]["name"];
 
-export type Open = (entry: Entry) => void;
+// The lines of the screen of a task, by their name in its address.
+const lineIds = [
+  "design",
+  "decisions",
+  "comments",
+  "screens",
+  "steps",
+  "agents",
+  "pulls",
+  "overlaps",
+  "tasks",
+  "costs",
+  "history",
+] as const;
+
+export type LineId = (typeof lineIds)[number];
+
+// `line` is the one of a task to open and to go to.
+export type Open = (entry: Entry, line?: LineId) => void;
 
 type Dialogs = typeof dialogs;
 
@@ -36,13 +54,15 @@ const projectTabs = [
 export type ProjectTab = (typeof projectTabs)[number];
 
 const projectAddress = new RegExp(
-  `^#projects/([a-zA-Z0-9_-]+)(?:/(${projectTabs.join("|")}))?(?:/tasks/([^/]+))?$`,
+  `^#projects/([a-zA-Z0-9_-]+)(?:/(${projectTabs.join("|")}))?(?:/tasks/([^/]+)(?:/([^/]*))?)?$`,
 );
 
-// The project on screen, its tab and the task over it.
+// The project on screen, its tab, the task over it and the line to show there. A line that
+// Ducky does not know still opens the task.
 export function projectRoute(): {
   projectId?: string;
   taskId?: string;
+  line?: LineId;
   tab: ProjectTab;
 } {
   // The tab Code can have only the worktrees of a task or a pull request.
@@ -50,28 +70,36 @@ export function projectRoute(): {
     /^(#projects\/[^/]+\/code)\/worktrees\/.+$/,
     "$1",
   );
-  const [, projectId, tab, task] = address.match(projectAddress) ?? [];
+  const [, projectId, tab, task, name] = address.match(projectAddress) ?? [];
   const taskId = task ? taskFromPath(task) : undefined;
   return task && !taskId
     ? { tab: "overview" }
-    : { projectId, taskId, tab: (tab as ProjectTab) ?? "overview" };
+    : {
+        projectId,
+        taskId,
+        line: lineIds.find((id) => id === name),
+        tab: (tab as ProjectTab) ?? "overview",
+      };
 }
 
-// A project, one of its tabs, or a task over that tab.
+type Place = { taskId?: string; line?: LineId; tab?: ProjectTab };
+
+// A project, one of its tabs, or a task over that tab, with the line to show there.
 export const projectHash = (
   projectId: string,
-  { taskId, tab = "overview" }: { taskId?: string; tab?: ProjectTab } = {},
+  { taskId, line, tab = "overview" }: Place = {},
 ) =>
   "#projects/" +
   projectId +
   (tab === "overview" ? "" : "/" + tab) +
-  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
+  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "") +
+  (taskId && line ? "/" + line : "");
 
 // A task over the tab on screen, if its project is there.
-export function taskHash(projectId: string, taskId: string) {
+export function taskHash(projectId: string, taskId: string, line?: LineId) {
   const here = projectRoute();
   const tab = here.projectId === projectId ? here.tab : undefined;
-  return projectHash(projectId, { taskId, tab });
+  return projectHash(projectId, { taskId, line, tab });
 }
 
 const github = "https://github.com/";

@@ -7,10 +7,12 @@ const recipe = "projects/recipes/tasks/example%2Frecipes%2331";
 // Who continues a task, and what each of them reads.
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, mate, pickBot, map } = demo;
+  const { newAgent, openLine, openMore } = demo;
   const views = viewsOf(demo);
   const open = async (task) => {
     await page.goto(base + "/?demo#" + task);
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await openMore();
+    await newAgent.click();
   };
   const reviewers = dialog.getByRole("group", {
     name: "Reviewers for this task",
@@ -72,6 +74,7 @@ await proveDemo(async (demo) => {
 
   // Two clicks start one agent.
   await button("Start Cook").dblclick();
+  await openLine("Agents");
   await dialog.locator(".session").first().waitFor();
   assert.equal(await dialog.locator(".session").count(), 1);
   // Its picture has the same color as its card had.

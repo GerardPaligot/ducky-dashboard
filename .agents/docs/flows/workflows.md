@@ -60,7 +60,7 @@ A workflow can end with a check by a teammate of the kind `chief`. Each check is
    - The text for the check is in its event `again`, and nowhere else. `ownerWords` in `shared/final.ts` reads all of them with the question or the reason that each one answers, and `fillCheck` adds them to the prompt at each start. So a restart, a check that starts again and a new commit keep them. The answer of `GET /api/check` has them too, as `fromTheOwner`.
    - They are added after the blanks are filled, and each line is quoted. So a text can neither get the key nor look like a rule.
    - The page never sends a recommendation that the owner did not change. `own` in `recommendationOf` marks an earlier text of the owner, which it can send. A recommendation that they sent to the author as it was does not count as one.
-   - A text that is not sent stays in the tab. The page shows it apart once another question is on screen, and never puts it in the field of that one.
+   - A text that is not sent stays in the tab, also an answer to a [blocked agent](unblock.md). `useDrafts` in `browser/lib/drafts.ts` keeps it with its question. Once that question is not in the card, the text is in **Decisions**. It never goes in the field of another question.
 10. The switch of the workflow, the switch of the planned starts and Stop hold back a check, a message and a merge.
 11. After a restore, `unsure` has `final` in each run with this step, and `settleRights` puts a project back to **You** unless the replaced database has exactly the same choice. Nothing of the final check starts before Resume.
 

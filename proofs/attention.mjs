@@ -70,6 +70,8 @@ await proveDemo(async (demo) => {
     pickBot,
     investigate,
     attention,
+    openMore,
+    newAgent,
   } = demo;
   // A run outside any project stays out of the board of this one.
   await investigate();
@@ -107,7 +109,7 @@ await proveDemo(async (demo) => {
   await button("Dark mode").click();
   await shot("project-attention-dark");
   await inspectCard("Fix native input focus… · Reviewer");
-  await dialog.getByText("New agent").click();
+  await newAgent.click();
   assert.equal(await taskChoice.inputValue(), "1000");
   // Several bots can do it, so none is chosen for the owner.
   await mate("Implementer").waitFor();
@@ -132,7 +134,8 @@ await proveDemo(async (demo) => {
   await map.getByRole("searchbox").clear();
   await board.getByText("Fix native input focus… · Reviewer").click();
   await dialog.getByText("Task", { exact: true }).click();
-  await dialog.getByText("New agent").waitFor();
+  await openMore();
+  await newAgent.waitFor();
   assert.match(page.url(), /#projects\/browser\/board\/tasks\/1000$/);
   await page.keyboard.press("Escape");
   await board.getByText("Fix native input focus… · Reviewer").waitFor();
@@ -201,6 +204,7 @@ await proveDemo(async (demo) => {
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
   const { attention, board, card, working, openTask, pickBot } = demo;
+  const { openLine, openMore, newAgent } = demo;
   const old = "Fix native input focus… · Reviewer";
   const total = map.getByRole("button", { name: /^Board/ });
   const needsYou = board
@@ -216,7 +220,7 @@ await proveDemo(async (demo) => {
   const before = await count();
   assert.equal(before.listed, 1);
   await card(old).getByRole("button").first().click();
-  await dialog.getByText("New agent").click();
+  await newAgent.click();
   await pickBot("Implementer");
   await button("Start Implementer").click();
   // Its task is on screen again, after the form.
@@ -230,7 +234,8 @@ await proveDemo(async (demo) => {
 
   // Its panel says why, and can put it back.
   await openTask("Fix native input focus");
-  await dialog.locator(".row").filter({ hasText: old }).click();
+  const agents = await openLine("Agents");
+  await agents.locator(".row").filter({ hasText: old }).click();
   const why = "Cleared: you started a bot on this task after it";
   await dialog.getByText(why).waitFor();
   for (const theme of ["light", "dark"]) {
@@ -251,7 +256,8 @@ await proveDemo(async (demo) => {
 
   // A run from outside the project clears it too.
   await openTask("Fix native input focus");
-  await dialog.getByRole("button", { name: "Run with dstack" }).click();
+  await openMore();
+  await newAgent.click();
   await pickBot("Implementer");
   await button("Start Implementer").click();
   await dialog.waitFor({ state: "hidden" });

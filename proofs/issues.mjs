@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, openDetails } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
-import { openTask } from "./lib/page.mjs";
+import { openLine, openMore, openTask } from "./lib/page.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -154,11 +154,13 @@ try {
   await dialog.getByRole("heading", { name: mine.title }).waitFor();
   assert.equal(await href(dialog, "Open GitHub"), mine.url);
   // Ducky could not count the comments, which is not the same as none.
-  await dialog.getByText("Comments not read", { exact: true }).waitFor();
+  const pulls = await openLine(dialog, "Pull requests");
+  await pulls.getByText("Comments not read", { exact: true }).waitFor();
   assert.deepEqual(
     [...new Set(opened)],
     ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
   );
+  await openMore(dialog);
   await button("New agent").click();
   await button("Start Builder").click();
   await dialog.getByText(/^Proof/).waitFor();
@@ -181,7 +183,7 @@ try {
   await dialog.getByText("Comments not read", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await openTask(page, mine.title);
-  await button("Run with dstack").click();
+  await button("Start").click();
   await openDetails(dialog);
   await dialog.getByText(/origin\/HEAD of Example\/notes · notes/).waitFor();
   await button("Cancel").click();
@@ -193,7 +195,9 @@ try {
   await dialog.getByText("Task of example/elsewhere").click();
   await dialog.getByText("Link this repository as a project first.").waitFor();
   await dialog.getByText(/Opened by sample-reader/).waitFor();
-  assert.equal(await button("Run with dstack").count(), 0);
+  await openMore(dialog);
+  const start = dialog.getByRole("button", { name: /^(Start|New agent)$/ });
+  assert.equal(await start.count(), 0);
   await page.screenshot({ path: output + "/issues-unlinked.png" });
   await page.keyboard.press("Escape");
 
@@ -287,6 +291,7 @@ try {
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
   const { tabs, rows, taskChoice, mate, addBot, adjust, readPrompt } = demo;
+  const { now, newAgent, openLine, openMore } = demo;
   const notes = dialog.getByLabel(/should know\?/);
   await button("Light mode").click();
   await button("Projects").click();
@@ -321,15 +326,21 @@ await proveDemo(async (demo) => {
     .getByRole("heading", { name: "Resolve edits made offline" })
     .waitFor();
   assert.equal(await dialog.getByText(/Opened by/).count(), 0);
-  await dialog.getByText("Merge edits made offline").first().waitFor();
-  await dialog.getByText("Sync notes between devices").first().waitFor();
+  await now.getByText("Merge edits made offline").waitFor();
+  const linked = await openLine("Linked tasks");
+  await linked.getByText("Sync notes between devices").first().waitFor();
   await dialog.getByText("Blocked by 1 task").waitFor();
   // Its pull request has no CI and no review.
-  await dialog.getByText("sync-offline · No review").waitFor();
-  await dialog.getByText("1 unresolved comment", { exact: true }).waitFor();
+  const pulls = await openLine("Pull requests");
+  await pulls.getByText("Merge edits made offline").waitFor();
+  await pulls.getByText("sync-offline · No review").waitFor();
+  await pulls.getByText("1 unresolved comment", { exact: true }).waitFor();
+  for (const name of await dialog.locator(".task-line h3").allInnerTexts())
+    await openLine(name);
+  await openMore();
   assert.equal(await dialog.getByText(/\bCI\b|unknown/).count(), 0);
   await shot("issue-panel-dark");
-  await dialog.getByText("New agent").click();
+  await newAgent.click();
   await dialog.getByText("notes · example/notes#13", { exact: true }).waitFor();
   assert.equal(await taskChoice.count(), 0);
   // This project has no bot yet, and the form keeps what I wrote.
@@ -346,9 +357,7 @@ await proveDemo(async (demo) => {
   );
   await button("Start Implementer").click();
   await button("Start Implementer").waitFor({ state: "detached" });
-  await dialog
-    .getByText("#13 · Implementer", { exact: true })
-    .first()
-    .waitFor();
+  const agents = await openLine("Agents");
+  await agents.getByText("#13 · Implementer", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
 });

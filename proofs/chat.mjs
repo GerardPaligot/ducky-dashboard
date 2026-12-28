@@ -400,7 +400,7 @@ await proveDemo(async (demo) => {
   // No other form offers the kind.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
-  await button("New agent").click();
+  await demo.newAgent.click();
   await says("No bot of this project can do this.");
   await button("Create a bot").click();
   assert.equal(

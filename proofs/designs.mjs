@@ -9,7 +9,7 @@ import {
 import { launchBranch } from "../shared/launch.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
-import { later, pairedDevice } from "./lib/page.mjs";
+import { later, openLine, pairedDevice } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 import { useTheme, viewsOf } from "./lib/views.mjs";
 
@@ -20,6 +20,7 @@ const planLater = "A start with a design cannot be planned for later.";
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, pickBot, mate, map, nav, tabs } = demo;
   const { adjust, readPrompt, field, shot } = demo;
+  const { now, newAgent, openLine, openMore } = demo;
   const views = viewsOf(demo);
   const visit = async (hash) => {
     await page.goto("about:blank");
@@ -30,7 +31,11 @@ await proveDemo(async (demo) => {
   const form = async (task) => {
     await tabs.getByText("Tasks", { exact: false }).first().click();
     await map.getByText(task).click();
-    await button("New agent").click();
+    await another();
+  };
+  const another = async () => {
+    await openMore();
+    await newAgent.click();
   };
   const toggle = dialog.getByRole("switch", { name: start });
   const line = dialog.getByRole("list", { name: "Design" });
@@ -45,7 +50,7 @@ await proveDemo(async (demo) => {
 
   // It is off each time, and the designer is not one of those who take the task.
   await recipe(31);
-  await button("New agent").click();
+  await another();
   assert.equal(await mate("Sage").count(), 0);
   assert.equal(await toggle.count(), 0);
   await pickBot("Cook");
@@ -123,7 +128,7 @@ await proveDemo(async (demo) => {
 
   // The whole start needs no mouse, and two clicks start one designer.
   await recipe(31);
-  await button("New agent").click();
+  await another();
   await mate("Cook").focus();
   await page.keyboard.press("Space");
   // What Cook does is between them.
@@ -138,7 +143,9 @@ await proveDemo(async (demo) => {
   await button("Start Sage").click({ trial: true });
   await button("Start Sage").focus();
   await page.keyboard.press("Enter");
+  await openLine("Design");
   await panel.getByText("Writing the design", { exact: true }).waitFor();
+  await openLine("Agents");
   assert.equal(await dialog.locator(".session").count(), 1);
   await panel.getByText("You can approve the design once Sage").waitFor();
   assert.equal(await button("Approve and start Cook").count(), 0);
@@ -148,13 +155,10 @@ await proveDemo(async (demo) => {
   await panel.getByText("Cook gets exactly this version.").waitFor();
   await button("Approve and start Cook").dblclick();
   await panel.getByText(/^Design approved/).waitFor();
-  await dialog
-    .getByRole("region", { name: "Workflow" })
-    .getByText("Writing the code")
-    .waitFor();
+  await now.getByText("Writing the code").waitFor();
   assert.equal(await dialog.locator(".session").count(), 2);
   // The form is as before for the next start.
-  await button("New agent").click();
+  await another();
   await pickBot("Cook");
   assert.equal(await toggle.isChecked(), false);
   assert.equal(await known.inputValue(), "");
@@ -178,6 +182,7 @@ await proveDemo(async (demo) => {
     0,
   );
   await waiting.click();
+  await button("Read the design").click();
   await panel.getByRole("heading", { name: "To decide" }).waitFor();
   assert.equal(await panel.getByText(/words\./).count(), 0);
   assert.equal(await panel.getByRole("textbox").count(), 0);
@@ -204,9 +209,11 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await waiting.waitFor({ state: "detached" });
   await recipe(39);
+  await openLine("Design");
   await panel.getByText("Writing the design", { exact: true }).waitFor();
   await views("working");
   await recipe(40);
+  await openLine("Design");
   await panel.getByText(/^Design approved/).waitFor();
   await panel.getByText("Read the approved design").click();
   await panel.getByText("One photo of the page must be enough.").waitFor();
@@ -214,6 +221,7 @@ await proveDemo(async (demo) => {
   // Its panel is the same where its project is not on screen.
   await visit("overview");
   await demo.openTask("Import a recipe from a photo");
+  await openLine("Design");
   await panel.getByText(/^Design approved/).waitFor();
   console.log(
     "the design is on its task while it works, waits and is approved",
@@ -226,6 +234,7 @@ await proveDemo(async (demo) => {
   });
   const approve = button("Approve and start Cook");
   await recipe(38);
+  await openLine("Design");
   await opinion.getByText("Critic", { exact: true }).waitFor();
   await opinion.getByText("Two readers can lose a meal.").waitFor();
   // One is enough for this version.
@@ -313,6 +322,7 @@ await proveDemo(async (demo) => {
   // From the overview too, the form returns to the design.
   await page.keyboard.press("Escape");
   await demo.openTask("Plan the meals of a week");
+  await openLine("Design");
   await askFor.click();
   await button("Start Critic").dblclick();
   await panel.getByText("Getting a second opinion", { exact: true }).waitFor();
@@ -334,6 +344,7 @@ await proveDemo(async (demo) => {
   await demo.board.getByText("#38 · Critic").waitFor();
   assert.equal(await cardOf(/^Needs you/).count(), 0);
   await demo.openTask("Plan the meals of a week");
+  await openLine("Design");
   await opinion.getByRole("button", { name: "Stop Critic" }).click();
   await button("Confirm stop").click();
   await opinion.getByText("The teammate ended without an opinion.").waitFor();
@@ -603,7 +614,7 @@ await prove(
     const open = async (origin = base) => {
       await page.goto("about:blank");
       await page.goto(`${origin}/#projects/${projectId}/tasks/${task.id}`);
-      await panel.waitFor();
+      await openLine(dialog, "Design");
     };
     const refresh = () => page.clock.runFor(16_000);
     const text = panel.locator(".design-text");
@@ -760,6 +771,8 @@ await prove(
     assert(await button("Approve this version").isDisabled());
     detail = { approved };
     await open();
+    // It is disabled until the page has the text.
+    await button("Approve this version").click({ trial: true });
     await button("Approve this version").focus();
     await page.keyboard.press("Enter");
     await button("Approve this version").waitFor({ state: "detached" });
@@ -852,6 +865,7 @@ await prove(
     synthetic.tasks = [];
     await page.goto("about:blank");
     await page.goto(`${base}/#open/Design%3A${shown().id}`);
+    await openLine(dialog, "Design");
     await askFor.click();
     await dialog.getByRole("heading", { name: task.title }).waitFor();
     await dialog.getByText("Second opinion about its design").waitFor();

@@ -21,6 +21,7 @@ const focused = (at) => at.evaluate((el) => el === document.activeElement);
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, nav, card } = demo;
   const { attention, narrow, wide, fits, pickBot, shot, rows } = demo;
+  const { now, openLine, openMore } = demo;
   const area = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { keyboard } = page;
@@ -35,13 +36,14 @@ await proveDemo(async (demo) => {
   };
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
-  const panel = dialog.getByRole("region", { name: "Workflow" });
   const openRun = async (title) => {
     await tabs.getByText("Tasks").click();
     await rows.getByText(title).click();
-    await panel.waitFor();
+    await openLine("Decisions");
   };
-  const notSent = panel.getByRole("region", { name: "Text that was not sent" });
+  const notSent = dialog.getByRole("region", {
+    name: "Text that was not sent",
+  });
   const merges = map.getByRole("combobox", { name: "Who merges?" });
   const last = map
     .getByRole("listitem")
@@ -141,7 +143,7 @@ await proveDemo(async (demo) => {
     )
     .waitFor();
   assert.equal(await history.locator("details").count(), 10);
-  await history.getByText("7 of 10 were decided without you.").waitFor();
+  await history.getByText("6 of 10 were decided without you.").waitFor();
   await last.getByText("It asks you only when the task itself").waitFor();
   await history.locator("summary").filter({ hasText: merged }).click();
   await history.getByText("a new column, and no plant is lost").waitFor();
@@ -183,56 +185,72 @@ await proveDemo(async (demo) => {
   await area("attention", map);
 
   // Each answer stays readable on its task.
-  const step = panel
+  const decisions = dialog.getByRole("region", {
+    name: "Decisions",
+    exact: true,
+  });
+  const checks = decisions.locator("details");
+  const steps = dialog.getByRole("region", { name: "Steps", exact: true });
+  const step = steps
     .locator("ol > li")
     .filter({ hasText: "Final check" })
     .first();
-  const checks = step.locator("details");
   const close = async () => {
     await button("Close").click();
     await dialog.waitFor({ state: "detached" });
   };
   await openRun(sentBack);
-  await panel.getByText("Finishing the work").waitFor();
-  await step.getByText("Send back", { exact: true }).waitFor();
-  await step.getByText("Ducky sent it to").waitFor();
-  assert.equal(await panel.getByLabel("Your answer").count(), 0);
+  await now.getByText("Finishing the work").waitFor();
+  await decisions.getByText("Send back", { exact: true }).waitFor();
+  await decisions.getByText("Ducky sent it to").waitFor();
+  assert.equal(await now.getByLabel("Your answer").count(), 0);
   await views("sent-back");
   await close();
   await openRun(merged);
-  await panel.getByText("Merged by Ducky").waitFor();
+  await now.getByText("Merged by Ducky").waitFor();
+  await openLine("Steps");
   await step.getByText("Done").waitFor();
-  await panel.getByRole("link", { name: "Open #98" }).waitFor();
+  await now.getByRole("link", { name: "Open #98" }).waitFor();
   // What was decided without the owner, and what only they can try.
-  const decisions = panel.getByRole("region", { name: "Decisions" });
-  await decisions.first().getByText("in a new column").waitFor();
-  const trying = panel.getByRole("region", { name: "To try yourself" });
+  await checks
+    .first()
+    .locator("li")
+    .getByText("in a new column")
+    .first()
+    .waitFor();
+  const trying = now.getByRole("region", { name: "To try yourself" });
   await trying.getByText(toTry).waitFor();
   await views("merged");
   await trying.getByRole("button", { name: "Mark as done" }).focus();
   await keyboard.press("Enter");
   await said("Marked as done");
   await trying.waitFor({ state: "detached" });
-  assert(await focused(panel));
-  await decisions.first().waitFor();
-  assert.equal(await panel.getByRole("button").count(), 0);
+  assert(await focused(now));
+  await checks.first().locator("li").first().waitFor();
+  // Nothing is left to do about this workflow.
+  await openMore();
+  assert.deepEqual(await now.getByRole("button").allInnerTexts(), [
+    "New agent",
+    "Reuse agent",
+  ]);
   await close();
   await openRun(mine);
-  await panel.getByText("Ready to merge", { exact: true }).waitFor();
-  await panel.getByText("You merge this one yourself.").waitFor();
-  await panel.getByRole("button", { name: /^Merge/ }).waitFor();
+  await now.getByText("Ready to merge", { exact: true }).waitFor();
+  await openLine("Steps");
+  await steps.getByText("You merge this one yourself.").waitFor();
+  await now.getByRole("button", { name: /^Merge/ }).waitFor();
   await views("ready");
   await close();
 
   // The owner answers the author. A new commit, a new check and the merge follow.
   await openRun(asking);
-  await panel.getByText("Needs you", { exact: true }).waitFor();
-  await panel.getByText(question).first().waitFor();
+  await now.getByText("Needs you", { exact: true }).waitFor();
+  await now.getByText(question).first().waitFor();
   assert.equal(await checks.count(), 2);
   await views("asks");
-  await panel.getByText("Data would be lost.").first().waitFor();
+  await now.getByText("Data would be lost.").first().waitFor();
   const send = button("Send to the author");
-  const reply = panel.getByLabel("Your answer");
+  const reply = now.getByLabel("Your answer");
   // The recommendation can go as it is, or be changed before.
   assert.match(await reply.inputValue(), /^Keep the photos in the backup/);
   assert(await send.isEnabled());
@@ -241,32 +259,36 @@ await proveDemo(async (demo) => {
   await keyboard.press("ControlOrMeta+a");
   await keyboard.press("Backspace");
   assert(await send.isDisabled());
-  // Both names are there before the choice, and that Ducky merges after it.
-  await panel.getByText("Gardener, the bot that wrote the code").waitFor();
-  await panel.getByText(chief + ", the bot of the final check").waitFor();
-  await panel.getByText("If the answer is Merge, Ducky merges it.").waitFor();
+  // Both names are there before the choice, and one click away that Ducky merges after it.
+  await now.getByText("Send to the author gives it to Gardener.").waitFor();
+  await now.getByText(`New final check gives it to ${chief}.`).waitFor();
+  await now.getByText("Its reason, and what each button does").click();
+  await now
+    .getByText("If the next answer is Merge, Ducky merges it.")
+    .waitFor();
+  await reply.focus();
   await keyboard.type("Yes, remove them there too.");
   await keyboard.press("Tab");
   assert(await focused(send));
   await keyboard.press("Enter");
   await said("Answer sent");
-  // The button is gone, and the focus stays in the workflow.
+  // The button is gone, and the focus stays in the card.
   await send.waitFor({ state: "detached" });
-  assert(await focused(panel));
+  assert(await focused(now));
   await checks.first().getByText("“Yes, remove them there too.”").waitFor();
   await later(checks.nth(2), { within: 10_000 });
-  await step.getByText("Checking", { exact: true }).waitFor();
+  await decisions.getByText("Checking", { exact: true }).waitFor();
   await views("checking");
-  await later(panel.getByText("Merged by Ducky"), { within: 20_000 });
+  await later(now.getByText("Merged by Ducky"), { within: 20_000 });
   assert.equal(await checks.count(), 3);
   await close();
 
   // Here the recommendation is to merge, which only the owner starts.
   await openRun(open);
-  await panel.getByText("Can everyone who has the link").first().waitFor();
-  await panel.getByText("It opens an access that the task").first().waitFor();
-  await panel.getByText("recommends to merge it").waitFor();
-  const merge = panel.getByRole("button", { name: /^Merge/ });
+  await now.getByText("Can everyone who has the link").first().waitFor();
+  await now.getByText("It opens an access that the task").first().waitFor();
+  await now.getByText("recommends to merge it").waitFor();
+  const merge = now.getByRole("button", { name: /^Merge/ });
   assert.match(await merge.getAttribute("class"), /primary/);
   assert.equal(await reply.inputValue(), "");
   assert.match(await send.getAttribute("class"), /secondary/);
@@ -275,17 +297,17 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await dialog.getByRole("heading", { name: /^Merge/ }).waitFor();
   await button("Merge").click();
-  await panel.getByText("Merged by you").waitFor();
+  await now.getByText("Merged by you").waitFor();
   await close();
 
   // A new check of the same commit, with what the owner writes. The owner merges this one,
   // whatever the project says.
   await openRun(mine);
-  await panel.getByText("Ask for a change, or for a new check").click();
-  await panel.getByLabel("What must change").waitFor();
-  assert.equal(await panel.getByText("Ducky merges it").count(), 0);
+  await now.getByText("Ask for a change, or for a new check").click();
+  await now.getByLabel("What must change").waitFor();
+  assert.equal(await now.getByText("Ducky merges it").count(), 0);
   await views("ready-change");
-  await panel.getByLabel("What must change").focus();
+  await now.getByLabel("What must change").focus();
   await keyboard.type("Rooms without a plant can stay hidden.");
   await keyboard.press("Enter");
   await keyboard.type("Look at the names of the rooms again.");
@@ -296,9 +318,9 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await said("A new final check starts soon");
   await again.waitFor({ state: "detached" });
-  assert(await focused(panel));
+  assert(await focused(now));
   // The text is there while the check waits, while it works, and after its answer.
-  const wrote = step.locator(".next", { hasText: "stay hidden" });
+  const wrote = decisions.locator(".next", { hasText: "stay hidden" });
   const isRead = async () => {
     await wrote.waitFor();
     assert.match(
@@ -309,10 +331,10 @@ await proveDemo(async (demo) => {
   assert.equal(await checks.count(), 2);
   await isRead();
   await later(checks.nth(2), { within: 10_000 });
-  await step.getByText("Checking", { exact: true }).waitFor();
+  await decisions.getByText("Checking", { exact: true }).waitFor();
   await isRead();
   await views("own-text-works");
-  await later(panel.getByRole("button", { name: /^Merge/ }), {
+  await later(now.getByRole("button", { name: /^Merge/ }), {
     within: 20_000,
   });
   assert.equal(await checks.count(), 3);
@@ -320,12 +342,15 @@ await proveDemo(async (demo) => {
   await isRead();
   // The one that the demo began with.
   await checks.nth(2).locator("summary").click();
-  await step.getByText("Look at a plant without a room too.").waitFor();
+  await checks
+    .nth(2)
+    .getByText("Look at a plant without a room too.")
+    .waitFor();
   assert.equal(await notSent.count(), 0);
-  await panel.getByRole("button", { name: /^Merge/ }).click();
+  await now.getByRole("button", { name: /^Merge/ }).click();
   await dialog.getByRole("heading", { name: /^Merge/ }).waitFor();
   await button("Merge").click();
-  await panel.getByText("Merged by you").waitFor();
+  await now.getByText("Merged by you").waitFor();
 
   // The list of what changed names the merge of Ducky, with the reason.
   await visit("overview");
@@ -344,15 +369,15 @@ await proveDemo(async (demo) => {
 // The form of a start says who merges, before the start.
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, rows, tabs, pickBot } = demo;
+  const { newAgent, openMore } = demo;
   const views = viewsOf(demo);
   const { keyboard } = page;
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/plants");
   await tabs.getByText("Tasks").click();
   await rows.getByText(fresh).click();
-  await dialog
-    .getByRole("button", { name: /^(New agent|Start another agent)$/ })
-    .click();
+  await openMore();
+  await newAgent.click();
   await pickBot("Gardener");
   const steps = dialog.getByRole("list", { name: "Next steps" });
   const end = async () =>
@@ -439,6 +464,9 @@ await prove(async (tools) => {
 // can change `run`, and what the server answers.
 async function answerCheck({ page, base }, more) {
   const { projectId, scoped, synthetic } = await answerProject(page);
+  // An agent with something to read would come first in the card.
+  synthetic.agents = [];
+  scoped.agents = [];
   const [builder] = synthetic.bots;
   const { sourceId } = builder;
   const boss = bot(sourceId, "Boss", { kind: "chief" });
@@ -481,19 +509,19 @@ async function answerCheck({ page, base }, more) {
 
 // A check that gave no answer leaves work that nobody checked.
 await prove(async (tools) => {
-  const { page, button, dialog } = tools;
+  const { page, button, dialog, now } = tools;
   const views = viewsOf(tools);
   const at = new Date().toISOString();
   const reason = "The final check gave no answer. The agent failed.";
   const { check, id, posts } = await answerCheck(tools, {
     events: [{ kind: "asked", at, reason }],
   });
-  await dialog.getByText("Nobody checked the work as it is now.").waitFor();
+  await now.getByText("Nobody checked the work as it is now.").waitFor();
   assert.equal(await dialog.getByLabel("Your answer").inputValue(), "");
   const again = dialog.locator("button.primary", {
     hasText: "New final check",
   });
-  assert.equal(await dialog.locator(".final-decision .primary").count(), 1);
+  assert.equal(await now.locator(".primary").count(), 1);
   await views("nobody-checked");
   await again.focus();
   await page.keyboard.press("Enter");
@@ -503,7 +531,7 @@ await prove(async (tools) => {
 
 // What the owner writes stays until it is sent, whatever the server answers.
 await prove(async (tools) => {
-  const { page, base, button, dialog } = tools;
+  const { page, base, button, dialog, now, openLine } = tools;
   const views = viewsOf(tools);
   const { keyboard } = page;
   const old = "Keep the old rows.";
@@ -520,8 +548,11 @@ await prove(async (tools) => {
     .grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const field = dialog.getByLabel("Your answer");
   const again = button("New final check");
-  const workflow = dialog.getByRole("region", { name: "Workflow" });
-  const alert = workflow.getByRole("alert");
+  const decisions = dialog.getByRole("region", {
+    name: "Decisions",
+    exact: true,
+  });
+  const alert = now.getByRole("alert");
   const notSent = dialog.getByRole("region", {
     name: "Text that was not sent",
   });
@@ -541,14 +572,15 @@ await prove(async (tools) => {
     await dialog.waitFor({ state: "detached" });
     await page.goto("about:blank");
     await page.goto(address);
-    await workflow.waitFor();
+    await openLine("Decisions");
   };
 
   // A recommendation is not a text of the owner until they change it.
   server.answer = (route) => route.abort();
-  await dialog.getByText("Builder, the bot that wrote the code").waitFor();
-  await dialog.getByText("Boss, the bot of the final check").waitFor();
-  await dialog.getByText("does not use this recommendation").waitFor();
+  await now.getByText("Send to the author gives it to Builder.").waitFor();
+  await now
+    .getByText("New final check does not use it, unless you change it.")
+    .waitFor();
   assert.equal(await field.inputValue(), old);
   await refused();
   assert.deepEqual(posts, [request]);
@@ -563,8 +595,8 @@ await prove(async (tools) => {
   // Without an answer of Ducky, the text stays, also when the panel is closed.
   const text = "The old rows can go.\nLook at the new ones.";
   await field.fill(text);
-  await dialog.getByText("gives it to Boss").waitFor();
-  const suggested = dialog.getByText("This is the recommendation.");
+  await now.getByText("New final check gives it to Boss.").waitFor();
+  const suggested = now.getByText("Recommended", { exact: true });
   assert.equal(await suggested.count(), 0);
   await field.fill(old);
   await suggested.waitFor();
@@ -590,11 +622,16 @@ await prove(async (tools) => {
     return route.fulfill({ status: 409, json: { error: refusal } });
   };
   await refused();
-  await notSent.waitFor();
   assert.equal(await alert.innerText(), refusal);
-  // Beside the text, and not after all the steps.
+  // Beside the text, and not after all the lines.
   const { y } = await alert.boundingBox();
-  assert(y < (await workflow.locator("ol").boundingBox()).y);
+  assert(y < (await dialog.locator(".task-lines").boundingBox()).y);
+  // The text stays in its field until the owner asks for what is new.
+  await now.getByText("This changed while you were writing.").waitFor();
+  assert.equal(await field.inputValue(), text);
+  await views("changed-while-writing");
+  await press(button("Show what is new"));
+  await notSent.waitFor();
   assert.equal(await notSent.locator(".words").innerText(), text);
   await dialog.getByText("Ask for a change, or for a new check").click();
   const change = dialog.getByLabel("What must change");
@@ -611,7 +648,7 @@ await prove(async (tools) => {
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
   await press(notSent.getByRole("button", { name: "Remove" }));
   await notSent.waitFor({ state: "detached" });
-  assert(await focused(workflow));
+  await dialog.locator("[data-line=decisions] > summary:focus").waitFor();
   assert.equal(await change.inputValue(), "Another text.");
 
   // Ducky took the text, and its answer got lost.
@@ -636,8 +673,8 @@ await prove(async (tools) => {
   await reopen();
   assert.equal(await notSent.count(), 0);
   await dialog.getByText("“Another text.”").waitFor();
-  assert.equal(await workflow.locator("details").count(), 4);
-  assert.equal(await workflow.locator("details[open]").count(), 2);
+  assert.equal(await decisions.locator("details").count(), 4);
+  assert.equal(await decisions.locator("details[open]").count(), 2);
 
   // The last text to the author led to nothing. It is a text of the owner as it is.
   run.checks.splice(1);
@@ -655,7 +692,7 @@ await prove(async (tools) => {
     return route.fulfill({ json: { ok: true } });
   };
   await reopen();
-  await dialog.getByText("This is your last text.").waitFor();
+  await now.getByText("This is your last text", { exact: true }).waitFor();
   assert.equal(await field.inputValue(), old);
   // The author had no bot, and the owner merges now.
   await dialog.getByText("gives it to the bot that wrote the code").waitFor();

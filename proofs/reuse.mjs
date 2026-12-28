@@ -27,7 +27,7 @@ const parts = ({ button, dialog }) => {
 // with none.
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, shot, narrow, wide, fits } = demo;
-  const { taskChoice, pickBot } = demo;
+  const { taskChoice, pickBot, openMore } = demo;
   const { reuse, send, unsent, agents, agent, chosen, gone, titles } =
     parts(demo);
   const openTask = (project, id) =>
@@ -37,6 +37,7 @@ await proveDemo(async (demo) => {
 
   await button("Light mode").click();
   await openTask("browser", "1000");
+  await openMore();
   // The keyboard opens the form with the only agent already chosen.
   await reuse.focus();
   await page.keyboard.press("Enter");
@@ -53,6 +54,7 @@ await proveDemo(async (demo) => {
   await button("Cancel").click();
 
   await openTask("browser", "2001");
+  await openMore();
   await dialog.getByText("This task has no agent yet.").waitFor();
   assert(await reuse.isDisabled());
   await shot("none-light");
@@ -74,6 +76,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await button("Dark mode").click();
   await openTask("notes", "example/notes#19");
+  await openMore();
   await reuse.click();
   await agents.waitFor();
   assert.equal(await chosen.count(), 0);
@@ -164,6 +167,7 @@ await prove(async (live) => {
   const openTask = async (id) => {
     await page.goto("about:blank");
     await page.goto(`${base}/#projects/${projectId}/tasks/${id}`);
+    await live.openMore();
     await reuse.waitFor();
   };
 
@@ -235,7 +239,11 @@ await prove(async (live) => {
   scoped.assignments[1].taskId = "456";
   synthetic.agents = scoped.agents = [third];
   await openTask("456");
-  await dialog.getByText("Started · Agent unavailable").waitFor();
+  await (
+    await live.openLine("Agents")
+  )
+    .getByText("Started · Agent unavailable")
+    .waitFor();
   await busy.waitFor();
   assert(await reuse.isDisabled());
   // A tool that does not answer may hide agents, so its reason comes first.

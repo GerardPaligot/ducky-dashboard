@@ -52,5 +52,6 @@ function Start({ entry }: Props) {
 
 export const start: Popup<Props> = {
   className: "project-form launch-form",
+  origin: ({ entry }) => (entry.kind === "Task" ? entry : undefined),
   Content: Start,
 };

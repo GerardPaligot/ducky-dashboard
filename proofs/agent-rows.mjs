@@ -67,6 +67,16 @@ const agents = sessions.map(({ title, kind, link, under }) => ({
   taskLinks: [{ taskId: "123", via: "agent" }],
 }));
 
+// The box of an area without its padding.
+async function inside(area) {
+  const box = await area.boundingBox();
+  const [left, across] = await area.evaluate((el) => {
+    const { paddingLeft, paddingRight } = getComputedStyle(el);
+    return [parseFloat(paddingLeft), parseFloat(paddingRight)];
+  });
+  return { ...box, x: box.x + left, width: box.width - left - across };
+}
+
 const short = (title) => title.replace(long, "");
 const right = (box) => box.x + box.width;
 const bottom = (box) => box.y + box.height;
@@ -108,7 +118,7 @@ async function linesIn(page, clip) {
 }
 
 await prove(async (tools) => {
-  const { page, base, dialog, shot, fits } = tools;
+  const { page, base, dialog, openLine, shot, fits } = tools;
   const { synthetic, scoped, projectId } = await answerProject(page);
   synthetic.agents = scoped.agents = agents;
   synthetic.bots.push(helper);
@@ -130,9 +140,7 @@ await prove(async (tools) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true } });
   });
-  const list = dialog
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Agents/ }) });
+  const list = dialog.getByRole("region", { name: "Agents", exact: true });
   const text = (value) => list.getByText(value, { exact: true });
   const rowOf = (title) =>
     list
@@ -179,11 +187,14 @@ await prove(async (tools) => {
   }
 
   await page.goto(base + "/#projects/" + projectId + "/tasks/123");
+  await openLine("Agents");
   await list.getByText(/^Finished \d/).click();
+  // The row under the pointer has another color.
+  await page.mouse.move(0, 0);
   for (const width of [1500, 760, 600, 390]) {
     // High enough for every agent.
     await page.setViewportSize({ width, height: 2000 });
-    const area = await list.boundingBox();
+    const area = await inside(list);
     const shown = await layout(width);
     const starts = new Set(shown.map((agent) => agent.boxes.status.x));
     check(starts.size === 1, `${width}: statuses start at ${[...starts]}`);

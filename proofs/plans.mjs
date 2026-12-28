@@ -93,7 +93,7 @@ await proveDemo(async (demo) => {
 
   // A new plan needs a condition, and offers what blocks the task first.
   await page.goto(base + "/?demo#projects/browser/tasks/2001");
-  await dialog.getByRole("button", { name: "New agent", exact: true }).click();
+  await button("Start").click();
   await pickBot("Implementer");
   await adjust();
   await dialog.getByLabel("Start later").check();
@@ -188,7 +188,12 @@ await proveDemo(async (demo) => {
     .click();
   assert.equal(await button("Simulate: condition met").count(), 0);
   await shot("stopped-panel-dark");
-  await button("Start now").click();
+  // A plan that needs the owner opens its task, with the plan in the card.
+  await dialog.getByRole("list", { name: "Path of the task" }).waitFor();
+  await demo.now.getByText("The agent it waited for was stopped.").waitFor();
+  await demo.now.getByRole("button", { name: "Start now" }).click();
+  await demo.now.getByText("1 agent is working").waitFor();
+  await button("Close").click();
   await overview();
   assert.equal(await plans.count(), 0);
   assert.equal(await agentRow(ofPlans).count(), 2);
@@ -202,6 +207,7 @@ await proveDemo(async (demo) => {
 
   // A bot that can push starts only when the owner starts it.
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
+  await demo.openLine("Pull requests");
   await button("Address feedback").first().click();
   await mate("Implementer").check();
   await adjust();
@@ -263,6 +269,7 @@ await proveDemo(async (demo) => {
     // From the details of a task.
     await page.goto(base + "/?demo#projects/browser/tasks/2001");
     // The step before already planned one for it.
+    await demo.openMore();
     await button("Start another agent").click();
     await plan();
     await planned("Agent planned. It starts when #8431 is merged.");
@@ -311,8 +318,8 @@ await proveDemo(async (demo) => {
   const rated = "Rate a recipe with stars";
   const there = "An agent already works on this task: “#57 · Swift”.";
   const choices = [
-    "Start it anyway",
     "Wait until it is finished",
+    "Start it anyway",
     "Cancel the plan",
   ];
   const shared = page.locator(".plan").filter({ hasText: rated });
@@ -332,8 +339,9 @@ await proveDemo(async (demo) => {
       base + "/?demo#projects/recipes/tasks/example%2Frecipes%2357",
     );
     await page.reload();
-    await planCard.getByText("Cook needs your choice").waitFor();
+    await demo.now.getByText("Cook needs your choice").waitFor();
     await planCard.getByText(there).waitFor();
+    await demo.openLine("Agents");
   }
   await openAsking();
   // The bots and the workflow of the plan are not a choice.
@@ -342,19 +350,22 @@ await proveDemo(async (demo) => {
   await useTheme(page, "dark");
   await button("Close").click();
 
-  // The overview of Ducky and the panel of the plan have the same three.
+  // The overview of Ducky has the same three, and opens the task.
   await overview();
   await shared.getByText("Your choice", { exact: true }).waitFor();
   await shared.getByText(there).waitFor();
   await offers(shared);
   await areaViewsOf(demo)("asks-overview", shared);
   await shared.locator(".row").click();
-  await dialog.getByText("Approved prompt").waitFor();
-  await dialog.getByText(there).waitFor();
-  for (const name of choices) await button(name).first().waitFor();
+  await dialog.getByRole("heading", { name: rated }).waitFor();
+  await demo.now.getByText("Cook needs your choice").waitFor();
+  await planCard.getByText(there).waitFor();
+  await offers(planCard);
   for (const name of ["Change", "Start now", "Cancel plan"])
-    assert.equal(await dialog.getByRole("button", { name }).count(), 0);
-  await views("asks-panel");
+    assert.equal(
+      await dialog.getByRole("button", { name, exact: true }).count(),
+      0,
+    );
   await useTheme(page, "dark");
   await button("Close").click();
   await attention("recipes");
@@ -385,6 +396,7 @@ await proveDemo(async (demo) => {
   await page.goto(
     base + "/?demo#projects/recipes/tasks/example%2Frecipes%2357",
   );
+  await demo.openLine("Agents");
   await button("Wait until it is finished").click();
   await toast
     .getByText("It starts when nobody works on this task any more.")
@@ -404,11 +416,13 @@ await proveDemo(async (demo) => {
   await page.goto(
     base + "/?demo#projects/recipes/tasks/example%2Frecipes%2357",
   );
+  await demo.openLine("Agents");
   await cooks.getByText("Working").waitFor();
   assert.equal(await planCard.count(), 0);
 
   // The form says who is there, unless the planned agent waits for that one.
   await openAsking();
+  await demo.openMore();
   await button("Start another agent").click();
   const note = dialog.getByText(
     there +
