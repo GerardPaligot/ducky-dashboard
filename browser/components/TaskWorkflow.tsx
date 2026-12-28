@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useRef, type ComponentProps } from "react";
+import { askingBlock, placeOf } from "../../shared/blocked.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { progressOf } from "../../shared/progress.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
@@ -43,6 +44,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
 import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
+import { BlockedAgents, OwnAnswer } from "./BlockedAgents.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { Decision, FinalChecks } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
@@ -77,6 +79,9 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   const { state } = run;
   if (id === "final" && mergerOf(run)) return states.done;
   if (id === "final" && finalAnswer(run)?.kind === "asks")
+    return { ...states.stopped, label: "Asks you" };
+  const block = askingBlock(run)?.block;
+  if (block && placeOf(block.step) === id)
     return { ...states.stopped, label: "Asks you" };
   // Whatever became of the task.
   if (review === "skipped") return reviews.skipped;
@@ -276,6 +281,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
         <FirstScreenshots url={run.pull.url} />
       )}
       <Decision run={run} source={source} change={change} />
+      <OwnAnswer run={run} change={change} />
       <ol>
         {run.steps.map((step) => {
           const { id, by, reason, requestId, review, use } = step;
@@ -323,6 +329,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           );
         })}
       </ol>
+      <BlockedAgents run={run} />
       <Solver run={run} />
       {state.kind === "stopped" && !mergerOf(run) && (
         <p>

@@ -87,7 +87,7 @@ test("a new version keeps the steps that are over", async () => {
     steps.map((s) => s.key),
     [
       ...["water", "find", "backup", "calendar", "units", "photo", "weather"],
-      ...["note", "fresh"],
+      ...["note", "space", "fresh"],
     ],
   );
 });

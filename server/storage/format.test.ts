@@ -68,7 +68,7 @@ for (const [name, store] of Object.entries(withGuardian))
     s.sql("PRAGMA user_version = 8");
     await store(s);
     assert.equal(needsCopy(), true);
-    assert.equal(s.version(), 17);
+    assert.equal(s.version(), 18);
   });
 
 const fixesIt = { profile: "security-fixer", bot: undefined } as const;
@@ -85,7 +85,7 @@ for (const [name, store] of Object.entries(ofGuardian))
     const { s, needsCopy } = await project(t, 1);
     await store(s);
     assert.equal(needsCopy(), true);
-    assert.equal(s.version(), 17);
+    assert.equal(s.version(), 18);
   });
 
 test("A proposed step of a Guardian needs a newer release", async (t) => {
@@ -111,11 +111,11 @@ test("A proposed step of a Guardian needs a newer release", async (t) => {
     steps: [{ key, botId, use: "security-finder", after, direction: "" }],
   });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
-  assert.equal(version(), 17);
+  assert.equal(version(), 18);
   l.w.sql("PRAGMA user_version = 14");
   assert.equal((await l.propose([step(1)])).status, 200);
   assert.equal((await l.proposed())!.steps[0].use, "security-fixer");
-  assert.equal(version(), 17);
+  assert.equal(version(), 18);
 });
 
 test("A repair needs a newer release, with or without a workflow of a task before it", async (t) => {

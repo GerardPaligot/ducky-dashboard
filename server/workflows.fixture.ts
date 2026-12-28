@@ -167,12 +167,14 @@ export async function world(
     mergePull: undefined as (() => void) | undefined,
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
+    // The last answer of each agent. Its tool cannot read the one of another agent.
+    answers: {} as Record<string, string | Promise<string>>,
+    // Whether the tools give only a part of an answer.
+    cut: false,
     // The name of each agent in its tool, and whether Orca refuses to give one.
     names: {} as Record<string, string>,
     nameless: false,
-    // The last message of each agent. Without one, its tool cannot give it.
-    answers: {} as Record<string, string | Promise<string>>,
-    // The agents whose last message was read.
+    // The agents whose last answer was read.
     answered: [] as string[],
     // The workspace and the path of each file that Orca was asked to show.
     opened: [] as string[][],
@@ -303,7 +305,7 @@ export async function world(
       state.answered.push(agentId);
       const text = await state.answers[agentId];
       if (text === undefined) throw Error("private");
-      return { text, whole: true };
+      return { text, whole: !state.cut };
     },
     async completed() {
       if (state.completed instanceof Error) throw state.completed;

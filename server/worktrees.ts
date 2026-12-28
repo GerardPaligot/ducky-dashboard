@@ -58,6 +58,8 @@ async function findShared(
   // Why its commit is not the one to start from.
   misfit: (id: string, head: string) => Promise<string | undefined>,
   mates?: Set<string>,
+  // Who only looks at the work can see what is not committed.
+  dirty?: true,
 ): Promise<Shared | { reason: string }> {
   const all = await git.worktrees(sourceId).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
@@ -72,7 +74,8 @@ async function findShared(
   if (!handle) return { reason: unknownWorktree(tool) };
   const reason = await misfit(id, head);
   if (reason) return { reason };
-  if (!(await cleanCheckout(git, id))) return { reason: worktreeReasons.dirty };
+  if (!dirty && !(await cleanCheckout(git, id)))
+    return { reason: worktreeReasons.dirty };
   const agents = catalog.agents.filter((a) => a.workspace.id === id);
   return { id, handle, agents: agents.map((a) => a.id) };
 }
@@ -134,6 +137,29 @@ export const findDesigned = (
       if (own === null) return worktreeReasons.unreadable;
       if (own) return hasCommits;
     },
+  );
+
+// The one of an agent that is blocked, as it left it.
+export const findBlocked = (
+  git: Git,
+  catalog: Catalog,
+  sourceId: string,
+  place: string | undefined,
+  tool: OrchestratorId,
+  assignments: Assignment[],
+  publications: Publication[],
+) =>
+  findShared(
+    git,
+    catalog,
+    sourceId,
+    (_, id) => id === place,
+    tool,
+    assignments,
+    publications,
+    async () => undefined,
+    undefined,
+    true,
   );
 
 const queues = new Map<string, Promise<void>>();

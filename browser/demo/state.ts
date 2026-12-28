@@ -1,6 +1,7 @@
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { activity } from "./data/activity.ts";
 import { agents } from "./data/agents.ts";
+import * as blocked from "./data/blocked.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
 import { health } from "./data/health.ts";
@@ -23,9 +24,12 @@ import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
-  activity: [...activity, ...checked.activity, ...limited.activity].sort(
-    (a, b) => Date.parse(b.at) - Date.parse(a.at),
-  ),
+  activity: [
+    ...activity,
+    ...blocked.activity,
+    ...checked.activity,
+    ...limited.activity,
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
   agents: [
     ...agents,
     ...recipes.agents,
@@ -93,9 +97,11 @@ let data: Snapshot = {
     runs: [
       ...recipes.workflows.runs,
       drawn.run,
+      ...blocked.runs,
       ...checked.runs,
       ...limited.runs,
     ],
+    answering: [blocked.answering],
     merging: [checked.merging],
     rules: [...(recipes.workflows.rules ?? []), ...team.rules],
   },

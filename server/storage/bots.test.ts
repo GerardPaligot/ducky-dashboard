@@ -205,7 +205,7 @@ test("Only a Guardian asks for the copy of a release that knows no use about sec
   assert.match(databaseFormat(dbPath), /"user_version":14/);
   const one = reviewer({ name: "Guardian", kind: "guardian" });
   assert.equal(await ducky.save(one), 200);
-  assert.match(databaseFormat(dbPath), /"user_version":17/);
+  assert.match(databaseFormat(dbPath), /"user_version":18/);
   assert.deepEqual((await ducky.bots())!.at(-1), one);
 });
 

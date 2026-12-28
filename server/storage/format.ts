@@ -20,8 +20,11 @@ export const withKinds = 14;
 // Until this format, no agent learned from the reviews, and no workflow wrote rules.
 export const lessons = 16;
 
+// Until this format, nobody answered an agent that was blocked.
+export const blocks = 17;
+
 // Until this format, no bot looked at the security.
-const security = 17;
+const security = 18;
 
 // The first format with each use, without those from before the formats.
 const usesSince: Partial<Record<ProfileId, number>> = {
@@ -30,6 +33,8 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "docs-reviewer": withKinds,
   "docs-updater": withKinds,
   "lesson-finder": lessons,
+  "block-checker": blocks,
+  "block-fixer": blocks,
   "security-fixer": security,
   "security-finder": security,
   "security-reviewer": security,

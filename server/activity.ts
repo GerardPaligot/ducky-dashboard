@@ -1,5 +1,6 @@
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import { designItem, needsReview, speaksFor } from "../shared/designs.ts";
+import { askingBlock } from "../shared/blocked.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { healthItem } from "../shared/health.ts";
 import { repositoryOf } from "../shared/links.ts";
@@ -61,6 +62,9 @@ export type Seen = {
   ready?: string[];
   // The workflows whose pull request Ducky merged. Absent in what older versions stored.
   merged?: string[];
+  // The questions about blocked agents that the owner was told about. Absent in what older
+  // versions stored.
+  asking?: string[];
   // How each default branch was, by its item. Absent in what older versions stored.
   health?: Record<string, SeenHealth>;
   // The designs that the owner was told about, until their designers work again.
@@ -238,6 +242,12 @@ export async function compare(
   });
   const mergeOf = (url: string) =>
     merges.find((m) => m.run.pull?.url.toLowerCase() === url.toLowerCase());
+  const asking = (data.workflows?.runs ?? []).flatMap((run) => {
+    const block = askingBlock(run)?.block;
+    // An answer that could not be sent asks once more.
+    return block ? { run, key: `${block.id} ${block.events.length}` } : [];
+  });
+  next.asking = asking.map(({ key }) => key);
   next.merged = merges.flatMap(({ run, done }) => (done ? run.id : []));
   // One reviewer speaks for the others of its workflow, first of all one that failed.
   const reviewers = new Map<string, { id: string; item: Found }>();
@@ -499,6 +509,12 @@ export async function compare(
                 ? "workflow-ready"
                 : "workflow-stopped",
           ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
+        });
+    for (const { key, run } of asking)
+      if (!seen.asking?.includes(key))
+        found.push({
+          ...{ kind: "workflow-asks", item: runItem(run.id) },
+          ...{ title: run.title, url: run.pull?.url },
         });
     for (const { detail, done, run } of merges)
       if (done && !seen.merged?.includes(run.id))

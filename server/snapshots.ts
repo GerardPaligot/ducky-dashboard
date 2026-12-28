@@ -416,6 +416,7 @@ export function createSnapshots(
       overlaps,
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
+        answering: checks.answering(),
         rules: workflows.rules(),
         history: historyOf(workflows.checked(), projects.list()),
       },

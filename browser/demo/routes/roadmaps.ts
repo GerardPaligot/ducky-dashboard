@@ -20,6 +20,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
 import { pullOf } from "../data/roadmaps.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
+import { withBlock, withRun } from "../runs.ts";
 import { change, read } from "../state.ts";
 import { startAgent } from "./launch.ts";
 
@@ -116,6 +117,16 @@ export const advance = (id: string) =>
     const working = at("working");
     if (!working) {
       const url = at("ready")?.pull?.url;
+      // The owner answers the blocked agent once nothing else goes on.
+      const blocked = url ? undefined : at("held");
+      if (blocked)
+        return withRoadmap(
+          withRun(data, blocked.launchId, (run) => ({
+            ...run,
+            state: { kind: "waiting", step: "code" },
+          })),
+          withStep(roadmap, blocked.key, { state: { kind: "working" } }),
+        );
       return follow({ ...data, prs: data.prs.filter((p) => p.url !== url) });
     }
     const task = {
@@ -132,6 +143,11 @@ export const advance = (id: string) =>
       withRoadmap(
         {
           ...data,
+          ...withRun(data, working.launchId, (run) => ({
+            ...withBlock(run, { kind: "over", at: ago(0), how: "on" }),
+            pull: { number, url: pr.url },
+            state: { kind: "ready", at: ago(0) },
+          })),
           prs: [pr, ...data.prs],
           agents: data.agents.map((a) =>
             a.launchId === working.launchId

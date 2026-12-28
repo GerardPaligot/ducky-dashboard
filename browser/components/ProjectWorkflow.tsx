@@ -32,6 +32,7 @@ import { detailsOf, MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { ProjectLimits } from "./Limits.tsx";
 import { ReviewRules } from "./ReviewRules.tsx";
+import { WhoAnswers } from "./WhoAnswers.tsx";
 import { WhoMerges } from "./WhoMerges.tsx";
 
 // Which bot continues when another one finishes.
@@ -401,7 +402,20 @@ export function ProjectWorkflow({
           </ol>
           <div className="any-time">
             <h3>At any time until it is merged</h3>
-            <ul>{triggers.filter((t) => t.id === "conflicts").map(slotOf)}</ul>
+            <ul>
+              {triggers.filter((t) => t.id === "conflicts").map(slotOf)}
+              <li className="panel trigger">
+                <b>An agent of a plan stops before its step is done</b>
+                {inTeam ? (
+                  <p>
+                    You answer it in each new project, until you change it
+                    there.
+                  </p>
+                ) : (
+                  <WhoAnswers project={project} final={workflow.final} />
+                )}
+              </li>
+            </ul>
           </div>
         </div>
         <div>

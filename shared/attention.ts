@@ -77,7 +77,7 @@ export const activityLabels: Record<ActivityKind, string> = {
   "quota-waiting": "Work waits for a subscription",
   "roadmap-attention": "A plan needs you",
   "roadmap-proposed": "Plan to approve",
-  "workflow-asks": "The final check asks you",
+  "workflow-asks": "The Chief of Staff asks you",
   "workflow-merged": "Ducky merged a pull request",
   "workflow-ready": "Ready for you",
   "workflow-stopped": "Workflow stopped",

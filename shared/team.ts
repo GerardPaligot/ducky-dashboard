@@ -209,6 +209,9 @@ export function withCopy<T extends Places>(
         merging: workflows?.merging?.map((m) =>
           m.sourceId === to ? { ...m, by: "you", since: undefined } : m,
         ),
+        answering: workflows?.answering?.map((a) =>
+          a.sourceId === to ? { ...a, by: "you" } : a,
+        ),
       },
     }),
   };

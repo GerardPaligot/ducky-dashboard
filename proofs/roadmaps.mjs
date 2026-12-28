@@ -195,7 +195,7 @@ await proveDemo(async (demo) => {
 
     // A plan that runs, until its last merge.
     await project("plants");
-    await atWork.getByText("5 of 14 done").waitFor();
+    await atWork.getByText("5 of 15 done").waitFor();
     await atWork
       .getByText(
         "Step 9, step 10, step 11, step 12, and step 14 wait for the merge of the pull request of step 6, step 7, step 9, and step 13. Ducky merges after the final check, or asks you.",
@@ -210,7 +210,7 @@ await proveDemo(async (demo) => {
     assert.equal(await line.innerText(), "5 steps done, 1 left out");
     assert.equal(await fold.getByRole("listitem").count(), 0);
     assert((await line.boundingBox()).height >= 40);
-    const open = [6, 7, 9, 10, 11, 12, 13, 14];
+    const open = [6, 7, 9, 10, 11, 12, 13, 14, 15];
     assert.deepEqual(await numbersIn(stepsOf(atWork)), open);
     await atWork.focus();
     await page.keyboard.press("Tab");
@@ -233,11 +233,11 @@ await proveDemo(async (demo) => {
     await line.getByText("6 steps done, 1 left out").waitFor();
     assert.deepEqual(await numbersIn(fold), [1, 2, 3, 4, 5, 6, 8]);
     const finished = card("Finished plan");
-    for (let left = 20; left && !(await finished.isVisible()); left--)
+    for (let left = 25; left && !(await finished.isVisible()); left--)
       await inPlan(atWork, "Simulate: work goes on")
         .click({ timeout: 500 })
         .catch(() => {});
-    await finished.getByText("13 steps done, 1 left out").waitFor();
+    await finished.getByText("14 steps done, 1 left out").waitFor();
     assert.equal(await stepsOf(finished).count(), 0);
     assert(await fits(map));
     await shot("finished-" + size);

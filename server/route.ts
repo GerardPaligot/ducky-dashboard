@@ -1,4 +1,9 @@
-import { type Access, type CheckKey, type Lead } from "./access.ts";
+import {
+  type Access,
+  type BlockKey,
+  type CheckKey,
+  type Lead,
+} from "./access.ts";
 import { type Context } from "./context.ts";
 
 // What Ducky answers, as JSON.
@@ -32,6 +37,8 @@ export interface Call {
   check?: CheckKey;
   // The ID of what the agent that asks learns. Only for its own route.
   lesson?: string;
+  // The blocked agent that the caller looks at. Only for its own route.
+  block?: BlockKey;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;
