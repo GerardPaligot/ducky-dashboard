@@ -75,8 +75,10 @@ function useElsewhere(place: WorktreePlace) {
     };
   return {
     result: {
-      name: name + (project ? ", in its tab Worktrees" : ""),
-      hash: projectId ? project && projectHash(projectId) : worktreeHash(from),
+      name: name + (project ? ", in its tab Code" : ""),
+      hash: projectId
+        ? project && projectHash(projectId, { tab: "code" })
+        : worktreeHash(from),
     },
   };
 }

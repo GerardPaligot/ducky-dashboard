@@ -77,7 +77,7 @@ await proveDemo(async (demo) => {
 
   // Without a Chief of Staff, the page offers to create one.
   await visit("projects/browser");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.locator(".row.bot").filter({ hasText: "Chief of Staff" }).click();
   await button("Delete").click();
   await button("Delete bot").click();
@@ -94,7 +94,12 @@ await proveDemo(async (demo) => {
   const plan = page.getByRole("region", { name: "Plan at work" });
   const panel = dialog.getByRole("region", { name: "Workflow" });
   const blocked = panel.getByRole("region", { name: "Blocked agents" });
-  await visit("projects/plants");
+  await visit("projects/plants/tasks");
+  const answeredStep = plan.locator("details.step").filter({
+    has: page.getByRole("heading", { name: answered }),
+  });
+  await answeredStep.locator("summary").focus();
+  await keyboard.press("Enter");
   await plan.getByText("The Chief of Staff answered its agent.").waitFor();
   await area("plan", plan);
   await plan

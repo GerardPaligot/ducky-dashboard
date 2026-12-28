@@ -543,7 +543,7 @@ export function lessonNeed({ rules, state }: Lesson) {
   return left
     ? {
         reason: "Rules to decide",
-        detail: `${left} of ${rules.length} wait for your answer.`,
+        detail: `${left < rules.length ? `${left} of ` : ""}${rules.length} ${rules.length === 1 ? "rule" : "rules"} to decide`,
       }
     : acceptedIn({ rules }).length
       ? { reason: "Rules to apply", detail: "You decided about each one." }

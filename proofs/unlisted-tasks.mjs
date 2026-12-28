@@ -103,7 +103,7 @@ const proveOn = (size) =>
     });
     const go = (id) =>
       page.goto(
-        `${base}/#projects/${projectId}/tasks/${encodeURIComponent(id)}`,
+        `${base}/#projects/${projectId}/tasks/tasks/${encodeURIComponent(id)}`,
       );
     const heading = (name) => dialog.getByRole("heading", { name });
     const show = async (name) => {
@@ -191,7 +191,7 @@ const proveOn = (size) =>
     await show("gone");
     await button("Back to the project").click();
     await dialog.waitFor({ state: "hidden" });
-    assert.match(page.url(), new RegExp(`#projects/${projectId}$`));
+    assert.match(page.url(), new RegExp(`#projects/${projectId}/tasks$`));
 
     const unread =
       "Ducky could not read this task. GitHub did not answer in time.";

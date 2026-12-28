@@ -19,7 +19,7 @@ const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, nav, card } = demo;
-  const { attention, narrow, wide, fits, pickBot, shot } = demo;
+  const { attention, narrow, wide, fits, pickBot, shot, rows } = demo;
   const area = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { keyboard } = page;
@@ -37,7 +37,7 @@ await proveDemo(async (demo) => {
   const panel = dialog.getByRole("region", { name: "Workflow" });
   const openRun = async (title) => {
     await tabs.getByText("Tasks").click();
-    await map.getByText(title).click();
+    await rows.getByText(title).click();
     await panel.waitFor();
   };
   const merges = map.getByRole("combobox", { name: "Who merges?" });
@@ -52,7 +52,7 @@ await proveDemo(async (demo) => {
 
   // Without a Chief of Staff, the page offers to create one.
   await visit("projects/browser");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.locator(".row.bot").filter({ hasText: "Chief of Staff" }).click();
   await button("Delete").click();
   await button("Delete bot").click();
@@ -224,7 +224,7 @@ await proveDemo(async (demo) => {
 
   // The owner answers the author. A new commit, a new check and the merge follow.
   await openRun(asking);
-  await panel.getByText("Needs you").waitFor();
+  await panel.getByText("Needs you", { exact: true }).waitFor();
   await panel.getByText(question).first().waitFor();
   assert.equal(await checks.count(), 2);
   await views("asks");
@@ -305,13 +305,13 @@ await proveDemo(async (demo) => {
 
 // The form of a start says who merges, before the start.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, pickBot } = demo;
+  const { page, base, dialog, button, rows, tabs, pickBot } = demo;
   const views = viewsOf(demo);
   const { keyboard } = page;
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/plants");
   await tabs.getByText("Tasks").click();
-  await map.getByText(fresh).click();
+  await rows.getByText(fresh).click();
   await dialog
     .getByRole("button", { name: /^(New agent|Start another agent)$/ })
     .click();

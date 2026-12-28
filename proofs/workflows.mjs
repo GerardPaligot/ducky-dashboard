@@ -183,7 +183,7 @@ await proveDemo(async (demo) => {
   await reviewers("Taster", "Stopwatch");
   await wide();
   // It is still there when the owner returns.
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await tabs.getByText("Workflow").click();
   assert.equal(await chosen(found), "Mender");
 
@@ -503,8 +503,9 @@ await proveDemo(async (demo) => {
   await visit("projects/recipes/tasks/example%2Frecipes%2334");
 
   // Each of them is one entry, without its agents, and opens its task.
+  const toBoard = map.getByRole("button", { name: /^Board/ });
   await page.keyboard.press("Escape");
-  await tabs.getByText("Attention").click();
+  await toBoard.click();
   const needs = board.locator(":scope > div").first();
   const cards = needs.locator(":scope > div");
   assert.deepEqual(await cards.locator(".status").allTextContents(), [
@@ -531,12 +532,7 @@ await proveDemo(async (demo) => {
     needs.locator(":scope > div").filter({ hasText: text });
   assert.equal(await card("Convert cups to grams").count(), 1);
   assert.equal(await card("#34 · Taster").count(), 0);
-  const total = async () =>
-    Number(
-      (
-        await tabs.getByRole("button", { name: /^Attention/ }).innerText()
-      ).match(/\d+/)[0],
-    );
+  const total = async () => Number((await toBoard.innerText()).match(/\d+/)[0]);
   // Only a workflow that stopped has the button.
   assert.equal(await button("Resume Convert cups to grams").count(), 0);
   await button("Resume Remember the last portion size").click();
@@ -680,7 +676,7 @@ await proveDemo(async (demo) => {
 
   // Deleting a bot says which trigger loses it. The tasks keep its name.
   await tab("recipes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.locator(".row.bot").filter({ hasText: "Taster" }).first().click();
   await button("Delete").click();
   await dialog
@@ -1125,11 +1121,11 @@ await prove(async (tools) => {
   const device = await pairedDevice(page, base);
   for (const from of [base, device]) {
     await visit("projects/" + id, runs(restored(["open"])), from);
-    await tabs.getByRole("button", { name: /^Attention/ }).click();
+    await map.getByRole("button", { name: /^Board/ }).click();
     const needs = map.locator(".board > div").first();
     await needs.getByText("Ducky was restored from a copy").waitFor();
     await needs.getByText("“Open the pull request”").waitFor();
-    if (from === base) await views("restored-attention", map, needs);
+    if (from === base) await views("restored-board", map, needs);
     await button("Resume Sample task").click();
     await asking.waitFor();
     assert.deepEqual(await twice.locator("li").allInnerTexts(), [

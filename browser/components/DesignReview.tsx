@@ -30,7 +30,7 @@ import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
-import { projectHash } from "../lib/navigation.ts";
+import { taskHash } from "../lib/navigation.ts";
 import {
   age,
   designEntry,
@@ -471,9 +471,7 @@ export function DesignDetails({ design }: { design: ShownDesign }) {
         <button
           className="secondary"
           onClick={() => {
-            location.hash = projectHash(project.id, {
-              taskId: design.taskId,
-            });
+            location.hash = taskHash(project.id, design.taskId);
           }}
         >
           <ListChecks />

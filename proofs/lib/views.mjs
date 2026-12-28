@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { later } from "./page.mjs";
 
-// The contrast of an element with what is behind it, for its text or its lines.
-export const contrast = (target) =>
-  target.evaluate((el) => {
+// The contrast of an element with what is behind it, for its text or its lines. With
+// `fill`, it is for the background of the element.
+export const contrast = (target, { fill = false } = {}) =>
+  target.evaluate((el, fill) => {
     const pen = document
       .createElement("canvas")
       .getContext("2d", { willReadFrequently: true });
@@ -23,16 +24,16 @@ export const contrast = (target) =>
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const behind = [];
-    for (let at = el; at; at = at.parentElement)
+    for (let at = fill ? el.parentElement : el; at; at = at.parentElement)
       behind.unshift(getComputedStyle(at).backgroundColor);
-    const { color, opacity } = getComputedStyle(el);
+    const { backgroundColor, color, opacity } = getComputedStyle(el);
     const back = paint(...behind);
-    const front = paint(color).map(
+    const front = paint(fill ? backgroundColor : color).map(
       (v, i) => v * opacity + back[i] * (1 - opacity),
     );
     const [a, b] = [light(front), light(back)].sort((x, y) => y - x);
     return (a + 0.05) / (b + 0.05);
-  });
+  }, fill);
 
 // The pictures and the texts of a dialog that anyone must be able to read.
 async function readable(dialog) {

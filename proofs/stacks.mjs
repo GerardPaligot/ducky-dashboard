@@ -68,6 +68,7 @@ await proveDemo(async (demo) => {
   await button("Projects").click();
   await addProject("GitHub Issues");
   await button("Add").click();
+  await tabs.getByText("Tasks").click();
   await map.getByText("No tasks to display.").waitFor();
   await button("Projects").click();
   await addProject("Asana");
@@ -78,7 +79,7 @@ await proveDemo(async (demo) => {
     .getByLabel("Existing workspace", { exact: true })
     .selectOption("ws-1");
   await button("Add").click();
-  await tabs.getByText("Pull requests").click();
+  await tabs.getByText("Code").click();
   assert.equal(await stack.count(), 0);
   await map.locator(".pull").filter({ hasText: "#8424" }).click();
   await neighbour("Builds on").click();

@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 
-// The page of a project, with its tasks, agents, pull requests and activity.
+// The page of a project, with its tasks, agents and pull requests.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
   const { tabs, rows, unread, taskChoice } = demo;
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Fix native input focus… · Reviewer").waitFor();
+  await tabs.getByText("Tasks").click();
   // Two clicks from here to the form, which is about the task.
   await rows.getByText("Fix native input").click();
   await button("New agent").click();
@@ -37,16 +38,16 @@ await proveDemo(async (demo) => {
   await shot("project-dark");
   await button("Light mode").click();
   await shot("project-light");
-  for (const [tab, value] of [
-    ["Agents", "Fix native input focus… · Reviewer"],
-    ["Pull requests", "Test tab restore on API 35"],
-    ["Activity", "Add shortcuts to the… · Implementer"],
-    ["Tasks", "Add a shortcut for new tabs"],
+  for (const [tab, value, row] of [
+    ["Team", "Fix native input focus… · Reviewer", ".agent"],
+    // A worktree there can have the same title.
+    ["Code", "Test tab restore on API 35", ".pull"],
+    ["Tasks", "Add a shortcut for new tabs", ".project-task"],
   ]) {
     await tabs.getByText(tab).click();
-    await map.getByText(value, { exact: true }).waitFor();
+    await map.locator(row).getByText(value, { exact: true }).waitFor();
   }
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await map.locator(".cols").getByText("Task", { exact: true }).waitFor();
   assert.equal(await map.getByText("Updated", { exact: true }).count(), 0);
   await map

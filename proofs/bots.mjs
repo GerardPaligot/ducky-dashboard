@@ -8,7 +8,7 @@ import { areaViewsOf } from "./lib/views.mjs";
 
 // The demo has a project with a bot of each kind, and one without.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, field, tabs, shot } = demo;
+  const { page, base, map, nav, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, model, reasoning } = demo;
   const { mate, pickBot, adjust, readPrompt } = demo;
   const setup = dialog.locator(".launch-details > summary");
@@ -19,7 +19,7 @@ await proveDemo(async (demo) => {
   const project = async (id) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/" + id);
-    await tabs.getByText("Bots").click();
+    await tabs.getByText("Team").click();
   };
 
   await project("browser");
@@ -81,7 +81,6 @@ await proveDemo(async (demo) => {
     .waitFor();
   await name.fill("Builder");
   await button("Save bot").click();
-  await tabs.getByText("Agents").click();
   const agents = map.locator(".row.agent");
   const started = agents.filter({ hasText: /Codex.*· Implementer/s });
   await started.getByText("Builder", { exact: true }).waitFor();
@@ -92,7 +91,6 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 
   // Deleting says who still uses it. The older agents keep its name.
-  await tabs.getByText("Bots").click();
   await rows.filter({ hasText: "Builder" }).click();
   await button("Delete").click();
   await dialog.getByText("1 planned agent uses it and keeps its").waitFor();
@@ -105,10 +103,9 @@ await proveDemo(async (demo) => {
   await button("Delete").click();
   await button("Delete bot").click();
   await rows.getByText("Builder").waitFor({ state: "detached" });
-  await tabs.getByText("Agents").click();
   await agents.getByText("Builder", { exact: true }).waitFor();
   // The plan still has what it was approved with.
-  await button("Overview").first().click();
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
   await map
     .locator(".row")
     .filter({ hasText: "When the agent “Add shortcuts to the… · Implementer”" })
@@ -218,7 +215,7 @@ await proveDemo(async (demo) => {
   await setup.getByText(/^Paseo · Codex/).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   // Another project can have a bot of the same name, and the kind has its own setup.
   await button("New bot").click();
   await field("Kind").selectOption("documenter");
@@ -283,7 +280,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await shot("task-dark");
   await page.keyboard.press("Escape");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await implementer.getByText("Codex demo · high").waitFor();
 
   // A task that belongs to a project is run by its bots.
@@ -518,7 +515,7 @@ await prove(async (tools) => {
     await launch.click({ trial: true });
     // The list of bots says it too.
     await go("#projects/" + id, state);
-    await tabs.getByText("Bots").click();
+    await tabs.getByText("Team").click();
     await map.getByText(text).waitFor();
   }
   await shot("lost-list-dark");
@@ -569,7 +566,7 @@ await prove(async (tools) => {
   const other = await page.context().browser().newPage();
   await other.route("**/api/**", answer);
   await other.goto(base + "/#projects/" + id);
-  await other.locator(".project-tabs").getByText("Bots").click();
+  await other.locator(".project-tabs").getByText("Team").click();
   await other.locator(".row.bot").getByText("Implementer").waitFor();
   await other.close();
 

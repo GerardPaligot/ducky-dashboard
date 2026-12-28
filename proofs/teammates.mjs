@@ -130,7 +130,7 @@ await proveDemo(async (demo) => {
 
   // Each of the pictures has a color of its own.
   await page.goto(base + "/?demo#projects/notes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.getByRole("button", { name: "New bot" }).click();
   for (const value of ["dark", "light"]) {
     await useTheme(page, value);
