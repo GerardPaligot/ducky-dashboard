@@ -72,6 +72,7 @@ import {
   runLabel,
 } from "../../shared/workflows.ts";
 import { below } from "../../shared/stacks.ts";
+import { projectView } from "./held.ts";
 import { crashProject } from "./services.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
@@ -189,7 +190,7 @@ export const findingOf = (pr: PR, data: Snapshot) =>
 const unhandled = (pr: PR, data: Snapshot) =>
   findingOf(pr, data)?.sent?.state === "nothing";
 
-const unhandledLabel = "Findings not handled";
+export const unhandledLabel = "Findings not handled";
 
 // The workflow of a task: the one that goes on, or the last one.
 export const runOf = (taskId: string, { workflows }: Snapshot) =>
@@ -782,7 +783,7 @@ const saysIfReady = (pr: PR, { workflows }: Snapshot) =>
 
 // The default branches that need the owner. Only the overview knows each repair,
 // because two projects can share a repository.
-export const redBranches = (
+const redBranches = (
   { health = [] }: Snapshot,
   overview: Snapshot,
 ): QueueItem[] =>
@@ -797,7 +798,11 @@ export const redBranches = (
     };
   });
 
-export function queue(data: Snapshot, overview = data) {
+// What needs the owner, the most urgent kind first. For the page of a project, it comes from
+// the overview, so that the number is the same as in the panel beside every page.
+export function queue(page: Snapshot, overview = page) {
+  const [own] = (page !== overview && page.held) || [];
+  const data = own ? projectView(own.projectId, overview) : page;
   const items = redBranches(data, overview);
   for (const plan of data.plans?.list ?? []) {
     if (plan.state.kind === "waiting") continue;

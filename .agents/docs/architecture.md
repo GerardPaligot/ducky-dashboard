@@ -36,7 +36,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 2. `server/sources/index.ts` returns tasks, pull requests and Play Console issues from its caches. It reads only [what the projects use](flows/services.md).
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
-5. `browser/lib/work.ts` decides what needs attention.
+5. `queue` in `browser/lib/work.ts` decides [what needs the owner](flows/needs.md).
 
 Every page, phone and minute check shares one refresh:
 

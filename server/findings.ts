@@ -41,8 +41,8 @@ export async function readFindings(
   services: Pick<Services, "readFindings">,
   prs: PR[],
   work: Work,
-  late: Late,
-  failed: (error: unknown) => void,
+  late: (pr: PR) => Late,
+  failed: (error: unknown, pr: PR) => void,
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
   await inBatches(prs, async (pr) => {
@@ -54,7 +54,7 @@ export async function readFindings(
         repositoryOf(url)!,
         number,
         stampOf(pr, work),
-        late,
+        late(pr),
       );
       const finding = findingOf(pr, found, work);
       if (!finding) return;
@@ -66,7 +66,7 @@ export async function readFindings(
       );
       findings.push({ ...finding, requestId });
     } catch (error) {
-      failed(error);
+      failed(error, pr);
     }
   });
   return findings.sort((a, b) => a.url.localeCompare(b.url));

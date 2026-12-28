@@ -93,13 +93,16 @@ await proveDemo(async (demo) => {
     await board.innerText(),
     /Smooth tab gestures|#8430|Write the code/,
   );
-  // The lanes have one row beside the services when the activity is closed.
-  await button("Toggle activity").click();
+  const panel = page
+    .locator("header")
+    .getByRole("button", { name: /^Needs you/ });
+  // The lanes have one row beside the services when the panel is closed.
+  await panel.click();
   const lanes = await board
     .locator("h2")
     .evaluateAll((headers) => headers.map((h) => h.offsetTop));
   assert.equal(new Set(lanes).size, 1);
-  await button("Toggle activity").click();
+  await panel.click();
   await shot("project-attention-light");
   await button("Dark mode").click();
   await shot("project-attention-dark");

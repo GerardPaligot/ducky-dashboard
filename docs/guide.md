@@ -165,13 +165,26 @@ Each project keeps its agent tools, tasks, and repository. The app that Ducky re
 
 ## See what needs you
 
-What needs you is inside each project. Open **Projects** and choose a project. Its page opens on the tab **Overview**, which starts with **Needs you**. Select an item to open it, for example a task, a pull request, an agent or a plan. The list shows at most five items, and **Show all** opens [the board](#open-the-board), which has all of them. When nothing needs you, the page says so in one line.
+**Needs you**, on the right of every page, shows what waits for you in all your projects. The number next to its title counts each item once.
 
-The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are there too, until you decided about each one and applied them, and also when that agent stopped. Select them to open [the panel where you decide](#decide-about-each-rule).
+- There is one group for each project: first the ones with a star, then the others by name. A project where nothing needs you has no group. The number of a project is the same as on its page.
+- Each item gives its reason, its title and, if Ducky knows it, since when it waits.
+- A group shows five items at most. **Show all** opens [the board](#open-the-board) of the project, which has all of them.
+- An item that belongs to several projects is there once, in a group that names them. The group has its own number. If a project also has items of its own, its group says how many more it shares.
+- Select an item to open it in its project. When you close it, you stay in that project. The Back button of the browser returns to the page where you were. The panel only opens items. You merge, answer and approve in what it opens.
+- When nothing needs you, the panel says so. When Ducky cannot read something, the panel keeps the last items that it knows and names the projects that may be incomplete.
 
-A [main branch that is broken or was not tested](#repair-the-main-branch) is also on the home page, under **Needs you**.
+The button with the number, at the top right, hides the panel and shows it again. Each browser remembers your choice. In a small window or on a phone, the same button opens the panel over the page.
 
-What belongs to no project is in other places:
+**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. A pull request that waits for your review is there too, if no project has it. In a project with Asana tasks, that is one that no listed task and no agent of the project links. An agent that waits for a permission is the exception: it is always visible, and it counts.
+
+To see the same items on the page of a project, open **Projects** and choose the project. Its page opens on the tab **Overview**, which starts with **Needs you**. The list shows at most five items, and **Show all** opens the board. When nothing needs you there, the page says so in one line.
+
+The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are in both places, until you decided about each one and applied them, and also when that agent stopped. So is a [main branch that is broken or was not tested](#repair-the-main-branch). Select the rules to open [the panel where you decide](#decide-about-each-rule).
+
+A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
+
+You also find these in other places:
 
 - An agent with work that is not on GitHub is in [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees), and its row says what is missing. During the first seven days, it is under **In use**, which is closed at first.
 - An agent that waits for you or that you did not read is under **Agents** on the home page, **Overview**. This list has six agents, and those that run come first. For the others, use the search.
@@ -992,7 +1005,7 @@ A conversation that Ducky starts has the name of its teammate in Paseo or Orca. 
 
 ### They stay quiet
 
-An answer in these conversations is not in **Needs you**, sends no notification and adds nothing to **Latest updates**. If one waits for a permission, it says **Waits for you** next to its teammate, and nothing else does. You find them in the **Team** tab of their project, under **Agents**, with the name of their teammate and the label **Project chat**. Ducky never reuses one for a task. Open it there to stop it.
+An answer in these conversations is not in **Needs you** and sends no notification. If one waits for a permission, it says **Waits for you** next to its teammate, and nothing else does. You find them in the **Team** tab of their project, under **Agents**, with the name of their teammate and the label **Project chat**. Ducky never reuses one for a task. Open it there to stop it.
 
 ## Let a Chief of Staff propose a plan
 
@@ -1542,7 +1555,7 @@ After each merge, Ducky looks at the checks of the main branch of your projects.
 - **main is broken** means that a check failed on the latest commit.
 - **main was not tested** means that the checks of the latest commit did not start or did not finish, 10 minutes after the merge. The notice gives the reason when Ducky knows it, for example a spending limit on GitHub, or a computer for CI that is off.
 
-The notice names the first merge since which the branch did not pass, how long ago it was, and the checks that failed. Each of them has a link to GitHub. The same item is in **Needs you**, on the home page and on the page of the project. Select it to go to the notice. If two projects use the same repository, the home page shows it once.
+The notice names the first merge since which the branch did not pass, how long ago it was, and the checks that failed. Each of them has a link to GitHub. The same item is in [**Needs you**](#see-what-needs-you), beside every page and on the page of the project. Select it to go to the notice. If two projects use the same repository, the panel shows it once.
 
 You get one [notification](#turn-on-notifications) when the branch breaks or was not tested, only if you merged or pushed the change that caused it. You get another one when it passes again.
 

@@ -6,6 +6,7 @@ import {
   repositoryOf,
   taskIds,
 } from "../../../shared/links.ts";
+import { heldBy } from "../../../shared/held.ts";
 import { historyOf } from "../../../shared/final.ts";
 import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -28,7 +29,7 @@ import { withChats } from "./chats.ts";
 import { clear } from "./cleared.ts";
 import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
-import { tasksOf, withOutage, withSubtasks } from "./projects.ts";
+import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
 
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
@@ -97,10 +98,26 @@ function overview(): Snapshot {
   // One that was merged or closed has nothing to compare any more.
   const inProgress = ({ item }: Side) =>
     prs.some((p) => p.url === item) || agents.some((a) => a.id === item);
+  const designs = shownDesigns(data);
+  // Other people's issues are only in their project.
+  const tasks = withSubtasks(
+    data.tasks.filter(
+      (t) =>
+        !(t.author || t.completed) &&
+        shown(issueRepository(t.id)) &&
+        (own.has(t.id) || linked.has(t.id)),
+    ),
+    data.tasks,
+  ).map((t) => ({ ...t, linkedOnly: !own.has(t.id) || undefined }));
   return {
     ...data,
     csrf: "demo",
-    designs: shownDesigns(data),
+    designs,
+    held: projects.map((p) =>
+      heldBy(p.id, view(p), {
+        ...{ designs, prs, tasks, workflows: data.workflows },
+      }),
+    ),
     workflows: {
       ...data.workflows!,
       history: historyOf(
@@ -131,16 +148,7 @@ function overview(): Snapshot {
       leftOut: {},
     },
     prs,
-    // Other people's issues are only in their project.
-    tasks: withSubtasks(
-      data.tasks.filter(
-        (t) =>
-          !(t.author || t.completed) &&
-          shown(issueRepository(t.id)) &&
-          (own.has(t.id) || linked.has(t.id)),
-      ),
-      data.tasks,
-    ).map((t) => ({ ...t, linkedOnly: !own.has(t.id) || undefined })),
+    tasks,
     activity: visibleActivity(data.activity ?? [], agents),
     projects,
     unavailable: data.projects

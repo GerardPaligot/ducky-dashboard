@@ -1,0 +1,84 @@
+.needs > h2 {
+  padding: 20px 20px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+.needs > .muted {
+  margin: 0;
+  padding: 0 20px 14px;
+}
+.needs [role="group"] {
+  border-top: 1px solid var(--stroke);
+  padding-bottom: 8px;
+}
+.needs h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 20px 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.needs h3 span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.needs h3 code {
+  margin-left: auto;
+}
+.needs h3 .project-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.needs h3 button {
+  gap: 8px;
+  margin: -6px -8px;
+  padding: 6px 8px;
+  width: calc(100% + 16px);
+  font: inherit;
+}
+.need {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 20px;
+  border-radius: 0;
+  font-size: 12px;
+}
+.need > span:last-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding-left: 13px;
+  overflow-wrap: anywhere;
+}
+/* A dialog draws lines between its rows. */
+.need > .line {
+  padding: 0;
+  border: none;
+}
+.need .status {
+  min-width: 0;
+  font-weight: 520;
+}
+.need time {
+  flex: none;
+  color: var(--dim);
+  font-size: 11px;
+}
+.needs [role="group"] > .muted {
+  margin: 0;
+  padding: 4px 20px 4px 33px;
+}
+.needs .textbtn {
+  margin: 2px 20px 4px 23px;
+}
+/* Over the page, where it does not fit beside it. */
+.popup.needs-drawer {
+  padding: 0 0 24px;
+}

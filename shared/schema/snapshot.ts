@@ -9,6 +9,7 @@ import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
 import { githubUse } from "./github.ts";
 import { health } from "./health.ts";
+import { held } from "./held.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
 import { shownLessons } from "./lessons.ts";
@@ -67,6 +68,8 @@ export const snapshot = z.object({
   // One for each repository of a linked project that GitHub answered about. Only the
   // overview has them.
   health: z.array(health).optional(),
+  // One for each linked project. Only the overview has them.
+  held: z.array(held).optional(),
   issues: z.array(issue),
   // What was learned from the reviews. Only the overview has it.
   lessons: shownLessons.optional(),

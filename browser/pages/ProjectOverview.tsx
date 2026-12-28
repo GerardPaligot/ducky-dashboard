@@ -5,6 +5,7 @@ import { Busy } from "../components/TaskState.tsx";
 import { SuggestionRow } from "../components/UpNext.tsx";
 import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { isUnsure } from "../lib/needs.ts";
 import { upNext } from "../lib/next.ts";
 import { roadmapsOf, takenTasks } from "../lib/steps.ts";
 import { queue } from "../lib/work.ts";
@@ -19,18 +20,19 @@ const most = 5;
 // What needs the owner, then where the plan is, then what can start.
 export const ProjectOverview = (props: Props) => (
   <>
-    <NeedsYou data={props.data} />
+    <NeedsYou {...props} />
     <PlanCard project={props.project} />
     <ReadyToStart {...props} />
   </>
 );
 
-function NeedsYou({ data }: Pick<Props, "data">) {
+function NeedsYou({ project, data }: Props) {
   const { data: overview, open, showTab } = useDucky();
   const focus = useKeptFocus<HTMLElement>("h2");
   const items = queue(data, overview);
-  // A source that does not answer can hide something.
-  const isPartial = Object.keys(data.errors).length > 0;
+  // A source that does not answer can hide something. The panel beside the page says it too.
+  const isPartial =
+    Object.keys(data.errors).length > 0 || isUnsure(project, overview);
   if (!items.length)
     return (
       <section aria-label="Needs you" {...focus}>

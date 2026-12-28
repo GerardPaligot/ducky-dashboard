@@ -356,7 +356,7 @@ await proveDemo(async (demo) => {
   await working.waitFor();
   // The one in Conversations.
   assert.equal(await map.getByText("Scout").count(), 1);
-  assert.equal(await page.locator("article").getByText("Scout").count(), 0);
+  assert.equal(await page.locator(".rail").getByText("Scout").count(), 0);
   await tabs.getByText("Overview").click();
   await map.getByRole("heading", { name: /^Ready to start/ }).waitFor();
   assert.equal(await map.getByText("Scout").count(), 1);

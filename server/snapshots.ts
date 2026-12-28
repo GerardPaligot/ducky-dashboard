@@ -10,6 +10,7 @@ import {
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import { historyOf } from "../shared/final.ts";
 import { settledFinish, settledSend } from "../shared/findings.ts";
+import { heldBy } from "../shared/held.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -18,7 +19,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { showRun } from "../shared/workflows.ts";
-import { type Agents } from "./agents.ts";
+import { type Agents, type Starts } from "./agents.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
@@ -211,15 +212,45 @@ export function createSnapshots(
       return !(await examiner.changes({ path, head: tree.head, origin }, rows));
     };
   }
+  // The agents of a project, and what they say about its tasks and its pull requests.
+  async function agentsIn(
+    project: LinkedProject,
+    catalog: Catalog,
+    starts?: Starts,
+  ) {
+    const inventory = await describeAgents(catalog, project.sourceId);
+    const assignments = projects.assignments(project.id);
+    const rows = assignedAgents(
+      inventory,
+      assignments,
+      catalog,
+      project,
+      starts,
+    );
+    const active = assignments.filter(
+      (a) => a.status === "started" || a.status === "uncertain",
+    );
+    return {
+      ...{ assignments, rows },
+      taskIds: active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
+      hints: {
+        prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+        branches: rows.flatMap((a) =>
+          a.branchRepository && a.branch ? [a.branch] : [],
+        ),
+      },
+    };
+  }
   // Only a page may set `older`, as in readProjectSources.
   async function projectSnapshot(
     project: LinkedProject,
     catalog: Catalog,
     older = false,
   ): Promise<Snapshot> {
-    const inventory = await describeAgents(catalog, project.sourceId);
-    const assignments = projects.assignments(project.id);
-    const rows = assignedAgents(inventory, assignments, catalog, project);
+    const { assignments, hints, rows, taskIds } = await agentsIn(
+      project,
+      catalog,
+    );
     const isClean = older
       ? await readClean(catalog, project.sourceId, rows).catch(() => undefined)
       : undefined;
@@ -241,9 +272,6 @@ export function createSnapshots(
         agent.reusable = await check;
       }),
     );
-    const active = assignments.filter(
-      (a) => a.status === "started" || a.status === "uncertain",
-    );
     const refs = localReferences(
       rows.filter((a) => !a.launchId),
       isTask,
@@ -251,13 +279,8 @@ export function createSnapshots(
     const data = await services.readProjectSources(
       project.tasks,
       project.repository,
-      active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
-      {
-        prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
-        branches: rows.flatMap((a) =>
-          a.branchRepository && a.branch ? [a.branch] : [],
-        ),
-      },
+      taskIds,
+      hints,
       older,
     );
     const result = {
@@ -423,15 +446,19 @@ export function createSnapshots(
       ])
         if (settled) projects.confirm(settled);
     let lateFindings: string | undefined;
+    // The repositories where GitHub did not answer about some comments.
+    const unread = new Set<string>();
     const findings = await readFindings(
       services,
       current,
       work,
-      (error, readAt) => {
+      (pr) => (error, readAt) => {
+        unread.add(repositoryOf(pr.url)!);
         lateFindings ??= explain("GitHub", error, { readAt });
       },
-      (error) => {
+      (error, pr) => {
         if (error instanceof Paused) return;
+        unread.add(repositoryOf(pr.url)!);
         data.errors.findings ??=
           "The robot comments of some pull requests could not be read. " +
           explain("GitHub", error);
@@ -489,6 +516,38 @@ export function createSnapshots(
       (agent) => isOver(checked, agent, result),
     );
     const shownDesigns = await designs.shown(catalog, visible);
+    // From the lists that were just read. The page of a project has more than these.
+    const starts = projects.starts();
+    const held = await Promise.all(
+      visible.map(async (project) => {
+        const { hints, rows, taskIds } = await agentsIn(
+          project,
+          catalog,
+          starts,
+        );
+        const listed = services.lastListed(
+          project.tasks,
+          project.repository,
+          data.tasks.filter((t) => taskIds.includes(t.id)),
+          hints,
+          data.withheld,
+        );
+        return {
+          ...heldBy(
+            project.id,
+            { ...listed, agents: rows, prs: lastKnown(listed.prs) },
+            {
+              ...{ designs: shownDesigns, prs: result.prs },
+              ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
+            },
+          ),
+          ...((listed.unread ||
+            unread.has(project.repository.toLowerCase())) && {
+            unread: true as const,
+          }),
+        };
+      }),
+    );
     // They have a store of their own, and the page works without it.
     let imageProblem = storedImages.problem;
     const screenshots = await showScreenshots(catalog, current, visible).catch(
@@ -503,6 +562,7 @@ export function createSnapshots(
       ...result,
       errors: { ...result.errors, screenshots: imageProblem },
       agents,
+      held,
       overlaps,
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },

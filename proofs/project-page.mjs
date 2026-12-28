@@ -280,6 +280,9 @@ await prove(async (proof) => {
 
   // Nothing needs the owner, so it is one short line.
   scoped.prs = [];
+  const others = { prs: [], tasks: [] };
+  const held = { projectId, agents: [], prs: [], tasks: [], others };
+  synthetic.held = [held];
   await visit();
   await map.getByText("Nothing needs you.", { exact: true }).waitFor();
   assert.equal(await board.locator("code").innerText(), "0");
@@ -291,6 +294,13 @@ await prove(async (proof) => {
     .getByText("Nothing needs you in the sources that answer.")
     .waitFor();
   scoped.errors = {};
+  // The overview knows of lists that Ducky could not read. The panel says the same.
+  synthetic.held = [{ ...held, unread: true }];
+  await visit();
+  await map
+    .getByText("Nothing needs you in the sources that answer.")
+    .waitFor();
+  synthetic.held = undefined;
   // A task that Ducky could not read can be ready too.
   const [first] = scoped.tasks;
   scoped.tasks[0] = { ...first, relations: undefined };
@@ -299,10 +309,10 @@ await prove(async (proof) => {
   scoped.tasks[0] = first;
   // The button of the board has no count before the project answers, or without it.
   let answer;
-  const held = new Promise((resolve) => (answer = resolve));
+  const answered = new Promise((resolve) => (answer = resolve));
   const path = "**/api/projects/" + projectId;
   await page.route(path, async (route) => {
-    await held;
+    await answered;
     return route.abort();
   });
   await page.goto("about:blank");

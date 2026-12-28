@@ -1,13 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { GithubNotice } from "./components/GithubUse.tsx";
 import { Header } from "./components/Header.tsx";
-import { LatestUpdates } from "./components/LatestUpdates.tsx";
+import { NeedsYou, NewNeeds } from "./components/NeedsYou.tsx";
 import { ProjectChats } from "./components/ProjectChat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { StarButton } from "./components/StarButton.tsx";
@@ -20,6 +20,7 @@ import { demoMode, Refused, remote, Unreachable } from "./lib/connection.ts";
 import { DuckyContext, type Ducky } from "./lib/ducky.ts";
 import { againAt } from "./lib/github.ts";
 import { sources } from "./lib/labels.ts";
+import { useMedia } from "./lib/media.ts";
 import {
   openFromHash,
   pageHash,
@@ -30,6 +31,7 @@ import {
   type Page,
   type ProjectTab,
 } from "./lib/navigation.ts";
+import { needs as needsIn } from "./lib/needs.ts";
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
 import { projectCards } from "./lib/projects.ts";
@@ -50,6 +52,13 @@ function pageFromHash(): Page {
   return pages.find((p) => pageHash(p.name) === hash)?.name ?? "Overview";
 }
 
+const taskOf = ({ kind, value }: Entry) =>
+  kind === "Task"
+    ? value.id
+    : kind === "Workflow" || kind === "Design"
+      ? value.taskId
+      : undefined;
+
 export function App() {
   const [page, setPage] = useState(pageFromHash);
   // Only the address holds it, so a reload, a link and Back show the same.
@@ -61,12 +70,22 @@ export function App() {
   const [spot, setSpot] = useState<string>();
   const [collapsed, setCollapsed] = useState(false);
   const [, setClosings] = useState(0);
-  const [rail, setRail] = useState(innerWidth >= 1220);
+  // The panel of what needs the owner: beside the page where it fits, or over it.
+  const [beside, setBeside] = useState(
+    localStorage.getItem("needs") !== "hidden",
+  );
+  const [over, setOver] = useState(false);
+  const fits = useMedia("(min-width: 1121px)");
+  // It does not come back by itself in a small window.
+  useEffect(() => {
+    if (fits) setOver(false);
+  }, [fits]);
   const filter = useFilter();
   const notice = useNotice();
   const away = useAway(demoMode);
   const { live, ...snapshots } = useSnapshots(projectId, taskId);
   const { data, detail, project, refresh, tasks } = snapshots;
+  const needs = useMemo(() => needsIn(data), [live.data, data.starred]);
   const worktrees = useWorktrees(page, notice);
   const update = useUpdate(notice.report);
   const view: View<Page> = pages.find((p) => p.name === page)!;
@@ -77,6 +96,7 @@ export function App() {
       setRoute(projectRoute());
       setWorktreePlace(worktreeRoute());
       setOverlay(undefined);
+      setOver(false);
       setWanted(openFromHash());
       filter.setQuery("");
     }
@@ -95,7 +115,9 @@ export function App() {
   }, []);
 
   function show(next?: Overlay) {
-    if (!isHeld()) setOverlay(next);
+    if (isHeld()) return;
+    setOverlay(next);
+    setOver(false);
   }
   function move(hash: string, push: boolean, state: unknown = null) {
     const url = location.pathname + location.search + hash;
@@ -158,11 +180,7 @@ export function App() {
       setSpot(id);
       return;
     }
-    // A workflow or a design is shown on its task.
-    const followed =
-      (asked.kind === "Workflow" || asked.kind === "Design") &&
-      [...tasks, ...data.tasks].find((t) => t.id === asked.value.taskId);
-    const entry = followed ? taskEntry(followed) : asked;
+    const entry = onTask(asked);
     const task = entry.kind === "Task" ? entry.value.id : undefined;
     // Only a task of the project on screen has an address there.
     if (
@@ -173,6 +191,43 @@ export function App() {
       place();
       viewTask(task);
     } else place({ kind: "inspect", entry });
+  }
+
+  // A workflow or a design is shown on its task.
+  function onTask(asked: Entry) {
+    const id = taskOf(asked);
+    const task = id && [...tasks, ...data.tasks].find((t) => t.id === id);
+    return task ? taskEntry(task) : asked;
+  }
+  // Goes to a project from the panel, and Back returns to where the owner was. Without an
+  // item, it shows everything that needs the owner there.
+  function visit(id?: string, asked?: Entry) {
+    if (!id || id === projectId) {
+      if (asked) return open(asked);
+      setOver(false);
+      return showTab("board");
+    }
+    // Not every page has its address while it is on screen.
+    if (!location.hash.startsWith(pageHash(page)))
+      history.replaceState(null, "", pageHash(page));
+    const tab = !asked
+      ? "board"
+      : asked.kind === "Roadmap"
+        ? "tasks"
+        : undefined;
+    // What follows goes to this address too, so it adds no other entry.
+    history.pushState(null, "", projectHash(id, { tab }));
+    if (asked?.kind === "Roadmap" || asked?.kind === "Lesson")
+      return open(asked);
+    go("Projects", id, tab);
+    if (!asked) return;
+    if (asked.kind === "Branch") return setSpot(asked.value.id);
+    // The lists of the project are not here yet, but the overview knows this.
+    const held = data.held?.find((h) => h.projectId === id);
+    const own = held?.tasks.find((t) => t.id === taskOf(asked));
+    if (!own || own.linkedOnly)
+      return show({ kind: "inspect", entry: onTask(asked) });
+    move(projectHash(id, { taskId: own.id }), false);
   }
 
   const shown: Overlay | undefined =
@@ -250,6 +305,14 @@ export function App() {
     name: sources[id],
     reason,
   }));
+  const panel = (
+    <NeedsYou
+      failed={failed}
+      isRead={!!live.data}
+      needs={needs}
+      visit={visit}
+    />
+  );
   const frame = popup?.className;
   const card = project && projectCards(data).find((c) => c.id === project.id);
   return (
@@ -262,7 +325,7 @@ export function App() {
           className={
             "shell " +
             (collapsed ? "collapsed " : "") +
-            (rail ? "with-feed" : "")
+            (beside ? "with-rail" : "")
           }
         >
           <Sidebar page={page} unknown={failed || loading} />
@@ -282,7 +345,17 @@ export function App() {
               void worktrees.refresh();
             }}
             toggleSidebar={() => setCollapsed(!collapsed)}
-            toggleActivity={() => setRail(!rail)}
+            needs={{
+              count: live.data && needs.count,
+              unsure: failed || needs.unsure.length > 0,
+              shown: fits ? beside : over,
+              covers: !fits,
+              toggle() {
+                if (!fits) return setOver(true);
+                localStorage.setItem("needs", beside ? "hidden" : "shown");
+                setBeside(!beside);
+              },
+            }}
           />
           <main>
             <div className="heading">
@@ -335,10 +408,15 @@ export function App() {
               (!failed || live.data) && <view.Content />
             )}
           </main>
-          {rail && <LatestUpdates />}
+          {beside && (
+            <div className="rail" role="complementary" aria-label="Needs you">
+              {panel}
+            </div>
+          )}
+          <NewNeeds needs={needs} ready={!!live.data && !failed} />
           <div className="notices">
             {/* It could not be used under a dialog. */}
-            {!shown && <CleanUpOffer />}
+            {!shown && !(over && !fits) && <CleanUpOffer />}
             {notice.text && (
               <div className="toast" role="status">
                 {notice.failed ? <TriangleAlert /> : <Check />}
@@ -346,6 +424,20 @@ export function App() {
               </div>
             )}
           </div>
+          <Dialog.Root open={over && !fits} onOpenChange={setOver}>
+            <Dialog.Portal>
+              <Dialog.Backdrop className="backdrop" />
+              <Dialog.Popup
+                className="popup drawer needs-drawer"
+                aria-label="Needs you"
+              >
+                <Dialog.Close className="close" aria-label="Close">
+                  <X />
+                </Dialog.Close>
+                {panel}
+              </Dialog.Popup>
+            </Dialog.Portal>
+          </Dialog.Root>
           <Dialog.Root
             open={!!shown}
             onOpenChange={(open) => {
