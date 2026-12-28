@@ -231,6 +231,7 @@ export const historyOf = ({ answer, at, events, said, step, why }: Block) => ({
           ? "not sent"
           : event.kind,
     by: event.kind === "sent" ? event.by : undefined,
+    askedInTheConversation: event.kind === "sent" ? event.talk : undefined,
     message: event.kind === "sent" ? event.text : undefined,
     reason: "reason" in event ? event.reason : undefined,
   })),

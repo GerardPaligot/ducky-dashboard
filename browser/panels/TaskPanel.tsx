@@ -17,6 +17,7 @@ import { MergeButton } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
+import { Talk } from "../components/Talk.tsx";
 import { TaskCosts } from "../components/TaskCosts.tsx";
 import { TaskResults } from "../components/TaskResults.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
@@ -57,6 +58,7 @@ import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { talkJob } from "../../shared/talks.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 
 // The task that the address names.
@@ -85,8 +87,16 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
   const assignments =
     data.assignments?.filter((a) => a.taskId === task.id) ?? [];
   const agents = data.agents.filter((a) => taskIds(a, data).includes(task.id));
+  // The final checks are messages in the conversation, which has a place of its own.
+  const talks = new Set(
+    assignments.flatMap((a) =>
+      a.profile === talkJob ? [a.requestId, a.agentId] : [],
+    ),
+  );
   const missing = assignments.filter(
     (x) =>
+      !talks.has(x.requestId) &&
+      !(x.agentId && talks.has(x.agentId)) &&
       !agents.some((a) => a.id === x.agentId) &&
       // Its card says more about a start that is not confirmed.
       !plans.some((p) => p.id === x.requestId),
@@ -164,6 +174,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
       <TaskPlans task={task} view={data} />
       <StartsAfter entry={taskEntry(task)} />
       <TaskWorkflow taskId={task.id} />
+      <Talk task={task} />
       <Conflicts
         prs={prs}
         data={data}

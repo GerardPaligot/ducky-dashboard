@@ -61,6 +61,8 @@ export type FinalFacts = {
   fixing?: boolean;
   // Ducky starts an agent that failed again.
   again?: boolean;
+  // The conversation of the task never read the message of this check, or is gone.
+  unread?: boolean;
   // A review in Ducky found something, or got an answer, since the last check began.
   newer?: boolean;
   // When Ducky first saw this commit.
@@ -202,9 +204,9 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       const reason =
         "The final check gave no answer. " +
         over(turn, "Its agent ended without one.");
-      // Its key ended with its turn, so another agent does it.
-      return facts.again &&
-        canGoOn(turn) &&
+      // Its key ended with its turn, so it needs another message. One that was lost needs
+      // another conversation, and that is nothing to decide.
+      return ((facts.again && canGoOn(turn)) || facts.unread) &&
         !restartedCheck(run) &&
         checksInRow(run) < checkLimit
         ? note({
@@ -224,7 +226,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
         ...(canGoOn(turn) && { blocked: true }),
       };
     case "back":
-      return timesSent(run) >= sendBacks
+      return !last.answer!.talk && timesSent(run) >= sendBacks
         ? ask(
             `Ducky already sent this work back ${sendBacks} times, and something is still missing. ${state.reason}`,
           )

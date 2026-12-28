@@ -37,6 +37,7 @@ import {
 } from "./schema/tools.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
+import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { readTask, taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 import { testingMethod, testsProduct } from "./testing.ts";
 
@@ -237,7 +238,7 @@ export function occupied(
     assignments = [],
     publications = [],
   }: {
-    agents: Pick<Agent, "id" | "status" | "updatedAt" | "workspace">[];
+    agents: Pick<Agent, "id" | "status" | "updatedAt" | "workspace" | "talk">[];
     assignments?: Assignment[];
     publications?: Publication[];
   },
@@ -247,6 +248,8 @@ export function occupied(
     agents.some(
       (agent) =>
         agent.workspace?.id === workspaceId &&
+        // It only reads there, so it keeps nobody away.
+        !agent.talk &&
         (["running", "waiting"].includes(agent.status) ||
           // Without a confirmation the message may still have arrived.
           assignments.some(
@@ -262,6 +265,7 @@ export function occupied(
     assignments.some(
       (a) =>
         a.worktreeId === workspaceId &&
+        a.profile !== talkJob &&
         !a.listed &&
         justLaunched(a) &&
         !agents.some((agent) => agent.id === a.agentId),
@@ -455,6 +459,7 @@ export function launchPrompt(
   const challenge = design?.kind === "challenge" && design;
   const builds = design && !writing && !challenge;
   const project = data.projects?.find((p) => p.id === request.projectId);
+  if (request.profile === talkJob) return talkPrompt(request, project);
   const feedback = request.profile === "review-fixer";
   const interrogate = request.profile === "challenger" && !!prNumber;
   const pr = data.prs.find((p) => p.number === prNumber);
@@ -466,6 +471,8 @@ export function launchPrompt(
     data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
   const checks = request.profile === "final-checker";
   const looks = request.profile === "block-checker";
+  // Both are messages in the conversation of the task.
+  const inTalk = checks || looks;
   const finishes = request.profile === "final-fixer" && pr;
   // Another review of such a pull request also writes in Ducky.
   const inDucky =
@@ -525,8 +532,9 @@ export function launchPrompt(
       (profiles.find((p) => p.id === request.profile)?.edits
         ? "Commit on that branch. Never switch branch, detach, reset or stash. Leave nothing uncommitted when you finish. If you push, the worktree must be at the pushed commit."
         : staysOut(request.profile)),
+    inTalk && talkPlace(project?.repository),
     undecided &&
-      !looks &&
+      !inTalk &&
       [
         `This worktree is ${worktreeBlank}.`,
         `- If it is shared, other agents can work in it too. ${alone ? `It is on the branch of the work. Check that it is at ${revision}, and that nothing is uncommitted. Stop otherwise.` : onBranch} ${staysOut(request.profile)}`,
@@ -536,11 +544,12 @@ export function launchPrompt(
       !worktreeId &&
       !request.existingAgentId &&
       !fixes &&
-      !looks &&
+      !inTalk &&
       (!design || writing) &&
       `This isolated worktree starts at origin/HEAD of ${project?.repository}.${alone ? ` Check out ${revision} detached before working.` : ""}`,
     request.existingAgentId &&
       !fixes &&
+      !inTalk &&
       `Use a new clean isolated worktree from origin/HEAD of ${project?.repository}. Leave existing work untouched.${testsProduct(request.profile) ? " Your images still go in the worktree where you started." : ""}`,
     task && task.parentId && "Parent task " + task.parentId,
     children.length &&
@@ -574,6 +583,7 @@ export function launchPrompt(
           ].join("\n")
         : [
             prNumber &&
+              !inTalk &&
               `Fetch the PR head${worktreeId || undecided ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
             writing && designMethod(request, design.format),
             challenge && challengeMethod(challenge.version),
@@ -624,7 +634,7 @@ export function launchPrompt(
                 : request.profile === "lesson-finder"
                   ? lessonMethod(project?.repository)
                   : looks
-                    ? lookMethod(project?.repository)
+                    ? lookMethod()
                     : externalContent,
           ]
             .filter(Boolean)

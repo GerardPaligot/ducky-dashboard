@@ -64,8 +64,9 @@ export type InventoryAgent = Pick<
   | "launchId"
   | "taskId"
   | "account"
-  // No tool knows it. `server/chats.ts` adds it.
+  // No tool knows these. `server/chats.ts` and `server/talks.ts` add them.
   | "chat"
+  | "talk"
 > & {
   path: string;
   cwd: string;
@@ -176,6 +177,9 @@ export interface Orchestrator {
   // The last message that the agent wrote to the owner. It leaves the agent as it
   // is, and rejects when only a start of the agent could give the message.
   answer(agentId: string): Promise<Omit<AgentAnswer, "working">>;
+  // The message that began the last turn of the agent. Without a text, no message did, or the
+  // tool cannot tell. `sure` when a message in the middle of a turn cannot be taken for it.
+  asker?(agentId: string): Promise<{ text?: string; sure?: true }>;
   // The worktrees of this checkout that the tool removes itself, without the main
   // one. Empty when the CLI is not installed.
   worktrees(root: string): Promise<string[]>;
@@ -609,8 +613,10 @@ export async function describeAgents(
     const local = refs.has(path);
     // A Paseo agent can work outside its workspace, so only its folder counts.
     const checkout = checkouts.find((c) => c.refs.has(path));
+    // The conversation of a task only reads there, so it is on no branch.
     const branch =
-      (refs.get(path) ?? checkout?.refs.get(path))?.branch || undefined;
+      (!row.talk && (refs.get(path) ?? checkout?.refs.get(path))?.branch) ||
+      undefined;
     // Worktrees can be inside the main checkout, so the longest path wins.
     const place = known
       .filter((root) => path === root || path.startsWith(root + sep))

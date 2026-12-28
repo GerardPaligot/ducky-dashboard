@@ -27,8 +27,14 @@ function problemOf(chat: Chat, agent: Agent | undefined, data: Snapshot) {
     return `Ducky cannot check this conversation now, and keeps the link. ${state.reason}`;
   if (!agent || state.kind === "starting")
     return `This conversation started. ${tool} does not list it yet, so try again in a moment.`;
+  return openProblem(agent, data);
+}
+
+// The same for the agent of any conversation that its tool lists.
+export function openProblem(agent: Agent, data: Snapshot) {
   if (appLink(agent)) return;
-  const silent = toolProblem(orchestrator, data);
+  const tool = orchestratorNames[agent.orchestrator];
+  const silent = toolProblem(agent.orchestrator, data);
   if (silent) return `${silent} Ducky keeps the link.`;
   if (agent.canOpen && !remote) return;
   return `${
@@ -119,7 +125,7 @@ export function leftBehind(
 }
 
 // Without an answer, only the same request can tell what happened.
-const isLost = (error: Error) => !(error instanceof Refused);
+export const isLost = (error: Error) => !(error instanceof Refused);
 
 function failure(error: Error, { type }: ChatRequest, tool: string) {
   if (!isLost(error)) return error.message;

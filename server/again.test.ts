@@ -137,6 +137,8 @@ test("An agent that ends without its work starts again when nobody reads it", as
 
 test("An older release does not read the record of a restart", async (t) => {
   const l = await merging(t);
+  // Its conversation started before, and raised it further.
+  l.w.sql(`PRAGMA user_version = ${newFormat - 1}`);
   const format = () => {
     const db = new DatabaseSync(l.w.dbPath);
     const found = formatOf(db);
@@ -367,7 +369,10 @@ test("Ducky does a final check again once when its agent fails", async (t) => {
   w.end(w.agent(checkers(w)[0].requestId), { status: "failed" });
   w.pass(3);
   await w.observe();
+  // The next look asks again, in another conversation.
+  await w.observe();
   assert.equal(checkers(w).length, 2);
+  assert.equal(w.state.talks.length, 2);
   const [first] = (await w.run()).checks!;
   assert.match(JSON.stringify(first.events), /"again".*The agent failed/);
   // The second one that says nothing leaves it to the owner.
@@ -557,7 +562,7 @@ test("Another agent that fails at the same step starts again too", async (t) => 
     await decide(w, { ...back, to: "ci" });
     await w.observe();
     const fixer = w.agent(w.state.started.at(-1)!.requestId);
-    assert.equal(w.state.started.length, 1 + 2 * n);
+    assert.equal(w.state.started.length, 1 + n);
     w.end(fixer, { status: "failed" });
     w.pass(3);
     await w.observe();

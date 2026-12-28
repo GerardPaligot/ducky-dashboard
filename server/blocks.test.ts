@@ -36,7 +36,9 @@ test("The key opens nothing but its blocked agent", async (t) => {
       body: method === "POST" ? "{}" : undefined,
     });
     // They take a key too, but another one.
-    const own = /^\/api\/(check|fixes|lead|lesson|review)(\/|$)/.test(path);
+    const own = /^\/api\/(check|fixes|lead|lesson|review|talk)(\/|$)/.test(
+      path,
+    );
     assert.equal(response.status, own ? 401 : 403, method + " " + path);
     await response.body?.cancel();
   }

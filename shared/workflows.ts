@@ -593,6 +593,7 @@ export function showRun(
     seenHead: ___,
     rules: ____,
     restored: _____,
+    talks: ______,
     blocks,
     local,
     ...run

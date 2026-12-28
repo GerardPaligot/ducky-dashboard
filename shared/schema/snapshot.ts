@@ -4,6 +4,7 @@ import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
 import { chat } from "./chats.ts";
+import { shownTalk } from "./talks.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
@@ -37,6 +38,7 @@ export const snapshot = z.object({
   bots: z.array(bot).optional(),
   // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
+  talks: z.array(shownTalk).optional(),
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
   designs: z.array(shownDesign).optional(),

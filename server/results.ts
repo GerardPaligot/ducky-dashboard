@@ -7,7 +7,7 @@ import { agentIdOf, agentOf, hasRested } from "../shared/launches.ts";
 import { type Cost } from "../shared/schema/costs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { findingId, type LocalFinding } from "../shared/schema/local.ts";
-import { canPost } from "../shared/schema/profiles.ts";
+import { canPost, type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import {
@@ -33,6 +33,7 @@ import {
   toResultCheck,
   type About,
 } from "../shared/results.ts";
+import { talkJob } from "../shared/talks.ts";
 import { testsProduct } from "../shared/testing.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
@@ -43,6 +44,9 @@ import { type Stores } from "./storage/index.ts";
 import { landingOf, writersOf } from "./suspects.ts";
 import { type Judgment, type SavedFinding } from "./storage/results.ts";
 import { type Move } from "./storage/workflows.ts";
+
+// Conversations are no step of the work.
+const noWork: ProfileId[] = [...chatJobs, talkJob];
 
 // GitHub is asked again after a failure, each time later.
 const retryAfter = 10 * 60_000;
@@ -222,7 +226,7 @@ export function createResults(
     recentIn(found.flatMap((p) => projects.assignments(p.id)));
   const recentIn = (all: Assignment[]) =>
     all.filter(
-      (a) => a.createdAt >= results.since && !chatJobs.includes(a.profile),
+      (a) => a.createdAt >= results.since && !noWork.includes(a.profile),
     );
 
   // `root` is a checkout of its repository.

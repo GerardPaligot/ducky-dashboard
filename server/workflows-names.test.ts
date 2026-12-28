@@ -97,5 +97,6 @@ test("A final check and the bot that finishes the work have the task in their na
   const w = await checking(t, { heal: true });
   await answer(w, { ...back, to: "ci" });
   await w.observe();
-  assert.deepEqual(namesOf(w), ["#1 · Bot 1", "#1 · Bot 30", "#1 · Medic"]);
+  assert.deepEqual(namesOf(w), ["#1 · Bot 1", "#1 · Medic"]);
+  assert.equal(w.state.talks[0].name, "#1 · Bot 30");
 });

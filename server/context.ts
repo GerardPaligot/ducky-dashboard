@@ -46,6 +46,7 @@ import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
+import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { createWorkflows } from "./workflows.ts";
 
 // The app whose crashes every older version of Ducky read.
@@ -111,6 +112,11 @@ export function createContext(
   const costEngine = createCosts(services, stores, wasUsed);
   const resultEngine = createResults(services, stores, costEngine);
   const chats = createChats(stores);
+  const talks = createTalks(stores);
+  const mark = <T extends Pick<Agent, "id" | "reusable">>(
+    agents: T[],
+    catalog: Catalog,
+  ) => talks.mark(chats.mark(agents, catalog));
   const memory = createMemory();
   // The tools that its workflows and its open designs use, also for what the owner
   // started on their pull requests. While something is planned, also those of its other
@@ -228,7 +234,7 @@ export function createContext(
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
     trackProblems(projects, catalog, toolsOf, services.failures);
-    return { ...catalog, agents: chats.mark(catalog.agents, catalog) };
+    return withoutTalks({ ...catalog, agents: mark(catalog.agents, catalog) });
   };
   const asked = (tools: Orchestrator[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
@@ -257,7 +263,7 @@ export function createContext(
       }),
     });
   };
-  const agents = createAgents(projects, chats.mark, () => reviewedIn(stores));
+  const agents = createAgents(projects, mark, () => reviewedIn(stores));
   const overlaps = createOverlaps(services);
   const images = createScreenshots(services, stores);
   const designEngine = createDesigns(
@@ -277,6 +283,7 @@ export function createContext(
     images.shown,
     (visible) => roadmapEngine.shown(visible),
     (visible) => lessonEngine.shown(visible),
+    talks.shown,
     csrf,
   );
   const workflowEngine = createWorkflows(
@@ -290,6 +297,7 @@ export function createContext(
     address,
     // In the background, because it takes long.
     () => worktreeCheck.changed(),
+    talks,
   );
   const roadmapEngine = createRoadmaps(
     services,
@@ -407,6 +415,7 @@ export function createContext(
     findReview: (key: string) => findReview(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
+    findTalk: (key: string) => findTalk(stores, key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {
       const catalog = await directory();

@@ -40,11 +40,15 @@ export const quotedLines = (text: string) =>
 
 export const fillMissing = (
   prompt: string,
-  { by, text }: { by: "check" | "owner"; text: string },
+  { by, text }: { by: "check" | "owner" | "talk"; text: string },
 ) =>
   prompt.replaceAll(checkBlanks.missing, () =>
     [
-      by === "check" ? "The final check says:" : "The owner says:",
+      {
+        check: "The final check says:",
+        owner: "The owner says:",
+        talk: "The Chief of Staff says, because the owner asked for it:",
+      }[by],
       ...quotedLines(text),
     ].join("\n"),
   );
@@ -57,7 +61,9 @@ export type OwnerWords = { text: string; about: string; head: string };
 export const ownerWords = ({ checks = [] }: Pick<Run, "checks">) =>
   checks.flatMap((check) =>
     check.events.flatMap((event, i): OwnerWords[] => {
-      if (event.kind !== "again" || event.text === undefined) return [];
+      // What the Chief of Staff wrote in the conversation of the task is not from the owner.
+      if (event.kind !== "again" || event.text === undefined || event.talk)
+        return [];
       const before = check.events.slice(0, i);
       const state = checkState({ ...check, events: before });
       const reason = "reason" in state ? state.reason : "";
@@ -187,10 +193,11 @@ export function checkState({ answer, events }: Check): CheckState {
 
 export const lastCheck = ({ checks }: Pick<Run, "checks">) => checks?.at(-1);
 
-// How often the checks of a pull request sent the work back. What the owner sends does
-// not count.
+// How often the checks of a pull request sent the work back. What the owner sends, or asks
+// for in the conversation of the task, does not count.
 export const timesSent = ({ checks = [] }: Pick<Run, "checks">) =>
   checks
+    .filter((c) => !c.answer?.talk)
     .flatMap((c) => c.events)
     .filter((e) => e.kind === "sent" && e.text === undefined).length;
 
@@ -307,7 +314,10 @@ export function filesToAsk(
 
 // Whether it was decided without the owner. One without an answer decided nothing.
 export const isAlone = ({ answer, events }: Check) =>
-  !!answer && answer.kind !== "ask" && !events.some((e) => e.kind === "asked");
+  !!answer &&
+  answer.kind !== "ask" &&
+  !answer.talk &&
+  !events.some((e) => e.kind === "asked");
 
 // The last answers in each checkout, and how often the owner agreed with "Merge".
 export function historyOf(
@@ -334,7 +344,9 @@ export function historyOf(
     const last = own
       .slice(0, historyLength)
       .map(({ sourceId: _, ...answer }) => answer);
-    const merge = own.filter(({ check }) => check.answer!.kind === "merge");
+    const merge = own.filter(
+      ({ check: { answer } }) => answer!.kind === "merge" && !answer!.talk,
+    );
     return {
       sourceId,
       last,

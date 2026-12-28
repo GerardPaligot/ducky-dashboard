@@ -72,17 +72,20 @@ export async function written(
     await w.post("workflows", { type: "save", workflow: w.workflow });
   }
   const request = await w.launch(w.approved({}, undefined, byYou));
+  // The conversation of the task starts after its first agent.
+  await w.observe();
   w.write(request);
   w.openPull(request, { ...mergeable, ...pull });
   return Object.assign(w, { request });
 }
 
+// The key of what a message asks for. The one of the conversation comes before it.
 export const keyOf = (prompt: string) =>
-  /Authorization: Bearer ([\w-]{43})"/.exec(prompt)![1];
+  [...prompt.matchAll(/Authorization: Bearer ([\w-]{43})"/g)].at(-1)![1];
 
 // The prompts of the checks that started, in their order.
 export const checkers = (w: World) =>
-  w.state.started.filter((s) => s.prompt.includes(checkPath));
+  w.state.asked.filter((s) => s.prompt.includes(checkPath));
 
 export async function ask(
   w: World,

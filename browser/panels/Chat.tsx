@@ -360,7 +360,8 @@ function LinkOne({ project, bot, earlier }: StepProps) {
     .filter((a) => a.workspace?.id === project.sourceId)
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   // Why this one cannot be linked.
-  function refusal({ id, chat, orchestrator }: Agent) {
+  function refusal({ id, chat, orchestrator, talk }: Agent) {
+    if (talk) return "Conversation of a task";
     if (!chat) return toolProblem(orchestrator, data);
     if (chat !== project.id) {
       const other = data.projects?.find((p) => p.id === chat);

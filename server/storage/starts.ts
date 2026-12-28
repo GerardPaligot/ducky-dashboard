@@ -18,6 +18,7 @@ import {
   type Step,
 } from "../../shared/schema/roadmaps.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { talk } from "../../shared/schema/talks.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
@@ -29,6 +30,8 @@ import {
   knowsUse,
   longWaits,
   mostWaits,
+  raiseFormat,
+  talks,
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
 
@@ -161,6 +164,35 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
     } else add.run(row.id, row.record);
   }
   return lost;
+}
+
+// The conversations of the tasks, with their keys. Each launch is the proof that one started,
+// so without them the task would get a second one.
+function takeTalks(db: DatabaseSync, theirs: DatabaseSync) {
+  // An older release never made this table, and does not get them.
+  if (!has(db, "talks") || !has(theirs, "talks")) return [];
+  const linked = db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map((p) => p.id);
+  db.exec("DELETE FROM talks; DELETE FROM talkKeys");
+  const taken: string[] = [];
+  for (const row of theirs
+    .prepare("SELECT * FROM talks ORDER BY rowid")
+    .all()) {
+    const { id, projectId } = talk.parse(recordOf(row));
+    if (!linked.includes(projectId)) continue;
+    insert(db, "talks", row);
+    taken.push(id);
+  }
+  if (taken.length) raiseFormat(db, talks);
+  for (const row of theirs
+    .prepare(
+      "SELECT * FROM talkKeys WHERE talkId IN (SELECT value FROM json_each(?))",
+    )
+    .all(JSON.stringify(taken)))
+    insert(db, "talkKeys", row);
+  return taken;
 }
 
 const setState = (db: DatabaseSync, id: string, state: PlanState) =>
@@ -422,6 +454,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...runs.map((r) => blockLaunches(findRun(r.id) ?? r)),
     ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
     ...launches.map((l) => idsOf(l.requestId, l.workflow)),
+    takeTalks(db, theirs),
   ].flat();
   // Of the other launches, an older release may not know the use or the project.
   const known = ownUses.filter((use) => knowsUse(format, use));

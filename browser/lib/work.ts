@@ -101,11 +101,21 @@ export const reusableAgents = (
     (a) => !taskId || taskIds(a, data).includes(taskId),
   );
 
+// The conversation of a task needs the owner only for a permission.
+export const asksPermission = ({ status, talk }: Agent) =>
+  !!talk && status === "waiting";
+
+export const permissionLabel = "Waits for a permission";
+
 // The agents that need the owner first, then those that work. The finished ones
 // are apart.
 export function byProgress(agents: Agent[]) {
   const rank = (agent: Agent) =>
-    needsOwner(agent) ? 0 : progressOf(agent).kind === "working" ? 1 : 2;
+    needsOwner(agent) || asksPermission(agent)
+      ? 0
+      : progressOf(agent).kind === "working"
+        ? 1
+        : 2;
   const finished = (agent: Agent) => progressOf(agent).kind === "finished";
   return {
     left: agents.filter((a) => !finished(a)).sort((a, b) => rank(a) - rank(b)),
@@ -857,6 +867,11 @@ export function queue(page: Snapshot, overview = page) {
       entry: agentEntry(agent),
       tone: progressTone(agent),
       reason: progressLabel(agent),
+    });
+  for (const agent of data.agents.filter(asksPermission))
+    items.push({
+      ...{ entry: agentEntry(agent), tone: "waiting" },
+      reason: permissionLabel,
     });
   for (const design of reviews) {
     const { tone, label } = designLabel(design.state, design.opinion);

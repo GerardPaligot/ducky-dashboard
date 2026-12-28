@@ -43,6 +43,7 @@ import { inBatches, type Late } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
+import { type Talks } from "./talks.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on GitHub.
 function waitingForGitHub({ plans, projects, roadmaps, workflows }: Stores) {
@@ -100,6 +101,7 @@ export function createSnapshots(
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
   showLessons: LessonEngine["shown"],
+  showTalks: Talks["shown"],
   csrf: string,
 ) {
   const {
@@ -576,6 +578,7 @@ export function createSnapshots(
       github: services.points.status(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
+      talks: showTalks(catalog, visible),
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible),
       screenshots,

@@ -37,6 +37,14 @@ import { alone } from "./worktrees.ts";
 // The starts that a tool has not answered yet.
 const starting = new Set<string>();
 
+// What an agent that is a conversation does not have.
+export const unlinked = {
+  reusable: false,
+  ...{ launchId: undefined, taskId: undefined },
+  ...{ prNumber: undefined, prVia: undefined },
+  ...{ prRepository: undefined, branchRepository: undefined },
+};
+
 // Tells which agent is the conversation of which project.
 export function createChats({
   chats,
@@ -110,14 +118,7 @@ export function createChats({
       const known = owners(catalog);
       return agents.map((agent) =>
         known.has(agent.id)
-          ? {
-              ...agent,
-              chat: known.get(agent.id),
-              reusable: false,
-              ...{ launchId: undefined, taskId: undefined },
-              ...{ prNumber: undefined, prVia: undefined },
-              ...{ prRepository: undefined, branchRepository: undefined },
-            }
+          ? { ...agent, ...unlinked, chat: known.get(agent.id) }
           : agent,
       );
     },

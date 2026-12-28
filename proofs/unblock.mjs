@@ -52,7 +52,7 @@ await proveDemo(async (demo) => {
   for (const risk of [
     "Nobody else reads an answer before the agent gets it.",
     "An answer gives no permission.",
-    "Each look is a new agent",
+    "Each look is a message in the conversation of the task",
   ])
     await dialog.getByText(risk).waitFor();
   await views("confirm");

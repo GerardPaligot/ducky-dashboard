@@ -19,6 +19,8 @@ export type Access =
   | { only: "lesson" }
   // Only the agent that looks at a blocked one, on this Mac, in the same way.
   | { only: "block" }
+  // Only the conversation of a task with the Chief of Staff, on this Mac, in the same way.
+  | { only: "talk" }
   // Only a reviewer of a task that is reviewed in Ducky, on this Mac, in the same way.
   | { only: "review" }
   // Only who fixes the findings of that review, on this Mac, in the same way.
@@ -33,6 +35,9 @@ export type CheckKey = { runId: string; requestId: string };
 // The blocked agent that a key belongs to.
 export type BlockKey = { runId: string; blockId: string };
 
+// The conversation that a key belongs to, and the work that it is about.
+export type TalkKey = { talkId: string; work: string };
+
 // The review that a key belongs to.
 export type ReviewKey = { runId: string; requestId: string };
 
@@ -40,7 +45,7 @@ export type ReviewKey = { runId: string; requestId: string };
 export type FixKey = { runId: string; send: string };
 
 // The accesses that a key opens.
-const byKey = ["lead", "check", "lesson", "block", "review", "fix"];
+const byKey = ["lead", "check", "lesson", "block", "talk", "review", "fix"];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -71,6 +76,8 @@ export interface Gate {
   findLesson(key: string): string | undefined;
   // The blocked agent that this key can answer.
   findBlock(key: string): BlockKey | undefined;
+  // The conversation of a task that has this key.
+  findTalk(key: string): TalkKey | undefined;
   // The review that this key can read about and send.
   findReview(key: string): ReviewKey | undefined;
   // The findings that this key can read and answer.
@@ -88,6 +95,7 @@ export interface Admitted {
   check?: CheckKey;
   lesson?: string;
   block?: BlockKey;
+  talk?: TalkKey;
   review?: ReviewKey;
   fix?: FixKey;
   value: unknown;
@@ -112,6 +120,7 @@ export async function admit(
     findCheck,
     findLesson,
     findBlock,
+    findTalk,
     findReview,
     findFix,
     routes,
@@ -153,6 +162,7 @@ export async function admit(
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
   const unblocks = access?.only === "block";
+  const talks = access?.only === "talk";
   const reviews = access?.only === "review";
   const fixes = access?.only === "fix";
   // Whatever else the request has, such as the page token.
@@ -165,11 +175,13 @@ export async function admit(
           ? "This key can only read the reviews and send proposals. Only the owner can do the rest, on the page."
           : findBlock(key)
             ? "This key can only read about its blocked agent and answer once. Only the owner can do the rest, on the page."
-            : findReview(key)
-              ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
-              : findFix(key)
-                ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
-                : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+            : findTalk(key)
+              ? "This key can only read about its task, and do there what the owner asks. Only the owner can do the rest, on the page."
+              : findReview(key)
+                ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
+                : findFix(key)
+                  ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
+                  : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -195,6 +207,12 @@ export async function admit(
       401,
       "This key is not valid any more. This look is over, so stop here.",
     );
+  const talk = talks && key ? findTalk(key) : undefined;
+  if (talks && !talk)
+    return refuse(
+      401,
+      "This key is not valid any more. The task is over, or another conversation took the place of this one. Tell the owner.",
+    );
   const review = reviews && key ? findReview(key) : undefined;
   if (reviews && !review)
     return refuse(
@@ -207,7 +225,7 @@ export async function admit(
       401,
       "This key is not valid any more. These findings are not yours any more, so stop here.",
     );
-  const allowed = { lead, check, lesson, block, review, fix };
+  const allowed = { lead, check, lesson, block, talk, review, fix };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);
   const { route, params = {} } = (exists && match) || {};

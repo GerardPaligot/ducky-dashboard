@@ -1,7 +1,9 @@
 import { Box } from "lucide-react";
+import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { taskIds } from "../../shared/links.ts";
 import { emptyLabel } from "../lib/labels.ts";
+import { subjectOf } from "../lib/talks.ts";
 import { agentEntry } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -14,6 +16,7 @@ import { Empty } from "./ui.tsx";
 
 export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
   const ids = taskIds(agent, data);
+  const { data: overview } = useDucky();
   return (
     <span className="agent-tasks">
       {ids.length
@@ -23,7 +26,7 @@ export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
             </span>
           ))
         : agent.chat
-          ? "About the project"
+          ? `About ${agent.talk ? subjectOf(agent, overview, data).title : "the project"}`
           : (workOf(agent, data) ?? "No linked task")}
     </span>
   );

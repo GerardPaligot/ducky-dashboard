@@ -55,9 +55,10 @@ function ConfirmResume({ run, source }: Props) {
       )}
       {final && (
         <p>
-          The final check starts a new agent, and can send the work to another
-          one. First look for agents of this project that already check or
-          finish {request}.{" "}
+          The final check is a message in the conversation with the Chief of
+          Staff, and can send the work to another agent. First look in this
+          conversation, and for agents of this project that already finish{" "}
+          {request}.{" "}
           {automatic
             ? "After the answer Merge, Ducky merges, as you chose for this project."
             : "Ducky does not merge it. You do."}

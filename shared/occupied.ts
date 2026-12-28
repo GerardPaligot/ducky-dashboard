@@ -11,6 +11,7 @@ import { type Publication } from "./schema/publish.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { orchestratorNames } from "./schema/tools.ts";
 import { type Run } from "./schema/workflows.ts";
+import { talkJob } from "./talks.ts";
 import { canResume } from "./workflows.ts";
 
 export type Work = Pick<Snapshot, "prs" | "tasks"> & {
@@ -55,6 +56,8 @@ export function launchesFor(
     (a) =>
       a.status !== "failed" &&
       !a.ended &&
+      // It writes nothing, and Ducky and the owner write there during the whole task.
+      a.profile !== talkJob &&
       !own.has(a.requestId) &&
       !own.has(agentIdOf(a) ?? "") &&
       (a.taskId === taskId || isOnPull(a)),

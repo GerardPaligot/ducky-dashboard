@@ -30,6 +30,7 @@ import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
 import { TaskResults } from "../components/TaskResults.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { Talk } from "../components/Talk.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import {
   StartsAfter,
@@ -63,6 +64,8 @@ import {
   toolProblem,
   type Entry,
 } from "../lib/work.ts";
+import { taskHash } from "../lib/navigation.ts";
+import { subjectOf } from "../lib/talks.ts";
 import {
   activityLabels,
   prReasons,
@@ -254,8 +257,12 @@ function Details({
       ),
   });
   const { value: v } = entry;
-  // The conversation of a project does no work to read, send or finish here.
+  // The conversation of a project or of a task does no work to read, send or finish here.
   const chat = entry.kind === "Agent" && !!entry.value.chat;
+  const talk =
+    entry.kind === "Agent" && entry.value.talk
+      ? subjectOf(entry.value, overview, data)
+      : undefined;
   const teammate = entry.kind === "Agent" && botOf(entry.value)?.name;
   // Where the start form would start it.
   const home =
@@ -365,10 +372,14 @@ function Details({
             <Progress agent={entry.value} />
           </div>
           {chat && (
-            <p>
+            <p className="about-task">
               This conversation {teammate && `with ${teammate} `}is about{" "}
-              {bound?.name ?? "a project"}, not about a task. Read it in{" "}
-              {orchestratorNames[entry.value.orchestrator]}.
+              {talk ? (
+                <About {...talk} projectId={bound?.id} />
+              ) : (
+                `${bound?.name ?? "a project"}, not about a task`
+              )}
+              . Read it in {orchestratorNames[entry.value.orchestrator]}.
             </p>
           )}
           {chat && bound && (
@@ -434,6 +445,7 @@ function Details({
           <TaskPlans task={entry.value} view={data} />
           <StartsAfter entry={entry} />
           <TaskWorkflow taskId={entry.value.id} source={entry} />
+          <Talk task={entry.value} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}
             data={data}
@@ -596,6 +608,25 @@ function Details({
     </>
   );
 }
+
+// The task of a conversation, on the page of its project.
+const About = ({
+  projectId,
+  taskId,
+  title,
+}: ReturnType<typeof subjectOf> & { projectId?: string }) =>
+  projectId && taskId ? (
+    <button
+      className="inline-action"
+      onClick={() => {
+        location.hash = taskHash(projectId, taskId);
+      }}
+    >
+      {title}
+    </button>
+  ) : (
+    title
+  );
 
 export const inspect: Popup<Props> = {
   className: ({ entry }, { locate }) => (locate(entry).entry ? "drawer" : ""),

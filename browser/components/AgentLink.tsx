@@ -12,11 +12,11 @@ export function useOpening() {
   return useMutation({
     mutationFn: ({ id }: Agent) =>
       send("/api/action", { type: "open", id }, "Action failed"),
-    onSuccess(_, { chat, orchestrator, title }) {
+    onSuccess(_, { chat, orchestrator, talk, title }) {
       const tool = orchestratorNames[orchestrator];
       report(
         chat
-          ? `${tool} shows the folder of this project. Look for “${title}”.`
+          ? `${tool} shows the folder of this ${talk ? "task" : "project"}. Look for “${title}”.`
           : "Opened in " + tool,
       );
     },

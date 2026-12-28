@@ -22,6 +22,7 @@ import { howToAnswer } from "../server/verdicts.ts";
 import { checkPath, fillCheck } from "../shared/final.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { verdict } from "../shared/schema/checks.ts";
+import { talkMessage } from "../shared/talks.ts";
 import { folder } from "../testing/folder.ts";
 import { cases } from "./cases.mjs";
 
@@ -189,7 +190,9 @@ function promptFor({ commit, url }, { owner = [], title }, address) {
     ...{ projects: [project], prs: [{ ...pr, headRefOid: commit }] },
   };
   const words = owner.map((said) => ({ ...said, head: commit }));
-  return fillCheck(launchPrompt(request, data), address, key, words);
+  const ask = fillCheck(launchPrompt(request, data), address, key, words);
+  // The first message of the conversation is not there, as after a long one.
+  return talkMessage(request.requestId, "check", ask, address, "none");
 }
 
 // These need no question. The mode "auto" decides about the others, because nobody is there

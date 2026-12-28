@@ -38,8 +38,9 @@ import { hiddenIn } from "./linked.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { giveKey } from "./reviews.ts";
 import { type Services } from "./services.ts";
-import { answeredBy, silent } from "./slots.ts";
+import { answeredBy, heardBy, silent } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
+import { type createTalking, type Listener } from "./talking.ts";
 import { hasFailed, isAtWork, stop, wait } from "./turns.ts";
 import {
   type Decision,
@@ -154,6 +155,8 @@ export function createUnblock(
     address,
     launchFor,
     start,
+    talking,
+    toTalk,
     turnOf,
   }: {
     address: () => string;
@@ -168,6 +171,21 @@ export function createUnblock(
       catalog: Catalog,
       checkedAt: number,
     ) => Promise<Next>;
+    talking: Pick<
+      ReturnType<typeof createTalking>,
+      "isUnread" | "message" | "ready"
+    >;
+    toTalk: (
+      to: Listener,
+    ) => Pick<
+      ApprovedLaunch,
+      | "account"
+      | "existingAgentId"
+      | "model"
+      | "orchestrator"
+      | "provider"
+      | "reasoning"
+    >;
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
 ) {
@@ -249,13 +267,27 @@ export function createUnblock(
     return next;
   }
 
-  // A new agent of the Chief of Staff, in the worktree of the blocked one if it can.
-  function look(run: Run, block: Block, catalog: Catalog, checkedAt: number) {
+  // Asks for the look in the conversation of the task.
+  async function look(
+    run: Run,
+    block: Block,
+    catalog: Catalog,
+    checkedAt: number,
+  ) {
+    const failed = "The Chief of Staff could not look.";
+    const off = () => whyOwner(stores, workflows.run(run.id)!);
+    const to = await talking.ready(
+      ...([run, placeIn(run, block), off, catalog, checkedAt] as const),
+    );
+    if ("next" in to)
+      return to.next.kind === "stopped"
+        ? ask(run, `${failed} ${to.next.reason}`)
+        : to.next;
     const bot = chiefFor(stores, run)!;
     const project = projects.list().find((p) => p.id === run.projectId)!;
     const request: LaunchRequest = {
       ...{ requestId: block.id, projectId: run.projectId, taskId: run.taskId },
-      ...{ profile: "block-checker", ...bot.settings },
+      ...{ profile: "block-checker", ...bot.settings, ...toTalk(to) },
       bot: { id: bot.id, instructions: bot.instructions },
       ...{ includeRelated: false, instructions: "" },
     };
@@ -265,27 +297,26 @@ export function createUnblock(
     });
     return begin(
       ...([run, block] as const),
-      "The Chief of Staff could not look.",
+      failed,
       {
-        ...{ requestId: block.id, orchestrator: request.orchestrator },
-        launcher: request,
-        off: () => whyOwner(stores, workflows.run(run.id)!),
+        ...{ requestId: block.id, orchestrator: request.orchestrator, off },
+        ...{ agentId: to.agentId, talk: true as const },
+        launcher: heardBy(to, projects),
         begin: (gate) =>
           launchFor(
             catalog,
             { ...request, prompt },
             {
               ...{ gate, workflow: run.id },
-              blocked: {
-                title: run.title,
-                place: launchAt(run, block.step, projects, block.launch)
-                  ?.workspaceId,
-              },
+              blocked: { title: run.title },
               // Each start has a new key, and only its hash is kept.
               fill(prompt) {
                 const key = randomBytes(32).toString("base64url");
                 checks.saveKey(block.id, hashOf(key));
-                return fillLook(prompt, address(), key);
+                return talking.message(
+                  ...([run.id, block.id, "look"] as const),
+                  fillLook(prompt, address(), key),
+                );
               },
             },
           ),
@@ -351,7 +382,7 @@ export function createUnblock(
       fill(prompt),
       state.text === undefined
         ? { by: "check", text: last.answer!.reason }
-        : { by: "owner", text: state.text },
+        : { by: state.talk ? "talk" : "owner", text: state.text },
     );
   }
 
@@ -545,6 +576,19 @@ export function createUnblock(
       if (!launched) return look(run, block, catalog, checkedAt);
       if (isAtWork(turn))
         return wait(step, "note" in turn ? turn.note : undefined);
+      // It asks once more, in another conversation.
+      const talk = stores.talks.last(run.id);
+      if (
+        launched.existingAgentId &&
+        talk &&
+        Date.parse(talk.at) < Date.parse(block.at) &&
+        talking.isUnread(launched, turn, catalog)
+      ) {
+        const again = { ...block, id: randomUUID(), at: now() };
+        if (!workflows.changeBlock(run.id, block, again)) return wait(step);
+        run = workflows.run(run.id)!;
+        return look(run, openBlock(run)!.block, catalog, checkedAt);
+      }
       return ask(
         run,
         "The Chief of Staff gave no answer. " +
@@ -555,8 +599,9 @@ export function createUnblock(
               : "Its agent ended without one."),
       );
     }
-    // Two agents never work in one worktree.
-    if (isAtWork(turn)) return wait(step);
+    // Two agents never work in one worktree. The conversation of the task writes nothing
+    // there, and the owner can talk to it.
+    if (isAtWork(turn) && !launched?.existingAgentId) return wait(step);
     if (state.kind === "sent")
       return send(run, block, state, facts, catalog, checkedAt);
     if (timesAnswered(run, block.step, !!run.next.local) >= answerLimit)

@@ -19,6 +19,9 @@ export const agent = z.object({
   // The project whose conversation it is. Then it is about no task and no pull request,
   // and it never asks for the owner outside the page of that project.
   chat: text.optional(),
+  // The work whose conversation with the Chief of Staff it is, as in `talks.ts`. Then it has
+  // `chat` too, and it never counts as somebody who works on the task.
+  talk: text.optional(),
   id: text,
   title: text,
   // Ducky started it, and its tool did not confirm the name that Ducky gave.

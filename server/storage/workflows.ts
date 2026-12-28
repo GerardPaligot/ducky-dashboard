@@ -362,8 +362,14 @@ export function openWorkflows(path: string) {
         });
     },
     // What happened after the last check, unless something else happened since `seen`.
-    // Only a merge can still happen to a run that ended.
-    note(id: string, seen: Check, event: CheckEvent, more?: Partial<Run>) {
+    // Only a merge can still happen to a run that ended. `after` takes its place at once.
+    note(
+      id: string,
+      seen: Check,
+      event: CheckEvent,
+      more?: Partial<Run>,
+      after?: Check,
+    ) {
       const known = get(id);
       const last = known && lastCheck(known);
       if (
@@ -377,7 +383,11 @@ export function openWorkflows(path: string) {
       replace({
         ...known,
         ...more,
-        checks: [...known.checks!.slice(0, -1), check],
+        checks: [
+          ...known.checks!.slice(0, -1),
+          check,
+          ...(after ? [after] : []),
+        ],
       });
       return true;
     },

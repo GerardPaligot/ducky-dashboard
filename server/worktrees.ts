@@ -58,8 +58,8 @@ async function findShared(
   // Why its commit is not the one to start from.
   misfit: (id: string, head: string) => Promise<string | undefined>,
   mates?: Set<string>,
-  // Who only looks at the work can see what is not committed.
-  dirty?: true,
+  // Who only looks at the work can be there with others, and see what is not committed.
+  looks?: true,
 ): Promise<Shared | { reason: string }> {
   const all = await git.worktrees(sourceId).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
@@ -67,14 +67,15 @@ async function findShared(
   if (!found) return { reason: worktreeReasons.none };
   const [id, { head, main }] = found;
   if (main || id === sourceId) return { reason: worktreeReasons.main };
-  if (catalog.errors.length) return { reason: uncheckedTools(catalog) };
-  if (busy(catalog, id, assignments, publications, mates))
+  if (!looks && catalog.errors.length)
+    return { reason: uncheckedTools(catalog) };
+  if (!looks && busy(catalog, id, assignments, publications, mates))
     return { reason: worktreeReasons.occupied };
   const handle = catalog.workspaces.get(id)?.handles[tool];
   if (!handle) return { reason: unknownWorktree(tool) };
   const reason = await misfit(id, head);
   if (reason) return { reason };
-  if (!dirty && !(await cleanCheckout(git, id)))
+  if (!looks && !(await cleanCheckout(git, id)))
     return { reason: worktreeReasons.dirty };
   const agents = catalog.agents.filter((a) => a.workspace.id === id);
   return { id, handle, agents: agents.map((a) => a.id) };
@@ -164,15 +165,13 @@ export const findDesigned = (
     },
   );
 
-// The one of an agent that is blocked, as it left it.
-export const findBlocked = (
+// The one of the agent that writes the code, for the conversation of its task.
+export const findTalk = (
   git: Git,
   catalog: Catalog,
   sourceId: string,
   place: string | undefined,
   tool: OrchestratorId,
-  assignments: Assignment[],
-  publications: Publication[],
 ) =>
   findShared(
     git,
@@ -180,8 +179,8 @@ export const findBlocked = (
     sourceId,
     (_, id) => id === place,
     tool,
-    assignments,
-    publications,
+    [],
+    [],
     async () => undefined,
     undefined,
     true,

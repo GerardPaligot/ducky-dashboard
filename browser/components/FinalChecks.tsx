@@ -116,6 +116,7 @@ export function FinalCheck({
         </p>
       )}
       {answer && <p>{answer.reason}</p>}
+      {answer?.talk && <p>You asked for this answer in the conversation.</p>}
       <Decisions check={check} />
       {answer?.toTry && (
         <p>

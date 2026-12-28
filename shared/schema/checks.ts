@@ -90,6 +90,10 @@ export type Verdict = z.infer<typeof verdict>;
 
 const at = z.iso.datetime();
 
+// The owner asked for it in the conversation of the task. The text is then from the Chief of
+// Staff, and never the words of the owner.
+export const inTalk = z.literal(true).optional();
+
 // What happened after a check, in order. The last one says where it is.
 export const checkEvent = z.discriminatedUnion("kind", [
   // Ducky asks the owner, whatever the answer was: there was none, or a rule of Ducky
@@ -107,6 +111,7 @@ export const checkEvent = z.discriminatedUnion("kind", [
     requestId: z.uuid(),
     // What the owner wrote. Without it, the agent gets the reason of the check.
     text: words.optional(),
+    talk: inTalk,
   }),
   // The owner wants another check of the same commit. With `failed`, Ducky starts it,
   // because its agent failed or gave no answer.
@@ -114,6 +119,7 @@ export const checkEvent = z.discriminatedUnion("kind", [
     ...{ kind: z.literal("again"), at, failed: text.optional() },
     // What the owner wrote to the final check.
     text: words.optional(),
+    talk: inTalk,
   }),
   // The pull request has another commit, so the answer does not count any more.
   z.object({ kind: z.literal("outdated"), at }),
@@ -144,6 +150,8 @@ export const check = z.object({
       recommend: recommendation.optional(),
       decisions: z.array(text).optional(),
       toTry: text.optional(),
+      // It took the place of the answer before, for the same commit, so it has no launch.
+      talk: inTalk,
     })
     .optional(),
   // When the owner tried what only they can check.

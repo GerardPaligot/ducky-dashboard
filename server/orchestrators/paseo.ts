@@ -14,7 +14,12 @@ import { trackerOf } from "../../shared/tasks.ts";
 import { removeTimeout } from "../git.ts";
 import { byKey } from "../sources/cache.ts";
 import { Refusal } from "../refusal.ts";
-import { canReadAtRest, openTimeline, turnCompleted } from "./timeline.ts";
+import {
+  askedLast,
+  canReadAtRest,
+  openTimeline,
+  turnCompleted,
+} from "./timeline.ts";
 import {
   NotStarted,
   createTimeout,
@@ -795,6 +800,16 @@ export function createPaseo(
       const db = openTimeline();
       try {
         return turnCompleted(db, agentId);
+      } finally {
+        db.close();
+      }
+    },
+    async asker(agentId) {
+      // Another host keeps this conversation.
+      if (process.env.PASEO_HOST) return {};
+      const db = openTimeline();
+      try {
+        return { text: askedLast(db, agentId), sure: true };
       } finally {
         db.close();
       }

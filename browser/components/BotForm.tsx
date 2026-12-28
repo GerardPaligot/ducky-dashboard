@@ -16,6 +16,7 @@ import {
 import { pictures } from "../../shared/schema/pictures.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { talkJob } from "../../shared/talks.ts";
 import { testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -40,6 +41,7 @@ function placesOf(kind: KindId, use: ReturnType<typeof usesOf>[number]) {
     ...(usesAt(kind, "pull").includes(use) ? ["on a pull request"] : []),
   ];
   if (places.length) return listed.format(places);
+  if (use === talkJob) return "in a conversation of the task";
   return chatJobs.includes(use)
     ? "in a conversation of the project"
     : "in a workflow";

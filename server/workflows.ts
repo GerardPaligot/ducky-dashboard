@@ -150,6 +150,7 @@ import {
   committingOf,
   heldUntil,
   openingOf,
+  heardBy,
   silent,
   toStart,
   type Held,
@@ -175,6 +176,8 @@ import {
   wait,
   withoutProject,
 } from "./turns.ts";
+import { createTalking, type Listener } from "./talking.ts";
+import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
 import { alone } from "./worktrees.ts";
 
@@ -287,7 +290,7 @@ export type Facts = {
   // Only with a final check, once the pull request is open.
   final?: Pick<
     FinalFacts,
-    "seenAt" | "merges" | "mergedAt" | "heldAt" | "fixing" | "again"
+    "seenAt" | "merges" | "mergedAt" | "heldAt" | "fixing" | "again" | "unread"
   >;
   // Only for a task that is reviewed in Ducky.
   local?: LocalFacts;
@@ -812,8 +815,10 @@ export type Starting = {
   step: StepId;
   requestId: string;
   orchestrator: OrchestratorId;
-  // The agent that gets a message, instead of a new agent.
+  // The agent that gets a message, instead of a new agent. With `talk`, it is the
+  // conversation of the task, which does not mind who else works.
   agentId?: string;
+  talk?: true;
   launcher: Launcher;
   // Absent for a blocked agent, whose start reads nothing from GitHub.
   readsGitHub?: true;
@@ -849,6 +854,7 @@ export function createWorkflows(
   address: () => string,
   // Ducky merged a pull request by itself.
   merged: () => void,
+  talks: Talks,
 ) {
   const { bots, checks, designs, limits, merges, plans, projects } = stores;
   const { workflows } = stores;
@@ -1467,10 +1473,18 @@ export function createWorkflows(
           })),
       );
     if (next.final && pull && pull !== "unread" && pull.state === "OPEN") {
-      turns.final =
+      const launch = finalLaunch(run);
+      const turn =
         replied && block!.step === "final"
           ? replied
-          : await turnOf(finalLaunch(run), catalog);
+          : await turnOf(launch, catalog);
+      const inTalk =
+        launch?.profile === "final-checker" && launch.existingAgentId;
+      // Its answer ends the check. What the agent does there since is for the owner.
+      turns.final =
+        inTalk && lastCheck(run)?.answer
+          ? { kind: "done", rested: true }
+          : turn;
       facts.final = {
         // The time for CI begins once the commit can be checked.
         seenAt:
@@ -1482,6 +1496,7 @@ export function createWorkflows(
         heldAt: Math.max(heldAt.get(run.id) ?? 0, resumedAt(project)),
         fixing: fixing(pull, catalog),
         again: !whyNotAgain(stores, run),
+        unread: !!inTalk && talking.isUnread(launch, turns.final, catalog),
       };
     }
     if (next.local) {
@@ -1565,6 +1580,16 @@ export function createWorkflows(
         ? "The workflow of this project is off. Turn it on to continue the final check."
         : "The workflow of this project is off. Turn it on, or choose Fix conflicts.";
 
+  const offAt = (step: StepId) => (sourceId: string) => whyOff(sourceId, step);
+
+  // What makes a launch a message to the conversation of its task, which keeps its account
+  // and its model.
+  const toTalk = ({ agentId, launch }: Listener) => ({
+    ...{ existingAgentId: agentId, orchestrator: launch.orchestrator },
+    provider: launch.provider!,
+    ...{ account: undefined, model: undefined, reasoning: undefined },
+  });
+
   // What only the agent of a final check gets, so nothing that Ducky keeps holds it: a
   // new key, or what is missing.
   function fillFinal(runId: string, requestId: string, prompt: string) {
@@ -1573,13 +1598,16 @@ export function createWorkflows(
     if (last.requestId === requestId) {
       const key = randomBytes(32).toString("base64url");
       checks.saveKey(requestId, hashOf(key));
-      return fillCheck(prompt, address(), key, ownerWords(run));
+      return talking.message(
+        ...([runId, requestId, "check"] as const),
+        fillCheck(prompt, address(), key, ownerWords(run)),
+      );
     }
     const state = checkState(last);
     return fillMissing(
       prompt,
       state.kind === "sent" && state.text !== undefined
-        ? { by: "owner", text: state.text }
+        ? { by: state.talk ? "talk" : "owner", text: state.text }
         : { by: "check", text: last.answer!.reason },
     );
   }
@@ -1595,11 +1623,12 @@ export function createWorkflows(
     const { begin, hold, off, wasStarted } = starting;
     const isLimited = () => starting.readsGitHub && services.points.held();
     const message = agentId !== undefined;
+    const everywhere = message && !starting.talk;
     const tool = orchestratorNames[orchestrator];
     const seen = seenIn(run.projectId, catalog);
-    if (message ? seen.errors.length : silent(catalog, orchestrator))
+    if (everywhere ? seen.errors.length : silent(catalog, orchestrator))
       return hold(
-        message ? uncheckedTools(seen) : `Ducky cannot check ${tool}.`,
+        everywhere ? uncheckedTools(seen) : `Ducky cannot check ${tool}.`,
       );
     const linked = projects.list().find((p) => p.id === run.projectId);
     if (linked && !message && !usesTool(linked, orchestrator))
@@ -1691,6 +1720,7 @@ export function createWorkflows(
     catalog: Catalog,
     request: ApprovedLaunch,
     how: Omit<Planning, "planned" | "approvedBot">,
+    byOwner?: true,
   ) =>
     launch(
       services,
@@ -1702,7 +1732,7 @@ export function createWorkflows(
       directory,
       projectSnapshot,
       request,
-      { ...how, planned: true, approvedBot: true },
+      { ...how, planned: byOwner ? undefined : true, approvedBot: true },
     );
 
   // The message about the work of the author, which its worktree can still have.
@@ -1728,6 +1758,8 @@ export function createWorkflows(
     branch: string,
     catalog: Catalog,
     checkedAt: number,
+    // The conversation that gets a final check.
+    to?: Listener,
   ): Promise<Next> {
     const { step } = decision;
     const code = projects.assignment(run.id)!;
@@ -1737,7 +1769,7 @@ export function createWorkflows(
         ? askingFor(run, decision.step)
         : undefined;
     const { requestId } = approved ?? asks!;
-    const { orchestrator } = approved ?? code;
+    const { orchestrator } = to?.launch ?? approved ?? code;
     const send = (gate: () => string | undefined) => {
       const agentId = code.agentId!;
       return publish(
@@ -1757,8 +1789,11 @@ export function createWorkflows(
     };
     const starting: Starting = {
       ...{ step, requestId, orchestrator, readsGitHub: true },
-      agentId: message ? (code.agentId ?? "") : undefined,
-      launcher: approved?.bot && withOwner(run, requestId, approved),
+      agentId: to?.agentId ?? (message ? (code.agentId ?? "") : undefined),
+      talk: to && true,
+      launcher: to
+        ? heardBy(to, projects)
+        : approved?.bot && withOwner(run, requestId, approved),
       // Only the switch of the project asks for the owner there.
       hold: (note) =>
         step === "conflicts" || step === "final"
@@ -1773,7 +1808,7 @@ export function createWorkflows(
         const request: ApprovedLaunch = {
           ...approved!,
           ...known,
-          existingAgentId: message ? code.agentId : undefined,
+          ...(to ? toTalk(to) : message && { existingAgentId: code.agentId }),
           prompt: fillBranch(
             fillBlanks(approved!.prompt, { ...known, findings }),
             run.id,
@@ -2049,8 +2084,12 @@ export function createWorkflows(
     }
   }
 
+  const talking = createTalking(stores, talks, {
+    ...{ address, directory, launchFor, start, turnOf },
+  });
+
   const unblock = createUnblock(services, stores, {
-    ...{ launchFor, start, turnOf, address },
+    ...{ launchFor, start, turnOf, address, talking, toTalk },
   });
 
   // A pause of its code. It then waits, and nothing is read or decided. The next check
@@ -2182,6 +2221,7 @@ export function createWorkflows(
       requestId: string,
       pull: Pull,
       failed: string,
+      to?: Listener,
     ) => {
       const next = await startStep(
         run,
@@ -2190,6 +2230,7 @@ export function createWorkflows(
         facts.branch!,
         catalog,
         checkedAt,
+        to,
       );
       if (next.kind === "stopped") ask(`${failed} ${next.reason}`);
       else change(next);
@@ -2281,10 +2322,15 @@ export function createWorkflows(
         workflows.addCheck(run.id, {
           ...{ requestId, head: head!, base: into ?? "", at: now, events: [] },
         });
-        return startFinal(
-          ...([check, requestId, decision.pull] as const),
-          "The final check did not start.",
+        const failed = "The final check did not start.";
+        const to = await talking.ready(
+          ...([run, "final", offAt("final"), catalog, checkedAt] as const),
         );
+        if ("next" in to)
+          return to.next.kind === "stopped"
+            ? ask(`${failed} ${to.next.reason}`)
+            : change(to.next);
+        return startFinal(check, requestId, decision.pull, failed, to);
       }
       case "send": {
         const { final } = run.next;
@@ -2717,13 +2763,14 @@ export function createWorkflows(
   function answerBlocked(
     id: string,
     { block: seen, text }: Extract<WorkflowRequest, { type: "answer" }>,
+    talk?: true,
   ) {
     const run = workflows.run(id)!;
     const block = askingBlock(run)?.block;
     if (block?.id !== seen) return changed();
     const event: BlockEvent = {
       ...{ kind: "sent", at: new Date().toISOString(), by: "you", text },
-      requestId: randomUUID(),
+      ...{ requestId: randomUUID(), talk },
     };
     workflows.changeBlock(
       id,
@@ -2741,7 +2788,14 @@ export function createWorkflows(
   // What the owner does with the last check, instead of merging.
   function answerCheck(
     run: Run,
-    request: Extract<WorkflowRequest, { type: "reply" | "recheck" }>,
+    request:
+      | Extract<WorkflowRequest, { type: "reply" | "recheck" }>
+      | {
+          type: "replace";
+          check: string;
+          answer: NonNullable<Check["answer"]>;
+        },
+    talk?: true,
   ) {
     const last = lastCheck(run);
     const state = last && checkState(last);
@@ -2754,21 +2808,34 @@ export function createWorkflows(
       return changed();
     const at = new Date().toISOString();
     const event: CheckEvent =
-      request.type === "recheck"
-        ? { kind: "again", at, text: request.text }
-        : {
+      request.type === "reply"
+        ? {
             ...{ kind: "sent", at, to: "author", requestId: randomUUID() },
-            text: request.text,
+            ...{ text: request.text, talk },
+          }
+        : {
+            ...{ kind: "again", at, talk },
+            text: request.type === "recheck" ? request.text : undefined,
           };
     const unsure = run.unsure?.filter((step) => step !== "final");
-    workflows.note(run.id, last, event, {
+    const more = {
       ...{ state: resumedState("final"), seen: undefined },
       // CI can run again for the same commit, and has its whole time again.
       seenHead: undefined,
       // As with Resume, the owner looked at it.
       unsure: unsure?.length ? unsure : undefined,
-    });
-    return ok();
+    };
+    // Nobody checks the same commit again. The new answer counts from now, as any other.
+    const replaced: Check | undefined =
+      request.type === "replace"
+        ? {
+            ...{ requestId: randomUUID(), head: last.head, base: last.base },
+            ...{ at, answer: { ...request.answer, at }, events: [] },
+          }
+        : undefined;
+    return workflows.note(run.id, last, event, more, replaced)
+      ? ok()
+      : changed();
   }
 
   // The owner tried what only they can check, also when the task is over.
@@ -2829,7 +2896,7 @@ export function createWorkflows(
       const list = workflows
         .runs()
         .filter((run) => !run.dismissed || goingOn(run).length);
-      if (!list.length) return;
+      if (!list.length && !talks.live().length) return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
       const awake = await woken(list);
@@ -2840,14 +2907,33 @@ export function createWorkflows(
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
             if (run.dismissed || isPaused(run)) return;
+            await talking
+              .first(...([run, offAt("final"), catalog, Date.now()] as const))
+              .catch(() => {});
             await (run.state.kind === "waiting" || awake.has(id)
               ? advance(run, catalog)
               : retire(run).catch(() => {}));
           }),
         ),
       );
+      // Last, because a step still needs to know how the turn of its message ended.
+      await talking.settle(catalog);
     },
-    handle(request: WorkflowRequest) {
+    startTalk: talking.byOwner,
+    // Puts another answer in the place of the last one of the final check. The owner asked
+    // for it in the conversation of the task.
+    replaceAnswer(
+      id: string,
+      check: string,
+      answer: NonNullable<Check["answer"]>,
+    ) {
+      const run = workflows.run(id);
+      return run
+        ? answerCheck(run, { type: "replace", check, answer }, true)
+        : changed();
+    },
+    // With `talk`, the owner asked for it in the conversation of the task.
+    handle(request: WorkflowRequest, talk?: true) {
       if (request.type === "save") return save(request);
       if (request.type === "rule") return saveRule(request);
       if (request.type === "answering") return setAnswering(request);
@@ -2872,9 +2958,11 @@ export function createWorkflows(
           startAnyway(id, request.requestId),
         );
       if ("block" in request)
-        return alone("workflow " + id, async () => answerBlocked(id, request));
+        return alone("workflow " + id, async () =>
+          answerBlocked(id, request, talk),
+        );
       if (request.type === "tried") return setTried(run, request.check);
-      if ("check" in request) return answerCheck(run, request);
+      if ("check" in request) return answerCheck(run, request, talk);
       if (run.dismissed) return ok();
       const shown = showRun(run);
       if (type === "stop" ? !canStop(shown) : run.state.kind === "waiting")

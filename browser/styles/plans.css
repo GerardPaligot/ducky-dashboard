@@ -40,7 +40,8 @@
   text-decoration: underline;
 }
 .plan-card .inline-action,
-.starts-after .inline-action {
+.starts-after .inline-action,
+.about-task .inline-action {
   padding: 0;
   text-decoration: underline;
 }

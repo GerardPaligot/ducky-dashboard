@@ -22,6 +22,9 @@ function explain(selected: Worktree[], hidden: number, sizes: Sizes) {
   const recent = selected.filter((w) => w.group === "recent").length;
   const known = folders.flatMap((w) => sizes[w.id] ?? []);
   const unknown = folders.length - known.length;
+  const talks = folders.flatMap((w) =>
+    w.agents.filter((a) => a.talk !== undefined),
+  ).length;
   const notes = [
     hidden > 0 && `The filter hides ${hidden} of them.`,
     recent > 0 &&
@@ -35,6 +38,8 @@ function explain(selected: Worktree[], hidden: number, sizes: Sizes) {
       `Everything in ${folders.length === 1 ? "this folder" : "these folders"} is deleted, with the files that Git ignores, such as local settings.`,
     folders.some((w) => w.manager) &&
       "Paseo and Orca close the agents and terminals there.",
+    talks > 0 &&
+      `${talks === 1 ? "A conversation" : `${talks} conversations`} with the Chief of Staff ${talks === 1 ? "goes" : "go"} away with ${folders.length === 1 ? "it" : "them"}, and nobody can read ${talks === 1 ? "it" : "them"} any more.`,
     missing > 0 &&
       `Git forgets the ${missing === 1 ? "one" : missing} whose folder is missing.`,
     "The branches stay.",

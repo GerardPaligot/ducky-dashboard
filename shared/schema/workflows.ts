@@ -136,6 +136,9 @@ export const run = z.object({
   createdAt: z.iso.datetime(),
   // The steps as the owner approved them.
   next: nextSteps,
+  // Ducky starts its conversation with the Chief of Staff soon after its first agent. Absent
+  // for one from before the conversations, which gets one when it needs it.
+  talks: z.literal(true).optional(),
   pull: z.object({ number: z.number(), url: text }).optional(),
   state: runState,
   // Present once every step ended. Only conflicts can keep it from being ready then.

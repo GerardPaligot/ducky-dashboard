@@ -14,7 +14,7 @@ const before: Record<string, string> = {
   "ci-fixer": "4d75a2bb7c2bd9c5",
   "conflict-fixer": "acb202110f35cb4f",
   custom: "a7e20344e05b49ed",
-  "final-checker": "521213762b05d8bc",
+  "final-checker": "e76b1efc78ffc425",
   "final-fixer": "1ef383ca93ae8fe4",
   "findings-fixer": "ffef298bdee8b677",
   investigator: "29710aea1fef6755",
@@ -40,9 +40,12 @@ const added = {
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
-  "block-checker": "fc015b1af3bc3215",
+  "block-checker": "c64e6433901d4d19",
   "block-fixer": "82adb2d8d91dc2cc",
 };
+
+// The conversation of a task, where the final checks and the looks are messages.
+const talking = { "task-lead": "8160bc024ad3122d" };
 
 // The use that learns from the reviews.
 const learning = { "lesson-finder": "27a1590f5295ebaa" };
@@ -68,6 +71,7 @@ test("The prompt of each use stays as the owner knows it", () => {
     ]),
   );
   assert.deepEqual(digests, {
-    ...{ ...before, ...added, ...unblocking, ...learning, ...guarding },
+    ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
+    ...guarding,
   });
 });

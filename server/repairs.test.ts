@@ -294,8 +294,9 @@ test("The final check of a repair has a goal instead of a task", async (t) => {
   w.write(request);
   w.openPull(request, mergeable);
   await w.observe();
+  await w.observe();
   const [checker] = checkers(w);
-  assert.equal(checker.name, "Fix main · Bot 30");
+  assert.equal(w.state.talks[0].name, "Fix main · Bot 30");
   assert.match(checker.prompt, /This work has no task/);
   const { body } = await ask(w);
   assert.equal(body.task, undefined);

@@ -33,6 +33,9 @@ export const local = 19;
 // Until this format, only a person or the Chief of Staff wrote to a blocked agent.
 export const restarts = 20;
 
+// Until this format, no task had a conversation, and each final check was a new agent.
+export const talks = 21;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ events, step }: Block) =>
@@ -54,6 +57,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "security-fixer": security,
   "security-finder": security,
   "security-reviewer": security,
+  "task-lead": talks,
 };
 
 // The same for each kind, without those that came with the kinds.

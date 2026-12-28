@@ -48,7 +48,12 @@ import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { taskContext } from "../shared/schema/tasks.ts";
-import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  provider,
+  providerNames,
+} from "../shared/schema/tools.ts";
+import { talkJob } from "../shared/talks.ts";
 import {
   inProject,
   ownsIssue,
@@ -97,6 +102,7 @@ import { ownerOf } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { readBroken, whyRepaired } from "./repairs.ts";
 import { type Projects, type Services } from "./services.ts";
+import { silent } from "./slots.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { hideFolder } from "./specs.ts";
@@ -106,7 +112,7 @@ import { type Workflows } from "./storage/workflows.ts";
 import {
   alone,
   busy,
-  findBlocked,
+  findTalk,
   findDesigned,
   findLocal,
   findWorktree,
@@ -434,9 +440,10 @@ export type Planning = {
     refuse?: () => Promise<string | undefined>;
   };
   // Only for an agent of a workflow that ended its turn before its step was done: the title
-  // of its task, and its worktree for who looks at it. The message to it goes only to the
-  // agent that did nothing since `updatedAt`.
-  blocked?: { title: string; place?: string; updatedAt?: string };
+  // of its task. The message to it goes only to the agent that did nothing since `updatedAt`.
+  blocked?: { title: string; updatedAt?: string };
+  // Only for the conversation of a task: its title, and the worktree of who writes the code.
+  talk?: { title: string; place?: string };
   // Only to learn from the reviews of a project.
   learns?: true;
   // Only to write the rules that the owner accepted.
@@ -469,6 +476,16 @@ export const stepIds = ({ local, open, review, fix, conflicts }: NextSteps) => [
 ];
 
 const newSteps = "The workflow changed. Check the next steps again.";
+
+// The conversations of tasks that can get a message now. They only read, so it does not
+// matter who else works in their worktree.
+const readyTalks = async (catalog: Catalog, sourceId: string) =>
+  (await describeAgents(catalog, sourceId)).flatMap((agent) => {
+    const { data } = provider.safeParse(agent.provider.split("/")[0]);
+    return data && agent.talk && !["running", "waiting"].includes(agent.status)
+      ? [{ ...agent, provider: data }]
+      : [];
+  });
 
 // Why the steps that follow this launch are not the ones that the owner saw.
 async function checkSteps(
@@ -570,11 +587,17 @@ export async function launch(
   const { blocked } = planning;
   const looks = profile === "block-checker";
   const replies = profile === "block-fixer";
+  // Messages to the conversation of the task.
+  const tells = checks || looks;
   if (
     ((checks || finishes) && !planning.workflow) ||
-    (looks || replies) !== !!blocked
+    (looks || replies) !== !!blocked ||
+    (tells && !request.existingAgentId)
   )
     return error(400, "Only the workflow of a task starts this.");
+  const { talk } = planning;
+  if ((profile === talkJob) !== !!talk)
+    return error(400, "Start this conversation from its task.");
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
   const targets = [
@@ -641,7 +664,7 @@ export async function launch(
   const paused = pausedReason(
     project,
     ...(taskId ? (["tasks"] as const) : []),
-    ...(prNumber || planning.local || repair || learns || applied
+    ...(prNumber || planning.local || repair || learns || applied || talk
       ? (["code"] as const)
       : []),
   );
@@ -719,7 +742,11 @@ export async function launch(
   // owner to do it.
   const solving = (conflicts || checks || finishes) && !!planning.workflow;
   const stale =
-    solving || replies || local || (planning.workflow && canPost(profile))
+    solving ||
+    replies ||
+    tells ||
+    local ||
+    (planning.workflow && canPost(profile))
       ? 502
       : 409;
   const isOurs = (found?: PR) =>
@@ -737,6 +764,10 @@ export async function launch(
     } catch (problem) {
       return error(502, unreadPull(explain("GitHub", problem)));
     }
+  } else if (talk) {
+    // Its work knows the task, which can be completed since.
+    data = { tasks: [], prs: [], errors: {} };
+    title = talk.title;
   } else if (blocked) {
     // Its workflow knows the task, which can be completed since.
     data = { tasks: [], prs: [], errors: {} };
@@ -1038,7 +1069,7 @@ export async function launch(
   };
   // Only the author gets the findings, and only once. A workflow sends it the conflicts
   // in the same way.
-  const toAuthor = findings || (solving && !!existingAgentId);
+  const toAuthor = findings || (solving && !!existingAgentId && !checks);
   const given = findings ? "findings" : conflicts ? "conflicts" : "work";
   // `listing` is what the tools answered just before. The answer is for the next check,
   // because each listing runs several commands.
@@ -1109,11 +1140,12 @@ export async function launch(
   // This request must not make its own agent or worktree look busy.
   const others = () =>
     projects.allAssignments().filter((a) => a.requestId !== requestId);
-  // A reviewer of a workflow works in the worktree of the pull request if it can.
+  // A reviewer of a workflow works in the worktree of the pull request if it can, and the
+  // conversation of a task in the one of its author.
   // Who fixes the findings before the pull request can work nowhere else.
   const share =
-    !!planning.workflow &&
-    (canShare(request) || (fixesHere && !existingAgentId));
+    !existingAgentId &&
+    (!!talk || (!!planning.workflow && (canShare(request) || fixesHere)));
   // The agents that review the same pull request for this workflow. One that ended, or
   // that got a message, can do other work now.
   const mates = () => {
@@ -1133,15 +1165,13 @@ export async function launch(
     );
   };
   const findPlace = (current: Catalog) =>
-    looks
-      ? findBlocked(
+    talk
+      ? findTalk(
           services.git,
           current,
           project.sourceId,
-          blocked!.place,
+          talk.place,
           request.orchestrator,
-          others(),
-          projects.publications(),
         )
       : local
         ? findLocal(
@@ -1272,13 +1302,18 @@ export async function launch(
         const current = await directory();
         const now = findAgain(current);
         if ("status" in now) return now;
-        if (current.errors.length)
+        // A message to a conversation writes nothing in the checkout.
+        if (
+          tells ? silent(current, request.orchestrator) : current.errors.length
+        )
           return error(
             planning.planned ? 502 : 409,
             uncheckedTools(current, ", where this checkout may be busy"),
           );
         const target = (
-          await readyAgents(projects, project, current, others(), !!blocked)
+          tells
+            ? await readyTalks(current, project.sourceId)
+            : await readyAgents(projects, project, current, others(), !!blocked)
         ).find(
           (a) =>
             a.id === existingAgentId &&
@@ -1287,14 +1322,16 @@ export async function launch(
             a.provider === request.provider,
         );
         // A blocked agent can have work that is not committed.
-        if (blocked && target && target.updatedAt !== blocked.updatedAt)
+        if (replies && target && target.updatedAt !== blocked!.updatedAt)
           return error(
             stale,
             "This agent did something since. Nothing was sent.",
           );
         if (
           !target?.cwd ||
-          (!blocked && !(await cleanCheckout(services.git, target.cwd)))
+          (!blocked &&
+            !tells &&
+            !(await cleanCheckout(services.git, target.cwd)))
         )
           return error(
             stale,
@@ -1313,6 +1350,7 @@ export async function launch(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
             solving ||
               replies ||
+              tells ||
               !!local ||
               !now ||
               ("body" in now && now.status === 502),
@@ -1431,6 +1469,7 @@ export async function launch(
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,
+          talks: request.workflow.final && true,
           rules: rulesOf(
             request.workflow.review ?? [],
             planning.rules ?? workflows.rules(),

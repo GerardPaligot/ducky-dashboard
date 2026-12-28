@@ -195,6 +195,8 @@ async function checked(t: TestContext, settings: Partial<Workflow> = {}) {
   w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
   await setMerger(w, "lead");
   w.openPull(request, mergeable);
+  // Its conversation starts before the first message.
+  await w.observe();
   await w.observe();
   assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
   return found;

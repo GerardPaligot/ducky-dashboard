@@ -40,8 +40,10 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { talkPath } from "../../shared/talks.ts";
 import { author } from "../../shared/schema/workflows.ts";
 import { backUp, restore } from "./backups.ts";
+import { formatOf } from "./format.ts";
 import { openStores } from "./index.ts";
 
 const copy = "copy.sqlite";
@@ -708,4 +710,61 @@ test("A check that started since the copy never starts again", async (t) => {
   assert.equal(checkers(w).length, 1);
   // Its answer comes too late, because its key is not in the copy.
   assert.equal((await ask(w, verdictOf(w, merge))).status, 401);
+});
+
+test("A conversation that started since the copy stays the only one, and goes on", async (t) => {
+  const w = await written(t);
+  const { requestId: id } = w.state.talks[0];
+  // As before it started.
+  const older = new DatabaseSync(backUp(w.dbPath, copy));
+  older.exec(`PRAGMA user_version = 20; DELETE FROM talks; DELETE FROM talkKeys;
+    DELETE FROM assignments WHERE requestId = '${id}'`);
+  older.close();
+  await goBack(w);
+  const db = new DatabaseSync(w.dbPath);
+  assert.equal(formatOf(db), 21);
+  db.close();
+  await check(w);
+  await resume(w);
+  await check(w);
+  assert.equal(w.state.talks.length, 1);
+  assert.equal(checkers(w).length, 1);
+  assert.equal(checkers(w)[0].id, w.agent(id));
+  // Its first key still reads the task.
+  const [, key] = /Bearer ([\w-]{43})"/.exec(w.state.talks[0].prompt)!;
+  assert.equal((await ask(w, undefined, key, talkPath)).status, 200);
+});
+
+test("A copy without the project gets nothing about its conversations", async (t) => {
+  const w = await written(t);
+  const older = new DatabaseSync(backUp(w.dbPath, copy));
+  older.exec(
+    `PRAGMA foreign_keys = OFF; DELETE FROM workflowRuns; DELETE FROM talks;
+      DELETE FROM assignments; DELETE FROM projects`,
+  );
+  older.close();
+  restore(w.dbPath, copy);
+  const db = new DatabaseSync(w.dbPath);
+  assert.deepEqual(db.prepare("SELECT * FROM talks").all(), []);
+  // The replaced database still counted for the rest.
+  const { record } = db.prepare("SELECT record FROM merging").get()!;
+  assert.match(String(record), /"by":"lead"/);
+  db.close();
+});
+
+test("An older release gets nothing about the conversations", async (t) => {
+  const w = await written(t);
+  const older = new DatabaseSync(backUp(w.dbPath, copy));
+  older.exec(`PRAGMA user_version = 20; DROP TABLE talks; DROP TABLE talkKeys;
+    DELETE FROM assignments WHERE json_extract(record, '$.profile') = 'task-lead'`);
+  older.close();
+  restore(w.dbPath, copy);
+  const db = new DatabaseSync(w.dbPath);
+  const left = JSON.stringify(
+    db.prepare("SELECT record FROM assignments").all(),
+  );
+  assert.equal(formatOf(db), 20);
+  db.close();
+  assert.match(left, new RegExp(w.request.requestId));
+  assert.doesNotMatch(left, /task-lead/);
 });
