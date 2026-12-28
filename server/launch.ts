@@ -441,7 +441,12 @@ export type Planning = {
   };
   // Only for an agent of a workflow that ended its turn before its step was done: the title
   // of its task. The message to it goes only to the agent that did nothing since `updatedAt`.
-  blocked?: { title: string; updatedAt?: string };
+  // With `reply`, it still waits inside its turn, and its tool takes these answers.
+  blocked?: {
+    title: string;
+    updatedAt?: string;
+    reply?: { id: string; answers: Record<string, string> };
+  };
   // Only for the conversation of a task: its title, and the worktree of who writes the code.
   talk?: { title: string; place?: string };
   // Only to learn from the reviews of a project.
@@ -483,6 +488,15 @@ const readyTalks = async (catalog: Catalog, sourceId: string) =>
   (await describeAgents(catalog, sourceId)).flatMap((agent) => {
     const { data } = provider.safeParse(agent.provider.split("/")[0]);
     return data && agent.talk && !["running", "waiting"].includes(agent.status)
+      ? [{ ...agent, provider: data }]
+      : [];
+  });
+
+// The agents that wait for an answer inside their turn.
+const askingAgents = async (catalog: Catalog, sourceId: string) =>
+  (await describeAgents(catalog, sourceId)).flatMap((agent) => {
+    const { data } = provider.safeParse(agent.provider.split("/")[0]);
+    return data && agent.status === "waiting"
       ? [{ ...agent, provider: data }]
       : [];
   });
@@ -1313,7 +1327,15 @@ export async function launch(
         const target = (
           tells
             ? await readyTalks(current, project.sourceId)
-            : await readyAgents(projects, project, current, others(), !!blocked)
+            : blocked?.reply
+              ? await askingAgents(current, project.sourceId)
+              : await readyAgents(
+                  projects,
+                  project,
+                  current,
+                  others(),
+                  !!blocked,
+                )
         ).find(
           (a) =>
             a.id === existingAgentId &&
@@ -1322,7 +1344,12 @@ export async function launch(
             a.provider === request.provider,
         );
         // A blocked agent can have work that is not committed.
-        if (replies && target && target.updatedAt !== blocked!.updatedAt)
+        if (
+          replies &&
+          !blocked!.reply &&
+          target &&
+          target.updatedAt !== blocked!.updatedAt
+        )
           return error(
             stale,
             "This agent did something since. Nothing was sent.",
@@ -1341,11 +1368,17 @@ export async function launch(
       };
       const target = await readAgent();
       if ("status" in target && "body" in target) return target;
-      previousUpdate = target.updatedAt;
+      // An agent at rest gets one message at most after each thing that it did. For an answer
+      // inside a turn, its tool sees to that itself.
+      previousUpdate = blocked?.reply ? undefined : target.updatedAt;
       account = target.account ?? projects.agentAccount(target.id);
       const ready = async () => {
         const now = await readAgent().catch(() => undefined);
-        if (!now || "body" in now || now.updatedAt !== target.updatedAt)
+        if (
+          !now ||
+          "body" in now ||
+          (!blocked?.reply && now.updatedAt !== target.updatedAt)
+        )
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
             solving ||
@@ -1361,12 +1394,17 @@ export async function launch(
         record.findings = sent;
         restartClock();
       };
+      const sendIt = async () => {
+        if (!blocked?.reply)
+          return orchestrator.send({ ...target, account }, input.prompt, ready);
+        await ready();
+        await orchestrator.reply!(
+          ...([target.id, blocked.reply.id, blocked.reply.answers] as const),
+        );
+        return { account };
+      };
       start = async () => ({
-        ...(await orchestrator.send(
-          { ...target, account },
-          input.prompt,
-          ready,
-        )),
+        ...(await sendIt()),
         agentId: target.id,
         workspaceId: target.workspace?.id,
       });

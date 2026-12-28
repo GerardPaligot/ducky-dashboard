@@ -6,7 +6,12 @@ import {
   needsReview,
   speaksFor,
 } from "../../shared/designs.ts";
-import { askingBlock, placeOf } from "../../shared/blocked.ts";
+import {
+  askingBlock,
+  inOneMessage,
+  placeOf,
+  withChoice,
+} from "../../shared/blocked.ts";
 import { mergingOf, toTryOf } from "../../shared/final.ts";
 import {
   healthItem,
@@ -33,7 +38,7 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type BlockEvent } from "../../shared/schema/blocks.ts";
+import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
@@ -73,6 +78,7 @@ import {
   runLabel,
 } from "../../shared/workflows.ts";
 import { below } from "../../shared/stacks.ts";
+import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
 import { crashProject } from "./services.ts";
 
@@ -107,6 +113,10 @@ export const asksPermission = ({ status, talk }: Agent) =>
   !!talk && status === "waiting";
 
 export const permissionLabel = "Waits for a permission";
+
+// The task of an agent already says who answers its question.
+export const inItsTask = (agent: Agent): Agent =>
+  agent.asksInTask ? { ...agent, progress: { kind: "followed" } } : agent;
 
 // The agents that need the owner first, then those that work. The finished ones
 // are apart.
@@ -259,6 +269,47 @@ const answered = (run: ShownRun, event: CheckEvent): ShownRun => ({
   seen: undefined,
 });
 
+// The last block, once the owner answered it.
+export function withAnswers(blocks: Block[], answers: string[]): Block[] {
+  const { answer, events, ...block } = blocks.at(-1)!;
+  const replies = answer?.answers ?? [];
+  // One text for several questions stays one.
+  const isEach = replies.length === answers.length;
+  const sent: BlockEvent = {
+    ...{ kind: "sent", at: new Date().toISOString(), by: "you" },
+    text: isEach
+      ? inOneMessage(
+          replies.map(({ question }, i) => ({ question, text: answers[i] })),
+        )
+      : answers[0],
+    ...(isEach && { answers }),
+    // The next check sends it.
+    unsent: true,
+    requestId: crypto.randomUUID(),
+  };
+  return [
+    ...blocks.slice(0, -1),
+    { ...block, answer, events: [...events, sent] },
+  ];
+}
+
+// The designs, once Ducky accepted a change of the workflows. An answer can be for a
+// designer.
+export const withDesigner = (
+  designs: ShownDesign[] | undefined,
+  request: WorkflowRequest,
+) =>
+  designs?.map((design): ShownDesign =>
+    request.type === "answer" &&
+    request.id === design.builder.requestId &&
+    request.block === askedByDesigner(design)?.block.id
+      ? {
+          ...{ ...design, state: { kind: "working" } },
+          blocks: withAnswers(design.blocks!, request.answers),
+        }
+      : design,
+  );
+
 // What Ducky knows once it accepted a change of the workflows.
 export function withWorkflow(
   known: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
@@ -294,8 +345,7 @@ export function withWorkflow(
   }
   if (request.type === "answering") {
     const { by, sourceId } = request;
-    const others = known.answering?.filter((a) => a.sourceId !== sourceId);
-    return { ...known, answering: [...(others ?? []), { by, sourceId }] };
+    return { ...known, answering: withChoice(known.answering, sourceId, by) };
   }
   return {
     ...known,
@@ -353,17 +403,9 @@ export function withWorkflow(
       if (request.type === "answer") {
         const block = askingBlock(run)?.block;
         if (block?.id !== request.block) return run;
-        const sent: BlockEvent = {
-          ...{ kind: "sent", at, by: "you", text: request.text },
-          // The next check sends it.
-          unsent: true,
-          requestId: crypto.randomUUID(),
-        };
         return {
           ...{ ...run, state: resumedState(placeOf(block, !!local)) },
-          blocks: run.blocks!.map((b) =>
-            b === block ? { ...b, events: [...b.events, sent] } : b,
-          ),
+          blocks: withAnswers(run.blocks!, request.answers),
         };
       }
       if (request.type === "dismiss" && isWatching(run))

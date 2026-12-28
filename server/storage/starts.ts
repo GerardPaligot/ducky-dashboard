@@ -304,6 +304,19 @@ function holdRuns(db: DatabaseSync, runs: Run[]) {
 function settleRights(db: DatabaseSync, theirs?: DatabaseSync) {
   for (const table of ["merging", "answering"] as const)
     settleRight(db, table, theirs);
+  keepAnswers(db, theirs);
+}
+
+// A checkout does as My team without a choice of its own, so one that the owner undid since the
+// copy, or one that is only in the replaced database, must not give the right back.
+function keepAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
+  if (!has(db, "answering") || !theirs || !has(theirs, "answering")) return;
+  for (const { sourceId } of theirs
+    .prepare("SELECT sourceId FROM answering")
+    .all())
+    db.prepare(
+      "INSERT INTO answering VALUES (?1, json_object('sourceId', ?1, 'by', 'you')) ON CONFLICT DO NOTHING",
+    ).run(sourceId);
 }
 
 function settleRight(
@@ -338,6 +351,10 @@ function holdAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
         "UPDATE workflowRuns SET record=json_set(record, '$.unsure', json(?)) WHERE id=?",
       ).run(JSON.stringify([...unsure, "final"]), id);
   }
+  if (has(db, "designs"))
+    db.exec(
+      "UPDATE designs SET record=json_set(record, '$.restored', json('true')) WHERE json_extract(record, '$.end') IS NULL",
+    );
 }
 
 // Nothing tells what started since the copy.

@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { answeringOf } from "../shared/blocked.ts";
+import { answererOf, choiceOf } from "../shared/blocked.ts";
 import { chatPrompt } from "../shared/chat.ts";
 import { mergingOf } from "../shared/final.ts";
 import { changedMeanwhile, linkOf, standing } from "../shared/follow.ts";
@@ -48,6 +48,7 @@ import {
   withTeam,
   without,
 } from "./team.fixture.ts";
+import { setAnswerer } from "./unblock.fixture.ts";
 import { lead, uuid, type World } from "./workflows.fixture.ts";
 
 const failure =
@@ -900,7 +901,7 @@ test("My team keeps bots, a workflow, its place, rules and a number of reviewers
   assert.deepEqual(before.place, place);
   for (const [path, body] of [
     ["workflows", { type: "merging", sourceId, by: "lead" }],
-    ["workflows", { type: "answering", sourceId, by: "lead" }],
+    ["workflows", { type: "answering", sourceId, by: "team" }],
     ["workflows", { type: "guard", sourceId, guarded: ["deploy/"] }],
     ["limits", { type: "project", sourceId, running: 1 }],
     [
@@ -923,7 +924,7 @@ test("A project without bots that starts to follow does not let Ducky merge or a
   const by = async () => {
     const { answering, merging } = (await w.read()).workflows!;
     const { by, guarded } = mergingOf(merging, w.root);
-    return [by, guarded, answeringOf(answering ?? [], w.root).by];
+    return [by, guarded, answererOf(answering, w.root)];
   };
   await follow(w, w.root);
   assert.deepEqual(await by(), ["lead", ["deploy/"], "lead"]);
@@ -933,6 +934,20 @@ test("A project without bots that starts to follow does not let Ducky merge or a
   assert.ok((await at(w, w.root)).workflow.final);
   // The guarded files belong to the repository.
   assert.deepEqual(await by(), ["you", ["deploy/"], "you"]);
+});
+
+test("A project that gets a copy of My team does as My team, and a new My team keeps the setting", async (t) => {
+  const { w } = await withTeam(t);
+  const now = async () => {
+    const { answering } = (await w.read()).workflows!;
+    return [teamId, w.root].map((id) => choiceOf(answering, id));
+  };
+  await setAnswerer(w, "lead", teamId);
+  await follow(w, w.root);
+  assert.deepEqual(await now(), ["lead", undefined]);
+  await setAnswerer(w, "you");
+  await change(w, all(copying(await w.read(), w.root)));
+  assert.deepEqual(await now(), ["lead", "you"]);
 });
 
 test("A project that is removed keeps its bots, and does not follow when it comes back", async (t) => {

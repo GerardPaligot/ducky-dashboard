@@ -528,13 +528,19 @@ await prove(async (tools) => {
   }
   await shot("lost-list-dark");
 
-  // Too long: the form says by how much, and starts nothing.
-  await open({ bots: [{ ...coder, instructions: "a".repeat(4096) }] });
-  await notes.fill("b".repeat(4096));
-  const long = dialog.getByText(
-    /^The prompt “Start” is \d+ characters too long/,
+  // Too long: the form says by how much, and starts nothing. The instructions and the notes
+  // fit together, so it takes the format of a design too.
+  const long = "a".repeat(4096);
+  const drafter = bot(root, "Drafter", {
+    ...{ kind: "architect", settings, instructions: long, format: long },
+  });
+  await open({ bots: [coder, drafter] });
+  await dialog.getByLabel("Start with a design").check();
+  await dialog.getByLabel(/^Which direction/).fill(long);
+  const tooLong = dialog.getByText(
+    /^The prompt “Design” is \d+ characters too long/,
   );
-  const [excess] = (await long.innerText()).match(/\d+/);
+  const [excess] = (await tooLong.innerText()).match(/\d+/);
   assert(await launch.isDisabled());
   await shot("too-long-dark");
   await button("See it").click();

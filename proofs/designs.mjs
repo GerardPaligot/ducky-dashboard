@@ -218,6 +218,20 @@ await proveDemo(async (demo) => {
   await panel.getByText("Read the approved design").click();
   await panel.getByText("One photo of the page must be enough.").waitFor();
   await views("approved");
+  // Its question is on the design too. A decision of the owner ends it.
+  await recipe(58);
+  await openLine("Design");
+  await panel.getByText("Needs you", { exact: true }).waitFor();
+  await panel.getByText("Who says how hard a recipe is?").waitFor();
+  await views("asks");
+  await panel.getByRole("button", { name: "without a design" }).click();
+  await now.getByText("Writing the code").waitFor();
+  assert.equal(await dialog.getByText("Needs you").count(), 0);
+  await openLine("Decisions");
+  const history = dialog.getByRole("region", { name: "Blocked agents" });
+  await history.getByText("No answer was sent").waitFor();
+  await history.getByText("Write the design").waitFor();
+  await views("asked-before");
   // Its panel is the same where its project is not on screen.
   await visit("overview");
   await demo.openTask("Import a recipe from a photo");

@@ -47,7 +47,7 @@ const launchFields = {
 
 export const instructionLimit = { project: 4096, global: 8192 };
 
-export const promptLimit = { project: 8192, global: 10_240 };
+export const promptLimit = { project: 9216, global: 10_240 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 

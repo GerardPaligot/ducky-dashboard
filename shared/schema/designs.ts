@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
+import { block } from "./blocks.ts";
 import { bot } from "./bots.ts";
 import { always, approvedLaunch, instructions, version } from "./launch.ts";
+import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -52,6 +54,15 @@ export const design = z.object({
   bots: z.array(bot),
   // The last one is the one to show. The files of the others stay hidden.
   opinions: z.array(opinion).optional(),
+  // The times when its designer asked something instead of writing it, the latest last.
+  blocks: z.array(block).optional(),
+  // What the last one waits for.
+  waits: z
+    .object({ note: text.optional(), queue: queue.optional() })
+    .optional(),
+  // Ducky was restored from a copy since it started. Until the owner answered its designer,
+  // the Chief of Staff does not.
+  restored: z.literal(true).optional(),
   // Absent while nobody decided.
   end: end.optional(),
 });
@@ -64,6 +75,8 @@ export const designState = z.discriminatedUnion("kind", [
     kind: z.literal("working"),
     note: text.optional(),
     unread: z.literal(true).optional(),
+    // The Chief of Staff looks at its question.
+    looked: z.literal(true).optional(),
   }),
   // It waits for the owner.
   z.object({
@@ -73,11 +86,13 @@ export const designState = z.discriminatedUnion("kind", [
     // The run of the designer failed, so this may be only a part.
     failed: z.literal(true).optional(),
   }),
-  // The designer ended without a design that Ducky can show.
+  // The designer ended without a design that Ducky can show. With `asks`, it has a question
+  // for the owner, which can also be inside its turn.
   z.object({
     kind: z.literal("missing"),
     reason: text,
     failed: z.literal(true).optional(),
+    asks: z.literal(true).optional(),
   }),
   // `changed` when the file has another text now. `note` when it has none that Ducky can
   // show.
@@ -125,7 +140,7 @@ export type OpinionState = z.infer<typeof opinionState>;
 export const shownDesign = design
   .omit({
     ...{ build: true, direction: true, bots: true, end: true },
-    ...{ opinions: true, always: true },
+    ...{ opinions: true, always: true, waits: true, restored: true },
   })
   .extend({
     state: designState,

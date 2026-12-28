@@ -10,6 +10,7 @@ export async function observe(ducky: Context) {
     activity,
     backups,
     costEngine,
+    designs,
     devices,
     images,
     lessonEngine,
@@ -37,6 +38,7 @@ export async function observe(ducky: Context) {
     );
   const started = () =>
     JSON.stringify([
+      designs.latest(),
       lessons.list(),
       plans.list(),
       projects.unattended(),

@@ -13,15 +13,17 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
+import { workAt } from "./works.ts";
 
-type Known = Pick<Stores, "projects" | "talks" | "workflows">;
+type Known = Pick<Stores, "designs" | "projects" | "talks" | "workflows">;
 
 const later = (a: Assignment, b: Assignment) =>
   Date.parse(b.createdAt) >= Date.parse(a.createdAt) ? b : a;
 
 // The task was merged or stopped, or another agent began it again.
-function isOver({ talks, workflows }: Known, talk: Talk) {
-  const run = workflows.run(talk.work);
+function isOver(stores: Known, talk: Talk) {
+  const { talks, workflows } = stores;
+  const run = workAt(stores, talk.work);
   if (run || talk.workflow) return !run || !!run.dismissed;
   if (talk.merged) return true;
   const isNewer = (other: { taskId?: string; projectId: string }, at: string) =>
@@ -51,12 +53,13 @@ const isMerged = (found: Outcome[]) =>
 // Whether this work was merged, and its conversation is over then. The run of a workflow
 // says it itself. Rejects when GitHub does not answer.
 export async function wasMerged(
-  { talks, workflows }: Known,
+  stores: Known,
   { readOutcomes }: Pick<Services, "readOutcomes">,
   work: string,
   { repository }: Pick<DuckyProject, "repository">,
 ) {
-  if (workflows.run(work)) return false;
+  const { talks } = stores;
+  if (workAt(stores, work)) return false;
   const last = talks.last(work);
   if (last?.merged) return true;
   const branch = launchBranch(work);
@@ -115,7 +118,7 @@ export function withoutTalks(catalog: Catalog): Catalog {
 }
 
 export function createTalks(stores: Known) {
-  const { projects, talks, workflows } = stores;
+  const { projects, talks } = stores;
 
   function stateOf(
     talk: Talk,
@@ -125,7 +128,7 @@ export function createTalks(stores: Known) {
     if (isOver(stores, talk)) return { kind: "over" };
     const launch = projects.assignment(talk.id);
     if (!launch)
-      return !talk.failed && workflows.run(talk.work)?.state.kind === "waiting"
+      return !talk.failed && workAt(stores, talk.work)?.state.kind === "waiting"
         ? { kind: "waiting" }
         : {
             kind: "failed",
@@ -175,7 +178,7 @@ export function createTalks(stores: Known) {
       for (const { id, work } of this.live()) {
         const agentId = projects.assignment(work)?.agentId;
         const { found } = pulls.get(agentId ?? "") ?? {};
-        if (!workflows.run(work) && found && isMerged(found)) talks.end(id);
+        if (!workAt(stores, work) && found && isMerged(found)) talks.end(id);
       }
     },
     shown(catalog: Catalog, visible: Pick<DuckyProject, "id">[]): ShownTalk[] {
@@ -201,7 +204,7 @@ export function createTalks(stores: Known) {
     },
     live: () =>
       [...new Set(talks.list().map((t) => t.work))].flatMap(
-        (work) => liveTalk({ projects, talks, workflows }, work) ?? [],
+        (work) => liveTalk(stores, work) ?? [],
       ),
   };
 }

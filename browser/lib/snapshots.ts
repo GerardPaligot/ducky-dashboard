@@ -14,6 +14,7 @@ import {
   branchEntry,
   busyTasks,
   designEntry,
+  inItsTask,
   issueEntry,
   key,
   lessonEntry,
@@ -98,6 +99,11 @@ function whyMissing(noProject: boolean, error: Error | null) {
 
 export type Snapshots = ReturnType<typeof useSnapshots>;
 
+const withTasks = (data: Snapshot): Snapshot => ({
+  ...data,
+  agents: data.agents.map(inItsTask),
+});
+
 // Reads the overview, and the project and the task on screen.
 export function useSnapshots(projectId?: string, taskId?: string) {
   const live = useQuery<Snapshot>({
@@ -114,6 +120,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     // Report a lost network instead of pausing on old data.
     networkMode: "always",
     queryFn: ({ signal }) => readSnapshot(signal, now),
+    select: withTasks,
   });
   const starred = useStarred(live.data?.starred);
   const data: Snapshot = { ...(live.data ?? empty), starred };
@@ -171,10 +178,11 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
       // Read together, so that they agree.
-      const { status, unread, updatedAt } = latest;
+      const { asksInTask, status, unread, updatedAt } = latest;
       const { progress, unpushed, unsent, cleared, chat, talk } = latest;
       return {
         ...a,
+        asksInTask,
         status,
         unread,
         updatedAt,

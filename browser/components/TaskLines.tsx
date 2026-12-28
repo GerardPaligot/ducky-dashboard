@@ -12,6 +12,7 @@ import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { type Planning } from "../lib/plans.ts";
 import {
+  askerOf,
   familyOf,
   historyOf,
   runWords,
@@ -138,19 +139,19 @@ export function TaskLine({
   );
 }
 
-function DecisionsLine({ drafts, stage, subject: { run, talk } }: Props) {
+function DecisionsLine({ drafts, stage, subject }: Props) {
+  const { design, run, talk } = subject;
+  const asker = askerOf(stage.now, subject);
   return (
     <>
-      {run && (
-        <>
-          <Unsent
-            drafts={drafts.left(run, stage.now)}
-            remove={(draft) => drafts.remove(run, draft)}
-          />
-          {run.checks && <FinalChecks checks={run.checks} />}
-          <BlockedAgents run={run} />
-        </>
+      {asker && (
+        <Unsent
+          drafts={drafts.left(asker, stage.now)}
+          remove={(draft) => drafts.remove(asker, draft)}
+        />
       )}
+      {run?.checks && <FinalChecks checks={run.checks} />}
+      <BlockedAgents {...{ design, run }} />
       {talk && <Deeds actions={talk.actions} />}
     </>
   );

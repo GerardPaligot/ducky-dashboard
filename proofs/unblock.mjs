@@ -32,13 +32,15 @@ await proveDemo(async (demo) => {
     await setting.waitFor();
   };
 
-  // A project has You until the owner changes it.
+  // A project does as My team until the owner changes it, and My team says You.
   await workflowOf("recipes");
-  assert.equal(await setting.inputValue(), "you");
+  assert.equal(await setting.inputValue(), "team");
   assert.deepEqual(await setting.locator("option").allTextContents(), [
-    ...["You", "Chief of Staff"],
+    ...["Same as My team", "You", "Chief of Staff"],
   ]);
+  await box.getByText("My team says You.").waitFor();
   await box.getByText("you answer its agent").waitFor();
+  await area("setting-team", box);
   const chooseLead = async () => {
     await setting.focus();
     await keyboard.press("C");
@@ -59,7 +61,7 @@ await proveDemo(async (demo) => {
   await button("Cancel").focus();
   await keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
-  assert.equal(await setting.inputValue(), "you");
+  assert.equal(await setting.inputValue(), "team");
   assert(await focused(setting));
   await chooseLead();
   await button("Let it answer").focus();
@@ -74,6 +76,9 @@ await proveDemo(async (demo) => {
   await said("You answer from now on");
   assert.equal(await dialog.count(), 0);
   assert.equal(await setting.inputValue(), "you");
+  await setting.selectOption("team");
+  await said("Same as My team from now on");
+  assert.equal(await dialog.count(), 0);
 
   // Without a Chief of Staff, the page offers to create one.
   await visit("projects/browser");
@@ -83,12 +88,15 @@ await proveDemo(async (demo) => {
   await button("Delete bot").click();
   await dialog.waitFor({ state: "detached" });
   await tabs.getByText("Workflow").click();
-  assert(await setting.isDisabled());
+  await box.getByText("This project has no Chief of Staff.").waitFor();
+  assert(
+    await setting.locator("option", { hasText: "Chief of Staff" }).isDisabled(),
+  );
   await area("no-bot", box);
   await box.getByRole("button", { name: "Create a bot" }).click();
   await button("Create bot").click();
   await dialog.waitFor({ state: "detached" });
-  await setting.and(page.locator(":enabled")).waitFor();
+  await box.getByText("has no Chief of Staff").waitFor({ state: "detached" });
 
   // The plan says that the Chief of Staff answered, and links to the task.
   const plan = page.getByRole("region", { name: "Plan at work" });
@@ -112,6 +120,7 @@ await proveDemo(async (demo) => {
   await blocked.getByText("one test fails").waitFor();
   await blocked.getByText("Run the tests again, up to three times.").waitFor();
   await blocked.getByText("this test fails at random").waitFor();
+  await blocked.getByText("The Chief of Staff", { exact: true }).waitFor();
   await blocked.getByText("Ducky sent this answer to the agent.").waitFor();
   // The owner has nothing to do.
   assert.equal(await dialog.getByLabel("Your answer to the agent").count(), 0);
@@ -119,7 +128,7 @@ await proveDemo(async (demo) => {
   await button("Close").click();
   await dialog.waitFor({ state: "detached" });
 
-  // The task that asks is where the owner looks, with its one question.
+  // The task that asks is where the owner looks, with its one question of three.
   await nav.getByRole("button", { name: "Overview", exact: true }).click();
   await attention("plants");
   await card(asking).getByText("Needs you").waitFor();
@@ -127,6 +136,7 @@ await proveDemo(async (demo) => {
   assert.equal(await card(answered).getByText("Needs you").count(), 0);
 
   // The owner changes the suggested message and sends it from a phone, with the keyboard.
+  // What the Chief of Staff answered is below, and stays as it is.
   await narrow();
   await card(asking).getByRole("button").first().click();
   await now.getByText("Needs you", { exact: true }).waitFor();
@@ -134,6 +144,7 @@ await proveDemo(async (demo) => {
   await now.getByText("deletes stored photos").first().waitFor();
   const text = now.getByLabel("Your answer to the agent");
   assert.match(await text.inputValue(), /^Keep every photo/);
+  assert.equal(await now.locator("textarea:visible").count(), 1);
   await openLine("Decisions");
   await blocked.getByText("Two ways can save space").waitFor();
   assert(await fits(dialog));
@@ -142,6 +153,14 @@ await proveDemo(async (demo) => {
   await shot("answer-phone");
   await wide();
   await views("asks");
+  await now.getByText("The Chief of Staff answered 2 other questions").click();
+  const size = now.getByRole("region", { name: /^How large can/ });
+  assert.equal(
+    await size.getByRole("textbox").inputValue(),
+    "1600 pixels on the long side.",
+  );
+  await size.getByText("never shows a photo larger").waitFor();
+  await views("asks-all");
   await narrow();
   const send = button("Send to the agent");
   await text.focus();
@@ -149,14 +168,19 @@ await proveDemo(async (demo) => {
   await keyboard.press("Backspace");
   assert(await send.isDisabled());
   await keyboard.type("Keep every photo. Make the copies small.");
-  await keyboard.press("Tab");
-  assert(await focused(send));
+  assert(await send.isEnabled());
+  await send.focus();
   await keyboard.press("Enter");
   await said("Your answer goes to the agent soon");
   await send.waitFor({ state: "detached" });
   assert(await focused(now));
-  await blocked
-    .getByText("“Keep every photo. Make the copies small.”")
+  // Each question says who answered it.
+  const answerOf = (name) => blocked.getByRole("region", { name });
+  const mine = answerOf(question);
+  await mine.getByText("Keep every photo. Make the copies small.").waitFor();
+  await mine.getByText("You", { exact: true }).waitFor();
+  await answerOf(/^How large can/)
+    .getByText("The Chief of Staff", { exact: true })
     .waitFor();
   assert(await fits(dialog));
   await later(now.getByText("Writing the code"), { within: 10_000 });
@@ -165,4 +189,85 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await wide();
   await visit("overview");
+});
+
+// The questions of the bot that writes a design. The owner has two of the three, and one
+// click on a phone sends what is recommended.
+await proveDemo(async (demo) => {
+  const { page, base, dialog, button, nav, card } = demo;
+  const { attention, narrow, wide, fits, shot, now, openLine } = demo;
+  const views = viewsOf(demo);
+  const title = "Say how hard a recipe is";
+  const all = button("Send all the recommendations");
+  const blocked = dialog.getByRole("region", { name: "Blocked agents" });
+  const answerOf = (name) => blocked.getByRole("region", { name });
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  await attention("recipes");
+  // Its task speaks for its agent, which waits inside its turn.
+  await card(title).getByText("Needs you").waitFor();
+  const agents = page.locator(".attention").filter({ hasText: "Sage" });
+  assert.equal(await agents.getByText("Needs an answer").count(), 0);
+  const open = async () => {
+    await card(title).getByRole("button").first().click();
+    await now.getByText("2 questions wait for you.").waitFor();
+  };
+  await open();
+  const first = now.getByLabel("Your answer 1");
+  const second = now.getByLabel("Your answer 2");
+  assert.match(await first.inputValue(), /^The person who writes/);
+  assert.match(await second.inputValue(), /^Yes\./);
+  await all.waitFor();
+  await views("design-asks");
+
+  // What the owner writes for each question is there again after a dialog.
+  await second.fill("No. Ask me for each old recipe.");
+  await button("Send to the agent").waitFor();
+  assert.equal(await all.count(), 0);
+  await button("Close").click();
+  await dialog.waitFor({ state: "detached" });
+  await open();
+  assert.equal(await second.inputValue(), "No. Ask me for each old recipe.");
+  assert.match(await first.inputValue(), /^The person who writes/);
+  await second.fill("Yes. Show nothing for a recipe without a level.");
+  await all.waitFor();
+
+  await narrow();
+  assert(await fits(dialog));
+  await all.scrollIntoViewIfNeeded();
+  const { height } = await all.boundingBox();
+  assert(height >= 32, `${height}`);
+  await shot("send-all-phone");
+  await all.click();
+  await page
+    .locator(".toast")
+    .filter({ hasText: "Your answer goes to the agent soon" })
+    .waitFor();
+  await now.getByText("Writing the design", { exact: true }).waitFor();
+  await openLine("Decisions");
+  await blocked.getByText("You sent these answers to the agent.").waitFor();
+  await blocked.getByText("The agent asked", { exact: true }).waitFor();
+  await answerOf(/^Who says how hard/)
+    .getByText("You", { exact: true })
+    .waitFor();
+  await answerOf(/^Where does the level go/)
+    .getByText("The Chief of Staff", { exact: true })
+    .waitFor();
+  assert(await fits(dialog));
+  await shot("design-sent-phone");
+  await later(now.getByText("Design to review", { exact: true }), {
+    within: 10_000,
+  });
+  await wide();
+
+  // The one that the Chief of Staff answered writes again, and nobody has to do anything.
+  await page.goto("about:blank");
+  await page.goto(
+    base + "/?demo#projects/recipes/tasks/example%2Frecipes%2339",
+  );
+  await now.getByText("Writing the design", { exact: true }).waitFor();
+  assert.equal(await now.getByRole("textbox").count(), 0);
+  await openLine("Decisions");
+  await blocked.getByText("Write the design").waitFor();
+  await blocked.getByText("Ducky sent this answer to the agent.").waitFor();
+  await views("design-answered");
 });

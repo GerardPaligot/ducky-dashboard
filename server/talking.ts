@@ -32,6 +32,7 @@ import {
 } from "./talks.ts";
 import { isAtWork, wait, withoutProject } from "./turns.ts";
 import { type Next, type Starting, type Turn } from "./workflows.ts";
+import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
 // Who gets a message there: the agent, and the launch that says its tool and its provider.
@@ -87,7 +88,7 @@ export function createTalking(
   // The teammate of the final check that the owner approved, else the Chief of Staff of the
   // project.
   function settingsFor({ projectId, work }: Work): Settings | undefined {
-    const check = workflows.run(work)?.next.final?.check;
+    const check = workAt(stores, work)?.next.final?.check;
     if (check) {
       const { account, bot, model, orchestrator, provider, reasoning } = check;
       return { account, bot, model, orchestrator, provider, reasoning };
@@ -122,6 +123,13 @@ export function createTalking(
     return talk;
   }
 
+  // The worktree of the task, where its design is written before the code.
+  const placeOf = (work: string) =>
+    (
+      projects.assignment(work) ??
+      projects.assignment(stores.designs.ofWork(work)?.id ?? "")
+    )?.workspaceId;
+
   // Starts its agent, in the worktree of the agent that writes the code if its tool can.
   function open(
     { id, projectId, taskId, title, work }: Talk,
@@ -145,7 +153,7 @@ export function createTalking(
       {
         ...how,
         asApproved: true,
-        talk: { title, place: projects.assignment(work)?.workspaceId },
+        talk: { title, place: placeOf(work) },
         fill: (prompt) => fillLead(prompt, address(), giveKey(id)),
       },
       byOwner,
@@ -340,7 +348,7 @@ export function createTalking(
           hiddenIn(projects, catalog, last)
         )
           continue;
-        const run = workflows.run(talk.work);
+        const run = workAt(stores, talk.work);
         const ended =
           (run && isAnswered(run, last)) ||
           !isAtWork(await turnOf(last, catalog));

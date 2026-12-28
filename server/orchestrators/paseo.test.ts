@@ -308,6 +308,92 @@ test("Reading a failure in Paseo does not hide that the agent needs an answer", 
   }
 });
 
+// What `permit ls` and the log of the tools say while an agent waits.
+const waitsFor = (names: string[], calls: unknown[] = []) => {
+  const asked: string[][] = [];
+  const tool = createPaseo(async (args) => {
+    asked.push(args);
+    return args[0] === "permit"
+      ? names.map((name, i) => ({
+          ...{ id: "ask-" + i, agentId: "one", agentShortId: "one" },
+          ...{ name, description: "-" },
+        }))
+      : { items: calls };
+  });
+  return { asked, asking: () => tool.asking!("one") };
+};
+
+const asksUser = (questions: unknown[], more: object = {}) => ({
+  ...{ type: "tool_call", callId: "c", name: "AskUserQuestion" },
+  ...{ status: "running", detail: { type: "unknown", input: { questions } } },
+  ...more,
+});
+
+test("Paseo says what an agent asks inside its turn, with the choices", async () => {
+  const colour = {
+    question: "Which colour?",
+    options: [{ label: "Red", description: "As now" }, { label: "Blue" }],
+  };
+  const calls = [
+    // An earlier one, and another tool.
+    asksUser([{ question: "Which name?" }], { status: "completed" }),
+    { type: "tool_call", name: "Bash", status: "running", detail: {} },
+    asksUser([colour, { question: "Which size?" }]),
+  ];
+  const { asked, asking } = waitsFor(["AskUserQuestion"], calls);
+  assert.deepEqual(await asking(), {
+    ...{ id: "ask-0", questions: ["Which colour?", "Which size?"] },
+    text: "1. Which colour?\n- Red: As now\n- Blue\n\n2. Which size?",
+  });
+  assert.deepEqual(asked, [
+    ["permit", "ls", "--json"],
+    ["logs", "one", "--filter", "tools", "--json"],
+  ]);
+});
+
+test("Paseo never takes a permission for a question, nor one that it cannot answer", async () => {
+  const one = [asksUser([{ question: "Which?" }])];
+  assert.equal(await waitsFor(["Bash"], one).asking(), undefined);
+  const both = waitsFor(["AskUserQuestion", "Bash"], one);
+  assert.equal(await both.asking(), undefined);
+  for (const [names, calls] of [
+    [["request_user_input"], one],
+    [["AskUserQuestion", "AskUserQuestion"], one],
+    [["AskUserQuestion"], []],
+    [["AskUserQuestion"], [...one, ...one]],
+    // One answer would go to both.
+    [
+      ["AskUserQuestion"],
+      [asksUser([{ question: "Which?" }, { question: "Which?" }])],
+    ],
+  ] as const)
+    assert.equal(
+      await waitsFor([...names], [...calls]).asking(),
+      "unreadable",
+      JSON.stringify([names, calls]),
+    );
+  await assert.rejects(waitsFor([]).asking());
+});
+
+test("Paseo confirms the answer to a question, or it fails", async () => {
+  const asked: string[][] = [];
+  let answer: unknown;
+  const { reply } = createPaseo(async (args) => {
+    asked.push(args);
+    return answer;
+  });
+  const done = { requestId: "ask-0", agentId: "one", result: "allowed" };
+  answer = [done];
+  const answers = { "Which?": "> Red" };
+  await reply!("one", "ask-0", answers);
+  const input = JSON.stringify({ answers });
+  assert.deepEqual(asked, [
+    ["permit", "allow", "one", "ask-0", "--json", "--input", input],
+  ]);
+  for (answer of [[], [{ ...done, requestId: "ask-1" }], { error: "gone" }])
+    await assert.rejects(reply!("one", "ask-0", answers));
+});
+
 test("Launches tagged before the rename keep their launch id", async () => {
   const launched = (id: string, labels: object) => ({
     id,

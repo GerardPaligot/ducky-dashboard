@@ -31,6 +31,7 @@ import { Refusal, type Call, type Route } from "../route.ts";
 import { withEvent, withRun } from "../runs.ts";
 import { settle } from "../starts.ts";
 import { change, read } from "../state.ts";
+import { answerDesigner, askedDesign } from "./designs.ts";
 import { mergePull } from "./merge.ts";
 import { projectOf } from "./projects.ts";
 
@@ -39,6 +40,7 @@ function check(request: WorkflowRequest) {
   const { workflows } = read();
   // The page offers nothing here that the server refuses.
   if ("sourceId" in request) return;
+  if (request.type === "answer" && askedDesign(request)) return;
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
@@ -357,6 +359,8 @@ export const workflows: Route[] = [
     path: "/api/workflows",
     answer({ value }: Call<WorkflowRequest>) {
       check(value);
+      const designer = value.type === "answer" && askedDesign(value);
+      if (designer) return answerDesigner(designer, value.answers);
       change((old) => ({
         ...old,
         workflows: withWorkflow(old.workflows, value),

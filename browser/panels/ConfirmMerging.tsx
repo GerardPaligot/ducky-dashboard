@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
-import { answeringOf, chiefOf } from "../../shared/blocked.ts";
+import { answererOf, chiefOf } from "../../shared/blocked.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -16,7 +16,7 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
   // Without a Chief of Staff, nobody could answer.
   const offers =
     !!chiefOf(data.bots, sourceId) &&
-    answeringOf(data.workflows?.answering, sourceId).by !== "lead";
+    answererOf(data.workflows?.answering, sourceId) !== "lead";
   const { act, busy, error } = useWorkflowChange({ done: () => finish() });
   return (
     <>
@@ -64,7 +64,8 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
           onClick={() =>
             act({
               ...{ type: "merging", sourceId, by: "lead" },
-              ...(offers && { answering: answers ? "lead" : "you" }),
+              // Without it, the project keeps its choice, which can be the one of My team.
+              ...(offers && answers && { answering: "lead" }),
             })
           }
         >

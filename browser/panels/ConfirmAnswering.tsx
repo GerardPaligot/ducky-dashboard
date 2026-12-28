@@ -1,20 +1,41 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { asksOnly } from "../../shared/asking.ts";
 import { answerLimit } from "../../shared/blocked.ts";
+import { type AnswererChoice } from "../../shared/schema/blocks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { teamName } from "../../shared/team.ts";
+import { answererNames, reachOfTeam } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
+import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 
-type Props = { project: DuckyProject };
+type Props = {
+  project: DuckyProject;
+  by: Exclude<AnswererChoice, "you">;
+};
 
-// Asks before agents get answers in a project without the owner.
-function ConfirmAnswering({ project: { name, sourceId } }: Props) {
+// Asks before agents get answers without the owner, in a project or in all those that do as
+// My team.
+function ConfirmAnswering({ project, by }: Props) {
   const { close, finish } = useDucky();
   const { act, busy, error } = useWorkflowChange({ done: () => finish() });
+  const { name, sourceId } = project;
+  const inTeam = isTeam(project);
   return (
     <>
-      <Dialog.Title>Let the Chief of Staff answer in {name}?</Dialog.Title>
+      <Dialog.Title>
+        {inTeam
+          ? `Let the Chief of Staff answer for ${teamName}?`
+          : `Let the Chief of Staff answer in ${name}?`}
+      </Dialog.Title>
+      {inTeam && <Reach />}
+      {by === "team" && (
+        <p>
+          {teamName} says <b>{answererNames.lead}</b>. A later change there also
+          changes {name}.
+        </p>
+      )}
       <p>
         When an agent stops before its step is done, the Chief of Staff reads
         what it wrote and its work, and answers it. You read the answers later.
@@ -48,12 +69,44 @@ function ConfirmAnswering({ project: { name, sourceId } }: Props) {
         <button
           className="primary"
           disabled={busy}
-          onClick={() => act({ type: "answering", sourceId, by: "lead" })}
+          onClick={() => act({ type: "answering", sourceId, by })}
         >
           Let it answer
         </button>
       </div>
     </>
+  );
+}
+
+// The projects that change with My team, and those that do not.
+function Reach() {
+  const { data } = useDucky();
+  const { changed, missing, off, own } = reachOfTeam(data);
+  const others = [
+    { names: missing, title: "No change without a Chief of Staff" },
+    { names: off, title: "No change until the workflow is on" },
+    { names: own, title: "No change, because you chose there" },
+  ];
+  return (
+    <dl className="reach">
+      <dt>The Chief of Staff then answers in</dt>
+      {changed.length ? (
+        changed.map((name) => <dd key={name}>{name}</dd>)
+      ) : (
+        <dd>No project for now</dd>
+      )}
+      {others.map(
+        ({ names, title }) =>
+          names.length > 0 && (
+            <div key={title}>
+              <dt>{title}</dt>
+              {names.map((name) => (
+                <dd key={name}>{name}</dd>
+              ))}
+            </div>
+          ),
+      )}
+    </dl>
   );
 }
 

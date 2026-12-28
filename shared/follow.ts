@@ -10,7 +10,7 @@ import {
   type ReviewersEdit,
   type WorkEdit,
 } from "./edits.ts";
-import { answeringOf } from "./blocked.ts";
+import { answererOf, choiceOf } from "./blocked.ts";
 import { mergingOf } from "./final.ts";
 import { placeNames, reviewPlaceOf } from "./local.ts";
 import { limitsOf, reviewersName } from "./limits.ts";
@@ -532,7 +532,7 @@ function begin(
   };
   let next = places;
   // A project whose bots were all deleted can still let Ducky merge. The final check of My
-  // team would then do it, and nobody chose that. The same goes for the blocked agents.
+  // team would then do it, and nobody chose that. For the blocked agents, it does as My team.
   if (!own.length && next.workflows) {
     const { answering, merging } = next.workflows;
     next = {
@@ -544,7 +544,9 @@ function begin(
             ? { sourceId, by: "you" as const, guarded: m.guarded }
             : m,
         ),
-        answering: answering?.filter((a) => a.sourceId !== sourceId),
+        answering: answering?.filter(
+          (a) => a.sourceId !== sourceId || a.by === "you",
+        ),
       },
     };
   }
@@ -574,10 +576,8 @@ function effectOf(sourceId: string, before: Places, after: Places): TeamEffect {
     stable(rules.find((r) => r.botId === id));
   const rules = [...new Set([...was.rules, ...is.rules].map((r) => r.botId))];
   const leads = ({ workflows }: Places) =>
-    [
-      mergingOf(workflows?.merging, sourceId),
-      answeringOf(workflows?.answering, sourceId),
-    ].some(({ by }) => by === "lead");
+    mergingOf(workflows?.merging, sourceId).by === "lead" ||
+    answererOf(workflows?.answering, sourceId) === "lead";
   const links = link?.bots ?? [];
   // Of the bots that My team has no more.
   const gone = (linkOf(before, sourceId)?.bots ?? []).filter(
@@ -637,7 +637,7 @@ function seenOf(before: Places, after: Places, sources: string[]) {
       teamAt(id, before),
       linkOf(before, id) ?? null,
       mergingOf(before.workflows?.merging, id).by,
-      answeringOf(before.workflows?.answering, id).by,
+      choiceOf(before.workflows?.answering, id) ?? null,
     ]),
     // The words of a reason can change.
     all.flatMap((id) =>

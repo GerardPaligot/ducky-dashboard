@@ -30,7 +30,7 @@ import {
   versionOf,
   type Stage,
 } from "./stage.ts";
-import { busyTasks, queue, taskNote } from "./work.ts";
+import { busyTasks, queue, taskNote, inItsTask } from "./work.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
@@ -107,8 +107,13 @@ const asking: Block = {
   ...{ id: other, step: "code", agentId: agent.id, updatedAt: at, at },
   ...{ said: "I need a key.", why: "Its agent ended its turn.", events: [] },
   answer: {
-    ...{ kind: "ask", at, reason: "Only you have it.", message: "Use it." },
-    question: "Which key?",
+    at,
+    answers: [
+      {
+        ...{ answer: "ask", because: "access", question: "Which key?" },
+        ...{ message: "Use it.", reason: "Only you have it." },
+      },
+    ],
   },
 };
 
@@ -224,6 +229,35 @@ test("the card asks what the workflow asks, and the path says where", () => {
   const held = shown({ run: run(stopped) });
   assert.deepEqual(card(held), ["run", "Workflow stopped"]);
   assert.match(path(held)!, /pull done, review you, final later/);
+});
+
+test("the card asks what a designer asks, and its history stays after the decision", () => {
+  const blocks = [{ ...asking, step: "design" as const }];
+  const state = { kind: "missing", asks: true, reason: "Which key?" } as const;
+  const waits: Agent = {
+    ...agent,
+    ...{ status: "waiting", asksInTask: true, progress: undefined },
+  };
+  const asks = shown({
+    agents: [inItsTask(waits)],
+    designs: [{ ...design(state), blocks }],
+  });
+  assert.deepEqual(card(asks), ["design", "Needs you"]);
+  assert.equal(asks.words.text, "Which key?");
+  // Its agent does not ask the same again.
+  assert.deepEqual(asks.others, []);
+  assert.doesNotMatch(line(asks, "agents")!, /Needs an answer/);
+  assert.equal(line(asks, "decisions"), "An agent stopped early");
+  const looked = { ...design({ kind: "working", looked: true }), blocks };
+  assert.deepEqual(card(shown({ designs: [looked] })), [
+    ...["design", "The Chief of Staff is looking"],
+  ]);
+  const built = shown({
+    designs: [{ ...design({ kind: "skipped", at }), blocks }],
+    run: run({ kind: "waiting", step: "code" }, { pull: undefined }),
+  });
+  assert.deepEqual(card(built), ["run", "Writing the code"]);
+  assert.equal(line(built, "decisions"), "An agent stopped early");
 });
 
 test("a workflow that the owner took away counts as none, unless it was merged", () => {

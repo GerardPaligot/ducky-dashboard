@@ -217,4 +217,14 @@ test("A blocked agent needs the first release that knows its step and who wrote 
   assert.deepEqual([since("code"), since("open", "lead")], [17, 17]);
   assert.deepEqual([since("review"), since("fix", "lead")], [19, 19]);
   assert.equal(since("code", "ducky"), 20);
+  assert.equal(since("design"), 22);
+  const block = {
+    ...{ id, step: "code" as const, agentId: "a", updatedAt: at, at },
+    ...{ said: "", why: "", events: [] },
+  };
+  const go = { answer: "answer" as const, question: "Which?", message: "Red." };
+  const answers = [{ ...go, reason: "Settled." }];
+  assert.equal(blockSince({ ...block, answer: { at, answers } }), 22);
+  const asked = { id: "ask", questions: ["Which?"] };
+  assert.equal(blockSince({ ...block, asked }), 22);
 });

@@ -1,7 +1,7 @@
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { blockPath, openBlock } from "../shared/blocked.ts";
-import { type Unblocking } from "../shared/schema/blocks.ts";
+import { type AnswererChoice, type Reply } from "../shared/schema/blocks.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { ask as askWith, keyOf } from "./final.fixture.ts";
 import { leadWorld, step } from "./roadmaps.fixture.ts";
@@ -9,33 +9,49 @@ import { type World } from "./workflows.fixture.ts";
 
 export const question = "Two tests fail at random. Must I run them again?";
 
-// What the Chief of Staff can say, in short.
-export const go: Unblocking = {
-  ...{ answer: "answer", message: "Run them again.\nThen commit." },
+// What the Chief of Staff can say to one question, in short.
+export const go: Reply = {
+  ...{ answer: "answer", question: "Can the agent run the tests again?" },
+  message: "Run them again.\nThen commit.",
   reason: "The rules of the project say so.",
 };
-export const asks: Unblocking = {
+export const asks: Reply = {
   ...{ answer: "ask", question: "Can the app forget the old photos?" },
   because: "loss",
   ...{ message: "Keep the old photos.", reason: "It deletes stored data." },
 };
 
-export const setAnswerer = async (w: World, by: "you" | "lead") => {
-  const request = { type: "answering", sourceId: w.root, by };
+export const setAnswerer = async (
+  w: Pick<World, "post" | "root">,
+  by: AnswererChoice,
+  sourceId = w.root,
+) => {
+  const request = { type: "answering", sourceId, by };
   const { status, body } = await w.post("workflows", request);
   assert.equal(status, 200, JSON.stringify(body));
 };
 
+type Asked = Pick<World, "page" | "state">;
+
 // The agents that looked at a blocked one, in their order.
-export const looks = (w: World) =>
+export const looks = (w: Pick<World, "state">) =>
   w.state.asked.filter((s) => s.prompt.includes(blockPath));
 
-// One of them reads what Ducky knows, or answers.
-export const ask = (w: World, body?: object, key?: string) =>
-  askWith(w, body, key ?? keyOf(looks(w).at(-1)!.prompt), blockPath);
+// One of them reads what Ducky knows, or gives its answer to one question or to several.
+export const ask = (w: Asked, body?: object, key?: string) =>
+  askWith(
+    w,
+    body && !("answers" in body) ? { answers: [body] } : body,
+    key ?? keyOf(looks(w).at(-1)!.prompt),
+    blockPath,
+  );
 
-// The last one answers, and ends.
-export async function answer(w: World, value: Unblocking = go) {
+// The last one answers each question, and ends.
+export async function answer(
+  w: Asked & Pick<World, "agent" | "end">,
+  ...answers: Reply[]
+) {
+  const value = { answers: answers.length ? answers : [go] };
   const { status, body } = await ask(w, value);
   assert.equal(status, 200, JSON.stringify(body));
   w.end(w.agent(looks(w).at(-1)!.requestId));
@@ -87,9 +103,10 @@ export async function planned(
         "reason" in state ? state.reason : "note" in state ? state.note : "",
       ];
     },
-    async reply(text = "Run them again.") {
+    async reply(...answers: string[]) {
       const block = (await w.run(launchId)).blocks!.at(-1)!.id;
-      const request = { type: "answer", id: launchId, block, text };
+      const texts = answers.length ? answers : ["Run them again."];
+      const request = { type: "answer", id: launchId, block, answers: texts };
       return (await w.post("workflows", request)).status;
     },
   });

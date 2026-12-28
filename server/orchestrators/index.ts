@@ -124,6 +124,15 @@ export class NotStarted extends Refusal {
   }
 }
 
+// A question that an agent asked inside its turn, where it waits for the answer.
+export type Asking = {
+  // The tool takes an answer for this one only, and only once.
+  id: string;
+  questions: string[];
+  // What the agent wrote, with the choices.
+  text: string;
+};
+
 export interface Orchestrator {
   id: OrchestratorId;
   // null when the CLI is not installed; throws when installed but not answering.
@@ -180,6 +189,15 @@ export interface Orchestrator {
   // The message that began the last turn of the agent. Without a text, no message did, or the
   // tool shows something that nobody can judge. Rejects when it cannot be read. `sure` when a message in the middle of a turn cannot be taken for it.
   asker?(agentId: string): Promise<{ text?: string; sure?: true }>;
+  // What a waiting agent asks inside its turn. Undefined for a permission, and "unreadable"
+  // for a question that Ducky cannot answer. Absent when the tool cannot tell them apart.
+  asking?(agentId: string): Promise<Asking | "unreadable" | undefined>;
+  // Answers that question, with one text for each part of it.
+  reply?(
+    agentId: string,
+    id: string,
+    answers: Record<string, string>,
+  ): Promise<void>;
   // The worktrees of this checkout that the tool removes itself, without the main
   // one. Empty when the CLI is not installed.
   worktrees(root: string): Promise<string[]>;

@@ -25,6 +25,7 @@ import { type Projects } from "./services.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Listener } from "./talking.ts";
+import { worksOf } from "./works.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
   catalog.errors.includes(tool) || catalog.absent.includes(tool);
@@ -211,6 +212,7 @@ export const heldUntil = (
 // workflows share them.
 export function createSlots({
   bots,
+  designs,
   lessons,
   limits,
   plans,
@@ -221,6 +223,7 @@ export function createSlots({
 }: Pick<
   Stores,
   | "bots"
+  | "designs"
   | "lessons"
   | "limits"
   | "plans"
@@ -230,6 +233,7 @@ export function createSlots({
   | "workflows"
 >) {
   const starts = createStarts({ plans, roadmaps });
+  const works = () => worksOf({ designs, projects, workflows });
   // An unconfirmed start keeps its place until the owner looked at it.
   const isOpen = ({ requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
@@ -310,6 +314,18 @@ export function createSlots({
   function placesOf(catalog: Catalog, runs: Run[], except?: string) {
     const checkouts = checkoutsOf();
     const launches = launchOf();
+    // One that waits for an answer of Ducky does nothing until then. With its place, it could
+    // keep away who answers it, or the answer.
+    const asking = new Set(
+      runs.flatMap((run) => {
+        const { block, state } = openBlock(run) ?? {};
+        if (!block?.asked) return [];
+        const sent = state!.kind === "sent" ? state!.requestId : undefined;
+        return sent && sent !== except && projects.assignment(sent)
+          ? []
+          : block.agentId;
+      }),
+    );
     return new Map(
       [
         ...projects.unattended(),
@@ -317,7 +333,10 @@ export function createSlots({
         ...runs.flatMap((run) => committingOf(run, projects) ?? []),
       ]
         .filter(
-          (a) => a.requestId !== except && takesPlace(a, catalog, launches),
+          (a) =>
+            a.requestId !== except &&
+            !asking.has(a.agentId ?? a.existingAgentId ?? "") &&
+            takesPlace(a, catalog, launches),
         )
         .map((a) => [
           a.agentId ?? a.existingAgentId ?? a.requestId,
@@ -416,7 +435,7 @@ export function createSlots({
     // How many agents of a checkout can still start without a click.
     free(catalog: Catalog, sourceId: string): number | "no limit" {
       const known = limits.get();
-      const places = [...placesOf(catalog, workflows.runs()).values()];
+      const places = [...placesOf(catalog, works()).values()];
       const { running = Infinity } = limitsOf(known, sourceId);
       const mac = known.running === "none" ? Infinity : known.running;
       const free = Math.min(
@@ -462,7 +481,7 @@ export function createSlots({
         };
       const checkouts = checkoutsOf();
       // Each read parses every run that is kept.
-      const runs = workflows.runs();
+      const runs = works();
       const places = placesOf(catalog, runs, id);
       const queue = waiting(runs, catalog, checkouts, over);
       const own = queue.findIndex((w) => w.id === owner);

@@ -1,9 +1,135 @@
-import { blockState, lookingNote } from "../../shared/blocked.ts";
-import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
+import {
+  answererOf,
+  askingBlock,
+  blockState,
+  chiefOf,
+  choiceOf,
+  withChoice,
+} from "../../shared/blocked.ts";
+import { asksOwner, isOpen } from "../../shared/designs.ts";
+import {
+  lookingNote,
+  type AnswererChoice,
+  type Block,
+  type BlockEvent,
+} from "../../shared/schema/blocks.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { teamId } from "../../shared/schema/team.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { teamName } from "../../shared/team.ts";
+import { workflowOf } from "../../shared/workflows.ts";
+import { folderName } from "./follow.ts";
 
-// What the page says about a blocked agent.
+// What the page says about a blocked agent, and about who answers it.
 
-export const answererNames = { you: "You", lead: "Chief of Staff" } as const;
+export const answererNames: Record<AnswererChoice, string> = {
+  team: `Same as ${teamName}`,
+  you: "You",
+  lead: "Chief of Staff",
+};
+
+// Who answers in a project now, and what keeps its Chief of Staff from it.
+export function answererIn(
+  { bots, workflows }: Snapshot,
+  sourceId: string,
+): { by: "you" | "lead"; missing?: true; off?: true } {
+  const { final, on } = workflowOf(workflows?.saved, sourceId);
+  return answererOf(workflows?.answering, sourceId) === "you"
+    ? { by: "you" }
+    : !chiefOf(bots, sourceId, final)
+      ? { by: "you", missing: true }
+      : on
+        ? { by: "lead" }
+        : { by: "you", off: true };
+}
+
+// What a choice of My team changes: nothing in a project with its own choice, without a
+// Chief of Staff or without its workflow.
+export function reachOfTeam(data: Snapshot) {
+  const answering = data.workflows?.answering;
+  const lead = {
+    ...data,
+    workflows: {
+      ...(data.workflows ?? { saved: [], runs: [] }),
+      answering: withChoice(answering, teamId, "lead"),
+    },
+  };
+  const all = [...new Set((data.projects ?? []).map((p) => p.sourceId))];
+  const following = all.filter((id) => !choiceOf(answering, id));
+  const names = (ids: string[]) => ids.map((id) => folderName(data, id));
+  return {
+    changed: names(
+      following.filter((id) => answererIn(lead, id).by === "lead"),
+    ),
+    missing: names(following.filter((id) => answererIn(lead, id).missing)),
+    off: names(following.filter((id) => answererIn(lead, id).off)),
+    own: names(all.filter((id) => choiceOf(answering, id))),
+  };
+}
+
+export type Asking = NonNullable<ReturnType<typeof askingBlock>>;
+
+// What a designer asks the owner. A design that is decided asks nothing.
+export const askedByDesigner = (design: ShownDesign) =>
+  asksOwner(design)
+    ? askingBlock({ blocks: design.blocks, state: { kind: "waiting" } })
+    : undefined;
+
+// The first words of the card that has the questions. It shows each of them, so one is
+// enough to name only when it is alone.
+export function askedText({ asks }: Asking) {
+  const own = asks.questions.filter((q) => q.by === "you").length;
+  return asks.question && own > 1
+    ? `${own} questions wait for you.`
+    : undefined;
+}
+
+// Each time that an agent of a task stopped early, its designer too, the latest last.
+export const blocksOf = ({
+  design,
+  run,
+}: {
+  design?: ShownDesign;
+  run?: ShownRun;
+}) =>
+  [...(design?.blocks ?? []), ...(run?.blocks ?? [])].sort(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at),
+  );
+
+// Whether nobody answers this block any more. A decision about a design ends its question.
+export const isPast = (
+  { step }: Block,
+  { design, run }: { design?: ShownDesign; run?: ShownRun },
+) =>
+  step === "design"
+    ? !design || !isOpen(design)
+    : run?.state.kind === "stopped";
+
+// Each question of a blocked agent, with its answer and who gave it. `by` is absent as long
+// as the owner has to, and when one text of the owner answered everything.
+export function answeredIn({ answer, events }: Block) {
+  const sent = events.findLast((e): e is Sent => e.kind === "sent");
+  const own = sent?.by === "you" ? sent : undefined;
+  return (answer?.answers ?? []).map((reply, i) => {
+    const { message, question, reason } = reply;
+    const text = own?.answers?.[i] ?? message;
+    const isAsked = reply.answer === "ask";
+    const by: "you" | "lead" | undefined = own?.answers
+      ? isAsked || text !== message
+        ? "you"
+        : "lead"
+      : own || isAsked
+        ? undefined
+        : "lead";
+    return {
+      ...{ by, question, reason, text },
+      because: isAsked ? reply.because : undefined,
+      // What the owner changed.
+      instead: text === message ? undefined : message,
+    };
+  });
+}
 
 type Sent = Extract<BlockEvent, { kind: "sent" }>;
 
@@ -41,6 +167,7 @@ export function blockLabel(block: Block, stopped: boolean) {
 }
 
 export function blockEventText(event: BlockEvent, block: Block) {
+  const these = (count = 1) => (count > 1 ? "these answers" : "this answer");
   switch (event.kind) {
     case "asked":
       return `Ducky asks you. ${event.reason}`;
@@ -50,11 +177,14 @@ export function blockEventText(event: BlockEvent, block: Block) {
           ? "Ducky did not start it again."
           : "Ducky started it again, with what was already done.";
       if (event.by === "lead")
-        return event.unsent
-          ? "Ducky did not send this answer to the agent."
-          : "Ducky sent this answer to the agent.";
+        return `Ducky ${event.unsent ? "did not send" : "sent"} ${these(block.answer?.answers.length)} to the agent.`;
       if (event.talk)
         return `You asked for this message to the agent in the conversation${event.unsent ? ", and Ducky did not send it" : ""}: “${event.text}”`;
+      // Each one is with its question.
+      if (event.answers)
+        return event.unsent
+          ? `You wrote ${these(event.answers.length)}, and Ducky did not send ${event.answers.length > 1 ? "them" : "it"}.`
+          : `You sent ${these(event.answers.length)} to the agent.`;
       return event.unsent
         ? `You wrote this answer, and Ducky did not send it: “${event.text}”`
         : `You wrote to the agent: “${event.text}”`;

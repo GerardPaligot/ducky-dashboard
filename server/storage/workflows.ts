@@ -128,6 +128,8 @@ export function openWorkflows(path: string) {
     ).run({ id: value.id, at: new Date().toISOString(), step, kind });
   };
   const replace = (value: Run) => {
+    // Each write can give an older answer its new form.
+    value.blocks?.forEach((b) => raiseFormat(db, blockSince(b)));
     db.prepare("UPDATE workflowRuns SET record=? WHERE id=?").run(
       JSON.stringify(value),
       value.id,
@@ -397,7 +399,6 @@ export function openWorkflows(path: string) {
     addBlock(id: string, value: Block) {
       const known = get(id);
       if (!known || known.dismissed || known.state.kind === "stopped") return;
-      raiseFormat(db, blockSince(value));
       const blocks = [...(known.blocks ?? []), value];
       // The owner asked for one message.
       replace({ ...known, blocks, again: undefined });

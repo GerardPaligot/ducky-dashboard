@@ -19,6 +19,7 @@ import {
   verdictOf,
   written,
 } from "./final.fixture.ts";
+import { studio } from "./designs.fixture.ts";
 import {
   answer as answerBlocked,
   looks,
@@ -1235,6 +1236,43 @@ test("The owner answers a blocked agent there", async (t) => {
   });
   await w.observe();
   assert.match(w.state.sent.at(-1)!.prompt, /Use the big one\./);
+});
+
+test("The owner answers the Architect there, and can do nothing else at a design", async (t) => {
+  const s = await studio(t, {
+    settings: { ...automatic, review: undefined, final: lead },
+  });
+  await setAnswerer(s, "lead");
+  await s.start();
+  await s.observe();
+  const architect = s.agent(s.ids.design);
+  s.state.answers[architect] = "Which list?";
+  s.rest();
+  s.pass(3);
+  await s.observe();
+  await s.observe();
+  await answerBlocked(s, {
+    ...{ answer: "ask", because: "scope", question: "Which one?" },
+    ...{ message: "The short one.", reason: "The task names two." },
+  });
+  await s.observe();
+  const w = s as unknown as World;
+  await asOwner(w, async () => {
+    const { body } = await read(w);
+    assert.equal(body.workflow.step, "Write the design");
+    assert.equal(body.workflow.aBlockedAgentAsks, "Which one?");
+    for (const action of ["again", "resume", "check", "stop"]) {
+      const { status, body } = await act(w, { do: action });
+      assert.equal(status, 409, action);
+      assert.match(body.error, /still at its design/);
+    }
+    const done = await act(w, { do: "send", message: "The long one." });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+  });
+  await s.observe();
+  const sent = s.state.sent.at(-1)!;
+  assert.equal(sent.id, architect);
+  assert.match(sent.prompt, /The long one\./);
 });
 
 for (const tool of ["paseo", "orca"] as const)

@@ -5,7 +5,8 @@ My team holds the usual bots of the owner and their workflow. A project can foll
 My team is one more place in the tables of the bots, the workflows, the rules, the places of the reviews and the limits. Its `sourceId` is `teamId` in `shared/schema/team.ts`. No checkout has this ID, because a checkout has a path.
 
 - Its data is in the snapshot with the data of the projects. A bot or a workflow must always be read by its `sourceId`, so nothing of My team starts, and the agent that [leads a project](roadmaps.md) does not see it.
-- It refuses the requests for who merges, who answers a blocked agent, the guarded files, the limit of agents and the default account. These stay in each project.
+- It refuses the requests for who merges, the guarded files, the limit of agents and the default account. These stay in each project.
+- Who answers a blocked agent is a row of the table `answering` with `teamId`, for all the projects without a row of their own, also those with their own bots. Nothing copies it, so a change counts at once. `answererOf` in `shared/blocked.ts` is the only rule.
 
 ## What follows
 
@@ -59,7 +60,7 @@ The steps and the rules of a bot that is gone are deleted. Those of a bot that o
 ## The start
 
 - Each bot of My team takes the place of a bot of the same kind, which keeps its ID. The owner chooses which one when there are several. The others stay as the project's own.
-- A project whose bots were all deleted can still have "Chief of Staff" for who merges or who answers a blocked agent. The workflow of My team can have a final check, and Ducky would then merge without a choice of the owner. So such a project goes back to **You** for both. It keeps the guarded files, because they belong to the repository.
+- A project whose bots were all deleted can still have "Chief of Staff" for who merges or who answers a blocked agent. The workflow of My team can have a final check, and Ducky would then merge without a choice of the owner. So such a project goes back to **You** for the merge, and loses its own "Chief of Staff" for the answers. It keeps the guarded files, because they belong to the repository.
 - No project starts by itself after an update of Ducky.
 
 **Use as my team** replaces My team with the bots of a project. The project does not change. If it follows, a bot whose text the owner changed in the form is then its own, and so is a workflow that lost a step. The rows of the bots that are gone are deleted, because My team never had an agent. A project keeps the row of a deleted bot for the names of its agents.

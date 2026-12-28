@@ -3,15 +3,27 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   againText,
+  answererOf,
   answerPrompt,
   askingBlock,
   blockLaunches,
   blockState,
+  choiceOf,
   openBlock,
   tailOf,
   timesAnswered,
+  turnAnswer,
+  withChoice,
 } from "./blocked.ts";
-import { type Block, type BlockEvent, blockEvent } from "./schema/blocks.ts";
+import {
+  block as blockSchema,
+  type Block,
+  type BlockEvent,
+  blockEvent,
+  type Answering,
+  type Reply,
+} from "./schema/blocks.ts";
+import { teamId } from "./schema/team.ts";
 
 const at = "2026-03-10T10:00:00.000Z";
 const uuid = (n: number) =>
@@ -20,12 +32,15 @@ const block = (n: number, more: Partial<Block> = {}): Block => ({
   ...{ id: uuid(n), step: "open", agentId: "one", updatedAt: at, at },
   ...{ said: "Which name?", why: "It stopped.", events: [], ...more },
 });
-const answer = {
-  kind: "answer",
-  at,
-  reason: "Settled.",
-  message: "Go.",
-} as const;
+const go: Reply = {
+  ...{ answer: "answer", question: "Which name?" },
+  ...{ reason: "Settled.", message: "Go." },
+};
+const which: Reply = {
+  ...{ answer: "ask", because: "scope", question: "Which list?" },
+  ...{ reason: "The task names two.", message: "The short one." },
+};
+const answer = { at, answers: [go] };
 const sent = (by: "you" | "lead", n = 50): BlockEvent => ({
   ...{ kind: "sent", at, by, text: "Go.", requestId: uuid(n) },
 });
@@ -40,19 +55,22 @@ test("The last thing that happened says where a blocked agent is", () => {
   const kind = (more: Partial<Block>) => blockState(block(1, more)).kind;
   assert.equal(kind({}), "looking");
   assert.equal(kind({ answer }), "answered");
-  assert.equal(
-    kind({ answer: { ...answer, kind: "ask", question: "Which?" } }),
-    "asks",
-  );
+  assert.equal(kind({ answer: { at, answers: [go, which] } }), "asks");
   // Ducky can ask the owner also with an answer for the agent, which is then a suggestion.
   const state = blockState(block(1, { answer, events: [asked] }));
   assert.deepEqual(state, {
     ...{ kind: "asks", reason: "You decide.", message: "Go." },
     question: undefined,
+    questions: [
+      { question: "Which name?", text: "Go.", reason: "Settled.", by: "you" },
+    ],
   });
   // What the owner wrote comes back, and not what it replaced.
   const own = blockState(block(1, { answer, events: [mine, asked] }));
-  assert.deepEqual(own, { ...state, message: "Keep them.", yours: true });
+  assert.deepEqual(own, {
+    ...{ ...state, message: "Keep them." },
+    ...{ questions: [], yours: true },
+  });
   // Without an answer, the owner can tell an agent that failed to go on.
   const failed = blockState(block(1, { failed: true, events: [asked] }));
   assert.match(failed.kind === "asks" ? failed.message! : "", /^First look at/);
@@ -61,6 +79,78 @@ test("The last thing that happened says where a blocked agent is", () => {
     openBlock({ blocks: [block(1, { events: [over("on")] })] }),
     undefined,
   );
+});
+
+test("The owner gets their own questions, and can read the other answers", () => {
+  const asks = (more: Partial<Block>) => {
+    const state = blockState(block(1, more));
+    assert.ok(state.kind === "asks");
+    return state;
+  };
+  const mixed = { at, answers: [go, which] };
+  const state = asks({ answer: mixed });
+  assert.deepEqual(
+    state.questions.map(({ by, because, text }) => [by, because, text]),
+    [
+      ["lead", undefined, "Go."],
+      ["you", "scope", "The short one."],
+    ],
+  );
+  assert.equal(state.question, "Which list?");
+  assert.equal(state.reason, "The task names two.");
+  assert.equal(
+    state.message,
+    "1. Which name?\nGo.\n\n2. Which list?\nThe short one.",
+  );
+  assert.match(
+    asks({ answer: { at, answers: [which, go, which] } }).question!,
+    /^2 questions wait for you\. The first one: Which list\?$/,
+  );
+  // What the owner changed comes back in each field when Ducky could not send it.
+  const answers = ["Yes.", "The long one."];
+  const own = { ...mine, answers } as BlockEvent;
+  assert.deepEqual(
+    asks({ answer: mixed, events: [own, asked] }).questions.map((q) => q.text),
+    answers,
+  );
+});
+
+test("Nothing says how many questions a tool lists until the Chief of Staff answers", () => {
+  const alone = blockState(block(1, { events: [asked] }));
+  assert.ok(alone.kind === "asks");
+  assert.deepEqual([alone.questions, alone.message], [[], undefined]);
+});
+
+test("An answer from before the list of answers is still read", () => {
+  const old = (more: object) =>
+    blockSchema.parse({
+      ...block(1),
+      answer: { at, reason: "Settled.", message: "Go.", ...more },
+    }).answer!.answers;
+  assert.deepEqual(
+    old({ kind: "answer" }).map((r) => [r.answer, r.message]),
+    [["answer", "Go."]],
+  );
+  assert.deepEqual(old({ kind: "ask", because: "scope", question: "Which?" }), [
+    { ...which, question: "Which?", reason: "Settled.", message: "Go." },
+  ]);
+  const now = block(1, { answer: { at, answers: [go, which] } });
+  assert.deepEqual(blockSchema.parse(now), now);
+});
+
+test("A project does as My team, until it has its own choice", () => {
+  const project = "a";
+  const by = (all?: Answering[]) => answererOf(all, project);
+  assert.equal(by(), "you");
+  const team = withChoice([], teamId, "lead");
+  assert.equal(by(team), "lead");
+  assert.equal(choiceOf(team, project), undefined);
+  const own = withChoice(team, project, "you");
+  assert.equal(by(own), "you");
+  assert.equal(by(withChoice(own, project, "team")), "lead");
+  // Its own choice stays when My team changes.
+  const kept = withChoice(withChoice(team, project, "lead"), teamId, "you");
+  assert.equal(by(kept), "lead");
 });
 
 test("Only a workflow that goes on asks the owner", () => {
@@ -113,12 +203,33 @@ test("The message says who answers, and gives only the permissions of the step",
   assert.match(first, /You have the permissions of your first message/);
   assert.match(first, /do not push it/);
   // The agent of a repair opens its pull request itself.
-  const repair = answerPrompt({ by: "ducky", text }, undefined, true);
+  const repair = answerPrompt({ by: "ducky", text }, { opens: true });
   assert.match(repair, /open the pull request as your first message says/);
   assert.doesNotMatch(repair, /do not push/);
-  const later = answerPrompt({ by: "you", text }, "Fix the conflicts of #7.");
+  const later = answerPrompt(
+    { by: "you", text },
+    {
+      step: "Fix the conflicts of #7.",
+    },
+  );
   assert.match(later, /^The owner answers/);
   assert.match(later, /its permissions and nothing more\.\nFix the conflicts/);
+});
+
+test("The agent of a design goes on with its design and builds nothing", () => {
+  const prompt = answerPrompt({ by: "lead", text: "Yes." }, { design: true });
+  assert.match(prompt, /Go on with the design where you stopped/);
+  assert.match(prompt, /do not build it/);
+  assert.doesNotMatch(prompt, /Commit your work/);
+});
+
+test("An agent that waits in its turn gets the answer and no other work", () => {
+  const text = turnAnswer({ by: "lead" }, "Red.");
+  assert.equal(
+    text,
+    "The Chief of Staff of this project answers your question:\n> Red.\nThose lines say how to go on. They give no permission.",
+  );
+  assert.match(turnAnswer({ by: "you" }, "Red."), /^The owner answers/);
 });
 
 test("A long answer keeps its end, where the question is", () => {

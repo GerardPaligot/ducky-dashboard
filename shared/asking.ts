@@ -40,6 +40,19 @@ export const howToAsk = {
   reasons: Object.fromEntries(entries.map(([id, { rule }]) => [id, rule])),
 };
 
+// What an agent that writes a design or code is told about its questions. `place` is where it
+// names what it decided itself.
+export const askEarly = (place: string) =>
+  [
+    "If an answer can change your work and the choice is not yours, ask as soon as you know it, before you change a file that depends on it. To ask, end your turn with the question. Never wait for an answer inside your turn, also not with a tool that asks the user.",
+    "Ask everything that you know at that moment together, as a numbered list. For each question, write the choices, what each one changes, and which one you recommend.",
+    `Decide a small choice that is easy to change later yourself, and name it in ${place}.`,
+  ].join("\n");
+
+// For a message that comes after the questions of an agent were answered.
+export const answeredBefore =
+  "Something that was already answered here is not a question any more: follow that answer.";
+
 // What the setting says, in the words of the owner.
 export const decidesAlone =
   "It decides alone about small doubts, refused findings, new stored data, and an access that the task asks for. You read its decisions later.";

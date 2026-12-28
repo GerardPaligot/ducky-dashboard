@@ -4,31 +4,40 @@ import { askReason, inTalk, words } from "./checks.ts";
 
 // An agent that failed, or ended its turn, while its step is not done.
 
-// Where its agent stopped. With `code`, it left no work to send.
+// Where its agent stopped. With `code`, it left no work to send. With `design`, no design.
 export const blockedStep = z.enum([
-  ...["code", "commit", "review", "fix"],
+  ...["design", "code", "commit", "review", "fix"],
   ...["open", "conflicts", "final"],
 ] as const);
 
 export type BlockedStep = z.infer<typeof blockedStep>;
 
-// What the agent of the Chief of Staff sends to Ducky, once.
-export const unblocking = z.discriminatedUnion("answer", [
-  z.strictObject({
-    answer: z.literal("answer"),
-    // For the blocked agent.
-    message: words,
-    reason: words,
-  }),
-  z.strictObject({
-    answer: z.literal("ask"),
-    because: askReason,
-    question: words,
-    // What the owner could answer, which is the recommendation.
-    message: words,
-    reason: words,
-  }),
+// An agent that asks more inside its turn waits for the owner in its tool.
+export const questionLimit = 10;
+
+// Here because the schema of the bots needs `shared/designs.ts`, which shows this.
+export const lookingNote = "The Chief of Staff is looking";
+
+const given = {
+  // Or what keeps the agent from going on.
+  question: words,
+  // For the blocked agent. When the owner decides, it is the recommendation.
+  message: words,
+  reason: words,
+};
+
+// What the Chief of Staff says to one question of a blocked agent.
+export const reply = z.discriminatedUnion("answer", [
+  z.strictObject({ answer: z.literal("answer"), ...given }),
+  z.strictObject({ answer: z.literal("ask"), because: askReason, ...given }),
 ]);
+
+export type Reply = z.infer<typeof reply>;
+
+const replies = z.array(reply).min(1).max(questionLimit);
+
+// What the agent of the Chief of Staff sends to Ducky, once: all its answers.
+export const unblocking = z.strictObject({ answers: replies });
 
 export type Unblocking = z.infer<typeof unblocking>;
 
@@ -44,7 +53,10 @@ export const blockEvent = z.discriminatedUnion("kind", [
     at,
     // "ducky" when it started the agent again, once and without anybody.
     by: z.enum(["lead", "you", "ducky"]),
-    text: words,
+    // With all the answers.
+    text,
+    // What the owner made of each answer. Absent when one text answers everything.
+    answers: z.array(words).optional(),
     requestId: z.uuid(),
     talk: inTalk,
     // Only for who reads it: it has no launch record, so nothing went out.
@@ -62,6 +74,28 @@ export const blockEvent = z.discriminatedUnion("kind", [
 
 export type BlockEvent = z.infer<typeof blockEvent>;
 
+// Until format 22, one answer was for everything that an agent wrote.
+const oldAnswer = z
+  .object({
+    kind: z.enum(["answer", "ask"]),
+    at,
+    ...{ reason: text, message: text },
+    question: text.optional(),
+    because: askReason.optional(),
+  })
+  .transform(({ at, because, kind, message, question, reason }) => {
+    const asked = question ?? "What the agent wrote at the end of its turn";
+    const given = { question: asked, message, reason };
+    return {
+      at,
+      answers: [
+        kind === "ask"
+          ? { answer: kind, because: because ?? "scope", ...given }
+          : { answer: kind, ...given },
+      ] as Reply[],
+    };
+  });
+
 export const block = z.object({
   // The launch of who looks, which is the proof that it started. Nobody looked when Ducky
   // started the agent again.
@@ -78,26 +112,26 @@ export const block = z.object({
   why: text,
   // Its tool says that the turn failed.
   failed: z.literal(true).optional(),
+  // It asked inside its turn, and waits there. Its tool gives the ID and takes the answers,
+  // one for each question.
+  asked: z.object({ id: text, questions: z.array(text).min(1) }).optional(),
   // Absent until then, and when there was none.
-  answer: z
-    .object({
-      kind: z.enum(["answer", "ask"]),
-      at,
-      reason: text,
-      message: text,
-      question: text.optional(),
-      because: askReason.optional(),
-    })
-    .optional(),
+  answer: z.union([z.object({ at, answers: replies }), oldAnswer]).optional(),
   events: z.array(blockEvent),
 });
 
 export type Block = z.infer<typeof block>;
 
-// Who answers a blocked agent in a checkout. Not a part of its workflow, as who merges.
+// Who answers a blocked agent: the choice of a checkout, or the one of My team. Not a part
+// of its workflow, as who merges.
 export const answering = z.object({
   sourceId: resourceId,
   by: z.enum(["you", "lead"]),
 });
 
 export type Answering = z.infer<typeof answering>;
+
+// With `team`, a checkout does as My team.
+export const answererChoice = z.enum(["team", ...answering.shape.by.options]);
+
+export type AnswererChoice = z.infer<typeof answererChoice>;

@@ -33,7 +33,8 @@ import {
   stepState,
   workflowOf,
 } from "../../shared/workflows.ts";
-import { answersOf } from "./blocked.ts";
+import { answersOf, askedByDesigner, askedText, blocksOf } from "./blocked.ts";
+import { type Asker } from "./drafts.ts";
 import { emptyLabel, reviewLabel, unresolvedLabel } from "./labels.ts";
 import { type LineId } from "./navigation.ts";
 import { overlapLabel, overlapsOf } from "./overlaps.ts";
@@ -224,6 +225,12 @@ export function idOf(now: Now): string {
 // belongs to one of these.
 export function versionOf(now: Now): string {
   const id = idOf(now);
+  if (now.kind === "design") {
+    const { opinion, state } = now.design;
+    const block = askedByDesigner(now.design)?.block;
+    const { label } = designLabel(state, opinion);
+    return [id, label, block?.id, block?.events.length].join(" ");
+  }
   if (now.kind !== "run") return id;
   const { run } = now;
   const last = lastCheck(run);
@@ -243,6 +250,14 @@ const live = ({ design, run }: Subject) =>
   run && (isMerged(run) || !(run.dismissed || (design && isOpen(design))))
     ? run
     : undefined;
+
+// What the owner writes in the card is for. An open design took the place of the earlier
+// workflow.
+export const askerOf = (
+  now: Now,
+  { design, run }: Pick<Subject, "design" | "run">,
+): Asker | undefined =>
+  now.kind !== "run" && design && isOpen(design) ? design : run;
 
 // What an item of the list is about, if it is a part of this work.
 function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
@@ -442,6 +457,7 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
   const { createdAt, state } = run;
   const last = lastCheck(run);
   const { detail, label, tone } = runLabel(run);
+  const asking = askingBlock(run);
   if (isMerged(run)) {
     const event = last && checkState(last);
     return {
@@ -454,12 +470,15 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
   return {
     ...{ label, tone },
     // The notes of the card say it, with the way to go on.
-    text: plans?.paused && detail === pausedNote ? undefined : detail,
+    text:
+      plans?.paused && detail === pausedNote
+        ? undefined
+        : ((asking && askedText(asking)) ?? detail),
     since:
       "at" in state
         ? state.at
-        : askingBlock(run)
-          ? askingBlock(run)!.block.at
+        : asking
+          ? asking.block.at
           : state.kind === "waiting" && state.step === "code"
             ? createdAt
             : undefined,
@@ -489,9 +508,10 @@ function wordsOf(now: Now, subject: Subject, need?: Need): Words {
     case "design": {
       const { state, opinion } = now.design;
       const { detail, label, tone } = designLabel(state, opinion);
+      const asking = askedByDesigner(now.design);
       return {
-        ...{ label, tone, text: detail },
-        since: "at" in state ? state.at : undefined,
+        ...{ label, tone, text: (asking && askedText(asking)) ?? detail },
+        since: "at" in state ? state.at : asking?.block.at,
       };
     }
     case "run":
@@ -775,9 +795,10 @@ const joined = (parts: (string | false | undefined)[]) =>
 
 type Said = Omit<Line, "id"> | undefined;
 
-function decisionsLine({ run, talk }: Subject, unsent: boolean): Said {
+function decisionsLine(subject: Subject, unsent: boolean): Said {
+  const { run, talk } = subject;
   const checks = run?.checks ?? [];
-  const blocks = run?.blocks ?? [];
+  const blocks = blocksOf(subject);
   if (unsent) return { result: "Text that was not sent", tone: "waiting" };
   const asked = talk?.actions.length ?? 0;
   if (!checks.length && !blocks.length && !asked) return;

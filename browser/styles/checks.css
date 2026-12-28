@@ -159,6 +159,34 @@ label.merge-answers {
 .blocked-agents {
   margin-block: 16px;
 }
+.question h4 {
+  margin-top: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.question + .question {
+  margin-top: 14px;
+  border-top: 1px solid var(--stroke);
+}
+.blocked-agents .reply {
+  margin-top: 10px;
+  border-top: 1px solid var(--stroke);
+}
+.blocked-agents .reply h5 {
+  color: var(--text);
+}
+.reach {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.reach dt {
+  margin-top: 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.reach dd {
+  margin: 2px 0 0;
+}
 .blocked-agents h4 {
   font-weight: 600;
 }

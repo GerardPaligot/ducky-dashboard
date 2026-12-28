@@ -752,7 +752,10 @@ test("The owner hears once that a design is ready, and again after new work", as
   assert.equal(await kindOf(s), "working");
   s.set(s.agent(s.ids.design), { status: "waiting" });
   await s.observe();
-  assert.match((await s.detail()).blocked!, /has a question/);
+  assert.match(
+    (await s.detail()).blocked!,
+    /waits for an answer or a permission/,
+  );
   s.rest();
   await s.observe();
   assert.deepEqual(await s.news(), [

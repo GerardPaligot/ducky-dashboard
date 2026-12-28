@@ -13,6 +13,7 @@ import {
   placeOf,
   tailOf,
   timesAnswered,
+  turnAnswer,
   wasRestarted,
 } from "../shared/blocked.ts";
 import { checkState, fillMissing, lastCheck } from "../shared/final.ts";
@@ -20,6 +21,7 @@ import { fillWorktree, launchPrompt } from "../shared/launch.ts";
 import { fillLocal, reviewSummary } from "../shared/local.ts";
 import { hasRested } from "../shared/launches.ts";
 import {
+  questionLimit,
   type Block,
   type BlockedStep,
   type BlockEvent,
@@ -30,6 +32,7 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
 import { fillBlanks, fillBranch, opensItself } from "../shared/workflows.ts";
 import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
 import { type Planning } from "./launch.ts";
@@ -42,6 +45,7 @@ import { answeredBy, heardBy, silent, toTalk } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { hasFailed, isAtWork, stop, wait } from "./turns.ts";
+import { addBlock, changeBlock, workAt } from "./works.ts";
 import {
   type Decision,
   type Facts,
@@ -53,6 +57,9 @@ import {
 // How long Ducky tries to read the last answer of an agent.
 const readsFor = 10 * 60_000;
 
+// How long a tool has to give an answer to an agent that waits inside its turn.
+const takesFor = 5 * 60_000;
+
 // How long it tries to start a look, or to send an answer, when nothing but an error holds
 // it back.
 const triesFor = 60 * 60_000;
@@ -62,8 +69,15 @@ const now = () => new Date().toISOString();
 const isAtRest = (agent: Catalog["agents"][number]) =>
   !["running", "waiting"].includes(agent.status);
 
-const restored =
-  "Ducky was restored from a copy, and cannot tell if this agent already got an answer. Read what it wrote, then choose Resume.";
+const restoredCopy =
+  "Ducky was restored from a copy, and cannot tell if this agent already got an answer.";
+
+// What the owner or the Chief of Staff says to one question of an agent.
+const textFor = ({ answer }: Block, sent: Sent, i: number) =>
+  sent.by === "you"
+    ? // One text of the owner answers everything.
+      (sent.answers?.[i] ?? sent.text)
+    : answer!.answers[i].message;
 
 // GitHub, Git or the tool of the project did not say yet where the task is.
 const isUnclear = (
@@ -77,6 +91,12 @@ const isUnclear = (
     (pull.conflicts === undefined || (step === "conflicts" && !pull.base)));
 
 type Blocked = Pick<Block, "launch" | "step">;
+
+// The question that this agent still waits with, inside its turn.
+const stillAsked = (facts: Facts, block: Block) => {
+  const turn = turnAt(facts, block);
+  return turn.kind === "working" && turn.asks?.id === block.asked!.id;
+};
 
 type Sent = Extract<BlockEvent, { kind: "sent" }>;
 
@@ -177,7 +197,7 @@ export function createUnblock(
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
 ) {
-  const { checks, projects, workflows } = stores;
+  const { checks, projects } = stores;
 
   // Since when each look, message or answer meets only errors. The time in a queue does not
   // count, and a restart gives it the whole time again.
@@ -197,7 +217,7 @@ export function createUnblock(
 
   // False when something else happened to it since.
   const note = (run: Run, block: Block, event: BlockEvent) =>
-    workflows.changeBlock(run.id, block, {
+    changeBlock(stores, run.id, block, {
       ...block,
       events: [...block.events, event],
     });
@@ -214,7 +234,7 @@ export function createUnblock(
   function ask(run: Run, reason: string): Next {
     const { block } = openBlock(run)!;
     note(run, block, { kind: "asked", at: now(), reason });
-    return asks(run, workflows.run(run.id)!.blocks!.at(-1)!);
+    return asks(run, workAt(stores, run.id)!.blocks!.at(-1)!);
   }
 
   // A start for this block, and nothing more once something else happened to it.
@@ -237,7 +257,7 @@ export function createUnblock(
         step,
         hold: (note) => wait(step, note),
         off() {
-          const last = workflows.run(run.id)?.blocks?.at(-1);
+          const last = workAt(stores, run.id)?.blocks?.at(-1);
           return last?.id === block.id && blockState(last).kind === kind
             ? how.off()
             : "This workflow changed. Ducky checks it again.";
@@ -263,7 +283,7 @@ export function createUnblock(
     checkedAt: number,
   ) {
     const failed = "The Chief of Staff could not look.";
-    const off = () => whyOwner(stores, workflows.run(run.id)!);
+    const off = () => whyOwner(stores, workAt(stores, run.id)!);
     const to = await talking.ready(
       ...([run, placeIn(run, block), off, catalog, checkedAt] as const),
     );
@@ -322,7 +342,7 @@ export function createUnblock(
     { branch, pull }: Facts,
   ): string | undefined {
     const { conflicts, final, fix, local, open, review } = run.next;
-    if (step === "code") return;
+    if (step === "code" || step === "design") return;
     if (step === "commit") return fillBranch(local!.prompt, run.id, branch!);
     // The key of its first message ended with its turn.
     const again = (id: string, commit: string, prompt: string) =>
@@ -418,13 +438,28 @@ export function createUnblock(
       {
         ...{ requestId: sent.requestId, orchestrator, agentId: agent.id },
         launcher: answeredBy(run, block, projects),
-        off: () => whyStopped(workflows.run(run.id)!, sent.by),
+        off: () => whyStopped(workAt(stores, run.id)!, sent.by),
         begin: (gate) =>
           launchFor(catalog, request, {
             ...{ gate, workflow: run.id },
-            blocked: { title: run.title, updatedAt: agent.updatedAt },
+            blocked: {
+              ...{ title: run.title, updatedAt: agent.updatedAt },
+              reply: block.asked && {
+                id: block.asked.id,
+                answers: Object.fromEntries(
+                  block.asked.questions.map((question, i) => [
+                    question,
+                    turnAnswer(sent, textFor(block, sent, i)),
+                  ]),
+                ),
+              },
+            },
             fill: () =>
-              answerPrompt(sent, promptOf(run, block, facts), opensItself(run)),
+              answerPrompt(sent, {
+                design: block.step === "design",
+                step: promptOf(run, block, facts),
+                opens: opensItself(run),
+              }),
           }),
       },
       catalog,
@@ -439,6 +474,8 @@ export function createUnblock(
     block: Block,
     agent: Catalog["agents"][number],
   ): Promise<boolean | undefined> {
+    // The same question still waits.
+    if (block.asked) return true;
     if (!isAtRest(agent)) return false;
     const { updatedAt } = agent;
     if (updatedAt === block.updatedAt) return true;
@@ -446,7 +483,7 @@ export function createUnblock(
       const { text = "" } = await answerOf(agent.orchestrator, agent.id);
       return (
         tailOf(text, longestSaid) === block.said &&
-        workflows.changeBlock(run.id, block, { ...block, updatedAt })
+        changeBlock(stores, run.id, block, { ...block, updatedAt })
       );
     } catch {
       return;
@@ -487,6 +524,14 @@ export function createUnblock(
       decision.kind === "start" &&
       (decision.step === "open" || decision.step === "commit");
     if (state.kind === "sent" && projects.assignment(state.requestId)) {
+      if (block.asked && stillAsked(facts, block)) {
+        if (!failsFor(state.requestId, takesFor)) return wait(step);
+        const tool = launchAt(run, block.step, projects, block.launch)!;
+        return ask(
+          run,
+          `The agent did not take this answer. Answer it in ${orchestratorNames[tool.orchestrator]}, or send it again.`,
+        );
+      }
       if (!found && (sends || isUnread(decision, facts, block))) return;
       const same =
         found === block.step &&
@@ -513,7 +558,11 @@ export function createUnblock(
             reason: "Its agent is no longer in its tool.",
           });
     }
-    if (!isAtRest(agent)) return end({ how: "changed" });
+    if (block.asked) {
+      // Its tool did not say it at this check.
+      if (isUnread(decision, facts, block) && !found) return;
+      if (!stillAsked(facts, block)) return end({ how: "changed" });
+    } else if (!isAtRest(agent)) return end({ how: "changed" });
     // The owner can have done the work while Ducky asks.
     if (state.kind === "asks" && sends) return;
     if (
@@ -542,7 +591,7 @@ export function createUnblock(
         : wait(step, "Ducky cannot read the last answer of the agent.");
     if (!unchanged) return end({ how: "changed" });
     // Its time can be another one now.
-    run = workflows.run(run.id)!;
+    run = workAt(stores, run.id)!;
     return answer(run, facts, catalog, checkedAt);
   }
 
@@ -555,7 +604,10 @@ export function createUnblock(
     const { block, state } = openBlock(run)!;
     const step = placeIn(run, block);
     if (state.kind === "asks") return asks(run, block);
-    if (run.restored) return stop(step, restored);
+    if (run.restored)
+      return block.step === "design"
+        ? ask(run, `${restoredCopy} Read what it wrote first.`)
+        : stop(step, `${restoredCopy} Read what it wrote, then choose Resume.`);
     const owner = whyStopped(run, state.kind === "sent" ? state.by : "lead");
     if (owner) return ask(run, owner);
     const launched = projects.assignment(block.id);
@@ -573,8 +625,8 @@ export function createUnblock(
         talking.isUnread(launched, turn, catalog)
       ) {
         const again = { ...block, id: randomUUID(), at: now() };
-        if (!workflows.changeBlock(run.id, block, again)) return wait(step);
-        run = workflows.run(run.id)!;
+        if (!changeBlock(stores, run.id, block, again)) return wait(step);
+        run = workAt(stores, run.id)!;
         return look(run, openBlock(run)!.block, catalog, checkedAt);
       }
       return ask(
@@ -603,7 +655,7 @@ export function createUnblock(
       requestId: randomUUID(),
     };
     if (!note(run, block, sent)) return wait(step);
-    run = workflows.run(run.id)!;
+    run = workAt(stores, run.id)!;
     return send(run, openBlock(run)!.block, sent, facts, catalog, checkedAt);
   }
 
@@ -626,7 +678,7 @@ export function createUnblock(
     if (openBlock(run)) {
       const next = await goOn(run, decision, facts, catalog, checkedAt);
       if (next) return next;
-      run = workflows.run(run.id)!;
+      run = workAt(stores, run.id)!;
       if (openBlock(run)) return;
     }
     const step = "blocked" in decision ? decision.blocked : undefined;
@@ -639,16 +691,43 @@ export function createUnblock(
     const agent = catalog.agents.find(
       (a) => a.id === (agentId ?? existingAgentId),
     );
-    if (!agent || !isAtRest(agent)) return;
+    if (!agent) return;
+    const turn = turnAt(facts, { launch, step });
+    const asked = turn.kind === "working" ? turn.asks : undefined;
+    if (asked ? !looks : !isAtRest(agent)) return;
+    if (asked) {
+      if (
+        asked.text.length > longestSaid ||
+        asked.questions.length > questionLimit
+      )
+        return;
+      addBlock(stores, run.id, {
+        ...{ id: randomUUID(), step, launch, agentId: agent.id },
+        ...{ updatedAt: agent.updatedAt, at: now(), said: asked.text },
+        why: "Its agent has a question, and waits inside its turn.",
+        asked: { id: asked.id, questions: asked.questions },
+        events: [],
+      });
+      run = workAt(stores, run.id)!;
+      return openBlock(run)
+        ? answer(run, facts, catalog, checkedAt)
+        : undefined;
+    }
     // One that ended its turn can have asked something, so who can read it goes first.
     const again =
       !!run.again ||
-      ((failed || !looks) &&
+      // The owner started a design, and decides if it starts again.
+      (step !== "design" &&
+        (failed || !looks) &&
         !whyNotAgain(stores, run) &&
         !wasRestarted(run, step, agent.id));
     if (!looks && !again) return;
     const place = placeIn(run, { step, ...(failed && { failed }) });
-    if (run.restored) return stop(place, restored);
+    if (run.restored && step !== "design")
+      return stop(
+        place,
+        `${restoredCopy} Read what it wrote, then choose Resume.`,
+      );
     if (useless.get(agent.id) === agent.updatedAt) return;
     let said: string | undefined;
     try {
@@ -676,13 +755,13 @@ export function createUnblock(
       ...(run.again ? { by: "you", talk: true } : { by: "ducky" }),
       text: againText(reason),
     };
-    workflows.addBlock(run.id, {
+    addBlock(stores, run.id, {
       ...{ id: randomUUID(), step, launch, agentId: agent.id },
       ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
       ...(failed && { failed }),
       events: again ? [sent] : [],
     });
-    run = workflows.run(run.id)!;
+    run = workAt(stores, run.id)!;
     return openBlock(run) ? answer(run, facts, catalog, checkedAt) : undefined;
   };
 }

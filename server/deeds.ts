@@ -22,7 +22,12 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { deedNames, isOfDucky, talkJob, talkPath } from "../shared/talks.ts";
-import { mergesItself, showRun, stepNames } from "../shared/workflows.ts";
+import {
+  blockedNames,
+  mergesItself,
+  showRun,
+  stepNames,
+} from "../shared/workflows.ts";
 import { type TalkKey } from "./access.ts";
 import { historyOf } from "./blocks.ts";
 import { type Context } from "./context.ts";
@@ -32,6 +37,7 @@ import { describeFinding } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { lastMessage, liveTalk, notChecked, wasMerged } from "./talks.ts";
 import { describeEarlier, howToAnswer, wordsOf } from "./verdicts.ts";
+import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
 const answersPath = talkPath + "/answers/";
@@ -83,13 +89,14 @@ async function find(
 
 // The agents of the task, each once with what it was last asked to do.
 function agentsOf(
-  { projects }: Context,
+  { designs, projects }: Context,
   { work }: Talk,
   { agents }: Catalog,
 ): { agent: Catalog["agents"][number]; launch: Assignment }[] {
   const last = new Map<string, Assignment>();
+  const design = designs.ofWork(work)?.id;
   for (const a of projects.allAssignments()) {
-    if (a.requestId !== work && a.workflow !== work) continue;
+    if (![work, design].includes(a.requestId) && a.workflow !== work) continue;
     const id = a.agentId ?? a.existingAgentId;
     const known = id && last.get(id);
     if (
@@ -161,7 +168,8 @@ export async function describeTalk(
   if (!found) return refused;
   const { talk, catalog, project } = found;
   const { bots, checks, local, projects, services, workflows } = ducky;
-  const run = workflows.run(talk.work);
+  const run = workAt(ducky, talk.work);
+  const designed = !workflows.run(talk.work) && run;
   const data = run
     ? undefined
     : await ducky.overview.recent().catch(() => null);
@@ -208,7 +216,13 @@ export async function describeTalk(
             : "The owner",
       },
       workflow: run
-        ? whereIs(run)
+        ? {
+            ...whereIs(run),
+            ...(designed && {
+              step: blockedNames.design,
+              says: "The code starts once the owner approved the design, on the page of the task.",
+            }),
+          }
         : "This task follows no workflow, so you can only read here and talk with the owner.",
       steps: shown?.steps.map((step) => ({
         name: stepNames[step.id],
@@ -322,11 +336,16 @@ async function perform(
   request: TalkRequest,
 ): Promise<Answer> {
   const { services, workflowEngine, workflows } = ducky;
-  const run = workflows.run(talk.work);
+  const run = workAt(ducky, talk.work);
   if (!run)
     return refuse(
       409,
       "This task follows no workflow, so Ducky has nothing to do there. The owner can start an agent on its page.",
+    );
+  if (request.do !== "send" && !workflows.run(run.id))
+    return refuse(
+      409,
+      "The task is still at its design, and the owner decides about it on its page. You can only send an answer to its designer.",
     );
   const { id, state } = run;
   const last = lastCheck(run);
@@ -344,7 +363,10 @@ async function perform(
     case "send": {
       const { message: text } = request;
       if (asking)
-        return handle({ type: "answer", id, block: asking.block.id, text });
+        return handle({
+          ...{ type: "answer", id, block: asking.block.id },
+          answers: [text],
+        });
       if (waits)
         return handle({ type: "reply", id, check: last!.requestId, text });
       return refuse(
@@ -407,7 +429,7 @@ async function perform(
         return asking.block.failed
           ? handle({
               ...{ type: "answer", id, block: asking.block.id },
-              text: asking.asks.message ?? goOnText,
+              answers: [asking.asks.message ?? goOnText],
             })
           : refuse(
               409,

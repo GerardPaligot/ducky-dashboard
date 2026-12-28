@@ -163,6 +163,92 @@ const everywhere = proveDemo(async (demo) => {
   assert.equal(await dialog.locator(".row").count(), 0);
 });
 
+// Who answers a blocked agent, for the projects that do as My team. Only a choice of the
+// Chief of Staff asks, and names them.
+const answers = proveDemo(async (demo) => {
+  const { page, map, dialog, button } = demo;
+  const { openTab, toast } = teamOf(demo);
+  const areas = areaViewsOf(demo);
+  const views = viewsOf(demo);
+  const setting = page.getByLabel("Who answers a blocked agent?");
+  const box = map.getByRole("listitem").filter({ has: setting });
+  const said = (text) => toast.getByText(text).waitFor();
+  await button("My team").click();
+  assert.equal(await setting.inputValue(), "you");
+  assert.deepEqual(await setting.locator("option").allTextContents(), [
+    ...["You", "Chief of Staff"],
+  ]);
+  await areas("answers-you", box);
+  await setting.selectOption("lead");
+  await dialog
+    .getByRole("heading", {
+      name: "Let the Chief of Staff answer for My team?",
+    })
+    .waitFor();
+  const reach = dialog.locator(".reach");
+  const texts = (await reach.innerText()).split("\n").filter(Boolean);
+  const under = (title, next) =>
+    texts.slice(texts.indexOf(title) + 1, next && texts.indexOf(next));
+  const [changed, bare, off, own] = [
+    "The Chief of Staff then answers in",
+    "No change without a Chief of Staff",
+    "No change until the workflow is on",
+    "No change, because you chose there",
+  ];
+  assert.deepEqual(under(changed, bare), ["Recipes", "Poems"]);
+  assert.deepEqual(under(bare, off), ["Notes", "Songs"]);
+  assert.match(under(off, own).join(), /^Android/);
+  assert.deepEqual(under(own), ["Plants"]);
+  await views("answers-confirm");
+  await button("Cancel").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await setting.inputValue(), "you");
+  await setting.selectOption("lead");
+  await button("Let it answer").click();
+  await dialog.waitFor({ state: "detached" });
+  await said("The Chief of Staff answers from now on");
+  assert.equal(await setting.inputValue(), "lead");
+  await areas("answers-lead", box);
+
+  // It is at once in a project that follows, and one without a Chief of Staff says why not.
+  await openTab("poems", "workflow");
+  assert.equal(await setting.inputValue(), "team");
+  await box.getByText("My team says Chief of Staff.").waitFor();
+  await box.getByText("The Chief of Staff reads what the agent").waitFor();
+  await areas("answers-follows", box);
+  await openTab("songs", "workflow");
+  assert.equal(await setting.inputValue(), "team");
+  await box.getByText("You answer here.").waitFor();
+  await box.getByText("This project has no Chief of Staff.").waitFor();
+  await areas("answers-bare", box);
+  await openTab("browser", "workflow");
+  await box.getByText("The workflow of this project is off").waitFor();
+
+  // You in a project stops it there at once. The way back to My team asks.
+  await openTab("poems", "workflow");
+  await setting.selectOption("you");
+  await said("You answer from now on");
+  assert.equal(await dialog.count(), 0);
+  await setting.selectOption("team");
+  await dialog.getByText("A later change there also changes poems.").waitFor();
+  await views("answers-team");
+  await button("Cancel").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await setting.inputValue(), "you");
+
+  // A project with its own choice keeps it, and You in My team asks nothing.
+  await openTab("plants", "workflow");
+  assert.equal(await setting.inputValue(), "lead");
+  await button("My team").click();
+  await setting.selectOption("you");
+  await said("You answer from now on");
+  assert.equal(await dialog.count(), 0);
+  await openTab("plants", "workflow");
+  assert.equal(await setting.inputValue(), "lead");
+  await openTab("recipes", "workflow");
+  await box.getByText("My team says You.").waitFor();
+});
+
 // A project that follows: what it adds, what is its own, and the way back.
 const exceptions = proveDemo(async (demo) => {
   const { page, map, dialog, button, narrow, wide } = demo;
@@ -503,7 +589,14 @@ const keyboard = proveDemo(async (demo) => {
   await map.getByRole("button", { name: "Follow My team" }).waitFor();
 });
 
-await Promise.all([everywhere, exceptions, waiting, fromProject, keyboard]);
+await Promise.all([
+  everywhere,
+  answers,
+  exceptions,
+  waiting,
+  fromProject,
+  keyboard,
+]);
 console.log(
   "a change of My team reaches the projects, except what is their own",
 );

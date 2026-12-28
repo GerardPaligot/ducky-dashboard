@@ -1,4 +1,5 @@
 import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
+import { askEarly } from "./asking.ts";
 import { lookMethod } from "./blocked.ts";
 import {
   buildMethod,
@@ -639,6 +640,12 @@ export function launchPrompt(
           ]
             .filter(Boolean)
             .join("\n"),
+    (writing || profileOf(request.profile).edits) &&
+      askEarly(
+        writing
+          ? "the design"
+          : "the description of the pull request, or in your answer if you open none",
+      ),
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),

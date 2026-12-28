@@ -36,14 +36,20 @@ export const restarts = 20;
 // Until this format, no task had a conversation, and each final check was a new agent.
 export const talks = 21;
 
+// Until this format, a blocked agent got one answer for everything, only after its turn, and
+// nobody answered one that writes a design.
+export const questions = 22;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
-export const blockSince = ({ events, step }: Block) =>
-  events.some((e) => e.kind === "sent" && e.by === "ducky")
-    ? restarts
-    : step === "review" || step === "fix"
-      ? local
-      : blocks;
+export const blockSince = ({ answer, asked, events, step }: Block) =>
+  answer || asked || step === "design"
+    ? questions
+    : events.some((e) => e.kind === "sent" && e.by === "ducky")
+      ? restarts
+      : step === "review" || step === "fix"
+        ? local
+        : blocks;
 
 // The first format with each use, without those from before the formats.
 const usesSince: Partial<Record<ProfileId, number>> = {

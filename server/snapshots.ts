@@ -12,6 +12,7 @@ import { historyOf } from "../shared/final.ts";
 import { settledFinish, settledSend } from "../shared/findings.ts";
 import { heldBy } from "../shared/held.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
+import { type WorkflowEngine } from "./workflows.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
@@ -103,6 +104,7 @@ export function createSnapshots(
   showLessons: LessonEngine["shown"],
   talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
+  asksInTask: WorkflowEngine["asksInTask"],
 ) {
   const {
     activity,
@@ -513,7 +515,9 @@ export function createSnapshots(
         ),
       );
     talks.noteMerged(checked.pulls);
-    const agents = progress.apply({ ...result, agents: kept }, checked, runs);
+    const agents = progress
+      .apply({ ...result, agents: kept }, checked, runs)
+      .map((a) => (asksInTask(a) ? { ...a, asksInTask: true as const } : a));
     const overlaps = await showOverlaps(
       { ...result, agents },
       catalog,
