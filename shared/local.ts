@@ -221,18 +221,31 @@ export function leakOf(text: string, files: string[], titles: string[] = []) {
 // The longest prompt for a pull request still has room for it.
 const longestSummary = 3000;
 
+// How long a text and a reason can be there. The first one where every finding fits counts.
+const lengths = [findingLimit, 200, 100, 60];
+
+const cut = (text: string, longest: number) => {
+  const signs = [...text];
+  return signs.length > longest
+    ? signs.slice(0, longest - 1).join("") + "…"
+    : text;
+};
+
 // One that was not fixed, and why.
-function lineOf({ answer, file, line, secret, text, type }: LocalFinding) {
+function lineOf(
+  { answer, file, line, secret, text, type }: LocalFinding,
+  longest: number,
+) {
   // The history shows where it was, so the pull request does not help to find it. The
   // reason could.
   if (secret)
     return `- A secret, which was replaced. ${answer ? "Refused." : "Not answered."}`;
   const became =
     answer?.kind === "refused"
-      ? `Refused: ${answer.reason ?? "no reason is left"}`
+      ? `Refused: ${cut(answer.reason ?? "no reason is left", longest)}`
       : "Not answered.";
   if (text === undefined) return `- ${type}. ${became}`;
-  return `- ${type} in ${file}${line ? ":" + line : ""}. ${text} ${became}`;
+  return `- ${type} in ${file}${line ? ":" + line : ""}. ${cut(text, longest)} ${became}`;
 }
 
 // What the pull request says about the review. Inside a fence, GitHub makes no link of a
@@ -250,7 +263,11 @@ export function reviewSummary(findings: LocalFinding[]): string {
       ? `${found} ${found === 1 ? "finding" : "findings"}: ${parts.join(", ")}.`
       : "No finding.");
   // The commits show what was fixed.
-  const lines = findings.filter((f) => f.answer?.kind !== "fixed").map(lineOf);
+  const left = findings.filter((f) => f.answer?.kind !== "fixed");
+  const sizes = lengths.map((n) => left.map((f) => lineOf(f, n)));
+  const lines =
+    sizes.find((all) => all.join("\n").length < longestSummary) ??
+    sizes.at(-1)!;
   const kept: string[] = [];
   let room = longestSummary;
   for (const line of lines) {
@@ -258,8 +275,11 @@ export function reviewSummary(findings: LocalFinding[]): string {
     if (room < 0) break;
     kept.push(line);
   }
-  const left = lines.length - kept.length;
-  const text = [title, ...kept, ...(left ? [`- And ${left} more.`] : [])];
+  const more = lines.length - kept.length;
+  const text = [
+    ...[title, ...kept],
+    ...(more ? [`- And ${more} more, only in Ducky.`] : []),
+  ];
   const longest = Math.max(
     2,
     ...text.flatMap((l) => (l.match(/`+/g) ?? []).map((run) => run.length)),

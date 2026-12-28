@@ -446,13 +446,14 @@ export function createSnapshots(
       unchecked,
       !catalog.errors.length && !catalog.older.length,
     );
+    const counts = local.counts();
     const runs = workflows
       .runs()
       .map((run) =>
         showRun(
           run,
           (id) => !!projects.assignment(id),
-          run.next.local && countFindings(local.findings(run.id)),
+          counts.get(run.id) ?? countFindings([]),
         ),
       );
     const agents = progress.apply({ ...result, agents: kept }, checked, runs);

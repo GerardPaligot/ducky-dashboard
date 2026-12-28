@@ -180,7 +180,7 @@ test("A secret still holds the work after the owner dismissed its task", async (
   const free = await unsentOf();
   assert.ok(free && !free.blocked, JSON.stringify(free));
   // The workflow is over, so its review says nothing in the pull request.
-  assert.equal(free.reviewed, undefined);
+  assert.deepEqual(free.reviewed, {});
 });
 
 test("The owner cannot open the pull request of a secret anyway", async (t) => {

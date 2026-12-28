@@ -219,6 +219,7 @@ There are two ways to fill it:
 | The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                                                                             |
 | [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                                                                               |
 | [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history and plans                                                                                                                                   |
+|                                                                              | [Where the bots review](#review-in-ducky-before-the-pull-request). It is **On GitHub** in a project that gets a copy, until you change it there.                   |
 
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list before the copy. Change it later in **Workflow**.
 
@@ -677,7 +678,7 @@ The box helps you decide. It shows the last ten answers, and how many times you 
 Before each merge, Ducky reads the pull request again on GitHub. All the rules of the [**Merge**](#merge-a-pull-request) button apply. The commit and the base branch must be the ones that were checked. Ducky never merges these by itself, and asks you:
 
 - a pull request without CI, or with a comment that is not resolved
-- a pull request with a [finding in Ducky](#read-the-findings) that has no answer
+- a pull request with a [finding in Ducky](#read-the-findings) that has no answer, or about a [secret](#a-secret-in-a-commit) that you did not replace
 - a change of a file in `.github/`, or a deleted test file
 - a change of a file in your own list, under **Ducky always asks you before it merges**
 - a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
@@ -749,7 +750,7 @@ If you go back to a release of Ducky without this setting, every reviewer starts
 
 By default, the pull request opens first and the bots review it on GitHub. A project can do it the other way around: the bots review and fix the work on this Mac, and GitHub gets one finished pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/songs).
 
-Open a project, choose **Workflow**, then **Where do the bots review?** under **A pull request opens**. It is **On GitHub** until you change it.
+Open a project, choose **Workflow**, then **Where do the bots review?** under **A pull request opens**, or under **The work is committed** when it is **In Ducky first**. It is **On GitHub** until you change it.
 
 |                            | On GitHub                                                      | In Ducky first                                                |
 | -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -791,7 +792,7 @@ If the bot ends without an answer to each finding, the task needs you:
 
 #### The summary in the pull request
 
-With **Add a summary to the pull request**, the description says how many findings were fixed, and lists each one that was not fixed with its reason. Of a refused finding about a secret, it does not give the reason. It names no bot. Everyone who can read the repository can read it. Turn it off if the pull request must not say that bots reviewed it.
+With **Add a summary to the pull request**, the description says how many findings were fixed, and lists each one that was not fixed with its reason. If they are too long for the description, Ducky shortens them. When there are too many, the last line says how many are only in Ducky. Of a refused finding about a secret, it does not give the reason. It names no bot. Everyone who can read the repository can read it. Turn it off if the pull request must not say that bots reviewed it.
 
 #### A secret in a commit
 
@@ -1072,7 +1073,7 @@ A failed update, a return to the previous version and a restore can all replace 
 
 With a copy, Ducky first compares it with the database that it replaces. That one knows every step that Ducky asked for, so no step starts twice:
 
-- A step that did not start continues by itself. One that Ducky already asked for does not start again, even if its result is not known.
+- A step that did not start continues by itself, except in a [review in Ducky](#review-in-ducky-before-the-pull-request). One that Ducky already asked for does not start again, even if its result is not known.
 - A review, a fix of the findings or a fix of conflicts that you started yourself since the copy counts too.
 - A workflow that you stopped or dismissed since the copy stays so. A planned agent that you cancelled since does not start. It is in **Needs attention**, and you can cancel it again.
 - **Start planned agents** stays as you had set it. A project workflow that you turned off since the copy stays off.
@@ -1081,7 +1082,7 @@ With a copy, Ducky first compares it with the database that it replaces. That on
 Ducky cannot tell what already started if the replaced database is missing or cannot be read, or if it does not have the same workflows. It then starts nothing by itself:
 
 - It turns **Start planned agents** off, and **Agents** says why. In **Overview**, cancel the planned agents that already started. Then turn the switch on again.
-- A workflow stops if it has a message for the agent that wrote the code, and Ducky cannot tell if it was sent. It also stops if a reviewer can work in the worktree of the pull request, and Ducky cannot tell if it started. A review in that worktree leaves no branch of its own. The task names these steps: opening the pull request, reviewing it, fixing the findings or fixing the conflicts. Check them, then choose [**Resume**](#let-the-bots-continue-the-work-of-each-other). All the steps that you approved are back, with the same bots and prompts. They wait while the switch is off.
+- A workflow stops if it has a message for the agent that wrote the code, and Ducky cannot tell if it was sent. It also stops if a reviewer can work in the worktree of the pull request, and Ducky cannot tell if it started. A review in that worktree leaves no branch of its own. The task names these steps: committing the work, opening the pull request, reviewing it, fixing the findings or fixing the conflicts. Check them, then choose [**Resume**](#let-the-bots-continue-the-work-of-each-other). All the steps that you approved are back, with the same bots and prompts. They wait while the switch is off.
 - A step that a bot always does in a new worktree does not stop the workflow, because the branch of the bot shows if it already started.
 - A task that is ready stays ready. Ducky stops its workflow only if conflicts come.
 - A workflow that ended, or that you stopped or dismissed, does not change.
@@ -1091,6 +1092,7 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 - **Who merges?** stays **Chief of Staff** only if the replaced database had exactly the same choice and list of files. Otherwise it is **You** again. Choose **Chief of Staff** again if you still want it.
 - **Who answers a blocked agent?** follows the same rule. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**.
 - A workflow with a [final check](#end-with-a-final-check) stops before the next check, message or merge, because the answer can be from before the copy. The task says so. Choose **Resume** to continue.
+- A workflow with a [review in Ducky](#review-in-ducky-before-the-pull-request) stops before its next step, because its messages can be from before the copy. Look at its agents, then choose **Resume**.
 
 ### Turn on notifications
 
@@ -1149,18 +1151,20 @@ A number of findings opens the list of these findings, each with a link to GitHu
 
 ### What each number means
 
-| Number                       | What it counts                                                                                                                                                   |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                           |
-| Reviews without a finding    | Those where the bot wrote nothing on GitHub. Ducky cannot tell when a comment there has no known bot, or when the bot does not post its review. It says how many |
-| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                            |
-| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                      |
-| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows                                         |
-| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                           |
-| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                   |
-| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                      |
-| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                   |
-| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                           |
+| Number                       | What it counts                                                                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                        |
+| Reviews without a finding    | Those where the bot sent nothing to GitHub or Ducky. Ducky cannot tell when a comment on GitHub has no known bot, or when nothing is posted. It says how many |
+| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                         |
+| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                   |
+| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows                                      |
+| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                        |
+| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                |
+| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                   |
+| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                |
+| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                        |
+
+A [review in Ducky](#review-in-ducky-before-the-pull-request) counts once its bot sent it, whether that bot posts on GitHub or not.
 
 **How the work goes** shows the median time from the start to the merge, the part that waited for you, the tasks that were merged without a return, and the problems found after a merge. A return is a change that you asked for, or work that the final check sent back. Each number is beside the one of the 30 days before.
 
@@ -1232,7 +1236,7 @@ If the agent ends without an answer, or its tool does not show the project any m
 
 ### Decide about each rule
 
-The proposals are in the **Overview** of the project, under **Rules from the reviews**. Each one says if it is a test, an automatic check or a text, and in which file it goes. It says how many comments it would have avoided, in how many pull requests, with a link to each. Ducky counts them, not the agent. A removal has its reason instead.
+The proposals are in the **Overview** of the project, under **Rules from the reviews**. Each one says if it is a test, an automatic check or a text, and in which file it goes. It says how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead.
 
 - Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload, and **Apply** waits.

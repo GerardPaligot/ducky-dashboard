@@ -417,11 +417,17 @@ both(
     side.add(tree);
     side.commit(tree);
     await read("committed");
-    answers.between = [
-      await git.filesBetween(root, base, "topic"),
-      await git.filesBetween(root, "topic", base),
-      await git.filesBetween(root, base, base),
-    ];
+    const between = [];
+    for (const [from, to] of [
+      [base, "topic"],
+      ["topic", base],
+      [base, base],
+    ])
+      between.push(
+        await git.statusSince(root, from, to),
+        await git.linesSince(root, from, to),
+      );
+    answers.between = between;
     side.reset(tree, base);
     side.write(tree, { "image.bin": "\0one", "no end.txt": "last" });
     symlinkSync("one.txt", join(tree, "link"));
@@ -763,7 +769,6 @@ const calls: {
   changedSince: (git, cwd, head) => git.changedSince(cwd, head),
   statusSince: (git, cwd, head) => git.statusSince(cwd, head),
   linesSince: (git, cwd, head) => git.linesSince(cwd, head),
-  filesBetween: (git, cwd, head) => git.filesBetween(cwd, head, "main"),
   untracked: (git, cwd) => git.untracked(cwd),
   patchSince: (git, cwd, head) => git.patchSince(cwd, head, "one.txt"),
   patchOfNew: (git, cwd) => git.patchOfNew(cwd, "one.txt"),

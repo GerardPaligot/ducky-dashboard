@@ -81,6 +81,14 @@ test("The answers count at one step, and until the owner answers", () => {
     times(byLead(1), block(2, { events: [sent("you"), over("again")] })),
     0,
   );
+  // In Ducky, the work is committed before the review and opened after it.
+  const answers = [byLead(1, { step: "code" }), byLead(2, { step: "commit" })];
+  const inDucky = (step: Block["step"]) =>
+    timesAnswered({ blocks: answers }, step, true);
+  assert.deepEqual(
+    [inDucky("code"), inDucky("commit"), inDucky("open")],
+    [2, 2, 0],
+  );
   // The owner wrote to it in its tool.
   assert.equal(times(byLead(1), block(2, { events: [over("changed")] })), 0);
   // This one never reached the agent.

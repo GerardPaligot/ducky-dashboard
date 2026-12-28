@@ -1089,7 +1089,12 @@ export function stepState(run: ShownRun, id: StepId) {
   // They are solved before the review starts.
   if (state.step === "conflicts")
     return run.local || ["code", "open"].includes(id) ? "done" : "next";
-  const at = steps.findIndex((s) => s.id === state.step);
+  const own = steps.findIndex((s) => s.id === state.step);
+  // When nobody fixes the findings, that step is not in the list. It follows the review.
+  const at =
+    own < 0 && state.step === "fix"
+      ? steps.findLastIndex((s) => s.id === "review") + 0.5
+      : own;
   if (place < at) return "done";
   if (place > at) return "next";
   return state.kind === "stopped" ? "stopped" : "now";

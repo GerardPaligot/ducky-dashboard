@@ -391,6 +391,25 @@ test("The summary makes no link of what a finding says, and names no bot", () =>
   );
 });
 
+test("The summary shortens long texts before it leaves a finding out", () => {
+  const long = (n: number) =>
+    finding(n, {
+      text: `Problem ${n}. ` + "a".repeat(480),
+      answer: { ...refused.answer, reason: `Reason ${n}. ` + "b".repeat(480) },
+    });
+  const several = (count: number) =>
+    reviewSummary(Array.from({ length: count }, (_, n) => long(n)));
+  // These fit as they are.
+  assert.doesNotMatch(several(2), /…/);
+  for (const count of [3, 8, 12]) {
+    const text = several(count);
+    for (let n = 0; n < count; n++)
+      assert.match(text, new RegExp(`Problem ${n}\\. .*Reason ${n}\\. `));
+    assert.doesNotMatch(text, /more/);
+  }
+  assert.match(several(100), /\n- And \d+ more, only in Ducky\.\n/);
+});
+
 test("The task says where its review is until its pull request is open", () => {
   const next = steps([bot(2, "reviewer")]);
   const show = (extra: Partial<Run>, counts = countFindings([])) =>
@@ -447,6 +466,20 @@ test("The task says where its review is until its pull request is open", () => {
   assert.equal(stepState(early, "open"), "done");
   const committing = show({ state: { kind: "waiting", step: "commit" } });
   assert.equal(stepState(committing, "review"), "next");
+  // Nobody fixes the findings in this project, so that step is not in the list.
+  const alone = show({
+    next: { ...next, fix: undefined },
+    state: { kind: "waiting", step: "fix", you: true },
+  });
+  assert.deepEqual(
+    alone.steps.map((s) => [s.id, stepState(alone, s.id)]),
+    [
+      ["code", "done"],
+      ["commit", "done"],
+      ["review", "done"],
+      ["open", "next"],
+    ],
+  );
   assert.equal(startsNext(committing), "review");
   // It needs the owner once an answer is missing.
   const send = { requestId: uuid(60), at: answered, commit: sha("a") };

@@ -833,14 +833,18 @@ export async function launch(
   // The robot comments that the message names.
   let sent = checked && toSend(checked.found);
   const open = sent?.map((t) => t.id);
-  const runs = workflows
-    .runs()
-    .filter((r) => r.next.local)
-    .map((r) => showRun(r));
   // A review that the owner starts writes where the others of its task did.
   const here =
     !planning.workflow && pr && canPost(profile)
-      ? reviewedHere(pr.url, { workflows: { saved: [], runs } })
+      ? reviewedHere(pr.url, {
+          workflows: {
+            saved: [],
+            runs: workflows
+              .runs()
+              .filter((r) => r.next.local)
+              .map((r) => showRun(r)),
+          },
+        })
       : undefined;
   if (here && (comments || !planning.fillReview))
     return error(

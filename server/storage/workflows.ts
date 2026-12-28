@@ -195,13 +195,16 @@ export function openWorkflows(path: string) {
         )
         .all(at)
         .map(toRun),
-    // Every one whose bots review in Ducky, the oldest first.
-    inDucky: (): Run[] =>
+    // Every one whose bots review in Ducky, the oldest first. With an address in small
+    // letters, only those of that pull request.
+    inDucky: (url?: string): Run[] =>
       db
         .prepare(
-          "SELECT record FROM workflowRuns WHERE record -> '$.next.local' IS NOT NULL ORDER BY rowid",
+          `SELECT record FROM workflowRuns WHERE record -> '$.next.local' IS NOT NULL
+            AND ($url IS NULL OR lower(record ->> '$.pull.url') = $url)
+          ORDER BY rowid`,
         )
-        .all()
+        .all({ url: url ?? null })
         .map(toRun),
     // The pull requests of these runs, without reading their prompts.
     pullsSince: (at: string) =>

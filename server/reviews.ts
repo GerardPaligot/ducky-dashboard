@@ -8,6 +8,7 @@ import {
   findingDays,
   fixesPath,
   leakOf,
+  localBlanks,
   reviewPath,
   reviewSummary,
   runOfPull,
@@ -95,8 +96,10 @@ export function reviewedIn({
   projects,
   workflows,
 }: Pick<Stores, "local" | "projects" | "workflows">) {
-  const runs = workflows.runs().filter((r) => r.next.local);
+  // Only once some work is not on GitHub, because this reads every workflow.
+  let runs: Run[] | undefined;
   return (sourceId: string, branch: string) => {
+    runs ??= workflows.runs().filter((r) => r.next.local);
     const run = runs.find(
       (r) =>
         isLaunchBranch(r.id, branch) &&
@@ -105,13 +108,16 @@ export function reviewedIn({
     );
     if (!run) return;
     const findings = local.findings(run.id);
-    const blocked = secretNote(countFindings(findings));
-    // The end of its workflow replaces no secret.
-    if (run.dismissed) return { blocked };
-    const { summary } = workflows.placeOf(sourceId);
+    // The owner approved the message with or without it. Where the owner opens the pull
+    // request, there is no message, so the project says it.
+    const { open } = run.next;
+    const wantsSummary = open
+      ? open.prompt.includes(localBlanks.summary)
+      : workflows.placeOf(sourceId).summary;
     // Before that, the owner opens it during the review. One that stopped there ended its
-    // review too.
-    const isOver = "step" in run.state && run.state.step === "open";
+    // review too, but one that the owner ended says nothing about it.
+    const isOver =
+      !run.dismissed && "step" in run.state && run.state.step === "open";
     return {
       // A bot that fixed the findings worked there last.
       author: projects.assignment(run.id)?.agentId,
@@ -125,9 +131,13 @@ export function reviewedIn({
         ),
       },
       reviewed: run.local?.commit
-        ? { summary: isOver && summary ? reviewSummary(findings) : undefined }
+        ? {
+            summary:
+              isOver && wantsSummary ? reviewSummary(findings) : undefined,
+          }
         : undefined,
-      blocked,
+      // The end of its workflow replaces no secret.
+      blocked: secretNote(countFindings(findings)),
     };
   };
 }
@@ -192,11 +202,17 @@ export async function readFiles(
   start: string,
   commit: string,
 ): Promise<ChangedFile[]> {
-  const files = await git.filesBetween(sourceId, start, commit);
-  return files.map(({ status, ...file }) => ({
-    ...file,
-    status: states[status] ?? "changed",
-  }));
+  const [files, lines] = await Promise.all([
+    git.statusSince(sourceId, start, commit),
+    git.linesSince(sourceId, start, commit),
+  ]);
+  return files.map(({ path, status }) => {
+    const { added = 0, removed = 0 } = lines.get(path) ?? {};
+    return {
+      ...{ path, lines: added + removed },
+      status: states[status] ?? "changed",
+    };
+  });
 }
 
 // Where the change of a reviewer starts, and its files.

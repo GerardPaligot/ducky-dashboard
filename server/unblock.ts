@@ -536,7 +536,7 @@ export function createUnblock(
     if (isAtWork(turn)) return wait(step);
     if (state.kind === "sent")
       return send(run, block, state, facts, catalog, checkedAt);
-    if (timesAnswered(run, block.step) >= answerLimit)
+    if (timesAnswered(run, block.step, !!run.next.local) >= answerLimit)
       return ask(
         run,
         `The Chief of Staff already answered this agent ${answerLimit} times at this step.`,

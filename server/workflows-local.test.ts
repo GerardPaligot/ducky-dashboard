@@ -453,6 +453,30 @@ test("The summary is there when another agent than the author opens the pull req
   assert.match(await l.asksToOpen(), /1 finding: 1 fixed\./);
 });
 
+for (const summary of [true, false])
+  test(`Open PR keeps ${summary ? "the" : "no"} summary, as the owner approved, after a change of the project`, async (t) => {
+    const l = await inReview(t, { settings: { fix: uuid(3) }, summary });
+    await l.reviews([found("The list is empty.")]);
+    l.state.agents = l.state.agents.filter((a) => a.id !== l.author);
+    await l.observe();
+    await l.fixes({}, l.agent(l.state.started.at(-1)!.requestId));
+    await l.observe();
+    assert.equal(await l.at(), "stopped open");
+    await setPlace(l, { summary: !summary });
+    assert.equal(/1 finding: 1 fixed\./.test(await l.asksToOpen()), summary);
+  });
+
+test("After Stop, the author sends the commits of who fixed the findings too", async (t) => {
+  const l = await inFix(t, undefined, { settings: { fix: uuid(3) } });
+  await l.fixes({}, l.agent(l.state.started.at(-1)!.requestId));
+  const { id } = await l.task();
+  assert.equal((await l.post("workflows", { type: "stop", id })).status, 200);
+  const prompt = await l.asksToOpen();
+  assert.equal(l.state.sent.at(-1)!.id, l.author);
+  assert.match(prompt, /also when another agent made them/);
+  assert.doesNotMatch(prompt, /Reviewed before/);
+});
+
 test("Findings that nobody can get any more need the owner once", async (t) => {
   const l = await inReview(t);
   await l.reviews([found("The list is empty.")]);

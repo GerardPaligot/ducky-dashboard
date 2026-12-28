@@ -210,7 +210,9 @@ export function createResults(
 
   const findingsOf = (url: string) => [
     ...results.findings(url),
-    ...(inDucky().get(url) ?? []),
+    ...workflows
+      .inDucky(url)
+      .flatMap(({ id }) => local.findings(id).map(toSaved)),
   ];
 
   // The launches of these projects since Ducky records. A conversation is no step.

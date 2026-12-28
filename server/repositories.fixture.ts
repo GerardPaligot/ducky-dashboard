@@ -451,17 +451,21 @@ export function createRepositories() {
   }
 
   // What Git compares for `diff` with a commit: the files that it follows.
-  function since(cwd: string, commit: string) {
+  function since(cwd: string, commit: string, to?: string) {
     if (!isInside(cwd)) throw failed(129);
-    const found = withFiles(cwd);
-    const { repo, place, top } = found;
+    const found = to ? find(cwd) : withFiles(cwd);
+    const { repo } = found;
     const old = treeOf(repo, idOf(found, commit));
-    const paths = new Set([...old.keys(), ...place.index.keys()]);
+    const last = to ? treeOf(repo, idOf(found, to)) : undefined;
+    const { index } = last ? { index: last } : withFiles(cwd).place;
+    const paths = new Set([...old.keys(), ...index.keys()]);
     return [...paths].sort(byName).flatMap((path) => {
       const was = old.get(path);
-      const now = place.index.has(path)
-        ? readEntry(repo, join(top, path))
-        : undefined;
+      const now = last
+        ? last.get(path)
+        : index.has(path)
+          ? readEntry(repo, join(withFiles(cwd).top, path))
+          : undefined;
       if (same(was, now)) return [];
       return [{ path, was, now, status: !was ? "A" : !now ? "D" : "M" }];
     });
@@ -771,13 +775,13 @@ export function createRepositories() {
       }),
     changedSince: (cwd, commit) =>
       ask("changedSince", cwd, () => since(cwd, commit).map((f) => f.path)),
-    statusSince: (cwd, commit) =>
+    statusSince: (cwd, commit, to) =>
       ask("statusSince", cwd, () =>
-        since(cwd, commit).map(({ status, path }) => ({ status, path })),
+        since(cwd, commit, to).map(({ status, path }) => ({ status, path })),
       ),
-    linesSince: (cwd, commit) =>
+    linesSince: (cwd, commit, to) =>
       ask("linesSince", cwd, () => {
-        const changed = since(cwd, commit);
+        const changed = since(cwd, commit, to);
         const { repo } = find(cwd);
         return new Map(
           changed.map(({ path, was, now }) => [
@@ -785,25 +789,6 @@ export function createRepositories() {
             countLines(repo, was, now),
           ]),
         );
-      }),
-    filesBetween: (cwd, from, to) =>
-      ask("filesBetween", cwd, () => {
-        if (!isInside(cwd)) throw failed(1);
-        const found = find(cwd);
-        const [old, now] = [from, to].map((name) =>
-          treeOf(found.repo, idOf(found, name)),
-        );
-        return [...new Set([...old.keys(), ...now.keys()])]
-          .sort(byName)
-          .filter((path) => !same(old.get(path), now.get(path)))
-          .map((path) => {
-            const [a, b] = [old.get(path), now.get(path)];
-            const { added = 0, removed = 0 } = countLines(found.repo, a, b);
-            return {
-              ...{ path, status: !a ? "A" : !b ? "D" : "M" },
-              lines: added + removed,
-            };
-          });
       }),
     untracked: (cwd) => ask("untracked", cwd, () => newFiles(cwd)),
     replacedIn: (cwd) =>

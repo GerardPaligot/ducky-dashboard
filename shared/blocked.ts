@@ -160,8 +160,14 @@ export const placeOf = (step: BlockedStep, inDucky = false): StepId =>
 
 // How many answers of the Chief of Staff went to the agent at this step since the owner
 // last answered it. One that Ducky could not send does not count.
-export function timesAnswered({ blocks = [] }: Blocks, step: BlockedStep) {
-  const mine = blocks.filter((b) => placeOf(b.step) === placeOf(step));
+export function timesAnswered(
+  { blocks = [] }: Blocks,
+  step: BlockedStep,
+  inDucky = false,
+) {
+  const mine = blocks.filter(
+    (b) => placeOf(b.step, inDucky) === placeOf(step, inDucky),
+  );
   const byOwner = mine.findLastIndex(({ events }) =>
     events.some(
       (e) =>

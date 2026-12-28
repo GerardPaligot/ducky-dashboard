@@ -426,13 +426,15 @@ export function createGit(patience = 1) {
           ...["diff", ...plainDiff, "--name-only", "-z", commit, "--"],
         ),
       ),
-    // `status` is a letter, such as "A" for a new file.
-    async statusSince(cwd: string, commit: string) {
+    // `status` is a letter, such as "A" for a new file. With `to`, up to that commit,
+    // whatever the files of the checkout are.
+    async statusSince(cwd: string, commit: string, to?: string) {
       const found = fields(
         await ask(
           cwd,
           forChanges,
-          ...["diff", ...plainDiff, "--name-status", "-z", commit, "--"],
+          ...["diff", ...plainDiff, "--name-status", "-z", commit],
+          ...(to ? [to, "--"] : ["--"]),
         ),
       );
       const files: { status: string; path: string }[] = [];
@@ -440,14 +442,16 @@ export function createGit(patience = 1) {
         files.push({ status: found[i], path: found[i + 1] });
       return files;
     },
-    // The changed lines of each file. Without numbers for one that is not text.
-    linesSince: async (cwd: string, commit: string) =>
+    // The changed lines of each file, in the same way. Without numbers for one that is not
+    // text.
+    linesSince: async (cwd: string, commit: string, to?: string) =>
       new Map(
         fields(
           await ask(
             cwd,
             forChanges,
-            ...["diff", ...plainDiff, "--numstat", "-z", commit, "--"],
+            ...["diff", ...plainDiff, "--numstat", "-z", commit],
+            ...(to ? [to, "--"] : ["--"]),
           ),
         ).map((row): [string, { added?: number; removed?: number }] => {
           const [added, removed, ...path] = row.split("\t");
@@ -459,31 +463,6 @@ export function createGit(patience = 1) {
           ];
         }),
       ),
-    // What changed between two commits, whatever the files of the checkout are.
-    async filesBetween(cwd: string, from: string, to: string) {
-      const diff = ["diff", ...plainDiff];
-      const [names, counts] = await Promise.all([
-        ask(cwd, forChanges, ...diff, "--name-status", "-z", from, to, "--"),
-        ask(cwd, forChanges, ...diff, "--numstat", "-z", from, to, "--"),
-      ]);
-      const lines = new Map(
-        fields(counts).map((row) => {
-          const [added, removed, ...path] = row.split("\t");
-          return [
-            path.join("\t"),
-            added === "-" ? 0 : Number(added) + Number(removed),
-          ];
-        }),
-      );
-      const found = fields(names);
-      const files: { status: string; path: string; lines: number }[] = [];
-      for (let i = 0; i + 1 < found.length; i += 2)
-        files.push({
-          ...{ status: found[i], path: found[i + 1] },
-          lines: lines.get(found[i + 1]) ?? 0,
-        });
-      return files;
-    },
     // The files that no commit has and no rule ignores.
     untracked: async (cwd: string) =>
       fields(

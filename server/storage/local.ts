@@ -1,8 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
+  findingCounts,
   localFinding,
   localReview,
+  type FindingCounts,
   type LocalFinding,
   type LocalReview,
   type SentFixes,
@@ -110,6 +112,26 @@ export function openLocal(path: string) {
         )
         .all(runId)
         .map(toFinding),
+    // The same as `countFindings` for every run at once, without reading the texts. A run
+    // without a finding has none.
+    counts: (): Map<string, FindingCounts> =>
+      new Map(
+        db
+          .prepare(
+            `SELECT runId, count(*) AS found,
+              count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed') AS fixed,
+              count(*) FILTER (WHERE record ->> '$.answer.kind' = 'refused') AS refused,
+              count(*) FILTER (WHERE record -> '$.answer' IS NULL) AS open,
+              count(*) FILTER (WHERE record ->> '$.secret'
+                AND record ->> '$.replacedAt' IS NULL) AS secrets
+            FROM localFindings GROUP BY runId`,
+          )
+          .all()
+          .map((row) => [
+            z.string().parse(row.runId),
+            findingCounts.parse(row),
+          ]),
+      ),
     // The runs that still have a text, for the days that it stays.
     withText: (): string[] =>
       db
