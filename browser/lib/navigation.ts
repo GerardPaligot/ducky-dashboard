@@ -45,7 +45,12 @@ export function projectRoute(): {
   taskId?: string;
   tab: ProjectTab;
 } {
-  const [, projectId, tab, task] = location.hash.match(projectAddress) ?? [];
+  // The tab Code can have only the worktrees of a task or a pull request.
+  const address = location.hash.replace(
+    /^(#projects\/[^/]+\/code)\/worktrees\/.+$/,
+    "$1",
+  );
+  const [, projectId, tab, task] = address.match(projectAddress) ?? [];
   const taskId = task ? taskFromPath(task) : undefined;
   return task && !taskId
     ? { tab: "overview" }
@@ -71,11 +76,13 @@ export function taskHash(projectId: string, taskId: string) {
 
 const github = "https://github.com/";
 
-// The task or the pull request whose worktrees are on screen. Without one, the page has
-// all of them.
-export function worktreeRoute(): WorktreePlace {
+// The task or the pull request whose worktrees are on screen, on the page Worktrees or in
+// the tab Code of a project. Without one, the list has all of them.
+export function worktreeRoute(): Omit<WorktreePlace, "projectId"> {
   const [, kind, item] =
-    location.hash.match(/^#worktrees\/(task|pull)\/(.+)$/) ?? [];
+    location.hash.match(
+      /^#(?:projects\/[^/]+\/code\/)?worktrees\/(task|pull)\/(.+)$/,
+    ) ?? [];
   if (kind === "task")
     return { taskId: item.includes("/") ? undefined : taskFromPath(item) };
   const [, repository, number] =
@@ -85,10 +92,15 @@ export function worktreeRoute(): WorktreePlace {
     : {};
 }
 
-export const worktreeHash = ({ taskId, pull }: WorktreePlace) =>
-  "#worktrees" +
-  (taskId ? "/task/" + encodeURIComponent(taskId) : "") +
-  (pull ? "/pull/" + pull.slice(github.length).replace("/pull/", "/") : "");
+export function worktreeHash({ projectId, taskId, pull }: WorktreePlace) {
+  const item =
+    (taskId ? "/task/" + encodeURIComponent(taskId) : "") +
+    (pull ? "/pull/" + pull.slice(github.length).replace("/pull/", "/") : "");
+  if (!projectId) return "#worktrees" + item;
+  return (
+    projectHash(projectId, { tab: "code" }) + (item && "/worktrees" + item)
+  );
+}
 
 // A notification names its card here.
 export function openFromHash() {

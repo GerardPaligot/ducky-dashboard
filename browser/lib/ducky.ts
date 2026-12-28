@@ -18,7 +18,10 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   go(page: Page, projectId?: string, tab?: ProjectTab): void;
   // The tab of the project on screen.
   tab: ProjectTab;
+  // The tab Code then has all the worktrees of the project.
   showTab(tab: ProjectTab): void;
+  // Shows the worktrees of a task or a pull request, and Back returns to this screen.
+  showWorktrees(place: WorktreePlace): void;
   // Shows an item: a task of the project on screen has an address there.
   open: Open;
   // The card to bring into view on the page of its project, until it did.
@@ -39,8 +42,8 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   away: ReturnType<typeof useAway>;
   update: Update;
   worktrees: Worktrees;
-  // The page Worktrees only shows the ones of this task or pull request.
-  worktreePlace: WorktreePlace;
+  // The page Worktrees or the tab Code only shows the ones of this task or pull request.
+  worktreePlace: Omit<WorktreePlace, "projectId">;
 }
 
 export const DuckyContext = createContext<Ducky | undefined>(undefined);

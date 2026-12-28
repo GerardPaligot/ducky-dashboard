@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 
+const onScreen = (nav) =>
+  nav.locator("[aria-current=page]").getAttribute("aria-label");
+
 // The demo of a cleanup: choose, keep, confirm once, and read the result in the list.
-// A completed task opens the same screen with only its own worktrees.
+// A completed task opens the same list with only its own worktrees, in its project.
 await proveDemo(async (demo) => {
-  const { page, map, nav, dialog, button } = demo;
+  const { page, map, nav, dialog, button, tabs } = demo;
   const { shot, wide, narrow, fits } = demo;
   const section = (title) =>
     map.locator(".section").filter({
@@ -174,17 +177,25 @@ await proveDemo(async (demo) => {
     await button("Clean up 1 worktree").waitFor();
     await bar.getByText(/Everything in this folder is deleted/).waitFor();
   };
+  const task = "#projects/notes/code/worktrees/task/example%2Fnotes%239";
+  const inNotes = async (address) => {
+    assert(page.url().endsWith(address), page.url());
+    await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
+    assert.notEqual(await onScreen(nav), "Worktrees");
+  };
   await onTask();
+  await inNotes(task);
   await page.goBack();
   await dialog.getByRole("heading", { name: title }).waitFor();
   await page.goForward();
   await onTask();
   await page.reload();
   await onTask();
+  await inNotes(task);
   // What the owner clears stays cleared.
   await map.getByLabel(title, { exact: true }).uncheck();
   await heading("Needs a look").click();
-  await map.getByText("Notes · 4 commits are not on GitHub.").waitFor();
+  await map.getByText("4 commits are not on GitHub.").waitFor();
   assert.equal(await bar.count(), 0);
   await map.getByLabel(title, { exact: true }).check();
   await shot("task-view-dark");
@@ -192,18 +203,60 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("task-view-mobile");
   await wide();
+  // A filter of one list is not in the next one.
+  const filter = map
+    .getByRole("region", { name: "Worktrees", exact: true })
+    .getByRole("searchbox");
+  await filter.fill("nothing has this");
   await button("Show all").click();
-  await shows(4, 6, 26);
-  assert.equal(await map.getByText(own).count(), 0);
-  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
-  assert.equal(await bar.count(), 0);
-  assert(page.url().endsWith("#worktrees"));
+  const allNotes = async () => {
+    await shows(2, 2, 4);
+    await inNotes("#projects/notes/code");
+    assert.equal(await map.getByText(own).count(), 0);
+    assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+    assert.equal(await bar.count(), 0);
+  };
+  await allNotes();
+  assert.equal(await row("worktrees/android-downloads").count(), 0);
+  await page.reload();
+  await allNotes();
+  // What needs the owner is in another tab, and Back returns to this one.
+  await page
+    .getByRole("complementary", { name: "Needs you" })
+    .getByRole("button", { name: /^Show all/ })
+    .first()
+    .click();
+  await map.locator(".board").waitFor();
+  await page.goBack();
+  await allNotes();
+  // It took the place of the list of the task.
+  await page.goBack();
+  await dialog.getByRole("heading", { name: title }).waitFor();
 
-  // The menu gives the full list, and so does a task that cannot exist.
-  await openTask();
+  // The tab and the menu give a full list, and so does a task that cannot exist.
   await button("Remove its worktrees").click();
   await onTask();
-  await button("Worktrees").click();
+  // A task over the list leaves it as it was.
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("textbox", { name: "Search" }).fill("Sync notes");
+  await dialog
+    .locator(".row")
+    .filter({ has: page.locator("code").getByText("Task", { exact: true }) })
+    .first()
+    .click();
+  await dialog.getByRole("heading", { name: /^Sync notes/ }).waitFor();
+  assert(page.url().includes("#projects/notes/code/tasks/"), page.url());
+  await page.keyboard.press("Escape");
+  await onTask();
+  await inNotes(task);
+  await tabs.getByRole("button", { name: /^Code/ }).click();
+  await allNotes();
+  await page.evaluate(
+    () => (location.hash = "#projects/notes/code/worktrees/task/%zz"),
+  );
+  await shows(2, 2, 4);
+  assert.equal(await button("Show all").count(), 0);
+  await nav.getByRole("button", { name: "Worktrees", exact: true }).click();
   await shows(4, 6, 26);
   await page.evaluate(() => (location.hash = "#worktrees/task/%zz"));
   await shows(4, 6, 26);
@@ -220,15 +273,13 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert(await all.isDisabled());
   await later(page.getByText("Demo · 1 of 1 worktree removed"));
-  await shows(3, 6, 26);
+  await shows(1, 2, 4);
+  await inNotes("#projects/notes/code");
   assert(await all.isEnabled());
   await openTask();
   await dialog.getByRole("heading", { name: title }).waitFor();
   assert.equal(await button("Remove its worktrees").count(), 0);
-  await page.evaluate(
-    (id) => (location.hash = "#worktrees/task/" + encodeURIComponent(id)),
-    "example/notes#9",
-  );
+  await page.evaluate((address) => (location.hash = address), task);
   await map
     .getByText("1 worktree removed, 0 stayed. About 412 MB freed.")
     .waitFor();
@@ -255,7 +306,8 @@ await proveDemo(async (demo) => {
 });
 
 // A paired phone can do the same as the Mac.
-await prove(async ({ page, base, map, button, narrow, fits, shot }) => {
+await prove(async (tools) => {
+  const { page, base, map, button, narrow, fits, shot } = tools;
   await page.route("https://phone.test/**", async (route) =>
     route.fulfill({
       response: await route.fetch({
@@ -270,10 +322,29 @@ await prove(async ({ page, base, map, button, narrow, fits, shot }) => {
   );
   await button("Remove its worktrees").click();
   await button("Clean up 1 worktree").waitFor();
+  const own = map.getByText("Only the worktrees of the task");
+  await own.waitFor();
+  const inNotes = () => {
+    assert(page.url().includes("#projects/notes/code"), page.url());
+  };
+  inNotes();
   assert(await fits(map));
   await shot("task-list-mobile");
+  await button("Show all").click();
+  await map.getByText("Select all 2").waitFor();
+  assert.equal(await own.count(), 0);
+  inNotes();
+  assert(await fits(map));
+  await shot("project-list-mobile");
+  await page.goBack();
+  await button("Remove its worktrees").click();
+  await own.waitFor();
+  await page.reload();
+  await own.waitFor();
+  inNotes();
   await button("Clean up 1 worktree").click();
   await later(page.getByText("Demo · 1 of 1 worktree removed"));
   await map.getByText("About 412 MB freed.").waitFor();
+  inNotes();
   assert(await fits(map));
 });

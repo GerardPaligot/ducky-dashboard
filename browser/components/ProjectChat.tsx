@@ -69,11 +69,14 @@ export function ProjectChats({
       covered
     )
       return;
-    const all = [
-      ...row.current!.querySelectorAll<HTMLElement>(".project-chat"),
-    ];
+    const chats = row.current!;
+    const all = [...chats.querySelectorAll<HTMLElement>(".project-chat")];
     const same = all.find((el) => el.dataset.bot === focused.current);
-    (same ?? all[0]).querySelector<HTMLElement>("a, button")?.focus();
+    // A dialog whose button is gone gives the focus to an older element, just after this.
+    queueMicrotask(() => {
+      if (!chats.contains(document.activeElement))
+        (same ?? all[0]).querySelector<HTMLElement>("a, button")?.focus();
+    });
   });
   return (
     <div

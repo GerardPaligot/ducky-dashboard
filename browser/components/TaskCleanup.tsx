@@ -1,21 +1,24 @@
 import { Trash2 } from "lucide-react";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { worktreeHash } from "../lib/navigation.ts";
-import { readyWorktrees, useWorktreeList } from "../lib/worktrees.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { readyIn, useWorktreeList } from "../lib/worktrees.ts";
 
 // Offers to remove what a completed task leaves on the Mac.
 export function TaskCleanup({ task }: { task: Task }) {
   const { data } = useWorktreeList(!!task.completed, 60_000);
-  const place = { taskId: task.id };
-  if (!task.completed || !readyWorktrees(data, place).length) return null;
+  const { project: here, showWorktrees, task: onScreen, tasks } = useDucky();
+  // A project can also show a task that is not its own.
+  const isOwn = [onScreen, ...tasks].some((t) => t?.id === task.id);
+  const { project, ready } = readyIn(
+    data,
+    { taskId: task.id },
+    isOwn ? here : undefined,
+  );
+  if (!task.completed || !ready.length) return null;
   return (
     <button
       className="secondary mb-3"
-      onClick={() => {
-        // In the history, so Back returns to the task.
-        location.hash = worktreeHash(place);
-        document.querySelector("main")?.scrollTo(0, 0);
-      }}
+      onClick={() => showWorktrees({ projectId: project?.id, taskId: task.id })}
     >
       <Trash2 />
       Remove its worktrees

@@ -3,6 +3,7 @@ import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
+import { type WorktreePlace } from "../shared/schema/worktrees.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { GithubNotice } from "./components/GithubUse.tsx";
@@ -26,6 +27,7 @@ import {
   pageHash,
   projectHash,
   projectRoute,
+  worktreeHash,
   worktreeRoute,
   type Overlay,
   type Page,
@@ -153,7 +155,21 @@ export function App() {
     move(projectHash(projectId!, { taskId: id, tab }), push, state);
   }
   function showTab(next: ProjectTab) {
-    if (next !== tab) move(projectHash(projectId!, { tab: next }), true);
+    const limited = !!(worktreePlace.taskId || worktreePlace.pull);
+    if (next === tab && !limited) return;
+    // All the worktrees take the place of those of a task or a pull request.
+    move(projectHash(projectId!, { tab: next }), next !== tab);
+    setWorktreePlace({});
+  }
+  // Not every page has its address while it is on screen, and Back needs it.
+  function keepAddress() {
+    if (!location.hash.startsWith(pageHash(page)))
+      history.replaceState(null, "", pageHash(page));
+  }
+  function showWorktrees(place: WorktreePlace) {
+    keepAddress();
+    location.hash = worktreeHash(place);
+    document.querySelector("main")?.scrollTo(0, 0);
   }
   function open(asked: Entry, place = show) {
     if (asked.kind === "Lesson") {
@@ -207,9 +223,7 @@ export function App() {
       setOver(false);
       return showTab("board");
     }
-    // Not every page has its address while it is on screen.
-    if (!location.hash.startsWith(pageHash(page)))
-      history.replaceState(null, "", pageHash(page));
+    keepAddress();
     const tab = !asked
       ? "board"
       : asked.kind === "Roadmap"
@@ -292,6 +306,7 @@ export function App() {
     report: notice.report,
     show,
     showTab,
+    showWorktrees,
     spot,
     tab,
     update,

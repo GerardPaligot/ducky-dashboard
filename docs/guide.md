@@ -1433,13 +1433,15 @@ To clean up, on your Mac or on a paired device:
 4. Watch the rows leave. Each worktree leaves the list and the numbers as soon as it is removed, and the line at the bottom gives the progress. At the end, this line has the number removed, the number that stayed and the space that was freed. **Show the removed worktrees** opens their titles.
 5. Read why the others stayed. A worktree that stayed, or whose removal is not confirmed, keeps its row with the reason until you choose **Dismiss**. If every worktree was removed, there is nothing more to read. The line then also goes away when you leave the page.
 
-Ducky also brings you to this page when there is something to clean:
+Ducky also brings you to these worktrees when there is something to clean:
 
 - The home page, **Overview**, shows the number of worktrees that are ready to clean and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky, but not the worktrees that you keep. The size says **at least** while Ducky does not know all of them.
-- After you [merge a pull request](#merge-a-pull-request) in Ducky, the page offers **Remove its worktrees** as soon as one of them is ready to clean. You then see only the worktrees of the author, the reviewers and the fixers. The ready ones are already selected, and the others say why they stay. If you ignore the offer, nothing is removed.
-- A completed task has **Remove its worktrees**. It shows only the worktrees of this task, and the ready ones are already selected.
+- After you [merge a pull request](#merge-a-pull-request) in Ducky, the page offers **Remove its worktrees** as soon as one of them is ready to clean. You then see only the worktrees of the author, the reviewers and the fixers. The ready ones are already selected, and the others say why they stay. If you ignore the offer, nothing is removed. If you merged from the page of its project, the button opens the tab [**Code**](#clean-up-one-project) of this project, even if you went to another page since. If you merged from somewhere else, it opens the page **Worktrees**.
+- A completed task has **Remove its worktrees**. It shows only the worktrees of this task, and the ready ones are already selected. If you opened the task from its project, you stay in this project. From somewhere else, such as the home page, the button opens the page **Worktrees**.
 
-**Show all** goes back to the full list. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
+If the project has no worktree to remove for this task or pull request, because they are in another folder, the button also opens the page **Worktrees**.
+
+**Show all** shows the full list: all the worktrees of the project in its tab **Code**, or those of every project on the page. **Back** returns to the screen where you chose **Remove its worktrees**. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
 - A new check keeps your selection. A worktree that changed, for example because an agent started there, leaves it, and the page says so.
@@ -1477,6 +1479,7 @@ You select these worktrees one by one. **Select all**, the number on the home pa
 Open a project and choose **Code**. Below the pull requests, **Worktrees** works like the page **Worktrees**, with only the worktrees of the repository of this project.
 
 - Ducky checks them when you open the tab, then every five minutes while it is open, without waiting for the other projects. The last result stays on screen during a new check, or when a check fails.
+- **The address** keeps this list, also when it only has the worktrees of a task or a pull request. A reload shows the same.
 - **Select all** and **Clean up** only cover this project. You stay in the project, and the result is in the tab. A selection in one project is not in another one, nor in the page. **Keep** counts everywhere.
 - Ducky does one cleanup at a time. While one runs from another page, the buttons are disabled and the page says why.
 - When several projects in Ducky use the same repository, each one shows the same worktrees and names the others.
