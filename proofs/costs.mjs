@@ -9,6 +9,12 @@ const taskAt = (project, number) =>
 const parts = ({ page, map, dialog }) => ({
   cost: dialog.getByRole("region", { name: "Cost", exact: true }),
   costs: map.getByRole("region", { name: "Costs", exact: true }),
+  // One of the numbers at the top of the tab Results.
+  figure: (name) =>
+    map
+      .getByRole("region", { name: "How the work goes" })
+      .locator("dl > div")
+      .filter({ hasText: name }),
   waiting: map.getByLabel("Wait once an account has used"),
   hash: () => new URL(page.url()).hash,
   goTo: (address) =>
@@ -20,7 +26,7 @@ const parts = ({ page, map, dialog }) => ({
 // The task, the project and the row of a merged task.
 await proveDemo(async (demo) => {
   const { page, map, dialog, rows, narrow, wide, fits } = demo;
-  const { cost, costs, hash, goTo } = parts(demo);
+  const { cost, costs, figure, hash, goTo } = parts(demo);
   const views = areaViewsOf(demo);
 
   // Five agents. One has no known price, and one could not be read.
@@ -73,10 +79,7 @@ await proveDemo(async (demo) => {
   await goTo("projects/plants/results");
   const days = (count) =>
     map.getByRole("button", { name: `Last ${count} days`, exact: true });
-  const average = map
-    .getByRole("region", { name: "How the work goes" })
-    .locator("dl > div")
-    .filter({ hasText: "Cost for a merged task" });
+  const average = figure("Cost for a merged task");
   const total = costs.locator("dl > div").filter({ hasText: "Total" });
   const top = costs.getByRole("list", { name: "Most expensive tasks" });
   const shares = (name) => costs.getByRole("list", { name, exact: true });
@@ -285,7 +288,7 @@ const of = (output, amount) => ({
 await prove(async (demo) => {
   const { page, map, dialog, button, base, shot } = demo;
   const { pickBot, adjust, fits, narrow, wide } = demo;
-  const { cost, costs, waiting, goTo } = parts(demo);
+  const { cost, costs, figure, waiting, goTo } = parts(demo);
   const { projectId, synthetic } = await answerProject(page);
   const agentId = "sample1";
   // Each one is an answer, or a promise of one. Undefined fails.
@@ -309,7 +312,7 @@ await prove(async (demo) => {
     });
   for (const path of [
     ...["/api/costs/task", "/api/costs/project"],
-    ...["/api/quotas", "/api/limits"],
+    ...["/api/quotas", "/api/limits", "/api/results"],
   ])
     await answer(path);
   const wait = (path) => {
@@ -367,14 +370,25 @@ await prove(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // The project, in the same way.
+  answers["/api/results"] = {
+    ...{ since: new Date().toISOString(), repository: "example/android" },
+    ...{ steps: [], findings: [], pulls: [], works: [], checks: [] },
+    causes: [],
+  };
   await goTo(`projects/${projectId}/results`);
   await costs.getByRole("alert").waitFor();
-  const period = (days) => ({
-    ...{ days, total: nothing, merged: { count: 1, partial: true } },
+  const average = figure("Cost for a merged task");
+  const count = figure("Merged tasks");
+  assert.match(await average.innerText(), /task\s+Unknown$/);
+  assert.match(await count.innerText(), /tasks\s+Unknown$/);
+  const period = (days, merged) => ({
+    ...{ days, total: nothing, merged: { ...merged, partial: true } },
     ...{ tasks: [], bots: [] },
   });
   answers["/api/costs/project"] = {
-    periods: [period(7), period(30)],
+    // Nobody could read the only merged task of the last 30 days. For the last 7 days, one
+    // of two has an amount.
+    periods: [period(7, { count: 2, average: 3 }), period(30, { count: 1 })],
     merged: [],
   };
   await costs.getByRole("button", { name: "Retry" }).click();
@@ -384,7 +398,11 @@ await prove(async (demo) => {
   const total = costs.locator("dl > div").filter({ hasText: "Total" });
   assert.match(await total.innerText(), /Unknown/);
   assert.doesNotMatch(await costs.innerText(), /\$/);
+  assert.match(await count.innerText(), /tasks\s+1\s/);
+  assert.match(await average.innerText(), /task\s+Unknown\s+Not complete$/);
   await shot("live-project-unknown");
+  await map.getByRole("button", { name: "Last 7 days" }).click();
+  assert.match(await average.innerText(), /task\s+\$3\.00\s+Not complete$/);
 
   // The setting: a refusal keeps the old limit and says why.
   await goTo("settings");
