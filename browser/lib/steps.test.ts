@@ -2,10 +2,12 @@ import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import {
   type ShownRoadmap,
   type ShownStep,
 } from "../../shared/schema/roadmaps.ts";
+import { stepLabel } from "../../shared/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   agentsAtWork,
@@ -17,6 +19,7 @@ import {
   mergeNote,
   namesOf,
   overNote,
+  isTheirTurn,
   phaseOf,
   phasesOf,
   plannedTasks,
@@ -357,7 +360,7 @@ const inState = (state: ShownRoadmap["state"], steps = everyState) =>
   roadmap(steps, { state });
 
 test("a plan says in words how far its steps are", () => {
-  const words = (plan: ShownRoadmap) => phasesOf(plan).map((p) => p.text);
+  const words = (plan: ShownRoadmap) => phasesOf(plan, []).map((p) => p.text);
   const running = inState({ kind: "running", at });
   assert.deepEqual(words(running), [
     ...["1 done", "2 at work", "2 need you", "2 wait", "1 left out"],
@@ -373,13 +376,31 @@ test("a plan says in words how far its steps are", () => {
   );
 });
 
+test("a step that is ready to merge is the turn of the owner, as its line says", () => {
+  const pull = { number: 7, url: "https://github.com/example/app/pull/7" };
+  const ready = step("a", { state: { kind: "ready" }, pull });
+  const plan = inState({ kind: "running", at }, [ready]);
+  const pr = {
+    ...{ ...pull, title: "Change", branch: "work", baseRefName: "main" },
+    ...{ intoDefault: true, mine: true, updatedAt: "" },
+    ...{ ci: "passed", review: "approved", mergeState: "allowed" },
+  } as PR;
+  const says = (prs: PR[]) => phasesOf(plan, prs).map((p) => p.text);
+  assert.equal(stepLabel(ready, [pr]).label, "Ready to merge");
+  assert.deepEqual(says([pr]), ["1 ready to merge"]);
+  assert.deepEqual(says([]), ["1 waits"]);
+  assert(isTheirTurn(ready, plan, [pr]));
+  assert(!isTheirTurn(ready, plan, []));
+  assert(!isTheirTurn(ready, inState({ kind: "stopped", at }), [pr]));
+});
+
 test("a stopped plan asks nothing, and says which steps never started", () => {
   const stopped = inState({ kind: "stopped", at });
   assert.deepEqual(
-    everyState.map((s) => phaseOf(s, stopped)),
+    everyState.map((s) => phaseOf(s, stopped, [])),
     [...["done", "works", "works", "never", "waits", "waits", "never"], "left"],
   );
-  assert(phasesOf(stopped).some((p) => p.text === "2 not started"));
+  assert(phasesOf(stopped, []).some((p) => p.text === "2 not started"));
 });
 
 test("the plan at work comes before a new version of it, and a refused one never", () => {

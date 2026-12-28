@@ -14,11 +14,11 @@ import { Status } from "./ui.tsx";
 
 // Where the plan of a project is. The tab of the tasks has all of it.
 export function PlanCard({ project }: { project: DuckyProject }) {
-  const { data, open } = useDucky();
+  const { data, open, pulls } = useDucky();
   const plan = mainPlan(roadmapsOf(project.id, data));
   if (!plan) return null;
   const { title } = planTitle(plan, data);
-  const counts = phasesOf(plan);
+  const counts = phasesOf(plan, pulls);
   return (
     <section aria-label={title}>
       <h2>
@@ -38,7 +38,7 @@ export function PlanCard({ project }: { project: DuckyProject }) {
           aria-label={counts.map(({ text }) => text).join(", ")}
         >
           {plan.steps.map((step) => (
-            <i key={step.key} className={phaseTone(step, plan)} />
+            <i key={step.key} className={phaseTone(step, plan, pulls)} />
           ))}
         </div>
         <p>

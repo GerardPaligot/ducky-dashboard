@@ -37,6 +37,7 @@ import {
   agentsAtWork,
   approvalProblem,
   doneOf,
+  isTheirTurn,
   leadName,
   mergeNote,
   namesOf,
@@ -303,21 +304,21 @@ function ProposedStep({ step, number, names }: StepProps) {
 
 function StepLine({ roadmap, step, number, names }: StepProps) {
   const { pulls } = useDucky();
-  const stuck = roadmap.state.kind === "running" && needsOwner(step.state);
-  // What the owner chose, until the step starts or stops to need them.
-  const [choice, setChoice] = useState({ stuck, open: stuck });
-  const open = choice.stuck === stuck ? choice.open : stuck;
+  const asks = isTheirTurn(step, roadmap, pulls);
+  const [open, setOpen] = useState(asks);
+  // What the owner chose counts until the step starts or stops to ask them.
+  const [asked, setAsked] = useState(asks);
+  if (asks !== asked) {
+    setAsked(asks);
+    setOpen(asks);
+  }
   const { tone, label } = stepLabel(step, pulls);
   return (
     <li>
       <details
         className="step"
         open={open}
-        onToggle={(e) => {
-          // It also says when the page itself opened or closed it.
-          const now = e.currentTarget.open;
-          if (now !== open) setChoice({ stuck, open: now });
-        }}
+        onToggle={(e) => setOpen(e.currentTarget.open)}
       >
         <summary>
           <ChevronRight />

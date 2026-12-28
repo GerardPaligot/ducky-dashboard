@@ -2,20 +2,15 @@ import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, contrast, useTheme, viewsOf } from "./lib/views.mjs";
 
-const parts = ({ page, map, tabs }) => {
-  const area = (name) => map.getByRole("region", { name, exact: true });
+const parts = (demo) => {
+  const { page, map } = demo;
+  const { area, board, enter, focused, named } = partsOf(demo);
   const title = "Rules from the reviews";
   const card = page.getByRole("dialog", { name: title, exact: true });
-  // Only with the keyboard, once the page can take it.
-  const enter = async (target) => {
-    await target.click({ trial: true });
-    await target.focus();
-    await page.keyboard.press("Enter");
-  };
-  const focused = (target) => target.and(page.locator(":focus")).waitFor();
   const opened = async () => {
     await card.waitFor();
     await page.waitForFunction(
@@ -45,8 +40,7 @@ const parts = ({ page, map, tabs }) => {
     choose: (answer, number) =>
       card.getByRole("button", { name: `${answer} rule ${number}` }),
     inCard: (name) => card.getByRole("button", { name, exact: true }),
-    tab: (name) =>
-      tabs.getByRole("button", { name: new RegExp("^" + name) }).click(),
+    tab: (name) => named(name).click(),
     enter,
     focused,
     asked,
@@ -62,7 +56,7 @@ const parts = ({ page, map, tabs }) => {
       await focused(asked);
     },
     dropped: "Close the proposals",
-    board: map.getByRole("button", { name: /^Board/ }),
+    board,
     needs: map.getByRole("heading", { name: /^(Needs you|Nothing needs you)/ }),
   };
 };

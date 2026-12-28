@@ -3,6 +3,7 @@ import { roadmapRequest } from "../shared/schema/roadmaps.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
+import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 const theme = (page, name) =>
@@ -10,14 +11,9 @@ const theme = (page, name) =>
     document.documentElement.dataset.theme = value;
   }, name);
 
-const planTools = ({ page, map, dialog, tabs, narrow, wide, fits, shot }) => {
-  const card = (name) => map.getByRole("region", { name, exact: true });
-  // Only with the keyboard, once the page can take it.
-  const enter = async (target) => {
-    await target.click({ trial: true });
-    await target.focus();
-    await page.keyboard.press("Enter");
-  };
+const planTools = (demo) => {
+  const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
+  const { area: card, enter, focused } = partsOf(demo);
   return {
     card,
     toApprove: card("Plan to approve"),
@@ -50,6 +46,7 @@ const planTools = ({ page, map, dialog, tabs, narrow, wide, fits, shot }) => {
       await later(notice, { state: "hidden", within: 15000 });
     },
     enter,
+    focused,
     async views(title, area, top = area) {
       await top.scrollIntoViewIfNeeded();
       await shot(title + "-dark");
@@ -73,7 +70,7 @@ await proveDemo(async (demo) => {
   const { preview } = demo;
   const { card, toApprove, atWork, stepsOf, foldOf, numbersIn } =
     planTools(demo);
-  const { says, toast, enter, views, unfold, overview, openPlan } =
+  const { focused, says, toast, enter, views, unfold, overview, openPlan } =
     planTools(demo);
   const project = async (id) => {
     await page.goto("about:blank");
@@ -82,7 +79,6 @@ await proveDemo(async (demo) => {
   };
   const inPlan = (plan, name) =>
     plan.getByRole("button", { name, exact: true });
-  const focused = (target) => target.and(page.locator(":focus")).waitFor();
 
   // The card says who, when and why, and what only the owner can do.
   await project("browser");
@@ -171,7 +167,7 @@ await proveDemo(async (demo) => {
     await inPlan(atWork, "Simulate: work goes on").click();
     await stepsOf(atWork).first().getByText("Ready to merge").waitFor();
     await stepsOf(atWork).last().getByText("Waiting").waitFor();
-    await unfold(stepsOf(atWork).first());
+    // It is the turn of the owner, so the step opened by itself.
     await stepsOf(atWork).first().getByRole("button", { name: /^#/ }).waitFor();
     await inPlan(atWork, "Simulate: work goes on").click();
     await atWork.getByText("1 step done", { exact: true }).waitFor();
@@ -223,6 +219,10 @@ await proveDemo(async (demo) => {
 
     // A plan that runs, until its last merge.
     await project("plants");
+    await overview();
+    await atWork.getByText("1 ready to merge", { exact: true }).waitFor();
+    await atWork.getByText("6 wait", { exact: true }).waitFor();
+    await enter(openPlan);
     await atWork.getByText("5 of 15 done").waitFor();
     await atWork
       .getByText(
@@ -251,8 +251,8 @@ await proveDemo(async (demo) => {
     await line.scrollIntoViewIfNeeded();
     await shot("unfolded-" + size);
 
-    // It stays open when a step joins it.
-    await unfold(stepsOf(atWork).first());
+    // It stays open when a step joins it. The one that is ready to merge is open.
+    assert.equal(await atWork.locator(".step[open]").count(), 2);
     await stepsOf(atWork)
       .first()
       .getByRole("button", { name: /^Merge/ })

@@ -6,9 +6,11 @@ import {
   inOrder,
   isOver,
   mergesFirst,
-  needsOwner,
+  stepLabel,
+  type StepLabel,
 } from "../../shared/roadmaps.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import {
   type After,
   type ShownRoadmap,
@@ -56,19 +58,36 @@ export function planTitle(plan: ShownRoadmap, data: Snapshot) {
 export const doneOf = ({ steps }: ShownRoadmap) =>
   `${steps.filter((s) => s.state.kind === "done").length} of ${steps.length} done`;
 
-type Phase = "done" | "works" | "needs" | "waits" | "never" | "left";
+type Phase = "done" | "works" | "merge" | "needs" | "waits" | "never" | "left";
 
-// How far a step is, for a plan in a few words.
-export function phaseOf({ state }: ShownStep, plan: ShownRoadmap): Phase {
-  if (state.kind === "done" || state.kind === "left") return state.kind;
-  if (state.kind === "working" || state.kind === "review") return "works";
-  if (plan.state.kind === "stopped" && !hasStarted(state)) return "never";
-  return plan.state.kind === "running" && needsOwner(state) ? "needs" : "waits";
+const phaseOfLabel: Record<StepLabel, Phase> = {
+  Done: "done",
+  "At work": "works",
+  "In review": "works",
+  "Ready to merge": "merge",
+  "Needs you": "needs",
+  Waiting: "waits",
+  "Pull request open": "waits",
+  "Left out": "left",
+};
+
+// How far a step is, for a plan in a few words. Its line has the same label.
+export function phaseOf(step: ShownStep, plan: ShownRoadmap, prs: PR[]): Phase {
+  const phase = phaseOfLabel[stepLabel(step, prs).label];
+  if (phase !== "needs" && phase !== "waits") return phase;
+  if (plan.state.kind === "stopped" && !hasStarted(step.state)) return "never";
+  return plan.state.kind === "running" ? phase : "waits";
 }
+
+// The owner decides, or merges.
+export const isTheirTurn = (step: ShownStep, plan: ShownRoadmap, prs: PR[]) =>
+  plan.state.kind === "running" &&
+  ["needs", "merge"].includes(phaseOf(step, plan, prs));
 
 const phases: Record<Phase, { tone: string; words: (n: number) => string }> = {
   done: { tone: "passed", words: (n) => `${n} done` },
   works: { tone: "running", words: (n) => `${n} at work` },
+  merge: { tone: "passed", words: (n) => `${n} ready to merge` },
   needs: {
     tone: "waiting",
     words: (n) => (n === 1 ? "1 needs you" : `${n} need you`),
@@ -78,12 +97,12 @@ const phases: Record<Phase, { tone: string; words: (n: number) => string }> = {
   left: { tone: "left", words: (n) => `${n} left out` },
 };
 
-export const phaseTone = (step: ShownStep, plan: ShownRoadmap) =>
-  phases[phaseOf(step, plan)].tone;
+export const phaseTone = (step: ShownStep, plan: ShownRoadmap, prs: PR[]) =>
+  phases[phaseOf(step, plan, prs)].tone;
 
 // How many steps are in each phase, without the empty ones.
-export function phasesOf(plan: ShownRoadmap) {
-  const found = plan.steps.map((step) => phaseOf(step, plan));
+export function phasesOf(plan: ShownRoadmap, prs: PR[]) {
+  const found = plan.steps.map((step) => phaseOf(step, plan, prs));
   return Object.entries(phases).flatMap(([name, { tone, words }]) => {
     const count = found.filter((phase) => phase === name).length;
     return count ? [{ tone, text: words(count) }] : [];

@@ -196,8 +196,8 @@ The page of a project has six tabs. Try them in the [sample project](http://127.
 
 A project that uses Play Console also has the tab [**Crashes**](#see-the-crashes-and-the-anrs).
 
-- **The plan** has a small card in **Overview**. It says how many steps are done. Its bar has one part for each step, and the words below say how many work, need you or wait. **Open the plan** opens the full plan in **Tasks**. Without a plan, or when you refused it, there is no card.
-- **Ready to start** has at most five tasks that are **Ready**, in the same order as [**Up next**](#choose-projects). The tasks of a plan are not there. **All tasks** opens the tab **Tasks**.
+- **The plan** has a small card in **Overview**. It says how many steps are done. Its bar has one part for each step, and the words below say how many work, need you, wait or are ready to merge. **Open the plan** opens the full plan in **Tasks**. Without a plan, or when you refused it, there is no card.
+- **Ready to start** has at most five tasks that are **Ready**, in the same order as [**Up next**](#choose-projects). The tasks that a plan still has to do are not there, nor those whose step is done. A task that you left out, or that a stopped plan did not finish, can be there again. **All tasks** opens the tab **Tasks**.
 - **The address** keeps the tab. A reload, a saved link and the Back button of the browser show the same tab again.
 - **On a phone**, the tabs are on one line. Swipe the line to see the others.
 
@@ -1022,7 +1022,7 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
 
 ### Read, change and approve a plan
 
-The card of the full plan is at the top of the tab **Tasks** of the project. A plan to approve, or a new version of it, is also in **Needs you**. Select it there to open the card. The card shows all that you need to decide, so no step is closed. All of this works from a phone and a paired device.
+The card of the full plan is at the top of the tab **Tasks** of the project. A plan to approve, a new version of it, or a plan with a step that needs you is also in **Needs you**. Select it there to open the card. The card of a plan to approve shows all that you need to decide, so no step is closed. All of this works from a phone and a paired device.
 
 - A plan has at most 30 steps that are not over. A step is over when it is done or left out. If the plan is too long, Ducky refuses it and tells the Chief of Staff how many steps to remove.
 - Each step has a task, a teammate, a reason, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
@@ -1040,7 +1040,7 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 
 In **Overview**, a small card says [how far the plan is](#find-your-way-in-a-project). Choose **Open the plan** to see the full one, in the tab **Tasks**.
 
-Once you approved the plan, each step has one line, with its state, its task, its bot and what it waits for. A step waits, works, is in review, has an open pull request, is ready to merge, is done or needs you. Select the line to open the step, and select it again to close it. An open step has its reason, its direction, its agent, its pull request and **Open the task**. If the pull request is open but not ready to merge, the step says why. A step that needs you is open at first.
+Once you approved the plan, each step has one line, with its state, its task, its bot and what it waits for. A step waits, works, is in review, has an open pull request, is ready to merge, is done or needs you. Select the line to open the step, and select it again to close it. An open step has its agent, its pull request and **Open the task**. It has its direction until it starts, and its reason until it is over. If the pull request is open but not ready to merge, the step says why. A step that needs you or that is ready to merge is open at first.
 
 A step is done when its pull request is merged, or when its agent finished without one.
 
@@ -1075,7 +1075,7 @@ It gives one answer, with a reason:
 - **Answer the agent**, only for what the task, the plan or the rules of the project already settle. Ducky sends the message to the agent, in its own conversation, and the workflow goes on from the same step.
 - **Ask you**, for a change of the goal, for access, security, stored data or costs, for a weaker test or a skipped check, and when it is not sure. If one of several questions is yours, all of them wait for you, and nothing is sent. The task is in **Needs you**, with the question and a suggested answer. Change it if you want, then choose **Send to the agent**. This also works from a phone.
 
-The task shows each time that its agent was blocked: what the agent wrote, the answer, its reason and what happened next. The card of the plan says that the Chief of Staff answered, with a link.
+The task shows each time that its agent was blocked: what the agent wrote, the answer, its reason and what happened next. Open the step in the card of the plan to see that the Chief of Staff answered, with a link.
 
 - After two answers at the same step, the next one asks you. Your own answer starts a new count.
 - If the look fails or gives no answer, Ducky asks you.
@@ -1429,7 +1429,7 @@ You select these worktrees one by one. **Select all**, the number on the home pa
 
 Open a project and choose **Code**. Below the pull requests, **Worktrees** works like the page **Worktrees**, with only the worktrees of the repository of this project.
 
-- Ducky checks them only when you open the tab, without waiting for the other projects. The last result stays on screen during a new check, or when a check fails.
+- Ducky checks them when you open the tab, then every five minutes while it is open, without waiting for the other projects. The last result stays on screen during a new check, or when a check fails.
 - **Select all** and **Clean up** only cover this project. You stay in the project, and the result is in the tab. A selection in one project is not in another one, nor in the page. **Keep** counts everywhere.
 - Ducky does one cleanup at a time. While one runs from another page, the buttons are disabled and the page says why.
 - When several projects in Ducky use the same repository, each one shows the same worktrees and names the others.

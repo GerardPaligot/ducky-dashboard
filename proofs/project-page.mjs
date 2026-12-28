@@ -131,25 +131,7 @@ await prove(async (proof) => {
       .getByRole("img")
       .locator(":scope > *")
       .all()) {
-      const ratio = await part.evaluate((el) => {
-        const pen = document.createElement("canvas").getContext("2d");
-        const light = (color) => {
-          pen.clearRect(0, 0, 1, 1);
-          pen.fillStyle = color;
-          pen.fillRect(0, 0, 1, 1);
-          const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map((v) => {
-            const c = v / 255;
-            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const styles = getComputedStyle(document.documentElement);
-        const [a, b] = [
-          light(getComputedStyle(el).backgroundColor),
-          light(styles.getPropertyValue("--card")),
-        ].sort((x, y) => y - x);
-        return (a + 0.05) / (b + 0.05);
-      });
+      const ratio = await contrast(part, { fill: true });
       assert(ratio >= 3, `${ratio.toFixed(2)} in ${value}`);
     }
     for (const text of await card.locator(".status").all())
@@ -207,6 +189,14 @@ await prove(async (proof) => {
     card.getByRole("button", { name: "Try again: Example task 4" }),
     refreshed,
   );
+  // Also when it gets stuck a second time, after they closed it.
+  const again = card.getByRole("button", { name: "Try again: Example task 4" });
+  await enter(fourth.locator("summary"));
+  await again.waitFor({ state: "hidden" });
+  plan.steps[3].state = { kind: "working" };
+  await later(fourth.getByText("At work", { exact: true }), refreshed);
+  plan.steps[3].state = { kind: "stopped", reason: "The agent stopped." };
+  await later(again, refreshed);
   // A waiting step says what holds it back now, which is not always a step.
   const note = "No account is under the limit.";
   plan.steps[6].state = { kind: "waiting", note };
