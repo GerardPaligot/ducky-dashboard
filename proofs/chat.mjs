@@ -349,7 +349,7 @@ await proveDemo(async (demo) => {
   await working.waitFor();
   // The one in Conversations.
   assert.equal(await map.getByText("Scout").count(), 1);
-  assert.equal(await page.locator("article").getByText("Scout").count(), 0);
+  assert.equal(await page.locator(".rail").getByText("Scout").count(), 0);
   await tabs.getByText("Activity").click();
   assert.equal(await map.getByText("Scout").count(), 1);
   await tabs.getByText("Agents").click();

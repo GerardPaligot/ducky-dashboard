@@ -1,0 +1,418 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { heldBy } from "../../shared/held.ts";
+import { type Activity } from "../../shared/schema/activity.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Health } from "../../shared/schema/health.ts";
+import {
+  type LinkedProject,
+  type SourceProject,
+} from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
+import { type ServiceStatus } from "../../shared/schema/services.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { withServices } from "../../shared/services.ts";
+import { needs, waitsSince } from "./needs.ts";
+import {
+  branchEntry,
+  key,
+  prEntry,
+  queue,
+  roadmapEntry,
+  runEntry,
+  taskEntry,
+  type Entry,
+  type QueueItem,
+} from "./work.ts";
+
+const at = "2026-01-02T10:00:00.000Z";
+
+const pull = (project: string, number: number, more: Partial<PR> = {}): PR => ({
+  ...{ number, title: `Change ${number}`, branch: "topic-" + number },
+  url: `https://github.com/example/${project}/pull/${number}`,
+  ...{ ci: "failed", review: "pending" },
+  ...more,
+});
+
+const agent = (id: string, more: Partial<Agent> = {}): Agent => ({
+  ...{ id, title: "Agent " + id, orchestrator: "paseo", provider: "codex" },
+  ...{ canStop: true, canOpen: false, updatedAt: at },
+  ...{ status: "done", unread: true },
+  ...more,
+});
+
+type Page = Partial<Pick<Snapshot, "agents" | "prs" | "tasks">>;
+
+// An overview with one project for each name, and what the page of each one has.
+function world(pages: Record<string, Page>, more: Partial<Snapshot> = {}) {
+  const names = Object.keys(pages);
+  const sources = names.map((name): SourceProject => ({
+    ...{ id: "/work/" + name, name, repository: "example/" + name },
+    ...{ orchestrators: ["paseo"], canStart: false },
+    ...{ workspaceCount: 0, workspaces: [] },
+  }));
+  const projects = names.map((name): LinkedProject =>
+    withServices({
+      ...{ id: name, name, sourceId: "/work/" + name },
+      ...{ repository: "example/" + name, workspaceName: "Main" },
+      ...{ workspaceId: "w-" + name, tasks: { tracker: "github" } },
+    }),
+  );
+  const all = Object.values(pages);
+  const overview: Snapshot = {
+    ...{ projects, sources, issues: [], errors: {}, tasks: [] },
+    agents: all.flatMap((p) => p.agents ?? []),
+    // The pull requests of other people are only on the page of their project.
+    prs: all.flatMap((p) => p.prs ?? []).filter((p) => p.mine !== false),
+    ...more,
+  };
+  return {
+    ...overview,
+    held: names.map((name) =>
+      heldBy(
+        name,
+        { agents: [], prs: [], tasks: [], ...pages[name] },
+        overview,
+      ),
+    ),
+  };
+}
+
+const titles = (items: QueueItem[]) => items.map((i) => i.entry.value.title);
+
+const short = (data: Snapshot) =>
+  needs(data).groups.map(({ count, items, projects }) => [
+    projects.map((p) => p.name).join("+"),
+    count,
+    titles(items),
+  ]);
+
+test("The starred projects come first, then the others by name, without those that need nothing", () => {
+  const data = world(
+    {
+      plants: { prs: [pull("plants", 1)] },
+      quiet: { prs: [pull("quiet", 2, { ci: "passed" })] },
+      zoo: { prs: [pull("zoo", 3)] },
+      atlas: { prs: [pull("atlas", 4)] },
+    },
+    { starred: ["zoo"] },
+  );
+  assert.deepEqual(short(data), [
+    ["zoo", 1, ["Change 3"]],
+    ["atlas", 1, ["Change 4"]],
+    ["plants", 1, ["Change 1"]],
+  ]);
+  assert.equal(needs(data).count, 3);
+  assert.deepEqual(needs(data).unsure, []);
+});
+
+test("The pull request of somebody else needs the owner in the panel as on the page of its project", () => {
+  const theirs = pull("plants", 1, { mine: false });
+  const calm = pull("plants", 2, { mine: false, ci: "passed" });
+  const data = world({ plants: { prs: [theirs, calm] } });
+  assert.deepEqual(short(data), [["plants", 1, ["Change 1"]]]);
+  // The overview gets nothing about the one that needs nobody.
+  assert.deepEqual(data.held![0].others.prs, [theirs]);
+  const page = {
+    ...data,
+    ...{ prs: [theirs, calm], held: data.held },
+  };
+  assert.deepEqual(titles(queue(page, data)), ["Change 1"]);
+});
+
+test("An item of two projects is counted once, in a group that names them", () => {
+  const shared = agent("both");
+  const data = world({
+    beta: { agents: [shared, agent("own")] },
+    alpha: { agents: [shared, agent("a")] },
+    gamma: { agents: [agent("last")] },
+  });
+  assert.deepEqual(short(data), [
+    // On its page, it has both.
+    ["alpha", 2, ["Agent a"]],
+    ["alpha+beta", 1, ["Agent both"]],
+    ["beta", 2, ["Agent own"]],
+    ["gamma", 1, ["Agent last"]],
+  ]);
+  assert.equal(needs(data).count, 4);
+});
+
+test("What is in no project has a group of its own, and only an agent that waits for a permission counts", () => {
+  const data = world(
+    { plants: { agents: [agent("in")] } },
+    {
+      agents: [
+        agent("in"),
+        agent("alone"),
+        agent("asks", { status: "waiting", unread: false }),
+      ],
+      prs: [pull("elsewhere", 9, { reviewRequestedFromMe: true })],
+    },
+  );
+  const { count, groups, outside, waiting } = needs(data);
+  assert.deepEqual(titles(groups.flatMap((g) => g.items)), ["Agent in"]);
+  assert.deepEqual(titles(waiting), ["Agent asks"]);
+  assert.deepEqual(titles(outside), ["Agent alone", "Change 9"]);
+  assert.equal(count, 2);
+});
+
+test("A pull request that only waits for a review stays in Reviews, also without a group", () => {
+  const asked = pull("plants", 1, {
+    ci: "passed",
+    reviewRequestedFromMe: true,
+  });
+  const { count, outside } = needs(world({ plants: { prs: [asked] } }));
+  assert.equal(count, 0);
+  assert.deepEqual(outside, []);
+});
+
+test("A project is incomplete when one of its sources does not answer, and keeps its items", () => {
+  const calm = { plants: { prs: [pull("plants", 1)] }, zoo: {} };
+  const status: ServiceStatus = { id: "github", role: "code" };
+  const problem = "GitHub did not answer.";
+  const change = (
+    more: Partial<LinkedProject>,
+    all: Partial<Snapshot> = {},
+  ) => {
+    const data = world(calm, all);
+    const [plants, zoo] = data.projects!;
+    return { ...data, projects: [{ ...plants, ...more }, zoo] };
+  };
+  const good = { readAt: at, commit: "a".repeat(40), branch: "main" };
+  const health = (name: string): Health => ({
+    ...{ ...good, repository: "example/" + name },
+    ...{ url: "https://github.com/", state: { kind: "passed" } },
+  });
+  const lost = world(calm);
+  for (const [data, unsure] of [
+    [change({ uses: [{ ...status, problem }] }), ["plants"]],
+    [
+      change({ outage: { reason: "Paseo did not answer.", blocked: true } }),
+      ["plants"],
+    ],
+    // The comments of its pull requests.
+    [
+      {
+        ...lost,
+        held: lost.held!.map((h, i) =>
+          i ? h : { ...h, unread: true as const },
+        ),
+      },
+      ["plants"],
+    ],
+    // Ducky never read the checks of the other one.
+    [
+      change({}, { errors: { health: problem }, health: [health("plants")] }),
+      ["zoo"],
+    ],
+    [{ ...lost, held: undefined }, ["plants", "zoo"]],
+    // Its last checks are old, or GitHub does not answer at all.
+    [
+      { ...lost, health: [health("plants"), { ...health("zoo"), late: true }] },
+      ["zoo"],
+    ],
+    [
+      { ...lost, errors: { github: problem }, health: [health("plants")] },
+      ["zoo"],
+    ],
+    // The owner paused it, or the panel has nothing from it.
+    [
+      change(
+        {
+          services: {
+            ...lost.projects![0].services,
+            code: { repository: "example/plants", pausedAt: at },
+          },
+        },
+        { errors: { health: problem }, health: [health("zoo")] },
+      ),
+      [],
+    ],
+    [change({ uses: [{ ...status, problem, pausedAt: at }] }), []],
+    [change({ uses: [{ id: "playConsole", role: "crashes", problem }] }), []],
+  ] as [Snapshot, string[]][]) {
+    const found = needs(data);
+    assert.deepEqual(found.unsure, unsure);
+    if (data.held) assert.equal(found.count, 1);
+  }
+});
+
+test("A project that is not available now can miss something", () => {
+  const { projects, ...data } = world({ plants: {}, zoo: {} });
+  const [{ id, name, repository, sourceId }, zoo] = projects!;
+  const { groups, unsure } = needs({
+    ...{ ...data, projects: [zoo] },
+    unavailable: [
+      {
+        ...{ id, name, repository, sourceId },
+        ...{ reason: "workspace", detail: "The workspace is gone." },
+      },
+    ],
+  });
+  assert.deepEqual(groups, []);
+  assert.deepEqual(unsure, ["plants"]);
+});
+
+test("An item says since when it waits, if Ducky knows", () => {
+  const changed = (
+    kind: Activity["kind"],
+    item: string,
+    hour: number,
+    id: number,
+  ): Activity => ({
+    ...{ id, kind, item, title: "" },
+    at: `2026-01-02T0${hour}:00:00.000Z`,
+  });
+  const failing = pull("plants", 1, { mine: true, conflicts: true });
+  const unknown = pull("plants", 2);
+  const left = pull("plants", 3, { ci: "passed" });
+  const data = world(
+    { plants: { agents: [agent("a")], prs: [failing, unknown, left] } },
+    {
+      // The latest first.
+      activity: [
+        changed("pr-failed", "example/plants#1", 5, 4),
+        changed("pr-conflicts", "example/plants#1", 4, 3),
+        // It passed since, or was another reason.
+        changed("pr-failed", "example/plants#1", 2, 2),
+        changed("pr-changes", "example/plants#1", 1, 1),
+      ],
+      findings: [
+        {
+          ...{ url: left.url, open: [1] },
+          requestId: "00000000-0000-4000-8000-000000000001",
+          sent: {
+            ...{ state: "nothing", agentId: "a", resolved: 0 },
+            ...{ answered: 0, unanswered: 1 },
+          },
+        },
+      ],
+    },
+  );
+  const since = Object.fromEntries(
+    needs(data)
+      .groups.flatMap((g) => g.items)
+      .map((item) => [key(item.entry), waitsSince(item, data)]),
+  );
+  // A workflow takes care of the conflicts.
+  const [first] = data.prs;
+  assert.equal(
+    waitsSince(
+      { entry: prEntry(first), reason: "CI failed", tone: "failed" },
+      data,
+    ),
+    "2026-01-02T05:00:00.000Z",
+  );
+  assert.deepEqual(since, {
+    "Agent:a": at,
+    "example/plants#1": "2026-01-02T04:00:00.000Z",
+    "example/plants#2": undefined,
+    "example/plants#3": at,
+  });
+});
+
+test("Each kind of item has its own time", () => {
+  const branch: Health = {
+    ...{ repository: "example/plants", branch: "main", url: "" },
+    ...{ commit: "a".repeat(40), readAt: "2026-01-03T10:00:00.000Z" },
+    state: {
+      ...{ kind: "broken", checks: [{ name: "Build" }] },
+      since: { commit: "b".repeat(40), at, title: "Sample", url: "" },
+    },
+  };
+  const id = "00000000-0000-4000-8000-000000000001";
+  const stuck = pull("plants", 5, {
+    ...{ ci: "passed", mine: true, conflicts: true, taskIds: ["1"] },
+    updatedAt: "2020-01-01T00:00:00.000Z",
+  });
+  const task = { id: "1", title: "Sample", url: "" };
+  const data: Snapshot = {
+    ...{ agents: [agent("a")], prs: [stuck], tasks: [task] },
+    ...{ issues: [], errors: {} },
+    fixes: [{ url: stuck.url, state: "remain", agentId: "a" }],
+  };
+  const run = { id, projectId: id, title: "Sample", createdAt: at, next: {} };
+  const since = (entry: Entry, reason = "") =>
+    waitsSince({ entry, reason, tone: "waiting" }, data);
+  assert.equal(since(branchEntry(branch)), at);
+  assert.equal(since(taskEntry(task)), at);
+  assert.equal(since(prEntry(stuck), "No activity"), stuck.updatedAt);
+  assert.equal(
+    since(
+      runEntry({ ...run, state: { kind: "ready", at } } as unknown as ShownRun),
+    ),
+    at,
+  );
+  const plan = (kind: "proposed" | "running") =>
+    since(
+      roadmapEntry({
+        ...{ id, projectId: id, createdAt: at, steps: [], state: { kind } },
+      } as unknown as ShownRoadmap),
+    );
+  assert.equal(plan("proposed"), at);
+  // It started long after it was made.
+  assert.equal(plan("running"), undefined);
+});
+
+test("The overview gets only what can matter of the pull requests and tasks of other people", () => {
+  const calm = { mine: false, ci: "passed" } as const;
+  const first = pull("plants", 1, { ...calm, isCrossRepository: false });
+  const next = pull("plants", 2, {
+    ...{ ci: "passed", mine: true, baseRefName: first.branch },
+    ...{ review: "approved", mergeState: "allowed", taskIds: ["pull"] },
+  });
+  const failing = pull("plants", 3, { mine: false });
+  const other = pull("plants", 4, calm);
+  const task = (id: string, linkedOnly?: true) => ({
+    ...{ id, title: "Task " + id, url: "", linkedOnly },
+  });
+  const { others, prs, tasks } = heldBy(
+    "plants",
+    {
+      agents: [],
+      prs: [first, next, failing, other],
+      tasks: [task("pull"), task("run", true), task("design"), task("none")],
+    },
+    {
+      ...{ prs: [next], tasks: [task("pull")] },
+      designs: [{ taskId: "design" }],
+      workflows: { saved: [], runs: [{ taskId: "run" }] },
+    } as unknown as Snapshot,
+  );
+  // The first one goes before a pull request of the owner.
+  assert.deepEqual(others.prs, [first, failing]);
+  assert.deepEqual(prs, [first.url, next.url, failing.url]);
+  assert.deepEqual(tasks, [
+    { id: "pull" },
+    { id: "run", linkedOnly: true },
+    { id: "design" },
+  ]);
+  assert.deepEqual(
+    others.tasks.map((t) => t.id),
+    ["run", "design"],
+  );
+});
+
+test("What an agent left on a pull request is said once, also when its project lacks the task", () => {
+  const conflicts = { ci: "passed", mine: true, conflicts: true } as const;
+  const held = pull("plants", 1, { ...conflicts, taskIds: ["far"] });
+  const free = pull("free", 2, { ...conflicts, taskIds: ["free"] });
+  const data = world(
+    { plants: { prs: [held] } },
+    {
+      prs: [held, free],
+      tasks: ["far", "free"].map((id) => ({
+        id,
+        title: "Task " + id,
+        url: "",
+      })),
+      fixes: [held, free].map(({ url }) => ({ url, state: "remain" })),
+    },
+  );
+  const { groups, outside } = needs(data);
+  assert.deepEqual(titles(groups.flatMap((g) => g.items)), ["Change 1"]);
+  assert.deepEqual(titles(outside), ["Task free", "Change 2"]);
+});

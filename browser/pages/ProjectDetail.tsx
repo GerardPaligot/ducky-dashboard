@@ -16,7 +16,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
-import { type Open } from "../lib/navigation.ts";
+import { attentionSpot, type Open } from "../lib/navigation.ts";
 import { crashProject } from "../lib/services.ts";
 import { age, events, key, queue } from "../lib/work.ts";
 import { readyWorktrees, useProjectWorktrees } from "../lib/worktrees.ts";
@@ -38,7 +38,8 @@ export function ProjectDetail({
   data: Snapshot;
   open: Open;
 }) {
-  const { data: overview, onWorkflow, showWorkflow, spot } = useDucky();
+  const ducky = useDucky();
+  const { arrived, data: overview, onWorkflow, showWorkflow, spot } = ducky;
   const [other, setOther] = useState("Overview");
   const chosen = onWorkflow ? "Workflow" : other;
   const { app } = project.services.crashes ?? {};
@@ -63,7 +64,11 @@ export function ProjectDetail({
   const bots = botsOf(overview.bots, project.sourceId);
   // The cards of a plan and of the rules are only there.
   useEffect(() => {
-    if (spot) setTab("Overview");
+    if (spot === attentionSpot) {
+      filter.setQuery("");
+      setTab("Attention");
+      arrived();
+    } else if (spot) setTab("Overview");
   }, [spot]);
   const tabs = [
     ["Overview", undefined],

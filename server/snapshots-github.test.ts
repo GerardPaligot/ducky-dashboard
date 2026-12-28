@@ -2,6 +2,9 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { folder } from "../testing/folder.ts";
+import { overviewOf } from "../browser/lib/held.ts";
+import { needs } from "../browser/lib/needs.ts";
+import { key, queue } from "../browser/lib/work.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type ApprovedLaunch,
@@ -225,4 +228,63 @@ test("The page of a quiet project says how old its pull requests are, then reads
   assert.ok(shown.prs.length >= 5);
   await b.minutes(2, id);
   assert.equal((await b.detail(id)).pullsReadAt, undefined);
+});
+
+test("The overview says what needs the owner in each project, like its page, and asks GitHub nothing more", async (t) => {
+  const b = await busy(t);
+  // Of somebody else, so only the page of the project had it.
+  const theirs = b.github.repository(names[0]).pulls.at(-1)!;
+  theirs.statusCheckRollup = [{ name: "CI", conclusion: "FAILURE" }];
+  await b.minutes(10, b.projects[0].id);
+  const overview = await b.read();
+  assert.ok(!overview.prs.some((p) => p.url === theirs.url));
+  const said = (data: Snapshot, all: Snapshot) =>
+    queue(data, all).map(({ entry, reason }) => [key(entry), reason]);
+  const items = async () => {
+    const all = await b.read();
+    const { groups } = needs(all);
+    return new Map(
+      groups.map(({ items, projects: [{ id }] }) => [
+        id,
+        items.map(({ entry, reason }) => [key(entry), reason]),
+      ]),
+    );
+  };
+  const panel = await items();
+  for (const { id } of b.projects) {
+    const page = await b.detail(id);
+    // Everything that the page has, without what the overview says about it.
+    const whole = {
+      ...{ ...page, ...overviewOf(overview, page.tasks, id) },
+      // The page takes the state of an agent from the overview.
+      agents: page.agents.map(
+        (a) => overview.agents.find((b) => b.id === a.id) ?? a,
+      ),
+      held: undefined,
+    };
+    assert.deepEqual(panel.get(id) ?? [], said(whole, overview));
+  }
+  assert.deepEqual(panel.get(b.projects[0].id)!.at(-1), [
+    `${names[0]}#${theirs.number}`,
+    "CI failed",
+  ]);
+
+  const { uses, hour } = b.github;
+  const asked = uses.length;
+  const { prs } = b.services.lastListed({ tracker: "github" }, names[0], []);
+  assert.equal(prs.length, 5);
+  assert.equal(uses.length, asked);
+
+  // Without an answer, the items stay and each project says that it can miss something.
+  hour.left = 0;
+  let late = await b.read();
+  // Ducky does not read a quiet project every minute.
+  const isMissed = () => needs(late).unsure.length === names.length;
+  for (let i = 0; i < 20 && !isMissed(); i++) {
+    await b.observe(1);
+    late = await b.read();
+  }
+  assert.match(late.errors.github ?? "", /limit of GitHub is reached/);
+  assert.ok(isMissed());
+  assert.deepEqual(await items(), panel);
 });

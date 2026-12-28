@@ -210,7 +210,7 @@ export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
   };
 }
 
-type AsanaRow = z.infer<typeof taskSchema>;
+export type AsanaRow = z.infer<typeof taskSchema>;
 
 export type Related = Relation["tasks"][number];
 

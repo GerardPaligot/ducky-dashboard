@@ -1,6 +1,7 @@
 import "../../testing/setup.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { type AgentHints } from "./index.ts";
 import { githubAnswer, questionOf, type Rows } from "./github.fixture.ts";
@@ -2082,4 +2083,61 @@ test("The state of a task is read again when a decision needs it", async () => {
     "Sensitive task · Title withheld",
   );
   assert.equal(reads, before + 2);
+});
+
+test("The overview knows what the page of an Asana project lists, without a request", async () => {
+  const theirs = {
+    ...{ ...task, gid: "43", name: "Someone else's", assignee: { gid: "8" } },
+  };
+  const link = (id: string) =>
+    `Asana: https://app.asana.com/1/2/project/1/task/${id}`;
+  const pull = (number: number, body: string, headRefName: string) => ({
+    ...{ ...pr, number, body, headRefName, viewerDidAuthor: false },
+    url: `https://github.com/example/app/pull/${number}`,
+  });
+  let asked = 0;
+  const sources = sourcesOf(async (command, args) => {
+    asked++;
+    if (command.endsWith("/asana-agent") && args.includes("tasks"))
+      return { data: [task, theirs] };
+    if (command !== "gh") return fixture(command, args);
+    return onGitHub(args, {
+      pulls: [
+        pull(5, link("43"), "theirs"),
+        pull(6, "", "of-an-agent"),
+        pull(7, link("44"), "of-another-project"),
+      ],
+    });
+  });
+  const repository = "example/app";
+  const hints = { prNumbers: [], branches: ["of-an-agent"] };
+  await sources.readSources([], undefined, [{ tasks: android, repository }]);
+  const before = asked;
+  const known = sources.lastListed(android, repository, [], hints);
+  assert.equal(asked, before);
+  const page = await sources.readProjectSources(android, repository, [], hints);
+  const ids = (data: Pick<Snapshot, "prs" | "tasks">) => [
+    data.tasks.map((t) => t.id),
+    data.prs.map((p) => p.number),
+  ];
+  assert.deepEqual(ids(known), [
+    ["42", "43"],
+    [5, 6],
+  ]);
+  assert.deepEqual(ids(known), ids(page));
+  // A task that only an agent has here.
+  const linked = [{ id: "44", title: "Elsewhere", url: "" }];
+  const more = sources.lastListed(android, repository, linked, hints);
+  assert.deepEqual(ids(more)[1], [5, 6, 7]);
+  assert.equal(more.tasks[2].linkedOnly, true);
+  // GitHub still lists a pull request some seconds after its merge.
+  sources.settleMerge(known.prs[0].url, []);
+  await sources.readSources([], undefined, [{ tasks: android, repository }]);
+  assert.deepEqual(
+    ids(sources.lastListed(android, repository, [], hints))[1],
+    [6],
+  );
+  // Nothing was read of another project yet.
+  const none = sources.lastListed(parentTask, "example/new", []);
+  assert.deepEqual(none, { tasks: [], prs: [] });
 });

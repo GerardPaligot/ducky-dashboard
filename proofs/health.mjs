@@ -12,22 +12,24 @@ await proveDemo(async (demo) => {
   const views = viewsOf(demo);
   const area = areaViewsOf(demo);
   const notice = (name) => map.getByRole("region", { name, exact: true });
-  const home = map
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });
+  // Beside every page.
+  const panel = page
+    .getByRole("complementary", { name: "Needs you" })
+    .getByRole("button");
+  const red = panel.filter({ hasText: /is broken|was not tested/ });
   const overview = () =>
     nav.getByRole("button", { name: "Overview", exact: true }).click();
   const focused = (target) =>
     target.evaluate((el) => el === document.activeElement);
 
-  // The home page has one line for each repository, also when two projects share it.
-  const broken = home.getByRole("button", { name: /recipes · main is broken/ });
-  const untested = home.getByRole("button", {
-    name: /android · develop was not tested/,
+  // The panel has one line for each repository, also when two projects share it.
+  const broken = panel.filter({ hasText: "recipes · main is broken" });
+  const untested = panel.filter({
+    hasText: "android · develop was not tested",
   });
-  await broken.getByText("Since #58 Read the amounts without").waitFor();
-  assert.equal(await home.getByRole("button").count(), 2);
-  await area("home", home);
+  await untested.waitFor();
+  await broken.getByText("47m", { exact: true }).waitFor();
+  assert.equal(await red.count(), 2);
 
   // It leads to the notice of the project, with the keyboard too.
   await broken.focus();
@@ -174,7 +176,7 @@ await proveDemo(async (demo) => {
   await wide();
   await overview();
   await broken.waitFor();
-  assert.equal(await home.getByRole("button").count(), 1);
+  assert.equal(await red.count(), 1);
 });
 
 // What the page sends, and what it does with each answer.
