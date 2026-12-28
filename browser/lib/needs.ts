@@ -36,8 +36,10 @@ function isUnsure(project: LinkedProject, data: Snapshot) {
     !held ||
     !!held.unread ||
     !!outage ||
-    // A crash is not in the panel.
-    uses.some((s) => s.problem && !s.pausedAt && s.role !== "crashes") ||
+    // A crash is not in the panel. A list with its limit is all that Ducky ever reads.
+    uses.some(
+      (s) => s.problem && !s.limited && !s.pausedAt && s.role !== "crashes",
+    ) ||
     (!services.code.pausedAt &&
       // One notice about GitHub replaces the one about the checks.
       (health ? !!health.late : !!(data.errors.health ?? data.errors.github)))
@@ -119,13 +121,13 @@ export function needs(data: Snapshot) {
     outside: rest.filter((item) => !isWaiting(item)),
     count: shown.length,
     keys: shown.map(({ entry }) => key(entry)),
-    // The names of the projects that can miss something.
+    // The projects that can miss something.
     unsure: projects
       .filter(({ id }) => {
         const project = linked.find((p) => p.id === id);
         return !project || isUnsure(project, data);
       })
-      .map(({ name }) => name),
+      .map(({ id, name }) => ({ id, name })),
   };
 }
 

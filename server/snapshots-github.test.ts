@@ -15,30 +15,28 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type RunState } from "../shared/schema/workflows.ts";
 import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
 import { memory } from "./repositories.fixture.ts";
+import { questionOf } from "./sources/github.fixture.ts";
 import { hub } from "./sources/hub.fixture.ts";
 import { createSources } from "./sources/index.ts";
 import { createPoints } from "./sources/points.ts";
 import { createFailureLog, guard } from "./sources/problems.ts";
-import { uuid, world } from "./workflows.fixture.ts";
+import { type Read } from "./sources/run.ts";
+import { uuid, world, type World } from "./workflows.fixture.ts";
 
 const names = ["example/app", "example/two", "example/three"];
 
 const short = (state: RunState) =>
   state.kind + ("step" in state ? " " + state.step : "");
 
-// Three projects on a false GitHub that counts its points. In each one, a workflow is at
-// another step: the agent writes, its pull request is reviewed, and it is ready.
-async function busy(t: TestContext) {
-  const w = await world(t, { openPR: true });
-  const github = hub();
-  for (const name of names) github.add(name, 5, 30);
+// The real sources, from these answers. Ducky starts again, so nothing was read yet.
+async function useSources(w: World, read: Read) {
   const lines: string[] = [];
   const points = createPoints();
   const log = createFailureLog((line) => void lines.push(line));
   Object.assign(
     w.services,
     createSources(
-      guard(github.run, log, points),
+      guard(read, log, points),
       { originUrl: async () => `https://github.com/${names[0]}.git` },
       log,
       points,
@@ -46,6 +44,16 @@ async function busy(t: TestContext) {
     { failures: log, shared: true },
   );
   await w.restart();
+  return lines;
+}
+
+// Three projects on a false GitHub that counts its points. In each one, a workflow is at
+// another step: the agent writes, its pull request is reviewed, and it is ready.
+async function busy(t: TestContext) {
+  const w = await world(t, { openPR: true });
+  const github = hub();
+  for (const name of names) github.add(name, 5, 30);
+  const lines = await useSources(w, github.run);
   const post = async (path: string, body: unknown) => {
     const { body: answer, status } = await w.post(path, body);
     assert.equal(status, 200, JSON.stringify(answer));
@@ -287,4 +295,99 @@ test("The overview says what needs the owner in each project, like its page, and
   assert.match(late.errors.github ?? "", /limit of GitHub is reached/);
   assert.ok(isMissed());
   assert.deepEqual(await items(), panel);
+});
+
+test("Code that was paused before its first answer is incomplete, and a long list of issues is not", async (t) => {
+  const w = await world(t);
+  const github = hub();
+  github.add(names[0], 0, 200);
+  const pause = async (paused: boolean) => {
+    const { status } = await w.post("projects/pause", {
+      ...{ projectId: w.project.id, role: "code", paused },
+    });
+    assert.equal(status, 200);
+  };
+  const shown = async () => {
+    const data = await w.read();
+    const problems = data.projects![0].uses!.flatMap((s) => s.problem ?? []);
+    return [problems, needs(data).unsure.length] as const;
+  };
+  await useSources(w, (command, args) =>
+    questionOf(args) === "Pulls"
+      ? Promise.reject(Error("private"))
+      : github.run(command, args),
+  );
+  await pause(true);
+  const [, unread] = await shown();
+  assert.equal(unread, 1);
+  let down = false;
+  await useSources(w, (command, args) =>
+    down && questionOf(args) === "Issues"
+      ? Promise.reject(Error("private"))
+      : github.run(command, args),
+  );
+  await pause(false);
+  const [problems, unsure] = await shown();
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^Only the 200 latest open issues/);
+  assert.equal(unsure, 0);
+  // GitHub names ignore case.
+  const name = names[0].toUpperCase();
+  const { tasks } = w.services.lastListed({ tracker: "github" }, name, []);
+  assert.equal(tasks.length, 250);
+  // It can also fail, and that is a problem.
+  down = true;
+  for (let i = 0; i < 3; i++) {
+    w.pass(10);
+    await w.read();
+    await w.services.arrived();
+  }
+  const [[failed], late] = await shown();
+  assert.doesNotMatch(failed, /^Only/);
+  assert.equal(late, 1);
+});
+
+test("A restricted Asana task of a pull request keeps the titles of its list out of the overview", async (t) => {
+  const w = await world(t);
+  const github = hub();
+  github.add(names[0], 2, 0);
+  const link = (id: string) => `Asana: https://app.asana.com/1/1/task/${id}`;
+  // The list has the first one, which is of somebody else.
+  github.repository(names[0]).pulls[0].body = link("42");
+  let name = "Allowed";
+  const row = (gid: string, name: string) => ({
+    ...{ gid, name, completed: false, assignee: { gid: "8" } },
+    permalink_url: "https://app.asana.com/0/1/" + gid,
+    projects: [{ gid: "7", name: "App" }],
+    workspace: { gid: "1" },
+  });
+  const read: Read = async (command, args) => {
+    if (command === "gh") return github.run(command, args);
+    if (args[0] === "workspaces") return { data: [{ gid: "1", name: "App" }] };
+    if (args[0] === "users") return { data: { gid: "9" } };
+    if (args[0] === "projects")
+      return { data: { gid: "7", name: "App", workspace: { gid: "1" } } };
+    if (args.includes("--task")) return { data: row("82", name) };
+    return { data: [row("42", "Sample of the list")] };
+  };
+  await useSources(w, read);
+  const { status } = await w.post("projects/services", {
+    ...{ projectId: w.project.id, tools: ["paseo", "orca"] },
+    tasks: { tracker: "asana", kind: "project", id: "7" },
+  });
+  assert.equal(status, 200);
+  const shown = async () => {
+    await useSources(w, read);
+    const data = await w.read();
+    return [JSON.stringify(data), data.held![0]] as const;
+  };
+  const [before, all] = await shown();
+  assert.match(before, /Sample of the list/);
+  assert.equal(all.unread, undefined);
+  github.repository(names[0]).pulls[1].body = link("82");
+  name = "SILO private";
+  const [after, held] = await shown();
+  assert.match(after, /Asana tasks withheld/);
+  assert.doesNotMatch(after, /Sample of the list|SILO private/);
+  assert.equal(held.unread, true);
 });

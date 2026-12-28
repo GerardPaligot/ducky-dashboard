@@ -19,7 +19,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { showRun } from "../shared/workflows.ts";
-import { type Agents } from "./agents.ts";
+import { type Agents, type Starts } from "./agents.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
@@ -213,10 +213,20 @@ export function createSnapshots(
     };
   }
   // The agents of a project, and what they say about its tasks and its pull requests.
-  async function agentsIn(project: LinkedProject, catalog: Catalog) {
+  async function agentsIn(
+    project: LinkedProject,
+    catalog: Catalog,
+    starts?: Starts,
+  ) {
     const inventory = await describeAgents(catalog, project.sourceId);
     const assignments = projects.assignments(project.id);
-    const rows = assignedAgents(inventory, assignments, catalog, project);
+    const rows = assignedAgents(
+      inventory,
+      assignments,
+      catalog,
+      project,
+      starts,
+    );
     const active = assignments.filter(
       (a) => a.status === "started" || a.status === "uncertain",
     );
@@ -507,25 +517,32 @@ export function createSnapshots(
     );
     const shownDesigns = await designs.shown(catalog, visible);
     // From the lists that were just read. The page of a project has more than these.
+    const starts = projects.starts();
     const held = await Promise.all(
       visible.map(async (project) => {
-        const { hints, rows, taskIds } = await agentsIn(project, catalog);
-        const { prs, tasks } = services.lastListed(
+        const { hints, rows, taskIds } = await agentsIn(
+          project,
+          catalog,
+          starts,
+        );
+        const listed = services.lastListed(
           project.tasks,
           project.repository,
           data.tasks.filter((t) => taskIds.includes(t.id)),
           hints,
+          data.withheld,
         );
         return {
           ...heldBy(
             project.id,
-            { agents: rows, prs: lastKnown(prs), tasks },
+            { ...listed, agents: rows, prs: lastKnown(listed.prs) },
             {
               ...{ designs: shownDesigns, prs: result.prs },
               ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
             },
           ),
-          ...(unread.has(project.repository.toLowerCase()) && {
+          ...((listed.unread ||
+            unread.has(project.repository.toLowerCase())) && {
             unread: true as const,
           }),
         };

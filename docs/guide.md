@@ -170,13 +170,13 @@ Each project keeps its agent tools, tasks, and repository. The app that Ducky re
 - There is one group for each project: first the ones with a star, then the others by name. A project where nothing needs you has no group. The number of a project is the same as on its page.
 - Each item gives its reason, its title and, if Ducky knows it, since when it waits.
 - A group shows five items at most. **Show all** opens the **Attention** tab of the project, which has all of them.
-- An item that belongs to several projects is there once, in a group that names them. The group has its own number. The group of each project says how many more items it shares.
+- An item that belongs to several projects is there once, in a group that names them. The group has its own number. If a project also has items of its own, its group says how many more it shares.
 - Select an item to open it in its project. When you close it, you stay in that project. The Back button of the browser returns to the page where you were. The panel only opens items. You merge, answer and approve in what it opens.
 - When nothing needs you, the panel says so. When Ducky cannot read something, the panel keeps the last items that it knows and names the projects that may be incomplete.
 
 The button with the number, at the top right, hides the panel and shows it again. Each browser remembers your choice. In a small window or on a phone, the same button opens the panel over the page.
 
-**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. A pull request that waits for your review is there too, if its repository has no project. An agent that waits for a permission is the exception: it is always visible, and it counts.
+**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. A pull request that waits for your review is there too, if no project has it. In a project with Asana tasks, that is one that no listed task and no agent of the project links. An agent that waits for a permission is the exception: it is always visible, and it counts.
 
 To see the same items on the page of a project, open **Projects**, choose the project, then open **Attention**. Select a task, pull request, or agent card to open its panel. The **Overview** of the project starts with the same list, under **Needs attention**.
 

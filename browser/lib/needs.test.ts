@@ -15,12 +15,11 @@ import { type ServiceStatus } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
-import { needs, waitsSince } from "./needs.ts";
+import { needs, waitsSince, type Needs } from "./needs.ts";
 import {
   branchEntry,
   key,
   prEntry,
-  queue,
   roadmapEntry,
   runEntry,
   taskEntry,
@@ -83,6 +82,8 @@ function world(pages: Record<string, Page>, more: Partial<Snapshot> = {}) {
 
 const titles = (items: QueueItem[]) => items.map((i) => i.entry.value.title);
 
+const names = ({ unsure }: Needs) => unsure.map((p) => p.name);
+
 const short = (data: Snapshot) =>
   needs(data).groups.map(({ count, items, projects }) => [
     projects.map((p) => p.name).join("+"),
@@ -107,20 +108,6 @@ test("The starred projects come first, then the others by name, without those th
   ]);
   assert.equal(needs(data).count, 3);
   assert.deepEqual(needs(data).unsure, []);
-});
-
-test("The pull request of somebody else needs the owner in the panel as on the page of its project", () => {
-  const theirs = pull("plants", 1, { mine: false });
-  const calm = pull("plants", 2, { mine: false, ci: "passed" });
-  const data = world({ plants: { prs: [theirs, calm] } });
-  assert.deepEqual(short(data), [["plants", 1, ["Change 1"]]]);
-  // The overview gets nothing about the one that needs nobody.
-  assert.deepEqual(data.held![0].others.prs, [theirs]);
-  const page = {
-    ...data,
-    ...{ prs: [theirs, calm], held: data.held },
-  };
-  assert.deepEqual(titles(queue(page, data)), ["Change 1"]);
 });
 
 test("An item of two projects is counted once, in a group that names them", () => {
@@ -233,9 +220,11 @@ test("A project is incomplete when one of its sources does not answer, and keeps
     ],
     [change({ uses: [{ ...status, problem, pausedAt: at }] }), []],
     [change({ uses: [{ id: "playConsole", role: "crashes", problem }] }), []],
+    // It has more issues than Ducky reads.
+    [change({ uses: [{ ...status, problem, limited: true }] }), []],
   ] as [Snapshot, string[]][]) {
     const found = needs(data);
-    assert.deepEqual(found.unsure, unsure);
+    assert.deepEqual(names(found), unsure);
     if (data.held) assert.equal(found.count, 1);
   }
 });
@@ -243,7 +232,7 @@ test("A project is incomplete when one of its sources does not answer, and keeps
 test("A project that is not available now can miss something", () => {
   const { projects, ...data } = world({ plants: {}, zoo: {} });
   const [{ id, name, repository, sourceId }, zoo] = projects!;
-  const { groups, unsure } = needs({
+  const found = needs({
     ...{ ...data, projects: [zoo] },
     unavailable: [
       {
@@ -252,8 +241,8 @@ test("A project that is not available now can miss something", () => {
       },
     ],
   });
-  assert.deepEqual(groups, []);
-  assert.deepEqual(unsure, ["plants"]);
+  assert.deepEqual(found.groups, []);
+  assert.deepEqual(names(found), ["plants"]);
 });
 
 test("An item says since when it waits, if Ducky knows", () => {

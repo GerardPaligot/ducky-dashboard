@@ -17,7 +17,7 @@ export const held = z.object({
   ),
   // Those that the lists of the overview lack, because they are of somebody else.
   others: z.object({ prs: z.array(pr), tasks: z.array(task) }),
-  // GitHub did not answer about some robot comments of its pull requests.
+  // A list or some robot comments of it were not read, so something can be missing.
   unread: z.literal(true).optional(),
 });
 

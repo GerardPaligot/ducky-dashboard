@@ -138,8 +138,8 @@ function Note({
   if (unsure.length)
     return (
       <p className="muted">
-        {listed(unsure)} may be incomplete, because Ducky could not read
-        everything.
+        {listed(unsure.map((p) => p.name))} may be incomplete, because Ducky
+        could not read everything.
       </p>
     );
   return count ? null : <Empty>Nothing needs you now.</Empty>;
@@ -206,13 +206,25 @@ export function NewNeeds({
   // The page has the last answer of Ducky.
   ready: boolean;
 }) {
-  const known = useRef<Set<string>>(undefined);
+  // The projects of each item that was said.
+  const known = useRef<Map<string, string[]>>(undefined);
   const [{ text, id }, setNews] = useState({ text: "", id: 0 });
   useEffect(() => {
     if (!ready) return;
     const old = known.current;
-    // What a source does not say now is not new once it answers.
-    known.current = new Set([...(unsure.length ? (old ?? []) : []), ...keys]);
+    // What an incomplete project does not say now is not new once it answers.
+    const missing = [...(old ?? [])].filter(([, projects]) =>
+      unsure.some((p) => projects.includes(p.id)),
+    );
+    known.current = new Map<string, string[]>([
+      ...missing,
+      ...waiting.map(({ entry }) => [key(entry), []] as [string, string[]]),
+      ...groups.flatMap(({ items, projects }) =>
+        items.map(
+          ({ entry }) => [key(entry), projects.map((p) => p.id)] as const,
+        ),
+      ),
+    ]);
     if (!old) return;
     const added = [...groups.flatMap((g) => g.items), ...waiting].filter(
       ({ entry }) => !old.has(key(entry)),
@@ -224,7 +236,7 @@ export function NewNeeds({
         ? `New in Needs you. ${reason}. ${entry.value.title}`
         : `${added.length} new items in Needs you.`;
     setNews((last) => ({ text, id: last.id + 1 }));
-  }, [ready, keys.join(" ")]);
+  }, [ready, keys.join(" "), unsure.map((p) => p.id).join(" ")]);
   return (
     <div className="sr-only" aria-live="polite">
       {/* The same words can be about other items. */}

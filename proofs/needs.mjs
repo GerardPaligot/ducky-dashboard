@@ -142,6 +142,52 @@ await proveDemo(async (demo) => {
     .click();
   await board.waitFor();
 
+  // From its Workflow tab, which has an address, Back returns to that tab.
+  for (const [name, address, item] of [
+    ["browser", "#projects/browser", need("Browser", "Plan with 3 steps")],
+    ["browser", "#projects/browser", need(shared, "was not tested")],
+    ["plants", "#projects/plants", need("plants", "Rules from the reviews")],
+    [
+      "notes",
+      "#projects/notes",
+      group("notes").getByRole("button", { name: /^Show all/ }),
+    ],
+  ]) {
+    await page.evaluate((to) => (location.hash = to), address + "/workflow");
+    const workflow = tabs
+      .getByRole("button", { name: "Workflow", exact: true })
+      .and(page.locator("[aria-pressed=true]"));
+    await workflow.waitFor();
+    // Also the second time.
+    for (let i = 0; i < 2; i++) {
+      await item.click();
+      await workflow.waitFor({ state: "detached" });
+      assert.equal(hash(page), address, name);
+      await page.evaluate(() => history.back());
+      await workflow.waitFor();
+      assert.equal(hash(page), address + "/workflow");
+    }
+    // An item of another project returns there too, and a pull request leaves the tab.
+    await need("recipes", "main is broken").click();
+    await at("recipes");
+    await page.evaluate(() => history.back());
+    await workflow.waitFor();
+    if (name !== "notes") continue;
+    await need("notes", "Merge edits made offline").click();
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(hash(page), address + "/workflow");
+  }
+  // From another tab, it returns to the page before the project.
+  await go("Pull requests");
+  await need("plants", "Rules from the reviews").click();
+  await map.locator(".lesson:focus").waitFor();
+  await need("plants", "Rules from the reviews").click();
+  await page.evaluate(() => history.back());
+  await at("Pull requests");
+  await go("notes");
+
   // The panel fits beside the services of the project, up to where it opens over the page.
   const area = async (target) => target.boundingBox();
   for (const width of [1500, 1280, 1121]) {
@@ -197,7 +243,8 @@ await proveDemo(async (demo) => {
     .getByRole("button")
     .filter({ hasText: "Show the best notes first" })
     .click();
-  await over.waitFor({ state: "detached" });
+  // Another dialog hides its name before it is gone.
+  await page.locator(".needs-drawer").waitFor({ state: "detached" });
   await dialog
     .getByRole("heading", { name: "Show the best notes first" })
     .waitFor();
@@ -351,6 +398,36 @@ await prove(async ({ page, base, dialog, shot }) => {
   await later(note, { state: "hidden", within: 40000 });
   await row.waitFor();
   assert.equal(await news.innerText(), said);
+
+  // An agent that asks again is new again, also while another project is incomplete.
+  const [project] = synthetic.projects;
+  const other = { ...project, id: crypto.randomUUID(), name: "Other project" };
+  synthetic.projects = [project, other];
+  await later(panel.getByText("Other project may be incomplete"), {
+    within: 40000,
+  });
+  const answered = async () => {
+    synthetic.agents = [];
+    await later(row, { state: "hidden", within: 40000 });
+  };
+  const asksAgain = async () => {
+    const before = await news.locator("span").elementHandle();
+    synthetic.agents = [agent("a", "Sample one")];
+    await later(row, { within: 40000 });
+    assert.equal(await before.evaluate((el) => el.isConnected), false);
+  };
+  await answered();
+  await asksAgain();
+  // It got its answer while its own project was incomplete.
+  project.uses = [
+    { id: "github", role: "code", problem: "GitHub did not answer." },
+  ];
+  await answered();
+  const both = panel.getByText("Example project and Other project may be");
+  await later(both, { within: 40000 });
+  project.uses = [];
+  await later(both, { state: "hidden", within: 40000 });
+  await asksAgain();
 
   // Without Ducky, the last items stay.
   await page.route("**/api/snapshot*", (route) => route.abort());

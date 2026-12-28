@@ -65,6 +65,8 @@ export const serviceStatus = z.object({
   pausedAt: z.iso.datetime().optional(),
   // What does not work, and what the owner can do.
   problem: text.optional(),
+  // Nothing failed. The problem is only that there is more than Ducky reads.
+  limited: z.literal(true).optional(),
 });
 
 export type ServiceStatus = z.infer<typeof serviceStatus>;

@@ -1319,10 +1319,12 @@ test("one Asana project that fails leaves the others, and a restricted one hides
     ["42", "81"],
   );
   assert.deepEqual(failed.taskLists, { "project:7": ["42"] });
+  assert.equal(failed.withheld, false);
   const restricted = await load(() => [
     { ...task, ...workspace, name: "SILO private", parent: { gid: "91" } },
   ]);
   assert.deepEqual([restricted.tasks, restricted.taskLists], [[], {}]);
+  assert.equal(restricted.withheld, true);
   assert.match(restricted.errors.asana ?? "", /Legal.*SILO/);
   assert.doesNotMatch(JSON.stringify([failed, restricted]), /private/);
 });
@@ -2139,5 +2141,9 @@ test("The overview knows what the page of an Asana project lists, without a requ
   );
   // Nothing was read of another project yet.
   const none = sources.lastListed(parentTask, "example/new", []);
-  assert.deepEqual(none, { tasks: [], prs: [] });
+  assert.deepEqual(none, { tasks: [], prs: [], unread: true });
+  // One of its lists is there, also for a name that is written in another way.
+  const half = sources.lastListed(parentTask, "Example/App", [], hints);
+  assert.deepEqual([ids(half)[1], half.unread], [[6], true]);
+  assert.equal(known.unread, false);
 });

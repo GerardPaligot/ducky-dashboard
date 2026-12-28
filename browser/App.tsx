@@ -200,6 +200,17 @@ export function App() {
   // Goes to a project from the panel, and Back returns to where the owner was. Without an
   // item, it shows everything that needs the owner there.
   function visit(id?: string, asked?: Entry) {
+    // Where it is in another tab of the project.
+    const place = !asked
+      ? attentionSpot
+      : asked.kind === "Branch" ||
+          asked.kind === "Lesson" ||
+          asked.kind === "Roadmap"
+        ? asked.value.id
+        : undefined;
+    // Only this tab has an address to return to.
+    if (place && onWorkflow && id === projectId)
+      history.pushState(null, "", projectHash(id!));
     if (asked && (!id || id === projectId)) return open(asked);
     if (id && id !== projectId) {
       // Not every page has its address while it is on screen.
@@ -209,13 +220,7 @@ export function App() {
       go("Projects", id);
     }
     setOver(false);
-    if (!asked) return setSpot(attentionSpot);
-    if (
-      asked.kind === "Branch" ||
-      asked.kind === "Lesson" ||
-      asked.kind === "Roadmap"
-    )
-      return setSpot(asked.value.id);
+    if (!asked || place) return setSpot(place);
     // The lists of the project are not here yet, but the overview knows this.
     const held = data.held?.find((h) => h.projectId === id);
     const own = held?.tasks.find((t) => t.id === taskOf(asked));

@@ -56,6 +56,7 @@ export function servicesOf(
       ...{ id, role, pausedAt, readAt: state?.readAt },
       // Nothing has to work while it is paused.
       problem: pausedAt ? undefined : state?.problem,
+      ...(state?.limited && { limited: true }),
     };
   };
   return [
