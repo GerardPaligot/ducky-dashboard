@@ -23,7 +23,7 @@ To know the bot of a comment elsewhere, use `threads[].launch` of `readFindings`
 2. `observe` calls `follow` of `server/results.ts` each minute, in the background. It notes the questions of the agents, the end of each launch, the commits that failed in CI, and the pull requests that changed.
 3. `describeCheck` gives the IDs of the findings to the final check. It reads them again only when the pull request changed. `receiveVerdict` gives the list of its answer to `judge`.
 4. The owner corrects the importance and the groups, and names the cause of a problem, with `POST /api/results`.
-5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost.
+5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost. The numbers of the reviewers ask with `days`, and also get the older steps of these pull requests, so that each comment keeps its author.
 
 The bot of a message is the one of its agent. Only `readHistory` in `server/costs.ts` decides it, so the results and the costs agree.
 

@@ -2,16 +2,11 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { lessonPath } from "../shared/lessons.ts";
-import { launchPrompt } from "../shared/launch.ts";
 import { type Thread } from "../shared/findings.ts";
 import { type Bot } from "../shared/schema/bots.ts";
-import {
-  type ApprovedLaunch,
-  type LaunchRequest,
-} from "../shared/schema/launch.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type LessonRequest } from "../shared/schema/lessons.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
-import { stepsAfter } from "../shared/workflows.ts";
 import {
   answer,
   ask as check,
@@ -132,32 +127,10 @@ async function start(
     },
     close: async () => send({ type: "close", id: (await l.last())!.id }),
     // What the form sends to write the accepted rules.
-    async apply(more: Partial<LaunchRequest> = {}): Promise<ApprovedLaunch> {
-      const data = await w.read();
-      const { id } = data.lessons!.list[0];
-      const approved = w.approved({ taskId: undefined, lessons: id, ...more });
-      const { workflow: _, prompt: __, ...request } = approved;
-      return {
-        ...approved,
-        prompt: launchPrompt(request, data),
-        workflow: stepsAfter(request, {
-          ...{ workflow: w.workflow, bots: w.bots, project: w.project },
-          base: "main",
-          comments: { account: "sample-owner", audience: "public" },
-          ids: {
-            open: approved.workflow!.open?.requestId ?? "",
-            review: Object.fromEntries(
-              (approved.workflow!.review ?? []).map((r) => [
-                r.bot!.id,
-                r.requestId,
-              ]),
-            ),
-            fix: approved.workflow!.fix?.requestId ?? "",
-            conflicts: approved.workflow!.conflicts?.requestIds ?? [],
-            final: {},
-          },
-        }),
-      };
+    async apply(more: Partial<LaunchRequest> = {}) {
+      w.state.lessons = await l.all();
+      const [{ id }] = w.state.lessons.list;
+      return w.approved({ taskId: undefined, lessons: id, ...more });
     },
   };
   return l;
@@ -544,6 +517,84 @@ test("No other agent learns before a pull request has the accepted rules, also w
   assert.equal((await l.learn()).status, 200);
 });
 
+test("A pull request that the owner closed without a merge does not have the rules", async (t) => {
+  const l = await start(t, 10, automatic);
+  await l.taught([rule([101, 102, 103])]);
+  await l.decide(0, "accepted");
+  const request = await l.apply();
+  await l.w.post("launch", request);
+  l.w.write(request);
+  l.w.openPull(request);
+  await look(l.w);
+  assert.equal((await l.w.run()).pull?.number, 7);
+  l.w.state.pullState = "CLOSED";
+  await look(l.w, 5);
+  l.merge(10);
+  assert.match((await l.learn()).body.error, /No pull request has the last/);
+  await l.send({ type: "weekly", projectId: l.w.project.id, on: true });
+  await look(l.w, 8 * day);
+  assert.equal(await l.kind(), "applied");
+});
+
+test("The rules of the next lesson leave the workflow of the last ones alone", async (t) => {
+  const l = await start(t, 4, automatic);
+  await l.taught([rule([101, 102, 103])]);
+  await l.decide(0, "accepted");
+  const first = await l.apply();
+  await l.w.post("launch", first);
+  l.w.write(first);
+  l.w.openPull(first);
+  await look(l.w);
+  const before = await l.w.run(first.requestId);
+  assert.equal(before.state.kind, "waiting");
+  l.merge(3);
+  await l.taught([rule([105, 106, 107], { text: "Never log a name." })]);
+  await l.decide(0, "accepted");
+  const second = await l.apply();
+  assert.equal((await l.w.post("launch", second)).status, 200);
+  const after = await l.w.run(first.requestId);
+  assert.deepEqual([after.state.kind, after.dismissed], ["waiting", undefined]);
+  assert.equal((await l.w.run(second.requestId)).state.kind, "waiting");
+});
+
+test("A rule that came back is refused as before once its proposals are shown again", async (t) => {
+  const l = await start(t, 3, automatic);
+  await l.taught([rule([101, 102, 103])]);
+  const { id } = (await l.last())!.rules[0];
+  await l.decide(0, "refused");
+  await l.close();
+  l.merge(3);
+  await l.taught([], { again: [{ id, comments: [1040, 1050, 1060] }] });
+  await l.decide(0, "accepted");
+  const request = await l.apply();
+  await l.w.post("launch", request);
+  l.w.end(l.w.agent(request.requestId), { status: "failed" });
+  await look(l.w, 5);
+  const lesson = (await l.last())!.id;
+  assert.equal((await l.send({ type: "reopen", id: lesson })).status, 200);
+  await l.decide(0);
+  await l.close();
+  l.merge(3);
+  await l.learn();
+  const { refusedRules } = (await l.ask()).body;
+  assert.deepEqual(
+    refusedRules.map((r: { id: string }) => r.id),
+    [id],
+  );
+});
+
+test("Every week asks again soon when GitHub did not answer", async (t) => {
+  const l = await start(t, 10);
+  l.w.state.githubDown = true;
+  const { id: projectId } = l.w.project;
+  await l.send({ type: "weekly", projectId, on: true });
+  await look(l.w);
+  assert.equal(l.learners().length, 0);
+  l.w.state.githubDown = false;
+  await look(l.w);
+  assert.equal(l.learners().length, 1);
+});
+
 test("A decision without new words keeps those of another device", async (t) => {
   const l = await start(t);
   await l.taught([rule([101, 102, 103])]);
@@ -597,22 +648,24 @@ test("Comments that Ducky cannot read stop the answer, so none of them is lost",
   assert.equal((await l.ask({ rules: [] })).status, 200);
 });
 
-test("Without the titles of Asana, Ducky takes no rule", async (t) => {
+test("Without the current titles of Asana, Ducky takes no rule", async (t) => {
   const l = await start(t);
   l.w.sql("UPDATE projects SET taskSource='asana:project:70'");
-  const { readSources } = l.w.services;
   let down = true;
-  l.w.services.readSources = async (...asked) => ({
-    ...(await readSources(...asked)),
+  // The list of the page is older, and does not have this task yet.
+  l.w.services.readProjectSources = async () => ({
+    ...{ prs: [], tasks: [{ id: "123", title: "A new sample plan", url: "" }] },
     errors: down ? { asana: "Asana did not answer." } : {},
   });
   await l.learn();
-  assert.equal((await l.ask({ rules: [rule([101, 102, 103])] })).status, 502);
+  const good = [rule([101, 102, 103])];
+  assert.equal((await l.ask({ rules: good })).status, 502);
   down = false;
-  await look(l.w, 10);
-  assert.equal((await l.ask({ rules: [rule([101, 102, 103])] })).status, 200);
+  const text = "As in a new sample plan.";
+  const [problem] = await l.problems([rule([101, 102, 103], { text })]);
+  assert.match(problem, /the title of a task/);
+  assert.equal((await l.ask({ rules: good })).status, 200);
   down = true;
-  await look(l.w, 10);
   // Only new words need them.
   assert.equal((await l.decide(0, "accepted", "Use UTC.")).status, 502);
   assert.equal((await l.decide(0, "accepted")).status, 200);

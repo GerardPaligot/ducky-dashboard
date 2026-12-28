@@ -141,6 +141,8 @@ export async function world(
     githubDown: false,
     // The checks of the default branch. Absent for a project without CI.
     health: undefined as Health | undefined,
+    // What the page knows of the rules from the reviews.
+    lessons: undefined as Snapshot["lessons"],
     // Only this question of GitHub fails.
     healthDown: false,
     // The runs of GitHub Actions that Ducky started again, by their commit.
@@ -542,6 +544,7 @@ export async function world(
         prompt: launchPrompt(request, {
           ...{ agents: [], issues: [], errors: {}, tasks, prs: [], projects },
           health: state.health && [state.health],
+          lessons: state.lessons,
         }),
         workflow: stepsAfter(request, {
           ...{ workflow, bots, project, base: "main", ids },

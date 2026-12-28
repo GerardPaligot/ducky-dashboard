@@ -14,19 +14,19 @@ The numbers of the reviewers in the **Workflow** tab are not part of this. They 
 6. `decide` keeps the answer and the words of the owner in the lesson. The page sends only new words, so that an old page does not bring back an old text. Nothing else changes until **Apply** or **Close**.
 7. **Apply** opens the launch form. The request has `lessons`, the ID of the lesson, instead of a task, as a repair has `repair`. The prompt has only the accepted rules. `applying` gives the launch its `gate`, which refuses rules that changed since the form opened, and `keep`, which marks them as applied in the same moment as the launch is reserved. So two clicks are one pull request, and a start that fails gives the rules back.
 8. Its agent opens the pull request itself (`opensItself` in `shared/workflows.ts`), then the workflow goes on. The final check gets the rules from `describeCheck`, because no task has them. Only the owner merges (`byYou` in `stepsAfter`), also when the Chief of Staff merges the others, because the rules steer every later agent.
-9. `reopen` shows the proposals again when that agent stopped before its pull request. It looks for one on GitHub first, forgets the refusals of that Apply, and dismisses the run so that nobody resumes it. No other lesson of the project starts before a pull request has the rules or the owner closes them, because it would hide them (`unwritten`). Without a workflow, only GitHub knows that pull request, so the page asks and the server decides.
+9. `reopen` shows the proposals again when that agent stopped before its pull request. It looks for one on GitHub first, forgets the refusals of that Apply, and dismisses the run so that nobody resumes it. No other lesson of the project starts before a pull request has the rules or the owner closes them, because it would hide them (`unwritten`). A pull request that was closed without a merge does not have them. Without a workflow, only GitHub knows that pull request, so the page asks and the server decides. Each lesson has its own run, so the next one never replaces the workflow of the last pull request.
 
 ## What the agent can read
 
 - The text of a comment never goes through Ducky. The agent reads it with `gh`, and `readWith` writes the command: only the comments of the account of the owner that end with 🤖. A thread where a person wrote is not in the list.
-- Its key opens `/api/lesson` and nothing else, only on this Mac, and only while the lesson works. The database has only its hash.
+- Its key opens `/api/lesson` and nothing else, only on this Mac, and only while the lesson works. The database has only its hash, in the table of the keys of the [final check](workflows.md).
 - Ducky does not lock its tools. As for a reviewer, the prompt says that it changes and posts nothing.
 
 ## What Ducky checks
 
 - Each comment of a rule is in the list of these pull requests and was fixed (`fateOf` in `server/results.ts`). They come from three pull requests or more. Ducky counts them and makes the links, so a number is never what the agent says.
 - The file is a path inside the repository.
-- `leakIn` refuses a link, an ID or a title of a task in Asana, a secret, a path of this computer and an email address. It also checks what the owner writes, because the pull request shows it. It knows only common shapes of secrets. The titles come from the open tasks and from the workflows, so the title of a completed task without a workflow is not known. When the project has its tasks in Asana and Asana does not answer, Ducky takes no new words.
+- `leakIn` refuses a link, an ID or a title of a task in Asana, a secret, a path of this computer and an email address. It also checks what the owner writes, because the pull request shows it. It knows only common shapes of secrets. A title counts from 12 characters or three words. The titles come from the workflows and from the open tasks, which Ducky reads in Asana for each answer, so the title of a completed task without a workflow is not known. When the project has its tasks in Asana and Asana does not answer, Ducky takes no new words.
 
 ## A refused rule
 
@@ -34,7 +34,7 @@ The numbers of the reviewers in the **Workflow** tab are not part of this. They 
 
 ## Every week
 
-`tick` runs after the workflows, each minute. A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this.
+`tick` runs after the workflows, each minute. A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer.
 
 It starts without a click, so it waits like a [planned agent](plans.md): `held` in `server/slots.ts` holds it back for the switch, for its [account](quotas.md) and for a [place](workflows.md#the-limits). Its launch is `planned`, so it takes a place too. A click on **Learn from the reviews** takes the place of one that waits. That start counts in no limit, like every other click.
 

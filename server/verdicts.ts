@@ -30,7 +30,7 @@ export function findCheck(
   { checks, workflows }: Pick<Stores, "checks" | "workflows">,
   key: string,
 ): CheckKey | undefined {
-  const requestId = checks.checkOf(hashOf(key));
+  const requestId = checks.ownerOf(hashOf(key));
   const run =
     requestId &&
     workflows.runs().find((r) => lastCheck(r)?.requestId === requestId);

@@ -571,12 +571,23 @@ export function createResults(
       if (run.pull) numbers.add(run.pull.number);
     }
 
+    const commented = about ? results.commentedAt() : undefined;
     const isAsked =
       about &&
-      isAbout(about, [
-        ...steps,
-        ...runs.map((run) => ({ taskId: run.taskId, pull: run.pull?.number })),
-      ]);
+      isAbout(
+        about,
+        [
+          ...steps,
+          ...runs.map((run) => ({
+            taskId: run.taskId,
+            pull: run.pull?.number,
+          })),
+        ],
+        [...numbers].flatMap((pull) => {
+          const at = commented!.get(urlOf(repository, pull));
+          return at ? [{ pull, at }] : [];
+        }),
+      );
     const pulls: Results["pulls"] = [];
     const findings: ResultFinding[] = [];
     const stepOfId = new Map(steps.map((s) => [s.id, s]));

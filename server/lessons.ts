@@ -132,7 +132,7 @@ export function createLessons(
   recent: () => Promise<Snapshot>,
   address: () => string,
 ) {
-  const { bots, designs, lessons, projects, workflows } = stores;
+  const { bots, checks, designs, lessons, projects, workflows } = stores;
   // Those whose agent starts now.
   const starting = new Set<string>();
   // When the merged pull requests of each project were last counted.
@@ -210,7 +210,7 @@ export function createLessons(
       },
       fill(prompt) {
         const key = randomBytes(32).toString("base64url");
-        lessons.saveKey(id, hashOf(key));
+        checks.saveKey(id, hashOf(key));
         return fillLesson(prompt, address(), key);
       },
     };
@@ -271,8 +271,7 @@ export function createLessons(
     project: DuckyProject,
     catalog: Catalog,
   ) {
-    // The owner sees each pull request that a workflow knows, and what became of it.
-    if (state.kind !== "applied" || workflows.run(state.launch)?.pull) return;
+    if (state.kind !== "applied") return;
     if (await pullWith(state.launch, project)) return;
     return (await isWriting(state.launch, catalog))
       ? stillWritten.works
@@ -406,14 +405,17 @@ export function createLessons(
       await turn(project.id, async () => {
         if (!isDue(project.id)) return;
         counted.set(project.id, Date.now());
-        const found = await mergedSince(project).catch(() => []);
-        if (found.length < weeklyPulls) return;
         const [last] = lessons.of(project.id);
-        // Without an answer of GitHub, it counts again in an hour.
-        const hides =
-          last &&
-          (await unwritten(last, project, await directory()).catch(() => true));
-        if (hides) return;
+        try {
+          const found = await mergedSince(project);
+          if (found.length < weeklyPulls) return;
+          if (last && (await unwritten(last, project, await directory())))
+            return;
+        } catch {
+          // Nobody knows how many there are, so the next check asks again.
+          counted.delete(project.id);
+          return;
+        }
         // The owner can have turned it off meanwhile.
         if (!lessons.weekly().includes(project.id)) return;
         const createdAt = now();
@@ -523,12 +525,24 @@ export function createLessons(
 
   // The titles of the tasks in Asana, which no rule can hold. The lists have the open
   // ones, and the workflows those behind the merged pull requests.
-  async function titles({ tasks }: Pick<DuckyProject, "tasks">) {
-    const data = await recent();
-    if (tasks.tracker === "asana" && data.errors.asana)
+  async function titles({ id: projectId }: Pick<DuckyProject, "id">) {
+    const lists = await Promise.all(
+      projects
+        .list()
+        .flatMap(({ id, repository, tasks }) =>
+          tasks.tracker === "asana"
+            ? services
+                .readProjectSources(tasks, repository)
+                .then((found) => ({ ...found, id }))
+            : [],
+        ),
+    );
+    if (lists.some((l) => l.id === projectId && l.errors.asana))
       throw Error("Asana was not read");
     return [
-      ...data.tasks,
+      ...lists.flatMap((l) => l.tasks),
+      // An older list is better than nothing for another project that was not read.
+      ...(await recent()).tasks,
       ...workflows.runs().map(({ taskId: id = "", title }) => ({ id, title })),
     ].flatMap(({ id, title }) =>
       id && trackerOf(id) === "asana" ? [title] : [],
@@ -673,7 +687,7 @@ export function createLessons(
     const value = lessons.get(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
     if (value?.state.kind !== "applied" || !project) return refuse(409, gone);
-    const { at, launch } = value.state;
+    const { at, launch, refused } = value.state;
     if (await isWriting(launch, await directory()))
       return refuse(409, "An agent still writes these rules.");
     const pull = await pullWith(launch, project);
@@ -685,7 +699,7 @@ export function createLessons(
       id,
       ["applied"],
       { state: { kind: "proposed", at } },
-      { forget: undone(value) },
+      { refused, forget: undone(value) },
     );
     // Nobody can resume it beside the next one.
     workflows.dismiss(launch);
@@ -763,13 +777,18 @@ export function createLessons(
       lesson: {
         value,
         keep() {
-          const before = lessons
+          const refused = lessons
             .refusedOf(value.projectId)
             .filter((r) => value.rules.some((rule) => rule.id === r.id));
           lessons.change(
             id,
             ["proposed"],
-            { state: { kind: "applied", at: now(), launch: launchId } },
+            {
+              state: {
+                ...{ kind: "applied", at: now(), launch: launchId },
+                refused,
+              },
+            },
             decisionsOf(value),
           );
           return () =>
@@ -777,7 +796,7 @@ export function createLessons(
               id,
               ["applied"],
               { state: value.state },
-              { refused: before, forget: undone(value) },
+              { refused, forget: undone(value) },
             );
         },
       },
@@ -791,7 +810,7 @@ export function createLessons(
     receive,
     tick,
     find(key: string): string | undefined {
-      const id = lessons.lessonOf(hashOf(key));
+      const id = checks.ownerOf(hashOf(key));
       return id && working(id) ? id : undefined;
     },
     shown(visible: Pick<DuckyProject, "id">[]): Snapshot["lessons"] {

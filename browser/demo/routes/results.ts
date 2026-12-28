@@ -65,12 +65,12 @@ function after(old: Results, request: ResultsRequest): Results {
   };
 }
 
-// As the server, which reads only what the panel of a task or of a pull request shows.
+// As the server, which reads only what the page asks for.
 function only(all: Results, query: URLSearchParams): Results {
   const about = aboutIn(query);
   if (!about) return all;
   const { findings, steps, works } = all;
-  const isAsked = isAbout(about, [...steps, ...works]);
+  const isAsked = isAbout(about, [...steps, ...works], findings);
   return {
     ...{ ...all, steps: steps.filter(isAsked), works: works.filter(isAsked) },
     findings: findings.filter(({ pull }) => isAsked({ pull })),

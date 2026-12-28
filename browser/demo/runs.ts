@@ -49,7 +49,7 @@ export function afterRun(
 }
 
 // Adds the workflow of a launch. It takes the place of the earlier ones of its task, or
-// of the earlier ones of its project with the same work.
+// of the earlier repairs of its project, or of the earlier ones with the same rules.
 export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
   const { requestId, projectId, taskId, repair, lessons, bot } = launch;
   const { workflow: next } = launch;
@@ -59,7 +59,9 @@ export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     .filter((r) =>
       taskId
         ? r.taskId === taskId
-        : (repair ? r.repair : r.lessons) && r.projectId === projectId,
+        : repair
+          ? r.repair && r.projectId === projectId
+          : r.lessons === lessons,
     )
     .reduce((all, { id }) => withWorkflow(all, { type: "stop", id }), {
       saved,

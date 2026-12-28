@@ -15,76 +15,54 @@ const statuses: Record<string, ChangedFile["status"]> = {
   ...{ ADDED: "added", DELETED: "removed", RENAMED: "renamed" },
 };
 
-const answer = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequests: z.object({
-        nodes: z.array(
-          z.object({
-            number: z.number(),
-            mergedAt: z.string(),
-            changedFiles: z.number(),
-            files: z
-              .object({
-                nodes: z.array(
-                  z.object({
-                    ...{ path: z.string(), changeType: z.string() },
-                    ...{ additions: z.number(), deletions: z.number() },
-                  }),
-                ),
-              })
-              .nullable(),
-          }),
-        ),
-      }),
-    }),
-  }),
+const merged = z.object({ number: z.number(), mergedAt: z.iso.datetime() });
+
+export type Merged = z.infer<typeof merged>;
+
+const withFiles = merged.extend({
+  changedFiles: z.number(),
+  files: z
+    .object({
+      nodes: z.array(
+        z.object({
+          ...{ path: z.string(), changeType: z.string() },
+          ...{ additions: z.number(), deletions: z.number() },
+        }),
+      ),
+    })
+    .nullable(),
 });
 
-// GitHub cannot sort them by their merge, and a comment on an old one changes the order.
-const query = `repository(owner: $owner, name: $name) {
-    pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      nodes {
-        number mergedAt changedFiles
-        files(first: 100) { nodes { path additions deletions changeType } }
-      }
-    }
-  }`;
-
-const times = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequests: z.object({
-        nodes: z.array(
-          z.object({ number: z.number(), mergedAt: z.iso.datetime() }),
-        ),
-      }),
-    }),
-  }),
-});
-
-export type Merged = z.infer<
-  typeof times
->["data"]["repository"]["pullRequests"]["nodes"][number];
-
-// When the last pull requests were merged, the latest first.
-export async function readMergedTimes(
+// The last merged pull requests, the latest first. GitHub cannot sort them by their merge,
+// and a comment on an old one changes the order.
+async function readLatest<Row extends Merged>(
   read: Read,
   repository: string,
-): Promise<Merged[]> {
+  row: z.ZodType<Row>,
+  fields = "",
+): Promise<Row[]> {
   if (!validRepository(repository)) throw Error("Invalid repository");
-  return times
-    .parse(
-      await graphql(
-        read,
-        repository,
-        "repository(owner: $owner, name: $name) { pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number mergedAt } } }",
-      ),
-    )
+  const query = `repository(owner: $owner, name: $name) {
+    pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number mergedAt ${fields} }
+    }
+  }`;
+  return z
+    .object({
+      data: z.object({
+        repository: z.object({
+          pullRequests: z.object({ nodes: z.array(row) }),
+        }),
+      }),
+    })
+    .parse(await graphql(read, repository, query))
     .data.repository.pullRequests.nodes.sort(
       (a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt),
     );
 }
+
+export const readMergedTimes = (read: Read, repository: string) =>
+  readLatest(read, repository, merged);
 
 // The files of the last merged pull requests, to show what a rule of a reviewer would
 // have done.
@@ -93,13 +71,11 @@ export async function readMerged(
   readChangedFiles: ReturnType<typeof createMerges>["readChangedFiles"],
   repository: string,
 ): Promise<MergedChanges> {
-  if (!validRepository(repository)) throw Error("Invalid repository");
-  const found = answer
-    .parse(await graphql(read, repository, query))
-    .data.repository.pullRequests.nodes.sort(
-      (a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt),
-    )
-    .slice(0, shown);
+  const rows = await readLatest(
+    ...([read, repository, withFiles] as const),
+    "changedFiles files(first: 100) { nodes { path additions deletions changeType } }",
+  );
+  const found = rows.slice(0, shown);
   const readAll = atMost(4, readChangedFiles);
   return {
     pulls: await Promise.all(

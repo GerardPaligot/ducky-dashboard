@@ -115,6 +115,19 @@ export const lessonRule = z.discriminatedUnion("type", [
 
 export type LessonRule = z.infer<typeof lessonRule>;
 
+// A rule that the owner refused.
+export const refusedRule = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  rule: lessonRule,
+  // How many comments were about it then.
+  count: z.int().min(0),
+  // All of them, with those that came since.
+  comments: z.array(lessonComment),
+});
+
+export type RefusedRule = z.infer<typeof refusedRule>;
+
 export const lessonState = z.discriminatedUnion("kind", [
   // Only one of the week waits, for a place or for its account.
   z.object({
@@ -129,7 +142,11 @@ export const lessonState = z.discriminatedUnion("kind", [
   // Nothing was worth a rule.
   z.object({ kind: z.literal("empty"), at }),
   // An agent writes the accepted rules. `launch` is its request ID.
-  z.object({ kind: z.literal("applied"), at, launch: z.uuid() }),
+  // `refused` is what Apply forgot, for when the owner sees the rules again.
+  z.object({
+    ...{ kind: z.literal("applied"), at, launch: z.uuid() },
+    refused: z.array(refusedRule).optional(),
+  }),
   z.object({ kind: z.literal("closed"), at }),
 ]);
 
@@ -151,19 +168,6 @@ export const lesson = z.object({
 });
 
 export type Lesson = z.infer<typeof lesson>;
-
-// A rule that the owner refused.
-export const refusedRule = z.object({
-  id: z.uuid(),
-  projectId: z.uuid(),
-  rule: lessonRule,
-  // How many comments were about it then.
-  count: z.int().min(0),
-  // All of them, with those that came since.
-  comments: z.array(lessonComment),
-});
-
-export type RefusedRule = z.infer<typeof refusedRule>;
 
 export const shownLessons = z.object({
   // The latest one of each project that is not closed.

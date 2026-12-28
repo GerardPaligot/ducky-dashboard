@@ -12,7 +12,7 @@ import { FindingCount, FindingList, ResultState } from "./Results.tsx";
 import { CostBot } from "./TaskCosts.tsx";
 import { useResults } from "./useResults.ts";
 
-const days = 30;
+const days = 30 as const;
 
 const names: Record<Fate, string> = {
   fixed: "Fixed",
@@ -32,6 +32,7 @@ type Row = {
   // Absent when nobody knows them.
   pulls?: number;
   comments: ResultFinding[];
+  fates: Record<Fate, ResultFinding[]>;
 };
 
 function Table({ results }: { results: Results }) {
@@ -42,14 +43,14 @@ function Table({ results }: { results: Results }) {
     Date.parse(results.since) > Date.now() - days * 24 * 60 * 60_000 &&
     `Ducky counts since ${dayText(results.since)}.`;
   const rows: Row[] = [
-    ...reviewers.map(({ botId, comments, pulls }) => ({
+    ...reviewers.map(({ botId, comments, fates, pulls }) => ({
       ...{ id: botId, name: <CostBot botId={botId} /> },
-      ...{ comments, pulls: pulls.length },
+      ...{ comments, fates, pulls: pulls.length },
     })),
-    ...(unknown.length
+    ...(unknown.comments.length
       ? [
           {
-            ...{ id: "", name: "Unknown bot", comments: unknown },
+            ...{ id: "", name: "Unknown bot", ...unknown },
             note: "Ducky cannot link them to a reviewer",
           },
         ]
@@ -61,22 +62,20 @@ function Table({ results }: { results: Results }) {
         No review in the last {days} days. {since}
       </p>
     );
-  const columns: [string, (f: ResultFinding) => boolean][] = [
-    ["Comments", () => true],
+  const columns: [string, (row: Row) => ResultFinding[]][] = [
+    ["Comments", (row) => row.comments],
     ...fate.options
       .filter(
-        (id) =>
-          !rare.includes(id) ||
-          rows.some((r) => r.comments.some((f) => f.fate === id)),
+        (id) => !rare.includes(id) || rows.some((r) => r.fates[id].length),
       )
-      .map((id): [string, (f: ResultFinding) => boolean] => [
+      .map((id): (typeof columns)[number] => [
         names[id],
-        (f) => f.fate === id,
+        (row) => row.fates[id],
       ]),
   ];
   const row = rows.find((r) => r.id === open?.row);
   const column = columns.find(([name]) => name === open?.column);
-  const shown = row && column && row.comments.filter(column[1]);
+  const shown = row && column && column[1](row);
   return (
     <>
       {/* It is wider than a phone, so the arrow keys must be able to move it. */}
@@ -99,30 +98,33 @@ function Table({ results }: { results: Results }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ comments, id, name, note, pulls }) => (
-              <tr key={id}>
-                <th scope="row">
-                  {name}
-                  {note && <small>{note}</small>}
-                </th>
-                <td>{pulls ?? "–"}</td>
-                {columns.map(([column, has]) => {
-                  const isOpen = open?.row === id && open.column === column;
-                  return (
-                    <td key={column}>
-                      <FindingCount
-                        count={comments.filter(has).length}
-                        name={column}
-                        open={isOpen}
-                        toggle={() =>
-                          setOpen(isOpen ? undefined : { row: id, column })
-                        }
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {rows.map((row) => {
+              const { id, name, note, pulls } = row;
+              return (
+                <tr key={id}>
+                  <th scope="row">
+                    {name}
+                    {note && <small>{note}</small>}
+                  </th>
+                  <td>{pulls ?? "–"}</td>
+                  {columns.map(([column, of]) => {
+                    const isOpen = open?.row === id && open.column === column;
+                    return (
+                      <td key={column}>
+                        <FindingCount
+                          count={of(row).length}
+                          name={column}
+                          open={isOpen}
+                          toggle={() =>
+                            setOpen(isOpen ? undefined : { row: id, column })
+                          }
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -156,7 +158,7 @@ export function Brought({
   project: DuckyProject;
   hasBots: boolean;
 }) {
-  const { data, error, refetch } = useResults(project.id);
+  const { data, error, refetch } = useResults(project.id, { days });
   if (!hasBots && !data?.steps.length && !data?.findings.length) return null;
   return (
     <section aria-label="What the reviewers bring">

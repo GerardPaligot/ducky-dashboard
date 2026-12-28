@@ -12,8 +12,8 @@ import { transaction } from "./transaction.ts";
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
 
-// What was learned from the reviews, and which agent each key belongs to. An older release
-// ignores these tables, and then learns nothing.
+// What was learned from the reviews. An older release ignores these tables, and then learns
+// nothing.
 export function openLessons(path: string) {
   const db = new DatabaseSync(path);
   db.exec(`
@@ -22,9 +22,6 @@ export function openLessons(path: string) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS refusedRules (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS lessonKeys (
-      id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
     ) STRICT;
     CREATE TABLE IF NOT EXISTS weeklyLessons (
       projectId TEXT PRIMARY KEY
@@ -114,18 +111,6 @@ export function openLessons(path: string) {
             : "DELETE FROM weeklyLessons WHERE projectId=?",
         )
         .run(projectId),
-    // Only the hash, so the database cannot give a key away. A start that is tried again
-    // has a new key.
-    saveKey: (id: string, hash: string) =>
-      void db
-        .prepare("INSERT OR REPLACE INTO lessonKeys VALUES (?,?)")
-        .run(id, hash),
-    lessonOf(hash: string): string | undefined {
-      const row = db
-        .prepare("SELECT id FROM lessonKeys WHERE hash=?")
-        .get(hash);
-      return row && z.string().parse(row.id);
-    },
     close: () => db.close(),
   };
 }

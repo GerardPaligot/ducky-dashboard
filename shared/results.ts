@@ -136,6 +136,12 @@ export const authorOf = (
 export const stepsById = ({ steps }: Pick<Results, "steps">) =>
   new Map(steps.map((s) => [s.id, s]));
 
+function fatesOf(findings: ResultFinding[]) {
+  const fates = counts(fate.options);
+  for (const finding of findings) fates[finding.fate].push(finding);
+  return fates;
+}
+
 // What one bot brought. For a bot that reviews, only its reviews count, so that its cost is
 // the cost of its findings.
 export function resultsOf(
@@ -173,11 +179,9 @@ export function resultsOf(
       .filter((s) => s.pull === pull)
       .every((s) => s.end === "finished" && s.findings === "known");
   const byImportance = counts(importance.options);
-  const fates = counts(fate.options);
-  for (const finding of findings) {
+  const fates = fatesOf(findings);
+  for (const finding of findings)
     if (finding.importance) byImportance[finding.importance].push(finding);
-    fates[finding.fate].push(finding);
-  }
   const ends = {
     ...{ finished: 0, failed: 0, stopped: 0 },
     ...{ unsure: 0, skipped: 0, unstarted: 0 },
@@ -264,11 +268,15 @@ export function regroup<F extends Grouped>(
   ];
 }
 
-// A task, with the pull requests that the page knows for it. Or only pull requests.
-export type About = { taskId?: string; pulls: number[] };
+// A task, with the pull requests that the page knows for it. Or only pull requests, or what
+// the numbers of the last days need.
+export type About =
+  { taskId?: string; pulls: number[] } | { days: NonNullable<ResultDays> };
 
 // What an address asks for. Undefined for the whole project.
 export function aboutIn(query: URLSearchParams): About | undefined {
+  const days = resultPeriods.find((d) => String(d) === query.get("days"));
+  if (days) return { days };
   const taskId = query.get("task") ?? undefined;
   const pulls = query.get("pulls") ?? undefined;
   if (taskId === undefined && pulls === undefined) return;
@@ -278,17 +286,39 @@ export function aboutIn(query: URLSearchParams): About | undefined {
   };
 }
 
+type Recorded = {
+  taskId?: string;
+  pull?: number;
+  startedAt?: string;
+  readyAt?: string;
+};
+
 // Tells which steps, tasks and pull requests are about it, also through what Ducky
-// recorded.
+// recorded. `found` says when each pull request got a comment.
 export function isAbout(
-  { pulls, taskId }: About,
-  recorded: { taskId?: string; pull?: number }[],
+  about: About,
+  recorded: Recorded[],
+  found: { pull: number; at: string }[],
+  now = Date.now(),
 ) {
+  if ("days" in about) {
+    const span = spanOf(about.days, now);
+    const isNew = ({ readyAt, startedAt }: Recorded) =>
+      isIn(span, startedAt ?? readyAt);
+    // With their older steps, so that each comment keeps its author.
+    const pulls = new Set([
+      ...recorded.filter(isNew).map((r) => r.pull),
+      ...found.filter((f) => isIn(span, f.at)).map((f) => f.pull),
+    ]);
+    return (item: Recorded) =>
+      (!!item.pull && pulls.has(item.pull)) || isNew(item);
+  }
+  const { pulls, taskId } = about;
   const all = new Set(pulls);
   if (taskId)
     for (const { pull, taskId: other } of recorded)
       if (pull && other === taskId) all.add(pull);
-  return (item: { taskId?: string; pull?: number }) =>
+  return (item: Recorded) =>
     (!!taskId && item.taskId === taskId) || (!!item.pull && all.has(item.pull));
 }
 
@@ -318,6 +348,9 @@ export function broughtIn(
   { days = 30, now = Date.now() }: { days?: ResultDays; now?: number } = {},
 ) {
   const steps = stepsById(results);
+  const unknown = results.findings.filter(
+    (f) => !authorOf(f, steps) && isIn(spanOf(days, now), f.at),
+  );
   return {
     reviewers: reviewersIn(results).flatMap((botId) => {
       const { fates, pulls } = resultsOf(results, botId, { days, now });
@@ -326,9 +359,7 @@ export function broughtIn(
         ? [{ botId, comments, fates, pulls }]
         : [];
     }),
-    unknown: results.findings.filter(
-      (f) => !authorOf(f, steps) && isIn(spanOf(days, now), f.at),
-    ),
+    unknown: { comments: unknown, fates: fatesOf(unknown) },
   };
 }
 

@@ -53,15 +53,15 @@ function moveOf({ dismissed, state }: Run): Pick<Move, "step" | "kind"> {
   };
 }
 
-// What a run works on: its task, or the default branch or the rules of its project. Only
-// the latest one of each counts.
+// What a run works on: its task, the default branch of its project, or the rules of one
+// lesson. Only the latest one of each counts.
 const work = `coalesce(record ->> '$.taskId',
   iif(record ->> '$.repair' IS NOT NULL, 'repair ' || (record ->> '$.projectId'),
-    iif(record ->> '$.lessons' IS NOT NULL, 'lessons ' || (record ->> '$.projectId'), id)))`;
+    iif(record ->> '$.lessons' IS NOT NULL, 'lessons ' || (record ->> '$.lessons'), id)))`;
 
 const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
   taskId ??
-  (repair ? "repair " + projectId : lessons ? "lessons " + projectId : id);
+  (repair ? "repair " + projectId : lessons ? "lessons " + lessons : id);
 
 export function saveWorkflow(db: DatabaseSync, value: Workflow) {
   raiseForSteps(db, value);

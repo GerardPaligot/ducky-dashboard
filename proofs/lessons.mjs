@@ -262,9 +262,7 @@ await proveDemo(async (demo) => {
   await later(
     learning.getByText("The agent that wrote the 2 accepted rules ended"),
   );
-  await learning
-    .getByText("The agent that wrote the last rules stopped.")
-    .waitFor();
+  await learning.getByText("No pull request has the last rules.").waitFor();
   assert(await learn.isDisabled());
   await learning.getByRole("button", { name: "Close" }).waitFor();
   await area("left", map, learning);
@@ -550,9 +548,7 @@ await prove(async (demo) => {
   say(written);
   await refresh();
   const last = learning.getByRole("group", { name: "The last time" });
-  await learning
-    .getByText("The agent that wrote the last rules stopped.")
-    .waitFor();
+  await learning.getByText("No pull request has the last rules.").waitFor();
   assert(await learn.isDisabled());
   for (const error of [
     "Ducky could not check if a pull request has these rules.",

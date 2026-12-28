@@ -4,6 +4,7 @@ import { botsOf } from "./bots.ts";
 import { leadBlanks } from "./chat.ts";
 import { afterPush } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
+import { hasUse } from "./schema/kinds.ts";
 import {
   cameBack,
   mostRules,
@@ -31,7 +32,7 @@ export const applyUses: ProfileId[] = ["auto"];
 
 // Who learns. Each time with a new agent, and never with its conversation.
 export const learnerOf = (bots: Bot[] | undefined, sourceId: string) =>
-  botsOf(bots, sourceId).find((b) => b.kind === "assistant");
+  botsOf(bots, sourceId).find((b) => hasUse(b.kind, "lesson-finder"));
 
 export const noLearner =
   "This project has no Assistant. Add one in the Bots tab, because it reads the reviews.";
@@ -48,7 +49,7 @@ export const needsDecision = ({ state }: Pick<Lesson, "state">) =>
 // Why no other agent can learn yet. A new lesson would hide the accepted rules.
 export const stillWritten = {
   works: "An agent still writes the last rules. Wait for its pull request.",
-  left: "The agent that wrote the last rules stopped. Show them again or close them first.",
+  left: "No pull request has the last rules. Show them again or close them first.",
 };
 
 export const pullsOf = (rule: LessonRule): number[] =>
@@ -74,19 +75,19 @@ export function applyProblem({
 export const neededFor = ({ count }: Pick<RefusedRule, "count">) =>
   Math.max(1, count * 2);
 
-// Words that are the same without their case, their spaces and their punctuation.
-export const sameWords = (a: string, b: string) => {
-  const plain = (value: string) =>
-    value
-      .normalize("NFKC")
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-  return plain(a) === plain(b);
-};
+// Words without their case, their spaces and their punctuation.
+const plainOf = (value: string) =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
 const secrets = [
   /\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|AIza)[\w-]{12,}/,
+  /\bhooks\.slack(?:-gov)?\.com\/[a-z]+\/[\w/]{12,}/i,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\beyJ[\w-]{10,}\.[\w-]{10,}/,
   /\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'`]?[^\s"'`]{8,}/i,
@@ -99,8 +100,9 @@ const secrets = [
 export function leakIn(value: string, titles: string[] = []) {
   if (/\bapp\.asana\.com\b|\basana:\/\//i.test(value))
     return "a link to a task in Asana";
-  // Not a part of a commit.
-  if (/(?<![\da-f])\d{12,}(?![\da-f])/i.test(value)) return "the ID of a task";
+  // A commit is a whole word, and has letters too.
+  const words = value.replace(/\b(?=\d*[a-f])[\da-f]{7,40}\b/gi, "");
+  if (/\d{12,}/.test(words)) return "the ID of a task";
   if (secrets.some((secret) => secret.test(value)))
     return "something that looks like a secret";
   if (
@@ -111,12 +113,13 @@ export function leakIn(value: string, titles: string[] = []) {
     return "a path of this computer";
   if (/[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i.test(value))
     return "an email address";
-  const words = ` ${value.normalize().toLowerCase().replace(/\s+/g, " ")} `;
-  // A short title, such as "Settings", is also a normal word.
+  const plain = ` ${plainOf(value)} `;
   if (
     titles.some((title) => {
-      const plain = title.normalize().toLowerCase().replace(/\s+/g, " ").trim();
-      return plain.length >= 12 && words.includes(plain);
+      const words = plainOf(title);
+      // One or two short words, such as "Settings" or "Fix it", are also normal ones.
+      const isTitle = words.length >= 12 || words.split(" ").length > 2;
+      return isTitle && plain.includes(` ${words} `);
     })
   )
     return "the title of a task in Asana";

@@ -55,6 +55,7 @@ test("A rule can speak of code, and not of what is private", () => {
     "A test takes its folder from folder(name), and never from /dev/null.",
     "Never write a token or a password in a log.",
     "The commit 1234567890123c broke it.",
+    "Send the hook to hooks.slack.com, and never write its address.",
     "Release 2026.12.28 changed the_very_long_name_of_a_function_without_digits.",
   ])
     assert.equal(leakIn(fine, ["Settings", "Fix it"]), undefined, fine);
@@ -64,7 +65,12 @@ test("A rule can speak of code, and not of what is private", () => {
     ["1201234567890123-fix-it", "ID"],
     ["task_1201234567890123", "ID"],
     ["#1201234567890123", "ID"],
+    ["See gid1234567890123.", "ID"],
     ["ghp_" + "a1B2".repeat(9), "secret"],
+    [
+      "https://hooks.slack.com/services/T0000/B0000/" + "abcd".repeat(6),
+      "secret",
+    ],
     ["api_key = 'abcdefgh1234'", "secret"],
     ["k3J9".repeat(10), "secret"],
     ["In `/Users/sample/app`", "path"],
@@ -75,9 +81,10 @@ test("A rule can speak of code, and not of what is private", () => {
     ["C:\\Users\\sample", "path"],
     ["sample@example.com", "address"],
     ["For the Sample  Plan of 2027.", "title"],
+    ["As in Pay by card, use UTC.", "title"],
   ])
     assert.match(
-      leakIn(text, ["Sample plan of 2027"]) ?? "",
+      leakIn(text, ["Sample plan of 2027", "Pay by card"]) ?? "",
       RegExp(what),
       text,
     );
