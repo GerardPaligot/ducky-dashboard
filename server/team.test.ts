@@ -305,6 +305,22 @@ test("Who merges is never copied, and a project without bots goes back to You", 
   });
 });
 
+test("Who answers a blocked agent is never copied, and a project without bots goes back to You", async (t) => {
+  const { w } = await withTeam(t);
+  const by = async (sourceId: string) =>
+    (await w.read()).workflows!.answering?.find((a) => a.sourceId === sourceId)
+      ?.by;
+  await post(w, "workflows", {
+    ...{ type: "answering", sourceId: w.root, by: "lead" },
+  });
+  await copy(w, w.root, teamId);
+  assert.equal(await by(teamId), undefined);
+  assert.equal(await by(w.root), "lead");
+  for (const { id } of w.bots) await post(w, "bots", { type: "delete", id });
+  await copy(w, teamId, w.root);
+  assert.equal(await by(w.root), "you");
+});
+
 test("My team keeps bots, a workflow, rules and a number of reviewers, and refuses the rest", async (t) => {
   const { w } = await withTeam(t);
   const own = { ...w.bots[1], id: uuid(60), sourceId: teamId, name: "Late" };
@@ -328,6 +344,7 @@ test("My team keeps bots, a workflow, rules and a number of reviewers, and refus
   const sourceId = teamId;
   for (const [path, body] of [
     ["workflows", { type: "merging", sourceId, by: "lead" }],
+    ["workflows", { type: "answering", sourceId, by: "lead" }],
     ["workflows", { type: "guard", sourceId, guarded: ["deploy/"] }],
     ["limits", { type: "project", sourceId, running: 1 }],
     [

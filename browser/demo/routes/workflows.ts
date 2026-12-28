@@ -1,3 +1,4 @@
+import { askingBlock } from "../../../shared/blocked.ts";
 import { lastCheck, mayMerge, mergingOf } from "../../../shared/final.ts";
 import { limitsOf, reviewersName } from "../../../shared/limits.ts";
 import {
@@ -45,6 +46,11 @@ function check(request: WorkflowRequest) {
         !finalAnswer(run) ||
         lastCheck(run)?.requestId !== request.check
       )
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
+    if (request.type === "answer") {
+      if (askingBlock(run)?.block.id !== request.block)
         throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
@@ -107,6 +113,35 @@ function pushAgain(id: string) {
   }));
   checkAgain(id);
 }
+
+// The blocked agent got the answer of the owner, and works again.
+const workAgain = (id: string) =>
+  change((old) => ({
+    ...withRun(old, id, (r) => ({
+      ...r,
+      state: { kind: "waiting", step: "code" },
+      blocks: r.blocks?.map((b) => ({
+        ...b,
+        events: b.events.map((e) =>
+          e.kind === "sent" ? { ...e, unsent: undefined } : e,
+        ),
+      })),
+    })),
+    agents: old.agents.map((a) =>
+      a.launchId === id
+        ? {
+            ...{ ...a, status: "running", unread: undefined },
+            ...{ stage: "Finishing the work", updatedAt: ago(0) },
+          }
+        : a,
+    ),
+    roadmaps: old.roadmaps?.map((r) => ({
+      ...r,
+      steps: r.steps.map((s) =>
+        s.launchId === id ? { ...s, state: { kind: "working" } } : s,
+      ),
+    })),
+  }));
 
 // A new check starts, and later answers "Merge".
 function checkAgain(id: string) {
@@ -239,6 +274,7 @@ export const workflows: Route[] = [
         );
         setTimeout(endReview, soon, id, requestId);
       }
+      if (value.type === "answer") setTimeout(workAgain, soon, value.id);
       if (value.type === "reply") setTimeout(pushAgain, soon, value.id);
       if (value.type === "recheck") setTimeout(checkAgain, soon, value.id);
     },

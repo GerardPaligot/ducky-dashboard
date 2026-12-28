@@ -1,4 +1,5 @@
 import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
+import { lookMethod } from "./blocked.ts";
 import {
   buildMethod,
   challengeMethod,
@@ -214,7 +215,9 @@ export const justLaunched = (a: Pick<Assignment, "createdAt">) =>
   Date.now() - Date.parse(a.createdAt) < listedWithin;
 
 // The uses that write in the checkout from the task alone.
-export const taskWriters = profiles.filter((p) => p.edits && !p.requiresPR);
+export const taskWriters = profiles.filter(
+  (p) => p.edits && !p.requiresPR && !p.pushes,
+);
 
 export function occupied(
   {
@@ -446,6 +449,7 @@ export function launchPrompt(
     pr &&
     data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
   const checks = request.profile === "final-checker";
+  const looks = request.profile === "block-checker";
   const finishes = request.profile === "final-fixer" && pr;
   const documents = request.profile === "docs-updater" && pr;
   // These start from the pull request, not from the default branch.
@@ -484,7 +488,7 @@ export function launchPrompt(
                   : undefined,
         ),
     taskId &&
-      (writing || challenge || finishes || checks
+      (writing || challenge || finishes || checks || looks
         ? readTask(taskId)
         : taskInstruction(taskId)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -493,6 +497,7 @@ export function launchPrompt(
         ? "Commit on that branch. Never switch branch, detach, reset or stash. Leave nothing uncommitted when you finish. If you push, the worktree must be at the pushed commit."
         : staysOut(request.profile)),
     undecided &&
+      !looks &&
       [
         `This worktree is ${worktreeBlank}.`,
         `- If it is shared, other agents can work in it too. ${onBranch} ${staysOut(request.profile)}`,
@@ -502,6 +507,7 @@ export function launchPrompt(
       !worktreeId &&
       !request.existingAgentId &&
       !fixes &&
+      !looks &&
       (!design || writing) &&
       `This isolated worktree starts at origin/HEAD of ${project?.repository}.`,
     request.existingAgentId &&
@@ -584,7 +590,9 @@ export function launchPrompt(
                   )
                 : request.profile === "lesson-finder"
                   ? lessonMethod(project?.repository)
-                  : externalContent,
+                  : looks
+                    ? lookMethod(project?.repository)
+                    : externalContent,
           ]
             .filter(Boolean)
             .join("\n"),

@@ -48,8 +48,9 @@ test("The key opens only the state of its project and a proposal", async (t) => 
       page,
       sample,
     );
-    // They take a key too, but only the one of a final check or of what the reviews teach.
-    if (/^\/api\/(check|lesson)(\/|$)/.test(path)) {
+    // They take a key too, but only the one of a look, of a final check or of what
+    // the reviews teach.
+    if (/^\/api\/(blocked|check|lesson)(\/|$)/.test(path)) {
       assert.equal(status, 401);
       continue;
     }

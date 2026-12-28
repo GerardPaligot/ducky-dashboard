@@ -167,6 +167,10 @@ export async function world(
     mergePull: undefined as (() => void) | undefined,
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
+    // The last answer of each agent. Its tool cannot read the one of another agent.
+    answers: {} as Record<string, string>,
+    // Whether the tools give only a part of an answer.
+    cut: false,
     // The name of each agent in its tool, and whether Orca refuses to give one.
     names: {} as Record<string, string>,
     nameless: false,
@@ -295,7 +299,11 @@ export async function world(
     },
     worktrees: async () => [],
     removeWorktree: () => Promise.reject(Error()),
-    answer: () => Promise.reject(Error()),
+    async answer(agentId) {
+      const text = state.answers[agentId];
+      if (text === undefined) throw Error("private");
+      return { text, whole: !state.cut };
+    },
     async completed() {
       if (state.completed instanceof Error) throw state.completed;
       return state.completed;

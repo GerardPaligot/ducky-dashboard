@@ -70,6 +70,7 @@ export const isBeingFixed = isRunning([
   "conflict-fixer",
   "docs-updater",
   "final-fixer",
+  "block-fixer",
 ]);
 
 // However old it is, because the message may have arrived.

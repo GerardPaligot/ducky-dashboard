@@ -36,6 +36,11 @@ export const fillCheck = (prompt: string, address: string, key: string) =>
     .replaceAll(checkBlanks.key, () => key);
 
 // Every line is quoted, so that the text cannot look like a rule of the prompt.
+export const quotedLines = (text: string) =>
+  text
+    .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/u)
+    .map((line) => "> " + line.replace(/\p{Cc}/gu, " "));
+
 export const fillMissing = (
   prompt: string,
   { by, text }: { by: "check" | "owner"; text: string },
@@ -43,9 +48,7 @@ export const fillMissing = (
   prompt.replaceAll(checkBlanks.missing, () =>
     [
       by === "check" ? "The final check says:" : "The owner says:",
-      ...text
-        .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/u)
-        .map((line) => "> " + line.replace(/\p{Cc}/gu, " ")),
+      ...quotedLines(text),
     ].join("\n"),
   );
 

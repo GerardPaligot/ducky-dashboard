@@ -6,7 +6,7 @@ import { commitId, resourceId, text } from "./basics.ts";
 export const reasonLimit = 1500;
 
 // Read by an agent and shown on the page.
-const words = text
+export const words = text
   .trim()
   .min(1)
   .max(reasonLimit)

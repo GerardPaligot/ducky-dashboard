@@ -100,6 +100,11 @@
   color: var(--mid);
   font-size: 12px;
 }
+.step-who .inline-action {
+  padding: 6px 0;
+  color: var(--accent);
+  font-size: 12px;
+}
 .said {
   white-space: pre-wrap;
 }

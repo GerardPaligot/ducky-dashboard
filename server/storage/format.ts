@@ -27,11 +27,15 @@ export const withKinds = {
 // Until this format, no agent learned from the reviews, and no workflow wrote rules.
 export const lessons = 16;
 
+// Until this format, nobody answered an agent that was blocked.
+export const blocks = 17;
+
 // A bot with one of these uses raised the format already. An agent can get one without a
 // bot too.
 export function raiseForUse(db: DatabaseSync, use: ProfileId) {
   if (withKinds.uses.includes(use)) raiseFormat(db, withKinds.format);
   if (use === "lesson-finder") raiseFormat(db, lessons);
+  if (use === "block-checker" || use === "block-fixer") raiseFormat(db, blocks);
 }
 
 // Whether an older release can read an approved launch and what follows it.

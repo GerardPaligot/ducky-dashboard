@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
+import { findBlock } from "./blocks.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
@@ -264,6 +265,7 @@ export function createContext(
     quotaReader,
     slots,
     address,
+    findBlock: (key: string) => findBlock(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
