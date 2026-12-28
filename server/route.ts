@@ -5,6 +5,7 @@ import {
   type FixKey,
   type Lead,
   type ReviewKey,
+  type TalkKey,
 } from "./access.ts";
 import { type Context } from "./context.ts";
 
@@ -41,6 +42,8 @@ export interface Call {
   lesson?: string;
   // The blocked agent that the caller looks at. Only for its own route.
   block?: BlockKey;
+  // The conversation of a task that asks. Only for its own routes.
+  talk?: TalkKey;
   // The review that the caller sends. Only for its own route.
   review?: ReviewKey;
   // The findings that the caller answers. Only for its own route.

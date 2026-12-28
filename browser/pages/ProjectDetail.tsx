@@ -151,8 +151,8 @@ type Shown = { data: Snapshot; open: Open };
 // The agents of a project, with those that need the owner or work first.
 function ProjectAgents({ data, open }: Shown) {
   const { left, finished } = byProgress([
-    ...data.agents.filter((a) => a.chat),
-    ...data.agents.filter((a) => !a.chat),
+    ...data.agents.filter((a) => a.chat && !a.talk),
+    ...data.agents.filter((a) => !a.chat || a.talk),
   ]);
   return (
     <section aria-label="Agents">

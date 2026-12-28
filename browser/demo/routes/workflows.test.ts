@@ -42,7 +42,7 @@ test("the demo shows one task for each end of a final check, with an answer for 
   // The owner answered the question of an earlier check of the same commit.
   const [asked, now] = runOn(99).checks!;
   assert.deepEqual([asked.answer?.kind, asked.head], ["ask", now.head]);
-  assert.match(textOf(asked)!, /^The room .*\n/);
+  assert.match(textOf(asked)!, /^The owner accepts the room .*\n/);
 });
 
 const textOf = ({ events }: Check) => {

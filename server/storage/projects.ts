@@ -275,6 +275,17 @@ export function openProjects(path: string) {
             )
             .all(),
         ),
+    // The agents of these launches. Unlike `starts`, it does not read the others.
+    agentsOf: (requestIds: string[]) =>
+      z.array(z.object({ requestId: z.string(), agentId: z.string() })).parse(
+        db
+          .prepare(
+            `SELECT requestId, record ->> '$.agentId' AS agentId FROM assignments
+                WHERE requestId IN (SELECT value FROM json_each(?))
+                  AND agentId IS NOT NULL`,
+          )
+          .all(JSON.stringify(requestIds)),
+      ),
     expectName(requestId: string, hash: string) {
       db.prepare("INSERT OR REPLACE INTO unnamed VALUES (?,?)").run(
         requestId,

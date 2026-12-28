@@ -1001,33 +1001,37 @@ test("A start needs a bot of this kind, as the form showed it", async (t) => {
   assert.equal(await w.chat(), undefined);
 });
 
-test("Nothing else starts an agent that talks about the project", async (t) => {
-  const w = await world(t);
-  const only = [400, "Start this conversation on the page of the project."];
-  const request: LaunchRequest = {
-    ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" },
-    ...{ projectId: w.projectId, taskId: "42", provider: "codex" },
-    ...{ account: "codex", profile: "project-chat", instructions: "" },
-  };
-  const { projectId: _, ...task } = request;
-  const run: GlobalRequest = { ...task };
-  const approved = { ...request, prompt: "Talk" };
-  for (const [route, body] of [
-    ["launch", approved],
-    ["action", { type: "start", ...run, prompt: globalPrompt(run) }],
-    [
-      "plans",
-      {
-        ...{ type: "create", request: approved },
-        condition: { type: "task", id: "43" },
-      },
-    ],
-  ] as const) {
-    const { status, body: answer } = await w.post(route, body);
-    assert.deepEqual([status, answer.error], only, route);
-  }
-  assert.deepEqual(w.f.state.writes, []);
-});
+for (const [profile, only] of [
+  ["project-chat", /^Start this conversation on the page of the project\.$/],
+  ["task-lead", /./],
+] as const)
+  test(`Nothing else starts a ${profile}`, async (t) => {
+    const w = await world(t);
+    const request: LaunchRequest = {
+      ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" },
+      ...{ projectId: w.projectId, taskId: "42", provider: "codex" },
+      ...{ account: "codex", profile, instructions: "" },
+    };
+    const { projectId: _, ...task } = request;
+    const run: GlobalRequest = { ...task };
+    const approved = { ...request, prompt: "Talk" };
+    for (const [route, body] of [
+      ["launch", approved],
+      ["action", { type: "start", ...run, prompt: globalPrompt(run) }],
+      [
+        "plans",
+        {
+          ...{ type: "create", request: approved },
+          condition: { type: "task", id: "43" },
+        },
+      ],
+    ] as const) {
+      const { status, body: answer } = await w.post(route, body);
+      assert.equal(status, 400, route);
+      assert.match(answer.error, only, route);
+    }
+    assert.deepEqual(w.f.state.writes, []);
+  });
 
 const named = (w: World, id: string) => ({
   ...{ type: "name", id, projectId: w.projectId },

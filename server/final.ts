@@ -61,6 +61,8 @@ export type FinalFacts = {
   fixing?: boolean;
   // Ducky starts an agent that failed again.
   again?: boolean;
+  // The conversation of the task never read the message of this check, or is gone.
+  unread?: boolean;
   // A review in Ducky found something, or got an answer, since the last check began.
   newer?: boolean;
   // When Ducky first saw this commit.
@@ -202,9 +204,9 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       const reason =
         "The final check gave no answer. " +
         over(turn, "Its agent ended without one.");
-      // Its key ended with its turn, so another agent does it.
-      return facts.again &&
-        canGoOn(turn) &&
+      // Its key ended with its turn, so it needs another message. One that was lost needs
+      // another conversation, and that is nothing to decide.
+      return ((facts.again && canGoOn(turn)) || facts.unread) &&
         !restartedCheck(run) &&
         checksInRow(run) < checkLimit
         ? note({
@@ -224,7 +226,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
         ...(canGoOn(turn) && { blocked: true }),
       };
     case "back":
-      return timesSent(run) >= sendBacks
+      return !last.answer!.talk && timesSent(run) >= sendBacks
         ? ask(
             `Ducky already sent this work back ${sendBacks} times, and something is still missing. ${state.reason}`,
           )
@@ -291,12 +293,15 @@ export const mergeChecked = (
   { head, base }: Check,
   {
     mergedAt,
+    onlyYou,
     stopped,
     guarded,
     begin,
   }: {
     // The last merge of the repository that the decision knew.
     mergedAt?: string;
+    // Reads why only a click of the owner merges it. It never throws.
+    onlyYou: () => Promise<string | undefined>;
     // These run just before the merge, with no wait in between. First why it must not
     // happen now.
     stopped: () => string | undefined;
@@ -322,11 +327,9 @@ export const mergeChecked = (
         .catch(() => {
           throw new NotYet(502, "Ducky could not read the changed files.");
         });
-      await merge(
-        services,
-        merges,
-        { url, head, base, method },
-        ({ unresolved }, facts) => {
+      await merge(services, merges, { url, head, base, method }, async () => {
+        const needsYou = await onlyYou();
+        return ({ unresolved }, facts) => {
           const reason = stopped();
           if (reason) throw new NotYet(409, reason);
           if (merges.lastAt(repository) !== mergedAt)
@@ -347,9 +350,10 @@ export const mergeChecked = (
             );
           const guardedFile = filesToAsk(files, guarded());
           if (guardedFile) throw new Refusal(409, guardedFile);
+          if (needsYou) throw new Refusal(409, needsYou);
           if (!begin()) throw new NotYet(409, "The final check changed.");
-        },
-      );
+        };
+      });
     } catch (error) {
       return {
         reason:

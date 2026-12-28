@@ -28,7 +28,7 @@ export const setAnswerer = async (w: World, by: "you" | "lead") => {
 
 // The agents that looked at a blocked one, in their order.
 export const looks = (w: World) =>
-  w.state.started.filter((s) => s.prompt.includes(blockPath));
+  w.state.asked.filter((s) => s.prompt.includes(blockPath));
 
 // One of them reads what Ducky knows, or answers.
 export const ask = (w: World, body?: object, key?: string) =>

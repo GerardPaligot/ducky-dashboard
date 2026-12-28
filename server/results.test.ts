@@ -821,6 +821,7 @@ test("What the owner asked for and the fixes of conflicts count for their task",
   w.write(request);
   w.openPull(request, mergeable);
   await f.observe();
+  await f.observe();
   assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
   await answer(w, merge);
   await f.observe();
@@ -1139,6 +1140,8 @@ test("Each final check counts, also the one of a workflow from before the update
   const request = await w.launch();
   w.write(request);
   w.openPull(request, mergeable);
+  // Its conversation starts first.
+  await f.observe();
   await f.observe();
   const asked = await f.show();
   assert.deepEqual(

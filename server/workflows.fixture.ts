@@ -23,6 +23,7 @@ import { type Quota } from "../shared/schema/quotas.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
+import { isOfDucky } from "../shared/talks.ts";
 import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
 import {
   type Inventory,
@@ -168,11 +169,22 @@ export async function world(
     fileCount: undefined as number | undefined,
     // Runs while Ducky reads the changed files, just before a merge.
     readingFiles: undefined as (() => Promise<unknown>) | undefined,
+    // Whether the owner wrote everything in the task, and on the pull request. Nobody can
+    // tell without an answer.
+    own: { task: true, pull: true } as { task?: boolean; pull?: boolean },
     // Each merge that GitHub was asked for. What `mergePull` throws is a lost answer.
     merges: [] as { number: number; method: string; head: string }[],
     mergePull: undefined as (() => void) | undefined,
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
+    // The conversations of the tasks that started, and what Ducky asked there since. They
+    // are apart from the agents that work. The first turn of one ends at once.
+    talks: [] as LaunchInput[],
+    asked: [] as { requestId: string; id: string; prompt: string }[],
+    // Runs before a tool starts a conversation.
+    opening: undefined as (() => void) | undefined,
+    // The message that began the last turn of an agent, or nothing for a harness.
+    askers: {} as Record<string, string | undefined>,
     // The last answer of each agent. Its tool cannot read the one of another agent.
     answers: {} as Record<string, string | Promise<string>>,
     // Whether the tools give only a part of an answer.
@@ -192,18 +204,24 @@ export async function world(
   };
   // The branches that got another name than the one that Ducky asked for.
   const renamed = new Map<string, string>();
+  const started = (input: LaunchInput) => {
+    if (isOfDucky(input.prompt)) state.opening?.();
+    (isOfDucky(input.prompt) ? state.talks : state.started).push(input);
+  };
   // A new agent, which starts at once.
   const work = (
     tool: OrchestratorId,
     path: string,
     branch: string,
-    { account, name, requestId }: LaunchInput,
+    { account, name, prompt, requestId }: LaunchInput,
   ) => {
     const agentId = "agent-" + requestId;
+    state.askers[agentId] = prompt;
     if (tool === "paseo") state.names[agentId] = name;
     state.agents.push({
       ...{ id: agentId, tool, provider: "codex", account: "codex" },
-      ...{ title: "Work", parsableTitle: "", status: "running" },
+      ...{ title: "Work", parsableTitle: "" },
+      status: isOfDucky(prompt) ? "done" : "running",
       ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
       // Orca has no labels, so it knows the launch from the branch.
       launchId:
@@ -269,7 +287,7 @@ export async function world(
         state.workspaces.find((w) => w.handle === handle)?.path ?? handle;
       await state.queue?.();
       if (id === "orca") await ready();
-      state.started.push(input);
+      started(input);
       await state.answer?.();
       const branch = memory.branchOf(path);
       return work(id, path, branch, input);
@@ -283,7 +301,7 @@ export async function world(
     async launch({ root }, base, branch, input, ready) {
       await state.queue?.();
       if (id === "orca") await ready?.();
-      state.started.push(input);
+      started(input);
       const path = join(trees, input.requestId);
       const given = branch + state.suffix;
       renamed.set(branch, given);
@@ -295,7 +313,10 @@ export async function world(
     async send(agent, prompt, ready) {
       await state.queue?.();
       if (id === "orca") await ready();
-      state.sent.push({ id: agent.id, prompt });
+      const requestId = /^Message of Ducky ([\w-]{36})/.exec(prompt)?.[1];
+      if (requestId) state.asked.push({ requestId, id: agent.id, prompt });
+      else state.sent.push({ id: agent.id, prompt });
+      state.askers[agent.id] = prompt;
       await state.answer?.();
       set(agent.id, { status: "running" });
       return { account: "codex" };
@@ -312,6 +333,11 @@ export async function world(
       const text = await state.answers[agentId];
       if (text === undefined) throw Error("private");
       return { text, whole: !state.cut };
+    },
+    // As the real tools: Paseo knows how a turn began, and Orca only the last message.
+    async asker(agentId) {
+      const text = state.askers[agentId];
+      return { text, ...(id === "paseo" && { sure: true }) };
     },
     async completed() {
       if (state.completed instanceof Error) throw state.completed;
@@ -391,6 +417,8 @@ export async function world(
       await state.readingFiles?.();
       return files;
     },
+    wroteTask: async () => state.own.task ?? Promise.reject(Error("private")),
+    wrotePull: async () => state.own.pull ?? Promise.reject(Error("private")),
     async mergePull(_, number, method, head) {
       state.merges.push({ number, method, head });
       if (state.mergePull) return state.mergePull();
@@ -659,7 +687,18 @@ export async function world(
       await post("launch", request);
       return request;
     },
-    agent: (requestId: string) => "agent-" + requestId,
+    // Also the one that got this message of Ducky.
+    agent: (requestId: string) =>
+      state.asked.find((a) => a.requestId === requestId)?.id ??
+      "agent-" + requestId,
+    // The owner writes in the conversation of a task, and its turn begins.
+    talk(id = state.talks.at(-1)!.requestId, text = "Is it done?") {
+      const agent = w.agent(id);
+      state.askers[agent] = text;
+      w.pass(1);
+      set(agent, { status: "running" });
+      return agent;
+    },
     // The agent ends, some minutes after it began.
     end(id: string, change: Partial<InventoryAgent> = {}) {
       this.pass(1);

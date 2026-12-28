@@ -475,10 +475,10 @@ test("The final check is a step of its task, and its merge gives the average", a
   c.spend(checker, 2);
   const { agents } = await c.task();
   assert.deepEqual(
-    agents.map((a) => [a.botId, a.steps.at(0), a.cost?.amount]),
+    agents.map((a) => [a.botId, a.steps, a.cost?.amount]),
     [
-      [uuid(1), "auto", 4],
-      [lead, "final-checker", 2],
+      [uuid(1), ["auto"], 4],
+      [lead, ["task-lead", "final-checker"], 2],
     ],
   );
   assert.equal((await c.project()).periods[0].merged.count, 0);

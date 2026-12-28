@@ -27,6 +27,7 @@ import { task } from "./tasks.ts";
 import { following } from "./team.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
+import { shownTalk } from "./talks.ts";
 import { shownWorkflows } from "./workflows.ts";
 
 // One line for each field, in alphabetical order.
@@ -106,6 +107,8 @@ export const snapshot = z.object({
   suggestions: z.array(suggestion).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.
   refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
+  // The last one of each task. Only the overview has them.
+  talks: z.array(shownTalk).optional(),
   // The open tasks of the owner in each list of a linked project. One that this
   // refresh could not read completely is missing.
   taskLists: z.record(text, z.array(text)).optional(),

@@ -69,6 +69,20 @@ test("what happened after a check names who did it, once", () => {
     "You asked Boss for a new final check: “One room is fine.\nLook at the list.”",
   );
   assert.match(eventText(asked), /^You asked the bot of the final check for/);
+  // The words are then from the Chief of Staff, and the owner did not type them here.
+  const talk = true;
+  assert.equal(
+    eventText({ ...sent, to: "author", text: "Keep it.", talk }, "Mender"),
+    "You asked for this message to Mender in the conversation: “Keep it.”",
+  );
+  assert.equal(
+    eventText({ ...again, text: "Look again.", talk }),
+    "You asked for a new final check in the conversation: “Look again.”",
+  );
+  assert.equal(
+    eventText({ ...again, talk }),
+    "You asked for a new final check in the conversation.",
+  );
   const merging: CheckEvent = { kind: "merging", at };
   const merged: CheckEvent = { kind: "merged", at, by: "ducky" };
   const kinds = (...events: CheckEvent[]) =>

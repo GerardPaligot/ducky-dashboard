@@ -16,6 +16,7 @@ import { type Queue } from "../shared/schema/limits.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { talkJob } from "../shared/talks.ts";
 import { reviewersOfRun } from "../shared/workflows.ts";
 import { chiefFor, launchAt } from "./blocks.ts";
 import { hiddenIn } from "./linked.ts";
@@ -23,6 +24,7 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
+import { type Listener } from "./talking.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
   catalog.errors.includes(tool) || catalog.absent.includes(tool);
@@ -112,6 +114,22 @@ export function answeredBy(
     account: projects.agentAccount(agentId) ?? account,
   };
 }
+
+// The conversation of a task, which keeps the account that it started with.
+export const heardBy = (
+  { agentId, launch }: Listener,
+  projects: Projects,
+): Launcher => ({
+  ...{ orchestrator: launch.orchestrator, provider: launch.provider! },
+  account: projects.agentAccount(agentId) ?? launch.account,
+});
+
+// What makes a launch a message to that conversation, which keeps its account and its model.
+export const toTalk = ({ agentId, launch }: Listener) => ({
+  ...{ existingAgentId: agentId, orchestrator: launch.orchestrator },
+  provider: launch.provider!,
+  ...{ account: undefined, model: undefined, reasoning: undefined },
+});
 
 // The agents that the step of a run still has to start.
 export function toStart(
@@ -265,6 +283,8 @@ export function createSlots({
     const agents = catalog.agents.filter(
       (a) => a.id === agentId || (a.launchId === requestId && !isOther(a.id)),
     );
+    // Once its first turn ended, it works for the owner, or for a message with its own place.
+    if (record.profile === talkJob && record.ended) return false;
     if (agents.some(isWorking)) return true;
     if (agents.some((a) => !agentId || a.id === agentId)) return false;
     // Agents of removed projects are only here.

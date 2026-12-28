@@ -342,7 +342,10 @@ await proveDemo(async (demo) => {
   await isRead();
   // The one that the demo began with.
   await checks.nth(2).locator("summary").click();
-  await decisions.getByText("Look at a plant without a room too.").waitFor();
+  await checks
+    .nth(2)
+    .getByText("Look at a plant without a room too.")
+    .waitFor();
   assert.equal(await notSent.count(), 0);
   await now.getByRole("button", { name: /^Merge/ }).click();
   await dialog.getByRole("heading", { name: /^Merge/ }).waitFor();

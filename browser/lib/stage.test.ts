@@ -15,6 +15,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { type ShownTalk } from "../../shared/schema/talks.ts";
 import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
 import { pictures } from "../../shared/schema/pictures.ts";
@@ -588,6 +589,71 @@ test("the color of a line says how much it matters", () => {
   assert.equal(line(against(files), "overlaps"), "Overlaps 1 task");
   assert.equal(tone(against(files), "overlaps"), "blue");
   assert.equal(tone(against([]), "overlaps"), undefined);
+});
+
+test("the conversation with the Chief of Staff is no agent of its task", () => {
+  const talker: Agent = {
+    ...{ ...agent, id: "talker", title: "Boss", taskId: undefined },
+    ...{ progress: { kind: "chat" }, chat: id, talk: id },
+  };
+  const talk: ShownTalk = {
+    ...{ id: other, work: id, projectId: id, taskId: "42", at },
+    ...{ orchestrator: "paseo", agentId: talker.id, state: { kind: "open" } },
+    actions: [{ at, do: "check" }],
+  };
+  // Its launch, and a check that is a message in it.
+  const launches = [
+    assigned(),
+    assigned({ requestId: other, agentId: "talker", profile: "task-lead" }),
+    assigned({
+      requestId: "00000000-0000-4000-8000-000000000003",
+      ...{ agentId: "talker", profile: "final-checker" },
+    }),
+  ];
+  const shownAs = (status: Agent["status"]) =>
+    shown({
+      ...{ agents: [agent, { ...talker, status }], talks: [talk] },
+      ...{ assignments: launches, run: run({ kind: "waiting", step: "code" }) },
+    });
+  const works = shownAs("running");
+  assert.deepEqual(
+    [works.subject.agents.length, works.subject.missing.length],
+    [1, 0],
+  );
+  assert.equal(works.needed, false);
+  assert.equal(
+    works.lines.find((l) => l.id === "decisions")?.result,
+    "1 request in the conversation",
+  );
+  // A permission that it waits for needs the owner, as the list says.
+  const asks = shownAs("waiting");
+  assert.equal(asks.needed, true);
+  assert.equal(asks.now.kind === "agent" && asks.now.agent.id, "talker");
+  assert.deepEqual(
+    [asks.words.label, asks.words.tone],
+    ["Waits for a permission", "waiting"],
+  );
+  assert.equal(asks.path?.[0].state, "you");
+});
+
+test("the conversation about work without a task is none of its agents", () => {
+  const { taskId: _, ...repair } = run({ kind: "waiting", step: "final" });
+  const check = assigned({ requestId: other, agentId: "talker" });
+  const agents: Agent[] = [
+    agent,
+    { ...agent, id: "talker", chat: id, talk: id },
+  ];
+  const view = everything({
+    ...{ agents, run: repair, assignments: [assigned(), check] },
+  });
+  const { agents: found } = subjectOf(
+    { run: repair },
+    { ...{ view, overview: view, project, pulls: [] }, busy: new Set() },
+  );
+  assert.deepEqual(
+    found.map((a) => a.id),
+    ["writer"],
+  );
 });
 
 test("the first need is the card, and the owner can take another one", () => {

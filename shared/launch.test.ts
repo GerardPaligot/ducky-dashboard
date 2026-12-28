@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approvedAs, approvedBlank, fillApproved } from "./architecture.ts";
 import { globalPrompt, lacksInstructions, launchPrompt } from "./launch.ts";
+import { talkJob } from "./talks.ts";
 import { type Health } from "./schema/health.ts";
 import {
   instructionLimit,
@@ -56,7 +57,8 @@ const prompt = (
   );
 
 test("The prompt of a shared worktree protects the work of the others", () => {
-  for (const { id } of profiles) {
+  // The conversation of a task has rules of its own.
+  for (const { id } of profiles.filter((p) => p.id !== talkJob)) {
     const text = prompt(id, "/topic");
     assert.match(text, /This worktree is shared with other agents/, id);
     assert.doesNotMatch(text, /isolated|check it out|\/topic/, id);

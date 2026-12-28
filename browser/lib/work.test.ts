@@ -946,6 +946,23 @@ test("the conversation of a project is no work, and belongs to its project", () 
   assert.equal(projectFor(agentEntry(plain), shown(plain))?.id, "a");
 });
 
+test("the conversation of a task needs the owner only for a permission", () => {
+  const talk = (status: Agent["status"]): Snapshot => ({
+    ...{ ...data, tasks: [], prs: [] },
+    agents: [
+      { ...agent, status, unread: true, chat: "b", talk: "work" },
+      { ...agent, status, unread: true, id: "other", chat: "b" },
+    ],
+  });
+  const needs = (status: Agent["status"]) =>
+    queue(talk(status)).map(({ entry, reason }) => [key(entry), reason]);
+  for (const status of ["running", "idle", "done", "failed"] as const)
+    assert.deepEqual(needs(status), [], status);
+  assert.deepEqual(needs("waiting"), [
+    ["Agent:agent", "Waits for a permission"],
+  ]);
+});
+
 test("A design needs attention once, and its designer again only for other work", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const builder = "00000000-0000-4000-8000-000000000002";

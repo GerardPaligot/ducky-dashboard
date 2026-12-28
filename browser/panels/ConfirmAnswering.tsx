@@ -29,7 +29,8 @@ function ConfirmAnswering({ project: { name, sourceId } }: Props) {
         </li>
         <li>After {answerLimit} answers at the same step, you decide.</li>
         <li>
-          Each look is a new agent, which uses a part of your subscription.
+          Each look is a message in the conversation of the task, and uses a
+          part of your subscription.
         </li>
       </ul>
       <p>

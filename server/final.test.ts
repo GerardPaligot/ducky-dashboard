@@ -173,11 +173,11 @@ test("The bot that fixes findings gets the work back in place of the author", as
   await answer(w, back);
   await w.observe();
   assert.equal(w.state.sent.length, 0);
-  assert.equal(w.state.started.length, 3);
-  assert.match(w.state.started[2].prompt, /The final check says:/);
+  assert.equal(w.state.started.length, 2);
+  assert.match(w.state.started[1].prompt, /The final check says:/);
   // Without this, Ducky first starts it again.
   await setMerger(w, "you");
-  w.end(w.agent(w.state.started[2].requestId));
+  w.end(w.agent(w.state.started[1].requestId));
   w.pass(3);
   await w.observe();
   assert.match(await lastState(w), /^asks: .*pushed nothing/);
@@ -516,7 +516,7 @@ test("A check that needs a place waits for it", async (t) => {
   await w.limit({ type: "mac", running: 2 });
   await w.observe();
   assert.equal(checkers(w).length, 1);
-  assert.equal(w.state.started.length, 3);
+  assert.equal(w.state.started.length, 2);
 });
 
 test("Work that is sent back keeps its place in front of a later start", async (t) => {
@@ -696,6 +696,8 @@ test("Each answer that waits for the owner is quoted above what they wrote", asy
     await w.observe();
     assert.equal(await w.at(), "ready", String(about));
     assert.equal((await recheck(w, "Look again.")).status, 200);
+    // A conversation that failed is replaced first.
+    await w.observe();
     await w.observe();
     assert.equal(checkers(w).length, 2, String(about));
     const [before, after] = fromOwner(w).split("The owner says:\n");
@@ -880,6 +882,7 @@ test("Two pull requests of a repository are never merged together", async (t) =>
       { ...check, events: [] },
       {
         mergedAt: stores.merges.lastAt("example/app"),
+        onlyYou: async () => undefined,
         stopped: () => undefined,
         guarded: () => [],
         begin: () => !!++begun,
@@ -1012,8 +1015,8 @@ test("Conflicts that Ducky solves come before another check", async (t) => {
   w.pull({ conflicts: true, baseRefOid: "c".repeat(40), intoDefault: true });
   await w.observe();
   assert.equal(await w.at(), "waiting conflicts");
-  assert.equal(w.state.started.length, 3);
-  w.end(w.agent(w.state.started[2].requestId));
+  assert.equal(w.state.started.length, 2);
+  w.end(w.agent(w.state.started[1].requestId));
   pushes(w);
   w.pull({ conflicts: false });
   await w.observe();
@@ -1125,24 +1128,30 @@ test("A bot that fixes CI gets what the check sends back about it", async (t) =>
   await answer(w, { ...back, to: "ci" });
   await w.observe();
   assert.equal(w.state.sent.length, 0);
-  assert.match(w.state.started[2].prompt, /The final check says:/);
+  assert.match(w.state.started[1].prompt, /The final check says:/);
   const { assignments } = await w.read();
   const last = assignments!.find((a) => a.profile === "final-fixer")!;
   assert.equal(last.botId, healer);
 });
 
-test("A start without an answer of its tool is not repeated", async (t) => {
+test("A message that nobody read is asked once more, in another conversation", async (t) => {
   const w = await written(t);
   w.state.answer = () => Promise.reject(Error("private"));
   await w.observe();
   assert.equal(checkers(w).length, 1);
-  w.state.answer = undefined;
-  await w.observe();
+  // The next one is not confirmed either.
   await w.restart();
-  w.pass(5);
-  await w.observe();
-  assert.equal(checkers(w).length, 1);
-  assert.match(await lastState(w), /^asks: .*not confirmed/);
+  for (let n = 0; n < 6; n++) {
+    w.pass(3);
+    w.state.answer =
+      w.state.talks.length > 1 && checkers(w).length === 1
+        ? w.state.answer
+        : undefined;
+    await w.observe();
+  }
+  assert.equal(w.state.talks.length, 2);
+  assert.equal(checkers(w).length, 2);
+  assert.notEqual(checkers(w)[0].id, checkers(w)[1].id);
 });
 
 test("The owner decides when nobody can take the work back", async (t) => {

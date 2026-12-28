@@ -338,6 +338,20 @@ export const profiles = [
     shares: false,
   },
   {
+    // The conversation of a task, with the Chief of Staff. It starts with the task or from
+    // it. Ducky sends it each final check and each look at a blocked agent.
+    id: "task-lead",
+    label: "Task conversation",
+    use: "Talk about a task",
+    description:
+      "Follow one task of this project until its merge, and answer the owner and Ducky about it. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: true,
+  },
+  {
     // Only the Workflow tab of a project starts it. It works in a worktree of its own, and
     // can only send its proposals to Ducky.
     id: "lesson-finder",

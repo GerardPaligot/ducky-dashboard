@@ -76,7 +76,10 @@ export const worktree = z.object({
   files: z.number().optional(),
   // Commits that are not on GitHub.
   commits: z.number().optional(),
-  agents: z.array(agent.pick({ id: true, title: true, status: true })),
+  // One with `talk` is the conversation of a task, which goes away with its worktree.
+  agents: z.array(
+    agent.pick({ id: true, title: true, status: true, talk: true }),
+  ),
   pr: pr.pick({ number: true, title: true, url: true }).optional(),
   // The tool that removes it. Git removes the others.
   manager: orchestratorId.optional(),

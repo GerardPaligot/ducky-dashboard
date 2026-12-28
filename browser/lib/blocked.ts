@@ -53,6 +53,8 @@ export function blockEventText(event: BlockEvent, block: Block) {
         return event.unsent
           ? "Ducky did not send this answer to the agent."
           : "Ducky sent this answer to the agent.";
+      if (event.talk)
+        return `You asked for this message to the agent in the conversation${event.unsent ? ", and Ducky did not send it" : ""}: “${event.text}”`;
       return event.unsent
         ? `You wrote this answer, and Ducky did not send it: “${event.text}”`
         : `You wrote to the agent: “${event.text}”`;

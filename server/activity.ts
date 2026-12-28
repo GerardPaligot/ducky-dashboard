@@ -288,7 +288,10 @@ export async function compare(
         : before !== need || (asks && quiet.has(agent.id));
     if (!seen || !need || !news) continue;
     quiet.add(agent.id);
-    if (followed || agent.cleared || agent.chat) continue;
+    // The conversation of a task only needs the owner for a permission.
+    const talks =
+      agent.talk === undefined ? agent.chat : need !== "agent-waiting";
+    if (followed || agent.cleared || talks) continue;
     if (speaksFor(agent, data.designs)) continue;
     const { id, title } = agent;
     const item: Found = { kind: need, item: "Agent:" + id, title };

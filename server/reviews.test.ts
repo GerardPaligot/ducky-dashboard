@@ -31,7 +31,7 @@ async function opensOnly(l: Local, key: string, own: string) {
       path.replace(/:\w+/, l.request.requestId),
     );
     // They take a key too, but another one.
-    const other = /^\/api\/(blocked|check|fixes|lead|lesson|review)(\/|$)/;
+    const other = /^\/api\/(blocked|check|fixes|lead|lesson|review|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, method + " " + path);
   }
 }

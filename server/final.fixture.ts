@@ -10,6 +10,7 @@ import {
 } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import {
   automatic,
@@ -46,6 +47,7 @@ export async function written(
     heal,
     pull,
     settings,
+    tool,
   }: {
     by?: "you" | "lead";
     byYou?: true;
@@ -53,12 +55,14 @@ export async function written(
     heal?: true;
     pull?: Partial<PR>;
     settings?: Partial<Workflow>;
+    tool?: OrchestratorId;
   } = {},
 ) {
-  const w = await world(t, {
-    ...{ ...automatic, review: undefined, final: lead },
-    ...settings,
-  });
+  const w = await world(
+    t,
+    { ...automatic, review: undefined, final: lead, ...settings },
+    tool,
+  );
   w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
   if (by === "lead") await setMerger(w, by);
   if (heal) {
@@ -72,17 +76,20 @@ export async function written(
     await w.post("workflows", { type: "save", workflow: w.workflow });
   }
   const request = await w.launch(w.approved({}, undefined, byYou));
+  // The conversation of the task starts after its first agent.
+  await w.observe();
   w.write(request);
   w.openPull(request, { ...mergeable, ...pull });
   return Object.assign(w, { request });
 }
 
+// The key of what a message asks for. The one of the conversation comes before it.
 export const keyOf = (prompt: string) =>
-  /Authorization: Bearer ([\w-]{43})"/.exec(prompt)![1];
+  [...prompt.matchAll(/Authorization: Bearer ([\w-]{43})"/g)].at(-1)![1];
 
 // The prompts of the checks that started, in their order.
 export const checkers = (w: World) =>
-  w.state.started.filter((s) => s.prompt.includes(checkPath));
+  w.state.asked.filter((s) => s.prompt.includes(checkPath));
 
 export async function ask(
   w: World,

@@ -29,6 +29,7 @@ export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
 export { snapshot } from "./snapshot.ts";
 export { stars } from "./stars.ts";
+export { talks } from "./talks.ts";
 export { tasks } from "./tasks.ts";
 export { team } from "./team.ts";
 export { updates } from "./updates.ts";

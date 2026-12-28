@@ -16,6 +16,7 @@ import {
   type ShownRun,
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
+import { talkJob } from "../../../shared/talks.ts";
 import { runItem } from "../../../shared/workflows.ts";
 import { ago, commitId, days } from "./basics.ts";
 import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";
@@ -52,6 +53,16 @@ export const toAuthor = (minutes: number): CheckEvent => ({
   ...{ kind: "sent", at: ago(minutes), to: "author" },
   requestId: crypto.randomUUID(),
 });
+
+// The task whose final checks are messages in a conversation.
+export const talked = 3;
+export const talkId = crypto.randomUUID();
+
+// What the owner asked for there.
+export const asked = {
+  ...{ kind: "again", at: ago(32), talk: true },
+  text: "The owner accepts the room that was chosen first.\nLook at a plant without a room too.",
+} satisfies CheckEvent;
 
 const stages: {
   task: Task;
@@ -163,10 +174,7 @@ const stages: {
           recommend: { do: "merge" },
           decisions: [],
         },
-        {
-          ...{ kind: "again", at: ago(32) },
-          text: "The room that was chosen first is fine.\nLook at a plant without a room too.",
-        },
+        asked,
       ),
       answered(25, "e099", {
         kind: "merge",
@@ -291,10 +299,15 @@ const workers = runs.flatMap((run, i) => {
   const pr = pullOf(pull!.number, task);
   const works = run.state.kind === "waiting";
   const author = { requestId: id, bot: gardener, agentId: "demo-" + id };
+  const talk =
+    i === talked
+      ? { requestId: talkId, bot: chief, agentId: "demo-" + talkId }
+      : undefined;
   const all = [
     { ...author, profile: "auto" as const },
+    ...(talk ? [{ ...talk, profile: talkJob } as const] : []),
     ...checks.map(({ requestId }) => ({
-      ...{ requestId, bot: chief, agentId: "demo-" + requestId },
+      ...{ bot: chief, agentId: "demo-" + requestId, ...talk, requestId },
       profile: "final-checker" as const,
     })),
     // What they sent back is a message to the author.
@@ -307,11 +320,14 @@ const workers = runs.flatMap((run, i) => {
   ];
   return all.map(({ agentId, bot, profile, requestId }) => {
     const running = works && agentId === author.agentId;
+    // In Orca, which the demo can open.
+    const inOrca = agentId === talk?.agentId;
+    const orchestrator = inOrca ? "orca" : "paseo";
     const updatedAt = ago(running ? 1 : 72);
     return {
       agent: {
-        ...{ id: agentId, orchestrator: "paseo", launchId: requestId },
-        ...{ canStop: true, canOpen: false, taskId },
+        ...{ id: agentId, orchestrator, launchId: requestId },
+        ...{ canStop: !inOrca, canOpen: inOrca, taskId },
         title: agentName({ taskId, bot, profile }),
         workspace: { id: "plants-" + pr.number, name: title },
         ...{ provider: bot.settings.provider, account: bot.settings.account },
@@ -325,7 +341,7 @@ const workers = runs.flatMap((run, i) => {
       assignment: {
         ...{ requestId, projectId: project.id, taskId, agentId, profile },
         ...{ workspaceId: "plants-" + pr.number, botId: bot.id },
-        ...{ orchestrator: "paseo", provider: bot.settings.provider },
+        ...{ orchestrator, provider: bot.settings.provider },
         prNumber: profile === "auto" ? undefined : pr.number,
         createdAt: ago(running ? 2 : 90),
         status: "started",
@@ -334,9 +350,10 @@ const workers = runs.flatMap((run, i) => {
   });
 });
 
+// The first launch of each agent. The others are messages to it.
 export const agents = workers
-  .filter(({ assignment }) => assignment.profile !== "final-fixer")
-  .map((w) => w.agent);
+  .map((w) => w.agent)
+  .filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i);
 
 export const assignments = workers.map((w) => w.assignment);
 

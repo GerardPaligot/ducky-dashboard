@@ -502,6 +502,21 @@ export function createOrca(
     };
   }
 
+  // Orca returns 100 entries at most.
+  const read = async (agentId: string) =>
+    conversation.parse(
+      await run([
+        ...["agent", "read", "orca_session_id:" + agentId],
+        ...["--limit", "100"],
+      ]).catch((error) => {
+        if (!cannotRead(error)) throw error;
+        throw new Refusal(
+          409,
+          "Orca cannot give the messages of this agent. Open it in Orca.",
+        );
+      }),
+    );
+
   const create = (
     source: SourceRef,
     base: string,
@@ -671,20 +686,18 @@ export function createOrca(
         !agent.interrupted
       );
     },
-    async answer(agentId) {
-      const { kind, entries, limited } = conversation.parse(
-        // Orca returns 100 entries at most.
-        await run([
-          ...["agent", "read", "orca_session_id:" + agentId],
-          ...["--limit", "100"],
-        ]).catch((error) => {
-          if (!cannotRead(error)) throw error;
-          throw new Refusal(
-            409,
-            "Orca cannot give the messages of this agent. Open it in Orca.",
-          );
-        }),
+    async asker(agentId) {
+      const { entries } = await read(agentId);
+      // Orca shows what a harness writes, such as the end of a command, as "system". Nobody
+      // can tell if it began a turn, so the owner has to write again.
+      const last = entries.findLast(
+        (e) =>
+          e.kind === "message" && ["user", "system"].includes(e.role ?? ""),
       );
+      return last?.role === "user" ? { text: last.text } : {};
+    },
+    async answer(agentId) {
+      const { kind, entries, limited } = await read(agentId);
       const last = entries.findLast(
         (e) =>
           e.kind === "message" &&

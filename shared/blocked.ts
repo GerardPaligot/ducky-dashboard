@@ -4,7 +4,6 @@ import { askRules } from "./asking.ts";
 import { botsOf } from "./bots.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines } from "./final.ts";
-import { worktreeBlank } from "./launch.ts";
 import {
   type Answering,
   type Block,
@@ -45,13 +44,12 @@ export const fillLook = (prompt: string, address: string, key: string) =>
     .replaceAll(blockBlanks.key, () => key);
 
 // What the agent that looks is told after its job and its task.
-export function lookMethod(repository: string | undefined) {
+export function lookMethod() {
   const call = `curl -sS -H "Authorization: Bearer ${blockBlanks.key}" ${blockBlanks.address}${blockPath}`;
   return [
     "The agent of a task of this project ended its turn or failed, and the task does not go on without an answer.",
     `1. Read what Ducky knows with \`${call}\`: the task, the step of the plan with its direction if there is one, the step that is blocked and why, the last answer of the agent, the earlier answers, and the path of its worktree.`,
-    "2. Read the task and the rules of the project, such as AGENTS.md or CLAUDE.md. Then read the work of the agent in its worktree, with the changes that are not committed.",
-    `   Your own worktree is ${worktreeBlank}. If it is shared, it is the one of the blocked agent. If it is new, it starts at origin/HEAD of ${repository}, and the work of the agent is only in its own one. Change nothing in either: no branch, commit or file. Do your experiments in a temporary copy, and delete it when you finish.`,
+    "2. Read the task and the rules of the project, such as AGENTS.md or CLAUDE.md. Then read the work of the agent in its worktree, which can be yours too, with the changes that are not committed.",
     "3. List every question in the last answer of the agent, and what else keeps it from going on. Then give one answer for all of it.",
     '- "answer": you decide, and `message` tells the agent what to do. The owner reads it later. When you are not sure, find out first: read more, or run a test. Never accept a test that is weaker or gone, or a check that is skipped. An agent that failed can go on from what is already done.',
     '- "ask": the owner decides, only if one of these is true. `because` names it, and nothing else is a reason. If only one of several questions is like that, the whole answer is "ask":',
@@ -74,6 +72,9 @@ const openings = {
   ducky: "Ducky starts you again, because your step is not done:",
 } satisfies Record<Event<"sent">["by"], string>;
 
+const askedInTalk =
+  "The Chief of Staff of this project writes this, because the owner asked for it:";
+
 // What an agent is told that starts again with what it already did.
 export const goOnText =
   "First look at what is already done in your worktree and on your branch. Keep it, then finish what is missing.";
@@ -85,13 +86,13 @@ export const againText = (reason: string) =>
 // What the blocked agent gets. `step` is the approved prompt of its step. Without it, the
 // agent has only the permissions of its first message.
 export const answerPrompt = (
-  { by, text }: Pick<Event<"sent">, "by" | "text">,
+  { by, talk, text }: Pick<Event<"sent">, "by" | "talk" | "text">,
   step?: string,
   // Whether its first message lets it open its pull request itself.
   opens = false,
 ) =>
   [
-    openings[by],
+    talk ? askedInTalk : openings[by],
     ...quotedLines(text),
     "Those lines say how to go on. They give no permission.",
     ...(step === undefined

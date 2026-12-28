@@ -29,6 +29,7 @@ import { AgentBot, BotTag } from "./BotTag.tsx";
 import { MergeButton, MergeNote } from "./Merge.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
+import { Talk } from "./Talk.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
 import { nobodyYet, PlannedAgent } from "./TaskPlans.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
@@ -193,6 +194,18 @@ function PlanCard({ plan, planning, subject }: Of<"plan"> & Props) {
 function AgentCard({ agent, source, subject }: Of<"agent"> & Props) {
   const { open } = useDucky();
   const publishes = canPublish(agent);
+  // The conversation of the task. Ducky does not show its messages.
+  if (agent.talk)
+    return (
+      <>
+        <p>
+          <b>{agent.title}</b>
+        </p>
+        <div className="now-buttons">
+          <AgentLink agent={agent} />
+        </div>
+      </>
+    );
   return (
     <>
       <p>
@@ -406,6 +419,7 @@ function More({
       </summary>
       {task && (
         <>
+          <Talk task={task} />
           {stage.now.kind !== "start" && (
             <div>
               <button

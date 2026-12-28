@@ -43,3 +43,23 @@ export const canReadAtRest = (db: DatabaseSync, agentId: string) =>
       WHERE agent_id = ? AND subagent_id IS NULL AND provider_switch IS NULL`,
     )
     .get(agentId);
+
+// The message that began the last turn. Undefined when something else did, such as the end of
+// a command in the background.
+export function askedLast(db: DatabaseSync, agentId: string) {
+  const row = db
+    .prepare(
+      `WITH rows AS (
+        SELECT * FROM timeline_rows
+        WHERE retired_by IS NULL AND turn_id IS NOT NULL AND scope_id =
+          (SELECT id FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL)
+      )
+      SELECT item_type AS type, json_extract(row, '$.item.text') AS text FROM rows
+      WHERE turn_id = (SELECT turn_id FROM rows ORDER BY seq_start DESC LIMIT 1)
+      ORDER BY seq_start LIMIT 1`,
+    )
+    .get(agentId);
+  return row?.type === "user_message" && typeof row.text === "string"
+    ? row.text
+    : undefined;
+}

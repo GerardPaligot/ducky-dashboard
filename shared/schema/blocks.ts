@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
-import { askReason, words } from "./checks.ts";
+import { askReason, inTalk, words } from "./checks.ts";
 
 // An agent that failed, or ended its turn, while its step is not done.
 
@@ -46,6 +46,7 @@ export const blockEvent = z.discriminatedUnion("kind", [
     by: z.enum(["lead", "you", "ducky"]),
     text: words,
     requestId: z.uuid(),
+    talk: inTalk,
     // Only for who reads it: it has no launch record, so nothing went out.
     unsent: z.literal(true).optional(),
   }),

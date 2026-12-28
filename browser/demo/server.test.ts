@@ -34,6 +34,7 @@ test("the demo answers the same requests as the server", () => {
         r.path,
       ) &&
       !r.path.startsWith(checkPath) &&
+      !/^\/api\/talk(\/|$)/.test(r.path) &&
       !r.path.startsWith(screenshotPath),
   );
   assert.deepEqual(names(routes), names(ofPage));

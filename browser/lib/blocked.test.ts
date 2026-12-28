@@ -67,6 +67,18 @@ test("an answer that never went out does not count as one", () => {
   assert.equal(answersOf([waits]), 0);
 });
 
+test("an answer that the owner asked for in the conversation says so", () => {
+  const event = { ...sent("you"), talk: true } as BlockEvent;
+  assert.equal(
+    blockEventText(event, block()),
+    "You asked for this message to the agent in the conversation: “Go on.”",
+  );
+  assert.match(
+    blockEventText({ ...event, unsent: true } as BlockEvent, block()),
+    /in the conversation, and Ducky did not send it: “Go on\.”$/,
+  );
+});
+
 test("a stopped workflow looks at nothing and sends nothing", () => {
   const answer = { kind: "answer", at, reason: "Settled.", message: "Go." };
   for (const stopped of [

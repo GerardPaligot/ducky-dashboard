@@ -42,8 +42,7 @@ test("The Chief of Staff answers a blocked agent, and the task goes on", async (
   const { w } = l;
   assert.deepEqual(await l.at(), ["looking", "waiting open", ""]);
   assert.equal((await l.step(1)).state.kind, "working");
-  const [{ account, prompt, requestId }] = looks(w);
-  assert.equal(account, "codex");
+  const [{ prompt, requestId }] = looks(w);
   assert.match(prompt, /Read GitHub issue \S+\/issues\/1 with gh/);
   assert.match(prompt, /Be brief\./);
   // It reads the worktree of the task.
@@ -564,7 +563,7 @@ test("A message that nobody can confirm is not sent again, and the owner looks",
   assert.equal(await news(l, "workflow-stopped"), 1);
 });
 
-test("A look that nobody can confirm is not started again", async (t) => {
+test("A conversation whose start nobody can confirm gets another one, and it looks", async (t) => {
   const l = await planned(t);
   const { w } = l;
   l.stops();
@@ -572,8 +571,29 @@ test("A look that nobody can confirm is not started again", async (t) => {
   await l.look();
   w.state.answer = undefined;
   w.pass(30);
+  for (let n = 0; n < 3; n++) await l.look();
+  assert.deepEqual([w.state.talks.length, looks(w).length], [2, 1]);
+  assert.equal((await l.at())[0], "looking");
+});
+
+test("A look that nobody read is asked once more in another conversation, then the owner decides", async (t) => {
+  const l = await planned(t, { settings: { final: lead } });
+  const { w } = l;
   await l.look();
-  assert.equal(looks(w).length, 1);
+  assert.equal(w.state.talks.length, 1);
+  l.stops();
+  let asked = 0;
+  // Only the messages fail. The conversations start.
+  w.state.answer = async () => {
+    if (looks(w).length > asked) throw Error("private");
+  };
+  for (let n = 0; n < 6; n++) {
+    asked = looks(w).length;
+    await l.look();
+    w.pass(30);
+  }
+  assert.deepEqual([w.state.talks.length, looks(w).length], [2, 2]);
+  assert.notEqual(looks(w)[0].id, looks(w)[1].id);
   assert.equal((await l.at())[0], "asks");
 });
 

@@ -9,6 +9,7 @@ A task, a workflow and a design have one screen, wherever they open. `browser/li
    - `stepOf` says what became of a step of a workflow. The path, the number of steps that are done and the list of the steps all read it.
    - `silenceOf` says that the tool of the work does not answer, so the card can be old.
    - `order` has the order of the lines for each part of the path.
+   - The [conversation of the task](talks.md) is `talk`, and its agent is `talker`, never one of `agents`. A permission that it waits for is a card. Its button is in `More`, and what the owner asked for there is in `DecisionsLine`.
 3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `TaskDetails` in `panels/Details.tsx` uses it for a task, a workflow and a design. `panels/TaskPanel.tsx` shows the task that the address names with it. `RunCard` has the card of a workflow at each of its states.
 4. `TaskScreen` also holds what a refresh must not take away:
    - The open lines. `settle` keeps their order while one is open or has the focus, because a node that moves loses the focus.

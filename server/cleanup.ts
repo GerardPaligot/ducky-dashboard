@@ -447,7 +447,7 @@ const dateOf = (agent: { updatedAt: string }) =>
 // The owner knows a task better than a branch.
 function titleOf({ owners, pr, agents, branch, head }: Facts) {
   const [last] = agents
-    .filter((agent) => agent.title)
+    .filter((agent) => agent.title && agent.talk === undefined)
     .sort((a, b) => dateOf(b) - dateOf(a));
   return (
     owners?.taskTitle ||

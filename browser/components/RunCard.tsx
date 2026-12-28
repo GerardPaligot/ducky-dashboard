@@ -177,12 +177,12 @@ function Ready({ run, source, see, subject }: Props) {
 }
 
 // The agent of the step where the workflow is, or the one that wrote the code.
-function agentAt({ agents, overview }: Subject, run: ShownRun) {
+function agentAt({ agents, overview, talker }: Subject, run: ShownRun) {
   const { state, steps } = run;
   const here = steps.filter((s) => "step" in state && s.id === state.step);
   const of = (some: ShownRun["steps"]) => {
     const ids = agentsOf({ steps: some }, overview.assignments);
-    return agents.find((a) => ids.has(a.id));
+    return [...agents, talker].find((a) => a && ids.has(a.id));
   };
   return (
     of(here.filter((s) => s.review === "unsure")) ??

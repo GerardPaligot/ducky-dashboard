@@ -875,7 +875,10 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
   ];
   const agent = w.agent(requestId);
   w.state.answers[agent] = "Done.";
-  const key = bearer(keyOf(checkers(w)[0].prompt));
+  const [{ prompt }] = checkers(w);
+  const key = bearer(keyOf(prompt));
+  // The key of the conversation comes first in its messages.
+  const talk = bearer(/Bearer ([\w-]{43})"/.exec(prompt)![1]);
   const task = encodeURIComponent(taskId!);
   const root = encodeURIComponent(w.root);
   const [mine, theirs] = [w.project, other].map((p) => "/api/projects/" + p.id);
@@ -922,6 +925,8 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/results/suspects", `/api/results/suspects?${about}&pull=7`],
       ["/api/screenshots/:id", "/api/screenshots/" + image],
       everything,
+      ["/api/talk", "/api/talk", talk],
+      ["/api/talk/answers/:agent", "/api/talk/answers/" + agent, talk],
       ["/api/trace", "/api/trace?id=CRASH&app=" + app],
       ["/api/update", "/api/update"],
       ["/api/worktrees", "/api/worktrees"],

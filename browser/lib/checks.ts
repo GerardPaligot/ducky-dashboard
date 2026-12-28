@@ -30,6 +30,8 @@ export function eventText(event: CheckEvent, name?: string) {
       return `Ducky asks you. ${event.reason}`;
     case "sent": {
       const who = name ?? targets[event.to];
+      if (event.talk)
+        return `You asked for this message to ${who} in the conversation: “${event.text}”`;
       return event.text
         ? `You wrote to ${who}: “${event.text}”`
         : `Ducky sent it to ${who}.`;
@@ -37,6 +39,8 @@ export function eventText(event: CheckEvent, name?: string) {
     case "again":
       if (event.failed !== undefined)
         return `${event.failed} Ducky started a new final check once.`;
+      if (event.talk)
+        return `You asked for a new final check in the conversation${event.text ? `: “${event.text}”` : "."}`;
       return event.text
         ? `You asked ${name ?? targets.check} for a new final check: “${event.text}”`
         : "You asked for a new final check.";

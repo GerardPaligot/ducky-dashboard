@@ -25,6 +25,15 @@ import { projectOf } from "./projects.ts";
 
 let current = saved;
 
+// What the agent of a conversation does not have.
+export const withoutLinks = {
+  reusable: false,
+  taskId: undefined,
+  prNumber: undefined,
+  prRepository: undefined,
+  branchPRs: undefined,
+};
+
 // Marks the conversations, so that they are about no task.
 export function withChats(data: Snapshot): Snapshot {
   const ofAgent = new Map(current.map((c) => [c.agentId, c.projectId]));
@@ -32,17 +41,7 @@ export function withChats(data: Snapshot): Snapshot {
     ...data,
     agents: data.agents.map((agent) => {
       const chat = ofAgent.get(agent.id);
-      return chat
-        ? {
-            ...agent,
-            chat,
-            reusable: false,
-            taskId: undefined,
-            prNumber: undefined,
-            prRepository: undefined,
-            branchPRs: undefined,
-          }
-        : agent;
+      return chat ? { ...agent, ...withoutLinks, chat } : agent;
     }),
     chats: current.map((saved) => ({
       ...saved,

@@ -41,7 +41,9 @@ const table: Record<KindId, Uses> = {
   },
   challenger: { task: ["challenger"], pull: ["challenger"] },
   assistant: { own: ["project-chat", "lesson-finder"] },
-  chief: { own: ["project-lead", "final-checker", "block-checker"] },
+  chief: {
+    own: ["project-lead", "task-lead", "final-checker", "block-checker"],
+  },
 };
 
 for (const { id, name, task, pull, own } of kinds)

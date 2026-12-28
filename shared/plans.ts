@@ -7,10 +7,12 @@ export const planDays = 14;
 // Why a start waits while the switch is off.
 export const pausedNote = "Planned starts are paused on the Agents page.";
 
-// A use that can push needs a person who starts it. Only a workflow starts a final check, or
-// a look at a blocked agent.
+// Only Ducky or a task starts these.
+const never: ProfileId[] = ["final-checker", "block-checker", "task-lead"];
+
+// A use that can push needs a person who starts it.
 export const canPlan = (use: ProfileId) =>
-  !profileOf(use).pushes && use !== "final-checker" && use !== "block-checker";
+  !profileOf(use).pushes && !never.includes(use);
 
 export const planItem = (id: string) => "Plan:" + id;
 

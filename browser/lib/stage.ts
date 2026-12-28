@@ -16,10 +16,12 @@ import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type ShownTalk } from "../../shared/schema/talks.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type ShownRun, type StepId } from "../../shared/schema/workflows.ts";
 import { screenshotsOf } from "../../shared/screenshots.ts";
 import { below } from "../../shared/stacks.ts";
+import { talkJob, talkOfTask, talkOfWork } from "../../shared/talks.ts";
 import {
   agentsOf,
   botsAt,
@@ -45,6 +47,7 @@ import {
 } from "./planned.ts";
 import {
   agentEntry,
+  asksPermission,
   byProgress,
   conflictsRemain,
   designEntry,
@@ -54,6 +57,7 @@ import {
   fixOf,
   isApproved,
   key,
+  permissionLabel,
   planEntry,
   planStatus,
   prEntry,
@@ -94,6 +98,10 @@ export type Subject = {
   run?: ShownRun;
   design?: ShownDesign;
   agents: Agent[];
+  // Its conversation with the Chief of Staff, and the agent of it. It is none of `agents`,
+  // because it does no work on the task.
+  talk?: ShownTalk;
+  talker?: Agent;
   prs: PR[];
   plans: Planned[];
   // The launches without an agent.
@@ -152,7 +160,18 @@ export function subjectOf(
   const run = own ?? (taskId ? runOf(taskId, overview) : undefined);
   const ids = run && agentsOf(run, overview.assignments);
   const agents = view.agents.filter((a) =>
-    taskId ? taskIds(a, view).includes(taskId) : ids?.has(a.id),
+    taskId
+      ? taskIds(a, view).includes(taskId)
+      : ids?.has(a.id) && a.talk === undefined,
+  );
+  const talk = taskId
+    ? talkOfTask(overview.talks, taskId)
+    : run && talkOfWork(overview.talks, run.id);
+  // The final checks are messages in it, so these launches are no other agents.
+  const talks = new Set(
+    (view.assignments ?? []).flatMap((a) =>
+      a.profile === talkJob ? [a.requestId, a.agentId] : [],
+    ),
   );
   const plans = task
     ? [
@@ -162,7 +181,8 @@ export function subjectOf(
     : [];
   return {
     ...{ taskId, task, run, agents, plans, view, overview },
-    ...{ busy: from.busy, project: from.project },
+    ...{ busy: from.busy, project: from.project, talk },
+    talker: talk && overview.agents.find((a) => a.id === talk.agentId),
     design: drawn ?? (taskId ? designOf(taskId, overview) : undefined),
     prs: taskId
       ? taskPRs(taskId, view)
@@ -171,6 +191,8 @@ export function subjectOf(
       (a) =>
         !!taskId &&
         a.taskId === taskId &&
+        !talks.has(a.requestId) &&
+        !(a.agentId && talks.has(a.agentId)) &&
         !agents.some(({ id }) => id === a.agentId) &&
         // Its plan says more about a start that is not confirmed.
         !plans.some((p) => p.id === a.requestId),
@@ -224,13 +246,13 @@ const live = ({ design, run }: Subject) =>
 
 // What an item of the list is about, if it is a part of this work.
 function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
-  const { agents, overview, plans, prs, run, taskId } = subject;
+  const { agents, overview, plans, prs, run, talker, taskId } = subject;
   const design = subject.design;
   const isOwn = (item: { id: string; taskId?: string }, own?: { id: string }) =>
     item.id === own?.id || (!!taskId && item.taskId === taskId);
   switch (kind) {
     case "Agent": {
-      const agent = agents.find((a) => a.id === value.id);
+      const agent = [...agents, talker].find((a) => a?.id === value.id);
       return agent ? [{ kind: "agent", agent }] : [];
     }
     case "PR": {
@@ -480,6 +502,11 @@ function wordsOf(now: Now, subject: Subject, need?: Need): Words {
       return { label, tone: planStatus(now.plan, paused).tone };
     }
     case "agent": {
+      if (asksPermission(now.agent))
+        return {
+          ...{ label: permissionLabel, tone: "waiting" },
+          since: now.agent.updatedAt,
+        };
       const progress = progressOf(now.agent);
       return {
         label: progressLabel(now.agent),
@@ -748,11 +775,12 @@ const joined = (parts: (string | false | undefined)[]) =>
 
 type Said = Omit<Line, "id"> | undefined;
 
-function decisionsLine({ run }: Subject, unsent: boolean): Said {
+function decisionsLine({ run, talk }: Subject, unsent: boolean): Said {
   const checks = run?.checks ?? [];
   const blocks = run?.blocks ?? [];
   if (unsent) return { result: "Text that was not sent", tone: "waiting" };
-  if (!checks.length && !blocks.length) return;
+  const asked = talk?.actions.length ?? 0;
+  if (!checks.length && !blocks.length && !asked) return;
   const made = lastCheck({ checks })?.answer?.decisions?.length ?? 0;
   const alone = answersOf(blocks);
   return {
@@ -761,6 +789,7 @@ function decisionsLine({ run }: Subject, unsent: boolean): Said {
       !!checks.length && counted(checks.length, "final check"),
       !!alone && counted(alone, "answer") + " to an agent",
       !!blocks.length && !alone && "An agent stopped early",
+      !!asked && counted(asked, "request") + " in the conversation",
     ]),
   };
 }

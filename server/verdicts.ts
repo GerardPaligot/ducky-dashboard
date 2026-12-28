@@ -124,7 +124,7 @@ function wasAlive(ducky: Context, key: CheckKey, catalog?: Catalog) {
 }
 
 // The answer as Ducky keeps it. What the findings are worth is kept elsewhere.
-const wordsOf = ({
+export const wordsOf = ({
   answer: kind,
   commit: _,
   findings: __,
@@ -179,15 +179,20 @@ export async function receiveVerdict(
   return ok();
 }
 
-const earlier = ({ head, answer, events }: Check) => ({
+export const describeEarlier = ({ head, answer, events }: Check) => ({
   commit: head,
   answer: answer?.kind ?? "none",
   ...{ reason: answer?.reason, question: answer?.question },
   ...{ because: answer?.because, decisions: answer?.decisions },
+  // Without another check, after what the owner said there.
+  changedInTheConversation: answer?.talk,
   then: events.map((event) => ({
     what: event.kind,
     to: event.kind === "sent" ? event.to : undefined,
-    fromTheOwner: "text" in event ? event.text : undefined,
+    fromTheOwner: "text" in event && !event.talk ? event.text : undefined,
+    // The owner asked for it in the conversation of the task, in other words.
+    askedInTheConversation:
+      "talk" in event && event.talk ? (event.text ?? true) : undefined,
     reason:
       event.kind === "asked"
         ? event.reason
@@ -314,7 +319,7 @@ export async function describeCheck(
       findings,
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",
-      earlierAnswers: run.checks!.slice(0, -1).map(earlier),
+      earlierAnswers: run.checks!.slice(0, -1).map(describeEarlier),
       how: howToAnswer,
     }),
   );

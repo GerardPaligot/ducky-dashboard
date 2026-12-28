@@ -11,6 +11,7 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
+import { talkJob } from "../shared/talks.ts";
 import { issueRepository, trackerOf } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
@@ -89,7 +90,8 @@ export async function startRun(
   askedAt: string,
 ): Promise<Answer> {
   const { bots, projects, services } = ducky;
-  if (chatJobs.includes(run.profile)) return refuse(400, onlyFromProject);
+  if ([...chatJobs, talkJob].includes(run.profile))
+    return refuse(400, onlyFromProject);
   if (run.taskId && run.projectId)
     return refuse(400, "Start the task from its project.");
   const place = await placeRun(

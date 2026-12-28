@@ -26,6 +26,7 @@ import { servicesOf } from "../services.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { withChats } from "./chats.ts";
+import { withTalks } from "./talks.ts";
 import { clear } from "./cleared.ts";
 import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
@@ -68,7 +69,7 @@ function labelled(data: Snapshot): Agent[] {
 
 // What the overview shows of the projects in Ducky.
 function overview(): Snapshot {
-  const data = withChats(withOutage(read()));
+  const data = withTalks(withChats(withOutage(read())));
   const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
   // The pull requests of the followed repository need no project.
   const shown = (name = repository) =>

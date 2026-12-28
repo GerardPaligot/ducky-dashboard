@@ -10,13 +10,23 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type FinishedRequest } from "../../shared/schema/progress.ts";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolProblem, type Entry } from "../lib/work.ts";
+import {
+  asksPermission,
+  permissionLabel,
+  toolProblem,
+  type Entry,
+} from "../lib/work.ts";
 import { Reason, Status } from "./ui.tsx";
 
 // What remains to do about an agent. The same everywhere.
-export const Progress = ({ agent }: { agent: Agent }) => (
-  <Status tone={progressTone(agent)}>{progressLabel(agent)}</Status>
-);
+export const Progress = ({ agent }: { agent: Agent }) =>
+  asksPermission(agent) ? (
+    <Status tone="waiting">{permissionLabel}</Status>
+  ) : (
+    <Status tone={progressTone(agent)}>
+      {agent.talk ? "Task chat" : progressLabel(agent)}
+    </Status>
+  );
 
 // What Ducky could not check.
 export function ProgressNote({ agent }: { agent: Agent }) {

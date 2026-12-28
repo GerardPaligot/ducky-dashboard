@@ -44,6 +44,7 @@ import { Publish } from "./Publish.tsx";
 import { type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
+import { Deeds } from "./Talk.tsx";
 import { TaskCosts } from "./TaskCosts.tsx";
 import { PlannedAgent, StartsAfter } from "./TaskPlans.tsx";
 import { TaskRelations } from "./TaskState.tsx";
@@ -137,16 +138,20 @@ export function TaskLine({
   );
 }
 
-function DecisionsLine({ drafts, stage, subject: { run } }: Props) {
-  if (!run) return null;
+function DecisionsLine({ drafts, stage, subject: { run, talk } }: Props) {
   return (
     <>
-      <Unsent
-        drafts={drafts.left(run, stage.now)}
-        remove={(draft) => drafts.remove(run, draft)}
-      />
-      {run.checks && <FinalChecks checks={run.checks} />}
-      <BlockedAgents run={run} />
+      {run && (
+        <>
+          <Unsent
+            drafts={drafts.left(run, stage.now)}
+            remove={(draft) => drafts.remove(run, draft)}
+          />
+          {run.checks && <FinalChecks checks={run.checks} />}
+          <BlockedAgents run={run} />
+        </>
+      )}
+      {talk && <Deeds actions={talk.actions} />}
     </>
   );
 }
