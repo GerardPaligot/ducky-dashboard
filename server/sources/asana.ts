@@ -370,12 +370,12 @@ export async function isHidden(
   );
 }
 
+// The rows of a list in its order. Projects with different repositories can share it.
 export async function readTree(
   read: Read,
   kind: AsanaKind,
   id: string,
   workspaceId: string,
-  repository: string,
 ) {
   const projectId = kind === "project" ? id : undefined;
   const rows = new Map<string, AsanaRow>();
@@ -438,11 +438,13 @@ export async function readTree(
       children.get(parent)!.push(row);
     }
   }
-  const listed: Listed[] = [];
+  const ordered: AsanaRow[] = [];
   function append(row: AsanaRow) {
-    listed.push(toListed(row, repository));
+    ordered.push(row);
     for (const child of children.get(row.gid) ?? []) append(child);
   }
   for (const root of roots) append(root);
-  return { listed, partial };
+  // A restricted task hides the whole list.
+  for (const row of ordered) checkTask(row);
+  return { rows: ordered, partial };
 }

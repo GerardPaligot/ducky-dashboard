@@ -8,6 +8,7 @@ import { Section, Status } from "../components/ui.tsx";
 import { UpNext } from "../components/UpNext.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { usesCrashes } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
 import { approvedFilter, isApproved, redBranches } from "../lib/work.ts";
 import { Attention } from "./Attention.tsx";
@@ -84,7 +85,7 @@ function Overview() {
       >
         <Pulls data={data} list={prs.slice(0, 4)} open={open} />
       </Section>
-      <Issues list={issues} overview />
+      {usesCrashes(data) && <Issues list={issues} overview />}
     </>
   );
 }

@@ -24,6 +24,7 @@ import { type MergedChanges } from "../../../shared/schema/rules.ts";
 import { type Limits } from "../../../shared/schema/limits.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
+import { withServices } from "../../../shared/services.ts";
 
 // A project whose bots continue the work of each other. Three of them were made
 // before bots had a kind. Nothing here is in the other projects of the demo.
@@ -39,7 +40,7 @@ export const source: SourceProject = {
   workspaces: [{ id: "ws-6", name: "Main" }],
 };
 
-export const project: DuckyProject = {
+export const project: DuckyProject = withServices({
   id: "recipes",
   sourceId: source.id,
   workspaceId: "ws-6",
@@ -47,7 +48,7 @@ export const project: DuckyProject = {
   tasks: { tracker: "github" },
   name: "recipes",
   repository,
-};
+});
 
 const bot = (name: string, more: Partial<Bot>): Bot => ({
   id: crypto.randomUUID(),

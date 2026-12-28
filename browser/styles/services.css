@@ -1,0 +1,93 @@
+/* The page of a project: its tabs, and its services at the right. */
+.project-page {
+  container-type: inline-size;
+}
+.project-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.services ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.services li {
+  padding: 10px 0;
+  border-top: 1px solid var(--stroke);
+}
+.services li:first-child {
+  border-top: 0;
+}
+.services .line {
+  align-items: start;
+  padding: 0;
+  border: 0;
+}
+.services .line > div {
+  min-width: 0;
+}
+.services .line > button {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.services .label {
+  display: block;
+  margin: 0 0 3px;
+  padding: 0;
+}
+.services small {
+  display: block;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.services small:is(.waiting, .failed) {
+  color: var(--tone);
+}
+.services-line {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--stroke);
+}
+.services.open .services-line svg {
+  transform: rotate(180deg);
+}
+.services > div {
+  padding: 4px 12px 8px;
+}
+.services h2,
+.services:not(.open) > div {
+  display: none;
+}
+.services .textbtn {
+  padding-left: 0;
+}
+@container (min-width: 860px) {
+  .project-columns {
+    grid-template-columns: minmax(0, 1fr) 232px;
+    column-gap: 28px;
+  }
+  .services {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 18px;
+  }
+  .services-line {
+    display: none;
+  }
+  .services h2,
+  .services:not(.open) > div {
+    display: block;
+  }
+  .services > div {
+    padding: 0;
+  }
+  .services h2 {
+    margin: 0 0 4px;
+    font-size: 14px;
+  }
+}

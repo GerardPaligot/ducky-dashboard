@@ -31,6 +31,7 @@ import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { openPlans } from "./storage/plans.ts";
+import { withServices } from "../shared/services.ts";
 
 const awaited = "agent-before";
 const phone = "https://ducky.example.com";
@@ -267,14 +268,14 @@ async function world(
   }
   const first = await open();
   const [project] = link(services.dbPath!, [
-    {
+    withServices({
       name: "app",
       repository: "example/app",
       sourceId: root,
       workspaceId: root,
       workspaceName: "Main",
       tasks: { tracker: "github" },
-    },
+    }),
   ]);
   // The kept result is from before the link.
   if (shared) await first.read("?now");

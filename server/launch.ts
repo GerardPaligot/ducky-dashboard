@@ -53,6 +53,7 @@ import {
   taskLabel,
   trackerOf,
 } from "../shared/tasks.ts";
+import { pausedReason, toolOff, usesTool } from "../shared/services.ts";
 import { screenshotFolder } from "../shared/screenshots.ts";
 import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
 import {
@@ -63,7 +64,7 @@ import {
 } from "../shared/workflows.ts";
 import { giveDesign } from "./approved.ts";
 import { expandHome } from "./config.ts";
-import { accessTo, findLinked } from "./linked.ts";
+import { accessTo, findLinked, seenBy } from "./linked.ts";
 import {
   changed,
   checkFindings,
@@ -91,6 +92,7 @@ import { ownerOf } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { readBroken, whyRepaired } from "./repairs.ts";
 import { type Projects, type Services } from "./services.ts";
+import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { hideFolder } from "./specs.ts";
 import { type Bots } from "./storage/bots.ts";
@@ -111,11 +113,19 @@ export async function context(
   project: DuckyProject,
   taskId: string,
   selected: number | "all" | null = "all",
+  // For a page of a project that paused something. It shows what was read last.
+  older = false,
 ) {
   const missing = { status: 404, error: "This task is not in this project." };
   const tracker = project.tasks.tracker;
   const data = {
-    ...(await services.readProjectSources(project.tasks, project.repository)),
+    ...(await services.readProjectSources(
+      project.tasks,
+      project.repository,
+      older ? [taskId] : [],
+      undefined,
+      older,
+    )),
   };
   const listed = data.tasks.some((t) => t.id === taskId && !t.linkedOnly);
   const unread = data.errors.asana;
@@ -136,6 +146,8 @@ export async function context(
       listed ? undefined : project.tasks,
     )
     .catch((error: unknown) => {
+      const known = data.tasks.find((t) => t.id === taskId);
+      if (older && known && error instanceof Paused) return known;
       throw error instanceof Refusal
         ? error
         : new Refusal(
@@ -492,8 +504,8 @@ export async function launch(
   bots: Bots,
   workflows: Workflows,
   designs: Pick<Designs, "all">,
-  catalog: Catalog,
-  directory: () => Promise<Catalog>,
+  everything: Catalog,
+  everyAnswer: () => Promise<Catalog>,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -578,8 +590,10 @@ export async function launch(
   }
   // It works in the worktree of the design.
   const inDesign = !!request.design && request.design.kind !== "write";
-  const project = findLinked(projects, catalog, projectId);
+  const project = findLinked(projects, everything, projectId);
   if ("status" in project) return project;
+  const catalog = seenBy(project, everything);
+  const directory = async () => seenBy(project, await everyAnswer());
   const source = catalog.sources.find(
     (d) => d.project.id === project.sourceId,
   )!;
@@ -594,6 +608,14 @@ export async function launch(
   };
   const existing = replay();
   if (existing) return existing;
+  if (!request.existingAgentId && !usesTool(project, request.orchestrator))
+    return error(409, toolOff(request.orchestrator));
+  const paused = pausedReason(
+    project,
+    ...(taskId ? (["tasks"] as const) : []),
+    ...(prNumber || repair || learns || applied ? (["code"] as const) : []),
+  );
+  if (paused) return error(502, paused);
   const undecided = applied && planning.gate?.();
   if (undecided) return error(409, undecided);
   if (

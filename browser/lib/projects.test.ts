@@ -13,6 +13,7 @@ import {
   projectCards,
   starredProjects,
 } from "./projects.ts";
+import { withServices } from "../../shared/services.ts";
 
 const source = (
   name: string,
@@ -32,12 +33,13 @@ const project = (
   id: string,
   { id: sourceId, repository }: SourceProject,
   more: Partial<LinkedProject> = {},
-): LinkedProject => ({
-  ...{ id, name: id, sourceId, repository: repository! },
-  ...{ workspaceId: "w-" + id, workspaceName: "Main" },
-  tasks: { tracker: "github" },
-  ...more,
-});
+): LinkedProject =>
+  withServices({
+    ...{ id, name: id, sourceId, repository: repository! },
+    ...{ workspaceId: "w-" + id, workspaceName: "Main" },
+    tasks: { tracker: "github" },
+    ...more,
+  });
 
 const gone = (
   id: string,

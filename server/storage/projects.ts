@@ -7,6 +7,7 @@ import {
   duckyProject,
   type DuckyProject,
 } from "../../shared/schema/projects.ts";
+import { projectServices } from "../../shared/schema/services.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
@@ -24,20 +25,39 @@ const projectColumns = `(
   UNIQUE (sourceId, taskSource)
 ) STRICT`;
 
-// Stored as "asana:project:1", "asana:task:1" or "github".
-const toRow = ({ tasks, ...project }: DuckyProject) => ({
+// What the other columns do not say about the services.
+const storedServices = z.object({
+  agents: projectServices.shape.agents.default({}),
+  tasks: projectServices.shape.tasks.omit({ source: true }).default({}),
+  code: projectServices.shape.code.omit({ repository: true }).default({}),
+  crashes: projectServices.shape.crashes,
+});
+
+// The tasks are stored as "asana:project:1", "asana:task:1" or "github".
+const toRow = ({ services, tasks, ...project }: DuckyProject) => ({
   ...project,
   taskSource:
     tasks.tracker === "asana"
       ? ["asana", tasks.kind, tasks.id].join(":")
       : tasks.tracker,
+  services: JSON.stringify(storedServices.parse(services)),
 });
 
-function fromRow({ taskSource, ...row }: Record<string, unknown>) {
+function fromRow({ taskSource, services, ...row }: Record<string, unknown>) {
   const [tracker, kind, id] = z.string().parse(taskSource).split(":");
+  const tasks = tracker === "asana" ? { tracker, kind, id } : { tracker };
+  // Null in a project of an older version.
+  const stored = storedServices.parse(
+    JSON.parse(z.string().nullable().parse(services) ?? "{}"),
+  );
   return duckyProject.parse({
     ...row,
-    tasks: tracker === "asana" ? { tracker, kind, id } : { tracker },
+    tasks,
+    services: {
+      ...stored,
+      tasks: { ...stored.tasks, source: tasks },
+      code: { ...stored.code, repository: row.repository },
+    },
   });
 }
 
@@ -115,6 +135,8 @@ export function openProjects(path: string) {
       UNIQUE (agentId, previousUpdate)
     ) STRICT;
   `);
+  if (!hasColumn("projects", "services"))
+    db.exec("ALTER TABLE projects ADD COLUMN services TEXT");
   for (const name of ["taskId", "askedAt", "profile"])
     if (!hasColumn("globalRuns", name))
       db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} TEXT`);
@@ -463,15 +485,33 @@ export function openProjects(path: string) {
     },
     save(project: DuckyProject) {
       db.prepare(
-        `INSERT INTO projects (id,sourceId,taskSource,workspaceId,name,workspaceName,repository)
-        VALUES ($id,$sourceId,$taskSource,$workspaceId,$name,$workspaceName,$repository)`,
+        `INSERT INTO projects (id,sourceId,taskSource,workspaceId,name,workspaceName,repository,services)
+        VALUES ($id,$sourceId,$taskSource,$workspaceId,$name,$workspaceName,$repository,$services)`,
       ).run(toRow(project));
     },
     rebind(project: DuckyProject) {
       db.prepare(
         `UPDATE projects SET sourceId=$sourceId, taskSource=$taskSource, workspaceId=$workspaceId,
-        name=$name, workspaceName=$workspaceName, repository=$repository WHERE id=$id`,
+        name=$name, workspaceName=$workspaceName, repository=$repository, services=$services WHERE id=$id`,
       ).run(toRow(project));
+    },
+    // Until the services, Ducky read the crashes of one app for everybody. It goes to
+    // the project of the checkout that Ducky follows, once. Another project gets none.
+    adoptServices(followed: string, app: string) {
+      const older = db
+        .prepare("SELECT id FROM projects WHERE services IS NULL LIMIT 1")
+        .get();
+      if (!older) return;
+      transaction(db, () => {
+        db.prepare(
+          `UPDATE projects SET services = ? WHERE rowid = (
+            SELECT min(projects.rowid) FROM projects
+              JOIN selection ON selection.id = sourceId
+              WHERE sourceId = ? AND services IS NULL
+          )`,
+        ).run(JSON.stringify({ crashes: { app } }), followed);
+        db.exec("UPDATE projects SET services = '{}' WHERE services IS NULL");
+      });
     },
     list() {
       return db

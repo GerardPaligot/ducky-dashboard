@@ -8,7 +8,9 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { read } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
+import { removedTool } from "../lib/work.ts";
 import {
   AccountField,
   accountProblem,
@@ -55,6 +57,7 @@ export function useAgentChoice({
   enabled?: boolean;
   initial: Setup | (() => Setup);
 }) {
+  const { data } = useDucky();
   // Name the tool whenever it is not simply the default.
   const [preferred] = useState(defaultOrchestrator);
   const [form, setForm] = useState(() =>
@@ -145,7 +148,9 @@ export function useAgentChoice({
     problem: !enabled
       ? undefined
       : !tools.includes(orchestrator)
-        ? missingTool(orchestrator, tools, where)
+        ? ("project" in place &&
+            removedTool(orchestrator, data, place.project)) ||
+          missingTool(orchestrator, tools, where)
         : (accountProblem(accounts) ??
           lostModel ??
           (model && (catalog.isError || catalog.data?.length === 0)

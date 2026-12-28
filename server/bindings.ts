@@ -25,6 +25,7 @@ import {
   type Orchestrator,
   type Source,
 } from "./orchestrators/index.ts";
+import { chosenFor } from "./project-services.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -95,10 +96,24 @@ export async function bindProject(
     projects.enable(root);
     return ok();
   }
-  const { tasks } = data;
+  const { app, tasks } = data;
+  const wanted = data.orchestrators.length ? data.orchestrators : undefined;
+  const chosen = (known?: DuckyProject) =>
+    chosenFor(known, repository, { app, tasks, tools: wanted });
   const usable = tools
-    .filter((t) => !t.problem && (t.known || missing.includes(t)))
+    .filter(
+      (t) =>
+        !t.problem &&
+        (t.known || missing.includes(t)) &&
+        (wanted?.includes(t.id) ?? true),
+    )
     .map((t) => t.id);
+  // The project needs a workspace that one of its own tools has.
+  const reached = () =>
+    workspacesOf(catalog, root).filter(({ id }) => {
+      const handles = catalog.workspaces.get(id)?.handles;
+      return !wanted || wanted.some((tool) => handles?.[tool]);
+    });
   const workspaces = workspacesOf(catalog, root);
   const current = projects.all();
   const existing = current.find(
@@ -120,9 +135,13 @@ export async function bindProject(
           ? "This Asana project or task already has a workspace binding."
           : "The GitHub Issues of this repository already have a workspace.",
       );
+    if (app && app !== existing.services.crashes?.app)
+      await services.checkApp(app);
     await add();
+    const project = { ...existing, services: chosen(existing) };
+    projects.rebind(project);
     projects.enable(root);
-    return ok({ project: existing });
+    return ok({ project });
   }
   if ("workspaceId" in data) {
     // The main checkout may not be open in a tool yet.
@@ -131,7 +150,12 @@ export async function bindProject(
       !workspaces.some((w) => w.id === data.workspaceId)
     )
       return refuse(400, "Choose a workspace in this project.");
-    const listed = workspaces.some((w) => w.id === data.workspaceId);
+    const listed = reached().some((w) => w.id === data.workspaceId);
+    if (!listed && data.workspaceId !== root)
+      return refuse(
+        409,
+        "The agent tools of this project do not have this workspace. Choose another one, or add its tool.",
+      );
     if (!listed && catalog.ambiguous.has(data.workspaceId)) {
       const { fact, help } = whyUnavailable("name");
       return refuse(409, `${fact} ${help}`);
@@ -162,12 +186,13 @@ export async function bindProject(
   if (tasks.tracker === "asana")
     ({ name } = await services.getAsanaProject(tasks.id, tasks.kind));
   else await services.checkIssues(repository);
+  if (app) await services.checkApp(app);
 
   const source = await add();
   let workspace;
   if ("workspaceId" in data)
     workspace =
-      workspacesOf(catalog, root).find((w) => w.id === data.workspaceId) ??
+      reached().find((w) => w.id === data.workspaceId) ??
       (await openMain(
         orchestrators.filter((o) => usable.includes(o.id)),
         source,
@@ -202,6 +227,7 @@ export async function bindProject(
     workspaceId: workspace.id,
     workspaceName: workspace.name,
     repository,
+    services: chosen(stale),
   };
   if (stale) projects.rebind(project);
   else projects.save(project);
@@ -221,10 +247,10 @@ async function openMain(
     if (!ref || !tool.openCheckout) continue;
     const opened = await tool.openCheckout(ref).catch(() => undefined);
     // It can open the workspace and still fail to answer.
-    const found =
-      opened ??
-      workspacesOf(await directory(), root).find((w) => w.id === root);
-    if (found) return found;
+    if (opened) return opened;
+    const later = await directory();
+    if (later.workspaces.get(root)?.handles[tool.id])
+      return workspacesOf(later, root).find((w) => w.id === root)!;
   }
   throw new Refusal(
     502,

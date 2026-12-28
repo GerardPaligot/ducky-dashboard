@@ -32,6 +32,7 @@ import {
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
 import { projectCards } from "./lib/projects.ts";
+import { noticesFor } from "./lib/services.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
@@ -242,8 +243,8 @@ export function App() {
   // A restart for an update is expected, and the page shows its progress.
   const failed = live.isError && !update.restarting;
   const loading = live.isPending;
-  const errors = Object.entries(data.errors).map(([id, reason]) => ({
-    name: sources[id as keyof typeof sources],
+  const errors = noticesFor(data, project).map(([id, reason]) => ({
+    name: sources[id],
     reason,
   }));
   const frame = popup?.className;

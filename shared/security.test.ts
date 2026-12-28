@@ -5,6 +5,7 @@ import { launchPrompt } from "./launch.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { profiles, type ProfileId } from "./schema/profiles.ts";
 import { olderProblem, reviewsSecurity } from "./security.ts";
+import { withServices } from "./services.ts";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const url = "https://github.com/example/app/pull/7";
@@ -26,11 +27,11 @@ const prompt = (profile: ProfileId, more: Partial<LaunchRequest> = {}) =>
       ],
       findings: [{ url, open: [5], requestId: id }],
       projects: [
-        {
+        withServices({
           ...{ id, name: "App", repository: "example/app", sourceId: "/app" },
           ...{ workspaceId: "/app", workspaceName: "Main" },
           tasks: { tracker: "github" },
-        },
+        }),
       ],
     },
   );

@@ -12,6 +12,7 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
+import { concerns } from "../shared/services.ts";
 import { shortName } from "../shared/tasks.ts";
 import {
   whyUnavailable,
@@ -26,6 +27,30 @@ import { type FailureLog } from "./sources/problems.ts";
 // How long an answer that does not fit a link can be wrong. Until then, Ducky checks
 // again and tells nobody that the project is gone.
 const patience = 5 * 60_000;
+
+// The catalog as this project needs it. A tool that it does not use cannot hold it back.
+export function seenBy<C extends Pick<Catalog, "errors" | "older">>(
+  project: Pick<DuckyProject, "services">,
+  catalog: C,
+): C {
+  const own = (tool: OrchestratorId) => concerns(project, tool);
+  // The same object if it can, because some callers keep what they read for it.
+  return catalog.errors.every(own) && catalog.older.every(own)
+    ? catalog
+    : {
+        ...catalog,
+        errors: catalog.errors.filter(own),
+        older: catalog.older.filter(own),
+      };
+}
+
+// The same for a folder, which several projects can have.
+export function seenAt(projects: Projects, catalog: Catalog, sourceId = "") {
+  const own = projects.list().filter((p) => p.sourceId === sourceId);
+  const concerned = (tool: OrchestratorId) =>
+    !own.length || own.some((p) => concerns(p, tool));
+  return { ...catalog, errors: catalog.errors.filter(concerned) };
+}
 
 const answered = (handles: object) => Object.keys(handles).length > 0;
 
@@ -63,9 +88,10 @@ export function outageOf(
 // What everything that answered says about a link: the project, or why it is not there.
 function locate(
   project: DuckyProject,
-  catalog: Catalog,
+  everything: Catalog,
   enabled: Set<string>,
 ): LinkedProject | { reason: Reason; address?: Address } {
+  const catalog = seenBy(project, everything);
   const { sourceId, workspaceId, repository } = project;
   if (!enabled.has(sourceId)) return { reason: "removed" };
   const source = catalog.sources.find((s) => s.project.id === sourceId);
@@ -136,7 +162,7 @@ export type Access =
   | { kind: "gone"; reason: string };
 
 // Why a tool that answered shows nothing of a project that another tool still knows.
-function hiddenBy(
+export function hiddenBy(
   tool: OrchestratorId,
   { sourceId }: DuckyProject,
   { ambiguous, sources }: Catalog,

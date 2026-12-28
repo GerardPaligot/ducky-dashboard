@@ -100,6 +100,8 @@ type AgentProps = {
       entry: Entry;
       // The project of the task, when there is one. Its bots do the work.
       home?: DuckyProject;
+      // The project of a crash, which has no task that says it.
+      at?: DuckyProject;
       submit: (value: Action) => void;
     }
 );
@@ -129,6 +131,7 @@ export function NewAgent(props: AgentProps) {
   const { data: overview, loading } = useDucky();
   // Without it, the run has no bot and the form asks for its work.
   const home = "home" in props ? props.home : project;
+  const at = "at" in props ? props.at : undefined;
   const source = draft?.source;
   const plan = draft?.plan;
   const challenge = draft?.challenge;
@@ -177,7 +180,9 @@ export function NewAgent(props: AgentProps) {
   const wanted = draft?.profile;
   const place = project
     ? { project: project.sourceId }
-    : { run: entry?.kind === "Task" ? entry.value.id : "" };
+    : at
+      ? { run: "", of: at.id }
+      : { run: entry?.kind === "Task" ? entry.value.id : "" };
   const detail = useTask(project, taskId);
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
@@ -336,7 +341,8 @@ export function NewAgent(props: AgentProps) {
       comments,
     };
   const next = useNextSteps(project, request || undefined, design.on, plan);
-  const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
+  const bound =
+    at ?? (entry?.kind === "Task" ? projectFor(entry, data) : undefined);
   const base = project
     ? "origin/HEAD"
     : bound
@@ -472,6 +478,7 @@ export function NewAgent(props: AgentProps) {
       props.submit({
         ...global,
         type: "start",
+        projectId: at?.id,
         sourceId: choice.accounts.query.data?.sourceId,
         prompt,
       });

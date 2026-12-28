@@ -21,6 +21,7 @@ export { refuseRoadmap } from "./RefuseRoadmap.tsx";
 export { removeProject } from "./RemoveProject.tsx";
 export { roadmapPrompts } from "./RoadmapPrompts.tsx";
 export { search } from "./SearchPanel.tsx";
+export { services } from "./Services.tsx";
 export { start } from "./Start.tsx";
 export { stop } from "./Stop.tsx";
 export { task } from "./TaskPanel.tsx";

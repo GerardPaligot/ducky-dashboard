@@ -1,3 +1,4 @@
+import { withServices } from "../../shared/services.ts";
 import { bot } from "./bots.mjs";
 
 // Answers for a page outside the demo. A proof can change what they hold, and the
@@ -30,6 +31,7 @@ export async function answerOverview(page) {
     issues: [
       {
         id: "sample",
+        app: "com.example.app",
         title: "Crash sample",
         kind: "crash",
         details: "Sample details",
@@ -73,7 +75,7 @@ export async function answerOverview(page) {
 export async function answerProject(page) {
   const synthetic = await answerOverview(page);
   const projectId = crypto.randomUUID();
-  const project = {
+  const project = withServices({
     id: projectId,
     name: "Example project",
     repository: "example/android",
@@ -81,7 +83,7 @@ export async function answerProject(page) {
     workspaceId: "demo",
     sourceId: "p1",
     tasks: { tracker: "asana", kind: "project", id: "345" },
-  };
+  });
   synthetic.projects = [project];
   synthetic.bots = [
     bot("p1", "Builder"),

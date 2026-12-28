@@ -38,7 +38,7 @@ import {
   stepIds,
   type Planning,
 } from "./launch.ts";
-import { findLinked, hiddenIn } from "./linked.ts";
+import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { uncheckedTools, unknownProject, unsureTools } from "./messages.ts";
 import {
   cleanCheckout,
@@ -356,7 +356,8 @@ export function createDesigns(
         heard.shown.state.note ??
         `${heard.who} gives a second opinion in the worktree of this design. Wait until it ends, or stop it.`
       );
-    if (catalog.errors.length) return uncheckedTools(catalog);
+    const seen = seenBy(project, catalog);
+    if (seen.errors.length) return uncheckedTools(seen);
     const linked = findLinked(projects, catalog, project.id);
     if ("status" in linked) return linked.body.error;
     if (!place)
@@ -414,7 +415,8 @@ export function createDesigns(
       return state.kind === "stopped" ? "This design was stopped." : decided;
     if (heard?.shown.sentAt) return "This opinion was already sent.";
     if (state.kind === "working") return waitFor(state);
-    if (catalog.errors.length) return uncheckedTools(catalog);
+    const seen = seenBy(project, catalog);
+    if (seen.errors.length) return uncheckedTools(seen);
     const linked = findLinked(projects, catalog, project.id);
     if ("status" in linked) return linked.body.error;
     const name = nameOf(launch.botId, "The designer");

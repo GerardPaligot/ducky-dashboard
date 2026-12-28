@@ -21,6 +21,7 @@ import { type Message } from "./push.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { createFailureLog } from "./sources/problems.ts";
+import { withServices } from "../shared/services.ts";
 
 function checkout(name: string) {
   const root = folder(name);
@@ -109,7 +110,7 @@ async function world(
     },
     accounts: async () => [{ id: "codex", name: "Codex", usable: true }],
     models: async () => [],
-    createWorkspace: async () => ({ id: "", name: "" }),
+    createWorkspace: async () => ({ id: "/ducky-test/new", name: "New" }),
     async launch(_source, _base, _branch, request) {
       state.launched.push(request.requestId);
       return { agentId: "new", workspaceId: "/ducky-test/new" };
@@ -181,21 +182,24 @@ async function world(
       });
     return { get, post, snapshot, observe, close: () => local.close() };
   }
-  const ducky = await start();
   const names = included("orca", "paseo", "both").filter(
     (name) => orca !== "absent" || name !== "orca",
   );
   const linked = link(
     services.dbPath!,
-    names.map((name, i) => ({
-      name: "Tasks " + (100 + i),
-      repository: "example/" + name,
-      sourceId: roots[name],
-      workspaceId: roots[name],
-      workspaceName: "Main",
-      tasks: { tracker: "asana", kind: "project", id: String(100 + i) },
-    })),
+    names.map((name, i) =>
+      withServices({
+        name: "Tasks " + (100 + i),
+        repository: "example/" + name,
+        sourceId: roots[name],
+        workspaceId: roots[name],
+        workspaceName: "Main",
+        tasks: { tracker: "asana", kind: "project", id: String(100 + i) },
+      }),
+    ),
   );
+  // After the links, because Ducky asks only the tools that a project uses.
+  const ducky = await start();
   const ids = Object.fromEntries(
     names.map((name, i) => [name, linked[i].id]),
   ) as Record<Name, string>;
@@ -220,7 +224,7 @@ async function world(
         agents: [],
         issues: [],
         projects: [
-          {
+          withServices({
             id: ids[name],
             name: "",
             repository: "example/" + name,
@@ -228,7 +232,7 @@ async function world(
             workspaceId: roots[name],
             workspaceName: "Main",
             tasks: { tracker: "asana", kind: "project", id: "100" },
-          },
+          }),
         ],
       }),
     };
@@ -266,6 +270,12 @@ const shown = ({ projects = [] }: Snapshot) =>
 const everyProject = ["both", "orca", "paseo"];
 const outageOf = ({ projects }: Snapshot, id: string) =>
   projects?.find((p) => p.id === id)?.outage;
+// Without the time when each service was read, which every overview has.
+const untimed = ({ projects = [] }: Snapshot) =>
+  projects.map((p) => ({
+    ...p,
+    uses: p.uses?.map((service) => ({ ...service, readAt: undefined })),
+  }));
 const agentIds = ({ agents }: Pick<Snapshot, "agents">) =>
   agents.map((a) => a.id).sort();
 
@@ -284,7 +294,7 @@ describe("Outages", { concurrency: 5 }, () => {
         w.state[tool] = failure;
         // One failure says nothing yet, and hides nothing.
         const once = await w.snapshot();
-        assert.deepEqual(once.projects, before.projects);
+        assert.deepEqual(untimed(once), untimed(before));
         assert.deepEqual(agentIds(once), agentIds(before));
         const during = await w.snapshot();
         assert.deepEqual(shown(during), everyProject);
@@ -310,7 +320,7 @@ describe("Outages", { concurrency: 5 }, () => {
         assert.equal(outageOf(during, w.ids[other]), undefined);
         assert.equal(outageOf(during, w.ids.both)?.blocked, false);
         w.state[tool] = "answers";
-        assert.deepEqual((await w.snapshot()).projects, before.projects);
+        assert.deepEqual(untimed(await w.snapshot()), untimed(before));
       });
 
   test("A project stays when Git cannot read its address once", async (t) => {
@@ -334,7 +344,7 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.match((await refused.json()).error, /Git/);
     assert.deepEqual(w.state.launched, []);
     w.toggleGit("orca", false);
-    assert.deepEqual((await w.snapshot()).projects, before.projects);
+    assert.deepEqual(untimed(await w.snapshot()), untimed(before));
     assert.equal((await w.post("launch", w.launchOf("orca"))).status, 200);
   });
 
@@ -450,7 +460,8 @@ describe("Outages", { concurrency: 5 }, () => {
     w.toggleGit("orca", false);
     assert.equal((await w.post("action", run)).status, 200);
     assert.deepEqual(w.state.launched, [run.requestId]);
-    assert.equal((await w.post("projects", link)).status, 200);
+    const added = await w.post("projects", link);
+    assert.equal(added.status, 200, await added.text());
   });
 
   test("After a restart, a project whose tool did not answer yet has its saved name", async (t) => {

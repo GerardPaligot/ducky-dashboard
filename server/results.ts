@@ -300,7 +300,7 @@ export function createResults(
     ]) {
       const project = linked.get(projectId);
       const repository = project?.repository.toLowerCase();
-      if (repository && number)
+      if (repository && number && !project!.services.code.pausedAt)
         wanted.set(urlOf(repository, number), {
           ...{ repository, number, root: project!.sourceId },
         });

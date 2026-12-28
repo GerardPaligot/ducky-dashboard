@@ -1,3 +1,9 @@
+import {
+  pausedReason,
+  resumedAt,
+  toolOff,
+  usesTool,
+} from "../shared/services.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { botsOf } from "../shared/bots.ts";
@@ -94,7 +100,13 @@ import { whyOwner } from "./blocks.ts";
 import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { hashOf } from "./leads.ts";
-import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
+import {
+  accessTo,
+  hiddenIn,
+  seenBy,
+  type Access,
+  type Hidden,
+} from "./linked.ts";
 import {
   notInDucky,
   toolErrors,
@@ -1359,7 +1371,7 @@ export function createWorkflows(
             : facts.now,
         merges: merging(run, project.sourceId),
         mergedAt: merges.lastAt(repository),
-        heldAt: heldAt.get(run.id),
+        heldAt: Math.max(heldAt.get(run.id) ?? 0, resumedAt(project)),
         fixing: fixing(pull, catalog),
       };
     }
@@ -1392,6 +1404,12 @@ export function createWorkflows(
           () => "unread" as const,
         );
     return facts;
+  }
+
+  // Without the tools that its project does not use.
+  function seenIn(projectId: string, catalog: Catalog) {
+    const project = projects.list().find((p) => p.id === projectId);
+    return project ? seenBy(project, catalog) : catalog;
   }
 
   const catalogAndAgents = async () => {
@@ -1460,10 +1478,14 @@ export function createWorkflows(
     const isLimited = () => starting.readsGitHub && services.points.held();
     const message = agentId !== undefined;
     const tool = orchestratorNames[orchestrator];
-    if (message ? catalog.errors.length : silent(catalog, orchestrator))
+    const seen = seenIn(run.projectId, catalog);
+    if (message ? seen.errors.length : silent(catalog, orchestrator))
       return hold(
-        message ? uncheckedTools(catalog) : `Ducky cannot check ${tool}.`,
+        message ? uncheckedTools(seen) : `Ducky cannot check ${tool}.`,
       );
+    const linked = projects.list().find((p) => p.id === run.projectId);
+    if (linked && !message && !usesTool(linked, orchestrator))
+      return wait(step, toolOff(orchestrator), true);
     const access = accessTo(projects, catalog, run.projectId, orchestrator);
     if (access.kind === "gone") return stop(step, access.reason);
     if (access.kind !== "ready")
@@ -1749,9 +1771,10 @@ export function createWorkflows(
       Date.now() - Math.max(held, Date.parse(check.answer!.at)) > waitsFor
         ? { asks: reason }
         : { wait: wait(step, reason) };
-    if (catalog.errors.length)
+    const seen = seenIn(run.projectId, catalog);
+    if (seen.errors.length)
       return later(
-        uncheckedTools(catalog, ", where an agent may work on this branch"),
+        uncheckedTools(seen, ", where an agent may work on this branch"),
       );
     if (
       (await describeAgents(catalog, sourceId)).some(
@@ -1819,6 +1842,16 @@ export function createWorkflows(
   const unblock = createUnblock(services, stores, {
     ...{ launchFor, start, turnOf, address },
   });
+
+  // What its project pauses. It then waits, and nothing is read or decided. The next check
+  // after the pause goes on.
+  function isPaused({ id, projectId, state }: Run) {
+    const project = projects.list().find((p) => p.id === projectId);
+    const note = project && pausedReason(project, "code");
+    if (note && state.kind === "waiting" && state.note !== note)
+      workflows.change(id, { state: { ...state, note, you: undefined } });
+    return !!note;
+  }
 
   async function advance(run: Run, catalog: Catalog) {
     const checkedAt = Date.now();
@@ -2345,7 +2378,7 @@ export function createWorkflows(
             const run = workflows.run(id);
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
-            if (run.dismissed) return;
+            if (run.dismissed || isPaused(run)) return;
             await (run.state.kind === "waiting" || awake.has(id)
               ? advance(run, catalog)
               : retire(run).catch(() => {}));

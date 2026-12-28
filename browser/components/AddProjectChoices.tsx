@@ -1,23 +1,26 @@
-import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, ListChecks } from "lucide-react";
-import { useRef, useState } from "react";
-import { z } from "zod";
+import { useId, useState } from "react";
 import { Choice } from "./Choice.tsx";
 import { CopyAlerts } from "./CopiedBots.tsx";
 import {
   OrchestratorSelect,
   firstOrchestrator,
 } from "./OrchestratorSelect.tsx";
+import {
+  AgentsChoice,
+  CodeChoice,
+  CrashesChoice,
+  crashesReady,
+  TasksChoice,
+  toolList,
+  type Crashes,
+} from "./ServiceChoices.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
-import { read, Refused } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Places } from "../lib/team.ts";
 import { type Adding } from "../panels/AddProject.tsx";
-import { useSettled } from "../lib/settled.ts";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { workspaceTitle } from "../../shared/schema/projects.ts";
 import {
-  asanaSource,
   type AsanaSource,
   type TaskSource,
 } from "../../shared/schema/tasks.ts";
@@ -32,11 +35,6 @@ import {
   suggestedTracker,
   type Tracker,
 } from "../../shared/tasks.ts";
-
-const projectsFound = z.object({ projects: z.array(asanaSource) });
-
-const names = (ids: OrchestratorId[]) =>
-  ids.map((id) => orchestratorNames[id]).join(" and ");
 
 const moves = {
   inside: "The folder that you chose is inside this repository.",
@@ -74,28 +72,27 @@ export function AddProjectChoices({
   onSubmit: (adding: Adding) => void;
 }) {
   const { close, data } = useDucky();
+  const heading = useId();
   const { added, links, repository, workspaces } = folder;
   // The overview is newer than the check when a tool stops answering.
   const tools = folder.tools.map((t) => ({
     ...t,
     problem: data.errors[t.id] ?? t.problem,
   }));
+  const known = tools.filter((t) => t.known).map((t) => t.id);
+  // Those of the project. At first, the ones that have the folder, or a tool that can
+  // get it.
   const [wanted, setWanted] = useState<OrchestratorId[]>(() => {
     const open = tools.filter((t) => !t.problem).map((t) => t.id);
-    return tools.some((t) => t.known) || !open.length
-      ? []
-      : [firstOrchestrator(open)];
+    return known.length || !open.length ? known : [firstOrchestrator(open)];
   });
-  const known = tools.filter((t) => t.known).map((t) => t.id);
   // Ducky took a tool because none had the folder. When one has it after all, only
   // the owner can want another one.
   const [decided, setDecided] = useState(false);
-  if (!decided && known.length && wanted.length) setWanted([]);
+  if (!decided && known.length && wanted.some((id) => !known.includes(id)))
+    setWanted(known);
   const missing = tools.filter((t) => !t.known && wanted.includes(t.id));
   const adding = missing.map((t) => t.id);
-  const usable = tools
-    .filter((t) => (t.known || adding.includes(t.id)) && !t.problem)
-    .map((t) => t.id);
   const kept = links.filter((l) => !l.gone);
   const [tracker, setTracker] = useState<Tracker | "none">(() => {
     // The links of a removed project come back. Without a tool, the project needs
@@ -106,8 +103,6 @@ export function AddProjectChoices({
       : suggestedTracker(repository);
   });
   const [chosen, setChosen] = useState<AsanaSource>();
-  const [query, setQuery] = useState("");
-  const term = useSettled(query.trim());
   const [name, setName] = useState(shortName(repository));
   const tasks: TaskSource | undefined =
     tracker === "github"
@@ -115,6 +110,12 @@ export function AddProjectChoices({
       : tracker === "asana" && chosen
         ? { tracker, kind: chosen.asanaKind, id: chosen.id }
         : undefined;
+  // A folder without tasks has every tool that knows it.
+  const own = tracker === "none" ? [...new Set([...known, ...wanted])] : wanted;
+  const usable = tools
+    .filter((t) => own.includes(t.id) && !t.problem)
+    .map((t) => t.id);
+  const [crashes, setCrashes] = useState<Crashes>();
   const linked = tasks && links.find((l) => sameSource(l.tasks, tasks));
   // Linking the same tasks again can use the place that they had.
   const mainFree = !links.some(
@@ -135,12 +136,14 @@ export function AddProjectChoices({
   const [opened, setOpened] = useState<{
     tools?: boolean;
     tasks?: boolean;
+    crashes?: boolean;
     workspace?: boolean;
     bots?: boolean;
   }>(added && tracker !== "none" ? { tasks: true } : {});
   const open = {
     tools: !usable.length,
     tasks: tracker === "asana" && !chosen,
+    crashes: !crashesReady(crashes),
     workspace: !mainFree,
     bots: false,
     ...opened,
@@ -151,24 +154,7 @@ export function AddProjectChoices({
     setOpened({ ...opened, bots: true });
   const toggle = (id: keyof typeof open) =>
     setOpened({ ...opened, [id]: !open[id] });
-  const tasksChange = useRef<HTMLButtonElement>(null);
 
-  const search = useQuery<AsanaSource[] | null>({
-    queryKey: ["asana-projects", term],
-    enabled: tracker === "asana" && open.tasks,
-    retry: false,
-    queryFn: ({ signal }) =>
-      read("/api/asana-projects?q=" + encodeURIComponent(term), projectsFound, {
-        signal,
-      }).then(
-        ({ projects }) => projects,
-        (error) => {
-          // Ducky did not understand the text.
-          if (error instanceof Refused && error.status === 400) return null;
-          throw error;
-        },
-      ),
-  });
   const alive = !!linked && !linked.gone;
   const conflict = alive
     ? tracker === "github"
@@ -188,6 +174,7 @@ export function AddProjectChoices({
     !conflict &&
     !silent.length &&
     !!usable.length &&
+    (!tasks || crashesReady(crashes)) &&
     (tasks
       ? place === "main" ||
         (place === "new"
@@ -197,7 +184,6 @@ export function AddProjectChoices({
   function choose(next: typeof tracker) {
     setTracker(next);
     setChosen(undefined);
-    setQuery("");
     setName(shortName(repository));
     onChange();
   }
@@ -208,9 +194,9 @@ export function AddProjectChoices({
     onSubmit({
       request: {
         sourceId: folder.id,
-        orchestrators: adding,
+        orchestrators: tasks ? own : adding,
         ...(tasks && {
-          tasks,
+          ...{ tasks, app: crashes?.trim() },
           ...(place === "new"
             ? { workspaceName: name.trim(), orchestrator: builder }
             : { workspaceId: place === "main" ? folder.id : workspace }),
@@ -298,186 +284,103 @@ export function AddProjectChoices({
             </>
           }
         />
-        <Choice
-          name="Agent tool"
-          open={open.tools}
-          change={() => toggle("tools")}
-          text={
-            <>
-              <b>{names([...known, ...adding]) || "None"}</b>
-              {known.length > 0 && !open.tools && (
-                <small>
-                  {adding.length > 0 && names(known) + ": "}
-                  Already has this project.
-                </small>
-              )}
-              {adding.length > 0 && (
-                <small>Ducky adds the folder to {names(adding)}.</small>
-              )}
-            </>
-          }
-        >
-          {tools.map((t) => (
-            <label key={t.id}>
-              <input
-                type="checkbox"
-                checked={t.known || wanted.includes(t.id)}
-                // A choice that cannot be made any more can still be undone.
-                disabled={t.known || (!!t.problem && !wanted.includes(t.id))}
-                onChange={(e) => {
-                  setDecided(true);
-                  setWanted(
-                    e.target.checked
-                      ? [...wanted, t.id]
-                      : wanted.filter((id) => id !== t.id),
-                  );
-                  onChange();
-                }}
-              />
-              <span>
-                {orchestratorNames[t.id]}
-                {(t.known || t.problem) && (
+        <section aria-labelledby={heading}>
+          <h3 id={heading}>Services</h3>
+          <AgentsChoice
+            tools={tools}
+            chosen={own}
+            fixed={tracker === "none"}
+            open={open.tools}
+            toggle={() => toggle("tools")}
+            onChange={(chosen) => {
+              setDecided(true);
+              setWanted(chosen);
+              onChange();
+            }}
+            notes={
+              <>
+                {known.some((id) => own.includes(id)) && !open.tools && (
                   <small>
-                    {[t.known && "Already has this project.", t.problem]
-                      .filter(Boolean)
-                      .join(" ")}
+                    {adding.length > 0 &&
+                      toolList(known.filter((id) => own.includes(id))) + ": "}
+                    Already has this folder.
                   </small>
                 )}
-              </span>
-            </label>
-          ))}
-          {!usable.length && (
-            <small role="alert">
-              {tools.every((t) => t.problem)
-                ? "No agent tool is available now."
-                : "Choose Paseo, Orca or both."}
-            </small>
-          )}
-        </Choice>
-        <Choice
-          name="Tasks"
-          open={open.tasks}
-          change={() => toggle("tasks")}
-          changeRef={tasksChange}
-          text={
-            <>
-              {links.length > 0 && (
-                <ul className="links">
-                  {links.map((l) => (
-                    <li key={l.workspaceId + l.name}>
-                      <b>{l.name}</b>
-                      <small className={l.gone ? "waiting" : ""}>
-                        {sourceName(l.tasks)} ·{" "}
-                        {l.gone
-                          ? "Its place is gone. You can link it again."
-                          : added
-                            ? "Linked in " + l.workspaceName
-                            : "Comes back when you add the project"}
-                      </small>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {!tasks ? (
-                <b className={tracker === "asana" ? "waiting" : ""}>
-                  {tracker === "asana"
-                    ? "Choose an Asana project or parent task"
-                    : noTasks}
-                </b>
-              ) : (
-                <>
-                  <b>{chosen?.name ?? "GitHub Issues"}</b>
-                  <small>
-                    {chosen
-                      ? sourceName(tasks) + (links.length ? " · New" : "")
-                      : "Everyone who can see the repository can read them."}
-                  </small>
-                </>
-              )}
-            </>
-          }
-        >
-          <div className="flex flex-wrap gap-3">
-            {(
-              [
-                ["github", "GitHub Issues"],
-                ["asana", "Asana"],
-                ["none", noTasks],
-              ] as const
-            ).map(([id, label]) => (
-              <label key={id}>
-                <input
-                  type="radio"
-                  name="tracker"
-                  checked={tracker === id}
-                  onChange={() => choose(id)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          {tracker === "asana" && (
-            <>
-              <input
-                type="search"
-                aria-label="Asana project or parent task"
-                placeholder="Project name, Asana URL or ID…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <small>
-                Search projects by name or paste a project or task URL or ID.
-              </small>
-              <div className="catalog" aria-live="polite">
-                {term !== query.trim() || search.isPending ? (
-                  <p>Searching…</p>
-                ) : search.isError ? (
-                  <button onClick={() => search.refetch()}>
-                    Asana unavailable. Retry
-                  </button>
-                ) : search.data === null ? (
-                  <p>
-                    Check the link. Paste an Asana project or task URL or a
-                    numeric ID.
-                  </p>
-                ) : !search.data.length ? (
-                  <p>
-                    No match. Check the ID or link and your access to this Asana
-                    workspace.
-                  </p>
-                ) : (
-                  search.data.map((p) => (
-                    <button
-                      key={p.id}
-                      className="row"
-                      onClick={() => {
-                        setChosen(p);
-                        setName(p.name);
-                        setOpened({ ...opened, tasks: false });
-                        // This row goes away.
-                        tasksChange.current?.focus();
-                        onChange();
-                      }}
-                    >
-                      {p.asanaKind === "task" ? (
-                        <CircleCheck />
-                      ) : (
-                        <ListChecks />
-                      )}
-                      <span>
-                        <b title={p.name}>{p.name}</b>
-                        <small>
-                          {p.asanaKind === "task" ? "Parent task" : "Project"}
+                {adding.length > 0 && (
+                  <small>Ducky adds the folder to {toolList(adding)}.</small>
+                )}
+              </>
+            }
+          />
+          <TasksChoice
+            open={open.tasks}
+            toggle={() => toggle("tasks")}
+            tracker={tracker}
+            onTracker={choose}
+            onChosen={(source) => {
+              setChosen(source);
+              setName(source.name);
+              setOpened({ ...opened, tasks: false });
+              onChange();
+            }}
+            options={[
+              ["github", "GitHub Issues"],
+              ["asana", "Asana"],
+              ["none", noTasks],
+            ]}
+            text={
+              <>
+                {links.length > 0 && (
+                  <ul className="links">
+                    {links.map((l) => (
+                      <li key={l.workspaceId + l.name}>
+                        <b>{l.name}</b>
+                        <small className={l.gone ? "waiting" : ""}>
+                          {sourceName(l.tasks)} ·{" "}
+                          {l.gone
+                            ? "Its place is gone. You can link it again."
+                            : added
+                              ? "Linked in " + l.workspaceName
+                              : "Comes back when you add the project"}
                         </small>
-                      </span>
-                      <code>{p.id}</code>
-                    </button>
-                  ))
+                      </li>
+                    ))}
+                  </ul>
                 )}
-              </div>
-            </>
+                {!tasks ? (
+                  <b className={tracker === "asana" ? "waiting" : ""}>
+                    {tracker === "asana"
+                      ? "Choose an Asana project or parent task"
+                      : noTasks}
+                  </b>
+                ) : (
+                  <>
+                    <b>{chosen?.name ?? "GitHub Issues"}</b>
+                    <small>
+                      {chosen
+                        ? sourceName(tasks) + (links.length ? " · New" : "")
+                        : "Everyone who can see the repository can read them."}
+                    </small>
+                  </>
+                )}
+              </>
+            }
+          />
+          <CodeChoice repository={repository} />
+          {tasks && (
+            <CrashesChoice
+              value={crashes}
+              open={open.crashes}
+              toggle={() => toggle("crashes")}
+              onChange={(value) => {
+                setCrashes(value);
+                // It stays open once the ID is complete.
+                setOpened({ ...opened, crashes: true });
+                onChange();
+              }}
+            />
           )}
-        </Choice>
+        </section>
         {tasks && !alive && (
           <Choice
             name="Workspace"

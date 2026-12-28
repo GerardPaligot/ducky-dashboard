@@ -9,6 +9,7 @@ import { leadBlanks, leadJob } from "../shared/chat.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { describe } from "./leads.ts";
 import { createDucky } from "./server.ts";
+import { withServices } from "../shared/services.ts";
 
 test("The conversation gets a key that the page never shows", async (t) => {
   const l = await leadWorld(t);
@@ -198,11 +199,12 @@ test("The state says what each teammate does in a step and in a planned agent", 
 });
 
 test("The state holds nothing of another project, and no account, address or key", () => {
-  const link = (n: number, repository: string) => ({
-    ...{ id: uuid(n), name: n === 1 ? "App" : "OTHER", repository },
-    ...{ sourceId: "/folder-" + n, workspaceId: "/folder-" + n },
-    ...{ workspaceName: "Main", tasks: { tracker: "github" as const } },
-  });
+  const link = (n: number, repository: string) =>
+    withServices({
+      ...{ id: uuid(n), name: n === 1 ? "App" : "OTHER", repository },
+      ...{ sourceId: "/folder-" + n, workspaceId: "/folder-" + n },
+      ...{ workspaceName: "Main", tasks: { tracker: "github" as const } },
+    });
   const projects = [link(1, "example/app"), link(2, "example/other")];
   const issue = (repository: string, n: number, title: string) => ({
     ...{ id: `${repository}#${n}`, title, url: "" },
@@ -288,7 +290,7 @@ test("A refusal says nothing about the work of another project", async (t) => {
   const projectId = uuid(77);
   const requestId = uuid(88);
   w.sql(
-    "INSERT INTO projects VALUES (?,?,?,?,?,?,?)",
+    "INSERT INTO projects (id,sourceId,taskSource,workspaceId,name,workspaceName,repository) VALUES (?,?,?,?,?,?,?)",
     ...[projectId, w.root, "asana:project:9", w.root + "/other"],
     ...["OTHER", "OTHER", "example/app"],
   );

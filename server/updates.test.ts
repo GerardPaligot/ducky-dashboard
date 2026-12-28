@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { mainAnswer } from "./fixture.ts";
+import { enable } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -72,10 +73,14 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
       started.push(args);
     },
   };
+  // Ducky asks a tool only when it has a project.
+  const projects = join(folder("updates-projects"), "projects.sqlite");
+  enable(projects, "/ducky-test/app");
   const serve = async () => {
     const services = {
       ...fakeServices,
       updates: openUpdates(options),
+      dbPath: projects,
       orchestrators: [
         {
           id: "paseo",

@@ -11,7 +11,11 @@ export const tasks: Routes = ({ lastKnown, services, viewProject }) => [
       if (!taskId) return refuse(404, "Open the task from its project.");
       const found = await viewProject(params.id);
       if ("status" in found) return found;
-      const result = await context(services, found.project, taskId);
+      const { code, tasks } = found.project.services;
+      const result = await context(
+        ...([services, found.project, taskId, "all"] as const),
+        !!(code.pausedAt ?? tasks.pausedAt),
+      );
       if ("error" in result) return refuse(result.status, result.error);
       const { detail } = result;
       return ok({ ...detail, prs: lastKnown(detail.prs) });

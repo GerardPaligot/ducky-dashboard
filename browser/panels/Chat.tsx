@@ -234,7 +234,7 @@ function Start({ project, bot: only, earlier }: StepProps) {
   const chosen = useBotChoice({
     sourceId,
     place: { project: sourceId },
-    tools: toolsOf(data, sourceId),
+    tools: toolsOf(data, sourceId, project),
     initial: offered.length === 1 ? offered[0] : undefined,
   });
   const { bot, picked, choice } = chosen;

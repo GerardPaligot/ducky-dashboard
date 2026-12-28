@@ -20,6 +20,7 @@ import {
   startsWhen,
   waitingFor,
 } from "./steps.ts";
+import { withServices } from "../../shared/services.ts";
 
 const step = (key: string, more: Partial<ShownStep> = {}): ShownStep => ({
   key,
@@ -317,11 +318,11 @@ test("a plan names the teammate that talks about its project", () => {
   });
   const data = view({
     projects: [
-      {
+      withServices({
         ...{ id: "project", name: "Project", repository: "example/tools" },
         ...{ sourceId: "source", workspaceId: "", workspaceName: "" },
         tasks: { tracker: "github" },
-      },
+      }),
     ],
     bots: [bot("one", "First"), bot("two", "Second")],
     chats: [

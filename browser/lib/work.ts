@@ -59,6 +59,7 @@ import {
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { isOver, needsOwner as stepNeedsOwner } from "../../shared/roadmaps.ts";
+import { toolOff, usesTool } from "../../shared/services.ts";
 import { inProject, shortName } from "../../shared/tasks.ts";
 import {
   agentsOf,
@@ -71,6 +72,7 @@ import {
   runLabel,
 } from "../../shared/workflows.ts";
 import { below } from "../../shared/stacks.ts";
+import { crashProject } from "./services.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -587,8 +589,13 @@ export function taskCheckout(task: Task, { projects = [] }: Snapshot) {
 export const checkoutOf = (data: Snapshot) =>
   data.sources?.find((p) => p.canStart);
 
-// The tools that know a checkout and are answering. None while Git cannot read it.
-export function toolsOf(data: Snapshot, sourceId?: string): OrchestratorId[] {
+// The tools that know a checkout, that its project uses, and that are answering. None
+// while Git cannot read it. Without a project, one that a project of this checkout uses.
+export function toolsOf(
+  data: Snapshot,
+  sourceId?: string,
+  project?: Pick<DuckyProject, "services">,
+): OrchestratorId[] {
   // My team is in no tool. It takes those that a project can use now.
   if (sourceId === teamId) {
     const { errors, sources = [] } = data;
@@ -598,7 +605,30 @@ export function toolsOf(data: Snapshot, sourceId?: string): OrchestratorId[] {
     );
   }
   const source = data.sources?.find((p) => p.id === sourceId);
-  return !source || source.outage?.blocked ? [] : source.orchestrators;
+  if (!source || source.outage?.blocked) return [];
+  const own = project
+    ? [project]
+    : (data.projects ?? []).filter((p) => p.sourceId === sourceId);
+  return source.orchestrators.filter(
+    (id) => !own.length || own.some((p) => usesTool(p, id)),
+  );
+}
+
+// Why no bot of a checkout can use this tool: the owner removed it from its project.
+export function removedTool(
+  tool: OrchestratorId,
+  { projects = [], sources }: Snapshot,
+  sourceId: string,
+) {
+  const own = projects.filter((p) => p.sourceId === sourceId);
+  const without = own.filter((p) => !usesTool(p, tool));
+  // Another project of the checkout can still wait for it.
+  const answers = sources
+    ?.find((s) => s.id === sourceId)
+    ?.orchestrators.includes(tool);
+  return without.length && (answers || without.length === own.length)
+    ? toolOff(tool)
+    : undefined;
 }
 
 // Why nothing can start in a checkout now.
@@ -632,8 +662,8 @@ export const appLink = ({ url }: Agent) =>
 
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {
-  if (e.kind === "Issue") return;
   const projects = data.projects ?? [];
+  if (e.kind === "Issue") return crashProject(e.value, data);
   if (e.kind === "Plan")
     return projects.find((p) => p.id === e.value.request.projectId);
   // The page of each one says it.
@@ -853,6 +883,9 @@ export function age(date?: string) {
 
 // The same in a sentence, such as "2h ago".
 export const ago = (date?: string) => age(date).replace(/\d+.$/, "$& ago");
+
+// The same after a verb, such as "read just now".
+export const since = (date?: string) => ago(date).replace("now", "just now");
 
 export function events(data: Snapshot) {
   const agents = data.agents.filter((a) => !a.chat);

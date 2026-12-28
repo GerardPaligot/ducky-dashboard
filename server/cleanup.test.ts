@@ -44,6 +44,7 @@ import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openKept } from "./storage/kept.ts";
 import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
+import { withServices } from "../shared/services.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
@@ -1455,14 +1456,14 @@ function owned(t: TestContext, on = inMemory) {
   const f = fixture(on);
   const dbPath = join(f.tmp, "db.sqlite");
   const [project] = link(dbPath, [
-    {
+    withServices({
       sourceId: f.root,
       workspaceId: f.root,
       name: "App",
       workspaceName: "Base",
       repository: "example/app",
       tasks: { tracker: "asana", kind: "project", id: "7" },
-    },
+    }),
   ]);
   // Without a state, the task cannot be read.
   const tasks = new Map<string, "open" | "complete" | undefined>();
@@ -2025,14 +2026,14 @@ test("Each worktree says why it stays, and names all its pull requests", async (
   f.write(paths[4], "new");
   f.paseo.agents.push(f.agent("one", paths[2], { status: "running" }));
   link(f.dbPath, [
-    {
+    withServices({
       sourceId: f.root,
       workspaceId: paths[3],
       name: "App",
       workspaceName: "Linked",
       repository: "example/app",
       tasks: { tracker: "asana", kind: "project", id: "8" },
-    },
+    }),
   ]);
   const gone = f.add("gone");
   rmSync(gone, { recursive: true });

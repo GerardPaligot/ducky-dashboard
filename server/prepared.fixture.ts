@@ -1,5 +1,6 @@
 import { cpSync } from "node:fs";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { withServices } from "../shared/services.ts";
 import { sameSource } from "../shared/tasks.ts";
 import { folder } from "../testing/folder.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -29,14 +30,22 @@ export function enable(dbPath: string, ...ids: string[]) {
 
 // Enables and links projects without the refreshes that each request of the page
 // needs. `server.test.ts` checks these requests. As there, a linked project stays.
-export function link(dbPath: string, projects: Omit<DuckyProject, "id">[]) {
+// Without `services`, a project has those that its tasks and its repository say.
+export function link(
+  dbPath: string,
+  projects: (Omit<DuckyProject, "id" | "services"> &
+    Partial<Pick<DuckyProject, "services">>)[],
+) {
   enable(dbPath, ...projects.map((p) => p.sourceId));
   const store = openProjects(dbPath);
   const linked = projects.map((p): DuckyProject => {
     const known = store
       .all()
       .find((k) => k.sourceId === p.sourceId && sameSource(k.tasks, p.tasks));
-    const project = known ?? { id: crypto.randomUUID(), ...p };
+    const project = known ?? {
+      id: crypto.randomUUID(),
+      ...withServices(p, p.services),
+    };
     if (!known) store.save(project);
     return project;
   });

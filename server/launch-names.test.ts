@@ -14,6 +14,7 @@ import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { withServices } from "../shared/services.ts";
 
 const tools = ["paseo", "orca"] as const;
 
@@ -31,11 +32,11 @@ async function world(t: TestContext, f: Fixture = fixture()) {
   f.state.tasks.push({ id: issue, title: "Fix PR #12", url: "" });
   const s = await serve(t, f);
   const [{ id: issues }] = link(f.state.dbPath, [
-    {
+    withServices({
       ...{ name: "Issues", repository: "example/app", sourceId: f.root },
       ...{ workspaceId: f.root, workspaceName: "Base" },
       tasks: { tracker: "github" },
-    },
+    }),
   ]);
   const hire = async (
     name: string,
@@ -313,11 +314,11 @@ for (const lost of [false, true])
     f.state.fails = lost;
     const s = await serve(t, f);
     const [{ id }] = link(f.state.dbPath, [
-      {
+      withServices({
         ...{ name: "Other", repository: "example/app", sourceId: f.root },
         ...{ workspaceId: f.root, workspaceName: "Base" },
         tasks: { tracker: "asana", kind: "project", id: "8" },
-      },
+      }),
     ]);
     // An agent that Ducky did not start keeps the one of its title.
     f.paseo.agents.push(f.paseoAgent("mine", { name: "Look at PR #12" }));
@@ -365,11 +366,11 @@ test("An agent on a pull request without a task is on it in every project of its
   f.pr.taskIds = [];
   const s = await serve(t, f);
   const [{ id }] = link(f.state.dbPath, [
-    {
+    withServices({
       ...{ name: "Issues", repository: "example/app", sourceId: f.root },
       ...{ workspaceId: f.root, workspaceName: "Base" },
       tasks: { tracker: "github" },
-    },
+    }),
   ]);
   const request = { projectId: id, taskId: undefined, prNumber: 12 };
   await s.launch(await s.request(request));

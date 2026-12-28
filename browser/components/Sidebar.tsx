@@ -1,7 +1,5 @@
 import { ArrowRight, Boxes, FolderGit2 } from "lucide-react";
 import { Fragment } from "react";
-import { orchestratorId } from "../../shared/schema/tools.ts";
-import { taskErrors } from "../../shared/tasks.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
@@ -11,10 +9,19 @@ import {
   starredProjects,
   type ProjectCard,
 } from "../lib/projects.ts";
+import { usedServices } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
 import { pages } from "../pages/index.ts";
 import { ProjectIcon } from "./ProjectIcon.tsx";
 import { Status } from "./ui.tsx";
+
+const noServices = [
+  "backup",
+  "findings",
+  "githubAccount",
+  "health",
+  "screenshots",
+] as const;
 
 function Starred({ cards }: { cards: ProjectCard[] }) {
   const { go, projectId } = useDucky();
@@ -47,28 +54,9 @@ export function Sidebar({
 }) {
   const { data, go, projectId, update } = useDucky();
   const { errors } = data;
-  // A tool that is not installed reports nothing, so it has no status.
-  const shownSources = Object.entries(sources).filter(([id]) => {
-    if (id === "asana" || id === "githubTasks")
-      return (
-        demoMode ||
-        !!errors[id] ||
-        data.projects?.some((p) => taskErrors[p.tasks.tracker] === id)
-      );
-    if (
-      ["backup", "findings", "githubAccount", "health", "screenshots"].includes(
-        id,
-      )
-    )
-      return !!errors[id as keyof typeof errors];
-    const tool = orchestratorId.safeParse(id).data;
-    return (
-      !tool ||
-      demoMode ||
-      !!errors[tool] ||
-      data.sources?.some((p) => p.orchestrators.includes(tool))
-    );
-  });
+  const services = usedServices(data);
+  // What is no service of a project has a line only while it does not work.
+  const others = noServices.filter((id) => errors[id]);
   // The starred project on screen is marked in the place of its page.
   const starred = starredProjects(data);
   const onStarred = starred.some((card) => card.id === projectId);
@@ -79,50 +67,59 @@ export function Sidebar({
         <strong>Ducky</strong>
       </div>
       <nav>
-        {pages.map((view: View<Page>) => {
-          const { name, icon: Icon, group } = view;
-          const items = view.count?.(data) ?? 0;
-          const mark = view.mark?.(update.status);
-          return (
-            <Fragment key={name}>
-              <div>
-                {group && <div className="label">{group}</div>}
-                <button
-                  aria-label={name}
-                  title={mark ? `${name} · ${mark}` : name}
-                  aria-current={
-                    page === name && !onStarred ? "page" : undefined
-                  }
-                  onClick={() => go(name)}
-                >
-                  <Icon />
-                  <span>{name}</span>
-                  {items > 0 && <code>{items}</code>}
-                  {mark && <i className="mark" />}
-                </button>
-              </div>
-              {name === "Projects" && starred.length > 0 && (
-                <Starred cards={starred} />
-              )}
-            </Fragment>
-          );
-        })}
+        {pages
+          .filter((view: View<Page>) => !view.hidden?.(data))
+          .map((view: View<Page>) => {
+            const { name, icon: Icon, group } = view;
+            const items = view.count?.(data) ?? 0;
+            const mark = view.mark?.(update.status);
+            return (
+              <Fragment key={name}>
+                <div>
+                  {group && <div className="label">{group}</div>}
+                  <button
+                    aria-label={name}
+                    title={mark ? `${name} · ${mark}` : name}
+                    aria-current={
+                      page === name && !onStarred ? "page" : undefined
+                    }
+                    onClick={() => go(name)}
+                  >
+                    <Icon />
+                    <span>{name}</span>
+                    {items > 0 && <code>{items}</code>}
+                    {mark && <i className="mark" />}
+                  </button>
+                </div>
+                {name === "Projects" && starred.length > 0 && (
+                  <Starred cards={starred} />
+                )}
+              </Fragment>
+            );
+          })}
       </nav>
       <div className="sources">
-        <div className="label">{demoMode ? "Sample data" : "Sources"}</div>
-        {shownSources.map(([id, name]) => (
-          <div key={id}>
+        {services.length + others.length > 0 && (
+          <div className="label">{demoMode ? "Sample data" : "Sources"}</div>
+        )}
+        {services.map(({ id, name, paused, problem, projects }) => (
+          <div key={id} title={problem}>
             <Status
-              tone={
-                demoMode || unknown
-                  ? "idle"
-                  : errors[id as keyof typeof sources]
-                    ? "failed"
-                    : "passed"
-              }
+              tone={unknown || paused ? "idle" : problem ? "failed" : "passed"}
             >
-              {name}
+              <span>
+                {name}
+                {paused && " · Paused"}
+                {problem && projects.length > 0 && (
+                  <small>{projects.join(", ")}</small>
+                )}
+              </span>
             </Status>
+          </div>
+        ))}
+        {others.map((id) => (
+          <div key={id} title={errors[id]}>
+            <Status tone={unknown ? "idle" : "failed"}>{sources[id]}</Status>
           </div>
         ))}
       </div>

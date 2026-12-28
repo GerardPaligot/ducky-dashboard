@@ -7,6 +7,7 @@ await prove(async (tools) => {
   const { page, base, dialog, button, map, shot, pickBot } = tools;
   const { synthetic, projectId } = await answerProject(page);
   const project = "#projects/" + projectId;
+  synthetic.projects[0].services.crashes = { app: "com.example.app" };
   const request = {
     requestId: crypto.randomUUID(),
     projectId,

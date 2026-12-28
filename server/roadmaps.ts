@@ -40,6 +40,7 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { orchestratorNames, provider } from "../shared/schema/tools.ts";
+import { pausedReason } from "../shared/services.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import {
   botsAt,
@@ -51,7 +52,7 @@ import {
 } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import { launch, noDefaultBranch, readyAgents } from "./launch.ts";
-import { accessTo, findLinked } from "./linked.ts";
+import { accessTo, findLinked, seenBy } from "./linked.ts";
 import { uncheckedGitHub, uncheckedTools } from "./messages.ts";
 import { defaultBranch, type Catalog } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
@@ -330,7 +331,10 @@ export function createRoadmaps(
     // The tasks of the steps that can still start.
     tasks: string[],
   ) {
-    if (catalog.errors.length) throw new Unread(uncheckedTools(catalog));
+    const paused = pausedReason(project, "code", "tasks");
+    if (paused) throw new Unread(paused);
+    const seen = seenBy(project, catalog);
+    if (seen.errors.length) throw new Unread(uncheckedTools(seen));
     const base = await defaultBranch(services.git, project.sourceId).catch(
       () => {
         throw new Unread("Ducky cannot check Git.");
@@ -348,12 +352,12 @@ export function createRoadmaps(
       : undefined;
     // The same facts as just before the start, or a step could stop for what the owner
     // did not see here.
-    const seen = await readOthers(
+    const others = await readOthers(
       ...[services, linkedAgents(catalog), catalog, project, tasks],
     );
-    if ("unread" in seen) throw new Unread(seen.unread);
+    if ("unread" in others) throw new Unread(others.unread);
     return {
-      ...{ project, catalog, workflow, reviewers, comments, seen },
+      ...{ project, catalog, workflow, reviewers, comments, seen: others },
       base: base.slice("origin/".length),
       assignments: projects.allAssignments(),
       rules: workflows.rules(),
@@ -933,7 +937,12 @@ export function createRoadmaps(
       return ok();
     }
     const catalog = await directory();
-    if (catalog.errors.length) return refuse(502, uncheckedTools(catalog));
+    const linked = projects
+      .list()
+      .find((p) => p.id === roadmaps.get(id)?.projectId);
+    const { errors, reasons } = linked ? seenBy(linked, catalog) : catalog;
+    if (errors.length)
+      return refuse(502, uncheckedTools({ ...catalog, errors, reasons }));
     const agentId = projects.assignment(launchId)?.agentId;
     if (
       catalog.agents.some(
@@ -1021,6 +1030,15 @@ export function createRoadmaps(
           !hasStarted(s.state) &&
           s.after.some((a) => a.step === step.key && a.until === until),
       );
+    const paused = pausedReason(access.project, "code");
+    if (paused)
+      return {
+        ...{ finished, pull: step.pull },
+        state:
+          step.state.kind === "working" || step.state.kind === "review"
+            ? { ...step.state, note: paused }
+            : step.state,
+      };
     let outcome: Awaited<ReturnType<typeof pullOf>>;
     if (finished || step.pull || run?.pull || turn.kind !== "working")
       try {

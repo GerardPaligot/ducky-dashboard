@@ -9,6 +9,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { itemsOf, leftOutOf, overlapLabel, overlapsOf } from "./overlaps.ts";
 import { agentEntry, key, prEntry, queue, taskEntry } from "./work.ts";
+import { withServices } from "../../shared/services.ts";
 
 const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
 const pr = (number: number, taskIds: string[]): PR => ({
@@ -123,15 +124,16 @@ const project = (
   name: string,
   tasks: LinkedProject["tasks"],
   repository = "Example/App",
-): LinkedProject => ({
-  id: name.toLowerCase(),
-  name,
-  repository,
-  sourceId: "source",
-  workspaceId: "workspace",
-  workspaceName: "Workspace",
-  tasks,
-});
+): LinkedProject =>
+  withServices({
+    id: name.toLowerCase(),
+    name,
+    repository,
+    sourceId: "source",
+    workspaceId: "workspace",
+    workspaceName: "Workspace",
+    tasks,
+  });
 const asana = (id: string) =>
   ({ tracker: "asana", kind: "project", id }) as const;
 

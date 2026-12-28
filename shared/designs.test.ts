@@ -14,6 +14,7 @@ import {
 import { launchPrompt } from "./launch.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
+import { withServices } from "./services.ts";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
 const at = "2026-01-02T10:00:00.000Z";
@@ -39,11 +40,11 @@ const prompt = (more: Partial<LaunchRequest>, taskId = "example/app#1") =>
     {
       ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
       projects: [
-        {
+        withServices({
           ...{ id: projectId, name: "App", repository: "example/app" },
           ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Main" },
           tasks: { tracker: "github" },
-        },
+        }),
       ],
     },
   );

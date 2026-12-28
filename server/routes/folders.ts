@@ -4,7 +4,7 @@ import { checkFolder, examine, type Chooser } from "../folders.ts";
 import { ok, refuse, type Call, type Routes } from "../route.ts";
 import { showCommenter } from "./comments.ts";
 
-export const folders: Routes = ({ directory, projects, services }) => {
+export const folders: Routes = ({ everyTool, projects, services }) => {
   const askedIn = ({ query }: Call) => resourceId.safeParse(query.get("path"));
   const noPath = refuse(400, "Enter the path of a folder.");
   const chooserOf = ({ device }: Call): Chooser => ({
@@ -27,7 +27,7 @@ export const folders: Routes = ({ directory, projects, services }) => {
         if (!path.success) return noPath;
         const folder = await checkFolder(
           services.git,
-          await directory(),
+          await everyTool(),
           services.orchestrators,
           projects,
           path.data,
@@ -48,7 +48,7 @@ export const folders: Routes = ({ directory, projects, services }) => {
         if (known) return showCommenter(services, known);
         const { repository } = await examine(
           services.git,
-          await directory(),
+          await everyTool(),
           path.data,
           chooserOf(call),
         );

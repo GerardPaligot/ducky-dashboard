@@ -9,6 +9,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { canRerun, repairProblem, repairText, withRerun } from "./health.ts";
+import { withServices } from "../../shared/services.ts";
 
 const commit = "a".repeat(40);
 const url = "https://github.com/example/tools/commit/" + commit;
@@ -28,7 +29,7 @@ const branch = (state: HealthState, more?: Partial<Health>): Health => ({
   state,
   ...more,
 });
-const project: DuckyProject = {
+const project: DuckyProject = withServices({
   id: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11",
   name: "Tools",
   repository: "example/tools",
@@ -36,7 +37,7 @@ const project: DuckyProject = {
   workspaceId: "main",
   sourceId: "p1",
   tasks: { tracker: "asana", kind: "project", id: "345" },
-};
+});
 const repair: Assignment = {
   requestId: "0b8e4f6c-2f0e-4d0a-8a55-1f1d5a3c7e01",
   projectId: project.id,

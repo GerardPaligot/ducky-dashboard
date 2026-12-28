@@ -13,6 +13,8 @@ export interface View<Name extends string> {
   count?(data: Snapshot): number;
   // Says in a few words what is new on the page. The menu shows a dot.
   mark?(status: Update["status"]): string | undefined;
+  // Keeps it out of the menu, such as the crashes when no project has any.
+  hidden?(data: Snapshot): boolean;
   // Shows the filter next to the title.
   filter?: boolean;
   // Comes back when the page is loaded again.

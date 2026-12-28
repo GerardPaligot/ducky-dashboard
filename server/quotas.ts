@@ -1,4 +1,7 @@
-import { orchestratorNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { type Services } from "./services.ts";
 import { type QuotaStore } from "./storage/quotas.ts";
 
@@ -13,11 +16,12 @@ const tooOld = 5 * 60_000;
 export function createQuotas(
   { failures, orchestrators }: Pick<Services, "failures" | "orchestrators">,
   store: QuotaStore,
+  isUsed: (tool: OrchestratorId) => boolean = () => true,
 ) {
   async function read() {
     await Promise.all(
       orchestrators.map(async (tool) => {
-        if (!tool.quotas) return;
+        if (!tool.quotas || !isUsed(tool.id)) return;
         const name = orchestratorNames[tool.id];
         const start = Date.now();
         try {

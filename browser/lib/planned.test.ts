@@ -20,6 +20,7 @@ import {
   teammatesOf,
 } from "./planned.ts";
 import { agentEntry, prEntry, taskEntry } from "./work.ts";
+import { withServices } from "../../shared/services.ts";
 
 const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
 
@@ -85,12 +86,12 @@ const overview = (...list: Plan[]) =>
     ...{ agents: [], prs: [], tasks: [], issues: [], errors: {} },
     bots: [cook, { ...cook, id: "swift", name: "Swift" }],
     projects: [
-      {
+      withServices({
         ...{ id: "app", sourceId: "source", name: "app" },
         ...{ workspaceId: "", workspaceName: "" },
         tasks: { tracker: "github" },
         repository: "example/app",
-      },
+      }),
     ],
     plans: { paused: false, list },
   }) as Snapshot;

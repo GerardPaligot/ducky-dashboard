@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { architectureMethod } from "../shared/architecture.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
@@ -343,7 +344,7 @@ await prove(async (tools) => {
     csrf: "proof",
     bots: server.bots,
     projects: [
-      {
+      withServices({
         id,
         name: "Backlog",
         repository: "example/app",
@@ -351,7 +352,7 @@ await prove(async (tools) => {
         workspaceId: root,
         workspaceName: "Base",
         tasks: { tracker: "asana", kind: "project", id: "7" },
-      },
+      }),
     ],
     sources: [
       {

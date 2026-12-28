@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createChats } from "../chats.ts";
 import { type SavedChat } from "./chats.ts";
 import { openStores } from "./index.ts";
+import { withServices } from "../../shared/services.ts";
 
 const projectId = crypto.randomUUID();
 
@@ -66,11 +67,13 @@ function start(
   agentId: string,
 ) {
   if (!stores.projects.all().length)
-    stores.projects.save({
-      ...{ id: projectId, name: "App", repository: "example/app" },
-      ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Base" },
-      tasks: { tracker: "github" },
-    });
+    stores.projects.save(
+      withServices({
+        ...{ id: projectId, name: "App", repository: "example/app" },
+        ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Base" },
+        tasks: { tracker: "github" },
+      }),
+    );
   stores.projects.reserve(
     {
       ...{ requestId: id, projectId, botId, agentId, profile: "project-chat" },

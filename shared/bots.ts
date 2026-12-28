@@ -8,6 +8,7 @@ import {
 } from "./schema/launch.ts";
 import { hasUse, usesOf, type KindId } from "./schema/kinds.ts";
 import { teamId } from "./schema/team.ts";
+import { withServices } from "./services.ts";
 
 export const botsOf = (bots: Bot[] = [], sourceId?: string) =>
   bots.filter((b) => !b.deleted && b.sourceId === sourceId);
@@ -165,10 +166,10 @@ export function formatExcess(
     {
       ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
       projects: [
-        {
+        withServices({
           ...{ id: projectId, sourceId: "", workspaceId: "", name: "" },
           ...{ workspaceName: "", tasks: { tracker: "github" }, repository },
-        },
+        }),
       ],
     },
   );

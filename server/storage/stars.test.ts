@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { link } from "../prepared.fixture.ts";
 import { world, type World } from "../workflows.fixture.ts";
+import { withServices } from "../../shared/services.ts";
 
 const starred = async (w: World) => (await w.read()).starred;
 
@@ -27,11 +28,11 @@ test("A folder that leaves Ducky takes the stars of its projects, and no other",
   const w = await world(t);
   const other = await w.addProject();
   const [second] = link(w.dbPath, [
-    {
+    withServices({
       ...{ name: "Second", repository: "example/app", sourceId: w.root },
       ...{ workspaceId: w.root + "/second", workspaceName: "Second" },
       tasks: { tracker: "asana", kind: "project", id: "1" },
-    },
+    }),
   ]);
   for (const { id } of [w.project, second, other]) await star(w, id);
   assert.equal((await starred(w))?.length, 3);

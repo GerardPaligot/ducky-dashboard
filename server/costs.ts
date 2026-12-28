@@ -88,6 +88,8 @@ export function createCosts(
     projects,
     workflows,
   }: Pick<Stores, "chats" | "costs" | "projects" | "workflows">,
+  // Whether an agent of Ducky can be in this tool.
+  wasUsed: (tool: OrchestratorId) => boolean,
 ) {
   let closed = false;
   let reading: Promise<void> | undefined;
@@ -369,7 +371,11 @@ export function createCosts(
   async function read(agentIds: string[]) {
     if (!records || !agentIds.length) return;
     const found = (
-      await Promise.all(orchestrators.map((tool) => recordsOf(tool, agentIds)))
+      await Promise.all(
+        orchestrators
+          .filter((tool) => wasUsed(tool.id))
+          .map((tool) => recordsOf(tool, agentIds)),
+      )
     ).flat();
     const located = await records.locate(
       found.flatMap((r) => ("unread" in r ? [] : r)),

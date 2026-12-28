@@ -33,6 +33,8 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 In reserve, the weekly lessons and the results are not read either, and the page shows the last updates of Ducky that it knows.
 
+A project whose **Code** is [paused](services.md#a-pause) has no pace at all, because the gate refuses the read before it.
+
 ## The limit
 
 1. A refused request gives the end: `retry-after`, or the reset in the headers of a count without points. Without them, Ducky takes the end of a known count that is empty, then asks `rate_limit`, which is free. Only if all of these are missing does it wait one minute, then two, up to 15. The limit for too many requests at once does not use the hour.

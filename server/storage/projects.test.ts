@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { openProjects } from "./projects.ts";
+import { withServices } from "../../shared/services.ts";
 
 const file = () => join(folder("storage"), "projects.sqlite");
 
@@ -60,7 +61,7 @@ const previous = `
     ('${id}','/work/app','7','/work/app','Backlog','Base','example/app','project'),
     ('${other}','/work/app','8','/work/other','Parent','Other','example/app','task');`;
 
-const backlog: DuckyProject = {
+const backlog: DuckyProject = withServices({
   id,
   sourceId: "/work/app",
   tasks: { tracker: "asana", kind: "project", id: "7" },
@@ -68,22 +69,22 @@ const backlog: DuckyProject = {
   name: "Backlog",
   workspaceName: "Base",
   repository: "example/app",
-};
-const parent: DuckyProject = {
+});
+const parent: DuckyProject = withServices({
   ...backlog,
   id: other,
   tasks: { tracker: "asana", kind: "task", id: "8" },
   workspaceId: "/work/other",
   name: "Parent",
   workspaceName: "Other",
-};
-const issues: DuckyProject = {
+});
+const issues: DuckyProject = withServices({
   ...backlog,
   id: "44444444-4444-4444-8444-444444444444",
   tasks: { tracker: "github" },
   workspaceId: "/work/issues",
   name: "app",
-};
+});
 
 for (const [name, schema, expected] of [
   ["previous", previous, [backlog, parent]],
@@ -145,4 +146,62 @@ test("A new database stores each task source and makes no copy", () => {
   ]);
   again.close();
   assert.ok(!existsSync(path + ".before-github"));
+});
+
+test("The app of today goes once to the project of the followed checkout, and no other project gets one", () => {
+  const path = file();
+  const db = new DatabaseSync(path);
+  db.exec(previous + launchTables);
+  db.close();
+  const first = openProjects(path);
+  first.enable("/work/tools");
+  first.save({ ...issues, sourceId: "/work/tools" });
+  const apps = (store = first) =>
+    store.all().map((p) => p.services.crashes?.app);
+  assert.deepEqual(apps(), [undefined, undefined, undefined]);
+  first.adoptServices("/work/app", "com.example.app");
+  assert.deepEqual(apps(), ["com.example.app", undefined, undefined]);
+  // Everything else works as before, with every tool that has the folder.
+  assert.ok(first.all().every((p) => !p.services.agents.tools));
+  // The owner takes it away, and it does not come back.
+  const [owner] = first.all();
+  const { crashes: _, ...without } = owner.services;
+  first.rebind({ ...owner, services: without });
+  first.adoptServices("/work/app", "com.example.app");
+  first.close();
+  const again = openProjects(path);
+  assert.deepEqual(apps(again), [undefined, undefined, undefined]);
+  again.close();
+});
+
+test("Nobody gets the app of today when the followed checkout is not in Ducky", () => {
+  const path = file();
+  const db = new DatabaseSync(path);
+  db.exec(previous + launchTables);
+  db.close();
+  const projects = openProjects(path);
+  projects.adoptServices("/work/elsewhere", "com.example.app");
+  assert.ok(projects.all().every((p) => !p.services.crashes));
+  projects.close();
+});
+
+test("What a project uses and pauses is there after a restart", () => {
+  const path = file();
+  const projects = openProjects(path);
+  projects.enable("/work/app");
+  const pausedAt = "2026-01-01T10:00:00.000Z";
+  const chosen: DuckyProject = {
+    ...issues,
+    services: {
+      agents: { tools: ["orca"] },
+      tasks: { source: { tracker: "github" }, pausedAt },
+      code: { repository: "example/app", resumedAt: pausedAt },
+      crashes: { app: "com.example.app", pausedAt },
+    },
+  };
+  projects.save(chosen);
+  projects.close();
+  const again = openProjects(path);
+  assert.deepEqual(again.list(), [chosen]);
+  again.close();
 });

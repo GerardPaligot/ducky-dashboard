@@ -1,4 +1,5 @@
 import { Refusal } from "../refusal.ts";
+import { Paused } from "./gate.ts";
 
 // Long enough to share one failure between callers, short enough for the next
 // refresh to try again.
@@ -72,6 +73,11 @@ export function cached<T>(
       },
       (error: unknown) => {
         if (last !== entry) return;
+        // Nothing was asked, so this says nothing about the last answer.
+        if (error instanceof Paused) {
+          entry.expires = 0;
+          return;
+        }
         entry.expires = Date.now() + failureSeconds * 1000;
         failures++;
         problem = error;
@@ -110,6 +116,10 @@ export function cached<T>(
       last = undefined;
       outdated = true;
     },
+    // An answer from before Ducky started.
+    restore(value: T, readAt: number) {
+      good ??= { value, readAt };
+    },
     // Forgets, and gives the older answer that stands for a failure.
     replace(value: T) {
       last = undefined;
@@ -147,6 +157,8 @@ export function byKey<T>(
     peek: (key: string) => entries.get(key)?.peek(),
     readAt: (key: string) => entries.get(key)?.readAt(),
     replace: (key: string, value: T) => entry(key).replace(value),
+    restore: (key: string, value: T, readAt: number) =>
+      entry(key).restore(value, readAt),
     // GitHub names ignore case.
     last(key: string) {
       for (const [known, get] of entries)
