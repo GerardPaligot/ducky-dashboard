@@ -87,7 +87,14 @@ export type Worktree = z.infer<typeof worktree>;
 export const worktreeList = z.object({
   worktrees: z.array(worktree),
   // The projects whose worktrees could not be listed, or whose list lacks something.
-  errors: z.array(z.object({ project: text, reason: text })),
+  errors: z.array(
+    z.object({
+      project: text,
+      // For the page of each project, because two can have the same name.
+      sourceIds: z.array(text).optional(),
+      reason: text,
+    }),
+  ),
 });
 
 export type WorktreeList = z.infer<typeof worktreeList>;

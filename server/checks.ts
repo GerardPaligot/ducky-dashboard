@@ -12,6 +12,9 @@ const pause = 30 * 60_000;
 const unchecked =
   "Ducky could not check the worktrees yet. Open Worktrees to see why.";
 
+const incomplete =
+  "Ducky could not check all its worktrees. Refresh the page later to check again.";
+
 export type WorktreeChecks = ReturnType<typeof createWorktreeCheck>;
 
 // Shares each check of the worktrees between everything that asks, and keeps the last
@@ -65,7 +68,20 @@ export function createWorktreeCheck(
     failed = !list && !!silent.length && !heard.length;
     if (failed) return;
     const earlier = list?.worktrees.filter(isSilent) ?? [];
-    list = { ...found, worktrees: [...heard, ...earlier] };
+    const known = new Set(earlier.flatMap((w) => w.sourceIds));
+    // Without earlier rows, only this says that the project is missing.
+    const missing = new Map(
+      found.worktrees
+        .filter((w) => isSilent(w) && !w.sourceIds.some((id) => known.has(id)))
+        .map(({ project, sourceIds }) => [
+          sourceIds.join("\n"),
+          { project, sourceIds, reason: incomplete },
+        ]),
+    );
+    list = {
+      worktrees: [...heard, ...earlier],
+      errors: [...found.errors, ...missing.values()],
+    };
     follow(list);
   }
 

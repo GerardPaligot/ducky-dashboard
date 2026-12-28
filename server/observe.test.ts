@@ -123,6 +123,28 @@ test("A failed update says that the starts are paused, and adds the other news t
   );
 });
 
+test("A click during a check gives the next part a new list of the agents", async (t) => {
+  const { run, w } = await leadWorld(t);
+  await run([step(1)]);
+  await w.plan("before", {
+    ...w.approved({ taskId: "example/app#3" }),
+    workflow: undefined,
+  });
+  const started = w.state.started.length;
+  const [paseo] = w.services.orchestrators;
+  const { inventory } = paseo;
+  // The plan of the lead lists the agents first.
+  paseo.inventory = async (...given) => {
+    paseo.inventory = inventory;
+    const found = await inventory(...given);
+    w.set("before", { status: "done" });
+    await w.post("plans", { type: "pause", paused: false });
+    return found;
+  };
+  await w.observe();
+  assert.equal(w.state.started.length, started + 1);
+});
+
 // What Ducky asks from now on. `listed` is what it asks Git for each list of the agents.
 async function watched(w: World) {
   const { services } = w;

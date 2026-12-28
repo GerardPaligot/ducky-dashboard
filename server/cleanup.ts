@@ -771,7 +771,7 @@ async function checkRepository(
     silent: isSilent ? sourceIds : [],
     // A worktree in use does not say it itself.
     partial: isPartial
-      ? [{ project: source.project.name, reason: unreadPulls }]
+      ? [{ project: source.project.name, sourceIds, reason: unreadPulls }]
       : [],
   };
 }

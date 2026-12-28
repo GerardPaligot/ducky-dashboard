@@ -263,14 +263,16 @@ export function useProjectWorktrees(
   const own = useQuery(check(path, [...queryKey, sourceId], enabled));
   const { data: all } = useWorktreeList(false);
   // The last check of every project can be a later one.
-  const rows =
-    all && all.askedAt > (own.data?.askedAt ?? 0)
-      ? all.worktrees.filter((w) => w.sourceIds.includes(sourceId))
-      : [];
+  const later = all && all.askedAt > (own.data?.askedAt ?? 0) ? all : undefined;
+  const isOwn = ({ sourceIds }: { sourceIds?: string[] }) =>
+    !!sourceIds?.includes(sourceId);
+  const rows = later?.worktrees.filter(isOwn) ?? [];
   const { data, error, isFetching, refetch } = own;
   return {
     // Without a row, that check could not list this project.
-    data: rows.length ? { worktrees: rows, errors: [] } : data,
+    data: rows.length
+      ? { worktrees: rows, errors: later!.errors.filter(isOwn) }
+      : data,
     ...{ error, isFetching, refetch },
   };
 }

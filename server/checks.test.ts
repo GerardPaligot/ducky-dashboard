@@ -153,7 +153,25 @@ test("An outage never replaces the last good list, and is not one itself", async
   checks.changed();
   await answer(["/a/poor", "/b/new"], ["/a"]);
   assert.deepEqual(ids(), ["/b/new", "/a"]);
+  assert.deepEqual(checks.known().list!.errors, []);
   assert.deepEqual(checks.sizes().sizes, { "/a": 5, "/b/new": 5 });
+});
+
+test("A project that is silent in the first good list is named once, until it answers", async () => {
+  const { checks, answer, ids } = start();
+  const missing = () =>
+    checks.known().list!.errors.map(({ sourceIds }) => sourceIds);
+  checks.known();
+  await answer(["/a", "/b/one", "/b/two"], ["/b"]);
+  assert.deepEqual(ids(), ["/a"]);
+  assert.deepEqual(missing(), [["/b"]]);
+  assert.match(
+    checks.known().list!.errors[0].reason,
+    /could not check all its worktrees/,
+  );
+  checks.changed();
+  await answer(["/a", "/b/one"]);
+  assert.deepEqual(missing(), []);
 });
 
 test("A worktree that was removed leaves the list at once", async () => {
