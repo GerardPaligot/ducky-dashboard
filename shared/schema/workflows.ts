@@ -1,14 +1,7 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
 import { answering, block } from "./blocks.ts";
-import {
-  check,
-  checkHistory,
-  guarded,
-  merging,
-  reasonLimit,
-  words,
-} from "./checks.ts";
+import { check, checkHistory, guarded, merging, words } from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
@@ -294,16 +287,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
     type: z.literal("review"),
     ...{ id: z.uuid(), requestId: z.uuid() },
   }),
-  // Sends the words of the owner to the author, or asks for another final check. `check`
-  // is the one that the page showed.
+  // Sends the words of the owner to the author, or asks for another final check, with or
+  // without words for it. `check` is the one that the page showed.
   z.strictObject({
     type: z.literal("reply"),
-    ...{ id: z.uuid(), check: z.uuid() },
-    text: text
-      .trim()
-      .min(1)
-      .max(reasonLimit)
-      .regex(/^[^\0]*$/u),
+    ...{ id: z.uuid(), check: z.uuid(), text: words },
   }),
   // Sends the words of the owner to a blocked agent. `block` is the moment that the page
   // showed.
@@ -318,7 +306,7 @@ export const workflowRequest = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("recheck"),
-    ...{ id: z.uuid(), check: z.uuid() },
+    ...{ id: z.uuid(), check: z.uuid(), text: words.optional() },
   }),
   // Sends the findings without an answer again. `send` is the last message that the page
   // showed.

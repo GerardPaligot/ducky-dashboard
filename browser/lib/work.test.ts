@@ -1401,6 +1401,8 @@ test("After an answer to the final check, the workflow goes on without the owner
   const request = { id: finalId, check: finalId };
   const sent = after({ ...request, type: "reply", text: "Keep it." });
   assert.equal(sent?.kind === "sent" && sent.text, "Keep it.");
+  const again = after({ ...request, type: "recheck", text: "Both are fine." });
+  assert.equal(again?.kind === "again" && again.text, "Both are fine.");
   assert.equal(after({ ...request, type: "recheck" })?.kind, "again");
 });
 

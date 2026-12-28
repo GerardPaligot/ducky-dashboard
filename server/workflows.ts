@@ -13,6 +13,7 @@ import {
   fillMissing,
   lastCheck,
   mayMerge,
+  ownerWords,
   toTryOf,
 } from "../shared/final.ts";
 import { isBeingFixed, openThreads } from "../shared/findings.ts";
@@ -1567,11 +1568,12 @@ export function createWorkflows(
   // What only the agent of a final check gets, so nothing that Ducky keeps holds it: a
   // new key, or what is missing.
   function fillFinal(runId: string, requestId: string, prompt: string) {
-    const last = lastCheck(workflows.run(runId)!)!;
+    const run = workflows.run(runId)!;
+    const last = lastCheck(run)!;
     if (last.requestId === requestId) {
       const key = randomBytes(32).toString("base64url");
       checks.saveKey(requestId, hashOf(key));
-      return fillCheck(prompt, address(), key);
+      return fillCheck(prompt, address(), key, ownerWords(run));
     }
     const state = checkState(last);
     return fillMissing(
@@ -2753,7 +2755,7 @@ export function createWorkflows(
     const at = new Date().toISOString();
     const event: CheckEvent =
       request.type === "recheck"
-        ? { kind: "again", at }
+        ? { kind: "again", at, text: request.text }
         : {
             ...{ kind: "sent", at, to: "author", requestId: randomUUID() },
             text: request.text,

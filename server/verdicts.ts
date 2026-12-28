@@ -187,7 +187,7 @@ const earlier = ({ head, answer, events }: Check) => ({
   then: events.map((event) => ({
     what: event.kind,
     to: event.kind === "sent" ? event.to : undefined,
-    fromTheOwner: event.kind === "sent" ? event.text : undefined,
+    fromTheOwner: "text" in event ? event.text : undefined,
     reason:
       event.kind === "asked"
         ? event.reason

@@ -706,7 +706,7 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 
 ### End with a final check
 
-The Chief of Staff can check at the end that the work is really finished. You then do not have to look for a comment that nobody answered. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants): one task was sent back, one asks you with an answer that is ready to send, one asks you and recommends to merge, one is ready to merge, and one was merged by Ducky and has something to try yourself.
+The Chief of Staff can check at the end that the work is really finished. You then do not have to look for a comment that nobody answered. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants): one task was sent back, one asks you with an answer that is ready to send, one asks you and recommends to merge, one is ready to merge after you answered its question, and one was merged by Ducky and has something to try yourself.
 
 Open a project, choose **Workflow**, then choose a teammate under **Everything else ended**. Only a **Chief of Staff** fits. If there is none, the page offers to create it. A task that already started does not get this step.
 
@@ -721,7 +721,22 @@ It gives one answer, for one commit, with a reason and with [what it decided](#w
 - **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **If CI failed** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you** and **Needs attention**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. Nothing happens until you choose.
 
-The task shows every check with its answer, its reason, its commit and what happened next.
+Under each answer that waits for you, one text field has two buttons. The page names the bot that gets the text before you choose:
+
+- **Send to the author** sends it to the bot that wrote the code. Use it when you know what must change. A new final check follows its commit.
+- **New final check** gives it to the bot of the final check, which looks at the whole work again. Use it to answer its question, give a fact, accept a limit, refuse a choice or name one point to look at. Without a text, it only checks again.
+
+What you write to the final check settles the questions that it answers:
+
+- The prompt has your text word for word, with the question or the reason that you answered. Every later check of the same pull request gets it too, also after a new commit. It says not to ask the same question again. If your text does not settle it, the check says what is missing.
+- If you ask for a change of the code, the check should answer **Send back**, so that the right bot gets it.
+- Only the final check gets it. The author does not, and Ducky does not write it on GitHub.
+- The [rules before a merge](#let-ducky-merge) stay, whatever you wrote. If the answer is **Merge** and the Chief of Staff merges in this project, Ducky merges. The page says so beside the button.
+- A recommendation that you did not change is not your text, so **New final check** does not send it.
+
+If the task changes before you send your text, or if you close the panel, Ducky keeps it in this tab. A text for an earlier question is under **Text that was not sent**, where you can copy or remove it.
+
+The task shows every check with its answer, its reason, its commit, what you wrote and what happened next.
 
 - A new commit cancels the answer, and a new final check follows.
 - After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.

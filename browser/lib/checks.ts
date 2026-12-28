@@ -14,14 +14,16 @@ export function answerLabel({ answer, events }: Check) {
     : { tone: "running", label: "Checking" };
 }
 
-// Who gets the work back, when its agent is not listed.
-const targets = {
+// Who gets the work back or a text, when its agent is not listed.
+export const targets = {
   author: "the bot that wrote the code",
   findings: "the bot that fixes the findings",
   ci: "the bot that fixes CI",
+  check: "the bot of the final check",
 };
 
-// One thing that happened after a check. `name` is the bot that got the work.
+// One thing that happened after a check. `name` is the bot that got the work or
+// the text.
 export function eventText(event: CheckEvent, name?: string) {
   switch (event.kind) {
     case "asked":
@@ -33,9 +35,11 @@ export function eventText(event: CheckEvent, name?: string) {
         : `Ducky sent it to ${who}.`;
     }
     case "again":
-      return event.failed === undefined
-        ? "You asked for a new final check."
-        : `${event.failed} Ducky started a new final check once.`;
+      if (event.failed !== undefined)
+        return `${event.failed} Ducky started a new final check once.`;
+      return event.text
+        ? `You asked ${name ?? targets.check} for a new final check: “${event.text}”`
+        : "You asked for a new final check.";
     case "outdated":
       return "The pull request has a new commit, so this answer does not count any more.";
     case "merging":

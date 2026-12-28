@@ -47,11 +47,9 @@ test("A text of the owner that led to nothing is there again", () => {
     ...{ kind: "sent", at, to: "author", requestId: id },
     text: "Keep both.",
   };
-  assert.deepEqual(
-    advice({ kind: "merge" }, [sent, asked]),
-    send("Keep both."),
-  );
-  assert.deepEqual(advice(undefined, [sent, asked]), send("Keep both."));
+  const mine = { ...send("Keep both."), own: true };
+  assert.deepEqual(advice({ kind: "merge" }, [sent, asked]), mine);
+  assert.deepEqual(advice(undefined, [sent, asked]), mine);
 });
 
 test("Without a question, nothing is recommended", () => {

@@ -63,6 +63,12 @@ test("what happened after a check names who did it, once", () => {
     eventText({ ...again, failed: "Its agent failed." }),
     "Its agent failed. Ducky started a new final check once.",
   );
+  const asked = { ...again, text: "One room is fine.\nLook at the list." };
+  assert.equal(
+    eventText(asked, "Boss"),
+    "You asked Boss for a new final check: “One room is fine.\nLook at the list.”",
+  );
+  assert.match(eventText(asked), /^You asked the bot of the final check for/);
   const merging: CheckEvent = { kind: "merging", at };
   const merged: CheckEvent = { kind: "merged", at, by: "ducky" };
   const kinds = (...events: CheckEvent[]) =>

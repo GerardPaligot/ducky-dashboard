@@ -337,7 +337,7 @@ export function withWorkflow(
           ),
         };
       if (request.type === "recheck")
-        return answered(run, { kind: "again", at });
+        return answered(run, { kind: "again", at, text: request.text });
       if (request.type === "reply")
         return answered(run, {
           ...{ kind: "sent", at, to: "author", text: request.text },
