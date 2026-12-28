@@ -283,9 +283,9 @@ export function createProgress(
         read.next = rested;
         return;
       }
-      // A review that never says it counts as one that found some. Once it did, the agent
-      // answers something else.
-      read.older = said ?? progress.saidOlder(requestId) === undefined;
+      // Without the line, only a review that said none before is no alarm. The agent then
+      // answers something else, and the owner may not have seen a problem that it found.
+      read.older = said ?? progress.saidOlder(requestId) !== false;
     } catch {
       if (!early) read.failures++;
       read.next = early

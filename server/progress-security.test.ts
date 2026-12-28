@@ -202,6 +202,29 @@ test("A review that never says if there is an older problem still needs the owne
   assert.equal(await label(w, id), "Needs you");
 });
 
+test("A problem that was found still needs the owner after a question, until the owner reads the answer", async (t) => {
+  const { w, id } = await reviewed(t, some);
+  await ask(w, id, elsewhere);
+  assert.equal(await label(w, id), "Needs you");
+  await w.restart();
+  await ask(w, id, elsewhere);
+  assert.equal(await label(w, id), "Needs you");
+  w.state.agents.find((a) => a.id === id)!.unread = false;
+  await w.observe();
+  assert.notEqual(await label(w, id), "Needs you");
+});
+
+test("A question just after the review does not hide a problem that the owner never saw", async (t) => {
+  const w = await team(t, true);
+  const id = review(await w.reviewing());
+  w.state.answers[id] = some;
+  w.end(id);
+  await w.observe();
+  assert.notEqual(await label(w, id), "Needs you");
+  await ask(w, id, elsewhere);
+  assert.equal(await label(w, id), "Needs you");
+});
+
 test("A problem that was found is not forgotten when its answer cannot be read after a restart", async (t) => {
   const { w, id } = await reviewed(t, some);
   delete w.state.answers[id];
