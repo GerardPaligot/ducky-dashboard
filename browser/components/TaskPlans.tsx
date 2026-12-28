@@ -28,7 +28,7 @@ import {
   type Planned,
   type PlannedStep,
 } from "../lib/planned.ts";
-import { usePlanning, type Planning } from "../lib/plans.ts";
+import { type Planning } from "../lib/plans.ts";
 import { waitsUntil } from "../lib/steps.ts";
 import {
   agentEntry,
@@ -47,7 +47,7 @@ import { ToolLogo } from "./ToolLogo.tsx";
 
 // The planned agents of a task, with the steps of the plans that run. `view` has the
 // agents that the page shows with it.
-export function usePlansOf(task: Task | undefined, view: Snapshot): Planned[] {
+function usePlansOf(task: Task | undefined, view: Snapshot): Planned[] {
   const { data, pulls } = useDucky();
   if (!task) return [];
   const agents = view.agents.filter((a) => taskIds(a, view).includes(task.id));
@@ -57,7 +57,7 @@ export function usePlansOf(task: Task | undefined, view: Snapshot): Planned[] {
   ];
 }
 
-// What the panel of a task says when it lists no agent, but has a planned one.
+// What a task says when it has a planned agent, and no other one.
 export const nobodyYet = (plans: Planned[]) =>
   plans.some((p) => p.state.kind === "unconfirmed")
     ? "An agent may be running on this task."
@@ -132,52 +132,34 @@ function Awaited({ plan }: { plan: Plan }) {
   );
 }
 
-// The part of the panel of a task that shows, starts, changes or cancels its planned
-// agents.
-export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
-  const plans = usePlansOf(task, view);
-  // Kept here, because a plan that started leaves the list before the refusal.
-  const planning = usePlanning();
-  return (
-    <>
-      {plans.length > 0 && (
-        <section
-          className="task-plans"
-          aria-label={plans.length > 1 ? "Planned agents" : "Planned agent"}
-        >
-          <h3>{plans.length > 1 ? "Planned agents" : "Planned agent"}</h3>
-          {plans.map((plan) =>
-            isStep(plan) ? (
-              <StepCard key={plan.id} plan={plan} />
-            ) : (
-              <PlanCard
-                key={plan.id}
-                plan={plan}
-                planning={planning}
-                from={taskEntry(task)}
-              />
-            ),
-          )}
-        </section>
-      )}
-      {planning.error && (
-        <p role="alert" className="failed">
-          {planning.error.message}
-        </p>
-      )}
-    </>
+// A planned agent of a task. The owner starts, changes or cancels it here.
+export const PlannedAgent = ({
+  plan,
+  ...props
+}: {
+  plan: Planned;
+  planning: Planning;
+  from: Entry;
+  // What stands above it says its state.
+  said?: boolean;
+}) =>
+  isStep(plan) ? (
+    <StepCard plan={plan} said={props.said} />
+  ) : (
+    <PlanCard plan={plan} {...props} />
   );
-}
 
 // What every planned agent has: who it is, when it starts and what is wrong. `until` is
 // what it waits for.
 function Card({
   plan,
   until,
+  said,
   children,
 }: {
   plan: Planned;
   until?: ReactNode;
+  said?: boolean;
   children: ReactNode;
 }) {
   const { data } = useDucky();
@@ -199,7 +181,9 @@ function Card({
           <b>
             {waiting && !paused
               ? nameOfPlan(plan, data) + " starts by itself"
-              : planSummary(plan, data).label}
+              : said
+                ? nameOfPlan(plan, data)
+                : planSummary(plan, data).label}
           </b>
           {until && (
             <p>
@@ -259,10 +243,12 @@ function PlanCard({
   plan,
   planning,
   from,
+  said,
 }: {
   plan: Plan;
   planning: Planning;
   from: Entry;
+  said?: boolean;
 }) {
   const { data } = useDucky();
   const { createdAt, request, state } = plan;
@@ -271,6 +257,7 @@ function PlanCard({
     <>
       <Card
         plan={plan}
+        said={said}
         until={plan.afterOthers ? nobodyThere : <Awaited plan={plan} />}
       >
         <Held
@@ -282,7 +269,7 @@ function PlanCard({
           <Afterwards plan={plan} steps={request.workflow} />
         )}
         <div className="flex flex-wrap gap-2">
-          <PlanButtons plan={plan} planning={planning}>
+          <PlanButtons plan={plan} planning={planning} main>
             <ChangePlan plan={plan} busy={planning.busy} from={from} />
           </PlanButtons>
         </div>
@@ -300,21 +287,19 @@ function PlanCard({
 }
 
 // A step is changed, tried again or left out on the card of its plan.
-function StepCard({ plan }: { plan: PlannedStep }) {
+function StepCard({ plan, said }: { plan: PlannedStep; said?: boolean }) {
   const { open } = useDucky();
   const { roadmap, step } = plan;
   return (
     <Card
       plan={plan}
+      said={said}
       until={step.after.length > 0 && waitsUntil(step.after, namesFor(plan))}
     >
       <Held plan={plan} projectId={roadmap.projectId} />
       <p>It is a step of a plan that you approved.</p>
       <div className="flex flex-wrap gap-2">
-        <button
-          className="secondary"
-          onClick={() => open(roadmapEntry(roadmap))}
-        >
+        <button className="primary" onClick={() => open(roadmapEntry(roadmap))}>
           <ListChecks />
           Open the plan
         </button>

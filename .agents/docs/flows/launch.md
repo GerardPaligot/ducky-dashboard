@@ -5,7 +5,7 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
 `browser/components/NewAgent.tsx` holds the state of the form and builds the request. Each part of the dialog has its own component: `Who`, `DesignStep`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
-2. `server/launch.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs of **Run with dstack** and **Investigate with dstack**.
+2. `server/launch.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs from outside a project: a task, a pull request with **Run with dstack**, and a crash with **Investigate with dstack**.
 3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `server/orchestrators/orca.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - A reviewer of a [workflow](workflows.md) that can share does not choose. The server looks for the worktree, and `fillWorktree` completes its prompt. If the worktree cannot be used, or is taken while the start waits, `NotShared` gives the reason and the same request starts in a new one.

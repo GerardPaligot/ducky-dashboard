@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
+import { openMore } from "./lib/page.mjs";
 
 // A form must never start work in a tool that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -181,7 +182,7 @@ try {
   }
 
   await page.goto(base + "/#projects/" + id + "/tasks/42");
-  await button("New agent").click();
+  await button("Start").click();
   await choose("Builder");
   await adjust();
   await losesOrca(
@@ -232,6 +233,7 @@ try {
     exact: true,
   });
   // Without a pull request there is no worktree to share, and no bot that needs one.
+  await openMore(dialog);
   await button("New agent").click();
   await choose("Builder");
   await adjust();
@@ -312,6 +314,7 @@ try {
   const panel = async () => {
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     await page.reload();
+    await openMore(dialog);
     await button("Review PR").waitFor();
   };
   await panel();
@@ -344,7 +347,7 @@ try {
   ];
   await page.goto(base + "/#projects/" + id + "/tasks/42");
   await page.reload();
-  await button("New agent").click();
+  await button("Start").click();
   await choose("Builder");
   await adjust();
   await dialog.getByLabel("Start later").check();

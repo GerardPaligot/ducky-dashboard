@@ -13,11 +13,12 @@ const all = [
 // What remains to do about each agent of a task, and the mark of the owner.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, board, card, tabs } = demo;
-  const { shot, wide, narrow, fits } = demo;
+  const { openLine, shot, wide, narrow, fits } = demo;
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2319");
   const sessions = dialog.locator(".session");
   const group = dialog.locator(".finished-agents");
   const row = (title) => sessions.filter({ hasText: title });
+  await openLine("Agents");
   await row("Search while typing").waitFor();
   const listed = async () => {
     const titles = await sessions

@@ -4,14 +4,15 @@ import { proveDemo } from "./lib/demo.mjs";
 // The page of a project, with its tasks, agents and pull requests.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, rows, unread, taskChoice } = demo;
+  const { tabs, rows, unread, openMore, newAgent, taskChoice } = demo;
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Fix native input focus… · Reviewer").waitFor();
   await tabs.getByText("Tasks").click();
-  // Two clicks from here to the form, which is about the task.
+  // The form is about the task.
   await rows.getByText("Fix native input").click();
-  await button("New agent").click();
+  await openMore();
+  await newAgent.click();
   await dialog.getByText("Browser · Asana 1000", { exact: true }).waitFor();
   await dialog
     .getByRole("heading", {

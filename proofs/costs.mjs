@@ -6,6 +6,9 @@ import { areaViewsOf } from "./lib/views.mjs";
 const taskAt = (project, number) =>
   `projects/${project}/tasks/${encodeURIComponent(`example/${project}#${number}`)}`;
 
+// The same with its costs open.
+const costsAt = (project, number) => taskAt(project, number) + "/costs";
+
 const parts = ({ page, map, dialog }) => ({
   cost: dialog.getByRole("region", { name: "Cost", exact: true }),
   costs: map.getByRole("region", { name: "Costs", exact: true }),
@@ -24,7 +27,7 @@ await proveDemo(async (demo) => {
   const views = areaViewsOf(demo);
 
   // Five agents. One has no known price, and one could not be read.
-  await goTo(taskAt("plants", 87));
+  await goTo(costsAt("plants", 87));
   const lines = cost.getByRole("list", { name: "Cost of each agent" });
   const line = (name) => lines.getByRole("listitem").filter({ hasText: name });
   await lines.waitFor();
@@ -62,10 +65,16 @@ await proveDemo(async (demo) => {
   assert.equal(await table.getByRole("row").count(), 7);
   await views("task-tokens", dialog, table);
 
-  // Nobody worked on this one.
-  await goTo(taskAt("plants", 92));
-  await cost.getByText("No agent to count yet.").waitFor();
-  assert.doesNotMatch(await cost.innerText(), /\$/);
+  // Nobody worked on these, and the second one has only a pull request.
+  for (const [project, number] of [
+    ["plants", 92],
+    ["notes", 14],
+  ]) {
+    await goTo(costsAt(project, number));
+    await dialog.getByText(`Task example/${project}#${number}`).waitFor();
+    await cost.getByText("No agent to count yet.").waitFor();
+    assert.doesNotMatch(await cost.innerText(), /\$/);
+  }
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
 
@@ -108,7 +117,7 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("heading", { name: "Remind me to water" }).waitFor();
   assert.equal(
     hash(),
-    "#" + taskAt("plants", 81).replace("/tasks/", "/results/tasks/"),
+    "#" + costsAt("plants", 81).replace("/tasks/", "/results/tasks/"),
   );
   await cost.getByText("$", { exact: false }).first().waitFor();
   await page.keyboard.press("Escape");
@@ -129,7 +138,7 @@ await proveDemo(async (demo) => {
   const old = "Write a note about a plant";
   await rows.filter({ hasText: old }).waitFor();
   assert.equal(await priced.filter({ hasText: old }).count(), 0);
-  await goTo(taskAt("plants", 75));
+  await goTo(costsAt("plants", 75));
   await cost.locator(".cost-total").getByText("Unknown").waitFor();
   assert.equal(await lines.getByText("Unknown").count(), 2);
   await cost
@@ -151,7 +160,7 @@ await proveDemo(async (demo) => {
 // The accounts, and what waits for one.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, pickBot, adjust, field, fits } = demo;
-  const { narrow, nav, wide } = demo;
+  const { narrow, nav, wide, now, newAgent, openLine } = demo;
   const { waiting, hash, goTo } = parts(demo);
   const views = areaViewsOf(demo);
 
@@ -179,7 +188,7 @@ await proveDemo(async (demo) => {
 
   // The form shows the same for its account, and only warns.
   await goTo(taskAt("plants", 92));
-  await button("New agent").click();
+  await newAgent.click();
   await pickBot("Gardener");
   await adjust();
   const use = dialog.locator(".account-use");
@@ -203,7 +212,7 @@ await proveDemo(async (demo) => {
 
   // With only one account, there is no field, and the numbers are there too.
   await goTo("projects/recipes/tasks/example%2Frecipes%2331");
-  await button("New agent").click();
+  await newAgent.click();
   await pickBot("Cook");
   await adjust();
   assert.equal(await field("Account").count(), 0);
@@ -217,13 +226,12 @@ await proveDemo(async (demo) => {
   const goesOn = /It goes on by itself after the reset, (at|on) \S/;
   const change = { name: "Change this limit" };
   await goTo(taskAt("plants", 93));
-  const workflow = dialog.getByRole("region", { name: "Workflow" });
-  await workflow.getByText(reason).waitFor();
-  assert.match(await workflow.innerText(), goesOn);
-  await workflow
-    .getByText("Waiting for the account", { exact: true })
-    .waitFor();
-  await views("step-waits", dialog, workflow);
+  await now.getByText(reason).waitFor();
+  assert.match(await now.innerText(), goesOn);
+  await now.getByRole("link", change).waitFor();
+  const steps = await openLine("Steps");
+  await steps.getByText("Waiting for the account", { exact: true }).waitFor();
+  await views("step-waits", dialog, now);
   await goTo(taskAt("plants", 94));
   const card = dialog.getByRole("region", { name: "Planned agent" });
   await card.getByText(reason).waitFor();
@@ -246,7 +254,7 @@ await proveDemo(async (demo) => {
     .locator(".row.away")
     .filter({ hasText: "Work waits for a subscription" })
     .click();
-  await workflow.getByText(reason).waitFor();
+  await now.getByText(reason).waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   await plan.getByRole("link", change).focus();
@@ -260,10 +268,13 @@ await proveDemo(async (demo) => {
   await page.getByText("Limit saved").first().waitFor();
   assert.equal(await waiting.inputValue(), "95");
   await goTo(taskAt("plants", 93));
-  await workflow.getByText("Working", { exact: true }).waitFor();
-  assert.equal(await workflow.getByText(reason).count(), 0);
+  await openLine("Steps");
+  await steps.getByText("Working", { exact: true }).waitFor();
+  assert.equal(await dialog.getByText(reason).count(), 0);
   await goTo(taskAt("plants", 94));
-  await dialog.getByText("#94 · Gardener", { exact: true }).waitFor();
+  await dialog.getByRole("heading", { name: "Keep a list of seeds" }).waitFor();
+  const agents = await openLine("Agents");
+  await agents.getByText("#94 · Gardener", { exact: true }).waitFor();
   assert.equal(await card.count(), 0);
   await views("goes-on", dialog, dialog);
 });
@@ -276,7 +287,8 @@ const of = (output, amount) => ({
 // Outside the demo: what loads, what fails, and what the page sends.
 await prove(async (demo) => {
   const { page, map, dialog, button, base, shot } = demo;
-  const { pickBot, adjust, fits, narrow, wide } = demo;
+  const { pickBot, adjust, fits, narrow, wide, newAgent } = demo;
+  const { openLine, openMore } = demo;
   const { cost, costs, waiting, goTo } = parts(demo);
   const { projectId, synthetic } = await answerProject(page);
   const agentId = "sample1";
@@ -314,6 +326,7 @@ await prove(async (demo) => {
   // The task: it loads, then fails, then answers.
   const fail = wait("/api/costs/task");
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  await openLine("Cost and results");
   await cost.getByText("Reading the costs…").waitFor();
   fail();
   const alert = cost.getByRole("alert");
@@ -336,6 +349,7 @@ await prove(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await refresh();
   await goTo(`projects/${projectId}/tasks/123`);
+  await openLine("Cost and results");
   await asked;
   await cost.getByText("$1.50").first().waitFor();
   assert.equal(await cost.getByText("Reading the costs…").count(), 0);
@@ -462,7 +476,8 @@ await prove(async (demo) => {
   );
   await shot("live-month-plan");
   await goTo(`projects/${projectId}/tasks/123`);
-  await button("New agent").click();
+  await openMore();
+  await newAgent.click();
   await pickBot("Builder");
   await adjust();
   const warning = dialog.getByRole("status").filter({ hasText: "One used" });
@@ -497,7 +512,8 @@ await prove(async (demo) => {
     await page.goto(base + "/#settings");
     await map.getByText(text).waitFor();
     await goTo(`projects/${projectId}/tasks/123`);
-    await button("New agent").click();
+    await openMore();
+    await newAgent.click();
     await pickBot("Builder");
     await adjust();
     if (count) await unknown.waitFor();

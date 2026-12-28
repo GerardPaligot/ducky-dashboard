@@ -48,12 +48,12 @@ const viewerOf = ({ page, dialog, button }) => {
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, narrow, wide, fits, shot } = demo;
+  const { now, openLine } = demo;
   const { keyboard } = page;
   const views = viewsOf(demo);
   const viewer = viewerOf(demo);
   const region = dialog.getByRole("region", { name: heading, exact: true });
   const first = dialog.getByRole("group", { name: heading, exact: true });
-  const workflow = dialog.getByRole("region", { name: "Workflow" });
   const images = region.getByRole("img");
   const open = (side, size, area = region) =>
     area.getByRole("button", {
@@ -74,6 +74,7 @@ await proveDemo(async (demo) => {
   await page.goto("about:blank");
   const task = "projects/plants/tasks/example%2Fplants%2389";
   await page.goto(base + "/?demo#" + task);
+  await openLine("Screens");
   await region.getByText(/^Commit [0-9a-f]{7}$/).waitFor();
   await region.getByText("List of the plants · Wide screen").waitFor();
   await region.getByText("List of the plants · Phone").waitFor();
@@ -135,7 +136,7 @@ await proveDemo(async (demo) => {
   await focused(opener);
 
   // Ready to merge has the first pair, and the way to the others.
-  await workflow.getByText("Ready to merge", { exact: true }).waitFor();
+  await now.getByText("Ready to merge", { exact: true }).waitFor();
   assert.equal(await first.getByRole("img").count(), 2);
   assert(await together(first));
   await first.scrollIntoViewIfNeeded();
@@ -149,7 +150,7 @@ await proveDemo(async (demo) => {
   await focused(all);
 
   // The confirmation keeps what the owner chose.
-  await workflow.getByRole("button", { name: /^Merge/ }).click();
+  await now.getByRole("button", { name: /^Merge/ }).click();
   await dialog.getByRole("heading", { name: "Merge plants #99" }).waitFor();
   const squash = dialog.getByRole("radio", { name: "Squash and merge" });
   assert.equal(await squash.isChecked(), false);
@@ -177,6 +178,8 @@ await proveDemo(async (demo) => {
 
   // The same in the panel of the task outside its project, and of the pull request.
   await demo.openTask("Sort the plants by room");
+  await openLine("Screens");
+  await region.getByText("List of the plants · Phone").waitFor();
   assert.equal(await images.count(), 4);
   await first.waitFor();
   await button("Close").click();
@@ -199,7 +202,9 @@ await proveDemo(async (demo) => {
   await page.evaluate((task) => {
     location.hash = task;
   }, task);
-  await workflow.getByText("Merged by you").waitFor();
+  await now.getByText("Merged by you").waitFor();
+  await openLine("Screens");
+  await region.getByText("List of the plants · Phone").waitFor();
   assert.equal(await images.count(), 4);
   assert.equal(await first.count(), 0);
 });
@@ -310,6 +315,7 @@ await prove(async (tools) => {
   });
   await page.goto(base + "/");
   await tools.openTask("Synthetic task");
+  await tools.openLine("Screens");
 
   // Each pull request has its name and its commit.
   await region.getByText("#1 · Commit aaaaaaa").waitFor();

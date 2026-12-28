@@ -1,0 +1,253 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { ArrowUpRight } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import { trackerNames, trackerOf } from "../../shared/tasks.ts";
+import { demoMode } from "../lib/connection.ts";
+import { useDrafts } from "../lib/drafts.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type LineId } from "../lib/navigation.ts";
+import { usePlanning } from "../lib/plans.ts";
+import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
+import {
+  settle,
+  stageOf,
+  versionOf,
+  type Part,
+  type PartId,
+  type PartState,
+  type Stage,
+  type Subject,
+} from "../lib/stage.ts";
+import { type Entry } from "../lib/work.ts";
+import { useWorkflowChange } from "../lib/workflows.ts";
+import { TaskCard } from "./TaskCard.tsx";
+import { TaskLine } from "./TaskLines.tsx";
+import { useKeptFocus } from "./useKeptFocus.ts";
+
+const partNames: Record<PartId, string> = {
+  code: "Code",
+  pull: "Pull request",
+  review: "Review",
+  final: "Final check",
+  merged: "Merged",
+};
+
+const stateNames: Record<PartState, string> = {
+  done: "done",
+  now: "now",
+  you: "waits for you",
+  later: "later",
+};
+
+const Path = ({ path }: { path: Part[] }) => (
+  <ol className="task-path" aria-label="Path of the task">
+    {path.map(({ id, state }) => (
+      <li key={id} className={state}>
+        <b>{partNames[id]}</b> <small>{stateNames[state]}</small>
+      </li>
+    ))}
+  </ol>
+);
+
+// The same screen for a task, a workflow and a design, wherever it opens: where the work
+// is, what to do now, and one line for each other part.
+export function TaskScreen({
+  subject: about,
+  project,
+  source,
+  linked,
+}: {
+  subject: Subject;
+  // The project on screen, when it has this work.
+  project?: DuckyProject;
+  // The panel to return to. A task with an address needs none.
+  source?: Entry;
+  // The line to go to. Each click has its own one.
+  linked?: Linked;
+}) {
+  const { kept } = useDucky();
+  const id = about.taskId ?? about.run!.id;
+  // Where the owner was before a dialog took the place of this screen.
+  const [before] = useState(() =>
+    kept.current?.id === id ? kept.current : undefined,
+  );
+  const [opened, setOpened] = useState(before?.opened ?? []);
+  const [read, setRead] = useState(opened);
+  const [more, setMore] = useState(!!before?.more);
+  const [chosen, choose] = useState(before?.chosen);
+  const [order, setOrder] = useState<LineId[]>([]);
+  // The line that has the focus.
+  const [focused, setFocused] = useState<LineId>();
+  // The card as it was when the owner started to write in it.
+  const [held, hold] = useState<Stage>();
+  const [target, goTo] = useState<Linked>();
+  const drafts = useDrafts();
+  const planning = usePlanning();
+  const cardChange = useWorkflowChange({ done: () => hold(undefined) });
+  const lineChange = useWorkflowChange();
+  const screen = useRef<HTMLDivElement>(null);
+  const area = useKeptFocus<HTMLDivElement>(".task-now");
+
+  const live = stageOf(about, {
+    chosen,
+    unsent: (now) =>
+      !!about.run && drafts.left(about.run, held?.now ?? now).length > 0,
+  });
+  const changed =
+    !!held && !cardChange.busy && versionOf(held.now) !== versionOf(live.now);
+  const shown = changed || (held && cardChange.busy) ? held : live;
+  const { run } = shown.subject;
+  // Also a text from before a dialog.
+  if (!held && live.now.kind === "run" && drafts.isUnsent(live.now.run))
+    hold(live);
+
+  const reading = new Set([...opened, ...(focused ? [focused] : [])]);
+  const next = settle(
+    order,
+    live.lines.map((l) => l.id),
+    reading,
+  );
+  if (next.join() !== order.join()) setOrder(next);
+
+  const open = (line: LineId) => {
+    if (!opened.includes(line)) setOpened([...opened, line]);
+    if (!read.includes(line)) setRead([...read, line]);
+  };
+  const toggle = (line: LineId) =>
+    opened.includes(line)
+      ? setOpened(opened.filter((l) => l !== line))
+      : open(line);
+  const see = (line: LineId) =>
+    live.lines.some((l) => l.id === line)
+      ? () => {
+          open(line);
+          goTo({ line });
+        }
+      : undefined;
+  // Each link counts once, so that the return from a dialog does not move the owner.
+  const [followed, follow] = useState(before?.linked);
+  if (linked?.line && linked !== followed) {
+    follow(linked);
+    see(linked.line)?.();
+  }
+
+  useLayoutEffect(() => {
+    const line =
+      target?.line &&
+      screen.current?.querySelector<HTMLElement>(
+        `[data-line=${target.line}] > summary`,
+      );
+    if (!line) return;
+    line.scrollIntoView({ block: "start" });
+    line.focus({ preventScroll: true });
+  }, [target]);
+  // Before the dialog looks for its first focus.
+  useLayoutEffect(() => {
+    if (before?.place && !target) focusIn(screen.current!, before.place);
+  }, []);
+  useLayoutEffect(() => {
+    kept.current = {
+      ...{ id, opened, more, chosen, linked: followed },
+      place: kept.current?.id === id ? kept.current.place : undefined,
+    };
+  });
+
+  const parts = { project, source, planning, drafts };
+  const isField = ({ target }: FocusEvent) =>
+    target instanceof HTMLTextAreaElement;
+  return (
+    <div
+      className="task-screen"
+      ref={screen}
+      // After the line and the card, because a render between them would give the focus
+      // back to the one that it leaves.
+      onFocus={({ target }) => {
+        const place = placeIn(target);
+        if (kept.current) kept.current.place = place;
+        setFocused(place.line);
+      }}
+      onBlur={({ currentTarget, relatedTarget }) => {
+        if (!currentTarget.contains(relatedTarget)) setFocused(undefined);
+      }}
+    >
+      {live.path && <Path path={live.path} />}
+      <div
+        ref={area.ref}
+        onFocus={(e) => {
+          area.onFocus();
+          if (isField(e) && !held) hold(live);
+        }}
+        onBlur={(e) => {
+          area.onBlur(e);
+          if (isField(e) && !changed && !(run && drafts.isUnsent(run)))
+            hold(undefined);
+        }}
+      >
+        <TaskCard
+          {...parts}
+          stage={shown}
+          subject={shown.subject}
+          others={changed ? [] : live.others}
+          choose={(id) => {
+            hold(undefined);
+            choose(id);
+          }}
+          change={cardChange}
+          draft={run && drafts.of(run)}
+          write={(text) => run && drafts.write(run, text)}
+          see={see}
+          more={more}
+          setMore={setMore}
+          changed={changed}
+          showNew={() => {
+            hold(undefined);
+            choose(undefined);
+          }}
+        />
+      </div>
+      <div className="task-lines">
+        {lineChange.error && (
+          <p role="alert" className="failed">
+            {lineChange.error.message}
+          </p>
+        )}
+        {next.map((id) => (
+          <TaskLine
+            key={id}
+            {...parts}
+            id={id}
+            line={live.lines.find((l) => l.id === id)}
+            stage={shown}
+            subject={live.subject}
+            change={lineChange}
+            open={opened.includes(id)}
+            read={read.includes(id)}
+            toggle={() => toggle(id)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// What stands above the screen of a task.
+export const TaskHead = ({ label, task }: { label: string; task: Task }) => (
+  <>
+    <p className="label">{label}</p>
+    <Dialog.Title>{task.title}</Dialog.Title>
+    <div className="task-facts">
+      <span>
+        {task.completed ? "Completed" : "Open"}
+        {task.due && " · Due " + task.due}
+        {task.author && " · Opened by " + task.author}
+      </span>
+      {!demoMode && task.url.startsWith("https://") && (
+        <a href={task.url} target="_blank" rel="noreferrer">
+          Open {trackerNames[trackerOf(task.id)]} <ArrowUpRight />
+        </a>
+      )}
+    </div>
+  </>
+);

@@ -436,7 +436,12 @@ await prove(async (tools) => {
   const titles = () => map.locator(".worktree b").allInnerTexts();
   const home = "#projects/" + projectId;
   const leadsTo = async (hash, ...expected) => {
-    await button("Remove its worktrees").click();
+    // An agent of a task can be more urgent, and then it is under More.
+    const more = tools.now.locator("details.task-more");
+    const remove = button("Remove its worktrees");
+    await remove.or(more).first().waitFor();
+    if (!(await remove.isVisible())) await tools.openMore();
+    await remove.click();
     await map.getByText("Only the worktrees of the").waitFor();
     assert(page.url().endsWith(hash), page.url());
     await map.locator(".worktree b").first().waitFor();

@@ -40,7 +40,7 @@ const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, card, openTask, shot } = demo;
-  const { attention, wide, narrow, fits, nav, tabs } = demo;
+  const { attention, wide, narrow, fits, nav, tabs, now, openLine } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
   const mergeOf = (name) => button("Merge " + name);
@@ -64,6 +64,7 @@ await proveDemo(async (demo) => {
       "Merge plants #97",
       "Merge plants #99",
       "Merge plants #101",
+      "Merge plants #105",
       "Merge songs #72",
       "Merge songs #71",
     ],
@@ -206,8 +207,11 @@ await proveDemo(async (demo) => {
   // In a task of a project, where the merge closes the issue.
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2311");
   await dialog.getByRole("heading", { name: "Search inside a note" }).waitFor();
-  await views("task", dialog.locator(".task-pr"));
-  await dialog.getByRole("button", { name: "Merge notes #17" }).click();
+  await openLine("Pull requests");
+  const row = dialog.locator(".task-pr");
+  await row.getByRole("button", { name: "Merge notes #17" }).waitFor();
+  await views("task", row);
+  await now.getByRole("button", { name: "Merge notes #17" }).click();
   await fact("Closes").getByText("#11 Search inside a note").waitFor();
   await fact("2 unresolved comments").waitFor();
   await fact("Method").getByText("Squash and merge").waitFor();
@@ -220,8 +224,13 @@ await proveDemo(async (demo) => {
   await page.getByText("Demo · Merged notes #17").waitFor();
   // The task is on screen again, now completed.
   await dialog.getByRole("heading", { name: "Search inside a note" }).waitFor();
-  await dialog.getByText("Completed", { exact: false }).first().waitFor();
-  await dialog.getByText("No linked open pull requests.").waitFor();
+  await now.getByText("Completed", { exact: true }).waitFor();
+  // The line that was open stays, without the pull request.
+  await dialog
+    .locator("[data-line=pulls] > summary")
+    .getByText("Nothing to show now", { exact: true })
+    .waitFor();
+  assert.equal(await row.count(), 0);
   await shot("task-merged");
   // Both worktrees of the pull request. The task knows only the one of its author.
   await later(button("Remove its worktrees"));
@@ -306,7 +315,11 @@ await proveDemo(async (demo) => {
   // The panel of a task outside its project.
   await page.goto(base + "/?demo&again");
   await openTask("Migrate privacy settings to Compose");
-  await dialog.getByRole("button", { name: "Merge android #8428" }).waitFor();
+  await openLine("Pull requests");
+  await dialog
+    .locator(".task-pr")
+    .getByRole("button", { name: "Merge android #8428" })
+    .waitFor();
   await views("inspect-task", mergeOf("android #8428").last());
   await dialog.getByRole("button", { name: "Merge android #8428" }).click();
   await confirm.click();
@@ -394,6 +407,8 @@ await proveDemo(async (demo) => {
   await narrow();
   await page.goto(base + "/?demo&phone");
   await openTask("Migrate privacy settings to Compose");
+  // The work that is not pushed comes first in the card.
+  await now.getByRole("button", { name: /^Ready to merge #8428/ }).click();
   await dialog.getByRole("button", { name: "Merge android #8428" }).click();
   await confirm.click();
   await page.getByText("Demo · Merged android #8428").waitFor();

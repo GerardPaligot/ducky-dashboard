@@ -213,10 +213,13 @@ export const startProblem = (
 export function PlanButtons({
   plan,
   planning: { busy, act },
+  main,
   children,
 }: {
   plan: Plan;
   planning: Planning;
+  // The first one is what the owner most likely wants.
+  main?: boolean;
   // What stands between the start and the end of the plan, unless it asks.
   children?: ReactNode;
 }) {
@@ -224,11 +227,22 @@ export function PlanButtons({
   const problem = startProblem(plan, data);
   const unconfirmed = plan.state.kind === "unconfirmed";
   const asks = plan.state.kind === "stopped" && plan.state.asks;
+  const first = main ? "primary" : "secondary";
   return (
     <>
+      {asks && (
+        <button
+          className={first}
+          disabled={busy}
+          onClick={() => act({ type: "wait", id: plan.id })}
+        >
+          <Clock />
+          Wait until it is finished
+        </button>
+      )}
       {!unconfirmed && (
         <button
-          className="secondary"
+          className={asks ? "secondary" : first}
           disabled={busy || !!problem}
           title={problem}
           onClick={() => act({ type: "start", id: plan.id })}
@@ -237,20 +251,9 @@ export function PlanButtons({
           {asks ? "Start it anyway" : "Start now"}
         </button>
       )}
-      {asks ? (
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => act({ type: "wait", id: plan.id })}
-        >
-          <Clock />
-          Wait until it is finished
-        </button>
-      ) : (
-        children
-      )}
+      {!asks && children}
       <button
-        className="secondary"
+        className={unconfirmed ? first : "secondary"}
         disabled={busy}
         onClick={() => act({ type: "cancel", id: plan.id })}
       >

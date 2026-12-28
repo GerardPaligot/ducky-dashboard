@@ -1,0 +1,33 @@
+# The screen of a task
+
+A task, a workflow and a design have one screen, wherever they open. `browser/lib/stage.ts` decides everything that it says, without React. The components only show it.
+
+1. `subjectOf` gathers what is known about one piece of work: its task, workflow, design, agents, pull requests, plans and launches without an agent. `task` is absent when no list has it.
+2. `stageOf` gives the path, the subject of the card (`Now`), its words, what else needs the owner, and the lines.
+   - What needs the owner comes from `queue` in `browser/lib/work.ts`, in its order, so the card and the [lists](needs.md) agree. `restOf` chooses the card only when nothing needs the owner. `dismissedOf` adds a workflow that no list names any more, but that the owner can still answer.
+   - The labels are those of the lists, such as `runLabel` and `designLabel`. Never write another one for the same state.
+   - `order` has the order of the lines for each part of the path.
+3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `panels/TaskPanel.tsx` uses it for a task with an address, and `panels/Details.tsx` for the others, for a workflow and for a design. `RunCard` has the card of a workflow at each of its states.
+4. `TaskScreen` also holds what a refresh must not take away:
+   - The open lines. `settle` keeps their order while one is open or has the focus, because a node that moves loses the focus.
+   - The card, as it was when the owner started to write. `versionOf` says if there is something else to read now.
+   - The [texts that were not sent](workflows.md#the-final-check), in `browser/lib/drafts.ts`.
+5. `kept` of `useDucky` remembers the open lines and the focus while a dialog takes the place of the screen. The types are in `browser/lib/screen.ts`.
+
+## A new card
+
+1. Add its kind to `Now`. Then the types ask for its words in `wordsOf` and for its component in `cards` of `TaskCard.tsx`.
+2. If it needs the owner, add the item to `queue`, and its case to `cardsOf`. If not, give it its place in `restOf`.
+3. Add its key to `idOf`, or two cards of this kind count as one. If it has a place in the path, add it to `placeOfNeed` and `plainPath`.
+4. Give it one `primary` button at most, and two others. What the owner needs less often is a button in `More`, in the same file. A button that is off has its reason in text.
+
+A new state of a workflow is not a new kind. It goes in `RunCard`.
+
+## A new line
+
+1. Add its name to `lineIds` in `browser/lib/navigation.ts`. This is also its name in the address, `#projects/<id>/tasks/<task>/<line>`.
+2. Add its result to `said` in `linesOf`. Return nothing when it has nothing to say.
+3. Add it to each part of `order`. The types do not ask for this one, and a line that is not there never shows.
+4. Add its title and its content to `lines` in `TaskLines.tsx`. The content mounts when the owner first opens the line, so a request for it belongs there.
+
+`open(entry, line)` of `useDucky` opens a task at a line. More history of a decision is not a new line. It goes in `DecisionsLine`, and in the result of `decisionsLine`. Both show only what the workflow of the task has, so a source without a workflow needs a field in `Subject`.

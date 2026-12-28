@@ -1,6 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
 import {
-  ArrowUpRight,
   Check,
   Circle,
   CircleCheck,
@@ -8,13 +6,11 @@ import {
   CircleMinus,
   CirclePause,
   CircleX,
-  Folders,
-  ListChecks,
   Play,
   Square,
   X,
 } from "lucide-react";
-import { useRef, type ComponentProps } from "react";
+import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
@@ -44,18 +40,13 @@ import {
   stepState,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { pageHash, taskHash } from "../lib/navigation.ts";
-import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
+import { pageHash } from "../lib/navigation.ts";
+import { type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
-import { BlockedAgents, OwnAnswer } from "./BlockedAgents.tsx";
 import { BotTag } from "./BotTag.tsx";
-import { Decision, Decisions, FinalChecks, ToTry } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
-import { LocalFindings, OtherCommits, Unanswered } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { GoesOn } from "./Quotas.tsx";
-import { FirstScreenshots } from "./Screenshots.tsx";
-import { Status } from "./ui.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
 const states = {
@@ -107,7 +98,7 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
     : states[became];
 }
 
-// Where the owner can do by hand what the workflow did not do.
+// What the owner can still do without the workflow.
 const byHand: Record<StepId, string> = {
   code: "You can start another agent on this task.",
   commit: "You can still choose Open PR on its agent.",
@@ -121,9 +112,9 @@ const byHand: Record<StepId, string> = {
 
 // Without a pull request, the owner can only open it. The findings stay on the task.
 const byHandHere =
-  "You can still choose Open PR on its agent. The findings stay below.";
+  "You can still choose Open PR on its agent. The findings stay in Review comments.";
 
-function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
+export function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
   if (state.kind !== "stopped") return;
   const { step } = state;
   if (repair && step === "code")
@@ -207,7 +198,7 @@ function Solver({ run }: { run: ShownRun }) {
 }
 
 // Resumes a workflow, or asks first when a step may run twice.
-function ResumeButton({
+export function ResumeButton({
   run,
   source,
   change: { act, busy },
@@ -247,23 +238,86 @@ function stopNote({ conflicts, state, steps }: ShownRun) {
   return `Then ${rest.join(", and ")}.`;
 }
 
-function Run({ run, source }: { run: ShownRun; source?: Entry }) {
-  const { state } = run;
-  const { data } = useDucky();
-  const section = useRef<HTMLElement>(null);
-  // The button that was used can go away.
-  const change = useWorkflowChange({ done: () => section.current?.focus() });
-  const { tone, label, detail } = runLabel(run);
-  const error = change.error && (
-    <p role="alert" className="failed">
-      {change.error.message}
-    </p>
+type Change = ReturnType<typeof useWorkflowChange>;
+
+// Ends the workflow, or takes it out of what needs the owner.
+export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
+  const { act, busy } = change;
+  const watched = [
+    ...(run.conflicts ? ["conflicts"] : []),
+    ...(run.steps.some((s) => s.id === "final") ? ["new commits"] : []),
+  ];
+  return (
+    <>
+      {canStop(run) && (
+        <div>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => act({ type: "stop", id: run.id })}
+          >
+            <Square />
+            Stop the workflow
+          </button>
+          <small>{stopNote(run)}</small>
+        </div>
+      )}
+      {needsLook(run) && (
+        <div>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => act({ type: "dismiss", id: run.id })}
+          >
+            <X />
+            Dismiss
+          </button>
+          <small>
+            It leaves Needs you.
+            {canStop(run) &&
+              ` Ducky still watches for ${watched.join(" and ")}.`}
+          </small>
+        </div>
+      )}
+    </>
   );
-  // The end of the section can be far from the text that was not sent.
-  const atDecision = change.failed === "reply" || change.failed === "recheck";
+}
+
+// Why a workflow that goes on is held back now.
+export function RunNotes({ run }: { run: ShownRun }) {
+  const { data } = useDucky();
+  const { state } = run;
+  const { detail } = runLabel(run);
   const paused =
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   const conflicts = conflictsNote(run, data);
+  const queue = state.kind === "waiting" ? state.queue : undefined;
+  return (
+    <>
+      {paused && (
+        <p className="waiting">
+          Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>,
+          so the next step does not start by itself.
+        </p>
+      )}
+      {queue && (
+        <p className="empty:hidden">
+          <GoesOn queue={queue} />{" "}
+          <LimitLink queue={queue} projectId={run.projectId} />
+        </p>
+      )}
+      {conflicts && (
+        <p className={conflicts.you ? "waiting" : undefined}>
+          {conflicts.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+// Every step of a workflow, who does it and where it is.
+export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
+  const { data } = useDucky();
   const { local } = run;
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const asksYou = (step: ShownRun["steps"][number]) => {
@@ -273,58 +327,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
     );
   };
   return (
-    <section
-      className="task-workflow"
-      aria-label="Workflow"
-      tabIndex={-1}
-      ref={section}
-    >
-      <h3>Workflow</h3>
-      <Status tone={tone}>{label}</Status>
-      {detail && !(paused && detail === pausedNote) && (
-        <p className={tone === "passed" ? undefined : tone}>
-          {detail}{" "}
-          {state.kind === "waiting" && (
-            <>
-              <GoesOn queue={state.queue} />
-              <LimitLink queue={state.queue} projectId={run.projectId} />
-            </>
-          )}
-        </p>
-      )}
-      {paused && (
-        <p className="waiting">
-          Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>,
-          so the next step does not start by itself.
-        </p>
-      )}
-      {conflicts && (
-        <p className={conflicts.you ? "waiting" : undefined}>
-          {conflicts.text}
-        </p>
-      )}
-      {/* It is in no list any more once it is merged. */}
-      {mergerOf(run) && run.pull && (
-        <a
-          className="merged-link"
-          href={run.pull.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open #{run.pull.number} <ArrowUpRight />
-        </a>
-      )}
-      {/* It is ready to merge. */}
-      {!mergerOf(run) && run.pull && finalAnswer(run)?.kind === "merge" && (
-        <FirstScreenshots url={run.pull.url} />
-      )}
-      <ToTry run={run} change={change} />
-      <Decision key={run.id} run={run} source={source} change={change} />
-      {atDecision && error}
-      {mergerOf(run) && <Decisions check={lastCheck(run)} />}
-      <OwnAnswer run={run} change={change} />
-      {local && <Unanswered run={{ ...run, local }} change={change} />}
-      {local && <OtherCommits run={{ ...run, local }} change={change} />}
+    <div className="run-steps">
       <ol>
         {run.steps.map((step) => {
           const { id, by, reason, requestId, review, use } = step;
@@ -367,122 +370,12 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
                 )}
               </span>
               <span className={tone}>{label}</span>
-              {id === "final" && <FinalChecks run={run} />}
             </li>
           );
         })}
       </ol>
-      {local && <LocalFindings run={{ ...run, local }} change={change} />}
-      <BlockedAgents run={run} />
       <Solver run={run} />
-      {state.kind === "stopped" && !mergerOf(run) && <p>{byHandOn(run)}</p>}
-      {canResume(run) && (
-        <>
-          <ResumeButton
-            className="primary"
-            run={run}
-            source={source}
-            change={change}
-          />
-          <small>
-            It continues from this step, with the bots and prompts that you
-            approved.{" "}
-            {run.unsure?.length
-              ? "Ducky first names what may run twice, and where to check."
-              : "A step that already started does not start again."}
-          </small>
-        </>
-      )}
-      {canStop(run) && (
-        <>
-          <button
-            className="secondary"
-            disabled={change.busy}
-            onClick={() => change.act({ type: "stop", id: run.id })}
-          >
-            <Square />
-            Stop the workflow
-          </button>
-          <small>{stopNote(run)}</small>
-        </>
-      )}
-      {needsLook(run) && (
-        <>
-          <button
-            className="secondary"
-            disabled={change.busy}
-            onClick={() => change.act({ type: "dismiss", id: run.id })}
-          >
-            <X />
-            Dismiss
-          </button>
-          {canStop(run) && (
-            <small>
-              It leaves Needs you. Ducky still watches for{" "}
-              {[
-                ...(run.conflicts ? ["conflicts"] : []),
-                ...(run.steps.some((s) => s.id === "final")
-                  ? ["new commits"]
-                  : []),
-              ].join(" and ")}
-              .
-            </small>
-          )}
-        </>
-      )}
-      {!atDecision && error}
-    </section>
-  );
-}
-
-// The steps of the workflow of a task, and where it is.
-export function TaskWorkflow({
-  taskId,
-  source,
-}: {
-  taskId: string;
-  // The dialog that shows it. A task with an address needs none.
-  source?: Entry;
-}) {
-  // Only the overview has the latest state.
-  const { data } = useDucky();
-  const run = runOf(taskId, data);
-  return run ? <Run key={run.id} run={run} source={source} /> : null;
-}
-
-// Stands in for a task that the page on screen does not list, and shows work that has no task.
-export function RunDetails({ run }: { run: ShownRun }) {
-  const { data, go } = useDucky();
-  const project = projectFor(runEntry(run), data);
-  return (
-    <>
-      <p className="label">Workflow</p>
-      <Dialog.Title>{run.title}</Dialog.Title>
-      {project ? (
-        run.taskId ? (
-          <button
-            className="secondary"
-            onClick={() => {
-              location.hash = taskHash(project.id, run.taskId!);
-            }}
-          >
-            <ListChecks />
-            Open its task in {project.name}
-          </button>
-        ) : (
-          <button
-            className="secondary"
-            onClick={() => go("Projects", project.id)}
-          >
-            <Folders />
-            Open {project.name}
-          </button>
-        )
-      ) : (
-        <p className="muted">Its project is unavailable.</p>
-      )}
-      <Run run={run} source={runEntry(run)} />
-    </>
+    </div>
   );
 }
 

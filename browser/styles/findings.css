@@ -29,29 +29,18 @@
   font-size: 12px;
   margin-bottom: 0;
 }
-/* What the bots found before the pull request, inside the workflow of its task. */
-.local-findings,
-.unanswered {
-  margin-block: 16px;
+/* What the bots found before the pull request. */
+.local-findings {
   overflow-wrap: anywhere;
 }
 .local-findings h4 {
   font-weight: 600;
 }
-.popup :is(.local-findings, .unanswered) p {
+.popup .local-findings p {
   margin-block: 6px;
   font-size: 12px;
 }
-.unanswered .run-actions {
-  margin-block: 10px 6px;
-}
-.unanswered button {
-  height: auto;
-  white-space: normal;
-  text-align: left;
-}
-.task-workflow .local-findings li {
-  display: block;
+.local-findings li {
   padding-block: 12px;
   border-top: 1px solid var(--stroke);
 }

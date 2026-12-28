@@ -49,7 +49,10 @@ export function TaskAgents({ task, agents }: { task: Task; agents: Agent[] }) {
       ))}
       {left.map((text) => (
         <li key={text}>
-          <button className="others" onClick={() => open(taskEntry(task))}>
+          <button
+            className="others"
+            onClick={() => open(taskEntry(task), "agents")}
+          >
             {text}
           </button>
         </li>

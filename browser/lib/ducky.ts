@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type RefObject } from "react";
 import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { type useFilter } from "../components/useFilter.tsx";
 import { type useAway } from "./away.ts";
@@ -8,6 +8,7 @@ import {
   type Page,
   type ProjectTab,
 } from "./navigation.ts";
+import { type Kept, type Linked } from "./screen.ts";
 import { type Snapshots } from "./snapshots.ts";
 import { type Update } from "./update.ts";
 import { type Worktrees } from "./worktrees.ts";
@@ -24,6 +25,10 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   showWorktrees(place: WorktreePlace): void;
   // Shows an item: a task of the project on screen has an address there.
   open: Open;
+  // The line of the task on screen that its address names.
+  linked: Linked;
+  // What the screen of a task remembers while a dialog takes its place.
+  kept: RefObject<Kept | undefined>;
   // The card to bring into view on the page of its project, until it did.
   spot?: string;
   arrived(): void;

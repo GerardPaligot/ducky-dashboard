@@ -1,7 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
-import { Fragment } from "react";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Folders,
+  ListChecks,
+  Square,
+  Zap,
+} from "lucide-react";
 import { z } from "zod";
 import { client } from "../lib/client.ts";
 import { demoMode, read, send } from "../lib/connection.ts";
@@ -19,47 +25,36 @@ import { Findings } from "../components/Findings.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { PullCause } from "../components/CausedBy.tsx";
 import {
-  FinishedAgents,
   MarkFinished,
   Progress,
   ProgressNote,
 } from "../components/Progress.tsx";
-import { MergeButton, MergeState } from "../components/Merge.tsx";
+import { MergeState } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
-import { TaskResults } from "../components/TaskResults.tsx";
-import { TaskRelations, TaskState } from "../components/TaskState.tsx";
-import { TaskCleanup } from "../components/TaskCleanup.tsx";
-import {
-  StartsAfter,
-  TaskPlans,
-  usePlansOf,
-} from "../components/TaskPlans.tsx";
-import { DesignDetails, TaskDesign } from "../components/DesignReview.tsx";
-import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
+import { StartsAfter } from "../components/TaskPlans.tsx";
+import { TaskHead, TaskScreen } from "../components/TaskScreen.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
 import { conversationsOf } from "../lib/chats.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
+import { taskHash } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
+import { type Linked } from "../lib/screen.ts";
 import { crashProject } from "../lib/services.ts";
+import { subjectOf } from "../lib/stage.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
-  agentEntry,
-  byProgress,
   checkoutOf,
   followedProblem,
-  taskCheckout,
   key,
   label,
   linked,
   prEntry,
   projectFor,
   projectProblem,
-  pullUrls,
   sourceProblem,
-  taskEntry,
   toolProblem,
   type Entry,
 } from "../lib/work.ts";
@@ -69,19 +64,12 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
-import { linksTask, repositoryOf, taskPRs } from "../../shared/links.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
+import { linksTask, repositoryOf } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { handlesConflicts } from "../../shared/workflows.ts";
-import {
-  inProject,
-  issueRepository,
-  trackerNames,
-  trackerOf,
-} from "../../shared/tasks.ts";
 
 function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   const { data: overview, open, pulls: prs, refresh, report } = useDucky();
@@ -164,9 +152,87 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   );
 }
 
-type Props = { entry: Entry };
+// A task that has no address on this page.
+function TaskDetails({
+  entry,
+  data: view,
+  project: onPage,
+  linked,
+}: {
+  entry: TaskEntry;
+  data: Snapshot;
+  // The project on screen, when it has this task.
+  project?: DuckyProject;
+  linked?: Linked;
+}) {
+  const { busy, data: overview, go, pulls } = useDucky();
+  // A workflow and a design are of one project, also on the page of another one.
+  const own = entry.kind === "Task" ? undefined : projectFor(entry, overview);
+  const here =
+    entry.kind === "Task" || onPage?.id === own?.id ? onPage : undefined;
+  const project = own ?? here ?? projectFor(entry, view);
+  const { value } = entry;
+  const taskId = entry.kind === "Task" ? value.id : entry.value.taskId;
+  const from = { busy, overview, project, pulls, view };
+  const home =
+    project?.name ??
+    (entry.kind === "Task" &&
+      entry.value.projects?.map((p) => p.name).join(", "));
+  return (
+    <>
+      {entry.kind === "Task" ? (
+        <TaskHead
+          label={(home ? home + " · " : "") + "Task " + value.id}
+          task={entry.value}
+        />
+      ) : (
+        <>
+          <p className="label">{entry.kind}</p>
+          <Dialog.Title>{value.title}</Dialog.Title>
+        </>
+      )}
+      {entry.kind !== "Task" &&
+        (project ? (
+          <button
+            className="secondary"
+            onClick={() => {
+              if (taskId) location.hash = taskHash(project.id, taskId);
+              else go("Projects", project.id);
+            }}
+          >
+            {taskId ? <ListChecks /> : <Folders />}
+            Open {taskId && "its task in "}
+            {project.name}
+          </button>
+        ) : (
+          <p className="muted">Its project is unavailable.</p>
+        ))}
+      <TaskScreen
+        key={key(entry)}
+        subject={subjectOf(
+          entry.kind === "Task"
+            ? { task: entry.value }
+            : entry.kind === "Workflow"
+              ? { run: entry.value }
+              : { design: entry.value },
+          from,
+        )}
+        project={here}
+        source={entry}
+        linked={linked}
+      />
+    </>
+  );
+}
 
-function Inspect({ entry: asked }: Props) {
+type TaskEntry = Extract<Entry, { kind: "Task" | "Workflow" | "Design" }>;
+
+const isTask = (entry: Entry): entry is TaskEntry =>
+  entry.kind === "Task" || entry.kind === "Workflow" || entry.kind === "Design";
+
+type Props = { entry: Entry; linked?: Linked };
+
+function Inspect({ entry: asked, linked }: Props) {
   const { locate, project } = useDucky();
   const { data, elsewhere, entry } = locate(asked);
   // Kept here, because a plan that started leaves the list before the refusal.
@@ -196,16 +262,10 @@ function Inspect({ entry: asked }: Props) {
         {refusal}
       </>
     );
-  if (entry.kind === "Workflow") return <RunDetails run={entry.value} />;
-  if (entry.kind === "Design") return <DesignDetails design={entry.value} />;
-  return (
-    <Details
-      key={key(entry)}
-      entry={entry}
-      data={data}
-      project={elsewhere ? undefined : project}
-    />
-  );
+  const home = elsewhere ? undefined : project;
+  if (isTask(entry))
+    return <TaskDetails {...{ entry, data, linked }} project={home} />;
+  return <Details key={key(entry)} entry={entry} data={data} project={home} />;
 }
 
 function Details({
@@ -213,10 +273,7 @@ function Details({
   data,
   project,
 }: {
-  entry: Exclude<
-    Entry,
-    { kind: "Plan" | "Workflow" | "Design" | "Roadmap" | "Lesson" | "Branch" }
-  >;
+  entry: Extract<Entry, { kind: "Agent" | "PR" | "Issue" }>;
   data: Snapshot;
   // The project on screen, when it has this item.
   project?: DuckyProject;
@@ -230,16 +287,10 @@ function Details({
   const checkout = checkoutOf(overview)?.repository;
   const readOnly = !!projectId && !["Agent", "Issue"].includes(entry.kind);
   const related = linked(entry, data);
-  const planned =
-    usePlansOf(entry.kind === "Task" ? entry.value : undefined, data).length >
-    0;
   const bound =
     entry.kind === "PR" || entry.kind === "Agent"
       ? (project ?? projectFor(entry, data))
       : undefined;
-  // The project that holds its results.
-  const recorded =
-    entry.kind === "Task" ? (project ?? projectFor(entry, data)) : bound;
   const issue = entry.kind === "Issue" ? entry.value : undefined;
   const crashed = issue && crashProject(issue, overview, project?.id);
   const trace = useQuery({
@@ -258,23 +309,13 @@ function Details({
   const chat = entry.kind === "Agent" && !!entry.value.chat;
   const teammate = entry.kind === "Agent" && botOf(entry.value)?.name;
   // Where the start form would start it.
-  const home =
-    entry.kind === "Task"
-      ? taskCheckout(entry.value, overview)
-      : crashed?.sourceId;
+  const home = crashed?.sourceId;
   const problem =
     entry.kind === "Agent"
       ? toolProblem(entry.value.orchestrator, overview)
       : home
         ? sourceProblem(overview.sources?.find((s) => s.id === home))
         : followedProblem(overview);
-  const publish = (agent: Agent) => (
-    <Publish
-      agent={agent}
-      data={data}
-      ask={(agent) => show({ kind: "publish", agent, source: entry })}
-    />
-  );
   const neighbours =
     entry.kind === "Agent" && entry.value.workspace
       ? agents.filter(
@@ -283,38 +324,19 @@ function Details({
             a.workspace?.id === entry.value.workspace?.id,
         )
       : [];
-  const workers = related.flatMap((e) => (e.kind === "Agent" ? [e.value] : []));
-  // Only a task puts its finished agents apart.
-  const { left, finished } =
-    entry.kind === "Task"
-      ? byProgress(workers)
-      : { left: workers, finished: [] };
   const row = (e: Entry) => (
-    <Fragment key={key(e)}>
-      <button className="row" onClick={() => open(e)}>
-        <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
-        <b>
-          {e.value.title} {e.kind === "Agent" && <AgentBot agent={e.value} />}{" "}
-          {e.kind === "PR" && unresolvedLabel(e.value) && (
-            <small className="mt-1 block text-xs font-normal text-(--dim)">
-              {unresolvedLabel(e.value)}
-            </small>
-          )}
-        </b>
-        {e.kind === "Agent" ? <Progress agent={e.value} /> : <ChevronRight />}
-      </button>
-      {entry.kind === "Task" && e.kind === "Agent" && (
-        <>
-          <ProgressNote agent={e.value} />
-          {publish(e.value)}
-        </>
-      )}
-      {entry.kind === "Task" && e.kind === "PR" && (
-        <div className="mb-3 empty:hidden">
-          <MergeButton pr={e.value} source={entry} />
-        </div>
-      )}
-    </Fragment>
+    <button key={key(e)} className="row" onClick={() => open(e)}>
+      <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
+      <b>
+        {e.value.title} {e.kind === "Agent" && <AgentBot agent={e.value} />}{" "}
+        {e.kind === "PR" && unresolvedLabel(e.value) && (
+          <small className="mt-1 block text-xs font-normal text-(--dim)">
+            {unresolvedLabel(e.value)}
+          </small>
+        )}
+      </b>
+      {e.kind === "Agent" ? <Progress agent={e.value} /> : <ChevronRight />}
+    </button>
   );
   // Global runs start in this checkout, so they cannot work on another
   // repository's PR or issue.
@@ -324,13 +346,7 @@ function Details({
     checkout &&
     repositoryOf(entry.value.url) !== checkout.toLowerCase()
       ? "This PR is in another repository. Start an agent from its project."
-      : entry.kind === "Task" &&
-          issueRepository(entry.value.id) &&
-          !projectFor(entry, data)
-        ? data.projects?.some((p) => inProject(entry.value, p))
-          ? "Several projects hold this task. Start an agent from one of them."
-          : "Link this repository as a project first."
-        : undefined;
+      : undefined;
   return (
     <>
       <p className="label">
@@ -342,12 +358,7 @@ function Details({
         v.url &&
         /^https:\/\//.test(v.url) && (
           <a href={v.url} rel="noreferrer" target="_blank">
-            Open{" "}
-            {entry.kind === "Task"
-              ? trackerNames[trackerOf(entry.value.id)]
-              : entry.kind === "PR"
-                ? "GitHub"
-                : "Play Console"}{" "}
+            Open {entry.kind === "PR" ? "GitHub" : "Play Console"}{" "}
             <ArrowUpRight />
           </a>
         )}
@@ -418,64 +429,6 @@ function Details({
           )}
         </>
       )}
-      {entry.kind === "Task" && (
-        <>
-          <p>
-            {entry.value.completed && "Completed · "}
-            {entry.value.projects?.map((project) => project.name).join(", ") ||
-              entry.value.project ||
-              "No project"}{" "}
-            · {entry.value.due || "No due date"}
-            {entry.value.author && " · Opened by " + entry.value.author}
-            <TaskState task={entry.value} data={data} />
-          </p>
-          <TaskCleanup task={entry.value} />
-          <TaskDesign taskId={entry.value.id} />
-          <TaskPlans task={entry.value} view={data} />
-          <StartsAfter entry={entry} />
-          <TaskWorkflow taskId={entry.value.id} source={entry} />
-          <Conflicts
-            prs={taskPRs(entry.value.id, data)}
-            data={data}
-            project={project}
-            from={entry}
-          />
-          <Overlaps entry={entry} data={data} />
-          <Findings
-            prs={taskPRs(entry.value.id, data)}
-            data={data}
-            project={project}
-            from={entry}
-          />
-          <Screenshots urls={pullUrls(entry.value.id, data, overview)} />
-          <TaskRelations task={entry.value} data={data} open={open} />
-          {data.tasks
-            .filter(
-              (t) =>
-                t.id === entry.value.parentId || t.parentId === entry.value.id,
-            )
-            .map((t) => (
-              <button
-                key={t.id}
-                className="row"
-                onClick={() => open(taskEntry(t))}
-              >
-                <code>
-                  {t.id === entry.value.parentId ? "Parent" : "Subtask"}
-                </code>
-                <b>{t.title}</b>
-                <ChevronRight />
-              </button>
-            ))}
-          {recorded && (
-            <TaskResults
-              project={recorded}
-              task={entry.value}
-              prs={taskPRs(entry.value.id, data)}
-            />
-          )}
-        </>
-      )}
       {entry.kind === "PR" && (
         <>
           <PullDetails pr={entry.value} data={data} />
@@ -483,9 +436,9 @@ function Details({
           <Conflicts prs={[entry.value]} data={data} project={project} />
           <Overlaps entry={entry} data={data} />
           <Findings prs={[entry.value]} data={data} project={project} />
-          {recorded && (
+          {bound && (
             <PullCause
-              projectId={recorded.id}
+              projectId={bound.id}
               number={entry.value.number}
               title={entry.value.title}
               taskIds={data.tasks
@@ -523,7 +476,9 @@ function Details({
         </>
       )}
       {entry.kind === "Agent" && <Overlaps entry={entry} data={data} />}
-      {entry.kind === "Agent" && publish(entry.value)}
+      {entry.kind === "Agent" && (
+        <Publish agent={entry.value} data={data} source={entry} />
+      )}
       {entry.kind === "Agent" && !chat && (
         <MarkFinished agent={entry.value} from={entry} />
       )}
@@ -552,9 +507,7 @@ function Details({
       {related.length > 0 && (
         <>
           <h2>Linked work</h2>
-          {related.filter((e) => e.kind !== "Agent").map(row)}
-          {left.map((a) => row(agentEntry(a)))}
-          <FinishedAgents agents={finished} row={(a) => row(agentEntry(a))} />
+          {related.map(row)}
         </>
       )}
       {entry.kind === "Agent" && !chat && <Answer agent={entry.value} />}
@@ -585,10 +538,7 @@ function Details({
             onClick={() => show({ kind: "start", entry })}
           >
             <Zap />
-            {planned
-              ? "Start another agent"
-              : (entry.kind === "Issue" ? "Investigate" : "Run") +
-                " with dstack"}
+            {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
           </button>
           <Reason>{problem}</Reason>
         </>
@@ -598,6 +548,9 @@ function Details({
 }
 
 export const inspect: Popup<Props> = {
-  className: ({ entry }, { locate }) => (locate(entry).entry ? "drawer" : ""),
+  className({ entry }, { locate }) {
+    const { entry: found } = locate(entry);
+    return !found ? "" : isTask(found) ? "drawer task-panel" : "drawer";
+  },
   Content: Inspect,
 };

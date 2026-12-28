@@ -7,7 +7,7 @@ import { areaViewsOf } from "./lib/views.mjs";
 // One bot can do several things on a pull request, and each has its own rights.
 await proveDemo(async (demo) => {
   const { page, base, map, tabs, dialog, button, pickBot, readPrompt } = demo;
-  const { mate, nav } = demo;
+  const { mate, nav, newAgent, openLine, openMore } = demo;
   const views = areaViewsOf(demo);
   const posting = dialog.getByText("Reviews are posted as sample-owner");
   const work = (name) =>
@@ -19,12 +19,14 @@ await proveDemo(async (demo) => {
   const open = async () => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/browser/tasks/1000");
+    await openMore();
     await button("Choose a bot").first().click();
   };
   const started = async (name, use) => {
     await button("Start " + name).click();
     await dialog.locator(".launch-actions").waitFor({ state: "detached" });
-    await dialog
+    const agents = await openLine("Agents");
+    await agents
       .locator(".session", { hasText: "Fix native input focus… · " + name })
       .filter({ hasText: "Working" })
       .locator(".row")
@@ -85,7 +87,8 @@ await proveDemo(async (demo) => {
     await page.goto(base + "/?demo#projects/browser");
     await tabs.getByText("Tasks").click();
     await map.getByText("Update tracker blocking rules").click();
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await openMore();
+    await newAgent.click();
     await pickBot(name);
     assert.equal(await work(review).count(), 0);
   }

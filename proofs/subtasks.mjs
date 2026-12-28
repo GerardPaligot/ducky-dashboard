@@ -40,7 +40,9 @@ await proveDemo(async (demo) => {
   assert.equal(await map.getByText(child, { exact: true }).count(), 0);
   await map.getByRole("button", { name: /^Completed 1/ }).click();
   await map.getByText(child, { exact: true }).click();
-  await dialog.getByText("New agent").click();
+  // It is completed, so a new agent is under More.
+  await demo.openMore();
+  await demo.newAgent.click();
   await pickBot("Implementer");
   assert.doesNotMatch(await readPrompt(), /Parent task|Child tasks/);
   await adjust();
@@ -52,7 +54,7 @@ await proveDemo(async (demo) => {
   await related.uncheck();
   assert.doesNotMatch(await readPrompt(), /Parent task|Child tasks/);
   await button("Cancel").click();
-  await dialog.getByText(grandchild).click();
+  await (await demo.openLine("Linked tasks")).getByText(grandchild).click();
   await dialog.getByRole("heading", { name: grandchild }).waitFor();
   await page.keyboard.press("Escape");
   await map.getByRole("button", { name: /^All 4/ }).click();

@@ -14,7 +14,7 @@ async function parts(dialog) {
 // What an agent last wrote, from the demo.
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, nav, map } = demo;
-  const { shot, wide, narrow, fits } = demo;
+  const { shot, wide, narrow, fits, openLine } = demo;
   await page
     .context()
     .grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
@@ -72,7 +72,8 @@ await proveDemo(async (demo) => {
   await dialog.getByText(/so this is not its final answer/).waitFor();
   assert.equal(await button("Show all").count(), 0);
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2319");
-  await dialog.getByText("Search while typing").first().click();
+  const agents = await openLine("Agents");
+  await agents.getByText("Search while typing").first().click();
   await dialog.getByRole("heading", { name: "Search while typing" }).waitFor();
   await dialog.getByRole("heading", { name: /^Changes/ }).waitFor();
   const last = dialog.getByRole("heading", { name: "Last message" });

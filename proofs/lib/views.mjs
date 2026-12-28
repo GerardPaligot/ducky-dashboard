@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { later } from "./page.mjs";
 
 // The contrast of an element with what is behind it, for its text or its lines. With
-// `fill`, it is for the background of the element.
+// `fill`, it is for the background of the element. Undefined once the page removed it.
 export const contrast = (target, { fill = false } = {}) =>
   target.evaluate((el, fill) => {
+    if (!el.isConnected) return;
     const pen = document
       .createElement("canvas")
       .getContext("2d", { willReadFrequently: true });
@@ -41,6 +42,7 @@ async function readable(dialog) {
     for (const target of await targets.all()) {
       if (!(await target.isVisible())) continue;
       const value = await contrast(target);
+      if (value === undefined) continue;
       const text = await target.evaluate(
         (el) => el.textContent || el.outerHTML,
       );

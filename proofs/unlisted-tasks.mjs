@@ -106,6 +106,10 @@ const proveOn = (size) =>
         `${base}/#projects/${projectId}/tasks/tasks/${encodeURIComponent(id)}`,
       );
     const heading = (name) => dialog.getByRole("heading", { name });
+    // The line under the title. The card can say the same word.
+    const facts = dialog.locator(".task-facts");
+    const inAgents = async (title) =>
+      (await tools.openLine("Agents")).getByText(title).first().waitFor();
     const show = async (name) => {
       assert(await fits(dialog));
       await shot(name + "-" + size);
@@ -114,7 +118,7 @@ const proveOn = (size) =>
     // From now on, the page notes each title that the details had.
     await go(merged);
     await heading(task.title).waitFor();
-    await dialog.getByText("Open", { exact: true }).waitFor();
+    await facts.getByText("Open", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: /^Merge/ }).click();
     await button("Merge").waitFor();
     await page.evaluate(() => {
@@ -134,16 +138,17 @@ const proveOn = (size) =>
     await button("Merge").click();
     await reread;
     await heading(task.title).waitFor();
-    await dialog.getByText("Open", { exact: true }).waitFor();
-    await dialog.getByText("No linked open pull requests.").waitFor();
-    await dialog.getByText("Author of the change").first().waitFor();
+    await facts.getByText("Open", { exact: true }).waitFor();
+    // Without a pull request, there is no line for them.
+    await heading("Pull requests").waitFor({ state: "detached" });
+    await inAgents("Author of the change");
     await show("merged-open");
 
     // GitHub closes the issue, still without listing it.
     task.completed = true;
     await page.clock.runFor(61000);
-    await dialog.getByText("Completed", { exact: true }).waitFor();
-    await dialog.getByText("Author of the change").first().waitFor();
+    await facts.getByText("Completed", { exact: true }).waitFor();
+    await inAgents("Author of the change");
     await later(button("Remove its worktrees"));
     await show("merged-completed");
     const titles = await page.evaluate(() => [...window.titles]);
@@ -154,17 +159,18 @@ const proveOn = (size) =>
 
     await page.reload();
     await heading(task.title).waitFor();
-    await dialog.getByText("Completed", { exact: true }).waitFor();
+    await facts.getByText("Completed", { exact: true }).waitFor();
 
     // An old one opens from its address, and the list keeps its size.
     await go(old);
     await heading("Old task").waitFor();
-    await dialog.getByText("Completed", { exact: true }).waitFor();
-    await dialog.getByText("Agent of the old task").first().waitFor();
+    await facts.getByText("Completed", { exact: true }).waitFor();
+    await inAgents("Agent of the old task");
     await show("old");
 
     // It also gets a new agent.
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await tools.openMore();
+    await tools.newAgent.click();
     await later(dialog.getByRole("radio", { name: /^Builder/ }));
     await dialog.getByRole("radio", { name: /^Builder/ }).check();
     assert.equal(await dialog.getByText(/not in the project/).count(), 0);

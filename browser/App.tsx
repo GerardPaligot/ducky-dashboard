@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
 import { type WorktreePlace } from "../shared/schema/worktrees.ts";
@@ -29,6 +29,7 @@ import {
   projectRoute,
   worktreeHash,
   worktreeRoute,
+  type LineId,
   type Overlay,
   type Page,
   type ProjectTab,
@@ -37,6 +38,7 @@ import { needs as needsIn } from "./lib/needs.ts";
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
 import { projectCards } from "./lib/projects.ts";
+import { type Kept } from "./lib/screen.ts";
 import { noticesFor } from "./lib/services.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
@@ -68,6 +70,7 @@ export function App() {
   const { projectId, taskId, tab } = route;
   const [worktreePlace, setWorktreePlace] = useState(worktreeRoute);
   const [overlay, setOverlay] = useState<Overlay>();
+  const kept = useRef<Kept>(undefined);
   const [wanted, setWanted] = useState(openFromHash);
   const [spot, setSpot] = useState<string>();
   const [collapsed, setCollapsed] = useState(false);
@@ -143,8 +146,8 @@ export function App() {
     filter.setQuery("");
     document.querySelector("main")?.scrollTo(0, 0);
   }
-  function viewTask(id?: string) {
-    if (id === taskId) return;
+  function viewTask(id?: string, line?: LineId) {
+    if (id === taskId && !line) return;
     // Its tab is the last entry of the history. A second one would need two times Back.
     if (!id && history.state?.overTab) {
       history.back();
@@ -152,7 +155,7 @@ export function App() {
     }
     const push = !!id && !taskId;
     const state = push ? { overTab: true } : history.state;
-    move(projectHash(projectId!, { taskId: id, tab }), push, state);
+    move(projectHash(projectId!, { taskId: id, line, tab }), push, state);
   }
   function showTab(next: ProjectTab) {
     const limited = !!(worktreePlace.taskId || worktreePlace.pull);
@@ -171,7 +174,7 @@ export function App() {
     location.hash = worktreeHash(place);
     document.querySelector("main")?.scrollTo(0, 0);
   }
-  function open(asked: Entry, place = show) {
+  function open(asked: Entry, line?: LineId, place = show) {
     if (asked.kind === "Lesson") {
       const { projectId: home } = asked.value;
       // Only one that waits for the owner has a panel.
@@ -205,8 +208,8 @@ export function App() {
       (task === snapshots.task?.id || tasks.some((t) => t.id === task))
     ) {
       place();
-      viewTask(task);
-    } else place({ kind: "inspect", entry });
+      viewTask(task, line);
+    } else place({ kind: "inspect", entry, linked: { line } });
   }
 
   // A workflow or a design is shown on its task.
@@ -254,6 +257,10 @@ export function App() {
     else viewTask();
   }
 
+  // It starts again once the task is closed.
+  useEffect(() => {
+    if (!shown) kept.current = undefined;
+  }, [!shown]);
   useEffect(() => {
     if (!wanted) return;
     const entry = snapshots.card(wanted.item);
@@ -299,10 +306,12 @@ export function App() {
     close,
     filter,
     finish: setOverlay,
-    finishOn: (entry) => open(entry, setOverlay),
+    finishOn: (entry, line) => open(entry, line, setOverlay),
     go,
     notify: notice.notify,
-    open: (entry) => open(entry),
+    kept,
+    linked: route,
+    open: (entry, line) => open(entry, line),
     report: notice.report,
     show,
     showTab,

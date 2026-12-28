@@ -7,19 +7,28 @@ import {
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type Entry } from "../lib/work.ts";
+
+export const canPublish = ({ status, unsent }: Agent) =>
+  !!unsent && ["idle", "done"].includes(status);
 
 // Sends the work of an agent to GitHub, and says what became of the last request.
 export function Publish({
   agent,
   data,
-  ask,
+  source,
+  main,
 }: {
   agent: Agent;
   data: Snapshot;
-  ask: (agent: Agent) => void;
+  // The panel to return to.
+  source?: Entry;
+  main?: boolean;
 }) {
+  const { show } = useDucky();
   const { unsent } = agent;
-  const offered = unsent && ["idle", "done"].includes(agent.status);
+  const offered = canPublish(agent) && unsent;
   const state = publicationState(agent, data.publications);
   if (!offered && !state) return null;
   const pending = state === "sent" || state === "uncertain";
@@ -27,9 +36,9 @@ export function Publish({
     <div className="publish">
       {offered && (
         <button
-          className="secondary"
+          className={main ? "primary" : "secondary"}
           disabled={pending || !!unsent.blocked}
-          onClick={() => ask(agent)}
+          onClick={() => show({ kind: "publish", agent, source })}
         >
           <GitPullRequestArrow />
           {publishLabel(unsent)}

@@ -5,6 +5,7 @@ import { partsOf } from "./lib/project.mjs";
 // Each tab, its address and what it has, with the board and the Back button.
 await proveDemo(async (demo) => {
   const { page, base, map, nav, tabs, button, fits, shot, narrow, wide } = demo;
+  const { openLine } = demo;
   const { area, named, board, hash, chosen, enter, height, onOneLine } =
     partsOf(demo);
   const has = {
@@ -94,6 +95,7 @@ await proveDemo(async (demo) => {
       .getByRole("button", { name: /^Audit background sync retries/ })
       .click();
     const before = hash();
+    await openLine("Linked tasks");
     await task.locator("button.relation").first().click();
     await page.waitForFunction((old) => location.hash !== old, before);
     await page.keyboard.press("Escape");

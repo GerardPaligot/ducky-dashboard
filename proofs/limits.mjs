@@ -9,7 +9,7 @@ const upTo = (most) => Array.from({ length: most }, (_, i) => String(i + 1));
 const timer = "projects/recipes/tasks/example%2Frecipes%2341";
 const change = "Change this limit";
 
-const parts = ({ page, map, dialog }) => ({
+const parts = ({ page, map, now }) => ({
   // The limit of the Mac on Settings, or the one of a project in its tab.
   running: map.getByLabel("Agents at the same time"),
   reviewing: map.getByLabel("Reviewers for one pull request"),
@@ -21,7 +21,7 @@ const parts = ({ page, map, dialog }) => ({
     name: "A pull request opens",
     exact: true,
   }),
-  panel: dialog.getByRole("region", { name: "Workflow" }),
+  panel: now,
   hash: () => new URL(page.url()).hash,
   saved: () => page.getByText("Limit saved").waitFor(),
 });
@@ -73,9 +73,11 @@ await proveDemo(async (demo) => {
 
   // A task waits for the limit of its project. The link opens the tab under the task,
   // also after a reload.
-  const line = (name) => panel.locator("ol > li").filter({ hasText: name });
+  const steps = dialog.getByRole("region", { name: "Steps", exact: true });
+  const line = (name) => steps.locator("ol > li").filter({ hasText: name });
   const waiting = async (note, ...names) => {
     await panel.getByText(note).waitFor();
+    await demo.openLine("Steps");
     for (const name of ["Taster", "Stopwatch"])
       await line(name)
         .getByText(names.includes(name) ? "Waiting for room" : "Working", {
@@ -167,12 +169,13 @@ await proveDemo(async (demo) => {
   await running.selectOption("none");
   await saved();
   await goTo(timer);
+  await demo.openLine("Steps");
   await line("Stopwatch").getByText("Working", { exact: true }).waitFor();
   assert.equal(
-    await panel.getByText(/\d+ agents? (is|are) running/).count(),
+    await dialog.getByText(/\d+ agents? (is|are) running/).count(),
     0,
   );
-  assert.equal(await panel.getByRole("link", { name: change }).count(), 0);
+  assert.equal(await dialog.getByRole("link", { name: change }).count(), 0);
   await goTo("projects/recipes/workflow");
   await above.waitFor({ state: "detached" });
 
@@ -463,7 +466,7 @@ await prove(async (tools) => {
   await shot("ten-in-trigger-phone");
   await wide();
   await visit(`projects/${id}/tasks/42`);
-  await button("New agent").click();
+  await button("Start").click();
   await dialog.getByRole("radio", { name: /^Coder/ }).check();
   const group = dialog.getByRole("group", { name: "Reviewers for this task" });
   const boxes = group.getByRole("checkbox");

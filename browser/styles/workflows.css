@@ -202,51 +202,31 @@ h4.any-time {
   padding: 9px 12px;
   cursor: grab;
 }
-.task-workflow {
-  margin-block: 16px;
-  padding: 14px;
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
+.run-steps ul {
+  margin-top: 6px;
 }
-.task-workflow h3 {
-  margin-bottom: 6px;
+.run-steps h4.any-time {
+  margin-top: 14px;
 }
-.popup .task-workflow p {
-  margin-block: 6px;
-}
-.task-workflow p a {
-  display: inline;
-  margin: 0;
-  text-decoration: underline;
-}
-.task-workflow :is(ol, ul) {
-  margin-block: 10px;
-}
-.task-workflow li {
+.run-steps li {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: 10px;
   padding-block: 7px;
   font-size: 12px;
 }
-.task-workflow li > svg {
+.run-steps li > svg {
   margin-top: 2px;
   color: var(--tone, var(--dim));
 }
-.task-workflow li > .idle {
+.run-steps li > .idle {
   color: var(--dim);
 }
-.task-workflow b {
+.run-steps b {
   font-weight: 500;
   font-size: 13px;
 }
-.task-workflow small {
-  display: block;
-  margin-top: 3px;
-  color: var(--dim);
-  font-size: 12px;
-}
-.task-workflow li > span > button {
+.run-steps li > span > button {
   margin-top: 6px;
   padding: 5px 9px;
   font-size: 12px;

@@ -52,23 +52,24 @@ export function IntoRed({
   );
 }
 
-// The button, or why the owner's pull request is not ready.
-export function MergeState({ pr, source, main }: Props) {
+// Why the owner's pull request is not ready, or what to know before its merge.
+export function MergeNote({ pr }: Pick<Props, "pr">) {
   const { pulls } = useDucky();
   const reason = mergeRefusal(pr, below(pr, pulls));
-  if (!reason)
-    return (
-      <div className="mb-4">
-        <IntoRed pr={pr} />
-        <MergeButton pr={pr} source={source} main={main} />
-      </div>
-    );
-  return (
-    pr.mine && (
-      <>
-        <p>Not ready to merge · {reason}</p>
-        <IntoRed pr={pr} />
-      </>
-    )
+  return reason && !pr.mine ? null : (
+    <>
+      {reason && <p>Not ready to merge · {reason}</p>}
+      <IntoRed pr={pr} />
+    </>
   );
 }
+
+// The button, or why there is none.
+export const MergeState = ({ pr, source }: Omit<Props, "main">) => (
+  <>
+    <MergeNote pr={pr} />
+    <div className="mb-4 empty:hidden">
+      <MergeButton pr={pr} source={source} />
+    </div>
+  </>
+);

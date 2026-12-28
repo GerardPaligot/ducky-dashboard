@@ -19,6 +19,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 | Table                        | `server/storage/<topic>.ts`                                                                    | `server/storage/index.ts`                                        |
 | Page                         | `browser/pages/<Name>.tsx`, with a `View`                                                      | `browser/pages/index.ts`, in the order of the menu               |
 | Dialog                       | `browser/panels/<Name>.tsx`, with a `Popup`: its form, request, error and message              | `browser/panels/index.ts`                                        |
+| Card or line of a task       | A component in `browser/components/`, and its words in `browser/lib/stage.ts`                  | See [the screen of a task](flows/task-screen.md)                 |
 | Style                        | `browser/styles/<topic>.css`                                                                   | `browser/styles/index.css`                                       |
 | Answers of the demo          | `browser/demo/routes/<feature>.ts`, for the same addresses, and `browser/demo/data/<topic>.ts` | `browser/demo/routes/index.ts`                                   |
 | Tests                        | `<name>.test.ts` beside the code                                                               |                                                                  |
@@ -27,7 +28,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 
 - `server/access.ts` checks each request before its route runs. A route that says nothing about `access` gets the strict rules: this Mac or a paired device, and the page token for a change. The agent that [leads a project](flows/roadmaps.md), the one of a [final check](flows/workflows.md#the-final-check), the one that [looks at a blocked agent](flows/unblock.md), the one that [learns from the reviews](flows/lessons.md) and those of a [review in Ducky](flows/reviews.md) each have a key for their own routes. `server/access.test.ts` tries every route of the list.
 - `browser/lib/connection.ts` makes every request of the page: `read` for data, `send` for a change. In the demo, `browser/demo/server.ts` answers instead of the server, so a page or a dialog does not need to know.
-- `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs. The address alone holds the tab of a project, and `projectRoute` in `browser/lib/navigation.ts` reads it. Do not keep a copy in a component.
+- `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs. The address alone holds the tab of a project, the task over it and the line to open there, and `projectRoute` in `browser/lib/navigation.ts` reads it. Do not keep a copy in a component.
 - Import from the file that defines something. No other file exports it again.
 
 ## A refresh

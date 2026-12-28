@@ -125,7 +125,8 @@ await prove(async (tools) => {
   assert.equal(mutations.length, 0);
   await button("Confirm stop").click();
   await tools.openTask("Synthetic task");
-  await button("Run with dstack").click();
+  await tools.openMore();
+  await tools.newAgent.click();
   await adjust();
   await model.selectOption("sample-model");
   await reasoning.selectOption("low");
