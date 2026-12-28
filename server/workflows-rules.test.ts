@@ -136,6 +136,29 @@ test("The limit for the changed files makes the reviews wait, and starts none to
   assert.deepEqual(await shown(w), skippedDocs);
 });
 
+test("The limit of GitHub during the start of a review makes it wait, and it then starts", async (t) => {
+  const w = await ruled(t, {});
+  const request = await opened(w);
+  const { services } = w;
+  const { readOpenPR } = services;
+  let back = () => {};
+  let reads = 0;
+  // The first read is the one of the check.
+  services.readOpenPR = async (...given) => {
+    if (++reads === 1) return readOpenPR(...given);
+    if (reads === 2) back = w.limited(40);
+    throw Error("private");
+  };
+  await w.observe();
+  assert.deepEqual(started(w, request), []);
+  assert.equal(await w.at(), "waiting review");
+  assert.match(await noteOf(w), /^Ducky waits for GitHub/);
+  services.readOpenPR = readOpenPR;
+  back();
+  await w.observe();
+  assert.deepEqual(started(w, request), [0, 1]);
+});
+
 test("A reviewer that the change does not need starts nothing, and the task says why", async (t) => {
   const w = await ruled(t);
   const request = await reviewed(w);

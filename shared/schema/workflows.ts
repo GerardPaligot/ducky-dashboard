@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
+import { answering, block } from "./blocks.ts";
 import {
   check,
   checkHistory,
   guarded,
   merging,
   reasonLimit,
+  words,
 } from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
@@ -142,6 +144,8 @@ export const run = z.object({
   result: result.optional(),
   // The final checks, the latest last.
   checks: z.array(check).optional(),
+  // The times when its agent ended its turn and the Chief of Staff looked, the latest last.
+  blocks: z.array(block).optional(),
   // The last commit of its pull request, and when Ducky first saw it. GitHub needs some
   // time to start its CI.
   seenHead: z.object({ commit: text, at: z.iso.datetime() }).optional(),
@@ -179,6 +183,9 @@ export const run = z.object({
   // The steps that Ducky may have asked for after the copy that it was restored from.
   // They start only once the owner resumed it.
   unsure: z.array(stepId).optional(),
+  // Ducky was restored from a copy since it started. Until the owner looked at it, the
+  // Chief of Staff answers none of its agents.
+  restored: z.literal(true).optional(),
 });
 
 export type Run = z.infer<typeof run>;
@@ -188,7 +195,7 @@ export const shownRun = run
   .omit({
     ...{ next: true, done: true, reviews: true },
     ...{ resumed: true, seenHead: true, settled: true, heldUntil: true },
-    ...{ rules: true, skipped: true, late: true },
+    ...{ rules: true, skipped: true, late: true, restored: true },
   })
   .extend({
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
@@ -231,6 +238,8 @@ export const shownWorkflows = z.object({
   rules: z.array(reviewRule).optional(),
   // Only the checkouts where the owner changed it.
   merging: z.array(merging).optional(),
+  // The same for who answers a blocked agent.
+  answering: z.array(answering).optional(),
   // Only the checkouts with an answer.
   history: z.array(checkHistory).optional(),
 });
@@ -252,6 +261,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("merging"),
     ...merging.pick({ sourceId: true, by: true }).shape,
+  }),
+  // Who answers an agent that is blocked in a task of a plan.
+  z.strictObject({
+    type: z.literal("answering"),
+    ...answering.pick({ sourceId: true, by: true }).shape,
   }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
   // When a reviewer reviews. Without `rule`, always.
@@ -275,6 +289,12 @@ export const workflowRequest = z.discriminatedUnion("type", [
       .min(1)
       .max(reasonLimit)
       .regex(/^[^\0]*$/u),
+  }),
+  // Sends the words of the owner to a blocked agent. `block` is the moment that the page
+  // showed.
+  z.strictObject({
+    type: z.literal("answer"),
+    ...{ id: z.uuid(), block: z.uuid(), text: words },
   }),
   z.strictObject({
     type: z.literal("recheck"),

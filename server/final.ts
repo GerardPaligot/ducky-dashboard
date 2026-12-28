@@ -80,7 +80,8 @@ export type FinalStep =
   | { kind: "ready" }
   | { kind: "stop"; reason: string }
   // Something that needs no agent. What comes next follows from it.
-  | { kind: "note"; event: CheckEvent }
+  // `blocked` when its agent ended its turn and pushed nothing.
+  | { kind: "note"; event: CheckEvent; blocked?: true }
   | { kind: "check" | "send" | "merge" };
 
 const wait = (note?: string): FinalStep => ({ kind: "wait", note });
@@ -193,10 +194,15 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
           over(turn, "Its agent ended without one."),
       );
     case "sent":
-      return ask(
-        "The agent that got the work back pushed nothing. " +
-          over(turn, "Read its answer."),
-      );
+      return {
+        kind: "note",
+        event: asked(
+          "The agent that got the work back pushed nothing. " +
+            over(turn, "Read its answer."),
+          now,
+        ),
+        ...(turn.kind === "done" && { blocked: true }),
+      };
     case "back":
       return timesSent(run) >= sendBacks
         ? ask(

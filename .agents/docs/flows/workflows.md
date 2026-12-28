@@ -47,11 +47,11 @@ A workflow can end with a check by a teammate of the kind `chief`. It is another
 4. A new commit ends the answer. Once the agent ended, the check becomes `outdated` and a new one starts. The shared overview also wakes a ready run for it. After `checkLimit` checks in a row without an action of the owner, the owner is asked instead.
 5. The check of a repair has no task. `repairGoal` takes its place, and `checkMethod` gives the criteria.
 6. An agent that ends without an answer, fails or cannot start is a question to the owner, `asked`. It never means "Merge".
-7. After "Send back", the bot that fixes the findings, or the one that `ci` of the workflow names if CI failed, gets the reason. Without that bot, the author gets it. The use is `final-fixer`. When it ends without a new commit, the owner is asked. After `sendBacks` times, the owner is asked instead.
+7. After "Send back", the bot that fixes the findings, or the one that `ci` of the workflow names if CI failed, gets the reason. Without that bot, the author gets it. The use is `final-fixer`. When it ends without a new commit, the owner is asked. In a plan, the Chief of Staff can [answer it](unblock.md) first. After `sendBacks` times, the owner is asked instead.
 8. After "Merge", the run is ready and the owner merges, or Ducky does it as [a merge](merge.md#without-a-click) says.
 9. The run is ready when the owner has to act: `finalAnswer` gives the question or the answer "Merge". `reply` sends the words of the owner to the author, and `recheck` asks for another check. Both name the check that the page showed. If it is not the last one any more, they are refused.
 10. The switch of the workflow, the switch of the planned starts and Stop hold back a check, a message and a merge.
-11. After a restore, `unsure` has `final` in each run with this step, and `settleMerging` puts a project back to **You** unless the replaced database has exactly the same choice. Nothing of the final check starts before Resume.
+11. After a restore, `unsure` has `final` in each run with this step, and `settleRights` puts a project back to **You** unless the replaced database has exactly the same choice. Nothing of the final check starts before Resume.
 
 ### The key of a check
 
@@ -62,6 +62,10 @@ A workflow can end with a check by a teammate of the kind `chief`. It is another
 - **Known limit.** As for the key of a lead, it is not a sandbox. The agent runs with the rights of the owner, and only its prompt forbids the rest.
 
 `history` in the snapshot has the last ten answers of each checkout, how many said "Merge", and how many of those the owner merged with that commit. What Ducky merged counts only in the first number.
+
+## A blocked agent
+
+In a plan of the Chief of Staff, an agent that ended its turn too early can get an answer. See [A blocked agent of a plan](unblock.md).
 
 ## The limits
 
@@ -80,4 +84,4 @@ A start that is ready but has no place keeps `queue` in its waiting state, in a 
 - A plan whose condition is not met any more, and a run that is at another step, lose it.
 - The second gate, in Orca, comes when the start has its own record. It checks the account and the limits then, not the order.
 
-More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. The run of a repair, and an activity about a default branch, raise it to 13. One about an [account](quotas.md) raises it to 15, and the [rules that the reviews teach](lessons.md) raise it to 16. See `raiseForSteps` in `server/storage/format.ts`.
+More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. The run of a repair, and an activity about a default branch, raise it to 13. One about an [account](quotas.md) raises it to 15, and the [rules that the reviews teach](lessons.md) raise it to 16. A [blocked agent](unblock.md) raises it to 17. See `raiseForSteps` in `server/storage/format.ts`.

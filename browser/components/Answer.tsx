@@ -12,7 +12,8 @@ import { Markdown } from "./Markdown.tsx";
 // In pixels. The style of a shortened message has the same height.
 const shortHeight = 320;
 
-function Message({ text }: { text: string }) {
+// What an agent wrote. A long text shows its start first.
+export function Message({ text }: { text: string }) {
   const content = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
   const [long, setLong] = useState(false);

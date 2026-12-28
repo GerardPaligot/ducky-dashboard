@@ -1,4 +1,5 @@
 import { sep } from "node:path";
+import { openBlock } from "../shared/blocked.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { justLaunched } from "../shared/launch.ts";
@@ -9,11 +10,13 @@ import {
   type Assignment,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
+import { type BlockedStep } from "../shared/schema/blocks.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { reviewersOfRun } from "../shared/workflows.ts";
+import { chiefFor, launchAt } from "./blocks.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
@@ -51,7 +54,7 @@ export function openingOf(
 
 // What says the account of a new agent. Undefined for a message to the agent that wrote the
 // code, which keeps its own.
-type Launcher =
+export type Launcher =
   | (Pick<LaunchRequest, "account" | "bot" | "orchestrator" | "provider"> & {
       // The owner asked for it, so no account holds it back.
       byOwner?: true;
@@ -68,12 +71,44 @@ export const withOwner = <T extends NonNullable<Launcher>>(
     ? { ...launcher, byOwner: true }
     : launcher;
 
+// The blocked agent, which keeps its account. Undefined for the one that wrote the code, as
+// for its other messages.
+export function answeredBy(
+  run: Run,
+  step: BlockedStep,
+  projects: Projects,
+): Launcher {
+  const { agentId, existingAgentId, account, orchestrator, provider } =
+    launchAt(run, step, projects) ?? {};
+  if (!agentId || existingAgentId || step === "code" || step === "open") return;
+  return {
+    ...{ orchestrator: orchestrator!, provider: provider! },
+    account: projects.agentAccount(agentId) ?? account,
+  };
+}
+
 // The agents that the step of a run still has to start.
-export function toStart(run: Run, projects: Projects): Launcher[] {
+export function toStart(
+  run: Run,
+  stores: Pick<Stores, "bots" | "projects" | "workflows">,
+): Launcher[] {
+  const { projects } = stores;
   const { next, settled = 0, state } = run;
   if (state.kind !== "waiting") return [];
   const missing = ({ requestId }: { requestId: string }) =>
     !projects.assignment(requestId);
+  // Nothing else starts while its agent is blocked.
+  const blocked = openBlock(run);
+  if (blocked) {
+    const { block, state } = blocked;
+    if (state.kind === "looking")
+      return missing({ requestId: block.id })
+        ? [chiefFor(stores, run)?.settings]
+        : [];
+    return state.kind === "sent" && missing(state)
+      ? [answeredBy(run, block.step, projects)]
+      : [];
+  }
   const { open, fix, conflicts } = next;
   switch (state.step) {
     case "code":
@@ -300,7 +335,11 @@ export function createSlots({
     const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
       if (dismissed || state.kind !== "waiting" || !state.queue) return [];
-      const count = countOf(id, projectId, toStart(run, projects));
+      const count = countOf(
+        id,
+        projectId,
+        toStart(run, { bots, projects, workflows }),
+      );
       return [{ ...state.queue, id, createdAt, count, of: projectId }];
     });
     const learning = lessons

@@ -45,6 +45,7 @@ import {
 } from "../lib/steps.ts";
 import { age, agentEntry, prEntry, taskEntry } from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
+import { Unblocked } from "./BlockedAgents.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { GoesOn } from "./Quotas.tsx";
@@ -348,6 +349,7 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
           {detail} {state.kind === "waiting" && <GoesOn queue={state.queue} />}
         </p>
       )}
+      <Unblocked runId={step.launchId} title={step.title} />
       {state.kind === "ready" && merge?.refusal && (
         <p>Not ready to merge · {merge.refusal}</p>
       )}

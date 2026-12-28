@@ -62,7 +62,7 @@ test("The prompt of a shared worktree protects the work of the others", () => {
     const fixes = [
       ...["auto", "perf-improver", "ci-fixer", "review-fixer"],
       ...["conflict-fixer", "findings-fixer", "final-fixer", "custom"],
-      ...["code-simplifier", "docs-writer", "docs-updater"],
+      ...["code-simplifier", "docs-writer", "docs-updater", "block-fixer"],
     ].includes(id);
     assert.equal(/Commit on that branch/.test(text), fixes, id);
     assert.equal(/Do not change its branch/.test(text), !fixes, id);

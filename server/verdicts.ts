@@ -24,6 +24,7 @@ import { hashOf, withoutAddresses } from "./leads.ts";
 import { ok, refuse, type Answer, type Picture } from "./route.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Stores } from "./storage/index.ts";
+import { isAtWork } from "./turns.ts";
 
 // The check that this key belongs to, as long as it is the last one of its workflow.
 export function findCheck(
@@ -84,11 +85,7 @@ async function isAlive(
     ducky.projects.assignment(requestId),
     catalog ?? (await ducky.directory()),
   );
-  return (
-    turn.kind === "working" ||
-    (turn.kind === "unsure" && !turn.rested) ||
-    (turn.kind === "lost" && !!turn.hidden && !turn.gone)
-  );
+  return isAtWork(turn);
 }
 
 // How long an answer about an agent also counts for the images.

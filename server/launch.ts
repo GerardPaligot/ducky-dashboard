@@ -96,7 +96,13 @@ import { hideFolder } from "./specs.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Workflows } from "./storage/workflows.ts";
-import { alone, busy, findDesigned, findWorktree } from "./worktrees.ts";
+import {
+  alone,
+  busy,
+  findBlocked,
+  findDesigned,
+  findWorktree,
+} from "./worktrees.ts";
 
 const trackerServices = { asana: "Asana", github: "GitHub" } as const;
 
@@ -398,6 +404,10 @@ export type Planning = {
     // Why this is not the design that the owner saw.
     refuse?: () => Promise<string | undefined>;
   };
+  // Only for an agent of a workflow that ended its turn before its step was done: the title
+  // of its task, and its worktree for who looks at it. The message to it goes only to the
+  // agent that did nothing since `updatedAt`.
+  blocked?: { title: string; place?: string; updatedAt?: string };
   // Only to learn from the reviews of a project.
   learns?: true;
   // Only to write the rules that the owner accepted.
@@ -518,7 +528,13 @@ export async function launch(
   if (chatJobs.includes(profile)) return error(400, onlyFromProject);
   const checks = profile === "final-checker";
   const finishes = profile === "final-fixer";
-  if ((checks || finishes) && !planning.workflow)
+  const { blocked } = planning;
+  const looks = profile === "block-checker";
+  const replies = profile === "block-fixer";
+  if (
+    ((checks || finishes) && !planning.workflow) ||
+    (looks || replies) !== !!blocked
+  )
     return error(400, "Only the workflow of a task starts this.");
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
@@ -643,7 +659,8 @@ export async function launch(
   // A workflow reads the pull request again and decides again, instead of asking the
   // owner to do it.
   const solving = (conflicts || checks || finishes) && !!planning.workflow;
-  const stale = solving || (planning.workflow && canPost(profile)) ? 502 : 409;
+  const stale =
+    solving || replies || (planning.workflow && canPost(profile)) ? 502 : 409;
   const isOurs = (found?: PR) =>
     found?.branch === branch && found?.isCrossRepository === false;
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
@@ -659,6 +676,10 @@ export async function launch(
     } catch (problem) {
       return error(502, unreadPull(explain("GitHub", problem)));
     }
+  } else if (blocked) {
+    // Its workflow knows the task, which can be completed since.
+    data = { tasks: [], prs: [], errors: {} };
+    title = blocked.title;
   } else if (repair) {
     broken = await readBroken(services, project.repository, repair);
     data = { tasks: [], prs: [], errors: {} };
@@ -728,6 +749,7 @@ export async function launch(
     return error(409, newCommit);
   if (
     prNumber &&
+    !blocked &&
     (!pr || pr.number !== prNumber || (revision && pr.headRefOid !== revision))
   )
     return error(
@@ -992,27 +1014,37 @@ export async function launch(
     );
   };
   const findPlace = (current: Catalog) =>
-    pr
-      ? findWorktree(
+    looks
+      ? findBlocked(
           services.git,
           current,
           project.sourceId,
-          pr,
+          blocked!.place,
           request.orchestrator,
           others(),
           projects.publications(),
-          share ? mates() : undefined,
         )
-      : findDesigned(
-          services.git,
-          current,
-          project.sourceId,
-          planning.design?.branchOf ?? requestId,
-          worktreeId,
-          request.orchestrator,
-          others(),
-          projects.publications(),
-        );
+      : pr
+        ? findWorktree(
+            services.git,
+            current,
+            project.sourceId,
+            pr,
+            request.orchestrator,
+            others(),
+            projects.publications(),
+            share ? mates() : undefined,
+          )
+        : findDesigned(
+            services.git,
+            current,
+            project.sourceId,
+            planning.design?.branchOf ?? requestId,
+            worktreeId,
+            request.orchestrator,
+            others(),
+            projects.publications(),
+          );
   // `place` is the worktree to share, and `apart` why a reviewer gets a new one instead.
   const begin = async (
     place = worktreeId,
@@ -1116,7 +1148,16 @@ export async function launch(
             a.orchestrator === request.orchestrator &&
             a.provider === request.provider,
         );
-        if (!target?.cwd || !(await cleanCheckout(services.git, target.cwd)))
+        // A blocked agent can have work that is not committed.
+        if (blocked && target && target.updatedAt !== blocked.updatedAt)
+          return error(
+            stale,
+            "This agent did something since. Nothing was sent.",
+          );
+        if (
+          !target?.cwd ||
+          (!blocked && !(await cleanCheckout(services.git, target.cwd)))
+        )
           return error(
             stale,
             "Select an idle project agent with a clean checkout.",
@@ -1132,7 +1173,7 @@ export async function launch(
         if (!now || "body" in now || now.updatedAt !== target.updatedAt)
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
-            solving || !now || ("body" in now && now.status === 502),
+            solving || replies || !now || ("body" in now && now.status === 502),
           );
         await checkAuthor();
         await checkPull();

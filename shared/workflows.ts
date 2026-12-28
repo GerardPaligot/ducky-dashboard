@@ -1,4 +1,15 @@
 import { reviewsArchitecture } from "./architecture.ts";
+import {
+  answeringOf,
+  askingBlock,
+  blockLaunches,
+  chiefOf,
+  isLooked,
+  longestShown,
+  lookingNote,
+  tailOf,
+  withUnsent,
+} from "./blocked.ts";
 import { botsOf } from "./bots.ts";
 import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
 import { type Findings } from "./findings.ts";
@@ -465,6 +476,8 @@ export function showRun(
     resumed: __,
     seenHead: ___,
     rules: ____,
+    restored: _____,
+    blocks,
     ...run
   }: Run,
   // Whether this launch was started.
@@ -473,6 +486,13 @@ export function showRun(
   const { open, review, fix, final, conflicts } = next;
   return {
     ...run,
+    // The pages read every run often, and a whole answer can be long.
+    ...(blocks && {
+      blocks: withUnsent(blocks, started).map((b) => ({
+        ...b,
+        said: tailOf(b.said, longestShown),
+      })),
+    }),
     ...(final?.byYou && { byYou: true as const }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
@@ -685,13 +705,16 @@ export function agentsOf(
     steps,
     conflicts,
     checks,
-  }: Pick<ShownRun, "steps"> & Pick<Partial<ShownRun>, "conflicts" | "checks">,
+    blocks,
+  }: Pick<ShownRun, "steps"> &
+    Pick<Partial<ShownRun>, "conflicts" | "checks" | "blocks">,
   assignments: Assignment[] = [],
 ) {
   const ids = [
     ...steps.map((s) => s.requestId),
     ...(conflicts?.requestIds ?? []),
     ...checkLaunches({ checks }),
+    ...blockLaunches({ blocks }),
   ];
   return new Set(
     assignments
@@ -767,6 +790,8 @@ export function followedAs(
   assignments: Assignment[] = [],
 ): "next" | "ready" | undefined {
   const mine = runs.filter((r) => agentsOf(r, assignments).has(agent.id));
+  // The question is about the agent that is blocked, and about who looked at it.
+  if (mine.some(askingBlock)) return "ready";
   // The notification about the project speaks for the agent too.
   if (mine.some(({ state }) => state.kind === "waiting" && !state.you))
     return "next";
@@ -804,6 +829,19 @@ export const mergesItself = (
   data: Pick<Snapshot, "bots" | "workflows">,
 ) =>
   workflowOf(data.workflows?.saved, sourceId).on && letsMerge(sourceId, data);
+
+// Whether the Chief of Staff answers the blocked agents of the plans of a project.
+export function answersItself(
+  sourceId: string,
+  { bots, workflows }: Pick<Snapshot, "bots" | "workflows">,
+) {
+  const { final, on } = workflowOf(workflows?.saved, sourceId);
+  return (
+    on &&
+    answeringOf(workflows?.answering, sourceId).by === "lead" &&
+    !!chiefOf(bots, sourceId, final)
+  );
+}
 
 // Who merged the pull request of a workflow after its final check, if someone did.
 export function mergerOf(run: Pick<ShownRun, "checks">) {
@@ -890,6 +928,14 @@ export function runLabel(run: ShownRun): {
           label: "Checking its project again",
           detail: state.note,
         };
+      const asks = askingBlock(run)?.asks;
+      if (asks)
+        return {
+          ...{ tone: "waiting", label: "Needs you" },
+          detail: asks.question ?? asks.reason,
+        };
+      if (isLooked(run))
+        return { tone: "running", label: lookingNote, detail: state.note };
       const needsOwner = state.you || state.project;
       return {
         tone: needsOwner ? "waiting" : "running",

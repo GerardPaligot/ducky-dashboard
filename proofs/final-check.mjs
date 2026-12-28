@@ -234,7 +234,9 @@ await proveDemo(async (demo) => {
     has: page.getByRole("heading", { name: /^Since you left/ }),
   });
   await away.getByRole("button", { name: /^Show \d+ more$/ }).click();
-  await away.getByText("The final check asks you").waitFor();
+  await away
+    .getByRole("button", { name: "The Chief of Staff asks you " + asking })
+    .waitFor();
   await away.getByText("Ducky merged a pull request").waitFor();
   await away.getByText("The icon shows the next watering").waitFor();
   await area("away", away);

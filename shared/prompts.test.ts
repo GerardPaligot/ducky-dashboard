@@ -38,6 +38,12 @@ const added = {
   "docs-writer": "967c86fa0d54c1c8",
 };
 
+// The uses that unblock an agent of a plan.
+const unblocking = {
+  "block-checker": "7ee649fcb495e4e0",
+  "block-fixer": "82adb2d8d91dc2cc",
+};
+
 // The use that learns from the reviews.
 const learning = { "lesson-finder": "27a1590f5295ebaa" };
 
@@ -54,5 +60,7 @@ test("The prompt of each use stays as the owner knows it", () => {
         .slice(0, 16),
     ]),
   );
-  assert.deepEqual(digests, { ...before, ...added, ...learning });
+  assert.deepEqual(digests, {
+    ...{ ...before, ...added, ...unblocking, ...learning },
+  });
 });

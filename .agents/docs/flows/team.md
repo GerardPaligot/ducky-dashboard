@@ -25,3 +25,7 @@ The old bots of My team are deleted, with their rows. A project keeps the row of
 ## Who merges
 
 This is never copied. A project whose bots were all deleted can still have "Chief of Staff" there. The copied workflow can have a final check, and Ducky would then merge without a choice of the owner. So the copy puts this project back to **You**. It keeps the guarded files, because they belong to the repository.
+
+## Who answers a blocked agent
+
+This is never copied either, for the same reason: a project that is empty can still have "Chief of Staff" in the table `answering`. The copy puts it back to **You**, and My team refuses the request.

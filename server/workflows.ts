@@ -19,6 +19,15 @@ import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
 import { limitsOf, reviewersName } from "../shared/limits.ts";
 import { pausedNote, planDays } from "../shared/plans.ts";
 import { alwaysNote, alwaysReviews, whySkipped } from "../shared/rules.ts";
+import {
+  askingBlock,
+  blockState,
+  openBlock,
+  chiefOf,
+  noChief,
+  placeOf,
+} from "../shared/blocked.ts";
+import { type BlockedStep, type BlockEvent } from "../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import {
   conflictLimit,
@@ -29,7 +38,10 @@ import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { orchestratorNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import {
   author,
   stepId,
@@ -78,6 +90,7 @@ import {
   type FinalFacts,
   type Merged,
 } from "./final.ts";
+import { whyOwner } from "./blocks.ts";
 import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { hashOf } from "./leads.ts";
@@ -99,11 +112,14 @@ import {
   silent,
   toStart,
   type Held,
+  type Launcher,
   type Slots,
   withOwner,
 } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { takesBots } from "./team.ts";
+import { stop, wait } from "./turns.ts";
+import { createUnblock } from "./unblock.ts";
 import { alone } from "./worktrees.ts";
 
 // What became of the agent of a step.
@@ -132,7 +148,7 @@ type Review = {
   turn: Turn;
 };
 
-type Pull = {
+export type Pull = {
   number: number;
   url: string;
   state: "OPEN" | "CLOSED" | "MERGED";
@@ -196,6 +212,9 @@ export type Facts = {
   changes?: string[] | "unread";
   // Only once every review, or the fix, ended.
   findings?: Found | "unread";
+  // What its first agent left in its worktree. Only where the owner opens the pull request
+  // and the Chief of Staff can answer the agent.
+  work?: "some" | "none" | "unread";
   // Only with a final check, once the pull request is open.
   final?: Pick<
     FinalFacts,
@@ -203,14 +222,19 @@ export type Facts = {
   >;
 };
 
-type Waiting = Extract<RunState, { kind: "waiting" }>;
+// `blocked` when only the end of its agent keeps the step from going on, so that the Chief
+// of Staff can answer it. No run keeps it.
+type Blockable = { blocked?: BlockedStep };
 
-type Stopped = Omit<Extract<RunState, { kind: "stopped" }>, "at">;
+export type Waiting = Extract<RunState, { kind: "waiting" }> & Blockable;
+
+export type Stopped = Omit<Extract<RunState, { kind: "stopped" }>, "at"> &
+  Blockable;
 
 type Ready = Omit<Extract<RunState, { kind: "ready" }>, "at">;
 
 // When it ends, `advance` says when.
-type Next = Waiting | Stopped | Ready;
+export type Next = Waiting | Stopped | Ready;
 
 export type Decision =
   | Next
@@ -223,7 +247,7 @@ export type Decision =
     }
   // What the final check needs next.
   | { kind: "check" | "send" | "merge"; pull: Pull }
-  | { kind: "note"; event: CheckEvent }
+  | ({ kind: "note"; event: CheckEvent } & Blockable)
   // It is ready, and nothing changed.
   | { kind: "same" }
   // The owner merged or closed the pull request, so nothing is left to do.
@@ -231,11 +255,6 @@ export type Decision =
 
 // With what the steps ended with, once they did.
 type Decided = { decision: Decision; result?: Result };
-
-const wait = (step: StepId, note?: string, you?: true): Waiting => ({
-  ...{ kind: "waiting", step, note },
-  ...(you && { you }),
-});
 
 // Nothing could be checked, so what waits for the owner still does.
 const still = ({ state }: Pick<Run, "state">, step: StepId, note?: string) =>
@@ -249,16 +268,27 @@ const still = ({ state }: Pick<Run, "state">, step: StepId, note?: string) =>
 const queueAt = ({ state }: Run, step: StepId) =>
   state.kind === "waiting" && state.step === step ? state.queue : undefined;
 
-const stop = (step: StepId, reason: string): Stopped => ({
-  ...{ kind: "stopped", step, reason },
-});
+// What a step waits for or stops with, when its agent ended its turn as it should.
+const blockedAt = <T extends Next>(
+  step: BlockedStep,
+  { kind }: Turn,
+  next: T,
+): T => (kind === "done" ? { ...next, blocked: step } : next);
 
-const withTime = (next: Next): RunState =>
-  next.kind === "waiting" ? next : { ...next, at: new Date().toISOString() };
+function withTime(next: Next): RunState {
+  if (next.kind === "ready") return { ...next, at: new Date().toISOString() };
+  const { blocked: _, ...state } = next;
+  return state.kind === "waiting"
+    ? state
+    : { ...state, at: new Date().toISOString() };
+}
 
 const github = "Ducky cannot check GitHub.";
 
 const git = "Ducky cannot check Git.";
+
+const noWork =
+  "The agent has no work to send. Read its answer, or open the pull request.";
 
 // Its project cannot be used now. Nothing of the workflow is lost meanwhile.
 const withoutProject = (
@@ -408,13 +438,21 @@ function fixing(
   if (!rested) return wait(step);
   if (pull.conflicts === undefined) return still(run, step, undecided);
   if (!pushed)
-    return stop(
+    return blockedAt(
       step,
-      "The conflicts are still there, and the agent pushed nothing. Read its answer.",
+      turn,
+      stop(
+        step,
+        "The conflicts are still there, and the agent pushed nothing. Read its answer.",
+      ),
     );
   if (!pull.base) return still(run, step, github);
   if (pull.base === base)
-    return stop(step, "The conflicts are still there after the fix.");
+    return blockedAt(
+      step,
+      turn,
+      stop(step, "The conflicts are still there after the fix."),
+    );
 }
 
 // What the conflicts of a pull request change, when its review can start or when its
@@ -487,8 +525,10 @@ function finish(
   switch (next.kind) {
     case "ready":
       return { decision: ready };
-    case "note":
-      return { decision: next };
+    case "note": {
+      const { blocked, ...note } = next;
+      return { decision: blocked ? { ...note, blocked: step } : note };
+    }
     case "stop":
       return { decision: stop(step, next.reason) };
     case "wait":
@@ -730,13 +770,21 @@ function follow(run: Run, facts: Facts): Decision {
         !("rested" in code && code.rested)
       )
         return wait("open");
-      return wait(
+      if (!asked) {
+        if (facts.work !== "none") return wait("open", "Choose Open PR.", true);
+        // It can have opened the pull request itself.
+        return "rested" in code && code.rested
+          ? blockedAt("code", code, wait("open", noWork, true))
+          : wait("open");
+      }
+      const next = wait(
         "open",
-        asked
-          ? "The agent opened no pull request. Read its answer."
-          : "Choose Open PR.",
+        "The agent opened no pull request. Read its answer.",
         true,
       );
+      return "rested" in code && code.rested
+        ? blockedAt("open", code, next)
+        : next;
     }
     return { kind: "start", step: "open" };
   }
@@ -768,6 +816,26 @@ function reviewedAs(turn: Turn, before: Reviewed | undefined, at?: string) {
   if (end) return { end, at } satisfies Reviewed;
   return "unread" in turn ? before : undefined;
 }
+
+// What a workflow starts, and what only that start knows.
+export type Starting = {
+  step: StepId;
+  requestId: string;
+  orchestrator: OrchestratorId;
+  // The agent that gets a message, instead of a new agent.
+  agentId?: string;
+  launcher: Launcher;
+  // Absent for a blocked agent, whose start reads nothing from GitHub.
+  readsGitHub?: true;
+  // What the task says while it waits.
+  hold(note: string): Waiting;
+  // Why it must not start now. Read again just before it does.
+  off(sourceId: string): string | undefined;
+  wasStarted(): boolean;
+  begin(
+    gate: () => string | undefined,
+  ): Promise<{ status: number; body: object | { error: string } }>;
+};
 
 // A tool can report an agent at rest just before it records how the turn ended.
 const settling = 60_000;
@@ -1104,6 +1172,35 @@ export function createWorkflows(
     }
   }
 
+  // The agents that left work, and when each one last did something.
+  const left = new Map<string, string>();
+
+  // Whether its first agent left something that a pull request could have.
+  async function workOf(
+    { id }: Run,
+    sourceId: string,
+    { agents }: Catalog,
+  ): Promise<Facts["work"]> {
+    const { git } = services;
+    const { agentId, workspaceId: path } = projects.assignment(id) ?? {};
+    // Only the owner can act now, so Git is not asked at each check.
+    const at = agents.find((a) => a.id === agentId)?.updatedAt;
+    if (at && left.get(id) === at) return "some";
+    try {
+      const tree = path && (await git.worktrees(sourceId)).get(path);
+      if (!tree) return "unread";
+      const found = await Promise.all([
+        git.uncommitted(path),
+        git.beyondOrigin(path, tree.head),
+      ]);
+      if (!found.some(Boolean)) return "none";
+      if (at) left.set(id, at);
+      return "some";
+    } catch {
+      return "unread";
+    }
+  }
+
   // The last agent that the final check started.
   function finalLaunch(run: Run) {
     const last = lastCheck(run);
@@ -1176,6 +1273,15 @@ export function createWorkflows(
     }));
     if (fixes.length > settled)
       turns.conflicts = await turnOf(fixes.at(-1), catalog);
+    // What its agent does after an answer is the turn of the step.
+    const block = run.blocks?.at(-1);
+    const answered = block && blockState(block);
+    const reply =
+      answered?.kind === "sent"
+        ? projects.assignment(answered.requestId)
+        : undefined;
+    const replied = reply && (await turnOf(reply, catalog));
+    if (replied && block!.step !== "final") turns[block!.step] = replied;
     if (turns.code.kind === "none")
       turns.code = { kind: "lost", reason: "Its agent was never started." };
     const { repository } = project;
@@ -1196,6 +1302,13 @@ export function createWorkflows(
     }
     const { pull } = facts;
     if (pull && pull !== "unread" && pull.branch) facts.branch = pull.branch;
+    if (
+      !next.open &&
+      !pull &&
+      turns.code.kind === "done" &&
+      (openBlock(run) || !whyOwner(stores, run))
+    )
+      facts.work = await workOf(run, project.sourceId, catalog);
     const reviewed = reviewers.flatMap((r) => of(r) ?? []);
     facts.reviewed = reviewed.find((r) => r.revision)?.revision;
     if (
@@ -1234,7 +1347,10 @@ export function createWorkflows(
           })),
       );
     if (next.final && pull && pull !== "unread" && pull.state === "OPEN") {
-      turns.final = await turnOf(finalLaunch(run), catalog);
+      turns.final =
+        replied && block!.step === "final"
+          ? replied
+          : await turnOf(finalLaunch(run), catalog);
       facts.final = {
         // The time for CI begins once the commit can be checked.
         seenAt:
@@ -1332,27 +1448,17 @@ export function createWorkflows(
     );
   }
 
+  // Every start of a workflow, for a step or for a blocked agent, with the same limits.
   async function start(
     run: Run,
-    decision:
-      | Extract<Decision, { kind: "start" }>
-      | { step: "final"; pull: Pull; findings: number[] },
-    // Absent for the message that asks for the pull request.
-    approved: ApprovedLaunch | undefined,
-    branch: string,
+    starting: Starting,
     catalog: Catalog,
     checkedAt: number,
   ): Promise<Next> {
-    const { step } = decision;
-    // Only the switch of the project asks for the owner there.
-    const hold = (note: string) =>
-      step === "conflicts" || step === "final"
-        ? wait(step, note)
-        : still(run, step, note);
-    const code = projects.assignment(run.id)!;
-    const message = !approved?.bot;
-    const { requestId } = approved ?? run.next.open!;
-    const { orchestrator } = approved ?? code;
+    const { agentId, launcher, orchestrator, requestId, step } = starting;
+    const { begin, hold, off, wasStarted } = starting;
+    const isLimited = () => starting.readsGitHub && services.points.held();
+    const message = agentId !== undefined;
     const tool = orchestratorNames[orchestrator];
     if (message ? catalog.errors.length : silent(catalog, orchestrator))
       return hold(
@@ -1363,11 +1469,10 @@ export function createWorkflows(
     if (access.kind !== "ready")
       return withoutProject(run, step, access.kind, access.reason);
     // It can be archived since it ended.
-    if (message && !catalog.agents.some((a) => a.id === code.agentId))
+    if (message && !catalog.agents.some((a) => a.id === agentId))
       return stop(step, goneFrom(tool));
     const { sourceId } = access.project;
-    const off = () => whyOff(sourceId, step);
-    const reason = off();
+    const reason = off(sourceId);
     if (reason) return wait(step, reason, true);
     // It keeps its rank until it starts.
     const queue = ({ account, by, note }: Held): Waiting => ({
@@ -1377,11 +1482,7 @@ export function createWorkflows(
         ...{ by, account },
       },
     });
-    const place = {
-      id: requestId,
-      launcher: approved?.bot && withOwner(run, requestId, approved),
-      ...{ owner: run.id, sourceId },
-    };
+    const place = { id: requestId, launcher, ...{ owner: run.id, sourceId } };
     const held = slots.held(catalog, place);
     if (held) return queue(held);
     if (!message) {
@@ -1407,7 +1508,7 @@ export function createWorkflows(
         (Date.now() - checkedAt > fresh
           ? "The start took too long, so Ducky checks again."
           : undefined) ??
-        off();
+        off(sourceId);
       const now = workflows.run(run.id);
       return (
         late ??
@@ -1416,7 +1517,71 @@ export function createWorkflows(
           : "This workflow was stopped.")
       );
     };
-    const send = () => {
+    try {
+      // Two new worktrees at once can fail on the lock of the Git config.
+      const { status, body } = await (message
+        ? begin(gate)
+        : alone("start " + sourceId, () => begin(gate)));
+      if (wasStarted()) return wait(step);
+      if (full) return queue(full);
+      if (late) return hold(late);
+      const error = "error" in body ? body.error : "The start was refused.";
+      // Everything is on GitHub, so the pull request may be opening by hand.
+      if (status === 409 && error === nothingToSend)
+        return {
+          ...wait(step, noWork, true),
+          blocked: "code",
+        };
+      // It is missing once an origin was added again.
+      if (error === noDefaultBranch) return wait(step, error, true);
+      if (isLimited()) return hold(unchecked());
+      return status === 502 ? hold(error) : stop(step, error);
+    } catch (error) {
+      if (wasStarted()) return wait(step);
+      if (isLimited()) return hold(unchecked());
+      return error instanceof Refusal && error.status !== 502
+        ? stop(step, error.message)
+        : hold("Ducky could not check everything it needs.");
+    } finally {
+      release();
+    }
+  }
+
+  const launchFor = (
+    catalog: Catalog,
+    request: ApprovedLaunch,
+    how: Omit<Planning, "planned" | "approvedBot">,
+  ) =>
+    launch(
+      services,
+      projects,
+      bots,
+      workflows,
+      designs,
+      catalog,
+      directory,
+      projectSnapshot,
+      request,
+      { ...how, planned: true, approvedBot: true },
+    );
+
+  function startStep(
+    run: Run,
+    decision:
+      | Extract<Decision, { kind: "start" }>
+      | { step: "final"; pull: Pull; findings: number[] },
+    // Absent for the message that asks for the pull request.
+    approved: ApprovedLaunch | undefined,
+    branch: string,
+    catalog: Catalog,
+    checkedAt: number,
+  ): Promise<Next> {
+    const { step } = decision;
+    const code = projects.assignment(run.id)!;
+    const message = !approved?.bot;
+    const { requestId } = approved ?? run.next.open!;
+    const { orchestrator } = approved ?? code;
+    const send = (gate: () => string | undefined) => {
       const agentId = code.agentId!;
       return publish(
         services,
@@ -1433,75 +1598,42 @@ export function createWorkflows(
         },
       );
     };
-    const begin = () => {
-      if (decision.step === "open") return send();
-      const { findings, pull } = decision;
-      const known = { prNumber: pull.number, revision: pull.head! };
-      const request: ApprovedLaunch = {
-        ...approved!,
-        ...known,
-        existingAgentId: message ? code.agentId : undefined,
-        prompt: fillBranch(
-          fillBlanks(approved!.prompt, { ...known, findings }),
-          run.id,
-          branch,
-        ),
-      };
-      const how: Planning = {
-        ...{ planned: true, approvedBot: true, gate },
-        ...{
-          workflow: run.id,
-          branch,
-          sending: findings,
+    const starting: Starting = {
+      ...{ step, requestId, orchestrator, readsGitHub: true },
+      agentId: message ? (code.agentId ?? "") : undefined,
+      launcher: approved?.bot && withOwner(run, requestId, approved),
+      // Only the switch of the project asks for the owner there.
+      hold: (note) =>
+        step === "conflicts" || step === "final"
+          ? wait(step, note)
+          : still(run, step, note),
+      off: (sourceId) => whyOff(sourceId, step),
+      wasStarted: () => !!wasStarted(step, requestId),
+      begin(gate) {
+        if (decision.step === "open") return send(gate);
+        const { findings, pull } = decision;
+        const known = { prNumber: pull.number, revision: pull.head! };
+        const request: ApprovedLaunch = {
+          ...approved!,
+          ...known,
+          existingAgentId: message ? code.agentId : undefined,
+          prompt: fillBranch(
+            fillBlanks(approved!.prompt, { ...known, findings }),
+            run.id,
+            branch,
+          ),
+        };
+        return launchFor(catalog, request, {
+          ...{ gate, workflow: run.id, branch, sending: findings },
           baseRevision: step === "conflicts" ? pull.base : undefined,
           fill:
             step === "final"
               ? (prompt) => fillFinal(run.id, requestId, prompt)
               : undefined,
-        },
-      };
-      const go = () =>
-        launch(
-          services,
-          projects,
-          bots,
-          workflows,
-          designs,
-          catalog,
-          directory,
-          projectSnapshot,
-          request,
-          how,
-        );
-      // Two new worktrees at once can fail on the lock of the Git config.
-      return message ? go() : alone("start " + sourceId, go);
+        });
+      },
     };
-    try {
-      const { status, body } = await begin();
-      if (wasStarted(step, requestId)) return wait(step);
-      if (full) return queue(full);
-      if (late) return hold(late);
-      const error = "error" in body ? body.error : "The start was refused.";
-      // Everything is on GitHub, so the pull request may be opening by hand.
-      if (status === 409 && error === nothingToSend)
-        return wait(
-          step,
-          "The agent has no work to send. Read its answer, or open the pull request.",
-          true,
-        );
-      // It is missing once an origin was added again.
-      if (error === noDefaultBranch) return wait(step, error, true);
-      if (services.points.held()) return hold(unchecked());
-      return status === 502 ? hold(error) : stop(step, error);
-    } catch (error) {
-      if (wasStarted(step, requestId)) return wait(step);
-      if (services.points.held()) return hold(unchecked());
-      return error instanceof Refusal && error.status !== 502
-        ? stop(step, error.message)
-        : hold("Ducky could not check everything it needs.");
-    } finally {
-      release();
-    }
+    return start(run, starting, catalog, checkedAt);
   }
 
   // Which reason of a reviewer the task shows. The page can link to a limit or an account.
@@ -1559,7 +1691,7 @@ export function createWorkflows(
         !reviews.some((r) => r.requestId === requestId)
       )
         continue;
-      const next = await start(
+      const next = await startStep(
         ...([run, decision, approved] as const),
         ...([branch!, catalog, checkedAt] as const),
       );
@@ -1684,13 +1816,24 @@ export function createWorkflows(
     }
   }
 
+  const unblock = createUnblock(services, stores, {
+    ...{ launchFor, start, turnOf, address },
+  });
+
   async function advance(run: Run, catalog: Catalog) {
     const checkedAt = Date.now();
     const facts = await readFacts(run, catalog);
     // The time until GitHub answers again does not count as a wait that lasts too long.
     if (services.points.held()) heldAt.set(run.id, checkedAt);
     let { decision, result } = decide(run, facts);
-    while (decision.kind === "note") {
+    // Undefined when the workflow goes on as without the Chief of Staff.
+    const unblocked = async (decision: Decision) => {
+      const next = await unblock(run, decision, facts, catalog, checkedAt);
+      run = workflows.run(run.id)!;
+      return next;
+    };
+    const blocked = await unblocked(decision);
+    while (!blocked && decision.kind === "note") {
       // Its agent answered, or the owner acted, since this check began.
       if (!workflows.note(run.id, lastCheck(run)!, decision.event)) return;
       run = workflows.run(run.id)!;
@@ -1739,7 +1882,7 @@ export function createWorkflows(
       if (next.kind !== "waiting" || next.queue || next.you) return next;
       const queue = queueAt(run, next.step);
       const now = { ...run, state: next, ...(settled && { settled }) };
-      return queue && toStart(now, projects).length
+      return queue && toStart(now, stores).length
         ? { ...next, queue: { since: queue.since } }
         : next;
     };
@@ -1772,6 +1915,7 @@ export function createWorkflows(
         ...{ result, dismissed, seen: undefined },
         ...(result && { late: undefined }),
       });
+    if (blocked || decision.kind === "note") return blocked && change(blocked);
     // The owner decides about the last check.
     const ask = (reason: string) => {
       const now = workflows.run(run.id)!;
@@ -1785,7 +1929,7 @@ export function createWorkflows(
       pull: Pull,
       failed: string,
     ) => {
-      const next = await start(
+      const next = await startStep(
         run,
         { step: "final", pull, findings: [] },
         { ...step, requestId },
@@ -1903,11 +2047,12 @@ export function createWorkflows(
         }
         const [approved] =
           decision.step === "open" ? [] : approvedFor(run, decision.step);
+        const next = await startStep(
+          ...([run, decision, approved] as const),
+          ...([facts.branch!, catalog, checkedAt] as const),
+        );
         return change(
-          await start(
-            ...([run, decision, approved] as const),
-            ...([facts.branch!, catalog, checkedAt] as const),
-          ),
+          (next.kind !== "ready" && (await unblocked(next))) || next,
         );
       default:
         return change(decision);
@@ -2072,7 +2217,41 @@ export function createWorkflows(
     return ok();
   }
 
+  function setAnswering({
+    sourceId,
+    by,
+  }: Extract<WorkflowRequest, { type: "answering" }>) {
+    if (!projects.enabled().has(sourceId)) return refuse(403, notInDucky);
+    const { final } = workflowOf(workflows.list(), sourceId);
+    if (by === "lead" && !chiefOf(bots.list(), sourceId, final))
+      return refuse(409, noChief);
+    checks.setAnswerer(sourceId, by);
+    return ok();
+  }
+
   const changed = () => refuse(409, "This workflow changed. Check it again.");
+
+  // Sends what the owner wrote to a blocked agent, at the next check.
+  function answerBlocked(
+    id: string,
+    { block: seen, text }: Extract<WorkflowRequest, { type: "answer" }>,
+  ) {
+    const run = workflows.run(id)!;
+    const block = askingBlock(run)?.block;
+    if (block?.id !== seen) return changed();
+    const event: BlockEvent = {
+      ...{ kind: "sent", at: new Date().toISOString(), by: "you", text },
+      requestId: randomUUID(),
+    };
+    workflows.changeBlock(
+      id,
+      block,
+      { ...block, events: [...block.events, event] },
+      // As with Resume, the owner looked at it.
+      { state: resumedState(placeOf(block.step)), restored: undefined },
+    );
+    return ok();
+  }
 
   // What the owner does with the last check, instead of merging.
   function answerCheck(
@@ -2177,6 +2356,7 @@ export function createWorkflows(
     handle(request: WorkflowRequest) {
       if (request.type === "save") return save(request);
       if (request.type === "rule") return saveRule(request);
+      if (request.type === "answering") return setAnswering(request);
       if ("sourceId" in request) return setMerging(request);
       const { id, type } = request;
       const run = workflows.run(id);
@@ -2187,6 +2367,8 @@ export function createWorkflows(
         return alone("workflow " + id, async () =>
           startAnyway(id, request.requestId),
         );
+      if ("block" in request)
+        return alone("workflow " + id, async () => answerBlocked(id, request));
       if ("check" in request) return answerCheck(run, request);
       if (run.dismissed) return ok();
       const shown = showRun(run);

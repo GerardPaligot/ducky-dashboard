@@ -102,12 +102,13 @@ export const task = (
   ...more,
 });
 
-const [water, photo, weather, rain, timeline] = [
+const [water, photo, weather, rain, timeline, space] = [
   task(81, "Remind me to water a plant", "plants", { completed: true }),
   task(82, "Add a photo to a plant", "plants"),
   task(83, "Read the weather of my town", "plants"),
   task(84, "Skip the watering when it rains", "plants"),
   task(85, "Show the photos of a plant in order", "plants"),
+  task(95, "Save space for the photos", "plants"),
 ];
 const [find, backup, units, note, calendar, frost, winter, album, feed] = [
   task(72, "Find a plant by its name", "plants", { completed: true }),
@@ -126,7 +127,7 @@ const amounts = task(90, "List the amounts in a table", "recipes");
 const large = task(91, "Show the steps in large letters", "recipes");
 
 export const tasks = [
-  ...[water, photo, weather, rain, timeline, amounts, large],
+  ...[water, photo, weather, rain, timeline, space, amounts, large],
   ...[find, backup, units, note, calendar, frost, winter, album, feed],
 ];
 
@@ -191,6 +192,9 @@ const [cook] = recipes.bots;
 const swift = recipes.bots.find((b) => b.name === "Swift")!;
 const [, , stopped, , shared] = recipes.workflows.runs;
 const started = (id?: string) => recipes.tasks.find((t) => t.id === id)!;
+
+export const spaceQuestion =
+  "Can the app delete the photos that are older than one year?";
 
 export const roadmaps: ShownRoadmap[] = [
   roadmap(
@@ -318,15 +322,21 @@ export const roadmaps: ShownRoadmap[] = [
         { step: "album", until: "merged" },
       ],
     }),
+    // Its agent is blocked, as `blocked.ts` says.
+    step("space", space, gardener, "The phone of a reader was full.", {
+      state: { kind: "held", reason: spaceQuestion, told: true },
+    }),
   ]),
 ];
 
-const stepOf = (key: string) => roadmaps[2].steps.find((s) => s.key === key)!;
+export const stepOf = (key: string) =>
+  roadmaps[2].steps.find((s) => s.key === key)!;
 
 const workers = (
   [
     [stepOf("photo"), photo, gardener, "done", 25, opened],
     [stepOf("weather"), weather, botanist, "running", 3, undefined],
+    [stepOf("space"), space, gardener, "done", 14, undefined],
   ] as const
 ).map(([{ launchId, botId }, { id, title }, bot, status, minutes, pr]) => ({
   agent: {
