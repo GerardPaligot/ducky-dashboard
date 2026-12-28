@@ -16,13 +16,21 @@ export type Access =
   // Only the agent of a final check, on this Mac, in the same way.
   | { only: "check" }
   // Only the agent that learns from the reviews, on this Mac, in the same way.
-  | { only: "lesson" };
+  | { only: "lesson" }
+  // Only the agent that looks at a blocked one, on this Mac, in the same way.
+  | { only: "block" };
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
 
 // The final check that a key belongs to.
 export type CheckKey = { runId: string; requestId: string };
+
+// The blocked agent that a key belongs to.
+export type BlockKey = { runId: string; blockId: string };
+
+// The accesses that a key opens.
+const byKey = ["lead", "check", "lesson", "block"];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -51,6 +59,8 @@ export interface Gate {
   findCheck(key: string): CheckKey | undefined;
   // The ID of the proposals that this key can send.
   findLesson(key: string): string | undefined;
+  // The blocked agent that this key can answer.
+  findBlock(key: string): BlockKey | undefined;
   routes: Route[];
 }
 
@@ -63,6 +73,7 @@ export interface Admitted {
   lead?: Lead;
   check?: CheckKey;
   lesson?: string;
+  block?: BlockKey;
   value: unknown;
 }
 
@@ -84,6 +95,7 @@ export async function admit(
     findLead,
     findCheck,
     findLesson,
+    findBlock,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -115,22 +127,25 @@ export async function admit(
       device = { id, token };
     }
     if (access?.only === "mac") return refuse(403, access.refusal);
-    if (["lead", "check", "lesson"].includes(access?.only ?? ""))
+    if (byKey.includes(access?.only ?? ""))
       return refuse(403, "This address only works on your Mac.");
   }
   const key = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
   const leads = access?.only === "lead";
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
+  const unblocks = access?.only === "block";
   // Whatever else the request has, such as the page token.
-  if (key && !leads && !checks && !learns)
+  if (key && !leads && !checks && !learns && !unblocks)
     return refuse(
       403,
       findCheck(key)
         ? "This key can only read its final check and answer it. Only the owner can do the rest, on the page."
         : findLesson(key)
           ? "This key can only read the reviews and send proposals. Only the owner can do the rest, on the page."
-          : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+          : findBlock(key)
+            ? "This key can only read about its blocked agent and answer once. Only the owner can do the rest, on the page."
+            : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -150,21 +165,26 @@ export async function admit(
       401,
       "This key is not valid any more. This work is over, so stop here.",
     );
+  const block = unblocks && key ? findBlock(key) : undefined;
+  if (unblocks && !block)
+    return refuse(
+      401,
+      "This key is not valid any more. This look is over, so stop here.",
+    );
   const exists =
-    publicOrigin ||
-    !access ||
-    ["mac", "lead", "check", "lesson"].includes(access.only);
+    publicOrigin || !access || ["mac", ...byKey].includes(access.only);
   const { route, params = {} } = (exists && match) || {};
   if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
   if (route?.method !== "POST")
     return {
-      ...{ url, route, params, device, lead, check, lesson },
+      ...{ url, route, params, device, lead, check, lesson, block },
       value: undefined,
     };
   if (
     !lead &&
     !check &&
     !lesson &&
+    !block &&
     (req.headers.origin !== origin ||
       (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf))
   )
@@ -181,7 +201,7 @@ export async function admit(
   }
   try {
     return {
-      ...{ url, route, params, device, lead, check, lesson },
+      ...{ url, route, params, device, lead, check, lesson, block },
       value: JSON.parse(body),
     };
   } catch {

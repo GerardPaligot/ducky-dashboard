@@ -5,6 +5,7 @@ import {
   needsReview,
   speaksFor,
 } from "../../shared/designs.ts";
+import { askingBlock, placeOf } from "../../shared/blocked.ts";
 import { mergingOf } from "../../shared/final.ts";
 import {
   healthItem,
@@ -31,6 +32,7 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
@@ -211,12 +213,12 @@ const designing = (taskId: string, data: Snapshot) => {
   return !!design && isOpen(design);
 };
 
-// The workflows that need the owner: those that ended, and those whose project is not
-// found.
+// The workflows that need the owner: those that ended, those where a blocked agent needs
+// an answer, and those whose project is not found.
 const urgentRuns = (data: Snapshot) =>
   (data.workflows?.runs ?? []).filter(
     (run) =>
-      (needsLook(run) || lacksProject(run)) &&
+      (needsLook(run) || askingBlock(run) || lacksProject(run)) &&
       !(run.taskId && designing(run.taskId, data)),
   );
 
@@ -258,6 +260,11 @@ export function withWorkflow(
       ],
     };
   }
+  if (request.type === "answering") {
+    const { by, sourceId } = request;
+    const others = known.answering?.filter((a) => a.sourceId !== sourceId);
+    return { ...known, answering: [...(others ?? []), { by, sourceId }] };
+  }
   if (request.type === "rule") {
     const { botId, rule, sourceId } = request;
     const others = known.rules?.filter((r) => r.botId !== botId) ?? [];
@@ -295,6 +302,20 @@ export function withWorkflow(
           // Ducky chose another one, which comes with the next answer.
           requestId: crypto.randomUUID(),
         });
+      if (request.type === "answer") {
+        const block = askingBlock(run)?.block;
+        if (block?.id !== request.block) return run;
+        const sent: BlockEvent = {
+          ...{ kind: "sent", at, by: "you", text: request.text },
+          requestId: crypto.randomUUID(),
+        };
+        return {
+          ...{ ...run, state: resumedState(placeOf(block.step)) },
+          blocks: run.blocks!.map((b) =>
+            b === block ? { ...b, events: [...b.events, sent] } : b,
+          ),
+        };
+      }
       if (request.type === "dismiss" && isWatching(run))
         return { ...run, seen: true };
       if (request.type === "resume") {
@@ -744,10 +765,10 @@ export function queue(data: Snapshot, overview = data) {
   const told = (agent: Agent) =>
     data.workflows?.runs.some((run) => {
       const { state, dismissed } = run;
-      if (state.kind === "waiting") return false;
+      if (state.kind === "waiting" && !askingBlock(run)) return false;
       if (!agentsOf(run, data.assignments).has(agent.id)) return false;
       if (endedQuietly(run, agent, data.assignments)) return true;
-      return state.at
+      return "at" in state && state.at
         ? Date.parse(agent.updatedAt) <= Date.parse(state.at)
         : !dismissed;
     });

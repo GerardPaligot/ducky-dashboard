@@ -20,6 +20,7 @@ import {
   verdictOf,
   written,
 } from "../final.fixture.ts";
+import { answer as answerBlocked, looking } from "../unblock.fixture.ts";
 import assert from "node:assert/strict";
 import {
   closeSync,
@@ -585,6 +586,49 @@ for (const [name, change] of [
     assert.equal(checkers(w).length, 2);
     assert.deepEqual(w.state.merges, []);
   });
+
+for (const [name, change, after] of [
+  ["did not change", () => {}, "lead"],
+  [
+    "changed since the copy",
+    (w: World) =>
+      w.sql("UPDATE answering SET record=json_set(record, '$.by', 'you')"),
+    "you",
+  ],
+  ["cannot be read", (w: World) => writeFileSync(w.dbPath, "damaged"), "you"],
+] as const)
+  test(`After a restore, who answers a blocked agent is ${after} when the choice ${name}`, async (t) => {
+    const w = await checking(t);
+    const request = { type: "answering", sourceId: w.root, by: "lead" };
+    assert.equal((await w.post("workflows", request)).status, 200);
+    backUp(w.dbPath, copy);
+    await goBack(w, () => change(w));
+    const [{ by }] = (await w.read()).workflows!.answering!;
+    assert.equal(by, after);
+  });
+
+test("An older release gets nothing about a blocked agent that it cannot read", async (t) => {
+  const l = await looking(t);
+  const { w } = l;
+  const file = backUp(w.dbPath, copy);
+  // As an update leaves it, before anybody looked at a blocked agent.
+  const older = new DatabaseSync(file);
+  older.exec(`PRAGMA user_version = 16;
+    DELETE FROM assignments WHERE json_extract(record, '$.profile') = 'block-checker';
+    UPDATE workflowRuns SET record=json_remove(record, '$.blocks')`);
+  older.close();
+  await answerBlocked(w);
+  await l.look();
+  assert.equal(w.state.sent.length, 1);
+  await goBack(w);
+  let left = "";
+  const db = new DatabaseSync(w.dbPath);
+  for (const table of ["assignments", "workflowRuns"])
+    left += JSON.stringify(db.prepare(`SELECT record FROM ${table}`).all());
+  db.close();
+  assert.match(left, new RegExp(l.id));
+  assert.doesNotMatch(left, /block-checker|block-fixer|blocks/);
+});
 
 test("The owner can ask for another check after a restore, without Resume", async (t) => {
   const w = await checking(t);

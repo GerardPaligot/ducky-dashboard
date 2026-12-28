@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
+import { tailOf } from "../shared/blocked.ts";
 import { leadJob, talkOf } from "../shared/chat.ts";
 import { linksTask, repositoryOf, taskIds } from "../shared/links.ts";
 import { limitsOf } from "../shared/limits.ts";
 import { conditionLabel } from "../shared/plans.ts";
-import { isOver, stepLabel, stepUses } from "../shared/roadmaps.ts";
+import { isOver, needsOwner, stepLabel, stepUses } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Chat } from "../shared/schema/chats.ts";
 import { kindOf } from "../shared/schema/kinds.ts";
@@ -22,10 +23,12 @@ import {
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../shared/schema/tasks.ts";
 import { inProject, listKey, ownsIssue } from "../shared/tasks.ts";
-import { mergesItself, runLabel } from "../shared/workflows.ts";
+import { answersItself, mergesItself, runLabel } from "../shared/workflows.ts";
 import { type Lead } from "./access.ts";
+import { historyOf, launchAt } from "./blocks.ts";
 import { type Context } from "./context.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { type Stores } from "./storage/index.ts";
 
 export const hashOf = (key: string) =>
@@ -112,6 +115,7 @@ export function describe(
     readAt,
     approved,
     proposed,
+    said = {},
   }: {
     limits: Limits;
     // Absent when a tool did not answer.
@@ -119,6 +123,8 @@ export function describe(
     readAt: string;
     approved?: ShownRoadmap;
     proposed?: ShownRoadmap;
+    // The last answer of the agent of each step that needs the owner.
+    said?: Record<string, string>;
   },
 ) {
   const { assignments = [], projects = [] } = data;
@@ -189,6 +195,10 @@ export function describe(
             ? s.state.note
             : undefined,
       pullRequest: s.pull?.number,
+      lastAnswerOfItsAgent: said[s.launchId],
+      blockedAgents: runs
+        .find((r) => r.id === s.launchId)
+        ?.blocks?.map(historyOf),
       changedSince: s.changes.length ? s.changes : undefined,
       problem: s.problem,
     })),
@@ -235,6 +245,9 @@ export function describe(
       ...{ name: project.name, repository: project.repository },
       whoMerges: automatic
         ? "Ducky, after the answer Merge of the final check. Else the owner."
+        : "The owner",
+      whoAnswersABlockedAgent: answersItself(project.sourceId, data)
+        ? "The Chief of Staff, in a separate look at each one. Else the owner. You cannot answer an agent here."
         : "The owner",
     },
     tasks: tasks.map(taskOf),
@@ -327,14 +340,53 @@ export const receivePlan = (ducky: Context, lead: Lead, value: Proposal) =>
 export const describeProject = (ducky: Context, lead: Lead) =>
   whileOpen(ducky, lead, () => readProject(ducky, lead));
 
-async function readProject(
-  { directory, limits, overview, roadmapEngine, slots }: Context,
-  { projectId }: Lead,
-): Promise<Answer> {
+// What is enough to know what an agent needs.
+const longestAnswer = 4000;
+
+// What the agents of the steps that need the owner last wrote, as far as their tools tell.
+async function readAnswers(
+  { projects, services, workflows }: Context,
+  { steps }: ShownRoadmap,
+  { agents }: Catalog,
+) {
+  const said: Record<string, string> = {};
+  await Promise.all(
+    steps.map(async ({ launchId, state }) => {
+      if (!needsOwner(state)) return;
+      const run = workflows.run(launchId);
+      const at = run && run.state.kind !== "ready" ? run.state.step : undefined;
+      const record =
+        run && (at === "conflicts" || at === "final" || !at)
+          ? launchAt(run, at ?? "final", projects)
+          : projects.assignment(launchId);
+      const id = record?.agentId ?? record?.existingAgentId;
+      const agent = agents.find((a) => a.id === id);
+      if (!agent || ["running", "waiting"].includes(agent.status)) return;
+      const text = await services.orchestrators
+        .find((o) => o.id === agent.orchestrator)!
+        .answer(agent.id)
+        .then(
+          (answer) => answer.text,
+          () => undefined,
+        );
+      if (text) said[launchId] = tailOf(text, longestAnswer);
+    }),
+  );
+  return said;
+}
+
+async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
+  const { directory, limits, overview, roadmapEngine, slots } = ducky;
+  const { projectId } = lead;
   const { value, age } = await overview.show();
   const project = value.projects?.find((p) => p.id === projectId);
   if (!project) return refuse(404, "This project is not available now.");
   const catalog = await directory().catch(() => undefined);
+  const { approved, proposed } = roadmapEngine.of(projectId);
+  const said =
+    catalog && approved?.state.kind === "running"
+      ? await readAnswers(ducky, approved, catalog)
+      : undefined;
   return ok(
     describe(value, project, {
       limits: limits.get(),
@@ -343,7 +395,7 @@ async function readProject(
           ? undefined
           : slots.free(catalog, project.sourceId),
       readAt: new Date(Date.now() - age).toISOString(),
-      ...roadmapEngine.of(projectId),
+      ...{ approved, proposed, said },
     }),
   );
 }

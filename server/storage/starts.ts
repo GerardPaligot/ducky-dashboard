@@ -1,6 +1,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { blockLaunches } from "../../shared/blocked.ts";
 import { checkLaunches } from "../../shared/final.ts";
 import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
@@ -15,6 +16,7 @@ import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
 import {
+  blocks,
   canWaitLong,
   formatOf,
   isKnownBefore,
@@ -244,33 +246,46 @@ function holdRuns(db: DatabaseSync, runs: Run[]) {
   }
 }
 
-// Who merges stays only where the replaced database says exactly the same. Elsewhere the
-// owner can have taken it back since the copy, so Ducky merges nothing until the owner
-// allows it again.
-function settleMerging(db: DatabaseSync, theirs?: DatabaseSync) {
-  if (!has(db, "merging")) return;
+// Who merges, and who answers a blocked agent, stays only where the replaced database says
+// exactly the same. Elsewhere the owner can have taken it back since the copy, so Ducky does
+// neither until the owner allows it again.
+function settleRights(db: DatabaseSync, theirs?: DatabaseSync) {
+  for (const table of ["merging", "answering"] as const)
+    settleRight(db, table, theirs);
+}
+
+function settleRight(
+  db: DatabaseSync,
+  table: "merging" | "answering",
+  theirs?: DatabaseSync,
+) {
+  if (!has(db, table)) return;
   const same =
-    theirs && has(theirs, "merging")
+    theirs && has(theirs, table)
       ? theirs
-          .prepare("SELECT record FROM merging")
+          .prepare(`SELECT record FROM ${table}`)
           .all()
           .map((row) => row.record)
       : [];
   db.prepare(
-    `UPDATE merging SET record=json_remove(json_set(record, '$.by', 'you'), '$.since')
+    `UPDATE ${table} SET record=json_remove(json_set(record, '$.by', 'you'), '$.since')
       WHERE record NOT IN (SELECT value FROM json_each(?))`,
   ).run(JSON.stringify(same));
 }
 
-// Each final check waits until the owner resumed its workflow, because its answer can be
-// from before the copy.
-function holdFinal(db: DatabaseSync, theirs?: DatabaseSync) {
-  settleMerging(db, theirs);
-  for (const { id, next, unsure = [] } of liveRuns(db))
+// Each final check, and each answer to a blocked agent, waits until the owner resumed its
+// workflow, because it can be from before the copy.
+function holdAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
+  settleRights(db, theirs);
+  for (const { id, next, unsure = [] } of liveRuns(db)) {
+    db.prepare(
+      "UPDATE workflowRuns SET record=json_set(record, '$.restored', json('true')) WHERE id=?",
+    ).run(id);
     if (next.final && !unsure.includes("final"))
       db.prepare(
         "UPDATE workflowRuns SET record=json_set(record, '$.unsure', json(?)) WHERE id=?",
       ).run(JSON.stringify([...unsure, "final"]), id);
+  }
 }
 
 // Nothing tells what started since the copy.
@@ -310,8 +325,12 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   // Its steps stay as in the copy, because the release that goes live wrote them there.
   const findRun = (id: string) => {
     const found = find("workflowRuns", id);
-    return found ? run.omit({ next: true }).parse(found) : undefined;
+    if (!found) return;
+    const value = run.omit({ next: true }).parse(found);
+    return answers ? value : { ...value, blocks: undefined };
   };
+  // An older release cannot read the launches of the blocked agents, or what was said.
+  const answers = formatOf(db) >= blocks;
   const runs = liveRuns(db);
   const plans = plansOf(db);
   const lost = !tried && takeRoadmaps(db, theirs);
@@ -323,6 +342,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...runs.map(({ id, next }) => idsOf(id, next)),
     // Only the replaced database knows the checks since the copy.
     ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),
+    ...runs.map((r) => (answers ? blockLaunches(findRun(r.id) ?? r) : [])),
     ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
     ...launches.map((l) => idsOf(l.requestId, l.workflow)),
   ].flat();
@@ -438,19 +458,19 @@ export function settleStarts(copy: string, replaced: string, tried: boolean) {
       const theirs = new DatabaseSync(file, { timeout: 5000 });
       try {
         compare(db, theirs, tried);
-        holdFinal(db, theirs);
+        holdAnswers(db, theirs);
       } finally {
         theirs.close();
       }
     },
     () => {
       hold(db);
-      holdFinal(db);
+      holdAnswers(db);
     },
     // Even the copy is not clear.
     () => {
       pause(db);
-      settleMerging(db);
+      settleRights(db);
     },
   ];
   try {

@@ -63,6 +63,10 @@ A workflow can end with a check by a teammate of the kind `chief`. It is another
 
 `history` in the snapshot has the last ten answers of each checkout, how many said "Merge", and how many of those the owner merged with that commit. What Ducky merged counts only in the first number.
 
+## A blocked agent
+
+In a plan of the Chief of Staff, an agent that ended its turn too early can get an answer. See [A blocked agent of a plan](unblock.md).
+
 ## The limits
 
 `POST /api/limits` saves one value at a time: how many agents Ducky starts by itself at the same time on this Mac, the same for one checkout, how many bots review one pull request there, and from which percentage an [account](quotas.md) holds back the starts. `server/storage/limits.ts` keeps them in tables of their own, because an older release cannot read a workflow with another field. Without a row, `firstLimits` applies: 3 agents, 6 reviewers and 90%. Each check reads them again, so a new value needs no restart.
@@ -80,4 +84,4 @@ A start that is ready but has no place keeps `queue` in its waiting state, in a 
 - A plan whose condition is not met any more, and a run that is at another step, lose it.
 - The second gate, in Orca, comes when the start has its own record. It checks the account and the limits then, not the order.
 
-More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. The run of a repair, and an activity about a default branch, raise it to 13. One about an [account](quotas.md) raises it to 15, and the [rules that the reviews teach](lessons.md) raise it to 16. See `raiseForSteps` in `server/storage/format.ts`.
+More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. The run of a repair, and an activity about a default branch, raise it to 13. One about an [account](quotas.md) raises it to 15, and the [rules that the reviews teach](lessons.md) raise it to 16. A [blocked agent](unblock.md) raises it to 17. See `raiseForSteps` in `server/storage/format.ts`.

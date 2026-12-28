@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { teamId } from "../../shared/schema/team.ts";
 import { type Copy } from "../../shared/team.ts";
+import { takeBack } from "./answering.ts";
 import { saveBot } from "./bots.ts";
 import { setMerger } from "./checks.ts";
 import { saveLimit } from "./limits.ts";
@@ -32,6 +33,8 @@ export function openTeam(path: string) {
           // A project whose bots were deleted can still let Ducky merge. The copied final
           // check would then do it, and nobody chose that.
           setMerger(db, sourceId, "you");
+          // Nor who answers its blocked agents.
+          takeBack(db, sourceId);
         }
         db.exec("COMMIT");
       } catch (error) {

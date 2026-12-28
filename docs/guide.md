@@ -163,18 +163,18 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 2. Choose **New bot** for another one. Two bots of a project cannot share a name, but they can have the same kind.
 3. Choose its kind, orchestrator, provider, account, model and reasoning. Below the kind, the form says what it can do. Add the instructions that each of its agents must follow. They come after the prompt, whatever the bot does.
 
-| Kind               | On a task                                                                              | On a pull request                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| **Implementer**    | Write the code, or find a cause.                                                       | Fix conflicts, fix CI, or [address feedback](#work-with-agents). In a workflow, it also fixes the findings.          |
-| **Architect**      | [Write a short design](#start-a-task-with-a-design) before any code.                   | [Compare it with its design](#review-the-architecture) and the rules.                                                |
-| **Optimizer**      | [Improve performance](#improve-and-review-performance), and keep only proven gains.    | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                        |
-| **Simplifier**     | [Simplify existing code](#simplify-code).                                              | [Find the code to remove](#simplify-code), and try each removal.                                                     |
-| **Reviewer**       | –                                                                                      | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                  |
-| **Tester**         | –                                                                                      | [Use the product](#test-a-pull-request), and try each success criterion.                                             |
-| **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                       |
-| **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                |
-| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), and [learns from the reviews](#learn-from-the-reviews).       |
-| **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), and can do the [final check](#end-with-a-final-check). |
+| Kind               | On a task                                                                              | On a pull request                                                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Implementer**    | Write the code, or find a cause.                                                       | Fix conflicts, fix CI, or [address feedback](#work-with-agents). In a workflow, it also fixes the findings.                                                                                        |
+| **Architect**      | [Write a short design](#start-a-task-with-a-design) before any code.                   | [Compare it with its design](#review-the-architecture) and the rules.                                                                                                                              |
+| **Optimizer**      | [Improve performance](#improve-and-review-performance), and keep only proven gains.    | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                                                                                                      |
+| **Simplifier**     | [Simplify existing code](#simplify-code).                                              | [Find the code to remove](#simplify-code), and try each removal.                                                                                                                                   |
+| **Reviewer**       | –                                                                                      | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                |
+| **Tester**         | –                                                                                      | [Use the product](#test-a-pull-request), and try each success criterion.                                                                                                                           |
+| **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                     |
+| **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                              |
+| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), and [learns from the reviews](#learn-from-the-reviews).                                                                                     |
+| **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent). |
 
 What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer or a Documenter reviews it. Choose another one if you want.
 
@@ -212,12 +212,12 @@ There are two ways to fill it:
 - Open **My team** and choose **New bot**. The bots and the workflow change there as [in a project](#create-the-bots-of-a-project).
 - Open a project that works well, choose **Bots**, then **Use as my team**. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If My team already has bots, the copy replaces all of them, and the form names them first. The project does not change.
 
-| Copied                                                                       | Not copied                                                                |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The bots, with their kind, setup and instructions                            | [Who merges](#let-ducky-merge). It is **You** in a project that gets one. |
-| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.    |
-| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                      |
-| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history and plans                                          |
+| Copied                                                                       | Not copied                                                                                                                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The bots, with their kind, setup and instructions                            | [Who merges](#let-ducky-merge), and [who answers a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent). Both are **You** in a project that gets a copy. |
+| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                                                                             |
+| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                                                                               |
+| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history and plans                                                                                                                                   |
 
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list before the copy. Change it later in **Workflow**.
 
@@ -238,7 +238,7 @@ If the project was added but its bots were not copied, the project stays. The fo
 
 Open the project, choose **Bots**, then **Add my team**.
 
-- **Without bots**, the project gets the bots, their workflow and the number of reviewers. **Who merges?** is **You**, also if it was **Chief of Staff** before.
+- **Without bots**, the project gets the bots, their workflow and the number of reviewers. **Who merges?** and **Who answers a blocked agent?** are **You**, also if they were **Chief of Staff** before.
 - **With bots**, it gets only the bots whose kind it does not have. Its own bots, its workflow and its number of reviewers do not change. Add the new bots to the workflow yourself. The button is not there when no kind is missing.
 
 If a name is already taken in the project, the form asks for another one. If My team or the project changes while the form is open, it asks you to check it again and to choose **I checked it**.
@@ -564,7 +564,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
-- You receive one notification, when the task is ready, when the final check asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start.
+- You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
 - The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
@@ -866,9 +866,39 @@ The steps that are over are in one line at the top, such as **12 steps done**. S
 - You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. It can also add steps as others end: a plan of 10 steps with 4 that are over can get up to 24 more. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
 
+### Let the Chief of Staff answer a blocked agent
+
+An agent of a plan can stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The task then waits for you. The Chief of Staff can look at it at once and answer what is already settled. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants): it answered one agent, and asks you about another one.
+
+Open a project and choose **Workflow**. The box **An agent of a plan stops before its step is done** has **Who answers a blocked agent?**. It is **You** until you change it, and Ducky asks you to confirm the change. **Chief of Staff** needs a teammate of this kind. If there is none, the page offers to create it.
+
+**With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
+
+Ducky starts a look when an agent of a plan at work ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it pushed nothing for the conflicts, or it pushed nothing after the final check sent the work back. The task shows **The Chief of Staff is looking**, and you get no notification.
+
+- Each look is a new agent, with the instructions and the model of the Chief of Staff. If several fit, it is the one of the final check. It is not your conversation with it, which can read what happened but cannot answer an agent. It counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), and uses a part of your subscription.
+- It reads the task, the step of the plan with its direction, why the step is blocked, the last answer of the agent, the earlier answers and the worktree of the agent. Its prompt tells it to change nothing.
+
+It gives one answer, with a reason:
+
+- **Answer the agent**, only for what the task, the plan or the rules of the project already settle. Ducky sends the message to the agent, in its own conversation, and the workflow goes on from the same step.
+- **Ask you**, for a change of the goal, for access, security, stored data or costs, for a weaker test or a skipped check, and when it is not sure. If one of several questions is yours, all of them wait for you, and nothing is sent. The task is in **Needs you** and **Needs attention**, with the question and a suggested answer. Change it if you want, then choose **Send to the agent**. This also works from a phone.
+
+The task shows each time that its agent was blocked: what the agent wrote, the answer, its reason and what happened next. The card of the plan says that the Chief of Staff answered, with a link.
+
+- After two answers at the same step, the next one asks you. Your own answer starts a new count.
+- If the look fails or gives no answer, Ducky asks you.
+- Where you open the pull requests yourself, an agent that left work is not blocked, also if it wrote a question. The task says **Choose Open PR**, so read its answer first.
+- While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.
+- Ducky sends nothing if the agent works again, wrote something else, or got a message from you.
+- **To go back**, choose **You**. No answer is sent after that, also when it was already written. The task then shows this answer as a suggestion.
+- **Start planned agents** holds back the looks and the messages. After **Stop the plan**, or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
+- If Ducky cannot tell that a message arrived, it never sends it again. The workflow stops, and you look at the conversation.
+- These always stay with you: an agent that waits for a permission, that failed, that you stopped or that is not in its tool any more, a very long answer or one that the tool gives only in part, a pull request that you closed, a question of a final check, and a task without a plan.
+
 ### What Ducky cannot prevent
 
-**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
+**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A look at a blocked agent has another key, which reads the facts of this one task and gives one answer. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
 
 ## Use Ducky from other devices
 
@@ -958,13 +988,14 @@ Ducky cannot tell what already started if the replaced database is missing or ca
 After every restore that brings back a copy, also when Ducky could compare it, Ducky merges nothing by itself in the workflows of that copy until you resume them:
 
 - **Who merges?** stays **Chief of Staff** only if the replaced database had exactly the same choice and list of files. Otherwise it is **You** again. Choose **Chief of Staff** again if you still want it.
+- **Who answers a blocked agent?** follows the same rule. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**.
 - A workflow with a [final check](#end-with-a-final-check) stops before the next check, message or merge, because the answer can be from before the copy. The task says so. Choose **Resume** to continue.
 
 ### Turn on notifications
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) that asks you, a pull request that Ducky merged, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 

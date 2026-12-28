@@ -249,6 +249,32 @@ export const profiles = [
     shares: false,
   },
   {
+    // Only a workflow of a plan starts it, with the Chief of Staff, when an agent ended its
+    // turn and its step does not go on.
+    id: "block-checker",
+    label: "Blocked agent",
+    use: "Unblock an agent",
+    description:
+      "Look at an agent that is blocked in a task of an approved plan, and give Ducky one answer. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: true,
+  },
+  {
+    // Only a workflow sends it, to the agent that was blocked. Its step says what it can do.
+    id: "block-fixer",
+    label: "Go on after an answer",
+    use: "Go on after an answer",
+    description: "Go on with the step after an answer, and verify the result.",
+    requiresPR: false,
+    edits: true,
+    pushes: true,
+    review: false,
+    shares: false,
+  },
+  {
     // It works in the main folder, without a task.
     id: "project-chat",
     label: "Project chat",

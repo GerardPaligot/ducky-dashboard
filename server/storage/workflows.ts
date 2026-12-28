@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { lastCheck } from "../../shared/final.ts";
+import { type Block } from "../../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
@@ -314,6 +315,26 @@ export function openWorkflows(path: string) {
       });
       return true;
     },
+    // Adds a blocked agent, before anybody looks at it.
+    addBlock(id: string, value: Block) {
+      const known = get(id);
+      if (!known || known.dismissed || known.state.kind === "stopped") return;
+      replace({ ...known, blocks: [...(known.blocks ?? []), value] });
+    },
+    // Changes the last blocked agent, unless something else happened to it since `seen`.
+    changeBlock(id: string, seen: Block, value: Block, more?: Partial<Run>) {
+      const known = get(id);
+      if (
+        !known ||
+        known.dismissed ||
+        known.state.kind === "stopped" ||
+        JSON.stringify(known.blocks?.at(-1)) !== JSON.stringify(seen)
+      )
+        return false;
+      const blocks = [...known.blocks!.slice(0, -1), value];
+      replace({ ...known, ...more, blocks });
+      return true;
+    },
     // Also for one that stopped, because its reviewers go on.
     review(id: string, reviews: Run["reviews"]) {
       const known = get(id);
@@ -329,7 +350,7 @@ export function openWorkflows(path: string) {
         state: resumedState(step),
         resumed: known.resumed ?? at ?? known.createdAt,
         // What waits for the last commit has its whole time again.
-        ...{ unsure: undefined, seenHead: undefined },
+        ...{ unsure: undefined, seenHead: undefined, restored: undefined },
       });
     },
     // Remembers whether the pull request of a stopped one is closed.

@@ -1,5 +1,6 @@
 import { lastCheck } from "../../shared/final.ts";
 import { lessonsName } from "../../shared/names.ts";
+import { type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -25,6 +26,14 @@ export const withEvent = (run: ShownRun, event: CheckEvent): ShownRun => ({
   ...run,
   checks: run.checks!.map((c, i, all) =>
     i === all.length - 1 ? { ...c, events: [...c.events, event] } : c,
+  ),
+});
+
+// What happened to its blocked agent, if it had one.
+export const withBlock = (run: ShownRun, event: BlockEvent): ShownRun => ({
+  ...run,
+  blocks: run.blocks?.map((b, i, all) =>
+    i === all.length - 1 ? { ...b, events: [...b.events, event] } : b,
   ),
 });
 
