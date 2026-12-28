@@ -20,9 +20,9 @@ await proveDemo(async (demo) => {
   await count.waitFor();
   await noCI.getByText("No agents", { exact: true }).waitFor();
   await shot("pulls-dark");
-  // The feed narrows the list, so the width of the window does not decide.
-  await page.locator("article").waitFor();
-  for (const width of [1220, 1300, 1001]) {
+  // The panel narrows the list, so the width of the window does not decide.
+  await page.locator(".rail").waitFor();
+  for (const width of [1220, 1300, 1121, 1001]) {
     await page.setViewportSize({ width, height: 1000 });
     assert.deepEqual(
       await map
@@ -34,7 +34,7 @@ await proveDemo(async (demo) => {
         ),
       [],
     );
-    if (width === 1220) await shot("pulls-feed");
+    if (width === 1220) await shot("pulls-panel");
   }
   await narrow();
   assert(await fits(map));

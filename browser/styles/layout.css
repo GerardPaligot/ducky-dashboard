@@ -6,16 +6,16 @@
   grid-template-rows: 56px minmax(0, 1fr);
   height: 100dvh;
 }
-.shell.with-feed {
+.shell.with-rail {
   --rail: clamp(245px, 20vw, 350px);
 }
 aside,
-article,
+.rail,
 main {
   overflow: auto;
 }
 aside,
-article {
+.rail {
   background: var(--side);
 }
 aside {
@@ -114,36 +114,8 @@ header .status {
 main {
   padding: 22px clamp(18px, 2.1vw, 38px) 36px;
 }
-article {
+.rail {
   border-left: 1px solid var(--stroke);
-}
-article h2 {
-  padding: 20px;
-  margin: 0;
-  font-size: 14px;
-}
-article button {
-  width: 100%;
-  padding: 14px 20px;
-  align-items: stretch;
-  flex-direction: column;
-  border-top: 1px solid var(--stroke);
-  border-radius: 0;
-  font-size: 12px;
-}
-article button > span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  padding-left: 13px;
-  overflow-wrap: anywhere;
-}
-article code {
-  font-size: 11px;
-}
-article .status {
-  font-weight: 520;
 }
 .shell.collapsed {
   --nav: 58px;
@@ -163,12 +135,12 @@ article .status {
   overflow: hidden;
   margin-top: 8px;
 }
+/* The same width as in App.tsx, where the panel then opens over the page. */
 @media (max-width: 1120px) {
-  .shell.with-feed {
+  .shell.with-rail {
     --rail: 0px;
   }
-  article,
-  .feed-toggle {
+  .rail {
     display: none;
   }
 }

@@ -347,6 +347,8 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         f.state.asked.overview = hints?.branches ?? [];
         return sources();
       },
+      // The overview has everything here.
+      lastListed: () => ({ prs: [], tasks: [], unread: false }),
       readOutcomes: (_repository, wanted) => {
         f.state.wanted = wanted;
         const { outcomes } = f.state;

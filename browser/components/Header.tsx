@@ -1,8 +1,8 @@
 import {
   Command,
+  Inbox,
   Moon,
   PanelLeft,
-  PanelRight,
   RefreshCw,
   Search,
   Sun,
@@ -62,14 +62,24 @@ export function Header({
   refreshing,
   refresh,
   toggleSidebar,
-  toggleActivity,
+  needs,
 }: {
   failed: boolean;
   loading: boolean;
   refreshing: boolean;
   refresh: () => void;
   toggleSidebar: () => void;
-  toggleActivity: () => void;
+  // The panel of what needs the owner.
+  needs: {
+    // Absent while Ducky did not answer.
+    count?: number;
+    // Something could not be read, so it can be too low.
+    unsure: boolean;
+    shown: boolean;
+    // It opens over the page.
+    covers: boolean;
+    toggle: () => void;
+  };
 }) {
   const { show } = useDucky();
   return (
@@ -102,12 +112,20 @@ export function Header({
         )}
         <Theme />
         <button
-          className="feed-toggle"
-          title="Toggle activity"
-          aria-label="Toggle activity"
-          onClick={toggleActivity}
+          title="Needs you"
+          aria-label={
+            "Needs you" +
+            (needs.count === undefined
+              ? ""
+              : `, ${needs.count} ${needs.count === 1 ? "item" : "items"}` +
+                (needs.unsure ? ", may be incomplete" : ""))
+          }
+          aria-expanded={needs.shown}
+          aria-haspopup={needs.covers ? "dialog" : undefined}
+          onClick={needs.toggle}
         >
-          <PanelRight />
+          <Inbox />
+          {!!needs.count && <code>{needs.count}</code>}
         </button>
       </div>
     </header>

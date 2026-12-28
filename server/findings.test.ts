@@ -118,8 +118,9 @@ test("Comments that GitHub cannot give are a problem, not an empty list", async 
   const { overview } = await world(t, (f) => {
     f.state.threads = undefined;
   });
-  const { errors, findings } = await overview();
+  const { errors, findings, held } = await overview();
   assert.deepEqual(findings, []);
+  assert.equal(held![0].unread, true);
   assert.match(errors.findings!, /robot comments of some pull requests/);
   assert.doesNotMatch(errors.findings!, /secret/);
   // The lists of pull requests are complete.
@@ -129,14 +130,16 @@ test("Comments that GitHub cannot give are a problem, not an empty list", async 
 test("Older comments are a problem of the comments only", async (t) => {
   const { f, finding, overview, pass } = await world(t);
   await finding();
+  assert.equal((await overview()).held![0].unread, undefined);
   f.state.threads = undefined;
   // One failure alone is not worth a notice.
   for (const _ of [1, 2]) {
     pass(24 * 60);
     await overview();
   }
-  const { errors, findings } = await overview();
+  const { errors, findings, held } = await overview();
   assert.deepEqual(findings![0].open, [501, 502, 503]);
+  assert.equal(held![0].unread, true);
   assert.ok(errors.findings);
   assert.equal(errors.github, undefined);
 });

@@ -90,7 +90,6 @@ await proveDemo(async (demo) => {
       ),
       [
         "Since you left",
-        "Needs you",
         "Up next",
         "Planned agents",
         "Agents",
@@ -135,14 +134,21 @@ await proveDemo(async (demo) => {
   }
 
   // The top bar is the same on every page. Agents start from their work.
-  const bar = ["Search", "Update available", "Light mode"];
+  const needs = /^Needs you, \d+ items$/;
+  const bar = ["Search", "Update available", "Light mode", "Needs you"];
   for (const [resize, expected] of [
-    [wide, ["Toggle sidebar", ...bar, "Toggle activity"]],
+    [wide, ["Toggle sidebar", ...bar]],
     [narrow, bar],
   ]) {
     await resize();
     const check = async (place) =>
-      assert.deepEqual(await names(page.locator("header")), expected, place);
+      assert.deepEqual(
+        (await names(page.locator("header"))).map((name) =>
+          needs.test(name) ? "Needs you" : name,
+        ),
+        expected,
+        place,
+      );
     for (const name of pages) {
       await nav.getByRole("button", { name, exact: true }).click();
       await map.getByRole("heading", { level: 1, name, exact: true }).waitFor();

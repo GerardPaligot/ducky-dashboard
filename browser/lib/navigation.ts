@@ -18,6 +18,9 @@ export type Overlay = {
   [Kind in keyof Dialogs]: { kind: Kind } & PropsOf<Dialogs[Kind]>;
 }[keyof Dialogs];
 
+// Brings the list of what needs the owner into view, on the page of a project.
+export const attentionSpot = "attention";
+
 export const pageHash = (name: Page) =>
   "#" + name.toLowerCase().replaceAll(" ", "-");
 

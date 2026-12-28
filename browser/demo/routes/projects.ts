@@ -105,7 +105,7 @@ export function withOutage(data: Snapshot): Snapshot {
   };
 }
 
-function view(project: DuckyProject): Snapshot {
+export function view(project: DuckyProject): Snapshot {
   const data = withChats(withOutage(read()));
   const tasks = tasksOf(project);
   const assignments = data.assignments?.filter(

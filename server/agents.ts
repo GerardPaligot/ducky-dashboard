@@ -12,6 +12,9 @@ import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
 import { type ReviewedIn } from "./reviews.ts";
 
+// The new agents that Ducky started.
+export type Starts = ReturnType<Projects["starts"]>;
+
 // Finds the task and the launch of each agent.
 export function createAgents(
   projects: Projects,
@@ -38,6 +41,8 @@ export function createAgents(
     catalog: Catalog,
     // For the page of this project.
     project?: Pick<DuckyProject, "id" | "workspaceId">,
+    // For several projects in a row, because each read goes over every launch.
+    known?: Starts,
   ) {
     const { errors, older } = catalog;
     // An old answer teaches nothing new about a launch.
@@ -52,7 +57,7 @@ export function createAgents(
     const globalRuns = projects.globalRuns();
     // The title of an agent that Ducky started can have the one of its task, which can
     // name any pull request. Only its launch knows the right one.
-    const starts = projects.starts();
+    const starts = known ?? projects.starts();
     const misleads = ({ id, launchId, prNumber, prVia }: Agent) => {
       if (prVia !== "title") return false;
       const start = starts.find((s) =>
@@ -180,9 +185,9 @@ export function createAgents(
     });
     // Read after the launches above were confirmed.
     const unnamed = new Map(
-      projects
-        .starts()
-        .flatMap((s) => (s.agentId && s.unnamed ? [[s.agentId, s]] : [])),
+      (known ?? projects.starts()).flatMap((s) =>
+        s.agentId && s.unnamed ? [[s.agentId, s]] : [],
+      ),
     );
     // The answer of the tool can be lost, or the owner can give the name there.
     const isUnnamed = ({ id, title }: Agent): true | undefined => {

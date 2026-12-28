@@ -49,6 +49,7 @@ import {
   toTask,
   treeAnswer,
   withRelations,
+  type AsanaRow,
   type Listed,
 } from "./asana.ts";
 import { type Git } from "../git.ts";
@@ -84,7 +85,7 @@ import { checkApp, issues, summary } from "./play-console.ts";
 import { createPace } from "./pace.ts";
 import { createPoints } from "./points.ts";
 import { explain, type FailureLog, type Service } from "./problems.ts";
-import { createPulls, openPull, type Marks } from "./pulls.ts";
+import { createPulls, openPull, type Marks, type Open } from "./pulls.ts";
 import { type Read } from "./run.ts";
 
 type AsanaTasks = Extract<TaskSource, { tracker: "asana" }>;
@@ -127,7 +128,12 @@ const serviceOf = {
 type SourceKey = keyof typeof serviceOf;
 
 // How one repository, list or app was read.
-export type State = { readAt?: string; problem?: string };
+export type State = {
+  readAt?: string;
+  problem?: string;
+  // Nothing failed. The problem is only that there is more than Ducky reads.
+  limited?: true;
+};
 
 export type States = Record<Pausable, Map<string, State>>;
 
@@ -592,9 +598,12 @@ export function createSources(
         (id) => !!resting?.has(id) || holdsTask(id),
       )),
     ];
-    if (!restricted) return all;
+    if (!restricted) return { tasks: all, withheld: false };
     errors.asana = restricted;
-    return all.filter((task) => trackerOf(task.id) !== "asana");
+    return {
+      tasks: all.filter((task) => trackerOf(task.id) !== "asana"),
+      withheld: true,
+    };
   }
   async function readTaskDetail(
     id: string,
@@ -749,12 +758,14 @@ export function createSources(
     role: Pausable,
     key: string,
     readAt: () => number | undefined,
-    load: (own: Snapshot["errors"]) => Promise<T>,
+    load: (own: Snapshot["errors"], state: State) => Promise<T>,
   ): Promise<T> {
     const own: Snapshot["errors"] = {};
-    const value = await load(own);
+    const state: State = {};
+    const value = await load(own, state);
     const at = readAt();
     states[role].set(key.toLowerCase(), {
+      ...state,
       readAt: at === undefined ? undefined : new Date(at).toISOString(),
       problem: Object.values(own)[0],
     });
@@ -811,7 +822,7 @@ export function createSources(
     follow(
       ...([reading, "tasks", repository] as const),
       () => issueLists.readAt(repository),
-      async (own) => {
+      async (own, state) => {
         const late = lateIn(own, "githubTasks", repository);
         try {
           const [{ rows, partial }, login] = await Promise.all([
@@ -824,7 +835,10 @@ export function createSources(
             if (login && isMine(row, login)) mine.add(task.id);
             return task;
           });
-          if (partial) own.githubTasks ??= limited(repository);
+          if (partial && !own.githubTasks) {
+            own.githubTasks = limited(repository);
+            state.limited = true;
+          }
           const key = repository.toLowerCase();
           return { key, tasks, mine, whole: !!login };
         } catch (error) {
@@ -911,7 +925,10 @@ export function createSources(
     projects: Used[] = [],
     // The tasks of agents whose projects pause them.
     resting = new Set<string>(),
-  ): Promise<Omit<Snapshot, "agents"> & { states?: States }> {
+  ): Promise<
+    // `withheld` when a restricted task hides all of Asana.
+    Omit<Snapshot, "agents"> & { states?: States; withheld?: boolean }
+  > {
     const errors: Snapshot["errors"] = {};
     const states: States = {
       ...{ tasks: new Map(), code: new Map(), crashes: new Map() },
@@ -994,7 +1011,7 @@ export function createSources(
             })
           : workspace.peek()
         : undefined;
-    const tasks = await withLinked(
+    const { tasks, withheld } = await withLinked(
       [
         ...(await relate(
           asanaTasks.filter(
@@ -1039,6 +1056,7 @@ export function createSources(
         complete.map(({ key, mine }) => [key, [...mine]]),
       ),
       states,
+      withheld: withheld || !asanaRows,
     };
   }
 
@@ -1152,6 +1170,9 @@ export function createSources(
   ) {
     const tree = await trees(treeKey(source), late);
     if (tree instanceof RestrictedTask) throw tree;
+    return { listed: listedIn(tree, repository), partial: tree.partial };
+  }
+  function listedIn(tree: { rows: AsanaRow[] }, repository: string) {
     const known = listedFor.get(tree) ?? new Map<string, Listed[]>();
     listedFor.set(tree, known);
     const name = repository.toLowerCase();
@@ -1161,7 +1182,7 @@ export function createSources(
         toListed(row, validRepository(name) ? name : undefined),
       );
     known.set(name, listed);
-    return { listed, partial: tree.partial };
+    return listed;
   }
 
   const treeKey = ({ kind, id }: AsanaTasks) => kind + ":" + id;
@@ -1202,6 +1223,68 @@ export function createSources(
         });
       else linked.forget(id);
     }
+  }
+
+  // The pull requests of a project, among the open ones of its repository.
+  function pullsOf(
+    source: TaskSource,
+    prs: Open[],
+    tasks: Task[],
+    hints?: Pick<AgentHints, "branches" | "prNumbers">,
+  ) {
+    const taskIds = new Set(tasks.map((t) => t.id));
+    const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
+    const numbers = new Set(hints?.prNumbers);
+    return prs.filter(
+      ({ pr }) =>
+        // The project is the repository.
+        source.tracker === "github" ||
+        numbers.has(pr.number) ||
+        (!pr.isCrossRepository && hints?.branches.includes(pr.branch)) ||
+        urls.has(pr.url.toLowerCase()) ||
+        pr.taskIds.some((id) => taskIds.has(id)),
+    );
+  }
+
+  // What the page of a project has, from the last answers. It asks nothing. `unread` when
+  // a list is missing, which is not the same as an empty one.
+  function lastListed(
+    source: TaskSource,
+    repository: string,
+    // The tasks that only its agents bring.
+    linked: Task[],
+    hints?: Pick<AgentHints, "branches" | "prNumbers">,
+    // From the last `readSources`.
+    withheld = false,
+  ): Pick<Snapshot, "tasks" | "prs"> & { unread: boolean } {
+    let listed: Task[] | undefined;
+    if (source.tracker === "asana") {
+      const tree = withheld ? undefined : trees.peek(treeKey(source));
+      if (tree && !(tree instanceof RestrictedTask))
+        listed = listedIn(tree, repository).map(({ task }) => task);
+    } else
+      listed = issueLists
+        .last(repository)
+        ?.rows.map((row) => toIssueTask(row, repository, me.peek()));
+    const own = listed ?? [];
+    const tasks = [
+      ...own,
+      ...linked
+        .filter((task) => !own.some((t) => t.id === task.id))
+        .map((task) => ({ ...task, linkedOnly: true })),
+    ];
+    const found = openPulls.last(repository);
+    const open = (found ?? []).filter(
+      ({ pr }) => matchesRepo(pr, repository) && notMerged([pr]).length,
+    );
+    return {
+      tasks,
+      prs: pullsOf(source, open, tasks, hints).map(({ pr, authored }) => ({
+        ...pr,
+        mine: authored,
+      })),
+      unread: !listed || !found,
+    };
   }
 
   // Only a page may set `older`. It then gets the last answers at once, also after a
@@ -1260,7 +1343,7 @@ export function createSources(
         ? closingOutside(repository, own)
         : [];
     const candidates = [...unlisted, ...assignmentTaskIds];
-    const found =
+    const { tasks: found } =
       list && candidates.length
         ? await withLinked(
             own,
@@ -1278,7 +1361,7 @@ export function createSources(
             older,
             isPaused ? new Set(candidates) : undefined,
           )
-        : own;
+        : { tasks: own };
     const all = found.map((task) =>
       unlisted.includes(task.id) ? { ...task, linkedOnly: undefined } : task,
     );
@@ -1289,18 +1372,7 @@ export function createSources(
     if (list?.partial)
       errors[taskPlace] ??=
         source.tracker === "asana" ? missingPart : limited(repository);
-    const taskIds = new Set(tasks.map((t) => t.id));
-    const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
-    const numbers = new Set(hints?.prNumbers);
-    const chosen = prs.filter(
-      ({ pr }) =>
-        // The project is the repository.
-        source.tracker === "github" ||
-        numbers.has(pr.number) ||
-        (!pr.isCrossRepository && hints?.branches.includes(pr.branch)) ||
-        urls.has(pr.url.toLowerCase()) ||
-        pr.taskIds.some((id) => taskIds.has(id)),
-    );
+    const chosen = pullsOf(source, prs, tasks, hints);
     const login = chosen.some(({ author }) => author)
       ? await me(late("githubAccount")).catch((error: unknown) => {
           errors.githubAccount =
@@ -1378,6 +1450,7 @@ export function createSources(
     forgetTasks,
     getAsanaProject,
     gate,
+    lastListed,
     ...merges,
     pace,
     points,

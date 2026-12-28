@@ -6,6 +6,7 @@ import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
+import { overviewOf, projectView } from "./held.ts";
 import { useStarred } from "./stars.ts";
 import { isGone, useTask } from "./task.ts";
 import {
@@ -149,10 +150,6 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       ? undefined
       : info.data?.task;
   const task = own ?? alone;
-  const isHere = (item: { projectId: string; taskId?: string }) =>
-    !projectId ||
-    item.projectId === projectId ||
-    listed.tasks.some((t) => t.id === item.taskId);
   const health = healthOf(project?.repository, data);
   // Only the overview knows every agent of a worktree or a pull request.
   const known: Snapshot = {
@@ -169,31 +166,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
           { ...alone, linkedOnly: true },
         ]
       : listed.tasks,
-    publications: data.publications,
-    findings: data.findings,
-    fixes: data.fixes,
-    overlaps: data.overlaps,
-    health: projectId ? [health ?? []].flat() : data.health,
-    plans: data.plans && {
-      ...data.plans,
-      list: data.plans.list.filter(
-        ({ request }) => !projectId || request.projectId === projectId,
-      ),
-    },
-    workflows: data.workflows && {
-      ...data.workflows,
-      runs: data.workflows.runs.filter(isHere),
-    },
-    designs: data.designs?.filter(isHere),
-    roadmaps: data.roadmaps?.filter(
-      (r) => !projectId || r.projectId === projectId,
-    ),
-    lessons: data.lessons && {
-      ...data.lessons,
-      list: data.lessons.list.filter(
-        (l) => !projectId || l.projectId === projectId,
-      ),
-    },
+    ...overviewOf(data, listed.tasks, projectId),
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
@@ -280,7 +253,10 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     busy: busyTasks(data, known),
     // The latest state of an item, and the snapshot to show with it.
     locate(old: Entry) {
-      const here = findEntry(shown, key(old));
+      // Until the project is read, the overview knows what needs the owner there.
+      const isRead = !projectId || (!!detail.data && !detail.isError);
+      const view = isRead ? shown : projectView(projectId, data);
+      const here = findEntry(view, key(old));
       const everywhere = findEntry(data, key(old));
       // The overview knows every plan, workflow and design, so their panel is the
       // same everywhere.
@@ -295,7 +271,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       const elsewhere = !!projectId && !here && !!everywhere;
       return elsewhere
         ? { entry: everywhere, data, elsewhere }
-        : { entry: here, data: shown, elsewhere };
+        : { entry: here, data: view, elsewhere };
     },
     // The card that a notification or an old update names.
     card(item: string) {
