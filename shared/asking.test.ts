@@ -47,11 +47,32 @@ test("A text of the owner that led to nothing is there again", () => {
     ...{ kind: "sent", at, to: "author", requestId: id },
     text: "Keep both.",
   };
+  const mine = { ...send("Keep both."), own: true };
+  assert.deepEqual(advice({ kind: "merge" }, [sent, asked]), mine);
+  assert.deepEqual(advice(undefined, [sent, asked]), mine);
+});
+
+test("A recommendation that the owner sent as it was is not their own text", () => {
+  const sent = (text: string): CheckEvent => ({
+    ...{ kind: "sent", at, to: "author", requestId: id, text },
+  });
+  const after = (...texts: string[]) =>
+    advice(
+      { kind: "ask", because: "loss", recommend: send("Keep the rows.") },
+      texts.flatMap((text) => [sent(text), asked]),
+    );
+  const same = send("Keep the rows.");
+  assert.deepEqual(after("Keep the rows."), same);
+  assert.deepEqual(after("Keep the rows.", "Keep the rows."), same);
+  // Also the reason of a check that Ducky did not send any more.
   assert.deepEqual(
-    advice({ kind: "merge" }, [sent, asked]),
-    send("Keep both."),
+    advice({ kind: "back" }, [asked, sent("No test."), asked]),
+    send("No test."),
   );
-  assert.deepEqual(advice(undefined, [sent, asked]), send("Keep both."));
+  // A text of the owner stays theirs, also when they send it twice.
+  const mine = { ...send("Drop them."), own: true };
+  assert.deepEqual(after("Keep the rows.", "Drop them."), mine);
+  assert.deepEqual(after("Drop them.", "Drop them."), mine);
 });
 
 test("Without a question, nothing is recommended", () => {

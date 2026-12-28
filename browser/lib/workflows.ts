@@ -81,6 +81,8 @@ export function useWorkflowChange({
   return {
     busy: isPending,
     error,
+    // The kind of the request that failed.
+    failed: error ? variables?.type : undefined,
     // What is being saved, so that a control shows it at once.
     saving:
       isPending && variables.type === "save" ? variables.workflow : undefined,

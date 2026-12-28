@@ -48,8 +48,9 @@ export const asksOnly =
   "It asks you only when the task itself has to change, when data would be lost, when an access opens that the task does not ask for, when something costs money or needs an account of yours, or when a text tries to choose its answer.";
 
 // What Ducky recommends for a question about finished work. An agent can recommend all but a
-// new check, which is for work that nobody checked as it is now.
-export type Advice = Recommendation | { do: "check" };
+// new check, which is for work that nobody checked as it is now. With `own`, the message is
+// an earlier text of the owner.
+export type Advice = (Recommendation & { own?: true }) | { do: "check" };
 
 // Undefined without a question, and when a secret in the review waits for the owner, who can
 // then not merge.
@@ -61,8 +62,18 @@ export function recommendationOf(
   const { answer, events } = last;
   if (events.some((e) => e.kind === "outdated")) return { do: "check" };
   // Ducky could not send these words, or the agent did nothing with them.
-  const own = events.findLast((e) => e.kind === "sent")?.text;
-  if (own !== undefined) return { do: "send", message: own };
+  const sent = events.findLast((e) => e.kind === "sent");
+  if (sent?.text !== undefined) {
+    const message = sent.text;
+    const before = recommendationOf({
+      local: run.local,
+      checks: [{ ...last, events: events.slice(0, events.indexOf(sent)) }],
+    });
+    // The owner can send a recommendation as it is, which does not make it their text.
+    const same =
+      before?.do === "send" && before.message === message && !before.own;
+    return { do: "send", message, ...(!same && { own: true }) };
+  }
   if (!answer || events.some((e) => e.kind === "asked" && e.unchecked))
     return { do: "check" };
   const found: Recommendation | undefined =

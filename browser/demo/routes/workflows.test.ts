@@ -2,6 +2,7 @@ import "../../../testing/setup.ts";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { checkState, lastCheck } from "../../../shared/final.ts";
+import { type Check } from "../../../shared/schema/checks.ts";
 import { type WorkflowRequest } from "../../../shared/schema/workflows.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { source } from "../data/roadmaps.ts";
@@ -36,9 +37,18 @@ test("the demo shows one task for each end of a final check, with an answer for 
   const response = await answer("/api/snapshot", {});
   const { workflows }: Snapshot = await response.json();
   const [history] = workflows!.history!;
-  assert.equal(history.last.length, 9);
+  assert.equal(history.last.length, 10);
   assert.deepEqual([history.merge, history.agreed], [5, 3]);
+  // The owner answered the question of an earlier check of the same commit.
+  const [asked, now] = runOn(99).checks!;
+  assert.deepEqual([asked.answer?.kind, asked.head], ["ask", now.head]);
+  assert.match(textOf(asked)!, /^The room .*\n/);
 });
+
+const textOf = ({ events }: Check) => {
+  const event = events.at(-1);
+  return event?.kind === "again" ? event.text : undefined;
+};
 
 const listed = (pull: number) => read().prs.some((p) => p.number === pull);
 
@@ -65,8 +75,15 @@ test("an answer to the author leads to a new commit and a new check, and the set
 });
 
 test("the task that the owner merges alone stays ready after another check", async () => {
-  await post({ type: "recheck", ...about(99) });
+  const { length } = runOn(99).checks!;
+  const text = "Look at the empty rooms too.";
+  const again = { type: "recheck" as const, ...about(99), text };
+  assert.equal(await post(again), 200);
+  assert.equal(await post(again), 409);
   wait(3);
+  const checks = runOn(99).checks!;
+  assert.equal(checks.length, length + 1);
+  assert.equal(textOf(checks[length - 1]), text);
   assert.equal(last(99).answer?.kind, "merge");
   assert.equal(runOn(99).state.kind, "ready");
   assert.equal(listed(99), true);

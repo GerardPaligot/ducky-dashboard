@@ -150,11 +150,30 @@ const stages: {
     pull: 99,
     state: { kind: "ready", at: ago(25), ...result },
     checks: [
+      answered(
+        40,
+        "e099",
+        {
+          kind: "ask",
+          because: "scope",
+          question:
+            "A plant can be in two rooms, and the task wants each plant once. Which room counts?",
+          reason:
+            "Every other criterion is met and CI passed. The list shows such a plant in the room that was chosen first.",
+          recommend: { do: "merge" },
+          decisions: [],
+        },
+        {
+          ...{ kind: "again", at: ago(32) },
+          text: "The room that was chosen first is fine.\nLook at a plant without a room too.",
+        },
+      ),
       answered(25, "e099", {
         kind: "merge",
         reason:
           "The list keeps the rooms in the order of the owner. No comment is open, and CI passed.",
         decisions: [
+          "A plant in two rooms shows once, in the room that was chosen first, because you accepted it.",
           "A plant without a room comes last, because the task does not say where.",
         ],
       }),

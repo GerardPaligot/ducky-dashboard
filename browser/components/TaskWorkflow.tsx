@@ -254,6 +254,13 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
   // The button that was used can go away.
   const change = useWorkflowChange({ done: () => section.current?.focus() });
   const { tone, label, detail } = runLabel(run);
+  const error = change.error && (
+    <p role="alert" className="failed">
+      {change.error.message}
+    </p>
+  );
+  // The end of the section can be far from the text that was not sent.
+  const atDecision = change.failed === "reply" || change.failed === "recheck";
   const paused =
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   const conflicts = conflictsNote(run, data);
@@ -312,7 +319,8 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
         <FirstScreenshots url={run.pull.url} />
       )}
       <ToTry run={run} change={change} />
-      <Decision run={run} source={source} change={change} />
+      <Decision key={run.id} run={run} source={source} change={change} />
+      {atDecision && error}
       {mergerOf(run) && <Decisions check={lastCheck(run)} />}
       <OwnAnswer run={run} change={change} />
       {local && <Unanswered run={{ ...run, local }} change={change} />}
@@ -422,11 +430,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           )}
         </>
       )}
-      {change.error && (
-        <p role="alert" className="failed">
-          {change.error.message}
-        </p>
-      )}
+      {!atDecision && error}
     </section>
   );
 }

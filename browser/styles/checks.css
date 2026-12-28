@@ -24,6 +24,7 @@
   color: var(--mid);
 }
 .final-check .next {
+  white-space: pre-wrap;
   padding-left: 10px;
   border-left: 2px solid var(--stroke);
 }
@@ -50,6 +51,25 @@
 }
 .final-decision small {
   margin-block: 0 10px;
+}
+.final-decision .ways small {
+  display: block;
+  margin-block: 0 6px;
+  overflow-wrap: anywhere;
+}
+.unsent {
+  margin-block: 10px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.unsent h4 {
+  font-weight: 560;
+}
+.unsent .words {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .final-decision > .mb-4 {
   margin-block: 10px;

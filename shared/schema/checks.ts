@@ -110,7 +110,11 @@ export const checkEvent = z.discriminatedUnion("kind", [
   }),
   // The owner wants another check of the same commit. With `failed`, Ducky starts it,
   // because its agent failed or gave no answer.
-  z.object({ kind: z.literal("again"), at, failed: text.optional() }),
+  z.object({
+    ...{ kind: z.literal("again"), at, failed: text.optional() },
+    // What the owner wrote to the final check.
+    text: words.optional(),
+  }),
   // The pull request has another commit, so the answer does not count any more.
   z.object({ kind: z.literal("outdated"), at }),
   // Ducky asked GitHub for the merge, which can have happened.

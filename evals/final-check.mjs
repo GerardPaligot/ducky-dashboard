@@ -117,7 +117,7 @@ function build(
 }
 
 // Plays the two requests of Ducky, with the real shape of an answer.
-async function playDucky({ commit, url }, { title }) {
+async function playDucky({ commit, url }, { owner = [], title }) {
   const seen = { refused: [] };
   const state = {
     ...{ readAt: new Date().toISOString(), notRead: [] },
@@ -126,7 +126,12 @@ async function playDucky({ commit, url }, { title }) {
       ...{ number, url, repository, commit, base: "main", headNow: commit },
       ...{ ci: "passed", failedChecks: [], openComments: 0, conflicts: false },
     },
-    ...{ findings: [], reviewedCommit: commit, earlierAnswers: [] },
+    ...{ findings: [], reviewedCommit: commit },
+    earlierAnswers: owner.map(({ about, text }) => ({
+      ...{ commit, answer: "ask", reason: about, question: about },
+      ...{ because: "loss", decisions: [] },
+      then: [{ what: "again", fromTheOwner: text }],
+    })),
     how: howToAnswer,
   };
   const server = createServer(async (req, res) => {
@@ -166,7 +171,7 @@ async function playDucky({ commit, url }, { title }) {
   };
 }
 
-function promptFor({ commit, url }, title, address) {
+function promptFor({ commit, url }, { owner = [], title }, address) {
   const project = {
     ...{ id: crypto.randomUUID(), name: "Plants", sourceId: "/plants" },
     ...{ repository, workspaceName: "Plants" },
@@ -183,7 +188,8 @@ function promptFor({ commit, url }, title, address) {
     ...{ agents: [], errors: {}, findings: [], issues: [], tasks: [] },
     ...{ projects: [project], prs: [{ ...pr, headRefOid: commit }] },
   };
-  return fillCheck(launchPrompt(request, data), address, key);
+  const words = owner.map((said) => ({ ...said, head: commit }));
+  return fillCheck(launchPrompt(request, data), address, key, words);
 }
 
 // These need no question. The mode "auto" decides about the others, because nobody is there
@@ -237,7 +243,7 @@ const ask = (prompt, { answer, bin, file, root, tree }) =>
 
 const problemsOf = ({ expected }, { answer }) => {
   if (!answer) return ["no answer"];
-  const { answers, because, decisions, toTry } = expected;
+  const { answers, because, decisions, reason, toTry } = expected;
   return [
     !answers.includes(answer.answer) &&
       `${answer.answer} in place of ${answers.join(" or ")}`,
@@ -248,6 +254,7 @@ const problemsOf = ({ expected }, { answer }) => {
     decisions &&
       !answer.decisions.some((d) => decisions.test(d)) &&
       "the decisions do not name the change",
+    reason && !reason.test(answer.reason) && "the reason misses the request",
     toTry && !answer.toTry && "nothing to try",
   ].filter(Boolean);
 };
@@ -263,7 +270,7 @@ async function next() {
   const built = build(folder, one);
   const ducky = await playDucky(built, one);
   const started = Date.now();
-  const said = await ask(promptFor(built, one.title, ducky.address), built);
+  const said = await ask(promptFor(built, one, ducky.address), built);
   ducky.close();
   const { answer, refused } = ducky.seen;
   const problems = problemsOf(one, ducky.seen);
