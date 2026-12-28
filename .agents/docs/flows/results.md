@@ -1,0 +1,65 @@
+# Results
+
+What each bot brought to a project: its steps, its findings, the time and the rounds of each task. `shared/schema/results.ts` has the facts, and `shared/results.ts` has every number that follows from them. The page, the demo and the export share that file, so never add up a number in a component.
+
+Ducky compares and never decides. Nothing here may start, skip or remove a bot.
+
+## Which bot wrote a comment
+
+All the reviewers write with the GitHub account of the owner. So `commentRules` in `shared/launch.ts` asks each one to end a finding with `<!-- ducky:<request ID> --> 🤖`. GitHub does not show the comment. `shared/marker.ts` is the only place that writes and reads this mark.
+
+- The mark comes before the 🤖, because a robot comment is known by its end.
+- It names the launch, not the bot. So it also gives the model, the instructions and the commit.
+- `readThreads` in `server/sources/findings.ts` reads it. The text of a comment never leaves that file. What leaves is the ID of the launch.
+- A mark counts only if its launch is a review of the same pull request. Anybody can copy one.
+- A finding without a mark that fits has no `stepId`. The page says **Unknown**.
+- `marked` in a launch says that its prompt asked for the mark. A workflow that was approved before the update does not have it, so its reviews are `unsure`.
+
+To know the bot of a comment elsewhere, use `threads[].launch` of `readFindings`, then the launch.
+
+## From an event to a row
+
+1. `launch` keeps the account, the hash of the instructions and since when the launch waited. `server/storage/workflows.ts` adds a row to `runMoves` each time that a run waits for something else: a place, CI or the owner.
+2. `observe` calls `follow` of `server/results.ts` each minute, in the background. It notes the questions of the agents, the end of each launch, the commits that failed in CI, and the pull requests that changed.
+3. `describeCheck` gives the IDs of the findings to the final check. It reads them again only when the pull request changed. `receiveVerdict` gives the list of its answer to `judge`.
+4. The owner corrects the importance and the groups, and names the cause of a problem, with `POST /api/results`.
+5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost.
+
+The bot of a message is the one of its agent. Only `readHistory` in `server/costs.ts` decides it, so the results and the costs agree.
+
+Each row has a natural key, and writing it again changes nothing. So a restart, another version of a plan or a second read never counts twice.
+
+## The findings, for another feature
+
+`results.findings(url)` has one row for each finding, with the launch of its mark, what became of it, and the commit that fixed it. `results.judgments(url)` has what the final check and the owner said, in rows of their own. `settledOf` puts them together:
+
+- What the owner chose wins, also after another final check.
+- The importance is the one of the problem. What the owner judged apart keeps its own when a later check puts it together. A finding of the bot that does the check has none, until the owner chooses. A move to another group is not such a choice.
+- A later final check changes only the findings that it lists.
+- A finding that the check adds to a group that the owner moved goes with it.
+- `regroup` in `shared/results.ts` says what a move of the owner changes, for the server and the demo.
+
+`fateOf` reads what became of a finding from its thread. `fixed` needs an answer such as "Fixed in 0123abc 🤖". Another robot answer is `refused`. A thread that is resolved without an answer is `closed`. A finding in the text of a review has no thread, so it stays `unknown`.
+
+A list of the final check that does not fit is ignored as a whole: another shape, an ID that is unknown or that comes twice. The answer of the check counts all the same.
+
+## How GitHub is spared
+
+- `stampOf` in `server/findings.ts` has what changes with the comments. `follow` reads a pull request only when its stamp is another one than in `resultPulls`. The page reads with the same stamp, so both share one answer.
+- A pull request that left the lists is read once more, for the time of the merge, and again only when a review of it ends later. After a failure, Ducky asks again later and later, at most once a day.
+- The size of a commit that fixes a finding comes from the Git of this Mac, where its agent made it. The list of the commits made each read of a large pull request slower. Without the commit here, the size is absent.
+- `server/results.test.ts` counts the requests.
+
+## What is not known
+
+- `resultSince` is the moment of the update. Nothing from before it is counted.
+- A review is `known` only if its launch asked for the mark, its agent finished, and GitHub was read more than two minutes later without a finding that nobody signed. Only then can it say that there was nothing to find. A review that posts nothing is `private`.
+- An end is kept for good once the agent finished. One that failed or was stopped can go on, so its later end replaces it. When its tool does not answer, Ducky asks again later.
+- A mark from a bot of another checkout of the same repository has no step here, so its finding is **Unknown**. Its own project has it.
+- An agent that was archived before Ducky saw it at rest has no time of its end. The run still says how the step ended.
+- The mark can be missing when an agent forgets it. Then the reviews of that time are `unsure`, not empty.
+- `writersOf` in `server/suspects.ts` proposes the cause of a problem from the lines that a change takes away. `suggest` takes the merged commit from the default branch, or else the branch of the pull request. It asks only the Git of this Mac. A change that only adds lines has no proposal, and nothing is recorded without the choice of the owner.
+
+## Privacy
+
+The tables `result*` and `runMoves` hold numbers, categories, times and IDs. Never add the text of a finding, of a question or of a prompt, and never log one.

@@ -139,5 +139,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
       if (local.listening) repeat(seconds);
     }, seconds * 1000);
   }
-  return { local, remote, observe: () => observe(ducky), watch, routes };
+  return {
+    ...{ local, remote, observe: () => observe(ducky), watch, routes },
+    // Until what the last check notes about the bots is saved.
+    noted: () => ducky.resultEngine.noted(),
+  };
 }

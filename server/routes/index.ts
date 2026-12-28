@@ -25,6 +25,7 @@ export { projects } from "./projects.ts";
 export { publish } from "./publish.ts";
 export { pulls } from "./pulls.ts";
 export { quotas } from "./quotas.ts";
+export { results } from "./results.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
 export { screenshots } from "./screenshots.ts";

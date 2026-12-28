@@ -37,9 +37,11 @@ export function CostBot({ botId }: { botId?: string }) {
 export function CostState({
   error,
   retry,
+  what = "costs",
 }: {
   error: Error | null;
   retry: () => void;
+  what?: string;
 }) {
   return error ? (
     <p role="alert">
@@ -49,7 +51,7 @@ export function CostState({
       </button>
     </p>
   ) : (
-    <p className="muted">Reading the costs…</p>
+    <p className="muted">Reading the {what}…</p>
   );
 }
 

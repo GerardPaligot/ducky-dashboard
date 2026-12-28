@@ -42,6 +42,8 @@ interface Turn {
   from: string;
   sentAt: string;
   step: CostStep;
+  // Its request ID. A message that asks for a pull request belongs to the launch before.
+  launch?: string;
   projectId?: string;
   taskId?: string;
   botId?: string;
@@ -137,6 +139,7 @@ export function createCosts(
           ...{ agentId, botId, projectId, taskId, pull: prNumber },
           ...{ from: a.existingAgentId ? createdAt : "", sentAt: createdAt },
           ...{ step: profile, chat: chatJobs.includes(profile) },
+          launch: a.requestId,
         });
     }
     // One in a project also has a launch, with the same ID.
@@ -175,6 +178,7 @@ export function createCosts(
           turn.projectId = before.projectId;
         // It is about the same work, and still the same teammate, unless it says another.
         if (!turn.chat) turn.botId ??= before?.botId;
+        if (turn.step === "publish") turn.launch = before?.launch;
         if (!turn.chat && turn.projectId) {
           const [ofPull] =
             tasksOf.get(pullKey(turn.projectId, turn.pull ?? 0)) ?? [];
@@ -502,6 +506,34 @@ export function createCosts(
           isUsed(cost) ? { taskId, cost } : [],
         ),
       };
+    },
+    // The bot of each launch of these projects, by request ID, and what it used, as far as
+    // it was read. Without a cost, it is unknown.
+    async ofLaunches(
+      projectIds: string[],
+      withCosts = true,
+    ): Promise<Map<string, { botId?: string; cost?: Cost }>> {
+      const isWanted = (t: Turn) =>
+        !t.chat && !!t.launch && projectIds.includes(t.projectId ?? "");
+      const history = readHistory();
+      if (withCosts) await prepare(isWanted, history);
+      const spent = Map.groupBy(
+        withCosts ? spentOn(isWanted, history) : [],
+        (s) => s.turn.launch!,
+      );
+      return new Map(
+        [...history.byAgent.values()].flat().flatMap((turn) => {
+          if (!isWanted(turn) || turn.step === "publish") return [];
+          const used = spent.get(turn.launch!);
+          const isKnown = used?.every((s) => s.cost);
+          return [
+            [
+              turn.launch!,
+              { botId: turn.botId, cost: isKnown ? totalOf(used!) : undefined },
+            ],
+          ];
+        }),
+      );
     },
     // Notes the tasks whose pull request was merged, as `observe` found it.
     follow(found: Found[], data: Snapshot) {

@@ -17,6 +17,7 @@ import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { Findings } from "../components/Findings.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { PullCause } from "../components/CausedBy.tsx";
 import {
   FinishedAgents,
   MarkFinished,
@@ -27,6 +28,7 @@ import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
+import { TaskResults } from "../components/TaskResults.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import {
@@ -66,7 +68,7 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
-import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import { linksTask, repositoryOf, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -228,6 +230,9 @@ function Details({
     entry.kind === "PR" || entry.kind === "Agent"
       ? (project ?? projectFor(entry, data))
       : undefined;
+  // The project that holds its results.
+  const recorded =
+    entry.kind === "Task" ? (project ?? projectFor(entry, data)) : bound;
   const issueId = entry.kind === "Issue" ? entry.value.id : "";
   const trace = useQuery({
     queryKey: ["trace", key(entry)],
@@ -446,6 +451,13 @@ function Details({
                 <ChevronRight />
               </button>
             ))}
+          {recorded && (
+            <TaskResults
+              project={recorded}
+              task={entry.value}
+              prs={taskPRs(entry.value.id, data)}
+            />
+          )}
         </>
       )}
       {entry.kind === "PR" && (
@@ -455,6 +467,16 @@ function Details({
           <Conflicts prs={[entry.value]} data={data} project={project} />
           <Overlaps entry={entry} data={data} />
           <Findings prs={[entry.value]} data={data} project={project} />
+          {recorded && (
+            <PullCause
+              projectId={recorded.id}
+              number={entry.value.number}
+              title={entry.value.title}
+              taskIds={data.tasks
+                .filter((t) => linksTask(entry.value, t))
+                .map((t) => t.id)}
+            />
+          )}
         </>
       )}
       {entry.kind === "Issue" && (

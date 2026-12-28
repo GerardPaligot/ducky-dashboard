@@ -10,6 +10,7 @@ import {
   type Check,
   type Verdict,
 } from "../shared/schema/checks.ts";
+import { importance } from "../shared/schema/results.ts";
 import {
   type Screenshot,
   type Screenshots,
@@ -17,6 +18,7 @@ import {
 import { type Run } from "../shared/schema/workflows.ts";
 import { type CheckKey } from "./access.ts";
 import { type Context } from "./context.ts";
+import { stampOf } from "./findings.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { ok, refuse, type Answer, type Picture } from "./route.ts";
 import { type Catalog } from "./orchestrators/index.ts";
@@ -45,9 +47,11 @@ export const howToAnswer = {
     ...{ answer: "ask", commit: "<commit>" },
     ...{ question: "…", reason: "…" },
   },
+  findings: [{ ids: ["<id>"], value: importance.options.join(" or ") }],
   rules: [
     "The commit is the head of the pull request that you checked.",
     `A reason and a question have at most ${reasonLimit} characters each.`,
+    "With `findings`, each finding of the list is in one row at most. Ducky reads this part alone, so an error in it changes nothing else.",
   ],
 };
 
@@ -146,7 +150,12 @@ export async function receiveVerdict(
       409,
       `This check is about the commit ${found.check.head}. Ducky did not take the answer.`,
     );
-  const { answer: kind, commit: _, ...words } = value;
+  const { answer: kind, commit: _, findings, ...words } = value;
+  try {
+    if (findings !== undefined) ducky.resultEngine.judge(found.run, findings);
+  } catch {
+    process.stderr.write("Ducky could not note what the findings are worth.\n");
+  }
   ducky.workflows.answer(key.runId, key.requestId, {
     ...{ kind, at: new Date().toISOString() },
     ...words,
@@ -225,6 +234,13 @@ export async function describeCheck(
   const pr = await services
     .readOpenPR(project.repository, number)
     .catch(() => undefined);
+  const work = {
+    ...{ agents: catalog.agents, errors: {} },
+    ...{ assignments: projects.allAssignments(), projects: projects.list() },
+  };
+  const findings = await ducky.resultEngine
+    .toJudge(run, project, pr && stampOf(pr, work))
+    .catch(() => undefined);
   // One that the owner started later can have read a newer commit.
   const [lastReview] = (run.next.review ?? [])
     .flatMap((r) => projects.assignment(r.requestId) ?? [])
@@ -235,6 +251,7 @@ export async function describeCheck(
     pr &&
       pr.unresolved === undefined &&
       "Ducky could not read which comments are open.",
+    !findings && "Ducky could not list the findings. Answer without them.",
   ].filter((text) => typeof text === "string");
   return ok(
     withoutAddresses({
@@ -254,6 +271,7 @@ export async function describeCheck(
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
       screenshots: describeImages(ducky, url, check.head),
+      findings,
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(earlier),

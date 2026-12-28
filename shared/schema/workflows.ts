@@ -72,6 +72,8 @@ export const runState = z.discriminatedUnion("kind", [
     queue: queue.optional(),
     // Nothing continues without the owner.
     you: z.literal(true).optional(),
+    // It waits for the CI of its pull request.
+    ci: z.literal(true).optional(),
     // What Ducky found does not fit the link of its project, so nothing starts. It is
     // "missing" once that lasts, and then the owner has to look.
     project: z.enum(["checking", "missing"]).optional(),

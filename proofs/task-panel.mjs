@@ -155,7 +155,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
-    /pull\/8431 at a{40}[\s\S]*Read the base branch[\s\S]*Compare their merge base[\s\S]*Give the number in each finding[\s\S]*at least 5 runs[\s\S]*Keep a suspicion[\s\S]*Without a proven slowdown[\s\S]*You may publish one thing/,
+    /pull\/8431 at a{40}[\s\S]*Read the base branch[\s\S]*Compare their merge base[\s\S]*Give the number in each finding[\s\S]*at least 5 runs[\s\S]*Keep a suspicion[\s\S]*Without a proven slowdown[\s\S]*You may publish one review/,
   );
   await showMethod("review-performance", "Optimizer");
   await button("Simplify PR").first().click();
@@ -163,7 +163,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
-    /pull\/8431 at a{40}[\s\S]*Read the description of the pull request[\s\S]*Try each idea there[\s\S]*Never post more than five[\s\S]*You may publish one thing/,
+    /pull\/8431 at a{40}[\s\S]*Read the description of the pull request[\s\S]*Try each idea there[\s\S]*Never post more than five[\s\S]*You may publish one review/,
   );
   await showMethod("simplify", "Simplifier");
   // The test has its method before the instructions of its bot, which say how to start.
@@ -172,7 +172,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
-    /pull\/8431 at a{40}[\s\S]*Take the success criteria from the task[\s\S]*Use only test data[\s\S]*You may publish one thing[\s\S]*If criteria were not tested[\s\S]*Start a new emulator with `scripts\/emulator --test-data`/,
+    /pull\/8431 at a{40}[\s\S]*Take the success criteria from the task[\s\S]*Use only test data[\s\S]*You may publish one review[\s\S]*If criteria were not tested[\s\S]*Start a new emulator with `scripts\/emulator --test-data`/,
   );
   await showMethod("test-pr", "Tester");
   // Nobody requested changes, but two comments are open.

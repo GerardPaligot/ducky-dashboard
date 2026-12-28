@@ -226,7 +226,10 @@ try {
   removing = { ...removing, results: removal("removed").results };
   await page.clock.runFor(1500);
   await see("1 of 1 worktree removed");
+  // The page sends this when the owner leaves. A reload before it would cancel it.
+  const left = page.waitForResponse("**/api/worktrees/dismiss");
   await page.goto(base + "/#updates");
+  await left;
 
   // A release from before this feature has no such address.
   status = { live: offer, run: run("restart"), sending: 0 };

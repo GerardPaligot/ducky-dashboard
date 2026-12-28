@@ -20,7 +20,8 @@ import {
   type Programs,
   type Store,
 } from "./git.ts";
-import { realAuthor } from "./real-git.fixture.ts";
+import { realAuthor, run } from "./real-git.fixture.ts";
+import { landingOf, writersOf } from "./suspects.ts";
 import {
   createRepositories,
   type Author,
@@ -730,6 +731,11 @@ const calls: {
   keepText: (git, cwd) => git.keepText(cwd, "text"),
   topFolder: (git, cwd) => git.topFolder(cwd),
   mergeBase: (git, cwd) => git.mergeBase(cwd, "main"),
+  replacedIn: (git, cwd, head) => git.replacedIn(cwd, head, head),
+  blame: (git, cwd, head) => git.blame(cwd, head, "one.txt", ["1,1"]),
+  mainline: (git, cwd) => git.mainline(cwd, "main"),
+  after: (git, cwd, head) => git.after(cwd, head, "main"),
+  sizeOf: (git, cwd, head) => git.sizeOf(cwd, head),
   changedSince: (git, cwd, head) => git.changedSince(cwd, head),
   statusSince: (git, cwd, head) => git.statusSince(cwd, head),
   linesSince: (git, cwd, head) => git.linesSince(cwd, head),
@@ -798,6 +804,7 @@ const indexCalls: { [K in keyof Index]: (index: Index) => unknown } = {
 // Only the real Git answers these. The one in memory fails the test.
 const realOnly = [
   ...["patchSince", "patchOfNew", "moduleHistory", "moduleCommits"],
+  ...["replacedIn", "blame"],
   ...["store.mergeAttributes", "index.filterAttributes", "index.recorded"],
 ];
 
@@ -915,4 +922,76 @@ test("The repository in memory answers every other question of the real Git", ()
     all.filter((name) => !compared.has(name) && !realOnly.includes(name)),
     [],
   );
+});
+
+both("The commits of a branch, and the size of each one", async (side) => {
+  const { git } = side;
+  const root = side.at("sizes");
+  side.init(root);
+  const first = side.save(root, { "a b.txt": "1\n2\n3\n", gone: "x\n" });
+  side.write(root, { "a b.txt": "1\ntwo\n3\n4\n", gone: null });
+  side.add(root);
+  const second = side.commit(root, "Change it (#2)\n\nWhy.");
+  side.write(root, { image: "\0" });
+  side.add(root);
+  const third = side.commit(root, "An image");
+  const size = (commit: string) => git.sizeOf(root, commit);
+  return {
+    mainline: await git.mainline(root, "main"),
+    after: await git.after(root, first, third),
+    none: await git.after(root, third, first),
+    base: await git.mergeBase(root, third, second),
+    sizes: [await size(first), await size(second), await size(third)],
+    short: await size(second.slice(0, 9)),
+    unknown: await outcome(() => size("0".repeat(9))),
+  };
+});
+
+test("The lines that a change takes away lead to who brought them, whatever the merge was", async () => {
+  const root = join(folder("writers"), "app");
+  const commit = (files: Record<string, string>, message: string) => {
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(root, name), text);
+    realAuthor.add(root);
+    return realAuthor.commit(root, message);
+  };
+  realAuthor.init(root);
+  commit({ "a b.txt": "1\n2\n3\n4\n5\n6\n", "é.txt": "a\nb\n" }, "Start");
+  commit({ "a b.txt": "1\ntwo\n3\n4\n5\n6\n" }, "Name the second (#3)");
+  run(root, "switch", "-q", "-c", "topic");
+  commit({ "a b.txt": "1\ntwo\n3\nfour\nfive\n6\n" }, "Work");
+  run(root, "switch", "-q", "main");
+  commit({ "é.txt": "a\nbee\n" }, "By hand");
+  const merge = "Merge pull request #5 from example/topic";
+  run(root, "merge", "-q", "--no-ff", "-m", merge, "topic");
+  run(root, "switch", "-q", "-c", "fix");
+  const head = commit(
+    { "a b.txt": "1\n2\n3\n4\n6\n+++\n", "é.txt": "a\nb\n", new: "x\n" },
+    "Repair",
+  );
+  // The default branch goes on meanwhile.
+  run(root, "switch", "-q", "main");
+  const base = commit({ "a b.txt": "other\n" }, "Later (#8)");
+  // Nobody knows the pull request of what was committed by hand.
+  assert.deepEqual(
+    [...(await writersOf(realGit, root, base, head))],
+    [
+      [5, 2],
+      [3, 1],
+    ],
+  );
+  assert.equal((await writersOf(realGit, root, base, base)).size, 0);
+  // One that is merged is in the default branch, whatever became of its own.
+  const landing = await landingOf(realGit, root, "main", 8);
+  assert.equal(landing?.head, base);
+  assert.deepEqual(
+    [...(await writersOf(realGit, root, landing!.base, base))],
+    [
+      [5, 2],
+      [3, 1],
+    ],
+  );
+  assert.equal(await landingOf(realGit, root, "main", 99), undefined);
+  // A merge counts what it brings into the branch.
+  assert.equal((await realGit.sizeOf(root, landing!.base)).lines, 4);
 });

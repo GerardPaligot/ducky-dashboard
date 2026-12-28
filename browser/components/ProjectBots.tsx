@@ -19,8 +19,16 @@ import { MergedBots } from "./MergedBots.tsx";
 import { BotPicture, BotTag } from "./BotTag.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
+import { Reviewers } from "./Reviewers.tsx";
 
-export function ProjectBots({ project }: { project: DuckyProject }) {
+export const ProjectBots = ({ project }: { project: DuckyProject }) => (
+  <>
+    <Bots project={project} />
+    {!isTeam(project) && <Reviewers project={project} />}
+  </>
+);
+
+function Bots({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
   const { sourceId } = project;
   const bots = botsOf(data.bots, sourceId);

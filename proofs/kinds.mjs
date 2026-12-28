@@ -49,14 +49,14 @@ await proveDemo(async (demo) => {
       "Optimizer",
       "Review performance",
       "Improve performance",
-      /Give the number in each finding[\s\S]*You may publish one thing/,
+      /Give the number in each finding[\s\S]*You may publish one review/,
       /Reproduce/i,
     ],
     [
       "Documenter",
       "Review the documentation",
       "Update the documentation",
-      /documentation[\s\S]*You may publish one thing/,
+      /documentation[\s\S]*You may publish one review/,
       /documentation[\s\S]*push/i,
     ],
   ]) {
@@ -73,7 +73,7 @@ await proveDemo(async (demo) => {
     assert.equal(await posting.count(), 0);
     const prompt = await readPrompt();
     assert.match(prompt, changes);
-    assert.doesNotMatch(prompt, /You may publish one thing/);
+    assert.doesNotMatch(prompt, /You may publish one review/);
     await views(name.toLowerCase() + "-changes", dialog, work(change));
     await started(name, change);
     await views(name.toLowerCase() + "-agent", dialog);

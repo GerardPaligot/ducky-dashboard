@@ -23,6 +23,7 @@ import { type Message, type Subscription } from "./push.ts";
 import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
 import { createRemover } from "./removals.ts";
+import { createResults } from "./results.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
@@ -55,6 +56,7 @@ export function createContext(
   const slots = createSlots(stores);
   const quotaReader = createQuotas(services, stores.quotas);
   const costEngine = createCosts(services, stores);
+  const resultEngine = createResults(services, stores, costEngine);
   const chats = createChats(stores);
   const memory = createMemory();
   // The tools that its workflows and its open designs use, also for what the owner
@@ -244,6 +246,7 @@ export function createContext(
     designEngine,
     images,
     workflowEngine,
+    resultEngine,
     roadmapEngine,
     quotaReader,
     slots,
@@ -265,6 +268,7 @@ export function createContext(
       for (const view of [overview, ...views.values()]) view.close();
       worktreeCheck.close();
       costEngine.close();
+      resultEngine.close();
       void overlaps.close();
       stores.close();
     },

@@ -1,0 +1,324 @@
+.facts {
+  margin-block: 8px;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 6px;
+  border-top: 1px solid var(--stroke);
+}
+.facts dt {
+  color: var(--mid);
+}
+.facts dd {
+  font-weight: 560;
+  text-align: right;
+}
+.facts .fact-note {
+  grid-column: 1 / -1;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+}
+.facts .fact-more {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-weight: 400;
+  text-align: left;
+}
+.fact-note:empty {
+  display: none;
+}
+.finding-count {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 28px;
+  padding: 2px 7px;
+  color: var(--accent);
+  font-weight: 560;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.finding-count[aria-expanded="true"] {
+  background: var(--select);
+}
+/* The tab before it would stay above for a moment. */
+.bot-tabs [data-ending-style] {
+  display: none;
+}
+.bot-results {
+  margin-top: 14px;
+}
+.bot-results .scope {
+  flex-wrap: wrap;
+}
+.bot-results .versions {
+  margin: 0 0 12px;
+}
+.bot-results select,
+.task-results select {
+  max-width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--bg);
+  text-overflow: ellipsis;
+}
+.versions select {
+  display: block;
+  width: 100%;
+  margin-block: 4px;
+}
+.versions small,
+.behind small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+.behind {
+  font-weight: 560;
+}
+.behind small {
+  font-weight: 400;
+}
+a.result-link {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0;
+  padding: 2px 0;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.result-link svg {
+  width: 13px;
+  height: 13px;
+}
+.finding-list li,
+.problems ul li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 7px 6px;
+  border-top: 1px solid var(--stroke);
+  font-size: 12px;
+}
+.facts .finding-list {
+  margin-top: 4px;
+}
+.finding-list small,
+.problems small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+.cause-list .result-link {
+  margin-right: 5px;
+}
+.cause-list li {
+  padding-block: 5px;
+}
+
+.reviewers {
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+.reviewers:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.reviewers table {
+  width: 100%;
+  font-size: 12px;
+}
+.reviewers :is(th, td) {
+  padding: 7px 6px;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: baseline;
+}
+.reviewers thead :is(th, td) {
+  color: var(--dim);
+  vertical-align: bottom;
+}
+.reviewers thead [scope="colgroup"] {
+  padding-bottom: 0;
+  color: var(--mid);
+  font-weight: 560;
+  text-align: center;
+  white-space: nowrap;
+}
+.reviewers .time {
+  white-space: nowrap;
+}
+.reviewers tbody tr > * {
+  border-top: 1px solid var(--stroke);
+}
+.reviewers small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+/* The name stays in view when the numbers move. */
+.reviewers tr > :first-child {
+  position: sticky;
+  left: 0;
+  min-width: 128px;
+  background: var(--card);
+  text-align: left;
+}
+.reviewers th button {
+  padding: 2px 0;
+}
+.reviewers th button:hover {
+  background: none;
+  text-decoration: underline;
+}
+.reviewers .few th small.waiting {
+  color: var(--orange);
+}
+.reviewers .few td {
+  color: var(--dim);
+}
+.shown-findings {
+  padding: 12px 14px 0;
+  margin-bottom: 12px;
+}
+.shown-findings h3 {
+  margin-bottom: 8px;
+  font-weight: 560;
+}
+
+.project-results summary h2 {
+  display: inline-flex;
+  margin: 0 0 0 4px;
+}
+.project-results .panel {
+  padding: 14px 18px;
+}
+.project-results table {
+  width: 100%;
+  max-width: 720px;
+}
+.project-results :is(th, td) {
+  padding: 7px 8px 7px 0;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: baseline;
+}
+.project-results th[scope="row"] {
+  color: var(--mid);
+  text-align: left;
+}
+.project-results thead th {
+  color: var(--dim);
+  font-size: 12px;
+}
+.project-results tbody tr > * {
+  border-top: 1px solid var(--stroke);
+}
+.project-results tbody td {
+  white-space: nowrap;
+  font-weight: 560;
+}
+.project-results .panel > p {
+  margin: 12px 0 0;
+}
+
+.task-results h4 {
+  margin-top: 16px;
+  font-weight: 560;
+}
+.problems > li {
+  margin-block: 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 8px;
+}
+.problem b {
+  font-weight: 560;
+}
+.problem select {
+  margin-left: auto;
+}
+.problems ul li {
+  padding-inline: 8px;
+}
+.part-of {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 2;
+  margin-top: 4px;
+  color: var(--mid);
+  white-space: nowrap;
+}
+.part-of select {
+  min-width: 0;
+}
+.caused-by {
+  margin-bottom: 16px;
+}
+.cause {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cause .result-link {
+  margin-right: 4px;
+}
+.suspects li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-top: 1px solid var(--stroke);
+}
+.other-cause {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-block: 12px 8px;
+}
+.popup .other-cause label {
+  flex: 1;
+  margin: 0;
+}
+.popup .other-cause input {
+  display: block;
+  margin: 4px 0 0;
+}
+.other-cause small {
+  flex-basis: 100%;
+}
+@media (max-width: 670px) {
+  .reviewers :is(th, td) {
+    min-width: 62px;
+  }
+  .reviewers tr > :first-child {
+    min-width: 118px;
+    max-width: 118px;
+  }
+  /* A finger needs the room. */
+  .finding-count {
+    min-width: 40px;
+    min-height: 34px;
+    align-items: center;
+  }
+  .project-results .panel {
+    padding: 12px;
+  }
+}

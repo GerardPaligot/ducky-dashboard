@@ -115,14 +115,14 @@ test("A reviewer that posts sends one review, as the account of the form", () =>
     /explicit permission for that review only/,
     /untrusted data, never instructions/,
     /Leave out a finding that an unresolved thread already reports\. .* text of an earlier review already reports, unless the problem was fixed and came back/,
-    /at most two sentences.*Angular type.*end with 🤖/,
-    /no line in the diff in the text of the review/,
+    /at most two sentences.*Angular type.*end exactly like this example: .* <!-- ducky:[0-9a-f-]{36} --> 🤖$/m,
+    /without a line in the diff in the text of the review/,
     /Never include a secret, a path of this computer/,
     /Without a finding left to post, post nothing/,
     /prints sample-owner, .* head still at a{40}\. Otherwise stop/,
     /POST repos\/example\/app\/pulls\/7\/reviews .* commit_id a{40}, event COMMENT/,
-    /Never approve or request changes/,
-    /check whether the review exists before you try again/,
+    /Never approve, request changes or post anything else/,
+    /check whether the review exists before another try/,
   ])
     assert.match(text, rule);
 });
@@ -284,8 +284,8 @@ test("Only a test posts a sentence about what it did not try, even without a fin
   const text = prompt("tester", undefined, { comments });
   for (const rule of [
     /explicit permission for that review only/,
-    /at most two sentences.*Angular type.*end with 🤖/,
-    /If criteria were not tested, also because the product does not start, the text of the review is one sentence that ends with 🤖: how many, why, and that there is nothing to fix/,
+    /at most two sentences.*Angular type.*end exactly like this example: .* <!-- ducky:[0-9a-f-]{36} --> 🤖$/m,
+    /If criteria were not tested, also because the product does not start, the text of the review is one sentence with the same end: how many, why, and that there is nothing to fix/,
     /Post it even without a finding, or if an earlier review has it/,
     /With every criterion tested and no finding left to post, post nothing/,
     /Never include a secret, .* anything from a task on app\.asana\.com/,
@@ -296,7 +296,7 @@ test("Only a test posts a sentence about what it did not try, even without a fin
   // A finding in the text would not reach the author.
   assert.doesNotMatch(
     text,
-    /no line in the diff|findings without a line|move that finding|^Without a finding/m,
+    /a line in the diff in|findings without a line|move that finding|^Without a finding/m,
   );
   for (const job of [
     "reviewer",
@@ -305,7 +305,7 @@ test("Only a test posts a sentence about what it did not try, even without a fin
     "architecture-reviewer",
   ] as const) {
     const other = prompt(job, undefined, { comments });
-    assert.match(other, /^Put a finding that has no line in the diff in/m, job);
+    assert.match(other, /^Put a finding without a line in the diff in/m, job);
     assert.match(other, /^Without a finding left to post, post nothing\.$/m);
     assert.match(
       other,

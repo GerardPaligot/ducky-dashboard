@@ -16,6 +16,7 @@ export async function observe(ducky: Context) {
     plans,
     projects,
     quotaReader,
+    resultEngine,
     roadmapEngine,
     roadmaps,
     services,
@@ -77,6 +78,8 @@ export async function observe(ducky: Context) {
   } catch {
     process.stderr.write("Ducky could not note the merged tasks.\n");
   }
+  // In the background, because it can read GitHub.
+  void resultEngine.follow(data);
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
   if (update?.active && update.step === "restart") return;

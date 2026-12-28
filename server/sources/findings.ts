@@ -1,25 +1,47 @@
 import { z } from "zod";
 import { type Findings, type Thread } from "../../shared/findings.ts";
+import { launchesIn } from "../../shared/marker.ts";
+import { typeOf } from "../../shared/results.ts";
 import { byKey, type Late } from "./cache.ts";
 import { graphql, validRepository } from "./github.ts";
 import { type Read } from "./run.ts";
 
+const at = z.iso.datetime();
+
+// GitHub sends it as text.
+const fullDatabaseId = z.coerce.number().int().positive();
+
+// What only the first page has.
+const once = z.object({
+  state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+  mergedAt: at.nullable(),
+  title: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  changedFiles: z.number(),
+  baseRefOid: z.string(),
+  reviews: z.object({
+    nodes: z.array(
+      z.object({
+        fullDatabaseId,
+        // Absent for one that is not sent yet.
+        submittedAt: at.nullable(),
+        viewerDidAuthor: z.boolean(),
+        body: z.string(),
+        commit: z.object({ oid: z.string() }).nullable(),
+      }),
+    ),
+  }),
+});
+
+const onceFields =
+  "state mergedAt title additions deletions changedFiles baseRefOid reviews(last: 100) { nodes { fullDatabaseId submittedAt viewerDidAuthor body commit { oid } } } ";
+
 const answer = z.object({
   data: z.object({
     repository: z.object({
-      pullRequest: z.object({
+      pullRequest: once.partial().extend({
         headRefOid: z.string(),
-        reviews: z
-          .object({
-            nodes: z.array(
-              z.object({
-                viewerDidAuthor: z.boolean(),
-                body: z.string(),
-                commit: z.object({ oid: z.string() }).nullable(),
-              }),
-            ),
-          })
-          .optional(),
         reviewThreads: z.object({
           nodes: z.array(
             z.object({
@@ -28,8 +50,8 @@ const answer = z.object({
                 totalCount: z.number(),
                 nodes: z.array(
                   z.object({
-                    // GitHub sends it as text.
-                    fullDatabaseId: z.coerce.number().int().positive(),
+                    fullDatabaseId,
+                    createdAt: at,
                     viewerDidAuthor: z.boolean(),
                     body: z.string(),
                   }),
@@ -47,6 +69,21 @@ const answer = z.object({
   }),
 });
 
+const isRobot = (body: string) => body.trim().endsWith("🤖");
+
+// Each finding that has no line is in the text of a review, with a mark of its own. A
+// review without a mark counts as one.
+const inReview = (id: number, body: string, at: string) => {
+  const marks = launchesIn(body);
+  return (marks.length ? marks : [undefined]).map((launch, i) => ({
+    ...{ id: `${id}.${i + 1}`, review: id, at, launch },
+  }));
+};
+
+// The commit of an answer such as "Fixed in 0123abc 🤖".
+const fixIn = (body: string) =>
+  body.match(/^\s*Fixed in `?([0-9a-f]{7,40})\b/i)?.[1].toLowerCase();
+
 // The threads that a robot started. The text of a comment never leaves this file.
 export async function readThreads(
   read: Read,
@@ -56,6 +93,7 @@ export async function readThreads(
   if (!validRepository(repository)) throw Error("Invalid GitHub repository");
   const threads: Thread[] = [];
   const inText: string[] = [];
+  let more: Pick<Findings, "texts" | "pull"> = {};
   let head: string | undefined;
   let after = "";
   for (;;) {
@@ -63,22 +101,45 @@ export async function readThreads(
       await graphql(
         read,
         repository,
-        `repository(owner: $owner, name: $name) { pullRequest(number: ${number}) { headRefOid ${after ? "" : "reviews(last: 100) { nodes { viewerDidAuthor body commit { oid } } } "}reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved comments(first: 50) { totalCount nodes { fullDatabaseId viewerDidAuthor body } } } pageInfo { hasNextPage endCursor } } } }`,
+        `repository(owner: $owner, name: $name) { pullRequest(number: ${number}) { headRefOid ${after ? "" : onceFields}reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved comments(first: 50) { totalCount nodes { fullDatabaseId createdAt viewerDidAuthor body } } } pageInfo { hasNextPage endCursor } } } }`,
       ),
     ).data.repository;
     head ??= pr.headRefOid;
     // The pages must be about one commit.
     if (head !== pr.headRefOid) throw Error("The pull request changed");
-    for (const { viewerDidAuthor, body, commit } of pr.reviews?.nodes ?? [])
-      if (viewerDidAuthor && body.trim().endsWith("🤖") && commit)
-        inText.push(commit.oid);
+    if (!after) {
+      const first = once.parse(pr);
+      const written = first.reviews.nodes.filter(
+        (r) => r.viewerDidAuthor && isRobot(r.body),
+      );
+      inText.push(...written.flatMap((r) => r.commit?.oid ?? []));
+      more = {
+        texts: written.flatMap(({ body, fullDatabaseId, submittedAt }) =>
+          submittedAt ? inReview(fullDatabaseId, body, submittedAt) : [],
+        ),
+        pull: {
+          state: first.state,
+          mergedAt: first.mergedAt ?? undefined,
+          type: typeOf(first.title),
+          lines: first.additions + first.deletions,
+          files: first.changedFiles,
+          base: first.baseRefOid,
+        },
+      };
+    }
     for (const { isResolved, comments } of pr.reviewThreads.nodes) {
       const robots = comments.nodes.map(
-        (c) => c.viewerDidAuthor && c.body.trim().endsWith("🤖"),
+        (c) => c.viewerDidAuthor && isRobot(c.body),
       );
       if (!robots[0]) continue;
+      const [first, ...others] = comments.nodes;
       threads.push({
-        id: comments.nodes[0].fullDatabaseId,
+        id: first.fullDatabaseId,
+        at: first.createdAt,
+        launch: launchesIn(first.body).at(0),
+        fix: others
+          .flatMap((c, i) => (robots[i + 1] ? (fixIn(c.body) ?? []) : []))
+          .at(-1),
         resolved: isResolved,
         comments: comments.totalCount,
         answered: robots.slice(1).includes(true),
@@ -89,7 +150,7 @@ export async function readThreads(
       });
     }
     const { hasNextPage, endCursor } = pr.reviewThreads.pageInfo;
-    if (!hasNextPage) return { head, threads, inText };
+    if (!hasNextPage) return { head, threads, inText, ...more };
     if (!endCursor) throw Error("Incomplete review threads");
     after = endCursor;
   }

@@ -6,7 +6,7 @@ import { kindFor } from "../shared/schema/kinds.ts";
 import { once } from "node:events";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Thread } from "../shared/findings.ts";
+import { type Findings, type Thread } from "../shared/findings.ts";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type Health, type HealthState } from "../shared/schema/health.ts";
@@ -149,6 +149,10 @@ export async function world(
     closed: [] as string[],
     threads: [] as Thread[],
     inText: [] as string[],
+    // What else GitHub says with the comments, and how often Ducky asked for them.
+    texts: [] as NonNullable<Findings["texts"]>,
+    findingReads: 0,
+    mergedAt: undefined as string | undefined,
     // The files that the pull request changes. GitHub can list less than it counts.
     files: [
       { path: "src/app.ts", status: "changed", lines: 10 },
@@ -379,12 +383,20 @@ export async function world(
           ? { pushed: true, prNumber: state.pull.number }
           : { pushed: false },
       ),
-    readFindings: async () =>
-      online({
+    readFindings: async () => {
+      state.findingReads++;
+      return online({
         head: state.pull!.headRefOid!,
         threads: structuredClone(state.threads),
         inText: state.inText,
-      }),
+        texts: state.texts,
+        pull: {
+          ...{ state: state.pullState, mergedAt: state.mergedAt },
+          ...{ type: "feat" as const, lines: 120, files: 3 },
+          base: "b".repeat(40),
+        },
+      });
+    },
     readTaskDetail: async (id) => online(tasks.find((task) => task.id === id)!),
     readTaskPRs: async () => ({ prs: [], partial: false }),
     checkIssues: async () => {},
@@ -410,7 +422,7 @@ export async function world(
   };
 
   async function serve() {
-    const { local, observe } = createDucky(
+    const { local, noted, observe } = createDucky(
       services,
       "https://ducky.example.com",
     );
@@ -426,7 +438,7 @@ export async function world(
     return {
       origin,
       csrf: csrf!,
-      observe,
+      ...{ noted, observe },
       read,
       async post(path: string, body: unknown) {
         const response = await fetch(origin + "/api/" + path, {
@@ -490,6 +502,7 @@ export async function world(
     services,
     pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
     observe: () => ducky.observe(),
+    noted: () => ducky.noted(),
     read: () => ducky.read(),
     post: (path: string, body: unknown) => ducky.post(path, body),
     get: (path: string) => ducky.get(path),

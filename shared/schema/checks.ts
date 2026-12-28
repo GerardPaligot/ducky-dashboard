@@ -18,24 +18,31 @@ const target = z.enum(["findings", "ci"]);
 
 export type Target = z.infer<typeof target>;
 
+// What the findings are worth, with any answer. `judged` in `results.ts` reads it later, so
+// that a list with an error never holds back a merge.
+const findings = z.unknown().optional();
+
 // What the agent of a check sends to Ducky, once.
 export const verdict = z.discriminatedUnion("answer", [
   z.strictObject({
     answer: z.literal("merge"),
     commit: commitId,
     reason: words,
+    findings,
   }),
   z.strictObject({
     answer: z.literal("back"),
     commit: commitId,
     to: target,
     reason: words,
+    findings,
   }),
   z.strictObject({
     answer: z.literal("ask"),
     commit: commitId,
     question: words,
     reason: words,
+    findings,
   }),
 ]);
 

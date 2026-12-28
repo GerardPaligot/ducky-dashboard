@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import "../fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { markerOf } from "../../shared/marker.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 
 type Comment = [body: string, mine?: boolean];
@@ -15,11 +16,23 @@ const thread = (isResolved: boolean, comments: Comment[], totalCount = 0) => ({
     nodes: comments.map(([body, viewerDidAuthor = true]) => ({
       // GitHub sends an ID that can be too long for a number as text.
       fullDatabaseId: String(id++),
+      createdAt: "2026-03-01T10:00:00Z",
       viewerDidAuthor,
       body,
     })),
   },
 });
+
+const once = {
+  ...{ state: "OPEN", mergedAt: null, title: "fix(app): close the panel" },
+  ...{
+    additions: 7,
+    deletions: 3,
+    changedFiles: 2,
+    baseRefOid: "d".repeat(40),
+  },
+  reviews: { nodes: [] as object[] },
+};
 
 const page = (
   nodes: ReturnType<typeof thread>[],
@@ -29,6 +42,7 @@ const page = (
   data: {
     repository: {
       pullRequest: {
+        ...once,
         headRefOid,
         reviewThreads: {
           nodes,
@@ -86,7 +100,8 @@ test("reads the threads that a robot started, and who wrote in them", async () =
 
 test("names the commits whose review has a robot finding in its text", async () => {
   const review = (body: string, oid: string, viewerDidAuthor = true) => ({
-    ...{ body, viewerDidAuthor, commit: { oid } },
+    ...{ body, viewerDidAuthor, commit: { oid }, fullDatabaseId: "9" },
+    submittedAt: "2026-03-01T10:00:00Z",
   });
   const answer = page([]);
   Object.assign(answer.data.repository.pullRequest, {
@@ -103,6 +118,61 @@ test("names the commits whose review has a robot finding in its text", async () 
   const found = await readFindings("example/app", 7, "", quiet);
   assert.deepEqual(found.inText, ["one"]);
   assert.doesNotMatch(JSON.stringify(found), /close it/);
+});
+
+test("reads which launch wrote each finding, and what fixed it", async () => {
+  const [one, two] = ["1", "2"].map(
+    (n) => n.repeat(8) + "-1111-4111-8111-111111111111",
+  );
+  const sha = "c".repeat(40);
+  id = 5_000_000_000;
+  const answer = page([
+    thread(true, [
+      [`fix(app): close it ${markerOf(one)} 🤖`],
+      ["Not worth it 🤖"],
+      [`Fixed in ${sha.slice(0, 9)} 🤖`],
+    ]),
+    // Only the robot says what fixed a finding.
+    thread(false, [
+      [`test(app): cover it ${markerOf(two)} 🤖`],
+      ["Fixed in abcdef1"],
+    ]),
+    thread(false, [["fix: without a mark 🤖"]]),
+  ]);
+  Object.assign(answer.data.repository.pullRequest, {
+    ...{ state: "MERGED", mergedAt: "2026-03-02T10:00:00Z" },
+    reviews: {
+      nodes: [
+        {
+          ...{ fullDatabaseId: "9", submittedAt: "2026-03-01T10:00:00Z" },
+          ...{ viewerDidAuthor: true, commit: { oid: sha } },
+          body: `fix: first ${markerOf(one)} 🤖\nfix: second ${markerOf(one)} 🤖`,
+        },
+      ],
+    },
+  });
+  const { readFindings } = sourcesOf(async () => answer);
+  const found = await readFindings("example/app", 7, "", quiet);
+  assert.deepEqual(
+    found.threads.map((t) => [t.launch, t.fix]),
+    [
+      [one, sha.slice(0, 9)],
+      [two, undefined],
+      [undefined, undefined],
+    ],
+  );
+  assert.deepEqual(
+    found.texts?.map((t) => [t.id, t.launch]),
+    [
+      ["9.1", one],
+      ["9.2", one],
+    ],
+  );
+  assert.deepEqual(found.pull, {
+    ...{ state: "MERGED", mergedAt: "2026-03-02T10:00:00Z", type: "fix" },
+    ...{ lines: 10, files: 2, base: "d".repeat(40) },
+  });
+  assert.doesNotMatch(JSON.stringify(found), /close it|cover it|second|panel/);
 });
 
 test("reads the threads again only for a change or a decision", async () => {

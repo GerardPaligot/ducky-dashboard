@@ -5,6 +5,7 @@ import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
+  stepId,
   workflow,
   type Run,
   type Workflow,
@@ -23,6 +24,34 @@ const checked = run
   .extend({ pull: run.shape.pull.nullable() });
 
 export type Checked = z.infer<typeof checked>;
+
+// What a workflow waits for, since when. `none` while its agents work or Ducky does.
+const move = z.object({
+  runId: z.string(),
+  at: z.iso.datetime(),
+  step: stepId.nullable(),
+  kind: z.enum(["place", "ci", "you", "none", "over"]),
+});
+
+export type Move = z.infer<typeof move>;
+
+function moveOf({ dismissed, state }: Run): Pick<Move, "step" | "kind"> {
+  const step = state.kind === "ready" ? null : state.step;
+  if (dismissed) return { step, kind: "over" };
+  if (state.kind !== "waiting") return { step, kind: "you" };
+  const { ci, project, queue, you } = state;
+  return {
+    step,
+    kind:
+      you || project === "missing"
+        ? "you"
+        : ci
+          ? "ci"
+          : queue?.by || queue?.account
+            ? "place"
+            : "none",
+  };
+}
 
 // What a run works on: its task, or the default branch of its project. Only the latest
 // one of each counts.
@@ -59,13 +88,30 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS reviewRules (
       botId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- What each run waited for, for the results of the bots. A row for each change.
+    CREATE TABLE IF NOT EXISTS runMoves (
+      seq INTEGER PRIMARY KEY, runId TEXT NOT NULL, at TEXT NOT NULL,
+      step TEXT, kind TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS runMovesOf ON runMoves(runId, seq);
   `);
   // Older releases cannot read several reviewers.
   raiseFormat(db, 3);
-  const replace = (value: Run) =>
-    db
-      .prepare("UPDATE workflowRuns SET record=? WHERE id=?")
-      .run(JSON.stringify(value), value.id);
+  const note = (value: Run) => {
+    const { step, kind } = moveOf(value);
+    db.prepare(
+      `INSERT INTO runMoves (runId,at,step,kind) SELECT $id,$at,$step,$kind
+      WHERE NOT EXISTS (SELECT 1 FROM runMoves WHERE step IS $step AND kind=$kind
+        AND seq=(SELECT max(seq) FROM runMoves WHERE runId=$id))`,
+    ).run({ id: value.id, at: new Date().toISOString(), step, kind });
+  };
+  const replace = (value: Run) => {
+    db.prepare("UPDATE workflowRuns SET record=? WHERE id=?").run(
+      JSON.stringify(value),
+      value.id,
+    );
+    note(value);
+  };
   const get = (id: string): Run | undefined => {
     const row = db
       .prepare("SELECT record FROM workflowRuns WHERE id=?")
@@ -119,6 +165,50 @@ export function openWorkflows(path: string) {
         .all()
         .map(toRun),
     run: get,
+    // Every one since this time, also those that `runs` leaves out, the oldest first.
+    since: (at: string): Run[] =>
+      db
+        .prepare(
+          "SELECT record FROM workflowRuns WHERE record ->> '$.createdAt' >= ? ORDER BY rowid",
+        )
+        .all(at)
+        .map(toRun),
+    // The pull requests of these runs, without reading their prompts.
+    pullsSince: (at: string) =>
+      db
+        .prepare(
+          `SELECT DISTINCT record ->> '$.projectId' AS projectId,
+            record ->> '$.pull.number' AS number
+          FROM workflowRuns WHERE record ->> '$.createdAt' >= ?
+            AND record ->> '$.pull.number' IS NOT NULL`,
+        )
+        .all(at)
+        .map((row) =>
+          z.object({ projectId: z.string(), number: z.number() }).parse(row),
+        ),
+    // A run that is ready waits for CI first, and then for the owner.
+    noteCi: (runId: string, pending: boolean) =>
+      void db
+        .prepare(
+          `INSERT INTO runMoves (runId,at,step,kind) SELECT $id,$at,NULL,$kind
+          WHERE EXISTS (SELECT 1 FROM runMoves WHERE step IS NULL AND kind=$before
+            AND seq=(SELECT max(seq) FROM runMoves WHERE runId=$id))`,
+        )
+        .run({
+          ...{ id: runId, at: new Date().toISOString() },
+          ...(pending
+            ? { before: "you", kind: "ci" }
+            : { before: "ci", kind: "you" }),
+        }),
+    // What each run waited for, in order.
+    moves: (): Move[] =>
+      z
+        .array(move)
+        .parse(
+          db
+            .prepare("SELECT runId,at,step,kind FROM runMoves ORDER BY seq")
+            .all(),
+        ),
     // Takes the place of the other ones of the task, or of the other repairs of the
     // project. The answer undoes it, for a launch that started nothing.
     add(value: Run) {
@@ -152,10 +242,12 @@ export function openWorkflows(path: string) {
           value.id,
           JSON.stringify(value),
         );
+        note(value);
       });
       return () =>
         transaction(db, () => {
           db.prepare("DELETE FROM workflowRuns WHERE id=?").run(value.id);
+          db.prepare("DELETE FROM runMoves WHERE runId=?").run(value.id);
           others.forEach(replace);
         });
     },
