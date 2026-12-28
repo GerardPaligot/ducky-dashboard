@@ -1,8 +1,10 @@
 import {
   Check,
+  ChevronRight,
   ExternalLink,
   FastForward,
   GitPullRequest,
+  ListChecks,
   Pencil,
   RotateCcw,
   ScrollText,
@@ -10,7 +12,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   hasStarted,
   isOver,
@@ -34,10 +36,12 @@ import {
   agentOfStep,
   agentsAtWork,
   approvalProblem,
+  doneOf,
   leadName,
   mergeNote,
   namesOf,
   overNote,
+  planTitle,
   revisedBy,
   roadmapsOf,
   startsWhen,
@@ -52,14 +56,6 @@ import { GoesOn } from "./Quotas.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
-
-const titles: Record<ShownRoadmap["state"]["kind"], [string, tone: string]> = {
-  proposed: ["Plan to approve", "waiting"],
-  refused: ["Refused plan", "idle"],
-  running: ["Plan at work", "running"],
-  stopped: ["Stopped plan", "idle"],
-  done: ["Finished plan", "passed"],
-};
 
 // The plans of the Chief of Staff for a project.
 export function Roadmaps({ project }: { project: DuckyProject }) {
@@ -89,7 +85,7 @@ function Roadmap({ roadmap }: { roadmap: ShownRoadmap }) {
   const revised = revisedBy(roadmap, data);
   const names = namesOf(steps, revised?.steps);
   const home = data.projects?.find((p) => p.id === roadmap.projectId);
-  const [title, usual] = titles[state.kind];
+  const { title, tone } = planTitle(roadmap, data);
   const stuck =
     state.kind === "running" ? steps.filter((s) => needsOwner(s.state)) : [];
   const merges =
@@ -112,13 +108,12 @@ function Roadmap({ roadmap }: { roadmap: ShownRoadmap }) {
     </ol>
   );
   const over = steps.filter((s) => isOver(s.state));
-  const name = revised ? "New version of the plan" : title;
   return (
-    <section className="roadmap" aria-label={name} tabIndex={-1} ref={card}>
+    <section className="roadmap" aria-label={title} tabIndex={-1} ref={card}>
       <h2>
-        {name}
+        {title}
         <code>{steps.length}</code>
-        <Status tone={stuck.length ? "waiting" : usual}>
+        <Status tone={stuck.length ? "waiting" : tone}>
           <StateText roadmap={roadmap} />
           {stuck.length > 0 &&
             ` · ${stuck.length} ${stuck.length === 1 ? "needs" : "need"} you`}
@@ -146,14 +141,15 @@ function Roadmap({ roadmap }: { roadmap: ShownRoadmap }) {
   );
 }
 
-function StateText({ roadmap: { createdAt, state, steps } }: Shown) {
+function StateText({ roadmap }: Shown) {
+  const { createdAt, state } = roadmap;
   switch (state.kind) {
     case "proposed":
       return `Proposed ${ago(createdAt)}`;
     case "refused":
       return `Refused ${ago(state.at)}`;
     case "running":
-      return `${steps.filter((s) => s.state.kind === "done").length} of ${steps.length} done`;
+      return doneOf(roadmap);
     case "stopped":
       return `Stopped ${ago(state.at)}`;
     case "done":
@@ -249,66 +245,47 @@ const Said = ({ name, children }: { name: string; children: ReactNode }) => (
   </p>
 );
 
-function Step({
-  roadmap,
-  step,
-  number,
-  names,
-}: Shown & { step: ShownStep; number: number; names: Names }) {
-  const { data, open, pulls, shown } = useDucky();
-  const { after, botId, changes, direction, problem, reason, rules, state } =
-    step;
-  const asked = roadmap.state.kind === "proposed";
-  const bot = data.bots?.find((b) => b.id === botId);
-  const task = [...shown.tasks, ...data.tasks].find(
-    (t) => t.id === step.taskId,
+type StepProps = Shown & { step: ShownStep; number: number; names: Names };
+
+function useTaskOf({ taskId }: ShownStep) {
+  const { data, shown } = useDucky();
+  return [...shown.tasks, ...data.tasks].find((t) => t.id === taskId);
+}
+
+// All of a proposed step is visible, because the owner decides about it. Any other one is
+// a line that opens.
+const Step = (props: StepProps) =>
+  props.roadmap.state.kind === "proposed" ? (
+    <ProposedStep {...props} />
+  ) : (
+    <StepLine {...props} />
   );
-  const { tone, label } = stepLabel(step, pulls);
-  const waits = !hasStarted(state) && !isOver(state);
+
+function ProposedStep({ step, number, names }: StepProps) {
+  const { open } = useDucky();
+  const { changes, problem, title, url } = step;
+  const task = useTaskOf(step);
   return (
     <li>
-      <span className="step-number" aria-hidden>
-        {number}
-      </span>
+      <StepNumber number={number} />
       <div>
         <div className="step-head">
           <h3>
             <span className="sr-only">Step {number}. </span>
             {task ? (
-              <button onClick={() => open(taskEntry(task))}>
-                {step.title}
-              </button>
-            ) : step.url.startsWith("https://") ? (
-              <a href={step.url} target="_blank" rel="noreferrer">
-                {step.title} <ExternalLink />
+              <button onClick={() => open(taskEntry(task))}>{title}</button>
+            ) : url.startsWith("https://") ? (
+              <a href={url} target="_blank" rel="noreferrer">
+                {title} <ExternalLink />
               </a>
             ) : (
-              step.title
+              title
             )}
           </h3>
-          {!asked && roadmap.state.kind !== "refused" && (
-            <Status tone={tone}>{label}</Status>
-          )}
         </div>
-        <p className="step-who">
-          {bot ? (
-            <BotTag bot={bot} use={step.use} />
-          ) : (
-            "A teammate that was deleted"
-          )}
-          {state.kind === "waiting" && <span>{startsWhen(after, names)}</span>}
-        </p>
-        {!isOver(state) && <Said name="Why">{reason}</Said>}
-        {direction && waits && <Said name="Direction">{direction}</Said>}
-        {waits &&
-          rules?.map((rule) => (
-            <p key={rule.botId}>
-              {data.bots?.find((b) => b.id === rule.botId)?.name ??
-                "A reviewer that was deleted"}{" "}
-              reviews only when {conditionOf(rule)}.
-            </p>
-          ))}
-        {asked && changes.length > 0 && (
+        <StepWho step={step} names={names} />
+        <Reasons step={step} />
+        {changes.length > 0 && (
           <div className="waiting">
             Changed since the proposal:
             <ul>
@@ -318,10 +295,96 @@ function Step({
             </ul>
           </div>
         )}
-        {asked && problem && <p className="failed">{problem}</p>}
-        {!asked && <Progress roadmap={roadmap} step={step} />}
+        {problem && <p className="failed">{problem}</p>}
       </div>
     </li>
+  );
+}
+
+function StepLine({ roadmap, step, number, names }: StepProps) {
+  const { pulls } = useDucky();
+  const stuck = roadmap.state.kind === "running" && needsOwner(step.state);
+  // What the owner chose, until the step starts or stops to need them.
+  const [choice, setChoice] = useState({ stuck, open: stuck });
+  const open = choice.stuck === stuck ? choice.open : stuck;
+  const { tone, label } = stepLabel(step, pulls);
+  return (
+    <li>
+      <details
+        className="step"
+        open={open}
+        onToggle={(e) => {
+          // It also says when the page itself opened or closed it.
+          const now = e.currentTarget.open;
+          if (now !== open) setChoice({ stuck, open: now });
+        }}
+      >
+        <summary>
+          <ChevronRight />
+          <StepNumber number={number} />
+          {roadmap.state.kind !== "refused" && (
+            <Status tone={tone}>{label}</Status>
+          )}
+          <h3>
+            <span className="sr-only">Step {number}. </span>
+            {step.title}
+          </h3>
+          <StepWho step={step} names={names} />
+        </summary>
+        <div>
+          <Reasons step={step} />
+          <Progress roadmap={roadmap} step={step} />
+        </div>
+      </details>
+    </li>
+  );
+}
+
+const StepNumber = ({ number }: { number: number }) => (
+  <span className="step-number" aria-hidden>
+    {number}
+  </span>
+);
+
+// The teammate of a step, and what it waits for.
+function StepWho({ step, names }: Pick<StepProps, "step" | "names">) {
+  const { data } = useDucky();
+  const bot = data.bots?.find((b) => b.id === step.botId);
+  return (
+    <span className="step-who">
+      {bot ? (
+        <BotTag bot={bot} use={step.use} />
+      ) : (
+        <span>A teammate that was deleted</span>
+      )}
+      {step.state.kind === "waiting" && (
+        // The steps before it can be over while something else holds it back.
+        <span>{step.state.note ?? startsWhen(step.after, names)}</span>
+      )}
+    </span>
+  );
+}
+
+function Reasons({
+  step: { direction, reason, rules, state },
+}: {
+  step: ShownStep;
+}) {
+  const { data } = useDucky();
+  const waits = !hasStarted(state) && !isOver(state);
+  return (
+    <>
+      {!isOver(state) && <Said name="Why">{reason}</Said>}
+      {direction && waits && <Said name="Direction">{direction}</Said>}
+      {waits &&
+        rules?.map((rule) => (
+          <p key={rule.botId}>
+            {data.bots?.find((b) => b.id === rule.botId)?.name ??
+              "A reviewer that was deleted"}{" "}
+            reviews only when {conditionOf(rule)}.
+          </p>
+        ))}
+    </>
   );
 }
 
@@ -329,12 +392,19 @@ function Step({
 function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
   const { data, open, pulls, show } = useDucky();
   const change = useRoadmapChange({ notice: true });
-  const { state, pull } = step;
+  const { state, pull, title, url } = step;
+  const task = useTaskOf(step);
   const agent = agentOfStep(step, data);
   const merge = mergeOf(step, pulls);
   const pr = merge?.pr;
+  const queue = state.kind === "waiting" ? state.queue : undefined;
+  // The line of the step already says what it waits for.
   const detail =
-    "reason" in state ? state.reason : "note" in state ? state.note : undefined;
+    "reason" in state
+      ? state.reason
+      : "note" in state && state.kind !== "waiting"
+        ? state.note
+        : undefined;
   const stuck = roadmap.state.kind === "running" && needsOwner(state);
   const ask = (type: "retry" | "leave") =>
     show({
@@ -345,8 +415,11 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
   return (
     <>
       {detail && (
-        <p className={needsOwner(state) ? "waiting" : undefined}>
-          {detail} {state.kind === "waiting" && <GoesOn queue={state.queue} />}
+        <p className={needsOwner(state) ? "waiting" : undefined}>{detail}</p>
+      )}
+      {queue?.account && (
+        <p>
+          <GoesOn queue={queue} />
         </p>
       )}
       <Unblocked runId={step.launchId} title={step.title} />
@@ -361,6 +434,28 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
         />
       )}
       <div className="step-links">
+        {task ? (
+          <button
+            className="textbtn"
+            onClick={() => open(taskEntry(task))}
+            aria-label={"Open the task: " + title}
+          >
+            <ListChecks />
+            Open the task
+          </button>
+        ) : (
+          url.startsWith("https://") && (
+            <a
+              className="textbtn"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={"Open the task: " + title}
+            >
+              Open the task <ExternalLink />
+            </a>
+          )
+        )}
         {agent && (
           <>
             <button

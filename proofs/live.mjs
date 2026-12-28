@@ -107,7 +107,10 @@ try {
       }
       await panel.getByText("Cancel").click();
       await live.keyboard.press("Escape");
-      await live.locator(".project-tabs").getByText("Attention").click();
+      await live
+        .getByRole("main")
+        .getByRole("button", { name: /^Board/ })
+        .click();
       const board = live.locator(".board");
       assert.equal(
         await board.locator("footer button:not(.agent-link)").count(),

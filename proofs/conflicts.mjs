@@ -70,7 +70,7 @@ async function demo() {
   const { page, dialog, map, button, who, author, names, worktree, views } = ui;
   await page.goto(base + "/?demo");
   await page.evaluate(() => document.fonts.ready);
-  await page.goto(base + "/?demo#projects/notes");
+  await page.goto(base + "/?demo#projects/notes/tasks");
   const task = "Resolve edits made offline";
   const badge = map
     .locator(".project-task")
@@ -125,7 +125,9 @@ async function demo() {
   await dialog.getByRole("heading", { name: task }).waitFor();
 
   // The task panel of a project returns to itself too.
-  await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2313");
+  await page.goto(
+    base + "/?demo#projects/notes/tasks/tasks/example%2Fnotes%2313",
+  );
   await button("Fix conflicts").click();
   await button("Cancel").click();
   await dialog.getByRole("heading", { name: task }).waitFor();
@@ -144,15 +146,12 @@ async function demo() {
   assert.equal(await badge.innerText(), "Blocked by 1 task");
 
   // One that builds on another pull request, and whose author is not known.
-  await page.goto(base + "/?demo#projects/browser");
+  await page.goto(base + "/?demo#projects/browser/tasks");
   const row = map
     .locator(".project-task")
     .filter({ hasText: "Add shortcuts to the downloads screen" });
   await row.getByText("Conflicts", { exact: true }).waitFor();
-  await map
-    .locator(".project-tabs")
-    .getByRole("button", { name: /^Attention/ })
-    .click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   const lane = page.locator(".board > div").filter({
     has: page.getByRole("heading", { name: /^Open tasks/ }),
   });
@@ -320,10 +319,7 @@ async function live() {
   const { page, dialog, map, button, who, author, names, worktree, views } = ui;
   const fixer = mate(who, "Fixer");
   await page.goto(base + "/#projects/" + id);
-  await map
-    .locator(".project-tabs")
-    .getByRole("button", { name: /^Attention/ })
-    .click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   await map
     .getByRole("button")
     .filter({ hasText: "Conflicts remain" })

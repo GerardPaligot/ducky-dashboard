@@ -9,6 +9,7 @@ import { leadPath } from "../../shared/chat.ts";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { lessonPath } from "../../shared/lessons.ts";
 import { screenshotPath } from "../../shared/screenshots.ts";
+import { withSubtasks } from "./routes/projects.ts";
 import { answer, routes } from "./server.ts";
 import { change } from "./state.ts";
 
@@ -49,6 +50,14 @@ test("the demo remembers a change and refuses what it cannot do", async () => {
   const refused = await ask("/api/projects/missing");
   assert.equal(refused.status, 404);
   assert.equal(typeof refused.body.error, "string");
+});
+
+test("the demo counts only the open subtasks of a task", () => {
+  const parent = { id: "1", title: "Parent", url: "" };
+  const sub = { ...parent, id: "2", parentId: "1" };
+  const done = { ...sub, id: "3", completed: true };
+  const [shown] = withSubtasks([parent], [parent, sub, done]);
+  assert.equal(shown.openSubtasks, 1);
 });
 
 test("the switch of the demo removes the reason of a pause, and nothing else does", async () => {

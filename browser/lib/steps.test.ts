@@ -13,11 +13,16 @@ import {
   awaitable,
   earlierSteps,
   leadName,
+  mainPlan,
   mergeNote,
   namesOf,
   overNote,
+  phaseOf,
+  phasesOf,
+  plannedTasks,
   roadmapsOf,
   startsWhen,
+  takenTasks,
   waitingFor,
 } from "./steps.ts";
 import { withServices } from "../../shared/services.ts";
@@ -335,4 +340,75 @@ test("a plan names the teammate that talks about its project", () => {
   assert.equal(leadName("project", data), "Second");
   assert.equal(leadName("project", { ...data, chats: [] }), "First");
   assert.equal(leadName("project", view({})), "The Chief of Staff");
+});
+
+const at = "2026-03-10T10:00:00.000Z";
+const everyState = [
+  step("a", { taskId: "1", state: { kind: "done" } }),
+  step("b", { taskId: "2", state: { kind: "working" } }),
+  step("c", { taskId: "3", state: { kind: "review" } }),
+  step("d", { taskId: "4", state: { kind: "stopped", reason: "No account." } }),
+  step("e", { taskId: "5", state: { kind: "held", reason: "It failed." } }),
+  step("f", { taskId: "6", state: { kind: "ready" } }),
+  step("g", { taskId: "7" }),
+  step("h", { taskId: "8", state: { kind: "left" } }),
+];
+const inState = (state: ShownRoadmap["state"], steps = everyState) =>
+  roadmap(steps, { state });
+
+test("a plan says in words how far its steps are", () => {
+  const words = (plan: ShownRoadmap) => phasesOf(plan).map((p) => p.text);
+  const running = inState({ kind: "running", at });
+  assert.deepEqual(words(running), [
+    ...["1 done", "2 at work", "2 need you", "2 wait", "1 left out"],
+  ]);
+  assert.deepEqual(
+    words({ ...running, steps: [everyState[3], everyState[6]] }),
+    ["1 needs you", "1 waits"],
+  );
+  // Nothing asks the owner before the plan is approved.
+  assert.deepEqual(
+    words(inState({ kind: "proposed" }, [step("a"), step("b")])),
+    ["2 wait"],
+  );
+});
+
+test("a stopped plan asks nothing, and says which steps never started", () => {
+  const stopped = inState({ kind: "stopped", at });
+  assert.deepEqual(
+    everyState.map((s) => phaseOf(s, stopped)),
+    [...["done", "works", "works", "never", "waits", "waits", "never"], "left"],
+  );
+  assert(phasesOf(stopped).some((p) => p.text === "2 not started"));
+});
+
+test("the plan at work comes before a new version of it, and a refused one never", () => {
+  const refused = inState({ kind: "refused", at });
+  const done = inState({ kind: "done", at });
+  const stopped = inState({ kind: "stopped", at });
+  const proposed = inState({ kind: "proposed" });
+  const running = inState({ kind: "running", at });
+  const all = [refused, done, stopped, proposed, running];
+  for (const first of [running, proposed, stopped, done])
+    assert.equal(mainPlan(all.slice(0, all.indexOf(first) + 1)), first);
+  assert.equal(mainPlan([refused]), undefined);
+});
+
+test("the tasks of a plan are those of its steps that are not over", () => {
+  const left = ["2", "3", "4", "5", "6", "7"];
+  for (const kind of ["running", "proposed"] as const)
+    assert.deepEqual([...plannedTasks([inState({ kind, at })])], left);
+  for (const kind of ["stopped", "done", "refused"] as const)
+    assert.equal(plannedTasks([inState({ kind, at })]).size, 0);
+});
+
+test("a task whose step is done is not free, also after the plan", () => {
+  const done = step("a", { taskId: "1", state: { kind: "done" } });
+  const left = step("b", { taskId: "2", state: { kind: "left" } });
+  const waits = step("c", { taskId: "3" });
+  const taken = (state: ShownRoadmap["state"]) => [
+    ...takenTasks([roadmap([done, left, waits], { state })]),
+  ];
+  assert.deepEqual(taken({ kind: "running", at }), ["1", "3"]);
+  assert.deepEqual(taken({ kind: "stopped", at }), ["1"]);
 });

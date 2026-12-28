@@ -6,6 +6,7 @@ import {
   inOrder,
   isOver,
   mergesFirst,
+  needsOwner,
 } from "../../shared/roadmaps.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
@@ -35,6 +36,90 @@ export const revisedBy = ({ state }: ShownRoadmap, data: Snapshot) =>
   state.kind === "proposed" && state.revises
     ? data.roadmaps?.find((r) => r.id === state.revises)
     : undefined;
+
+const titles: Record<ShownRoadmap["state"]["kind"], [string, tone: string]> = {
+  proposed: ["Plan to approve", "waiting"],
+  refused: ["Refused plan", "idle"],
+  running: ["Plan at work", "running"],
+  stopped: ["Stopped plan", "idle"],
+  done: ["Finished plan", "passed"],
+};
+
+export function planTitle(plan: ShownRoadmap, data: Snapshot) {
+  const [title, tone] = titles[plan.state.kind];
+  return {
+    title: revisedBy(plan, data) ? "New version of the plan" : title,
+    tone,
+  };
+}
+
+export const doneOf = ({ steps }: ShownRoadmap) =>
+  `${steps.filter((s) => s.state.kind === "done").length} of ${steps.length} done`;
+
+type Phase = "done" | "works" | "needs" | "waits" | "never" | "left";
+
+// How far a step is, for a plan in a few words.
+export function phaseOf({ state }: ShownStep, plan: ShownRoadmap): Phase {
+  if (state.kind === "done" || state.kind === "left") return state.kind;
+  if (state.kind === "working" || state.kind === "review") return "works";
+  if (plan.state.kind === "stopped" && !hasStarted(state)) return "never";
+  return plan.state.kind === "running" && needsOwner(state) ? "needs" : "waits";
+}
+
+const phases: Record<Phase, { tone: string; words: (n: number) => string }> = {
+  done: { tone: "passed", words: (n) => `${n} done` },
+  works: { tone: "running", words: (n) => `${n} at work` },
+  needs: {
+    tone: "waiting",
+    words: (n) => (n === 1 ? "1 needs you" : `${n} need you`),
+  },
+  waits: { tone: "idle", words: (n) => (n === 1 ? "1 waits" : `${n} wait`) },
+  never: { tone: "idle", words: (n) => `${n} not started` },
+  left: { tone: "left", words: (n) => `${n} left out` },
+};
+
+export const phaseTone = (step: ShownStep, plan: ShownRoadmap) =>
+  phases[phaseOf(step, plan)].tone;
+
+// How many steps are in each phase, without the empty ones.
+export function phasesOf(plan: ShownRoadmap) {
+  const found = plan.steps.map((step) => phaseOf(step, plan));
+  return Object.entries(phases).flatMap(([name, { tone, words }]) => {
+    const count = found.filter((phase) => phase === name).length;
+    return count ? [{ tone, text: words(count) }] : [];
+  });
+}
+
+// The plan whose progress matters most. A refused one has none.
+export const mainPlan = (plans: ShownRoadmap[]) =>
+  (["running", "proposed", "stopped", "done"] as const)
+    .map((kind) => plans.find((p) => p.state.kind === kind))
+    .find((plan) => plan);
+
+const isLive = ({ state }: ShownRoadmap) =>
+  state.kind === "proposed" || state.kind === "running";
+
+const tasksIn = (
+  plans: ShownRoadmap[],
+  wanted: (step: ShownStep, plan: ShownRoadmap) => boolean,
+) =>
+  new Set(
+    plans.flatMap((plan) =>
+      plan.steps.filter((s) => wanted(s, plan)).map((s) => s.taskId),
+    ),
+  );
+
+// The tasks that a plan still has to do, or proposes to do.
+export const plannedTasks = (plans: ShownRoadmap[]) =>
+  tasksIn(plans, ({ state }, plan) => isLive(plan) && !isOver(state));
+
+// Those too whose step is done, because their task can still be open.
+export const takenTasks = (plans: ShownRoadmap[]) =>
+  tasksIn(
+    plans,
+    ({ state }, plan) =>
+      state.kind === "done" || (isLive(plan) && !isOver(state)),
+  );
 
 // The steps of the approved plan that this one can wait for, and those that it already
 // waits for, also when they are done.

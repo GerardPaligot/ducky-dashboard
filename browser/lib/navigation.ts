@@ -21,29 +21,53 @@ export type Overlay = {
 export const pageHash = (name: Page) =>
   "#" + name.toLowerCase().replaceAll(" ", "-");
 
-export function projectRoute() {
-  const [, projectId, workflow, task] =
-    location.hash.match(
-      /^#projects\/([a-zA-Z0-9_-]+)(?:\/(workflow)|\/tasks\/([^/]+))?$/,
-    ) ?? [];
+// The tabs of a project, by their name in its address. The board has a button of its own.
+const projectTabs = [
+  "overview",
+  "tasks",
+  "team",
+  "workflow",
+  "results",
+  "code",
+  "crashes",
+  "board",
+] as const;
+
+export type ProjectTab = (typeof projectTabs)[number];
+
+const projectAddress = new RegExp(
+  `^#projects/([a-zA-Z0-9_-]+)(?:/(${projectTabs.join("|")}))?(?:/tasks/([^/]+))?$`,
+);
+
+// The project on screen, its tab and the task over it.
+export function projectRoute(): {
+  projectId?: string;
+  taskId?: string;
+  tab: ProjectTab;
+} {
+  const [, projectId, tab, task] = location.hash.match(projectAddress) ?? [];
   const taskId = task ? taskFromPath(task) : undefined;
   return task && !taskId
-    ? { workflow: false }
-    : { projectId, taskId, workflow: !!workflow };
+    ? { tab: "overview" }
+    : { projectId, taskId, tab: (tab as ProjectTab) ?? "overview" };
 }
 
-// A project, or one of its tasks, or its tab Workflow.
+// A project, one of its tabs, or a task over that tab.
 export const projectHash = (
   projectId: string,
-  { taskId, workflow }: { taskId?: string; workflow?: boolean } = {},
+  { taskId, tab = "overview" }: { taskId?: string; tab?: ProjectTab } = {},
 ) =>
   "#projects/" +
   projectId +
-  (taskId
-    ? "/tasks/" + encodeURIComponent(taskId)
-    : workflow
-      ? "/workflow"
-      : "");
+  (tab === "overview" ? "" : "/" + tab) +
+  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
+
+// A task over the tab on screen, if its project is there.
+export function taskHash(projectId: string, taskId: string) {
+  const here = projectRoute();
+  const tab = here.projectId === projectId ? here.tab : undefined;
+  return projectHash(projectId, { taskId, tab });
+}
 
 const github = "https://github.com/";
 

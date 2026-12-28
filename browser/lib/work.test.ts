@@ -1187,8 +1187,12 @@ test("The rules from the reviews need the owner until each one is decided and ap
   assert.deepEqual(reasons(half), ["Rules to decide"]);
   assert.equal(
     lessonNeed(half.lessons!.list[0])?.detail,
-    "1 of 2 wait for your answer.",
+    "1 of 2 rules to decide",
   );
+  const detailOf = (...rules: ReturnType<typeof rule>[]) =>
+    lessonNeed(learned(proposed, rules).lessons!.list[0])?.detail;
+  assert.equal(detailOf(rule(), rule()), "2 rules to decide");
+  assert.equal(detailOf(rule()), "1 rule to decide");
   const [{ entry }] = queue(half);
   assert.equal(key(entry), lessonItem("p"));
   assert.equal(projectFor(entry, half)?.id, "p");

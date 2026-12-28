@@ -9,6 +9,8 @@ import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskState } from "../components/TaskState.tsx";
 import { useProjectCosts } from "../components/useCosts.ts";
 import { costText } from "../lib/costs.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { plannedTasks, roadmapsOf } from "../lib/steps.ts";
 import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
 import { assignedTaskIds, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -22,6 +24,7 @@ function mergedText(cost: Cost) {
   return ["Cost: " + main, more].filter(Boolean).join(" · ");
 }
 
+// The tasks of a project. Those that a plan still has to do are in its card, above.
 export function ProjectTasks({
   data,
   project,
@@ -33,16 +36,18 @@ export function ProjectTasks({
 }) {
   const source = project.tasks;
   const subtasks = isParentTask(source);
-  // Without an answer, a row has no cost. The overview of the project says why.
+  const planned = plannedTasks(roadmapsOf(project.id, useDucky().data));
+  const listed = data.tasks.filter((t) => !planned.has(t.id));
+  // Without an answer, a row has no cost. The tab Results says why.
   const merged = useProjectCosts(project.id).data?.merged;
   const [filter, setFilter] = useState<"All" | "Open" | "Completed">("All");
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const byId = new Map(data.tasks.map((task) => [task.id, task]));
-  const parents = new Set(data.tasks.map((task) => task.parentId));
-  const completed = data.tasks.filter((task) => task.completed).length;
+  const parents = new Set(listed.map((task) => task.parentId));
+  const completed = listed.filter((task) => task.completed).length;
   const counts = {
-    All: data.tasks.length,
-    Open: data.tasks.length - completed,
+    All: listed.length,
+    Open: listed.length - completed,
     Completed: completed,
   };
   const workers = new Map<string, Agent[]>();
@@ -55,7 +60,20 @@ export function ProjectTasks({
   const tree = filter === "All";
 
   return (
-    <>
+    <section>
+      <h2>
+        {planned.size
+          ? "Not in the plan"
+          : subtasks
+            ? "Subtasks"
+            : "Tasks and subtasks"}
+        <code>{listed.length}</code>
+      </h2>
+      <p className="muted">
+        {source.tracker === "github"
+          ? "The 200 latest open and 50 latest closed · Everyone who can see the repository can read them"
+          : "Section headings and Meta work hidden · Links among the 50 latest open repository PRs"}
+      </p>
       <div className="scope flex-wrap" role="group" aria-label="Task status">
         {(["All", "Open", "Completed"] as const).map((name) => (
           <button
@@ -73,9 +91,11 @@ export function ProjectTasks({
           <span>Agents</span>
           <span>Pull request · CI</span>
         </div>
-        {data.tasks.map((task) => {
+        {listed.map((task) => {
           const parent = task.parentId ? byId.get(task.parentId) : undefined;
-          const depth = parent && tree ? (depths.get(parent.id) ?? 0) + 1 : 0;
+          // Without a row above it, a subtask names its parent.
+          const under = parent && (!tree || planned.has(parent.id));
+          const depth = parent && !under ? (depths.get(parent.id) ?? 0) + 1 : 0;
           depths.set(task.id, depth);
           if (
             tree &&
@@ -121,7 +141,7 @@ export function ProjectTasks({
                   <span>
                     <span>{task.title}</span>
                     <TaskState task={task} data={data} />
-                    {!tree && parent && <small>Under {parent.title}</small>}
+                    {under && <small>Under {parent.title}</small>}
                     {!task.completed && task.due && (
                       <small>Due {task.due}</small>
                     )}
@@ -150,14 +170,16 @@ export function ProjectTasks({
           <div className="empty">
             {!data.tasks.length && data.errors[taskErrors[source.tracker]]
               ? `Could not load ${trackerNames[source.tracker]} tasks.`
-              : data.tasks.length
-                ? "No " + filter.toLowerCase() + " items."
-                : subtasks
-                  ? "No subtasks to display."
-                  : "No tasks to display."}
+              : !listed.length && data.tasks.length
+                ? "Every task is in the plan."
+                : listed.length
+                  ? "No " + filter.toLowerCase() + " items."
+                  : subtasks
+                    ? "No subtasks to display."
+                    : "No tasks to display."}
           </div>
         )}
       </div>
-    </>
+    </section>
   );
 }

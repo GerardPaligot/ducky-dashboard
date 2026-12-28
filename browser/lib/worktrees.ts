@@ -253,14 +253,10 @@ export type Checked = Pick<
 export const useWorktreeList = (enabled: boolean, staleTime = 0) =>
   useQuery(check("/api/worktrees", queryKey, enabled, staleTime));
 
-// The worktrees of one project, without a check of the others. When it is not enabled,
-// it gives the last result.
-export function useProjectWorktrees(
-  { id, sourceId }: LinkedProject,
-  enabled: boolean,
-): Checked {
+// The worktrees of one project, without a check of the others.
+export function useProjectWorktrees({ id, sourceId }: LinkedProject): Checked {
   const path = `/api/projects/${encodeURIComponent(id)}/worktrees`;
-  const own = useQuery(check(path, [...queryKey, sourceId], enabled));
+  const own = useQuery(check(path, [...queryKey, sourceId], true));
   const { data: all } = useWorktreeList(false);
   // The last check of every project can be a later one.
   const later = all && all.askedAt > (own.data?.askedAt ?? 0) ? all : undefined;

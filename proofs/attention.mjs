@@ -78,7 +78,7 @@ await proveDemo(async (demo) => {
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await button("Light mode").click();
-  await map.getByText("View all").click();
+  await button("Show all").click();
   await board.getByText("Fix native input focus… · Reviewer").waitFor();
   // A PR that is ready to merge needs the owner, and so does one with conflicts, and its task is listed with them.
   // The default branch that was not tested is there too, and an older security problem.
@@ -130,10 +130,10 @@ await proveDemo(async (demo) => {
   await board.getByText("Fix native input focus… · Reviewer").click();
   await dialog.getByText("Task", { exact: true }).click();
   await dialog.getByText("New agent").waitFor();
-  assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
+  assert.match(page.url(), /#projects\/browser\/board\/tasks\/1000$/);
   await page.keyboard.press("Escape");
   await board.getByText("Fix native input focus… · Reviewer").waitFor();
-  assert.match(page.url(), /#projects\/browser$/);
+  assert.match(page.url(), /#projects\/browser\/board$/);
   await narrow();
   assert(await fits(map));
   await shot("project-attention-mobile");
@@ -196,18 +196,18 @@ await proveDemo(async (demo) => {
 
 // Starting work on a task clears its earlier agent.
 await proveDemo(async (demo) => {
-  const { page, dialog, button, shot, wide, narrow, fits } = demo;
-  const { attention, board, card, tabs, working, openTask, pickBot } = demo;
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { attention, board, card, working, openTask, pickBot } = demo;
   const old = "Fix native input focus… · Reviewer";
-  const tab = tabs.getByRole("button", { name: /^Attention/ });
+  const total = map.getByRole("button", { name: /^Board/ });
   const needsYou = board
     .locator(":scope > div")
     .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });
-  // The tab and the board must say the same.
+  // The button of the board and its lane must say the same.
   async function count() {
     await attention("Browser");
     const lane = Number(await needsYou.locator("h2 code").innerText());
-    assert.equal(Number((await tab.innerText()).match(/\d+/)[0]), lane);
+    assert.equal(Number((await total.innerText()).match(/\d+/)[0]), lane);
     return { lane, listed: await needsYou.getByText(old).count() };
   }
   const before = await count();

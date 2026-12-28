@@ -28,7 +28,7 @@ import { withChats } from "./chats.ts";
 import { clear } from "./cleared.ts";
 import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
-import { tasksOf, withOutage } from "./projects.ts";
+import { tasksOf, withOutage, withSubtasks } from "./projects.ts";
 
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
@@ -132,20 +132,15 @@ function overview(): Snapshot {
     },
     prs,
     // Other people's issues are only in their project.
-    tasks: data.tasks
-      .filter(
+    tasks: withSubtasks(
+      data.tasks.filter(
         (t) =>
           !(t.author || t.completed) &&
           shown(issueRepository(t.id)) &&
           (own.has(t.id) || linked.has(t.id)),
-      )
-      .map((t) => ({
-        ...t,
-        linkedOnly: !own.has(t.id) || undefined,
-        openSubtasks: data.tasks.filter(
-          (s) => s.parentId === t.id && !s.completed,
-        ).length,
-      })),
+      ),
+      data.tasks,
+    ).map((t) => ({ ...t, linkedOnly: !own.has(t.id) || undefined })),
     activity: visibleActivity(data.activity ?? [], agents),
     projects,
     unavailable: data.projects

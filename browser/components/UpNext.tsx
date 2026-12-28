@@ -1,7 +1,7 @@
 import { ArrowRight, ChevronRight, CircleDashed } from "lucide-react";
 import { useContext } from "react";
 import { useDucky } from "../lib/ducky.ts";
-import { upNext } from "../lib/next.ts";
+import { upNext, type Suggestion } from "../lib/next.ts";
 import { taskEntry } from "../lib/work.ts";
 import { Busy } from "./TaskState.tsx";
 import { Empty, Section } from "./ui.tsx";
@@ -13,9 +13,26 @@ const blockedNote = (count: number) =>
       ? "1 task is blocked."
       : `${count} tasks are blocked.`;
 
+export function SuggestionRow({ task, reason, overdue }: Suggestion) {
+  const { open } = useDucky();
+  return (
+    <button className="row task" onClick={() => open(taskEntry(task))}>
+      <CircleDashed />
+      <b>
+        {task.title}
+        <small className={"task-state " + (overdue ? "waiting" : "done")}>
+          {reason}
+        </small>
+      </b>
+      <span>{task.project}</span>
+      <ChevronRight />
+    </button>
+  );
+}
+
 // The tasks that the owner can start now, with the reason of their order.
 export function UpNext() {
-  const { data, go, open, show } = useDucky();
+  const { data, go, show } = useDucky();
   const { ready, blocked, incomplete } = upNext(data, useContext(Busy));
   if (
     !data.projects?.length &&
@@ -50,22 +67,8 @@ export function UpNext() {
           : undefined
       }
     >
-      {ready.slice(0, 5).map(({ task, reason, overdue }) => (
-        <button
-          className="row task"
-          key={task.id}
-          onClick={() => open(taskEntry(task))}
-        >
-          <CircleDashed />
-          <b>
-            {task.title}
-            <small className={"task-state " + (overdue ? "waiting" : "done")}>
-              {reason}
-            </small>
-          </b>
-          <span>{task.project}</span>
-          <ChevronRight />
-        </button>
+      {ready.slice(0, 5).map((suggestion) => (
+        <SuggestionRow key={suggestion.task.id} {...suggestion} />
       ))}
       {!ready.length && (
         <Empty>

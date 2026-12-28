@@ -206,7 +206,7 @@ await prove(async (live) => {
   own.status = "done";
   await page.goto("about:blank");
   await page.goto(base + "/#projects/" + projectId);
-  await live.tabs.getByText("Agents").click();
+  await live.tabs.getByText("Team").click();
   await live.map.locator(".agent", { hasText: "Shared session" }).click();
   await reuse.click();
   await card("Third session").waitFor();

@@ -7,7 +7,7 @@ import { areaViewsOf, contrast, viewsOf } from "./lib/views.mjs";
 const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
-  const { page, base, nav, map, dialog, button, card, tabs, shot } = demo;
+  const { page, base, nav, map, dialog, button, board, card, shot } = demo;
   const { attention, readPrompt, wide, narrow, fits } = demo;
   const views = viewsOf(demo);
   const area = areaViewsOf(demo);
@@ -48,11 +48,28 @@ await proveDemo(async (demo) => {
   await area("broken", main);
   for (const target of await main.locator("p, h2, li a").all())
     assert((await contrast(target)) >= 4.5);
-  await tabs.getByRole("button", { name: /^Attention/ }).click();
-  await card("recipes · main is broken")
-    .getByText("Broken", { exact: true })
-    .waitFor();
+  await map.getByRole("button", { name: /^Board/ }).click();
+  const onBoard = card("recipes · main is broken");
+  await onBoard.getByText("Broken", { exact: true }).waitFor();
   await shot("board");
+
+  // From the board of its own project, the board stays and the notice gets the focus.
+  const boardHash = "#projects/recipes/board";
+  assert.equal(new URL(page.url()).hash, boardHash);
+  for (const choose of [
+    (target) => target.click(),
+    (target) => target.press("Enter"),
+  ]) {
+    assert.equal(await focused(main), false);
+    await choose(onBoard.getByRole("button").first());
+    await main.and(page.locator(":focus")).waitFor();
+    assert(await board.isVisible());
+    assert(await onBoard.isVisible());
+    assert.equal(new URL(page.url()).hash, boardHash);
+    assert.equal(await dialog.count(), 0);
+    await shot("board-to-notice");
+    await map.getByRole("button", { name: /^Board/ }).focus();
+  }
 
   // The form shows who can repair it and the prompt, and offers no plan and no design.
   await button("Fix main").click();

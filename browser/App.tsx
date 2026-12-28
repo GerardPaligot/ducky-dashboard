@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, Check, TriangleAlert, X } from "lucide-react";
+import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
@@ -28,6 +28,7 @@ import {
   worktreeRoute,
   type Overlay,
   type Page,
+  type ProjectTab,
 } from "./lib/navigation.ts";
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
@@ -36,7 +37,7 @@ import { noticesFor } from "./lib/services.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
-import { projectFor, taskEntry, type Entry } from "./lib/work.ts";
+import { projectFor, queue, taskEntry, type Entry } from "./lib/work.ts";
 import { useWorktrees } from "./lib/worktrees.ts";
 import { pages } from "./pages/index.ts";
 import { Offline, PairDevice } from "./pages/Pairing.tsx";
@@ -51,9 +52,9 @@ function pageFromHash(): Page {
 
 export function App() {
   const [page, setPage] = useState(pageFromHash);
-  const [projectId, setProjectId] = useState(projectRoute().projectId);
-  const [taskId, setTaskId] = useState(projectRoute().taskId);
-  const [onWorkflow, setOnWorkflow] = useState(projectRoute().workflow);
+  // Only the address holds it, so a reload, a link and Back show the same.
+  const [route, setRoute] = useState(projectRoute);
+  const { projectId, taskId, tab } = route;
   const [worktreePlace, setWorktreePlace] = useState(worktreeRoute);
   const [overlay, setOverlay] = useState<Overlay>();
   const [wanted, setWanted] = useState(openFromHash);
@@ -72,11 +73,8 @@ export function App() {
 
   useEffect(() => {
     function back() {
-      const route = projectRoute();
       setPage(pageFromHash());
-      setProjectId(route.projectId);
-      setTaskId(route.taskId);
-      setOnWorkflow(route.workflow);
+      setRoute(projectRoute());
       setWorktreePlace(worktreeRoute());
       setOverlay(undefined);
       setWanted(openFromHash());
@@ -99,59 +97,64 @@ export function App() {
   function show(next?: Overlay) {
     if (!isHeld()) setOverlay(next);
   }
-  function go(next: Page, id?: string) {
+  function move(hash: string, push: boolean, state: unknown = null) {
+    const url = location.pathname + location.search + hash;
+    if (push) history.pushState(state, "", url);
+    else history.replaceState(state, "", url);
+    setRoute(projectRoute());
+  }
+  function go(next: Page, id?: string, tab?: ProjectTab) {
     show();
     setPage(next);
-    setProjectId(id);
-    setTaskId(undefined);
-    setOnWorkflow(false);
     setWorktreePlace({});
     setSpot(undefined);
     const { hasAddress }: View<Page> = pages.find((p) => p.name === next)!;
-    history.replaceState(
-      null,
-      "",
-      location.pathname +
-        location.search +
-        (id ? projectHash(id) : hasAddress ? pageHash(next) : ""),
-    );
+    const hash = id
+      ? projectHash(id, { tab })
+      : hasAddress
+        ? pageHash(next)
+        : "";
+    // Back returns to the project that the owner leaves.
+    move(hash, !!projectId && hash !== location.hash);
     filter.setQuery("");
     document.querySelector("main")?.scrollTo(0, 0);
   }
   function viewTask(id?: string) {
     if (id === taskId) return;
-    const url = projectHash(projectId!, { taskId: id, workflow: onWorkflow });
-    if (id && !taskId) history.pushState(null, "", url);
-    else history.replaceState(null, "", url);
-    setTaskId(id);
-  }
-  function showWorkflow(on: boolean) {
-    setOnWorkflow(on);
-    history.replaceState(null, "", projectHash(projectId!, { workflow: on }));
-  }
-  function open(asked: Entry, place = show) {
-    // Only one that waits for the owner has a card.
-    if (asked.kind === "Lesson" && !needsDecision(asked.value)) {
-      const { projectId } = asked.value;
-      go("Projects", projectId);
-      setOnWorkflow(true);
-      history.replaceState(
-        null,
-        "",
-        projectHash(projectId, { workflow: true }),
-      );
+    // Its tab is the last entry of the history. A second one would need two times Back.
+    if (!id && history.state?.overTab) {
+      history.back();
       return;
     }
-    if (asked.kind === "Roadmap" || asked.kind === "Lesson") {
-      go("Projects", asked.value.projectId);
+    const push = !!id && !taskId;
+    const state = push ? { overTab: true } : history.state;
+    move(projectHash(projectId!, { taskId: id, tab }), push, state);
+  }
+  function showTab(next: ProjectTab) {
+    if (next !== tab) move(projectHash(projectId!, { tab: next }), true);
+  }
+  function open(asked: Entry, place = show) {
+    if (asked.kind === "Lesson") {
+      const { projectId: home } = asked.value;
+      // Only one that waits for the owner has a panel.
+      const decides = needsDecision(asked.value);
+      if (!decides) go("Projects", home, "workflow");
+      else if (home !== projectId) go("Projects", home);
+      if (decides) place({ kind: "lesson", projectId: home });
+      return;
+    }
+    if (asked.kind === "Roadmap") {
+      go("Projects", asked.value.projectId, "tasks");
       setSpot(asked.value.id);
       return;
     }
     // Every page of its projects says it, so the one on screen stays.
     if (asked.kind === "Branch") {
       const { id } = asked.value;
-      const here = project && healthItem(project.repository) === id;
-      go("Projects", (here ? project : projectFor(asked, data))?.id);
+      if (project && healthItem(project.repository) === id) {
+        place();
+        viewTask();
+      } else go("Projects", projectFor(asked, data)?.id);
       setSpot(id);
       return;
     }
@@ -230,12 +233,12 @@ export function App() {
     finishOn: (entry) => open(entry, setOverlay),
     go,
     notify: notice.notify,
-    onWorkflow,
     open: (entry) => open(entry),
     report: notice.report,
     show,
-    showWorkflow,
+    showTab,
     spot,
+    tab,
     update,
     worktrees,
     worktreePlace,
@@ -287,13 +290,17 @@ export function App() {
                 <h1 className="break-anywhere">{project?.name ?? page}</h1>
                 {card && <StarButton card={card} />}
               </div>
-              {projectId && (
+              {project && (
                 <button
                   className="secondary shrink-0"
-                  onClick={() => go("Projects")}
+                  aria-pressed={tab === "board"}
+                  onClick={() => showTab("board")}
                 >
-                  <ArrowLeft />
-                  All projects
+                  <SquareKanban />
+                  Board
+                  {detail.isSuccess && (
+                    <code>{queue(snapshots.shown, data).length}</code>
+                  )}
                 </button>
               )}
               {view.filter && filter.input}

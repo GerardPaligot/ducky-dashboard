@@ -7,7 +7,7 @@ import { areaViewsOf } from "./lib/views.mjs";
 // One bot can do several things on a pull request, and each has its own rights.
 await proveDemo(async (demo) => {
   const { page, base, map, tabs, dialog, button, pickBot, readPrompt } = demo;
-  const { mate } = demo;
+  const { mate, nav } = demo;
   const views = areaViewsOf(demo);
   const posting = dialog.getByText("Reviews are posted as sample-owner");
   const work = (name) =>
@@ -103,7 +103,7 @@ await proveDemo(async (demo) => {
   await button("Plan Optimizer").click();
   await dialog.locator(".launch-actions").waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
-  await button("Overview").first().click();
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
   await map.locator(".row").filter({ hasText: "When #8431" }).click();
   await button("Change").click();
   await mate("Optimizer").waitFor();
@@ -116,7 +116,7 @@ await proveDemo(async (demo) => {
   // The update left three bots of one kind. Ducky says how they differ, and deletes none.
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/recipes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   const alike = map.getByRole("region", {
     name: "3 bots of the kind Implementer",
   });
@@ -137,7 +137,7 @@ await proveDemo(async (demo) => {
   await two.waitFor({ state: "detached" });
   await map.locator(".row.bot").filter({ hasText: "Untangler" }).waitFor();
   await tabs.getByText("Tasks").click();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   assert.equal(await map.getByText(/bots of the kind/).count(), 0);
   console.log("several bots of one kind are said once");
 });
@@ -159,7 +159,7 @@ await prove(async (live) => {
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto(`${base}/#projects/${projectId}`);
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   const check = map.getByRole("region", { name: "Check Gardener" });
   await check.getByText(/It is an Implementer now/).waitFor();
   assert.equal(await map.getByText(/bots of the kind/).count(), 0);

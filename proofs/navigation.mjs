@@ -3,7 +3,8 @@ import { proveDemo } from "./lib/demo.mjs";
 
 // The pages with their addresses, the search and the theme.
 await proveDemo(async (demo) => {
-  const { page, base, map, nav, button, shot, rows, wide, narrow, fits } = demo;
+  const { page, base, map, nav, button, shot, wide, narrow, fits } = demo;
+  const { rows, tabs } = demo;
   await map.getByText("Since you left").waitFor();
   await map.getByText("Update tracker blocking rules").waitFor();
   await shot("dark");
@@ -150,6 +151,7 @@ await proveDemo(async (demo) => {
     }
     await button("Projects").click();
     await map.getByText("Browser", { exact: true }).click();
+    await tabs.getByText("Tasks").click();
     await rows.getByText("Fix native input").waitFor();
     await check("Browser");
   }
