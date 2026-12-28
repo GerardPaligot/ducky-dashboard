@@ -55,6 +55,7 @@ await proveDemo(async (demo) => {
   await removed("recipes");
   await removed("plants");
   await removed("songs");
+  await removed("poems");
   await removed("Journal");
   await removed("Sketches");
   await map.getByText("There is no project in Ducky.").waitFor();
@@ -83,7 +84,7 @@ await proveDemo(async (demo) => {
     map.getByRole("heading", { level: 1, name, exact: true });
   const content = {
     Agents: map.getByLabel("Default orchestrator"),
-    "My team": map.getByText("Changing My team does not change your projects."),
+    "My team": map.getByText("the projects that follow My team change too"),
     Devices: map.getByText("has no address for other devices yet"),
     Settings: map.getByLabel("Agents at the same time"),
     Updates: map.getByRole("heading", { name: /^Version/ }),

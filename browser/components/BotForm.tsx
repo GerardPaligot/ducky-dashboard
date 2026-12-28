@@ -3,6 +3,7 @@ import { useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
 import { chatJobs } from "../../shared/chat.ts";
 import { defaultFormat, designs, formatOf } from "../../shared/designs.ts";
+import { botDifferences, joined, linkOf } from "../../shared/follow.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
@@ -16,12 +17,14 @@ import {
 import { pictures } from "../../shared/schema/pictures.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { talkJob } from "../../shared/talks.ts";
+import { teamName } from "../../shared/team.ts";
 import { testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
-import { isTeam, teamCopies } from "../lib/team.ts";
+import { isTeam, useAsk } from "../lib/team.ts";
 import { toolsOf } from "../lib/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
@@ -61,6 +64,15 @@ export const Uses = ({ kind }: { kind: KindId }) => (
 
 type Look = Pick<Bot, "name" | "picture" | "instructions">;
 
+// The bot of My team that this one follows, and what its project adds.
+function followedBy(bot: Bot, data: Snapshot) {
+  const link = linkOf(data, bot.sourceId)?.bots.find(
+    (l) => l.id === bot.id && !l.as,
+  );
+  const theirs = data.bots?.find((b) => b.id === link?.from && !b.deleted);
+  return link && theirs && { from: link.from, more: link.more ?? "", theirs };
+}
+
 // The fields of a new bot, or of the one to change.
 export function BotForm({
   project,
@@ -85,9 +97,13 @@ export function BotForm({
   const [opening] = useState(() => firstOrchestrator(tools));
   const setup = (kind: KindId) => setupFor(data, { sourceId, kind }, opening);
   const [id] = useState(() => bot?.id ?? crypto.randomUUID());
+  const [followed] = useState(() => bot && followedBy(bot, data));
+  const [more, setMore] = useState(followed?.more ?? "");
   const [kind, setKind] = useState(bot?.kind ?? kinds[0]);
-  const [look, setLook] = useState<Look>(
-    () => bot ?? firstLook(bots, sourceId, kinds[0]),
+  const [look, setLook] = useState<Look>(() =>
+    followed
+      ? { ...bot!, instructions: followed.theirs.instructions }
+      : (bot ?? firstLook(bots, sourceId, kinds[0])),
   );
   const { name, picture, instructions } = look;
   // What the owner chose or wrote stays with another kind.
@@ -106,6 +122,7 @@ export function BotForm({
     place: placeOf(sourceId),
     initial: () => bot?.settings ?? setup(kinds[0]),
   });
+  const { ask } = useAsk();
   const change = useBotChange((request) => {
     if (request.type === "save") saved(request.bots[0]);
   });
@@ -117,8 +134,10 @@ export function BotForm({
     : account && !choice.blocked && { ...choice.value, account: account.id };
   const wrongName = nameProblem(bots, { id, name, sourceId });
   const drawn = format.trim();
+  const whole = joined(instructions, more);
+  const tooLong = whole.length - instructionLimit.project;
   const excess = formatExcess(
-    { format: drawn, instructions, kind, settings: choice.value },
+    { format: drawn, instructions: whole, kind, settings: choice.value },
     project.repository,
   );
   const wrongFormat =
@@ -137,24 +156,35 @@ export function BotForm({
     if (!bot && !choice.changed) choice.fill(setup(next));
   }
   function save() {
-    if (!settings || wrongName || wrongFormat) return;
-    change.mutate({
-      type: "save",
-      bots: [
-        {
-          id,
-          sourceId,
-          name: name.trim(),
-          picture,
-          kind,
-          settings,
-          instructions,
-          comments: postable && posting,
-          createsIssues: (creates && createsIssues) || undefined,
-          format: drawing && drawn !== defaultFormat ? drawn : undefined,
-        },
-      ],
-    });
+    if (!settings || wrongName || wrongFormat || tooLong > 0) return;
+    const next: Bot = {
+      id,
+      sourceId,
+      name: name.trim(),
+      picture,
+      kind,
+      settings,
+      instructions,
+      comments: postable && posting,
+      createsIssues: (creates && createsIssues) || undefined,
+      format: drawing && drawn !== defaultFormat ? drawn : undefined,
+    };
+    // What only this project adds is no question for the others.
+    if (
+      followed &&
+      instructions === followed.theirs.instructions &&
+      !botDifferences({ ...bot!, instructions }, next).length
+    )
+      ask({
+        title: `Save what this project adds to ${name}`,
+        request: { type: "more", sourceId, bot: followed.from, more },
+        done: () => saved(next),
+      });
+    else
+      change.mutate(
+        { type: "save", bots: [next] },
+        followed ? more : undefined,
+      );
   }
   return (
     <>
@@ -225,7 +255,9 @@ export function BotForm({
           </>
         )}
         <label>
-          Instructions of this bot (optional)
+          {followed
+            ? `Instructions of ${teamName} (optional)`
+            : "Instructions of this bot (optional)"}
           <textarea
             placeholder="What each of its agents must know…"
             value={instructions}
@@ -233,6 +265,24 @@ export function BotForm({
             onChange={(e) => edit({ instructions: e.target.value })}
           />
         </label>
+        {followed && (
+          <label>
+            More instructions for this project (optional)
+            <textarea
+              placeholder="What only this project needs…"
+              value={more}
+              maxLength={instructionLimit.project}
+              onChange={(e) => setMore(e.target.value)}
+            />
+          </label>
+        )}
+        {tooLong > 0 && (
+          <p role="alert" className="failed">
+            Both instructions are {tooLong}{" "}
+            {tooLong === 1 ? "character" : "characters"} too long together.
+            Shorten one of them.
+          </p>
+        )}
         {drawing && (
           <>
             <label>
@@ -274,10 +324,12 @@ export function BotForm({
         )}
         <p className="muted empty:hidden">
           {!chats && concurrency}
-          {inTeam
-            ? ` ${teamCopies}`
-            : bot &&
-              " A change applies to the next starts. It changes no running agent and no planned agent."}
+          {bot &&
+            " A change applies to the next starts. It changes no running agent and no planned agent."}
+          {!bot &&
+            !inTeam &&
+            linkOf(data, sourceId) &&
+            ` This bot is only in this project. For one in all projects, create it in ${teamName}.`}
         </p>
         {change.error && (
           <p role="alert" className="failed">
@@ -290,7 +342,7 @@ export function BotForm({
           </button>
           <button
             className="primary"
-            disabled={!settings || !!wrongName || !!wrongFormat}
+            disabled={!settings || !!wrongName || !!wrongFormat || tooLong > 0}
             onClick={save}
           >
             {bot ? "Save bot" : "Create bot"}

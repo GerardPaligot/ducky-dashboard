@@ -51,7 +51,7 @@ const fields = z.strictObject({
   format: format.optional(),
 });
 
-const fitsKind = ({
+export const fitsKind = ({
   kind,
   comments,
   createsIssues,

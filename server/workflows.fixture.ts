@@ -12,6 +12,7 @@ import { type Bot } from "../shared/schema/bots.ts";
 import { type Health, type HealthState } from "../shared/schema/health.ts";
 import {
   type ApprovedLaunch,
+  type LaunchModel,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type LimitRequest } from "../shared/schema/limits.ts";
@@ -125,6 +126,8 @@ export async function world(
     accounts: true,
     // The accounts of each tool beside "codex".
     otherAccounts: [] as string[],
+    // What the tools list for each account. An empty list is a tool that is not ready.
+    models: [] as LaunchModel[],
     // What the accounts used of their subscriptions. An error is a tool that is silent.
     quotas: {} as Partial<
       Record<OrchestratorId, Omit<Quota, "orchestrator">[] | Error>
@@ -272,7 +275,7 @@ export async function world(
         ...{ id: other, name: other + "@example.com", usable: true },
       })),
     ],
-    models: async () => [],
+    models: async () => structuredClone(state.models),
     async quotas() {
       const found = state.quotas[id] ?? [];
       if (found instanceof Error) throw found;

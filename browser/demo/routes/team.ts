@@ -1,31 +1,35 @@
-import { teamId, type CopyRequest } from "../../../shared/schema/team.ts";
+import { outcomeOf } from "../../../shared/follow.ts";
 import {
-  copyOf,
-  copyProblem,
-  isCopied,
-  withCopy,
-} from "../../../shared/team.ts";
+  type TeamAnswer,
+  type TeamRequest,
+} from "../../../shared/schema/team.ts";
+import { serverFacts } from "../facts.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
+import { rename } from "./chats.ts";
 
 export const team: Route[] = [
   {
     method: "POST",
-    path: "/api/team/copy",
-    answer({ value }: Call<CopyRequest>) {
-      const data = read();
-      const { from, to } = value;
-      const project = from === teamId ? to : from;
-      const source = data.sources!.find((s) => s.id === project);
-      if (!source) throw new Refusal(403, "Add this project to Ducky first.");
-      if (isCopied(value, data.bots)) return;
-      const problem = copyProblem(
-        value,
-        data,
-        to === teamId ? undefined : source.repository,
-      );
-      if (problem) throw new Refusal(409, problem);
-      change((old) => withCopy(old, copyOf(value, old), to));
+    path: "/api/team",
+    answer({ value }: Call<TeamRequest>): TeamAnswer {
+      const outcome = outcomeOf(value, read(), serverFacts(read()));
+      if ("problem" in outcome)
+        throw new Refusal(outcome.status, outcome.problem);
+      const { after, asks, projects, seen } = outcome;
+      const shown = "seen" in value ? value.seen : undefined;
+      if (asks && shown !== seen)
+        return {
+          confirm: { seen, changed: shown ? true : undefined, projects },
+        };
+      change((old) => rename({ ...old, ...after }, old.bots ?? []));
+      const { bots, follows, limits, workflows } = read();
+      return {
+        saved: {
+          ...{ bots: bots!, follows: follows!, limits: limits! },
+          workflows: workflows!,
+        },
+      };
     },
   },
 ];

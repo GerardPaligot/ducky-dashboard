@@ -9,17 +9,16 @@ import { author, type Workflow } from "./schema/workflows.ts";
 import {
   conditionsOf,
   copyOf,
+  fingerprint,
   firstChoice,
-  isCopied,
   lostSteps,
   teamAt,
-  versionOf,
   whatStarts,
 } from "./team.ts";
 
 type Places = Pick<Snapshot, "bots" | "limits" | "workflows">;
 
-const [root, other] = ["/ducky-test/app", "/ducky-test/other"];
+const root = "/ducky-test/app";
 
 const bot = (id: string, kind: KindId, more: Partial<Bot> = {}): Bot => ({
   ...{ id, name: id, kind, sourceId: root, picture: "cat", comments: false },
@@ -75,60 +74,19 @@ test("A new project starts with My team only when its repository is surely of th
   });
 });
 
-test("The version stays when only the order of the fields or another place changes", () => {
+test("A fingerprint changes with the content, and not with the order of the fields", () => {
   const first = places();
-  const version = versionOf(teamId, root, first);
+  const version = fingerprint(first);
   const turned = JSON.parse(JSON.stringify(first), (_, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).reverse())
       : value,
   );
   assert.notEqual(JSON.stringify(turned), JSON.stringify(first));
-  assert.equal(versionOf(teamId, root, turned), version);
-  const others = places();
-  others.bots.push(bot("Fox", "tester", { sourceId: other }));
-  others.bots.push(bot("Old", "tester", { deleted: true }));
-  others.workflows!.saved.push({ ...workflow, sourceId: other });
-  others.workflows!.merging = [{ sourceId: root, by: "lead", guarded: [] }];
-  // Not how many agents work at the same time either.
-  others.limits = {
-    ...{ running: 9, account: 90 },
-    projects: [
-      { sourceId: root, reviewers: 4, running: 1 },
-      { sourceId: other, reviewers: 1 },
-    ],
-  };
-  assert.equal(versionOf(teamId, root, others), version);
-});
-
-test("The version changes with everything that a copy takes, in both places", () => {
-  const change = (work: (value: ReturnType<typeof places>) => void) => {
-    const value = places();
-    work(value);
-    return versionOf(teamId, root, value);
-  };
-  const saved = (more: Partial<Workflow>) =>
-    change((p) => (p.workflows!.saved = [{ ...workflow, ...more }]));
-  const first = (more: Partial<Bot>) =>
-    change((p) => Object.assign(p.bots[0], more));
-  const versions = [
-    change(() => {}),
-    ...[first({ name: "Bee" }), first({ instructions: "" })],
-    ...[first({ picture: "dog" }), first({ comments: true })],
-    first({ settings: { ...places().bots[0].settings, account: "second" } }),
-    first({ deleted: true }),
-    change((p) => p.bots.reverse()),
-    change((p) => p.bots.push(bot("Fox", "tester"))),
-    change((p) => p.bots.push(bot("Fox", "tester", { sourceId: teamId }))),
-    change((p) => (p.limits!.projects[0].reviewers = 5)),
-    change((p) => (p.workflows!.rules![0].lines = 21)),
-    change((p) => p.workflows!.rules!.pop()),
-    ...[saved({ on: false }), saved({ openPR: false }), saved({ fix: author })],
-    ...[saved({ review: ["Dog", "Cat", "Rat"] }), saved({ ci: undefined })],
-    ...[saved({ final: undefined }), saved({ conflicts: undefined })],
-  ];
-  assert.equal(new Set(versions).size, versions.length);
-  for (const version of versions) assert.match(version, /^[a-z0-9]{1,32}$/);
+  assert.equal(fingerprint(turned), version);
+  first.bots.reverse();
+  assert.notEqual(fingerprint(first), version);
+  assert.match(version, /^[a-z0-9]{1,32}$/);
 });
 
 test("The line says what the workflow starts by itself", () => {
@@ -191,7 +149,7 @@ test("Each step says which bot it loses", () => {
 const copied = (value: Places, ...left: string[]) =>
   copyOf(
     {
-      ...{ from: root, to: teamId },
+      from: root,
       bots: teamAt(root, value)
         .bots.filter((b) => !left.includes(b.id))
         .map(({ id, instructions, name, settings }) => ({
@@ -223,31 +181,15 @@ test("A copy takes neither a bot that is gone nor what the last update asks abou
   // It does not review any more.
   Object.assign(value.bots[2], { kind: "implementer", was: "tester" });
   Object.assign(value.bots[0], { alike: true });
-  const { bots, whole } = copied(value);
-  assert.deepEqual(whole!.workflow.review, ["new Cat"]);
+  const { bots, rules, workflow } = copied(value);
+  assert.deepEqual(workflow.review, ["new Cat"]);
   assert.deepEqual(
-    whole!.rules.map((r) => r.botId),
-    ["new Cat"],
+    rules.map((r) => r.botId),
+    // Its rule waits for it.
+    ["new Cat", "new Rat"],
   );
   assert.deepEqual(bots[0], {
     ...bot("new Bird", "implementer", { sourceId: teamId, name: "Bird" }),
   });
   assert.ok(bots.every((b) => !("was" in b) && !("alike" in b)));
-});
-
-test("A request is done when all its bots are there, also when one was deleted since", () => {
-  const request = {
-    to: teamId,
-    bots: copied(places()).bots.map((b) => ({ ...b, from: b.id })),
-  };
-  const { bots } = copied(places());
-  assert.equal(isCopied(request, bots), true);
-  const [first, ...rest] = bots;
-  assert.equal(isCopied(request, [{ ...first, deleted: true }, ...rest]), true);
-  assert.equal(isCopied(request, rest), false);
-  assert.equal(
-    isCopied(request, [{ ...first, sourceId: other }, ...rest]),
-    false,
-  );
-  assert.equal(isCopied(request), false);
 });

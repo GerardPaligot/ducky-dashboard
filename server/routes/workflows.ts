@@ -6,21 +6,19 @@ import {
 import { startBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { explain } from "../sources/problems.ts";
+import { notPlain } from "../team.ts";
 
-export const workflows: Routes = ({
-  findProject,
-  local,
-  services,
-  workflowEngine,
-  workflows,
-}) => [
+export const workflows: Routes = (ducky) => [
   {
     method: "GET",
     path: "/api/projects/:id/start",
     async answer({ params }) {
-      const found = await findProject(params.id);
+      const found = await ducky.findProject(params.id);
       if ("status" in found) return found;
-      const base = await startBranch(services.git, found.project.sourceId);
+      const base = await startBranch(
+        ducky.services.git,
+        found.project.sourceId,
+      );
       return base
         ? ok({ base } satisfies ProjectStart)
         : refuse(409, "Set origin/HEAD before launching a worktree.");
@@ -31,10 +29,12 @@ export const workflows: Routes = ({
     method: "GET",
     path: "/api/projects/:id/merged",
     async answer({ params }) {
-      const found = await findProject(params.id);
+      const found = await ducky.findProject(params.id);
       if ("status" in found) return found;
       try {
-        return ok(await services.readMergedFiles(found.project.repository));
+        return ok(
+          await ducky.services.readMergedFiles(found.project.repository),
+        );
       } catch (error) {
         return refuse(
           502,
@@ -49,11 +49,11 @@ export const workflows: Routes = ({
     method: "GET",
     path: "/api/workflows/:id/findings",
     answer({ params: { id } }) {
-      if (!workflows.run(id))
+      if (!ducky.workflows.run(id))
         return refuse(404, "This workflow is no longer available.");
       return ok({
-        reviews: local.reviews(id),
-        findings: local.findings(id),
+        reviews: ducky.local.reviews(id),
+        findings: ducky.local.findings(id),
       } satisfies TaskReview);
     },
   },
@@ -61,10 +61,29 @@ export const workflows: Routes = ({
     method: "POST",
     path: "/api/workflows",
     answer({ value }) {
+      const { workflowEngine, workflows } = ducky;
       const parsed = workflowRequest.safeParse(value);
-      return parsed.success
-        ? workflowEngine.handle(parsed.data)
-        : refuse(400, "Check the bots of this workflow, then save again.");
+      if (!parsed.success)
+        return refuse(400, "Check the bots of this workflow, then save again.");
+      const request = parsed.data;
+      if (
+        request.type !== "save" &&
+        request.type !== "rule" &&
+        request.type !== "place"
+      )
+        return workflowEngine.handle(request);
+      const answer = notPlain(ducky, { on: "workflow", request });
+      if (answer) return answer;
+      if (request.type === "save") workflows.save(request.workflow);
+      else if (request.type === "place") {
+        const { type: _, ...place } = request;
+        workflows.savePlace(place);
+      } else {
+        const { botId, rule, sourceId } = request;
+        if (rule) workflows.saveRule({ sourceId, botId, ...rule });
+        else workflows.removeRule(botId);
+      }
+      return ok();
     },
   },
 ];

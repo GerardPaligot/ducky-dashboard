@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { deletedBot, keptBots, namesake, withBots } from "../../shared/bots.ts";
+import { deletedBot, keptBots, withBots } from "../../shared/bots.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import {
   bot,
@@ -60,18 +60,12 @@ export function openBots(path: string) {
             settings: JSON.parse(z.string().parse(row.settings)),
           }),
         ),
-    // Saves all of them or none. Returns the first that it cannot save, and why.
-    save(saved: Bot[]): { bot: Bot; reason: "gone" | "name" } | undefined {
-      const known = list();
-      const next = withBots(known, saved);
-      for (const value of saved) {
-        const old = known.find((b) => b.id === value.id);
-        if (old && (old.deleted || old.sourceId !== value.sourceId))
-          return { bot: value, reason: "gone" };
-        if (namesake(next, value)) return { bot: value, reason: "name" };
-      }
+    // Saves all of them or none.
+    save(saved: Bot[]) {
       transaction(db, () =>
-        next.filter((b) => saved.some((s) => s.id === b.id)).forEach(write),
+        withBots(list(), saved)
+          .filter((b) => saved.some((s) => s.id === b.id))
+          .forEach(write),
       );
     },
     // The owner looked at these after the update that gave each one a kind.

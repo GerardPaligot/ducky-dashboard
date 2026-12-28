@@ -1,45 +1,94 @@
 import { DatabaseSync } from "node:sqlite";
-import { teamId } from "../../shared/schema/team.ts";
-import { type Copy } from "../../shared/team.ts";
+import { z } from "zod";
+import { relinked } from "../../shared/follow.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
+import { following, type Following } from "../../shared/schema/team.ts";
+import { stable, type Places } from "../../shared/team.ts";
 import { saveBot } from "./bots.ts";
 import { setMerger } from "./checks.ts";
 import { saveLimit } from "./limits.ts";
-import { saveRule, saveWorkflow } from "./workflows.ts";
+import { transaction } from "./transaction.ts";
+import { savePlace, saveRule, saveWorkflow } from "./workflows.ts";
 
-// Copies bots and their workflow between My team and a project. The other stores own the
-// tables, and only one connection can write to all of them in one transaction.
+// What to write, and what is gone.
+function changes<T>(was: T[] = [], is: T[] = [], keyOf: (one: T) => string) {
+  const before = new Map(was.map((one) => [keyOf(one), stable(one)]));
+  const after = new Set(is.map(keyOf));
+  return {
+    saved: is.filter((one) => before.get(keyOf(one)) !== stable(one)),
+    gone: [...before.keys()].filter((key) => !after.has(key)),
+  };
+}
+
+const placeOf = ({ sourceId }: { sourceId: string }) => sourceId;
+
+// Which checkouts follow My team, and one transaction for a change of all of them. The
+// other stores own their tables, and only one connection can write to all of them at once.
 export function openTeam(path: string) {
   const db = new DatabaseSync(path);
+  db.exec(`
+    -- In a table of its own, because an older release cannot read a bot or a workflow with
+    -- another field.
+    CREATE TABLE IF NOT EXISTS follows (
+      sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+  `);
+  const stop = (sourceId: string) =>
+    void db.prepare("DELETE FROM follows WHERE sourceId=?").run(sourceId);
+  const list = (): Following[] =>
+    db
+      .prepare("SELECT record FROM follows ORDER BY rowid")
+      .all()
+      .map((row) => following.parse(JSON.parse(z.string().parse(row.record))));
+  const write = (link: Following) =>
+    void db
+      .prepare(
+        "INSERT INTO follows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
+      )
+      .run(link.sourceId, JSON.stringify(link));
   return {
-    // `withCopy` in `shared/team.ts` says what every place then holds.
-    save(sourceId: string, { bots, whole }: Copy) {
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        // No agent ever had the old ones, so nothing needs their names any more.
-        if (sourceId === teamId)
-          db.prepare("DELETE FROM bots WHERE record ->> '$.sourceId' = ?").run(
-            sourceId,
-          );
-        for (const bot of bots) saveBot(db, bot);
-        if (whole) {
-          const { reviewers, rules, workflow } = whole;
-          db.prepare(
-            "DELETE FROM reviewRules WHERE record ->> '$.sourceId' = ?",
-          ).run(sourceId);
-          saveWorkflow(db, workflow);
-          for (const rule of rules) saveRule(db, rule);
+    follows: list,
+    stop,
+    // Finds the bots of My team again after an older release. It changes no bot.
+    relink(bots: Bot[]) {
+      const links = list();
+      changes(links, relinked(links, bots), placeOf).saved.forEach(write);
+    },
+    // Writes only what differs, so that a row that nobody changed stays as it is.
+    save(before: Places, after: Places) {
+      const [was, is] = [before.workflows, after.workflows];
+      const bots = changes(before.bots, after.bots, (b) => b.id);
+      const workflows = changes(was?.saved, is?.saved, placeOf);
+      const rules = changes(was?.rules, is?.rules, (r) => r.botId);
+      const places = changes(was?.places, is?.places, placeOf);
+      const limits = changes(
+        before.limits?.projects,
+        after.limits?.projects,
+        placeOf,
+      );
+      const merging = changes(was?.merging, is?.merging, placeOf);
+      const answering = changes(was?.answering, is?.answering, placeOf);
+      const follows = changes(before.follows, after.follows, placeOf);
+      transaction(db, () => {
+        // Only a new My team does it. A project keeps the row for the names of its agents.
+        for (const id of bots.gone)
+          db.prepare("DELETE FROM bots WHERE id=?").run(id);
+        for (const bot of bots.saved) saveBot(db, bot);
+        for (const workflow of workflows.saved) saveWorkflow(db, workflow);
+        for (const id of rules.gone)
+          db.prepare("DELETE FROM reviewRules WHERE botId=?").run(id);
+        for (const rule of rules.saved) saveRule(db, rule);
+        for (const place of places.saved) savePlace(db, place);
+        for (const { reviewers, sourceId } of limits.saved)
           saveLimit(db, { type: "reviewers", sourceId, reviewers });
-          // A project whose bots were deleted can still let Ducky merge. The copied final
-          // check would then do it, and nobody chose that.
-          setMerger(db, sourceId, "you");
-          // Nor who answers its blocked agents, which is the owner without a choice.
+        for (const { by, sourceId } of merging.saved)
+          setMerger(db, sourceId, by);
+        // Without a row, the owner answers.
+        for (const sourceId of answering.gone)
           db.prepare("DELETE FROM answering WHERE sourceId=?").run(sourceId);
-        }
-        db.exec("COMMIT");
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
+        for (const sourceId of follows.gone) stop(sourceId);
+        follows.saved.forEach(write);
+      });
     },
     close: () => db.close(),
   };

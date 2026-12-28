@@ -1,9 +1,8 @@
-import { formatExcess, nameTaken } from "../../shared/bots.ts";
+import { formatExcess } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
 import { renameChats } from "../chats.ts";
-import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
-import { takesBots } from "../team.ts";
+import { notPlain } from "../team.ts";
 
 export const bots: Routes = (ducky) => [
   {
@@ -19,17 +18,17 @@ export const bots: Routes = (ducky) => [
           "Check the choices of this bot, then save again. If this page was open since before an update of Ducky, refresh it first.",
         );
       const request = parsed.data;
+      if (request.type === "keep") {
+        bots.keep(request);
+        return ok();
+      }
+      const answer = notPlain(ducky, { on: "bots", request });
+      if (answer) return answer;
       if (request.type === "delete") {
         bots.remove(request.id);
         workflows.removeBot(request.id);
         return ok();
       }
-      if (request.type === "keep") {
-        bots.keep(request);
-        return ok();
-      }
-      if (request.bots.some((b) => !takesBots(projects, b.sourceId)))
-        return refuse(403, notInDucky);
       for (const bot of request.bots) {
         // Without a linked project, this bot cannot write a design yet.
         const project = projects
@@ -43,17 +42,9 @@ export const bots: Routes = (ducky) => [
           );
       }
       const earlier = bots.list();
-      const refused = bots.save(request.bots);
-      if (!refused) {
-        await renameChats(ducky, earlier, request.bots);
-        return ok();
-      }
-      return refuse(
-        409,
-        refused.reason === "name"
-          ? nameTaken(refused.bot)
-          : "This bot was deleted. Create a new one.",
-      );
+      bots.save(request.bots);
+      await renameChats(ducky, earlier, request.bots);
+      return ok();
     },
   },
 ];

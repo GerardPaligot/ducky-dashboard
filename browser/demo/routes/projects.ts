@@ -174,11 +174,12 @@ function add({ sourceId, orchestrators }: ProjectRequest) {
 }
 
 // Its links, bots and workflow stay, so they are back when its folder is added again.
-// Its stars do not.
+// Its stars do not, and it does not follow My team any more.
 function remove(sourceId: string) {
   others.push(...read().sources!.filter((p) => p.id === sourceId));
   change((old) => ({
     ...old,
+    follows: old.follows?.filter((f) => f.sourceId !== sourceId),
     sources: old.sources!.filter((p) => p.id !== sourceId),
     starred: old.starred?.filter(
       (id) =>

@@ -1,78 +1,62 @@
 import assert from "node:assert/strict";
-import { withServices } from "../shared/services.ts";
-import { teamId } from "../shared/schema/team.ts";
-import { copyOf, copyProblem, isCopied, withCopy } from "../shared/team.ts";
-import { bot } from "./lib/bots.mjs";
-import { prove, proveDemo } from "./lib/demo.mjs";
+import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { isFocused, press, teamOf, touchable } from "./lib/team.mjs";
 import { areaViewsOf, useTheme, viewsOf } from "./lib/views.mjs";
 
-const focused = (target) =>
-  target.evaluate((el) => el === document.activeElement);
+const sentence = /the projects that follow My team change too/;
 
-const sentence = "Changing My team does not change your projects.";
-const starts =
-  "After you start a bot, the workflow opens the pull request, starts 2 reviews, asks for the fix of the findings, and starts a final check by itself. You merge.";
-
-// The parts of the three forms that copy.
-const parts = ({ page, dialog }) => {
-  const line = (name) => dialog.getByRole("listitem", { name, exact: true });
-  return {
-    line,
-    copied: (name) => line(name).getByRole("checkbox"),
-    says: (text) => dialog.getByText(text).first().waitFor(),
-    never: (text) =>
-      dialog.getByText(text).first().waitFor({ state: "hidden" }),
-    group: dialog.getByRole("group", { name: "Bots", exact: true }),
-    toast: page.locator(".toast"),
-  };
-};
-
-// A thumb can reach each button and each checkbox.
-async function touchable(dialog) {
-  const targets = dialog.locator(".copied-bot, .copy-actions button");
-  for (const target of await targets.all())
-    if (await target.isVisible())
-      assert((await target.boundingBox()).height >= 42);
-}
-
-// The page, with the team of the demo.
-const filled = proveDemo(async (demo) => {
-  const { page, map, dialog, button, field, shot, fits, narrow, wide } = demo;
-  const views = areaViewsOf(demo);
+// The page of My team. Each change of it names the projects that change.
+const everywhere = proveDemo(async (demo) => {
+  const { page, map, dialog, button, field, shot, narrow, wide, fits } = demo;
+  const parts = teamOf(demo);
+  const { answer, bot, bots, effect, followers, others, question, closed } =
+    parts;
+  const { openTab, toast } = parts;
+  const areas = areaViewsOf(demo);
+  const views = viewsOf({ ...demo, dialog: question });
   await button("My team").click();
   assert.equal(new URL(page.url()).hash, "#my-team");
   await map.getByText(sentence).waitFor();
-  const rows = map.locator(".row.bot");
-  assert.deepEqual(await rows.locator("b").allInnerTexts(), [
+  assert.deepEqual(await bots.locator("b").allInnerTexts(), [
     ...["Builder", "Reader", "Keeper", "Judge", "Sage", "Helper"],
   ]);
-  await views("page", map, map.getByText(sentence));
-
-  // What belongs to a project is not there.
+  await areas("page", map, map.getByText(sentence));
+  // What belongs to a project is not there, and nothing says that it is a copy.
   for (const text of [
     ...["Who merges?", "Agents at the same time", "Use as my team"],
-    ...["Add my team", "Ducky suggests these two", /this project/i],
+    ...["Ducky suggests these two", /\bcop(y|ies|ied)\b/i],
   ])
     assert.equal(await map.getByText(text).count(), 0, text);
-  await map.getByText("You merge in each new project").waitFor();
-  await map.getByText("When this is off, it is also off in each").waitFor();
+
+  // Each project, with what it has of its own and what it waits for.
+  assert.equal(await followers.count(), 2);
+  const [songs, poems] = ["Songs", "Poems"].map((name) =>
+    followers.filter({ hasText: name }),
+  );
+  for (const text of [
+    "Its own: Builder, Reader, Keeper, and workflow",
+    "Left out: Judge",
+    "More instructions: Sage",
+    /^Helper uses Orca, which does not have this project/,
+  ])
+    await songs.getByText(text).waitFor();
+  await poems.getByText("The same bots and the same workflow").waitFor();
+  await others.getByText("Android (Browser, Improve the layout").waitFor();
+  await areas("projects", map, songs);
+  await narrow();
+  await touchable(map.locator(".team-projects :is(button, label)"));
+  await wide();
 
   // A bot has the same form, without what needs a repository.
-  await rows.filter({ hasText: "Reader" }).click();
+  await bot("Reader").click();
   await dialog.getByText("Say what breaks first").waitFor();
   assert.equal(await dialog.getByText(/will post|^Agents/).count(), 0);
-  await button("Delete").click();
-  await dialog.getByText("Your projects keep their copies.").waitFor();
   await shot("bot-panel");
-  await button("Keep").click();
   await button("Change").click();
-  assert(await dialog.getByLabel("Post the review on GitHub").isChecked());
   await field("Kind").selectOption("chief");
   await dialog.getByText("Say what matters most in a project.").waitFor();
   await field("Kind").selectOption("reviewer");
-  await field("Orchestrator").selectOption("orca");
-  await field("Account").selectOption("demo-personal");
   assert.equal(
     await dialog
       .getByText(/this project|project default|will post|merged pull/i)
@@ -82,779 +66,444 @@ const filled = proveDemo(async (demo) => {
   await dialog.getByLabel("Name").fill("Builder");
   await dialog.getByText("Another bot of My team is called").waitFor();
   assert(await button("Save bot").isDisabled());
-  await shot("bot-form");
-  await dialog.getByLabel("Name").fill("First reader");
-  await button("Save bot").click();
-  await rows.getByText("First reader").waitFor();
 
-  // The workflow changes in the same way as in a project.
+  // The question names what changes and what stays. A cancel loses no word.
+  await dialog.getByLabel("Name").fill("First reader");
+  const words = dialog.getByLabel("Instructions of this bot");
+  await words.fill("Read the tests first.");
+  await button("Save bot").click();
+  await question.getByText("Change Reader in all projects?").waitFor();
+  const change = effect("Poems");
+  await change.getByText("Name: Reader → First reader").waitFor();
+  await change.getByText("Instructions", { exact: true }).waitFor();
+  await question.getByText("Songs keeps its own First reader.").waitFor();
+  await views("change");
+  await narrow();
+  await touchable(question.getByRole("button"));
+  await wide();
+  await answer("Cancel").click();
+  await question.waitFor({ state: "hidden" });
+  assert.equal(await words.inputValue(), "Read the tests first.");
+  await button("Save bot").click();
+  await answer("Update 1 project").click();
+  await closed();
+  await bot("First reader").waitFor();
+  await openTab("poems");
+  await bot("First reader").click();
+  await dialog.getByText("Read the tests first.").waitFor();
+  await page.keyboard.press("Escape");
+  await openTab("songs");
+  await bot("Listener").waitFor();
+
+  // A bot that goes away also leaves the steps of the projects.
+  await button("My team").click();
+  await bot("Judge").click();
+  await button("Delete").click();
+  await effect("Poems").getByText("Judge goes away.").waitFor();
+  await effect("Poems").getByText("ended: Judge → Nobody").waitFor();
+  await question.getByText("Songs keeps its own workflow.").waitFor();
+  await question.getByText("Songs goes without Judge.").waitFor();
+  await views("delete");
+  await answer("Update 1 project").click();
+  await closed();
+  assert.equal(await bot("Judge").count(), 0);
+
+  // A new one arrives in each project that can use it.
+  await button("New bot").click();
+  await field("Kind").selectOption("tester");
+  await dialog.getByLabel("Name").fill("Night tester");
+  await button("Create bot").click();
+  await question.getByText("Add Night tester to all projects?").waitFor();
+  await effect("Poems and Songs").getByText("Night tester is added.").waitFor();
+  await answer("Update 2 projects").click();
+  await bot("Night tester").waitFor();
+
+  // The workflow, a rule, the number of reviewers and the switch ask too.
   const rule = map.getByRole("region", { name: "When Keeper reviews" });
-  await rule.getByText("It reviews only when a changed file").waitFor();
   await button("Change when it reviews").click();
   assert.equal(await rule.locator("textarea").inputValue(), "server/\n*.sql");
-  assert.equal(await rule.getByText(/merged pull request/).count(), 0);
-  await views("rule", map, rule);
+  await areas("rule", map, rule);
   await rule.locator("textarea").fill("migrations/");
   await rule.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByText("Choice saved").waitFor();
-  await map.getByLabel("Reviewers for one pull request").selectOption("3");
-  await page.getByText("Limit saved").waitFor();
+  await effect("Poems").getByText("When Keeper reviews").waitFor();
+  await answer("Update 1 project").click();
+  await toast.getByText("Choice saved").waitFor();
+  const most = map.getByLabel("Reviewers for one pull request");
+  await most.selectOption("3");
+  await effect("Poems")
+    .getByText("Reviewers for one pull request: 4 → 3")
+    .waitFor();
+  await answer("Cancel").click();
+  await question.waitFor({ state: "hidden" });
+  assert.equal(await most.inputValue(), "4");
+  await most.selectOption("3");
+  await answer("Update 1 project").click();
+  await toast.getByText("Limit saved").waitFor();
+  await map.getByLabel("Where do the bots review?").selectOption("ducky");
+  await effect("Poems").getByText("On GitHub → In Ducky first").waitFor();
+  await answer("Update 1 project").click();
+  await question.waitFor({ state: "hidden" });
   await map.getByRole("switch", { name: /Use this workflow/ }).click();
+  await effect("Poems").getByText("Workflow: On → Off").waitFor();
+  await answer("Update 1 project").click();
   await map.getByText("Off", { exact: true }).waitFor();
   await narrow();
   assert(await fits(map));
   await wide();
+  await openTab("poems", "workflow");
+  await map.getByText("Off", { exact: true }).waitFor();
+  assert.equal(await most.inputValue(), "3");
+  await openTab("songs", "workflow");
+  assert.equal(await most.inputValue(), "6");
 
   // Its bots are only here: no search and no form to start an agent has them.
   await page.keyboard.press("Control+k");
   await dialog.getByRole("textbox", { name: "Search" }).fill("First reader");
   await dialog.getByText(/^No /).first().waitFor();
   assert.equal(await dialog.locator(".row").count(), 0);
+});
+
+// A project that follows: what it adds, what is its own, and the way back.
+const exceptions = proveDemo(async (demo) => {
+  const { page, map, dialog, button, narrow, wide } = demo;
+  const parts = teamOf(demo);
+  const { answer, bot, bots, effect, following, openTab, question, closed } =
+    parts;
+  const { toast } = parts;
+  const areas = areaViewsOf(demo);
+  const views = viewsOf({ ...demo, dialog: question });
+  const text = dialog.getByLabel(/^Instructions of My team/);
+  const more = dialog.getByLabel(/^More instructions for this project/);
+  const change = async (name) => {
+    await bot(name).click();
+    await button("Change").click();
+  };
+  await openTab("songs");
+  await following.getByText("This project follows").waitFor();
+  const missing = following.getByRole("listitem");
+  await missing
+    .filter({ hasText: "Judge" })
+    .getByText("Left out of this project")
+    .waitFor();
+  await bot("Listener")
+    .getByText("Its own version. Different from My team: Name and Inst")
+    .waitFor();
+  await bot("Sage").getByText("With more instructions").waitFor();
+  await areas("project", map, following);
+  await narrow();
+  await touchable(following.getByRole("button"));
+  await wide();
+
+  // What only this project adds asks nothing.
+  await change("Sage");
+  assert.equal(await text.inputValue(), "Write short sentences.");
+  assert.match(await more.inputValue(), /^The words of a song/);
+  await viewsOf(demo)("more");
+  const { length } = await text.inputValue();
+  await more.fill("a".repeat(4096 - length - 1));
+  await dialog.getByText("1 character too long together").waitFor();
+  assert(await button("Save bot").isDisabled());
+  await more.fill("Songs rhyme.");
+  await button("Save bot").click();
+  await closed();
+  assert.equal(await question.count(), 0);
+  await bot("Sage").click();
+  await dialog.getByText("Songs rhyme.").waitFor();
   await page.keyboard.press("Escape");
-  await button("notes").first().click();
-  await demo.tabs.getByText("Team").click();
-  await map.getByText("This project has no bots yet.").waitFor();
-  assert.equal(await rows.count(), 0);
+
+  // Another change asks where it goes, and a cancel loses no word.
+  await change("Sage");
+  await text.fill("Write long sentences.");
+  await button("Save bot").click();
+  await question.getByText("Change Sage in all projects?").waitFor();
+  await effect("Poems and Songs").getByText("Sage changes.").waitFor();
+  await question.getByText("Only here.").waitFor();
+  await views("where");
+  await answer("Cancel").click();
+  await question.waitFor({ state: "hidden" });
+  assert.equal(await text.inputValue(), "Write long sentences.");
+  assert.equal(await more.inputValue(), "Songs rhyme.");
+  await more.fill("Songs are short.");
+  await button("Save bot").click();
+  await answer("In all projects").click();
+  await closed();
+  await bot("Sage").click();
+  assert.equal(
+    await dialog.locator("pre").innerText(),
+    "Write long sentences.\n\nSongs are short.",
+  );
+  await page.keyboard.press("Escape");
+  // The others get only the instructions of My team.
+  await openTab("poems");
+  await bot("Sage").click();
+  assert.equal(
+    await dialog.locator("pre").innerText(),
+    "Write long sentences.",
+  );
+  await page.keyboard.press("Escape");
+
+  // Only here: the bot is its own, with all of its words in one text.
+  await openTab("songs");
+  await change("Sage");
+  await dialog.getByLabel("Name").fill("Poet");
+  await button("Save bot").click();
+  await answer("Only here").click();
+  await closed();
+  await bot("Poet").getByText("Its own version.").waitFor();
+  await change("Poet");
+  assert.equal(await more.count(), 0);
+  const own = dialog.getByLabel("Instructions of this bot");
+  assert.equal(
+    await own.inputValue(),
+    "Write long sentences.\n\nSongs are short.",
+  );
+  await own.fill("Write songs.");
+  await button("Save bot").click();
+  await closed();
+  assert.equal(await question.count(), 0);
+
+  // It follows again, after the page showed what that changes.
+  await bot("Poet").click();
+  await dialog.getByText("Name: Sage → Poet").waitFor();
+  await areas("own-bot", dialog, dialog.getByText("Name: Sage → Poet"));
+  await button("Use My team again for Sage").click();
+  await effect("Songs").getByText("Name: Poet → Sage").waitFor();
+  await views("again");
+  await answer("Use My team again").click();
+  await toast.getByText("Sage follows My team").waitFor();
+  await dialog.getByText("Write long sentences.").waitFor();
+  assert.equal(await dialog.getByText("Its own version").count(), 0);
+
+  // A bot that only this project leaves out, and that comes back.
+  await button("Delete").click();
+  await question.getByText("this one goes without it").waitFor();
+  await views("leave-out");
+  await answer("Leave it out here").click();
+  await closed();
+  assert.equal(await bot("Sage").count(), 0);
+  await button("Use My team again for Sage").click();
+  await effect("Songs").getByText("Sage is added.").waitFor();
+  await answer("Use My team again").click();
+  await bot("Sage").waitFor();
+  await openTab("poems");
+  await bot("Sage").waitFor();
+
+  // The workflow of a project becomes its own in the same way.
+  await openTab("poems", "workflow");
+  await map.getByText("This workflow follows My team.").waitFor();
+  const pulls = map.getByLabel("Open the pull request without asking me");
+  await pulls.click();
+  await question.getByText("Change the workflow in all projects?").waitFor();
+  await answer("Only here").click();
+  const work = following.getByText("This project has its own workflow.");
+  await work.waitFor();
+  await following.getByText("without asking me: Yes → No").waitFor();
+  await areas("own-workflow", map, work);
+  await pulls.click();
+  await following.getByText("It is the same for now.").waitFor();
+  assert.equal(await question.count(), 0);
+  await pulls.click();
+  await following.getByText("without asking me: Yes → No").waitFor();
+  await button("Use My team again for the workflow").click();
+  await effect("Poems").getByText("without asking me: No → Yes").waitFor();
+  await answer("Use My team again").click();
+  await map.getByText("This workflow follows My team.").waitFor();
+  assert(await pulls.isChecked());
+
+  // A new bot is only in this project, and My team cannot have its step.
+  await openTab("poems");
+  await button("New bot").click();
+  await dialog.getByText("This bot is only in this project.").waitFor();
+  await demo.field("Kind").selectOption("tester");
+  await dialog.getByLabel("Name").fill("Rhymer");
+  await button("Create bot").click();
+  await bot("Rhymer").getByText("Only in this project").waitFor();
+  await openTab("poems", "workflow");
+  await map
+    .getByLabel(/^A pull request opens/)
+    .getByLabel("Add")
+    .or(map.getByLabel("Add", { exact: true }))
+    .first()
+    .selectOption({ label: "Rhymer" });
+  await question.getByText("so My team cannot have this change").waitFor();
+  assert.equal(await answer("In all projects").count(), 0);
+  await views("refused");
+  await answer("Only here").click();
+  await work.waitFor();
+
+  // It stops once, with everything that it has.
+  await openTab("poems");
+  const count = await bots.count();
+  await button("Stop following").click();
+  await question.getByText("Poems keeps the bots and the workflow").waitFor();
+  await answer("Stop following").click();
+  await toast.getByText("does not follow My team any more").waitFor();
+  await following.waitFor({ state: "hidden" });
+  assert.equal(await bots.count(), count);
+  await button("Follow My team").waitFor();
+});
+
+// A bot whose tool a project does not have waits, and arrives when the owner tries again.
+const waiting = proveDemo(async (demo) => {
+  const { dialog, button } = demo;
+  const { answer, bot, effect, following, openTab, question, toast, closed } =
+    teamOf(demo);
+  await openTab("songs");
+  const helper = following.getByRole("listitem", { name: "Helper" });
+  await helper.getByText("Not here yet. Helper uses Orca").waitFor();
+  // The project can also go without it, and changes its mind.
+  await helper.getByRole("button", { name: "Leave Helper out here" }).click();
+  await helper.getByText("Left out of this project").waitFor();
+  await helper
+    .getByRole("button", { name: "Use My team again for Helper" })
+    .click();
+  await answer("Use My team again").click();
+  await question.waitFor({ state: "hidden" });
+  await helper.getByText("Not here yet. Helper uses Orca").waitFor();
+  // Nothing is better yet, so nothing is asked and nothing changes.
+  await button("Try again").click();
+  await toast.getByText("up to date where they can be").waitFor();
+  assert.equal(await question.count(), 0);
+  await helper.waitFor();
+  await button("Projects").click();
+  await button("Actions for songs").click();
+  await button("Services").click();
+  await button("Change agents").click();
+  await dialog.getByLabel(/^Orca/).check();
+  await button("Save").click();
+  await closed();
+  await openTab("songs");
+  await button("Try again").click();
+  await effect("Songs").getByText("Helper is added.").waitFor();
+  await answer("Update 1 project").click();
+  await bot("Helper").waitFor();
+  assert.equal(await helper.count(), 0);
+  assert.equal(await button("Try again").count(), 0);
 });
 
 // The empty page, and the team of a project.
 const fromProject = proveDemo(async (demo) => {
-  const { page, map, dialog, button, tabs, nav, fits, narrow, wide } = demo;
-  const { line, copied, says, never, toast } = parts(demo);
+  const { page, map, dialog, button, narrow, wide } = demo;
+  const parts = teamOf(demo);
+  const { answer, bot, bots, effect, followers, openTab, question, closed } =
+    parts;
+  const { toast } = parts;
   const views = viewsOf(demo);
-  const areas = areaViewsOf(demo);
-  const rows = map.locator(".row.bot");
-  await button("My team").click();
-  while (await rows.count()) {
-    const count = await rows.count();
-    await rows.first().click();
-    await button("Delete").click();
-    await button("Delete bot").click();
-    await dialog.waitFor({ state: "hidden" });
-    assert.equal(await rows.count(), count - 1);
-  }
-  await map.getByText("Set up your usual bots").waitFor();
-  await map.getByText(sentence).waitFor();
-  await map.getByRole("button", { name: "New bot" }).waitFor();
-  assert.deepEqual(await map.locator(".row b").allInnerTexts(), [
-    ...["Android", "Recipes", "Plants", "Songs"],
-  ]);
-  await areas("empty", map);
+  const says = (text) => dialog.getByText(text).first().waitFor();
+  const never = (text) =>
+    dialog.getByText(text).first().waitFor({ state: "hidden" });
+  const picked = (name) => dialog.getByRole("listitem", { name, exact: true });
 
-  // Without a team, no project offers one.
-  const project = async (name) => {
-    await nav.getByRole("button", { name: "Projects", exact: true }).click();
-    await map.getByText(name, { exact: true }).first().click();
-  };
-  await project("notes");
-  await tabs.getByText("Team").click();
-  await map.getByText("Ducky suggests these two").waitFor();
-  assert.equal(await button("Add my team").count(), 0);
-  await project("recipes");
-  await tabs.getByText("Team").click();
-  assert.equal(await button("Add my team").count(), 0);
-  await button("Use as my team").waitFor();
-  await nav.getByRole("button", { name: "Projects", exact: true }).click();
-  await button("Add project").click();
-  await demo.pickFolder("pantry");
-  await says("Main checkout");
-  await never("No bots for now");
-  await never("Start with my team");
-  await page.keyboard.press("Escape");
-
-  // Each bot with its kind, its setup and its full instructions.
-  await button("My team").click();
-  await map.getByRole("button", { name: /^Recipes/ }).click();
-  await says("Recipes does not change.");
-  await never(/already has bots/);
-  const stopwatch = line("Stopwatch");
-  await stopwatch.getByText("Reviewer", { exact: true }).waitFor();
-  await stopwatch.getByText(/Paseo · Claude Code · Claude ·/).waitFor();
-  const text = stopwatch.getByLabel("Instructions");
+  // The bots of a project replace those of My team, also where the projects follow.
+  await openTab("recipes");
+  await button("Use as my team").click();
+  await says("Recipes does not change, and does not follow My team before");
+  await says("My team already has bots. These ones replace them: Builder,");
+  const text = picked("Stopwatch").getByLabel("Instructions");
   assert.equal(await text.inputValue(), "Look only at what makes a page slow.");
-  const all = line("Chief of Staff").getByLabel("Instructions");
-  assert(await all.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
   await says("Stopwatch reviews only when more than documentation changed.");
-  await says("!docs/");
   await says("starts 2 reviews");
   await views("as-team");
   await narrow();
-  await touchable(dialog);
+  await touchable(dialog.locator(".picked-bot, .team-buttons button"));
   await wide();
-
   // A bot of a step that stays, then an empty step.
-  await copied("Taster").uncheck();
+  await picked("Taster").getByRole("checkbox").uncheck();
   await says("“A pull request opens” loses Taster and keeps its other bots.");
-  // The only one that is left always reviews.
   await never(/Stopwatch reviews only when/);
-  await copied("Untangler").uncheck();
+  await picked("Untangler").getByRole("checkbox").uncheck();
   await says(/“A pull request has conflicts” loses Untangler, becomes empty/);
-  await copied("Taster").check();
-  await never(/loses Taster/);
-  await copied("Taster").uncheck();
   await text.fill("Look at the slow pages.");
-  await views("as-team-less");
-  await button("Use as my team").click();
+  await button("Replace my team").click();
+  await question.getByText("Replace My team in all projects?").waitFor();
+  // A bot takes the place of one of its kind, and the others go away.
+  await effect("Poems").getByText("Name: Keeper → Stopwatch").waitFor();
+  await effect("Poems").getByText("Helper goes away.").waitFor();
+  await effect("Poems").getByText("Cook changes.").waitFor();
+  await viewsOf({ ...demo, dialog: question })("replace");
+  await answer("Cancel").click();
+  await question.waitFor({ state: "hidden" });
+  assert.equal(await text.inputValue(), "Look at the slow pages.");
+  await button("Replace my team").click();
+  const update = question.getByRole("button", { name: /^Update/ });
+  await update.click();
+  // Only Ducky knows that the account of one is signed out, so it asks again.
+  await question.getByText("This is different from what you saw").waitFor();
+  await effect("Poems").getByText("account of Swift is signed out").waitFor();
+  assert.equal(await question.evaluate((el) => el.scrollTop), 0);
+  await update.click();
   await toast.getByText("My team saved").waitFor();
-  await dialog.waitFor({ state: "hidden" });
-  const names = await rows.locator("b").allInnerTexts();
-  assert(names.includes("Stopwatch") && !names.includes("Taster"));
-  await rows.filter({ hasText: "Stopwatch" }).click();
+  await closed();
+  await openTab("poems");
+  await bot("Stopwatch").click();
   await says("Look at the slow pages.");
   await page.keyboard.press("Escape");
-  const conflicts = map.getByLabel("A pull request has conflicts", {
-    exact: true,
-  });
-  await conflicts.getByText("Empty. It starts nothing.").waitFor();
-
-  // The project is as it was, and a second copy says what it replaces.
-  await project("recipes");
-  await tabs.getByText("Team").click();
-  await rows.filter({ hasText: "Stopwatch" }).click();
+  // The project itself is as it was.
+  await openTab("recipes");
+  await bot("Stopwatch").click();
   await says("Look only at what makes a page slow.");
   await page.keyboard.press("Escape");
-  await project("plants");
-  await tabs.getByText("Team").click();
-  await button("Use as my team").click();
-  await says(/^My team already has bots\. This copy replaces them: Cook,/);
-  await views("replace");
-  await button("Cancel").click();
+
+  // Without a bot, the page says how to start, and still lists the projects.
   await button("My team").click();
-  assert.deepEqual(await rows.locator("b").allInnerTexts(), names);
-  await project("plants");
-  await tabs.getByText("Team").click();
-  await button("Use as my team").click();
-  await button("Replace my team").click();
-  await toast.getByText("My team saved").waitFor();
-  await button("My team").click();
-  assert.deepEqual((await rows.locator("b").allInnerTexts()).sort(), [
-    ...["Assistant", "Beetle", "Botanist", "Chief of Staff", "Gardener"],
-    ...["Heron", "Rabbit", "Robin", "Turtle"],
-  ]);
-  assert(await fits(map));
-});
-
-// Add project, for each owner and each state of the folder.
-const adding = proveDemo(async (demo) => {
-  const { page, map, dialog, button, tabs, field, shot, pickFolder } = demo;
-  const { narrow, wide, fits, remove, nav } = demo;
-  const { line, copied, says, never, group, toast } = parts(demo);
-  const views = viewsOf(demo);
-  const add = button("Add");
-  const open = async (folder) => {
-    await nav.getByRole("button", { name: "Projects", exact: true }).click();
-    await button("Add project").click();
-    await pickFolder(folder);
-  };
-
-  // The own repository starts with the team, and says all of it while it is closed.
-  await open("pantry");
-  await group.getByText("Start with my team").waitFor();
-  await says("This repository belongs to your GitHub account.");
-  await says(starts);
-  await says(
-    "Reviews are posted as sample-owner, and only people with access to this repository can read them.",
-  );
-  await says("Keeper reviews only when a changed file is in its list.");
-  await says("*.sql");
-  await says("Check that each list fits the folders of this repository.");
-  await says("It starts no agent and changes no file of the project.");
-  assert.equal(await copied("Reader").count(), 0);
-  await views("add-own");
-  await button("Change bots").click();
-  await copied("Judge").uncheck();
-  await says("“Everything else ended” loses Judge, becomes empty");
-  await line("Reader").getByLabel("Instructions").fill("Read it twice.");
-  await line("Judge").getByText("Not copied").waitFor();
-  await group.getByText("Keeper", { exact: true }).first().waitFor();
-  await narrow();
-  await touchable(dialog);
-  assert(await fits(dialog));
-  await wide();
-  // Closed again, it keeps what the owner chose.
-  await button("Change bots").click();
-  await never("Not copied");
-  await says("“Everything else ended” loses Judge");
-  await add.click();
-  await toast.getByText("Project linked, 5 bots added").waitFor();
-  await map.getByRole("heading", { level: 1, name: "pantry" }).waitFor();
-  await tabs.getByText("Team").click();
-  const rows = map.locator(".row.bot");
-  assert.deepEqual(await rows.locator("b").allInnerTexts(), [
-    ...["Builder", "Helper", "Keeper", "Reader", "Sage"],
-  ]);
-  await rows.filter({ hasText: "Reader" }).click();
-  await says("Read it twice.");
-  await page.keyboard.press("Escape");
-  await tabs.getByText("Workflow").click();
-  await map.getByText("On", { exact: true }).waitFor();
-  assert.equal(await map.getByLabel("Who merges?").inputValue(), "you");
-  assert.equal(
-    await map.getByLabel("Reviewers for one pull request").inputValue(),
-    "4",
-  );
-  await map
-    .getByRole("region", { name: "When Keeper reviews" })
-    .getByText("It reviews only when a changed file is in its list.")
-    .waitFor();
-  // The team is as it was.
-  await button("My team").click();
-  await rows.filter({ hasText: "Judge" }).waitFor();
-
-  // A folder that is only in Paseo: the list opens for the bot that uses Orca.
-  await open("bakery");
-  await line("Helper").getByText("Orca is not available here.").waitFor();
-  assert(await add.isDisabled());
-  await says("Make the choice that is missing in the list of bots");
-  await line("Helper").scrollIntoViewIfNeeded();
-  await views("add-missing-tool");
-  // The other tool is one answer, and another setup is one too.
-  await button("Change agents").click();
-  await dialog.getByLabel(/^Orca/).check();
-  await never("Orca is not available here.");
-  await add.click({ trial: true });
-  await dialog.getByLabel(/^Orca/).uncheck();
-  await line("Helper").getByText("Orca is not available here.").waitFor();
-  assert(await add.isDisabled());
-  await line("Helper")
-    .getByRole("combobox", { name: "Orchestrator", exact: true })
-    .selectOption("paseo");
-  // Its account is not in Paseo, and Ducky chooses none.
-  const account = line("Helper").getByRole("combobox", {
-    name: "Account",
-    exact: true,
-  });
-  await account.waitFor();
-  assert.equal(await account.inputValue(), "");
-  await never("Set as project default");
-  assert(await add.isDisabled());
-  await account.selectOption("claude-personal");
-  await add.click({ trial: true });
-  assert.equal(await field("Account").inputValue(), "claude-personal");
-  await add.click();
-  await toast.getByText("Project linked, 6 bots added").waitFor();
-  await tabs.getByText("Team").click();
-  await rows
-    .filter({ hasText: "Helper" })
-    .getByText(/Paseo · Claude Code · Claude \(Personal\)/)
-    .waitFor();
-
-  // Someone else owns it. The owner can still want the team.
-  await open("garden");
-  await group.getByText("No bots for now").waitFor();
-  await says(
-    "This repository belongs to example, and not to your GitHub account.",
-  );
-  await never("Reviews are posted");
-  await views("add-other");
-  await button("Change bots").click();
-  await dialog.getByLabel("Start with my team").check();
-  await says("posted as sample-owner, and everyone can read them.");
-  await line("Helper").getByText("Orca is not available here.").waitFor();
-  await copied("Helper").uncheck();
-  await add.click({ trial: true });
-  for (const name of ["Builder", "Reader", "Keeper", "Judge", "Sage"])
-    await copied(name).uncheck();
-  await says("Choose at least one bot, or No bots for now.");
-  assert(await add.isDisabled());
-  await dialog.getByLabel("No bots for now").check();
-  await add.click();
-  await toast.getByText("Demo · Project linked", { exact: true }).waitFor();
-  await tabs.getByText("Team").click();
-  await map.getByText("This project has no bots yet.").waitFor();
-
-  // Ducky cannot tell, so it starts nothing and says why.
-  await open("attic");
-  await says("Ducky could not check whose repository this is.");
-  await group.getByText("No bots for now").waitFor();
-  await add.click({ trial: true });
-  await views("add-unchecked");
-  await page.keyboard.press("Escape");
-
-  // A project that left Ducky still has its bots.
-  await nav.getByRole("button", { name: "Projects", exact: true }).click();
-  await remove("recipes");
-  await button("Confirm removal").click();
-  await dialog.waitFor({ state: "hidden" });
-  await open("recipes");
-  await group.getByText("Keeps its 11 bots").waitFor();
-  await says("They stay as they are, with their workflow");
-  assert.equal(await button("Change bots").count(), 0);
-  await shot("add-kept");
-  await add.click();
-  await dialog.waitFor({ state: "hidden" });
-  await map.getByText("recipes", { exact: true }).click();
-  await tabs.getByText("Team").click();
-  assert.equal(await rows.count(), 11);
-});
-
-// Add my team to a project that is in Ducky.
-const existing = proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, narrow, wide, fits } = demo;
-  const { line, copied, says, never, toast } = parts(demo);
-  const views = viewsOf(demo);
-  const areas = areaViewsOf(demo);
-  const rows = map.locator(".row.bot");
-  const project = async (id) => {
-    await page.evaluate((id) => (location.hash = "projects/" + id), id);
-    await map.getByRole("heading", { level: 1, name: id }).waitFor();
-    await tabs.getByText("Team").click();
-  };
-
-  // First, with the two suggested ones below.
-  await project("notes");
-  const first = map.locator(".add-team");
-  await first.getByText("Builder, Reader, Keeper, Judge").waitFor();
-  const { y } = await button("Create both").boundingBox();
-  assert((await first.boundingBox()).y < y);
-  await areas("bots-none", map, first);
-  await button("Add my team").click();
-  await says(starts);
-  await says("posted as sample-owner, and everyone can read them.");
-  await line("Helper").getByText("Orca is not available for this").waitFor();
-  assert(await button("Add my team").last().isDisabled());
-  await copied("Helper").uncheck();
-  await views("add-all");
-  await dialog.getByRole("button", { name: "Add my team" }).click();
-  await toast.getByText("5 bots added").waitFor();
-  assert.equal(await rows.count(), 5);
-
-  // Only the kinds that are missing, and one of them has a name that is taken.
-  await project("recipes");
-  const before = await rows.count();
-  await useTheme(page, "dark");
-  await areas("bots-some", map, button("Use as my team"));
-  await button("Add my team").click();
-  await says("Ducky adds only the bots whose kind is missing in recipes.");
-  await says("nor its workflow, nor its number of reviewers");
-  assert.equal(await dialog.getByRole("listitem").count(), 2);
-  await never(/the workflow opens|loses/);
-  const name = line("Sage").getByLabel("Name of the copy");
-  await says("Another bot of this project is called Sage.");
-  // The other copy cannot have the same new name.
-  await name.fill("Helper");
-  await says("Another bot of this project is called Helper.");
-  await views("add-taken");
-  await name.fill("Scribe");
-  await never(/Another bot of this project/);
-  assert(await name.isVisible());
-  await copied("Helper").uncheck();
-  await narrow();
-  assert(await fits(dialog));
-  await wide();
-  await dialog.getByRole("button", { name: "Add my team" }).click();
-  await toast.getByText("1 bot added").waitFor();
-  assert.equal(await rows.count(), before + 1);
-  await rows.getByText("Scribe").waitFor();
-  await tabs.getByText("Workflow").click();
-  assert.equal(
-    await map.getByLabel("Reviewers for one pull request").inputValue(),
-    "6",
-  );
-
-  // With every kind, there is nothing to offer.
-  await page.goto(base + "/?demo#projects/browser");
-  await page.reload();
-  await tabs.getByText("Team").click();
-  await button("Use as my team").waitFor();
-  assert.equal(await button("Add my team").count(), 0);
-});
-
-// The keyboard is enough for all of it.
-const keyboard = proveDemo(async (demo) => {
-  const { page, map, dialog, button, tabs, field } = demo;
-  const { line, copied, says } = parts(demo);
-  async function reach(target, key = "Tab") {
-    for (let i = 0; i < 80 && !(await focused(target)); i++)
-      await page.keyboard.press(key);
-    assert(await focused(target));
+  while (await bots.count()) {
+    const count = await bots.count();
+    await bots.first().click();
+    await button("Delete").click();
+    await question.getByRole("button", { name: /^(Update|Save)/ }).click();
+    await closed();
+    assert.equal(await bots.count(), count - 1);
   }
-  const press = async (target, key) => {
-    await reach(target, key);
-    await page.keyboard.press("Enter");
-  };
+  await map.getByText("Set up your usual bots").waitFor();
+  assert.equal(await followers.count(), 2);
+  assert.equal(await map.getByRole("checkbox").count(), 0);
+  await areaViewsOf(demo)("empty", map);
+  await openTab("notes");
+  await map.getByText("Ducky suggests these two").waitFor();
+  assert.equal(await button("Follow My team").count(), 0);
+});
+
+// The keyboard is enough to change a bot everywhere, to keep one here and to come back.
+const keyboard = proveDemo(async (demo) => {
+  const { page, map, dialog, button } = demo;
+  const { answer, bot, openTab, question, closed } = teamOf(demo);
   await button("My team").focus();
   await page.keyboard.press("Enter");
-  await press(map.getByRole("button", { name: "New bot" }));
-  await dialog.getByLabel("Name").fill("Night reader");
-  await field("Account").waitFor({ state: "detached" });
-  await press(button("Create bot"));
-  await map.locator(".row.bot").getByText("Night reader").waitFor();
-
-  await page.evaluate(() => (location.hash = "projects/recipes"));
-  await press(tabs.getByRole("button", { name: /^Team/ }));
-  await press(map.getByRole("button", { name: "Use as my team" }));
-  await reach(copied("Quiet taster"));
-  await page.keyboard.press("Space");
-  await line("Quiet taster").getByText("Not copied").waitFor();
-  await press(button("Replace my team"));
-  await page.getByText("My team saved").waitFor();
-  await dialog.waitFor({ state: "hidden" });
-
-  // The menu is before the page, and the agents of the project are after its bots.
-  await press(button("Projects").first(), "Shift+Tab");
-  await press(map.getByRole("button", { name: "Add project" }));
-  await press(
-    dialog.getByRole("button", { name: /^garden Git repository/ }).first(),
-  );
-  await press(button("Change bots"));
-  await reach(dialog.getByLabel("No bots for now"));
-  await page.keyboard.press("ArrowLeft");
-  assert(await dialog.getByLabel("Start with my team").isChecked());
-  // The account of this one is signed out.
-  await reach(copied("Swift"));
-  await page.keyboard.press("Space");
-  await press(button("Add"));
-  await page.getByText("Project linked, 9 bots added").waitFor();
-
-  await page.evaluate(() => (location.hash = "projects/notes"));
-  await press(tabs.getByRole("button", { name: /^Team/ }));
-  await press(map.getByRole("button", { name: "Add my team" }));
-  await reach(copied("Swift"));
-  await page.keyboard.press("Space");
-  await press(dialog.getByRole("button", { name: "Add my team" }));
-  await dialog.waitFor({ state: "hidden" });
-  await map.locator(".row.bot").getByText("Cook").waitFor();
-  assert.equal(await map.locator(".row.bot").count(), 9);
-});
-
-const root = "/work/own";
-const id = "11111111-1111-4111-8111-111111111111";
-
-// A server that remembers, and that fails when the proof wants it.
-async function serve(page) {
-  const [first, second] = [
-    bot(teamId, "First", {
-      ...{ kind: "reviewer", comments: true, instructions: "Read all." },
-    }),
-    bot(teamId, "Second", { instructions: "Write little." }),
-  ];
-  const server = { sent: [], first, second, copies: 0, owners: 0 };
-  const overview = {
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
-    ...{ csrf: "proof", bots: [first, second], sources: [], projects: [] },
-    limits: { running: 3, projects: [{ sourceId: teamId, reviewers: 5 }] },
-    workflows: {
-      ...{ runs: [], rules: [] },
-      saved: [
-        {
-          ...{ sourceId: teamId, on: true, openPR: true, fix: "author" },
-          review: [first.id],
-        },
-      ],
-    },
-  };
-  server.overview = overview;
-  const project = withServices({
-    ...{ id, name: "own", repository: "someone/own", sourceId: root },
-    ...{ workspaceId: root, workspaceName: "Base" },
-    tasks: { tracker: "github" },
-  });
-  server.add = () => {
-    if (overview.sources.length) return;
-    overview.sources = [
-      {
-        ...{ id: root, name: "own", repository: "someone/own" },
-        ...{ orchestrators: ["paseo"], canStart: true, workspaceCount: 1 },
-        workspaces: [{ id: root, name: "Base" }],
-      },
-    ];
-    overview.projects = [project];
-  };
-  // Another device changes the team.
-  server.write = (bot, instructions) => {
-    overview.bots = overview.bots.map((b) =>
-      b.id === bot.id ? { ...b, instructions } : b,
-    );
-  };
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const { pathname } = new URL(request.url());
-    const answer = (json, status = 200) => route.fulfill({ json, status });
-    if (request.method() === "POST") {
-      const value = request.postDataJSON();
-      server.sent.push([pathname, value]);
-      if (pathname === "/api/projects") {
-        server.add();
-        return answer({ project });
-      }
-      await server.held?.promise;
-      if (server.refused) return answer({ error: server.refused }, 409);
-      if (!isCopied(value, overview.bots)) {
-        const problem = copyProblem(value, overview, "someone/own");
-        if (problem) return answer({ error: problem }, 409);
-        Object.assign(
-          overview,
-          withCopy(overview, copyOf(value, overview), value.to),
-        );
-        server.copies++;
-      }
-      return server.lost ? route.abort() : answer({ ok: true });
-    }
-    if (pathname === "/api/folders")
-      return answer({
-        ...{ id: "/work", name: "~/work" },
-        folders: [{ id: root, name: "own", git: true, added: false }],
-      });
-    if (pathname === "/api/folder")
-      return answer({
-        ...{ id: root, name: "own", repository: "someone/own" },
-        added: overview.sources.length > 0,
-        tools: [
-          { id: "paseo", known: overview.sources.length > 0 },
-          { id: "orca", known: false, problem: "Orca is not installed." },
-        ],
-        workspaces: overview.sources[0]?.workspaces ?? [],
-        links: overview.projects.map((p) => ({ ...p, gone: false })),
-      });
-    if (pathname.endsWith("/commenter")) {
-      server.owners++;
-      await server.owner?.promise;
-      return server.unknown
-        ? answer({ error: "GitHub is away." }, 502)
-        : answer({ account: "Someone", audience: "public" });
-    }
-    if (pathname === "/api/accounts")
-      return answer({
-        accounts: [
-          { id: "one", name: "One", usable: !server.signedOut },
-          { id: "two", name: "Two", usable: true },
-        ],
-      });
-    if (pathname === "/api/models")
-      return answer([
-        { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
-      ]);
-    if (server.silent && pathname === "/api/snapshot") return route.abort();
-    return answer(overview);
-  });
-  return server;
-}
-
-const copiesOf = ({ sent }) =>
-  sent.flatMap(([path, value]) => (path === "/api/team/copy" ? value : []));
-
-// The project was added, and then the copy failed.
-const halfway = prove(async (tools) => {
-  const { page, base, map, dialog, button, tabs } = tools;
-  const { says, never, group, line, toast } = parts(tools);
-  const views = viewsOf(tools);
-  const server = await serve(page);
-  const fresh = dialog.getByRole("button", { name: /^own Git repository/ });
-  const open = async () => {
-    await page.goto(base + "/#projects");
-    await button("Add project").click();
-    await fresh.click();
-  };
-
-  // Add waits for the owner of the repository, unless the owner of Ducky chose.
-  server.owner = Promise.withResolvers();
-  await open();
-  await says("Checking whose repository this is…");
-  assert(await button("Add").isDisabled());
-  await tools.shot("add-checking");
-  await button("Change bots").click();
-  await dialog.getByLabel("No bots for now").check();
-  assert(await button("Add").isEnabled());
-  server.owner.resolve();
-  // The answer changes nothing that was chosen.
-  await says("This repository belongs to your GitHub account.");
-  assert(await dialog.getByLabel("No bots for now").isChecked());
-  await button("Close").click();
-
-  // It fails, and only the copy is left. The owner replaced an account before.
-  server.signedOut = true;
-  await open();
-  await group.locator("b").getByText("Start with my team").waitFor();
-  const accounts = ["First", "Second"].map((name) =>
-    line(name).getByRole("combobox", { name: "Account", exact: true }),
-  );
-  for (const account of accounts) await account.selectOption("two");
-  await line("Second").getByLabel("Instructions").fill("Write less.");
-  server.refused = "First could not be copied.";
-  server.held = Promise.withResolvers();
-  await button("Add").click();
-  await button("Adding…").waitFor();
+  await press(bot("Reader"));
+  await press(button("Change"));
+  const name = dialog.getByLabel("Name");
+  await name.fill("Early reader");
+  await press(button("Save bot"));
+  await question.waitFor();
+  // Escape closes only the question, and the form has the focus again.
   await page.keyboard.press("Escape");
-  await dialog.waitFor();
-  server.held.resolve();
-  await says("is in Ducky. Its bots were not copied.");
-  await says("First could not be copied.");
-  for (const name of [
-    "Repository",
-    "Agents",
-    "Tasks",
-    "Code",
-    "Crashes",
-    "Workspace",
-  ])
-    assert.equal(await dialog.getByRole("group", { name }).count(), 0, name);
-  await never(/already linked/);
-  for (const account of accounts)
-    assert.equal(await account.inputValue(), "two");
-  await views("half-added");
-  // The same new bots, and no second project.
-  await button("Try again").click();
-  await button("Try again").waitFor();
-  server.refused = undefined;
-  await button("Try again").click();
-  await toast.getByText("Project linked, 2 bots added").waitFor();
-  await map.getByRole("heading", { level: 1, name: "own" }).waitFor();
-  assert.equal(
-    server.sent.filter(([path]) => path === "/api/projects").length,
-    1,
-  );
-  const copies = copiesOf(server);
-  assert.equal(copies.length, 3);
-  assert.deepEqual(copies[1], copies[0]);
-  assert.deepEqual(copies[2], copies[0]);
-  assert.equal(copies[0].bots[1].instructions, "Write less.");
-  await tabs.getByText("Team").click();
-  assert.equal(await map.locator(".row.bot").count(), 2);
+  await question.waitFor({ state: "hidden" });
+  assert.equal(await name.inputValue(), "Early reader");
+  assert(await isFocused(button("Save bot")));
+  await page.keyboard.press("Enter");
+  await press(answer("Update 1 project"));
+  await closed();
+
+  await openTab("poems");
+  await map.getByRole("button", { name: "New bot" }).focus();
+  await press(bot("Early reader"));
+  await press(button("Change"));
+  await name.fill("My reader");
+  await press(button("Save bot"));
+  await press(answer("Only here"));
+  await closed();
+  await map.getByRole("button", { name: "New bot" }).focus();
+  await press(bot("My reader"));
+  await press(button("Use My team again for Early reader"));
+  await press(answer("Use My team again"));
+  await dialog.getByRole("heading", { name: "Early reader" }).waitFor();
+  await page.keyboard.press("Escape");
+  await press(button("Stop following"), { go: "Shift+Tab" });
+  await press(answer("Stop following"));
+  await map.getByRole("button", { name: "Follow My team" }).waitFor();
 });
 
-// The dialog closes before the copy fails.
-const closed = prove(async (tools) => {
-  const { page, base, dialog, button } = tools;
-  const { toast, says } = parts(tools);
-  const server = await serve(page);
-  await page.goto(base + "/#projects");
-  await button("Add project").click();
-  await dialog.getByRole("button", { name: /^own Git repository/ }).click();
-  await says("Start with my team");
-  server.refused = "Paseo does not answer.";
-  server.held = Promise.withResolvers();
-  await button("Add").click();
-  await button("Adding…").waitFor();
-  await page.evaluate(() => (location.hash = "agents"));
-  await dialog.waitFor({ state: "hidden" });
-  server.held.resolve();
-  await toast
-    .getByText(
-      "The project is in Ducky, but its bots were not copied. Paseo does not answer.",
-    )
-    .waitFor();
-  assert.equal(new URL(page.url()).hash, "#agents");
-
-  // The project is in Ducky now, so whose repository it is changes nothing. Ducky asks
-  // only when the owner wants the team.
-  server.refused = undefined;
-  await page.goto(base + "/#projects");
-  const { owners } = server;
-  await button("Add project").click();
-  await dialog.getByRole("button", { name: /^own Git repository/ }).click();
-  await says("This project is in Ducky already.");
-  await button("Change bots").click();
-  assert.equal(server.owners, owners);
-  await dialog.getByLabel("Start with my team").check();
-  await says("Reviews are posted as Someone, and everyone can read them.");
-  assert.equal(server.owners, owners + 1);
-});
-
-// The answer is lost, so the form looks for the new bots.
-const lost = prove(async (tools) => {
-  const { page, base, map, dialog, button, tabs } = tools;
-  const { says, never } = parts(tools);
-  const server = await serve(page);
-  await page.goto(base + "/#projects");
-  await button("Add project").click();
-  await dialog.getByRole("button", { name: /^own Git repository/ }).click();
-  await says("Start with my team");
-  server.lost = true;
-  await button("Add").click();
-  await says("The bots are in this project.");
-  await never(/changed since you opened|not copied/);
-  await viewsOf(tools)("lost-answer");
-  await button("Done").click();
-  await map.getByRole("heading", { level: 1, name: "own" }).waitFor();
-
-  // Without an answer about the bots either, asking again copies nothing twice.
-  server.overview.bots = [server.first, server.second];
-  await page.reload();
-  await tabs.getByText("Team").click();
-  await button("Add my team").click();
-  await dialog.getByRole("listitem").first().waitFor();
-  const send = dialog.getByRole("button", { name: "Add my team" });
-  await send.click({ trial: true });
-  server.silent = true;
-  await send.click();
-  await says("It never copies the same bots twice.");
-  assert.equal(server.copies, 2);
-  server.lost = false;
-  await button("Try again").click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.equal(server.copies, 2);
-  server.silent = false;
-  await later(map.locator(".row.bot").first(), { within: 20_000 });
-  assert.equal(await map.locator(".row.bot").count(), 2);
-});
-
-// My team changes on another device while a form is open.
-const changing = prove(async (tools) => {
-  const { page, base, map, dialog, button, tabs } = tools;
-  const { says, never, line, copied } = parts(tools);
-  const server = await serve(page);
-  server.add();
-  await page.goto(base + "/#projects/" + id);
-  await tabs.getByText("Team").click();
-  await button("Add my team").click();
-  const text = (name) => line(name).getByLabel("Instructions");
-  await text("First").fill("Mine.");
-  await text("Second").fill("Mine too.");
-  const send = dialog.getByRole("button", { name: "Add my team" });
-  await send.click({ trial: true });
-
-  // The page can lose Ducky for a moment. The form keeps everything.
-  server.silent = true;
-  await later(page.getByText("Cannot refresh Ducky."), { within: 20_000 });
-  assert.equal(await text("First").inputValue(), "Mine.");
-  server.silent = false;
-  server.write(server.first, "Read all, twice.");
-  const news = dialog.getByText("changed since you opened this form.");
-  await later(news, { within: 20_000 });
-  assert(await send.isDisabled());
-  // The bot that changed shows its new state, and the other one what was written.
-  assert.equal(await text("First").inputValue(), "Read all, twice.");
-  assert.equal(await text("Second").inputValue(), "Mine too.");
-  await viewsOf(tools)("changed");
-  await button("I checked it").click();
-  await news.waitFor({ state: "detached" });
-  await send.click({ trial: true });
-
-  // Ducky knows about a change before the page does.
-  server.write(server.second, "Write nothing.");
-  await send.click();
-  await news.waitFor();
-  assert.equal(await news.count(), 1);
-  assert.equal(server.copies, 0);
-  assert.equal(await text("Second").inputValue(), "Write nothing.");
-  await button("I checked it").click();
-  await send.click({ trial: true });
-
-  // An account that is signed out since then has to be chosen again.
-  server.signedOut = true;
-  server.refused = "The account of First is signed out.";
-  await send.click();
-  await says("The account of First is signed out.");
-  const account = line("First").getByRole("combobox", {
-    name: "Account",
-    exact: true,
-  });
-  await account.waitFor();
-  assert.equal(await account.inputValue(), "");
-  assert(await button("Try again").isDisabled());
-  await viewsOf(tools)("signed-out");
-  await account.selectOption("two");
-  await copied("Second").uncheck();
-  server.refused = undefined;
-  await button("Try again").click();
-  await dialog.waitFor({ state: "hidden" });
-  await never(/changed since/);
-  assert.equal(server.copies, 1);
-  const last = copiesOf(server).at(-1);
-  assert.equal(last.bots.length, 1);
-  assert.equal(last.bots[0].settings.account, "two");
-});
-
-await Promise.all([filled, fromProject, adding, existing, keyboard]);
-await Promise.all([halfway, closed, lost, changing]);
+await Promise.all([everywhere, exceptions, waiting, fromProject, keyboard]);
+console.log(
+  "a change of My team reaches the projects, except what is their own",
+);

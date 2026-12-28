@@ -1,8 +1,19 @@
+import { outcomeOf } from "../../../shared/follow.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type ProjectLimits } from "../../../shared/schema/limits.ts";
 import { type ReviewRule } from "../../../shared/schema/rules.ts";
-import { teamId } from "../../../shared/schema/team.ts";
+import {
+  type DuckyProject,
+  type SourceProject,
+} from "../../../shared/schema/projects.ts";
+import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { teamId, type TeamRequest } from "../../../shared/schema/team.ts";
 import { author, type Workflow } from "../../../shared/schema/workflows.ts";
+import { withServices } from "../../../shared/services.ts";
+import { serverFacts } from "../facts.ts";
+import { owner } from "./basics.ts";
+import { work } from "./folders.ts";
+import * as songs from "./reviews.ts";
 
 const claude = {
   orchestrator: "paseo",
@@ -29,28 +40,27 @@ const keeper = bot("Keeper", {
 
 const judge = bot("Judge", { picture: "dog", kind: "chief" });
 
-export const bots: Bot[] = [
-  bot("Builder", {
-    settings: {
-      ...{ orchestrator: "paseo", account: "codex", provider: "codex" },
-      ...{ model: "demo-codex", reasoning: "high" },
-    },
-    instructions: "Keep each change small.",
-  }),
-  reader,
-  keeper,
-  judge,
-  // Recipes has an Architect with this name.
-  bot("Sage", {
-    ...{ picture: "rabbit", kind: "documenter" },
-    instructions: "Write short sentences.",
-  }),
-  // Only Orca has its account, and some projects are only in Paseo.
-  bot("Helper", {
-    ...{ picture: "duck", kind: "assistant", createsIssues: true },
-    settings: { orchestrator: "orca", account: "system", provider: "claude" },
-  }),
-];
+const builder = bot("Builder", {
+  settings: {
+    ...{ orchestrator: "paseo", account: "codex", provider: "codex" },
+    ...{ model: "demo-codex", reasoning: "high" },
+  },
+  instructions: "Keep each change small.",
+});
+
+// Recipes has an Architect with this name.
+const sage = bot("Sage", {
+  ...{ picture: "rabbit", kind: "documenter" },
+  instructions: "Write short sentences.",
+});
+
+// Only Orca has its account, and some projects are only in Paseo.
+const helper = bot("Helper", {
+  ...{ picture: "duck", kind: "assistant", createsIssues: true },
+  settings: { orchestrator: "orca", account: "system", provider: "claude" },
+});
+
+export const bots = [builder, reader, keeper, judge, sage, helper];
 
 export const workflow: Workflow = {
   ...{ sourceId: teamId, on: true, openPR: true },
@@ -62,3 +72,61 @@ export const rules: ReviewRule[] = [
 ];
 
 export const limits: ProjectLimits = { sourceId: teamId, reviewers: 4 };
+
+// A project that follows My team in everything.
+export const source: SourceProject = {
+  orchestrators: ["paseo", "orca"],
+  id: work + "/poems",
+  name: "Poems",
+  repository: owner + "/poems",
+  workspaceCount: 1,
+  canStart: false,
+  workspaces: [{ id: "ws-10", name: "Main" }],
+};
+
+export const project: DuckyProject = withServices({
+  id: "poems",
+  sourceId: source.id,
+  workspaceId: "ws-10",
+  workspaceName: "Main",
+  tasks: { tracker: "github" },
+  name: "poems",
+  repository: source.repository!,
+});
+
+const [drummer, listener, tuner] = songs.bots;
+const { id: sourceId } = songs.source;
+
+const requests: TeamRequest[] = [
+  {
+    type: "follow",
+    projects: [
+      { sourceId: source.id, bots: bots.map((b) => ({ from: b.id })) },
+      // Songs keeps the bots and the workflow that it had, and leaves one out.
+      {
+        sourceId,
+        bots: [
+          { from: builder.id, id: drummer.id, keep: true },
+          { from: reader.id, id: listener.id, keep: true },
+          { from: keeper.id, id: tuner.id, keep: true },
+          { from: judge.id, keep: true },
+          { from: sage.id },
+          { from: helper.id },
+        ],
+        ownWorkflow: true,
+      },
+    ],
+  },
+  {
+    ...{ type: "more", sourceId, bot: sage.id },
+    more: "The words of a song are in `lyrics`.",
+  },
+];
+
+// The projects that follow My team, as the server saved them.
+export const withFollowers = (data: Snapshot): Snapshot =>
+  requests.reduce((before, request) => {
+    const outcome = outcomeOf(request, before, serverFacts(before));
+    if ("problem" in outcome) throw new Error(outcome.problem);
+    return { ...before, ...outcome.after };
+  }, data);

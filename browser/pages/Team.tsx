@@ -1,23 +1,33 @@
 import { ChevronRight, Plus, Users } from "lucide-react";
 import { botsOf } from "../../shared/bots.ts";
 import { teamId } from "../../shared/schema/team.ts";
+import { teamName } from "../../shared/team.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
+import { TeamProjects } from "../components/TeamProjects.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { myTeam, teamCopies } from "../lib/team.ts";
+import { myTeam } from "../lib/team.ts";
 import { type View } from "../lib/view.ts";
 
 function Team() {
   const { data } = useDucky();
-  if (!botsOf(data.bots, teamId).length) return <NoTeam />;
+  const hasTeam = botsOf(data.bots, teamId).length > 0;
   return (
     <>
-      <p>
-        A new project can start with a copy of these bots, their workflow and
-        the number of reviewers. {teamCopies} Nothing starts from this page.
-      </p>
-      <ProjectBots project={myTeam} />
-      <ProjectWorkflow project={myTeam} showBots={() => {}} />
+      {hasTeam ? (
+        <>
+          <p>
+            Your usual bots and your usual workflow. When you change them, the
+            projects that follow {teamName} change too, after you confirm it.
+            Nothing starts from this page.
+          </p>
+          <ProjectBots project={myTeam} />
+          <ProjectWorkflow project={myTeam} showBots={() => {}} />
+        </>
+      ) : (
+        <NoTeam />
+      )}
+      <TeamProjects />
     </>
   );
 }
@@ -32,9 +42,8 @@ function NoTeam() {
     <>
       <div className="empty panel">
         <p>
-          Set up your usual bots and your usual workflow once. A new project can
-          then start with a copy, which you change there as you want.{" "}
-          {teamCopies}
+          Set up your usual bots and your usual workflow once. Your projects can
+          then follow {teamName}, so one change here changes all of them.
         </p>
         <button
           className="primary mx-auto mt-3"

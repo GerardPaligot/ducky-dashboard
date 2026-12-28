@@ -84,6 +84,13 @@ export const saveRule = (db: DatabaseSync, value: ReviewRule) =>
     .prepare("INSERT OR REPLACE INTO reviewRules VALUES (?,?)")
     .run(value.botId, JSON.stringify(value));
 
+export const savePlace = (db: DatabaseSync, value: ReviewPlace) =>
+  void db
+    .prepare(
+      "INSERT INTO reviewPlaces VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
+    )
+    .run(value.sourceId, JSON.stringify(value));
+
 // What continues the work in each project, and the workflow of each task.
 export function openWorkflows(path: string) {
   const db = new DatabaseSync(path);
@@ -141,12 +148,7 @@ export function openWorkflows(path: string) {
   return {
     places,
     placeOf: (sourceId: string) => reviewPlaceOf(places(), sourceId),
-    savePlace: (value: ReviewPlace) =>
-      void db
-        .prepare(
-          "INSERT INTO reviewPlaces VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
-        )
-        .run(value.sourceId, JSON.stringify(value)),
+    savePlace: (value: ReviewPlace) => savePlace(db, value),
     list: (): Workflow[] =>
       db
         .prepare("SELECT record FROM workflows ORDER BY rowid")

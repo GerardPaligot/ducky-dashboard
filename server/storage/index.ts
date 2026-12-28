@@ -63,6 +63,7 @@ export function openStores(dbPath?: string) {
     tools: openTools(path),
     workflows: openWorkflows(path),
   };
+  stores.team.relink(stores.bots.list());
   return {
     ...stores,
     close: () => Object.values(stores).forEach((store) => store.close()),

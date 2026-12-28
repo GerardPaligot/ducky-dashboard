@@ -1,3 +1,4 @@
+import { withEdit } from "../../shared/edits.ts";
 import { prReasons, readyLabel } from "../../shared/attention.ts";
 import {
   designLabel,
@@ -263,13 +264,15 @@ export function withWorkflow(
   known: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
   request: WorkflowRequest,
 ): NonNullable<Snapshot["workflows"]> {
-  const { merging = [], runs, saved } = known;
+  const { merging = [], runs } = known;
   const at = new Date().toISOString();
-  if (request.type === "save") {
-    const { workflow } = request;
-    const others = saved.filter((w) => w.sourceId !== workflow.sourceId);
-    return { ...known, saved: [...others, workflow] };
-  }
+  if (
+    request.type === "save" ||
+    request.type === "place" ||
+    request.type === "rule"
+  )
+    return withEdit({ workflows: known }, { on: "workflow", request })
+      .workflows!;
   if (request.type === "merging" || request.type === "guard") {
     const { sourceId } = request;
     const old = mergingOf(merging, sourceId);
@@ -293,19 +296,6 @@ export function withWorkflow(
     const { by, sourceId } = request;
     const others = known.answering?.filter((a) => a.sourceId !== sourceId);
     return { ...known, answering: [...(others ?? []), { by, sourceId }] };
-  }
-  if (request.type === "place") {
-    const { type: _, ...place } = request;
-    const others = known.places?.filter((p) => p.sourceId !== place.sourceId);
-    return { ...known, places: [...(others ?? []), place] };
-  }
-  if (request.type === "rule") {
-    const { botId, rule, sourceId } = request;
-    const others = known.rules?.filter((r) => r.botId !== botId) ?? [];
-    return {
-      ...known,
-      rules: [...others, ...(rule ? [{ sourceId, botId, ...rule }] : [])],
-    };
   }
   return {
     ...known,

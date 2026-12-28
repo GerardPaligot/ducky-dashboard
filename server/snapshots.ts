@@ -116,6 +116,7 @@ export function createSnapshots(
     pulls,
     screenshots: storedImages,
     stars,
+    team,
     workflows,
     local,
   } = stores;
@@ -585,6 +586,7 @@ export function createSnapshots(
       screenshots,
       bots: bots.list(),
       suggestions: bots.suggestions(),
+      follows: team.follows(),
       starred: stars.list(),
     });
   }

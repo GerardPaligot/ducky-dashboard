@@ -221,3 +221,20 @@ export function teammatesOf(agents: Agent[], plans: Planned[]) {
     finished: finished.length,
   };
 }
+
+// The planned agents of a checkout with a reviewer whose condition changes. A step of an
+// approved plan keeps what its card showed, and is not in this list.
+export const reviewedOtherwise = (
+  sourceId: string,
+  // The bots whose condition changes.
+  rules: string[] = [],
+  { plans, projects = [] }: Pick<Snapshot, "plans" | "projects">,
+) =>
+  (plans?.list ?? []).filter(
+    ({ always = [], request: { projectId, workflow }, state }) =>
+      state.kind !== "unconfirmed" &&
+      projects.find((p) => p.id === projectId)?.sourceId === sourceId &&
+      workflow?.review?.some(
+        ({ bot }) => bot && rules.includes(bot.id) && !always.includes(bot.id),
+      ),
+  );

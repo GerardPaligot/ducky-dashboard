@@ -79,7 +79,7 @@ A project is in Ducky because you added its folder. Paseo and Orca keep their ow
    - **Code**. It is always GitHub, with the repository of the origin of the folder.
    - **Crashes**. It is **None** until you choose **Play Console** and enter the ID of the app, such as `com.example.app`. Ducky checks that it can read this app before it adds the project. If it cannot, the form gives the reason.
    - **Workspace**. It is the main checkout. Ducky asks for another one only when the main checkout already has other tasks. Under **Change**, you can also use an existing workspace. **Create worktree** creates a visible worktree from `origin/HEAD` with the chosen tool, which may run the setup commands of the repository. Check them first.
-   - **Bots**. This line is there when [My team](#set-up-your-team-once) has bots. **Start with my team** gives the project a copy of them, and **No bots for now** gives it none. Ducky first checks whose repository it is, and [chooses one of the two](#add-a-project-with-your-team).
+   - **Bots**. This line is there when [My team](#set-up-your-team-once) has bots. With **Follow My team**, the project gets them and each later change of them. **No bots for now** gives it none. Ducky first checks whose repository it is, and [chooses one of the two](#add-a-project-with-your-team).
 4. Choose **Add**. Ducky starts no agent, and edits no file of the project, Asana or GitHub. If one tool fails, the form says which one and keeps your choices. **Try again** asks only for what is missing.
 5. To link more tasks to a project, choose **Add project** and its folder again. The form shows the tasks that are already linked.
 6. Select the project. Its page has [six tabs](#find-your-way-in-a-project). Choose [**Board**](#open-the-board) to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
@@ -109,7 +109,7 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the o
 
 Select the star on a card, or beside the name of a project on its page, to keep that project close. It is then under **Starred** in the sidebar, on all your devices, and its card comes first in **Projects**.
 
-To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back, but not its stars. Ducky then stops reading the services that no other project uses.
+To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back, but not its stars. It does not [follow My team](#set-up-your-team-once) any more, until you choose it again. Ducky then stops reading the services that no other project uses.
 
 ## Choose the services of a project
 
@@ -336,7 +336,7 @@ For work on a pull request, use the buttons in its panel or on the task. The tas
 
 A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
 
-1. Open a project and choose **Team**. Without a bot, Ducky suggests one that implements tasks and one that reviews pull requests. **Create both** creates them. If you have [a team](#set-up-your-team-once), **Add my team** is above them.
+1. Open a project and choose **Team**. Without a bot, Ducky suggests one that implements tasks and one that reviews pull requests. **Create both** creates them. If you have [a team](#set-up-your-team-once), **Follow My team** is above them.
 2. Choose **New bot** for another one. Two bots of a project cannot share a name, but they can have the same kind.
 3. Choose its kind, orchestrator, provider, account, model and reasoning. Below the kind, the form says what it can do. Add the instructions that each of its agents must follow. They come after the prompt, whatever the bot does.
 
@@ -362,6 +362,7 @@ One bot can work on several tasks at the same time. Each start is a new agent, w
 
 - **Change** applies to the next starts. It changes no running agent and no planned agent. In Ducky, a new name also shows on the older agents. [In Orca and Paseo](#find-an-agent-in-orca-and-paseo), they keep theirs.
 - **Delete** first says how many planned agents use the bot. They keep their settings, and older agents keep its name. It also says what becomes of its [conversations](#link-replace-or-unlink-a-conversation).
+- In a project that follows [My team](#make-an-exception-for-one-project), both ask if the change is for all the projects or only for this one, while the bot follows.
 
 If an account, model or reasoning level of a bot is not available any more, the bot and **Details** in the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
 
@@ -381,46 +382,88 @@ Ducky stores assignments locally in the project database. If a launch remains pe
 
 ### Set up your team once
 
-[My team](http://127.0.0.1:4179/#my-team) holds your usual bots, their workflow and the number of reviewers. A new project can start with a copy of them. Try it in the [demo](http://127.0.0.1:4179/?demo#my-team).
+[My team](http://127.0.0.1:4179/#my-team) holds your usual bots, their workflow and the number of reviewers. The projects that **follow** My team have the same ones. When you change a bot or the workflow there, these projects change too, after you confirm it. Try it in the [demo](http://127.0.0.1:4179/?demo#my-team), where [one project](http://127.0.0.1:4179/?demo#projects/poems/team) follows in everything, [another one](http://127.0.0.1:4179/?demo#projects/songs/team) has exceptions, and the others do not follow.
 
-**It is a copy.** Changing My team does not change your projects, and changing a project does not change My team. Nothing starts from this page, and its bots are in no other list or form.
+A project follows only when you choose it. Nothing starts from the page of My team, and its bots are in no other list or form.
 
 There are two ways to fill it:
 
 - Open **My team** and choose **New bot**. The bots and the workflow change there as [in a project](#create-the-bots-of-a-project).
-- Open a project that works well, choose **Team**, then **Use as my team**. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If My team already has bots, the copy replaces all of them, and the form names them first. The project does not change.
+- Open a project that works well, choose **Team**, then **Use as my team**. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If My team already has bots, these ones replace them, also in the projects that follow, and Ducky shows you the changes first. The project itself does not change. If it follows My team and you took something out, its bot is then [its own](#make-an-exception-for-one-project). If it does not follow, it does not start to.
 
-| Copied                                                                       | Not copied                                                                                                                                                         |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The bots, with their kind, setup and instructions                            | [Who merges](#let-ducky-merge), and [who answers a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent). Both are **You** in a project that gets a copy. |
-| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                                                                             |
-| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                                                                               |
-| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history and plans                                                                                                                                   |
-|                                                                              | [Where the bots review](#review-in-ducky-before-the-pull-request). It is **On GitHub** in a project that gets a copy, until you change it there.                   |
+| A project that follows gets                                                  | It keeps its own                                                                                                  |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The bots, with their name, kind, setup and instructions                      | [Who merges](#let-ducky-merge), and [who answers a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) |
+| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                            |
+| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                              |
+| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                                           |
+| [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                                               |
 
-**Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list before the copy. Change it later in **Workflow**.
+A project that has no bot when it starts to follow is an exception. Who merges and who answers a blocked agent go back to **You**, also if you chose **Chief of Staff** before. The form says so. Otherwise, Ducky could merge there without a new choice from you.
+
+**Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list. A project that needs another list can have its own workflow.
+
+#### Make projects follow My team
+
+Open **My team**. Below the workflow, it lists the projects that follow and those that do not. Select one project or several, then choose **Follow My team**. The button is also on the tab **Team** of each project.
+
+For each project, the form shows what each bot of My team becomes:
+
+- **It takes the place of a bot of the same kind.** This bot keeps its history, its costs and its conversations. If there are several bots of this kind, choose which one. The form lists what changes.
+- **It is new**, when the project has no other bot of this kind, or when you choose **None, it is a new bot**.
+- **Keep for this project**, or **Leave it out** for a new one, makes an exception at once. The workflow has the same choice.
+
+The other bots of the project stay as they are. If the repository is not yours, or if Ducky could not check it, the form says so first, because the bots could post reviews where other people read them. A form cannot be sent while two bots of a project would have the same name.
 
 #### Add a project with your team
 
 In [Add project](#choose-projects), the line **Bots** has two choices. Ducky chooses the first one, and you can take the other one under **Change**.
 
-- **Start with my team**, when the repository belongs to the GitHub account of `gh` on your Mac.
-- **No bots for now**, when it belongs to somebody else or to an organization, or when Ducky could not check it. Your bots could post reviews where other people read them. It is also the first choice for a folder that is in Ducky already.
+- **Follow My team**, when the repository belongs to the GitHub account of `gh` on your Mac.
+- **No bots for now**, when it belongs to somebody else or to an organization, or when Ducky could not check it. It is also the first choice for a folder that is in Ducky already.
 
-The line says what the workflow will do by itself, which account posts the reviews and who can read them. Under **Change**, you can leave out a bot, or change its instructions for this project. **Add** starts no agent.
+The line says what the workflow will do by itself, which account posts the reviews and who can read them. Under **Change**, you can leave out a bot. **Add** starts no agent.
 
-If the tool, account or model of a bot is not available, the form opens the list and waits for your choice. Ducky never chooses an account in its place.
+If the project was added but could not follow My team, the project stays. The form gives the reason, and **Try again** sends only what is missing. A folder that still has its bots, for example because you [removed the project](#find-a-project) before, keeps them and does not follow.
 
-If the project was added but its bots were not copied, the project stays. The form gives the reason, and **Try again** sends only the bots. A folder that still has its bots, for example because you [removed the project](#find-a-project) before, keeps them and gets no copy.
+#### Change all the projects at once
 
-#### Add your team to a project that exists
+Change a bot, the workflow or the number of reviewers in **My team**. Before Ducky saves it, it names the projects that change and what changes in each one, then those that keep their own version. When a bot goes away, it also names the planned agents and the plans that still need it. **Update 3 projects** saves all of it, and **Cancel** changes nothing and keeps what you wrote.
 
-Open the project, choose **Team**, then **Add my team**.
+Read its warnings before you confirm. A change can give a project its first [final check](#end-with-a-final-check). If **Who merges?** is **Chief of Staff** there, Ducky then merges by itself. In the same way, a new Chief of Staff can start to [answer the blocked agents](#let-the-chief-of-staff-answer-a-blocked-agent) of a project that already chose that.
 
-- **Without bots**, the project gets the bots, their workflow and the number of reviewers. **Who merges?** and **Who answers a blocked agent?** are **You**, also if they were **Chief of Staff** before.
-- **With bots**, it gets only the bots whose kind it does not have. Its own bots, its workflow and its number of reviewers do not change. Add the new bots to the workflow yourself. The button is not there when no kind is missing.
+A change applies to the next starts and to the next tasks. A running agent and a task that already started keep what they have. So does a planned agent, except for [when its reviewers review](#skip-a-reviewer-that-the-change-does-not-need): it uses the conditions that apply when it starts. The confirmation names each planned agent that gets a new condition.
 
-If a name is already taken in the project, the form asks for another one. If My team or the project changes while the form is open, it asks you to check it again and to choose **I checked it**.
+If something changed since you opened the question, for example on another device, nothing is saved. Ducky shows the new changes and asks again.
+
+#### Make an exception for one project
+
+When you change a bot or a workflow that still follows My team, Ducky asks where the change goes. It does not ask for a bot or a workflow that is already the project's own, or for a bot that only this project has. The two choices are:
+
+- **In all projects** changes My team, so all the projects that follow change.
+- **Only here** makes this bot, or the whole workflow, the project's own. A change of My team does not change it any more. The rest of the project still follows.
+
+The number of reviewers, when each one reviews and where the bots review are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
+
+When you delete a bot, the second choice is **Leave it out here**. The other projects keep the bot.
+
+To add some words for one project, open the bot, choose **Change** and write them in **More instructions for this project**. They come after the instructions of My team, and the bot still follows. This asks nothing. Both texts together have the same limit as the instructions of one bot.
+
+The tabs **Team** and **Workflow** say what is the project's own, what is different, and what is left out. **Use My team again** shows the differences, then brings back the version of My team. A bot that comes back has its earlier history. **My team** shows the exceptions of all the projects in one list.
+
+**Stop following** keeps the bots and the workflow that the project has now. A change of My team does not change it any more.
+
+#### When a project waits for a bot
+
+A project cannot use each setup of My team. The tool of a bot can be missing in the project, its account can be signed out, or its model or reasoning level can be unavailable. The bot then keeps its last setup in this project, or does not arrive yet, and the rest changes. The project and **My team** say why. Ducky never chooses another tool or account in your place. Solve the problem, then choose **Try again**. A new bot also waits when the project already has another bot with its name. If the project does not need a bot that waits, choose **Leave it out here**.
+
+Three problems stop the whole change, so Ducky saves nothing in any project and says why:
+
+- A tool does not answer, so Ducky cannot check a new setup. Try again later.
+- You give a bot of My team a new name that another bot of a project already has. Ducky names the project. Change one of the two names.
+- The instructions of a bot are too long together with those that a project adds, or its format of the design is too long there. Ducky names the project. Shorten the text.
+
+After you used an older version of Ducky, a project can miss a change of My team. It says so, and **Update** shows the changes before it makes them.
 
 ### Find an agent in Orca and Paseo
 
