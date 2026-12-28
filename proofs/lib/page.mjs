@@ -90,6 +90,8 @@ export function tools(page) {
     const target = card(title)
       .getByRole("button")
       .filter({ hasNotText: /^(Open in Orca|Merge)\s*$/ });
+    // A task that was just closed hides the board for one more moment.
+    await target.first().waitFor();
     assert.equal(await target.count(), 1);
     await target.click();
     await dialog.getByRole("button", { name: newAgent }).waitFor();
