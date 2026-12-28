@@ -9,6 +9,9 @@ import { createSizes } from "./sizes.ts";
 // A check reads every worktree, so a page that only asks starts one this rarely.
 const pause = 30 * 60_000;
 
+const unchecked =
+  "Ducky could not check the worktrees yet. Open Worktrees to see why.";
+
 export type WorktreeChecks = ReturnType<typeof createWorktreeCheck>;
 
 // Shares each check of the worktrees between everything that asks, and keeps the last
@@ -19,6 +22,7 @@ export function createWorktreeCheck(
   { sizes = createSizes(), now = Date.now } = {},
 ) {
   let list: WorktreeList | undefined;
+  let failed = false;
   let changes = 0;
   let running: { change: number; value: Promise<WorktreeList> } | undefined;
   // Follows `running`, because something changed since that one started.
@@ -47,13 +51,19 @@ export function createWorktreeCheck(
     worktrees: found.worktrees.filter((w) => !removed.has(w.id)),
   });
 
+  const whole = ({ list, partial = [] }: Listing): WorktreeList => ({
+    ...list,
+    errors: [...list.errors, ...partial],
+  });
+
   // The projects that are silent keep their earlier rows.
   function keep({ list: found, silent }: Listing) {
     const isSilent = (w: Worktree) =>
       w.sourceIds.some((id) => silent.includes(id));
     const heard = found.worktrees.filter((w) => !isSilent(w));
     // Nothing is known yet, which is not an empty list.
-    if (!list && silent.length && !heard.length) return;
+    failed = !list && !!silent.length && !heard.length;
+    if (failed) return;
     const earlier = list?.worktrees.filter(isSilent) ?? [];
     list = { ...found, worktrees: [...heard, ...earlier] };
     follow(list);
@@ -72,9 +82,12 @@ export function createWorktreeCheck(
   }
   async function run() {
     startedAt = now();
-    const found = await ask();
+    const found = await ask().catch((error: unknown) => {
+      failed = true;
+      throw error;
+    });
     if (!closed) keep(found);
-    return found.list;
+    return whole(found);
   }
   function start() {
     next = undefined;
@@ -97,7 +110,7 @@ export function createWorktreeCheck(
         // A newer one knows better.
         if (!closed && !found.silent.length && projects.get(sourceId) === mine)
           follow(found.list, sourceId);
-        return found.list;
+        return whole(found);
       })
       .finally(() => {
         if (projects.get(sourceId) === mine) projects.delete(sourceId);
@@ -115,7 +128,10 @@ export function createWorktreeCheck(
     // What Ducky knows now.
     known(): WorktreeCheck {
       if (now() - startedAt >= pause) readLater();
-      return { list, checking: !!(running ?? next), sizes: sizes.read() };
+      return {
+        ...{ list, checking: !!(running ?? next), sizes: sizes.read() },
+        ...(!list && failed && { problem: unchecked }),
+      };
     },
     // What was read before is not true any more.
     changed() {

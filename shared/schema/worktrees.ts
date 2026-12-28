@@ -86,7 +86,7 @@ export type Worktree = z.infer<typeof worktree>;
 
 export const worktreeList = z.object({
   worktrees: z.array(worktree),
-  // The projects whose worktrees could not be listed.
+  // The projects whose worktrees could not be listed, or whose list lacks something.
   errors: z.array(z.object({ project: text, reason: text })),
 });
 
@@ -170,6 +170,8 @@ export const isRemoving = (run?: WorktreeRun | null) =>
 export const worktreeCheck = z.object({
   // Absent until a check succeeds.
   list: worktreeList.optional(),
+  // Why there is no list, after a check that failed.
+  problem: text.optional(),
   // A newer check runs or waits, for example after a merge.
   checking: z.boolean(),
   sizes: worktreeSizes,

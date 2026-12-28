@@ -500,7 +500,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 - The agent it waited for failed, was stopped or is gone.
 - The pull request was closed, or merged into another branch.
-- Its own task is completed, its pull request has new commits, its project is hidden, its model is not available or its prompt would now be different. Ducky checks the model and the prompt when the condition is met.
+- Its own task is completed, its pull request has new commits, its project is hidden, its model is not available or its prompt would now be different. Ducky checks the task and the pull request every five minutes while the agent before it works, and the model and the prompt when the condition is met.
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
 - 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, and the 14 days start again after it. The time that it waits for [a place](#choose-how-many-agents-run-at-the-same-time) counts.
 
@@ -702,7 +702,7 @@ A task that waits says why, for example **2 of 2 agents are running in this proj
 
 An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents and the steps of a plan. An agent that you start with a click never waits.
 
-- **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. If the numbers are older than five minutes, the page says from when they are.
+- **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. If the numbers are older than five minutes, the page says from when they are. If Paseo or Orca does not answer, the page says why.
 - **To change the limit**, choose **Wait once an account has used**, from 50% to 100%, or **Never**. It is 90% until you change it. A higher limit lets what waits go on at the next check, at most a minute later.
 - **In the form of a start**, **Details** shows the same numbers under the account. If the account reached your limit, the form warns you and says when the reset is. You can still start.
 

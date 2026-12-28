@@ -377,9 +377,12 @@ await prove(async (demo) => {
   // The setting: a refusal keeps the old limit and says why.
   await goTo("settings");
   await map.getByRole("button", { name: "Retry" }).waitFor();
-  answers["/api/quotas"] = { accounts: [] };
+  const unread = { accounts: [], errors: { paseo: "Paseo did not answer." } };
+  answers["/api/quotas"] = unread;
   await map.getByRole("button", { name: "Retry" }).click();
   await waiting.waitFor();
+  await map.getByText(unread.errors.paseo).waitFor();
+  await shot("live-quotas-failed");
   // No account gave a number, so none is there.
   assert.equal(await map.locator(".quota-account").count(), 0);
   answers.refusal = "Check the limit, then save again.";
@@ -475,4 +478,24 @@ await prove(async (demo) => {
   await page.goto(base + "/#settings");
   await account.getByText("No number").waitFor();
   assert.equal(await account.getByText(silent).count(), 0);
+
+  // The form says that its tool did not answer, and nothing when only another one failed.
+  const unknown = dialog.getByText("could not read what this account used");
+  for (const [tool, count] of [
+    ["paseo", 1],
+    ["orca", 0],
+  ]) {
+    const [text] = Object.values(unread.errors);
+    answers["/api/quotas"] = { accounts: [], errors: { [tool]: text } };
+    await page.goto("about:blank");
+    await page.goto(base + "/#settings");
+    await map.getByText(text).waitFor();
+    await goTo(`projects/${projectId}/tasks/123`);
+    await button("New agent").click();
+    await pickBot("Builder");
+    await adjust();
+    if (count) await unknown.waitFor();
+    assert.equal(await unknown.count(), count);
+    if (count) await shot("live-quotas-failed-form");
+  }
 });

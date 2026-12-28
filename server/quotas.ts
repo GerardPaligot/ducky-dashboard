@@ -1,5 +1,7 @@
+import { type Quotas } from "../shared/schema/quotas.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Services } from "./services.ts";
+import { explain } from "./sources/problems.ts";
 import { type QuotaStore } from "./storage/quotas.ts";
 
 // A little less than a minute, so that the check of each minute never finds itself too
@@ -14,6 +16,7 @@ export function createQuotas(
   { failures, orchestrators }: Pick<Services, "failures" | "orchestrators">,
   store: QuotaStore,
 ) {
+  const errors: NonNullable<Quotas["errors"]> = {};
   async function read() {
     await Promise.all(
       orchestrators.map(async (tool) => {
@@ -24,9 +27,11 @@ export function createQuotas(
           const found = await tool.quotas();
           store.remember(found.map((q) => ({ ...q, orchestrator: tool.id })));
           failures?.worked(name, "quotas");
+          delete errors[tool.id];
         } catch (error) {
           // The last numbers stay, with their age.
           failures?.failed(name, "quotas", error, Date.now() - start);
+          errors[tool.id] = explain(name, error);
         }
       }),
     );
@@ -47,6 +52,8 @@ export function createQuotas(
   }
   return {
     refresh,
+    // The last numbers, and the tools that gave no new one.
+    show: (): Quotas => ({ ...store.get(), errors }),
     // Before the starts of a check. The numbers of the check before it are enough, so that
     // a slow tool does not delay the starts in another one.
     async ready() {
