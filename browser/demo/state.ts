@@ -14,6 +14,7 @@ import { prs } from "./data/pulls.ts";
 import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
 import * as judged from "./data/results.ts";
+import * as learned from "./data/lessons.ts";
 import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
@@ -50,11 +51,13 @@ let data: Snapshot = {
     ...plants.bots,
     ...checked.bots,
     ...judged.bots,
+    ...learned.bots,
     ...team.bots,
   ],
   errors: {},
   health,
   issues,
+  lessons: { list: learned.lessons, weekly: [] },
   limits: {
     ...recipes.limits,
     projects: [...recipes.limits.projects, team.limits],

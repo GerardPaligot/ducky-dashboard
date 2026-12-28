@@ -7,6 +7,8 @@ import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { lessonItem } from "../shared/lessons.ts";
+import { profileOf } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
@@ -92,7 +94,12 @@ const resetMoves = 10 * 60 * 1000;
 const withoutReset = 24 * 60 * 60 * 1000;
 
 // The starts that wait for an account that is almost used, the longest first.
-function waitingForAccount({ plans, roadmaps = [], workflows }: Snapshot) {
+function waitingForAccount({
+  lessons,
+  plans,
+  roadmaps = [],
+  workflows,
+}: Snapshot) {
   const waits = (
     state: { kind: string; note?: string; queue?: Queue },
     item: string,
@@ -112,6 +119,9 @@ function waitingForAccount({ plans, roadmaps = [], workflows }: Snapshot) {
     ),
     ...(workflows?.runs ?? []).flatMap(({ id, state, title }) =>
       waits(state, runItem(id), title),
+    ),
+    ...(lessons?.list ?? []).flatMap(({ projectId, state }) =>
+      waits(state, lessonItem(projectId), profileOf("lesson-finder").use),
     ),
     ...roadmaps
       .filter((r) => r.state.kind === "running")
@@ -359,13 +369,17 @@ export async function compare(
     for (const { id, title } of needing)
       if (!plans.attention.includes(id))
         found.push({ kind: "plan-attention", item: planItem(id), title });
-    for (const { requestId, taskId, prNumber } of started)
+    for (const { profile, requestId, taskId, prNumber } of started)
       found.push({
         kind: "plan-started",
         item: planItem(requestId),
         title:
           data.tasks.find((t) => t.id === taskId)?.title ??
-          (taskId ? taskName(taskId) : "PR #" + prNumber),
+          (taskId
+            ? taskName(taskId)
+            : prNumber
+              ? "PR #" + prNumber
+              : profileOf(profile).use),
       });
   }
   next.plans = {

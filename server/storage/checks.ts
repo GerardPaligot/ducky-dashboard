@@ -28,7 +28,7 @@ export function setMerger(
   save(db, { ...known, by, since });
 }
 
-// Who merges in each checkout, and which check each key belongs to. In tables of their
+// Who merges in each checkout, and which check or lesson each key belongs to. In tables of their
 // own, because an older release cannot read a workflow with another field.
 export function openChecks(path: string) {
   const db = new DatabaseSync(path);
@@ -56,7 +56,7 @@ export function openChecks(path: string) {
         hash,
       );
     },
-    checkOf(hash: string): string | undefined {
+    ownerOf(hash: string): string | undefined {
       const row = db
         .prepare("SELECT requestId FROM checkKeys WHERE hash=?")
         .get(hash);

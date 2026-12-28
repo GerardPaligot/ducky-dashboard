@@ -1084,6 +1084,28 @@ test("The panel of a task gets only what is about it", async (t) => {
   );
 });
 
+test("The numbers of the last 30 days ask for nothing older", async (t) => {
+  const f = await reviewing(t);
+  const { w, first, second } = f;
+  f.comment(by(first, 11));
+  await f.rest(w.agent(first), w.agent(second));
+  const all = await f.show();
+  const read = async () =>
+    results.parse(
+      (await w.get(`results?project=${w.project.id}&days=30`)).body,
+    );
+  const found = await read();
+  assert.deepEqual(
+    [found.findings, found.steps.length],
+    [all.findings, all.steps.length],
+  );
+  assert.equal(all.findings.length, 1);
+  // As if all of it were from two months ago.
+  w.pass(60 * 24 * 60);
+  const later = await read();
+  assert.deepEqual([later.findings, later.steps], [[], []]);
+});
+
 test("A review of the owner counts for its bot too, and one that posts nothing is private", async (t) => {
   const f = await reviewing(t);
   const { w, first, second } = f;

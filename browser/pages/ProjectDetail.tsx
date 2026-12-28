@@ -6,6 +6,9 @@ import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectCosts } from "../components/ProjectCosts.tsx";
 import { ProjectResults } from "../components/ProjectResults.tsx";
+import { Brought } from "../components/Brought.tsx";
+import { Learning } from "../components/Learning.tsx";
+import { LessonCard } from "../components/Lesson.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { Roadmaps } from "../components/Roadmap.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -49,7 +52,8 @@ export function ProjectDetail({
   const taskTab = subtasks ? "Subtasks" : "Tasks";
   const attention = queue(data, overview);
   const recent = events(data);
-  // The card of a plan is only there.
+  const bots = botsOf(overview.bots, project.sourceId);
+  // The cards of a plan and of the rules are only there.
   useEffect(() => {
     if (spot) setTab("Overview");
   }, [spot]);
@@ -58,7 +62,7 @@ export function ProjectDetail({
     ["Attention", attention.length],
     [taskTab, tasks.length],
     ["Agents", data.agents.length],
-    ["Bots", botsOf(overview.bots, project.sourceId).length],
+    ["Bots", bots.length],
     ["Workflow", undefined],
     ["Pull requests", data.prs.length],
     ["Worktrees", checkouts.data && readyWorktrees(checkouts.data).length],
@@ -118,6 +122,7 @@ export function ProjectDetail({
       {tab === "Overview" && (
         <>
           <Roadmaps project={project} />
+          <LessonCard project={project} />
           <Section
             title="Needs attention"
             count={attention.length}
@@ -172,7 +177,11 @@ export function ProjectDetail({
       )}
       {tab === "Bots" && <ProjectBots project={project} />}
       {tab === "Workflow" && (
-        <ProjectWorkflow project={project} showBots={() => setTab("Bots")} />
+        <>
+          <ProjectWorkflow project={project} showBots={() => setTab("Bots")} />
+          <Brought project={project} hasBots={bots.length > 0} />
+          <Learning project={project} />
+        </>
       )}
       {tab === "Pull requests" && (
         <>

@@ -14,7 +14,9 @@ export type Access =
   // the page token, and opens nothing else.
   | { only: "lead" }
   // Only the agent of a final check, on this Mac, in the same way.
-  | { only: "check" };
+  | { only: "check" }
+  // Only the agent that learns from the reviews, on this Mac, in the same way.
+  | { only: "lesson" };
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
@@ -47,6 +49,8 @@ export interface Gate {
   findLead(key: string): Lead | undefined;
   // The final check that has this key.
   findCheck(key: string): CheckKey | undefined;
+  // The ID of the proposals that this key can send.
+  findLesson(key: string): string | undefined;
   routes: Route[];
 }
 
@@ -58,6 +62,7 @@ export interface Admitted {
   device?: { id: string; token: string };
   lead?: Lead;
   check?: CheckKey;
+  lesson?: string;
   value: unknown;
 }
 
@@ -72,7 +77,15 @@ const longestFromNewcomer = 131_072;
 // Every check of a request happens here, before its route runs.
 export async function admit(
   req: IncomingMessage,
-  { publicOrigin, csrf, findDevice, findLead, findCheck, routes }: Gate,
+  {
+    publicOrigin,
+    csrf,
+    findDevice,
+    findLead,
+    findCheck,
+    findLesson,
+    routes,
+  }: Gate,
 ): Promise<Admitted | Answer> {
   const origin = publicOrigin ?? "http://127.0.0.1:" + req.socket.localPort;
   if (
@@ -102,19 +115,22 @@ export async function admit(
       device = { id, token };
     }
     if (access?.only === "mac") return refuse(403, access.refusal);
-    if (access?.only === "lead" || access?.only === "check")
+    if (["lead", "check", "lesson"].includes(access?.only ?? ""))
       return refuse(403, "This address only works on your Mac.");
   }
   const key = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
   const leads = access?.only === "lead";
   const checks = access?.only === "check";
+  const learns = access?.only === "lesson";
   // Whatever else the request has, such as the page token.
-  if (key && !leads && !checks)
+  if (key && !leads && !checks && !learns)
     return refuse(
       403,
       findCheck(key)
         ? "This key can only read its final check and answer it. Only the owner can do the rest, on the page."
-        : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+        : findLesson(key)
+          ? "This key can only read the reviews and send proposals. Only the owner can do the rest, on the page."
+          : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -128,15 +144,27 @@ export async function admit(
       401,
       "This key is not valid any more. This check is over, so stop here.",
     );
+  const lesson = learns && key ? findLesson(key) : undefined;
+  if (learns && !lesson)
+    return refuse(
+      401,
+      "This key is not valid any more. This work is over, so stop here.",
+    );
   const exists =
-    publicOrigin || !access || access.only === "mac" || leads || checks;
+    publicOrigin ||
+    !access ||
+    ["mac", "lead", "check", "lesson"].includes(access.only);
   const { route, params = {} } = (exists && match) || {};
   if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
   if (route?.method !== "POST")
-    return { url, route, params, device, lead, check, value: undefined };
+    return {
+      ...{ url, route, params, device, lead, check, lesson },
+      value: undefined,
+    };
   if (
     !lead &&
     !check &&
+    !lesson &&
     (req.headers.origin !== origin ||
       (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf))
   )
@@ -152,7 +180,10 @@ export async function admit(
     if (body.length > longest) return refuse(413, "Shorten the instruction.");
   }
   try {
-    return { url, route, params, device, lead, check, value: JSON.parse(body) };
+    return {
+      ...{ url, route, params, device, lead, check, lesson },
+      value: JSON.parse(body),
+    };
   } catch {
     return refuse(400, "Invalid JSON.");
   }

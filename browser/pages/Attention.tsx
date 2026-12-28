@@ -7,6 +7,7 @@ import {
   DraftingCompass,
   GitBranch,
   GitPullRequest,
+  GraduationCap,
   ListOrdered,
   Workflow,
 } from "lucide-react";
@@ -29,6 +30,7 @@ import {
   label,
   prEntry,
   projectFor,
+  lessonNeed,
   roadmapNeed,
   planStatus,
   pullLabel,
@@ -80,7 +82,9 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
           ? designLabel(entry.value.state, entry.value.opinion).detail
           : entry.kind === "Branch"
             ? sinceText(entry.value)
-            : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
+            : entry.kind === "Lesson"
+              ? lessonNeed(entry.value)?.detail
+              : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -110,9 +114,11 @@ export function Attention({
                     ? DraftingCompass
                     : entry.kind === "Roadmap"
                       ? ListOrdered
-                      : entry.kind === "Branch"
-                        ? GitBranch
-                        : GitPullRequest;
+                      : entry.kind === "Lesson"
+                        ? GraduationCap
+                        : entry.kind === "Branch"
+                          ? GitBranch
+                          : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -148,7 +154,8 @@ function cardLabel(entry: Entry, data: Snapshot) {
   if (
     entry.kind === "Workflow" ||
     entry.kind === "Design" ||
-    entry.kind === "Roadmap"
+    entry.kind === "Roadmap" ||
+    entry.kind === "Lesson"
   )
     return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind === "Branch") return entry.value.repository;

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { healthOf } from "../../shared/health.ts";
+import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
@@ -14,6 +15,7 @@ import {
   designEntry,
   issueEntry,
   key,
+  lessonEntry,
   planEntry,
   prEntry,
   roadmapEntry,
@@ -39,6 +41,7 @@ export const entriesOf = ({
   workflows,
   designs,
   roadmaps,
+  lessons,
   health,
 }: Snapshot) => [
   ...agents.map(agentEntry),
@@ -49,6 +52,8 @@ export const entriesOf = ({
   ...(workflows?.runs ?? []).map(runEntry),
   ...(designs ?? []).map(designEntry),
   ...(roadmaps ?? []).map(roadmapEntry),
+  // The others have no card.
+  ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
   ...(health ?? []).map(branchEntry),
 ];
 
@@ -176,6 +181,12 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     roadmaps: data.roadmaps?.filter(
       (r) => !projectId || r.projectId === projectId,
     ),
+    lessons: data.lessons && {
+      ...data.lessons,
+      list: data.lessons.list.filter(
+        (l) => !projectId || l.projectId === projectId,
+      ),
+    },
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
@@ -285,7 +296,15 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       const started = data.agents.find(
         (a) => a.launchId && planItem(a.launchId) === item,
       );
-      return findEntry(data, item) ?? (started && agentEntry(started));
+      // One that waits for its account has a notification, but no card.
+      const lesson = data.lessons?.list.find(
+        (l) => lessonItem(l.projectId) === item,
+      );
+      return (
+        findEntry(data, item) ??
+        (started && agentEntry(started)) ??
+        (lesson && lessonEntry(lesson))
+      );
     },
     // Reads what is on screen now, also when the page changed during a request.
     refresh: async (again = false) => {

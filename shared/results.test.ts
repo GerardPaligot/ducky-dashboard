@@ -2,6 +2,9 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  aboutIn,
+  broughtIn,
+  isAbout,
   isEnough,
   median,
   projectResults,
@@ -315,4 +318,89 @@ test("A finding that only the owner can judge stays not judged when a group chan
     ["12", "bug", "11"],
     ["13", "bug", "11"],
   ]);
+});
+
+test("The numbers of a reviewer come from what became of each comment, and nothing is hidden", () => {
+  const [a, b, old] = [
+    review(first, 1),
+    review(first, 2),
+    review(second, 3, { startedAt: ago(40), endedAt: ago(40) }),
+  ];
+  const alone = review("", 4, { id: "alone", botId: undefined });
+  const { reviewers, unknown } = broughtIn(
+    of({
+      steps: [a, b, old, alone],
+      findings: [
+        finding("1", a, { fate: "fixed" }),
+        finding("2", a, { fate: "fixed" }),
+        finding("3", a, { fate: "refused" }),
+        // Nobody answered it.
+        finding("4", b),
+        finding("5", b, { fate: "closed" }),
+        finding("6", b, { fate: "unknown" }),
+        finding("7", old, { at: ago(40), fate: "fixed" }),
+        // From before the mark of the reviewers.
+        finding("8", {}, { stepId: undefined }),
+        finding("9", {}, { stepId: undefined, at: ago(31) }),
+        // No bot started this agent.
+        finding("10", {}, { stepId: "alone" }),
+      ],
+    }),
+    { now },
+  );
+  assert.deepEqual(
+    reviewers.map(({ botId, comments, fates, pulls }) => [
+      ...[botId, pulls.length, comments.length],
+      ...[fates.fixed, fates.refused, fates.open].map((f) => f.length),
+      ...[fates.closed, fates.unknown].map((f) => f.length),
+    ]),
+    // The second one reviewed nothing in the last 30 days.
+    [[first, 2, 6, 2, 1, 1, 1, 1]],
+  );
+  assert.deepEqual(
+    unknown.comments.map((f) => f.id),
+    ["8", "10"],
+  );
+  assert.deepEqual(
+    [unknown.fates.open.length, unknown.fates.fixed.length],
+    [2, 0],
+  );
+});
+
+test("What the last 30 days need gives the same numbers as the whole project", () => {
+  const old = { startedAt: ago(40), endedAt: ago(40) };
+  const steps = [
+    review(first, 1),
+    // Its comment came later, and must keep its author.
+    review(first, 2, old),
+    review(first, 3, old),
+    review(second, 4, { startedAt: undefined, readyAt: ago(2) }),
+  ];
+  const all = of({
+    steps,
+    findings: [
+      finding("1", steps[0], { fate: "fixed" }),
+      finding("2", steps[1], { at: ago(3) }),
+      finding("3", steps[1], { at: ago(40) }),
+      finding("4", steps[2], { at: ago(40) }),
+      finding("5", { pull: 5 }, { stepId: undefined }),
+    ],
+  });
+  const about = aboutIn(new URLSearchParams("days=30"))!;
+  assert.deepEqual(about, { days: 30 });
+  const isAsked = isAbout(about, all.steps, all.findings, now);
+  const some = {
+    ...{ ...all, steps: all.steps.filter(isAsked) },
+    findings: all.findings.filter(({ pull }) => isAsked({ pull })),
+  };
+  assert.deepEqual(broughtIn(some, { now }), broughtIn(all, { now }));
+  assert.deepEqual(
+    [some.steps.map((s) => s.pull), some.findings.map((f) => f.id)],
+    [
+      [1, 2, 4],
+      ["1", "2", "3", "5"],
+    ],
+  );
+  // Only the periods that the page offers.
+  assert.equal(aboutIn(new URLSearchParams("days=31")), undefined);
 });

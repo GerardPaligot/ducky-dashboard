@@ -13,6 +13,7 @@ import {
   repairOf,
 } from "../../shared/health.ts";
 import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
+import { acceptedIn, lessonItem, needsDecision } from "../../shared/lessons.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -35,6 +36,7 @@ import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
+import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
   type DuckyProject,
@@ -381,6 +383,7 @@ export type Entry =
   | { kind: "Workflow"; value: ShownRun }
   | { kind: "Design"; value: ShownDesign }
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
+  | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Branch"; value: Health & { id: string; title: string } };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
@@ -412,6 +415,13 @@ export const designEntry = (value: ShownDesign): Entry => ({
 export const roadmapEntry = (value: ShownRoadmap): Entry => ({
   kind: "Roadmap",
   value: { ...value, title: roadmapTitle(value) },
+});
+
+// What an agent learned from the reviews of a project. Its key is the item of its
+// notification.
+export const lessonEntry = (value: Lesson): Entry => ({
+  kind: "Lesson",
+  value: { ...value, title: "Rules from the reviews" },
 });
 
 // The default branch of a repository. Its key is the item of its notification.
@@ -459,6 +469,22 @@ export function roadmapNeed({ state, steps }: ShownRoadmap) {
   };
 }
 
+// Why the rules of a lesson need the owner.
+export function lessonNeed({ rules, state }: Lesson) {
+  if (state.kind === "stopped")
+    return { reason: "Learning stopped", detail: state.reason };
+  if (state.kind !== "proposed") return;
+  const left = rules.filter((r) => !r.answer).length;
+  return left
+    ? {
+        reason: "Rules to decide",
+        detail: `${left} of ${rules.length} wait for your answer.`,
+      }
+    : acceptedIn({ rules }).length
+      ? { reason: "Rules to apply", detail: "You decided about each one." }
+      : { reason: "Rules to close", detail: "You refused all of them." };
+}
+
 export function planStatus({ state }: Pick<Plan, "state">, paused: boolean) {
   switch (state.kind) {
     case "stopped":
@@ -483,7 +509,9 @@ export function key(e: Entry) {
     ? (repositoryOf(e.value.url) ?? "") + "#" + e.value.number
     : e.kind === "Branch"
       ? e.value.id
-      : e.kind + ":" + e.value.id;
+      : e.kind === "Lesson"
+        ? lessonItem(e.value.projectId)
+        : e.kind + ":" + e.value.id;
 }
 
 // Numbers repeat across repositories, so name the repository when the view
@@ -588,7 +616,12 @@ export function projectFor(e: Entry, data: Snapshot) {
   // The page of each one says it.
   if (e.kind === "Branch")
     return projects.find((p) => healthItem(p.repository) === e.value.id);
-  if (e.kind === "Workflow" || e.kind === "Design" || e.kind === "Roadmap")
+  if (
+    e.kind === "Workflow" ||
+    e.kind === "Design" ||
+    e.kind === "Roadmap" ||
+    e.kind === "Lesson"
+  )
     return projects.find((p) => p.id === e.value.projectId);
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
@@ -619,6 +652,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Workflow" ||
     e.kind === "Design" ||
     e.kind === "Roadmap" ||
+    e.kind === "Lesson" ||
     e.kind === "Branch"
   )
     return records;
@@ -697,6 +731,12 @@ export function queue(data: Snapshot, overview = data) {
         reason: need.reason,
       });
   }
+  for (const lesson of (data.lessons?.list ?? []).filter(needsDecision))
+    items.push({
+      entry: lessonEntry(lesson),
+      tone: "waiting",
+      reason: lessonNeed(lesson)!.reason,
+    });
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   // A workflow speaks for its agents, also after the owner dismissed it. What they do

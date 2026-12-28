@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { healthItem, redOf } from "../shared/health.ts";
+import { needsDecision } from "../shared/lessons.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { Header } from "./components/Header.tsx";
@@ -126,7 +127,19 @@ export function App() {
     history.replaceState(null, "", projectHash(projectId!, { workflow: on }));
   }
   function open(asked: Entry, place = show) {
-    if (asked.kind === "Roadmap") {
+    // Only one that waits for the owner has a card.
+    if (asked.kind === "Lesson" && !needsDecision(asked.value)) {
+      const { projectId } = asked.value;
+      go("Projects", projectId);
+      setOnWorkflow(true);
+      history.replaceState(
+        null,
+        "",
+        projectHash(projectId, { workflow: true }),
+      );
+      return;
+    }
+    if (asked.kind === "Roadmap" || asked.kind === "Lesson") {
       go("Projects", asked.value.projectId);
       setSpot(asked.value.id);
       return;

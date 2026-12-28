@@ -76,7 +76,7 @@ import {
   toTask as toIssueTask,
 } from "./github-issues.ts";
 import { createHealth, healthReader } from "./health.ts";
-import { readMerged } from "./merged.ts";
+import { readMerged, readMergedTimes } from "./merged.ts";
 import { createMerges } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
@@ -1077,6 +1077,9 @@ export function createSources(
     readAssignedPR,
     readHealth: health.readHealth,
     readMergedFiles: (repository: string) => readMergedFiles(repository),
+    readMergedTimes: watched("GitHub", "merged", (repository: string) =>
+      readMergedTimes(read, repository),
+    ),
     readOpenPR,
     readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
       readOutcomes(...wanted),

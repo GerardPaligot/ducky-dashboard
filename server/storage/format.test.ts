@@ -63,6 +63,22 @@ test("A repair needs a newer release, with or without a workflow of a task befor
   assert.equal(s.version(), 13);
 });
 
+test("What the reviews teach needs a newer release, and turning it on does not", async (t) => {
+  const { s, needsCopy } = await project(t, 1);
+  const { id: projectId } = s.project;
+  await s.post("lessons", { type: "weekly", projectId, on: true });
+  assert.equal(needsCopy(), false);
+  s.services.readMergedTimes = async () =>
+    [1, 2, 3].map((number) => ({ number, mergedAt: new Date().toISOString() }));
+  const bot = { ...s.bots[0], id: crypto.randomUUID(), name: "Mole" };
+  await s.post("bots", {
+    ...{ type: "save", bots: [{ ...bot, kind: "assistant", comments: false }] },
+  });
+  await s.post("lessons", { type: "learn", projectId });
+  assert.equal(needsCopy(), true);
+  assert.equal(s.version(), 16);
+});
+
 test("The news of a default branch or of an account need a newer release", () => {
   const path = join(folder("news"), "ducky.sqlite");
   const activity = openActivity(path);

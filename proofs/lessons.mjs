@@ -1,0 +1,617 @@
+import assert from "node:assert/strict";
+import { bot } from "./lib/bots.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
+import { answerProject } from "./lib/server.mjs";
+import { areaViewsOf, contrast, useTheme, viewsOf } from "./lib/views.mjs";
+
+const parts = ({ page, map, tabs }) => {
+  const area = (name) => map.getByRole("region", { name, exact: true });
+  const card = area("Rules from the reviews");
+  const rule = (number) =>
+    card.locator("ol > li").filter({
+      has: page.getByLabel("Text of rule " + number),
+    });
+  return {
+    brought: area("What the reviewers bring"),
+    learning: area("Learn from the reviews"),
+    learn: area("Learn from the reviews").getByRole("button", {
+      name: "Learn from the reviews",
+    }),
+    card,
+    rule,
+    text: (number) =>
+      card.getByLabel("Text of rule " + number, { exact: true }),
+    choose: (answer, number) =>
+      card.getByRole("button", { name: `${answer} rule ${number}` }),
+    inCard: (name) => card.getByRole("button", { name, exact: true }),
+    tab: (name) =>
+      tabs.getByRole("button", { name: new RegExp("^" + name) }).click(),
+    // Only with the keyboard, once the page can take it.
+    async enter(target) {
+      await target.click({ trial: true });
+      await target.focus();
+      await page.keyboard.press("Enter");
+    },
+    focused: (target) => target.and(page.locator(":focus")).waitFor(),
+  };
+};
+
+const readable = async (area) => {
+  for (const target of await area
+    .locator("p, h2, h3, small, code, .status, button:enabled")
+    .all())
+    if (await target.isVisible())
+      assert((await contrast(target)) >= 4.5, await target.innerText());
+};
+
+await proveDemo(async (demo) => {
+  const { page, map, nav, dialog, button, tabs, narrow, wide, fits, shot } =
+    demo;
+  const { brought, learning, learn, card, rule, text, choose } = parts(demo);
+  const { inCard, tab, enter, focused } = parts(demo);
+  const area = areaViewsOf(demo);
+  const goTo = (address) =>
+    page.evaluate((value) => {
+      location.hash = value;
+    }, address);
+
+  // What each reviewer brought, in columns that add up.
+  await goTo("projects/plants");
+  await tab("Workflow");
+  const table = brought.getByRole("region", {
+    name: "Comments of each reviewer",
+  });
+  await table.waitFor();
+  const cells = await table
+    .locator("tbody tr")
+    .evaluateAll((rows) =>
+      rows.map((row) => [...row.cells].map((cell) => cell.innerText.trim())),
+    );
+  assert.deepEqual(cells.map(([name]) => name.split("\n")[0]).sort(), [
+    "Beetle",
+    "Mole",
+    "Rabbit",
+    "Robin",
+    "Turtle",
+    "Unknown bot",
+  ]);
+  for (const [name, , ...counts] of cells) {
+    const [comments, ...fates] = counts.map(Number);
+    assert(comments > 0, name);
+    assert.equal(
+      fates.reduce((sum, count) => sum + count, 0),
+      comments,
+      name,
+    );
+  }
+  await brought.getByText("is not always useless").waitFor();
+  await readable(brought);
+  await area("numbers", map, brought);
+  // A phone moves the table in its own box, with the keyboard.
+  await narrow();
+  assert.equal(await fits(table), false);
+  await table.focus();
+  await page.keyboard.down("ArrowRight");
+  await page.clock.runFor(500);
+  await page.keyboard.up("ArrowRight");
+  await page.waitForFunction(
+    (el) => el.scrollLeft > 0,
+    await table.elementHandle(),
+  );
+  await wide();
+  const fixed = table
+    .getByRole("row")
+    .filter({ hasText: "Beetle" })
+    .getByRole("button", { name: /Fixed/ });
+  await enter(fixed);
+  assert.equal(
+    await brought
+      .getByRole("list", { name: "Fixed" })
+      .getByRole("listitem")
+      .count(),
+    Number(await fixed.innerText()),
+  );
+  await area("numbers-comments", map, brought);
+
+  // One reads at a time, and the proposals wait first.
+  await learning.getByText("Decide about the proposals first").waitFor();
+  assert(await learn.isDisabled());
+  await learning.getByText("3 proposals for you").waitFor();
+  const weekly = learning.getByRole("switch", { name: /Every week/ });
+  assert.equal(await weekly.isChecked(), false);
+  await weekly.focus();
+  await page.keyboard.press("Space");
+  await page.getByText("Demo · It learns every week").waitFor();
+  assert(await weekly.isChecked());
+  await readable(learning);
+  await area("learning", map, learning);
+
+  // Needs you counts it once, and leads to the card.
+  await tab("Attention");
+  const asked = map
+    .locator(".board button")
+    .filter({ hasText: "Rules from the reviews" });
+  await asked.getByText("Rules to decide").waitFor();
+  assert.equal(await asked.count(), 1);
+  await shot("attention");
+  await enter(asked);
+  await focused(card);
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.keyboard.press("Control+k");
+  await dialog.getByLabel("Search").fill("Rules from the reviews");
+  await page.keyboard.press("Enter");
+  await focused(card);
+
+  // The card has all that a decision needs.
+  for (const part of [
+    "3 to decide",
+    "Add a test",
+    "tests/dates.test.ts",
+    /It would have avoided \d+ comments in \d+ pull requests\./,
+    "You refused it before, and twice as many comments are about it now.",
+    "Remove this rule",
+    "It contradicts",
+    "Accept or refuse each rule first.",
+    "The rules that you refused stay refused.",
+  ])
+    await card.getByText(part).first().waitFor();
+  const links = rule(1).getByRole("list", { name: "Comments" });
+  assert.match(
+    await links.getByRole("link").first().getAttribute("href"),
+    /^https:\/\/github\.com\/example\/plants\/pull\/(\d+)#discussion_r\1\d+$/,
+  );
+  const few = await links.getByRole("link").count();
+  await enter(rule(1).getByRole("button", { name: /^Show \d+ more$/ }));
+  assert((await links.getByRole("link").count()) > few);
+  assert(await inCard("Apply").isDisabled());
+  await readable(card);
+  await area("card", map, card);
+  await useTheme(page, "light");
+  await readable(card);
+  await useTheme(page, "dark");
+
+  // A text that is not saved stays, also on another tab.
+  const mine = "Give each date in a test the zone UTC.";
+  await text(1).fill(mine);
+  await rule(1).getByText("Your text is saved when you accept").waitFor();
+  await tab("Tasks");
+  await tab("Overview");
+  assert.equal(await text(1).inputValue(), mine);
+  await text(1).fill("Read ~/notes/dates.md first.");
+  await enter(choose("Accept", 1));
+  await rule(1)
+    .getByRole("alert")
+    .getByText("a path of this computer")
+    .waitFor();
+  assert.equal(await text(1).inputValue(), "Read ~/notes/dates.md first.");
+  await rule(1).getByText("To decide", { exact: true }).waitFor();
+  await shot("leak");
+  await text(1).fill(mine);
+  await enter(choose("Accept", 1));
+  await rule(1).getByText("Accepted", { exact: true }).waitFor();
+  await focused(choose("Accept", 1));
+  assert.equal(await rule(1).getByRole("alert").count(), 0);
+  assert.equal(await text(1).inputValue(), mine);
+  await card.getByText("2 to decide").waitFor();
+
+  // Each decision can change, or be taken back.
+  await enter(choose("Refuse", 2));
+  await rule(2).getByText("Refused", { exact: true }).waitFor();
+  await enter(choose("Accept", 3));
+  await enter(choose("Accept", 3));
+  await rule(3).getByText("To decide", { exact: true }).waitFor();
+  await enter(choose("Accept", 3));
+  await card.getByText("Ready to apply").waitFor();
+  await enter(choose("Refuse", 1));
+  await enter(choose("Refuse", 3));
+  await card.getByText("All refused").waitFor();
+  assert(await inCard("Apply").isDisabled());
+  await enter(choose("Accept", 1));
+  await enter(choose("Accept", 3));
+  await card.getByText("Ready to apply").waitFor();
+  await tab("Attention");
+  await asked.getByText("Rules to apply").waitFor();
+  await tab("Overview");
+
+  // What is written later must be saved before.
+  const better = mine + " A check finds the others.";
+  await text(1).fill(better);
+  await card.getByText("Save your text of rule 1 first.").waitFor();
+  assert(await inCard("Apply").isDisabled());
+  await shot("unsaved");
+  await enter(card.getByRole("button", { name: "Save the text of rule 1" }));
+  await card.getByText("Save your text of rule 1 first.").waitFor({
+    state: "detached",
+  });
+  await area("decided", map, card);
+
+  // The form says what starts, with the accepted rules only.
+  await enter(inCard("Apply"));
+  await dialog
+    .getByRole("heading", { name: "Write the accepted rules" })
+    .waitFor();
+  await dialog.getByText("2 accepted rules").waitFor();
+  const who = dialog.getByRole("group", { name: "Who writes the rules?" });
+  await who.getByRole("radio", { name: /^Gardener/ }).check();
+  const prompt = await demo.readPrompt();
+  for (const part of [better, "liters", "tests/dates.test.ts", "never merge"])
+    assert(prompt.includes(part), part);
+  assert(!prompt.includes("Give each photo a text"));
+  // Ducky merges the other work of this project, but never the rules.
+  await dialog.getByText("Only you merge the rules").waitFor();
+  assert.equal(await dialog.getByText("I merge this one myself").count(), 0);
+  const steps = dialog.getByRole("list", { name: "Next steps" });
+  assert.match(await steps.innerText(), /You\s+merge$/);
+  await demo.adjust();
+  await dialog.getByText("The rules cannot be planned for later.").waitFor();
+  await dialog.locator(".launch-details > summary").click();
+  await viewsOf(demo)("form");
+  await button("Start Gardener").click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByText("Demo · An agent writes the rules").waitFor();
+  await card.waitFor({ state: "detached" });
+  await tab("Workflow");
+  await learning.getByText("An agent writes the 2 accepted rules").waitFor();
+
+  // Its agent stopped, so the rules wait for the owner before the next lesson.
+  await learning.getByRole("button", { name: "Open its agent" }).click();
+  await button("Stop").click();
+  await button("Confirm stop").click();
+  await dialog.waitFor({ state: "hidden" });
+  await later(
+    learning.getByText("The agent that wrote the 2 accepted rules ended"),
+  );
+  await learning.getByText("No pull request has the last rules.").waitFor();
+  assert(await learn.isDisabled());
+  await learning.getByRole("button", { name: "Close" }).waitFor();
+  await area("left", map, learning);
+  await enter(learning.getByRole("button", { name: /^Show the proposals/ }));
+  const heading = learning.getByRole("heading");
+  await learning.getByText("3 proposals for you").waitFor();
+  await focused(heading);
+  await tab("Overview");
+  await card.getByText("Ready to apply").waitFor();
+  assert.equal(await text(1).inputValue(), better);
+  await enter(inCard("Apply"));
+  await demo.pickBot("Gardener");
+  await button("Start Gardener").click();
+  await dialog.waitFor({ state: "hidden" });
+  await tab("Workflow");
+  await learning.getByText("An agent writes the 2 accepted rules").waitFor();
+  await area("writing", map, learning);
+  await later(learning.getByText("#95 has the 2 accepted rules"));
+  await area("written", map, learning);
+  await learning.getByRole("button", { name: "Open #95" }).click();
+  await dialog
+    .getByRole("heading", { name: "Add the rules from the reviews" })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // The next one reads only what was merged since, and finds nothing.
+  await enter(learn);
+  await learning.getByText(/An agent reads \d merged pull requests/).waitFor();
+  await focused(heading);
+  await area("reading", map, learning);
+  await later(learning.getByText("Nothing was worth a rule"));
+  await area("nothing", map, learning);
+  await enter(learn);
+  await learning
+    .getByRole("alert")
+    .getByText("No pull requests were merged since the last time.")
+    .waitFor();
+  await focused(learn);
+  await area("refused", map, learning);
+
+  // Without an Assistant nothing can start, and the page says what is missing.
+  await goTo("projects/recipes");
+  await tab("Workflow");
+  await learning.getByText("This project has no Assistant.").waitFor();
+  assert(await learn.isDisabled());
+  assert(await weekly.isDisabled());
+  await area("no-assistant", map, learning);
+  await button("Create an Assistant").click();
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await tabs.count(), 1);
+});
+
+// Outside the demo: what the page sends, and what it keeps when an answer is bad.
+await prove(async (demo) => {
+  const { page, base, map, nav, dialog, button, shot } = demo;
+  const { brought, learning, learn, card, rule, text, choose } = parts(demo);
+  const { inCard, tab, enter, focused } = parts(demo);
+  const { projectId, synthetic } = await answerProject(page);
+  const assistant = bot("p1", "Helper", { kind: "assistant" });
+  synthetic.bots = [bot("p1", "Builder"), assistant];
+  synthetic.errors = {};
+  const now = Date.now();
+  const ago = (days) => new Date(now - days * 24 * 3600000).toISOString();
+  const [one, two, three] = Array.from({ length: 3 }, () =>
+    crypto.randomUUID(),
+  );
+  const lesson = (state, more) => ({
+    ...{ id: crypto.randomUUID(), projectId, createdAt: ago(1) },
+    ...{ pulls: [], rules: [], state: { at: ago(1), ...state }, ...more },
+  });
+  const proposed = lesson(
+    { kind: "proposed" },
+    {
+      pulls: [7, 8, 9].map((number) => ({ number, mergedAt: ago(2) })),
+      rules: [
+        {
+          ...{ id: one, type: "add", how: "check", file: "lint.config.js" },
+          text: "First rule.",
+          comments: [7, 8, 9].map((pull) => ({ id: pull * 10, pull })),
+        },
+        ...[two, three].map((id) => ({
+          ...{ id, type: "remove", file: "AGENTS.md", text: "Another rule." },
+          reason: "Nobody needs it.",
+        })),
+      ],
+    },
+  );
+  const say = (...list) => {
+    synthetic.lessons = { list, weekly: [] };
+  };
+  const refresh = () => page.clock.runFor(16000);
+  const sent = [];
+  const answers = [];
+  const accept = (route) => route.fulfill({ json: { ok: true } });
+  const refuse = (error) => (route) =>
+    route.fulfill({ status: 409, json: { error } });
+  for (const path of ["lessons", "launch"])
+    await page.route("**/api/" + path, (route) => {
+      sent.push(route.request().postDataJSON());
+      return answers.shift()(route);
+    });
+  const reviewer = crypto.randomUUID();
+  const review = {
+    ...{ id: reviewer, projectId, pull: 7, botId: synthetic.bots[0].id },
+    ...{ waited: { place: 0, ci: 0, you: 0 }, asked: 0, use: "reviewer" },
+    ...{ startedAt: ago(1), endedAt: ago(1), end: "finished", cost: {} },
+  };
+  await page.route("**/api/results*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ since: ago(6), repository: "example/android", steps: [review] },
+        findings: [],
+        ...{ pulls: [], works: [], causes: [] },
+      },
+    }),
+  );
+  const link = "#open/" + encodeURIComponent("Lessons:" + projectId);
+
+  // A notification leads to the card.
+  say(proposed);
+  await page.goto(base + "/" + link);
+  await focused(card);
+
+  // What the owner wrote stays through a refresh, a reload and a refusal.
+  const mine = "My own words.";
+  await text(1).fill(mine);
+  await refresh();
+  assert.equal(await text(1).inputValue(), mine);
+  await page.reload();
+  await card.waitFor();
+  assert.equal(await text(1).inputValue(), mine);
+  answers.push(refuse("Something else is wrong."));
+  await enter(choose("Accept", 1));
+  const alert = rule(1).getByRole("alert");
+  await alert.getByText("Something else is wrong.").waitFor();
+  await rule(1).getByText("To decide", { exact: true }).waitFor();
+  assert.equal(await text(1).inputValue(), mine);
+  // Nobody knows what became of this one.
+  answers.push((route) => route.abort());
+  await enter(choose("Accept", 1));
+  await alert.getByText("Ducky gave no answer.").waitFor();
+  assert.equal(await text(1).inputValue(), mine);
+  await shot("no-answer");
+  await page.reload();
+  await card.waitFor();
+  assert.equal(await text(1).inputValue(), mine);
+  const decide = (id, answer, words) => ({
+    ...{ type: "decide", id: proposed.id, rule: id, answer },
+    ...(words && { text: words }),
+  });
+  assert.deepEqual(
+    sent.splice(0),
+    [1, 2].map(() => decide(one, "accepted", mine)),
+  );
+
+  // Two quick decisions show at once, and go one after the other.
+  const held = Promise.withResolvers();
+  answers.push(async (route) => {
+    await held.promise;
+    return accept(route);
+  }, accept);
+  await enter(choose("Accept", 1));
+  await enter(choose("Refuse", 2));
+  await card.getByText("1 to decide").waitFor();
+  assert.equal(sent.length, 1);
+  // Meanwhile the owner goes on writing, and that is not lost either.
+  await text(1).fill(mine + " And more.");
+  const ready = structuredClone(proposed);
+  Object.assign(ready.rules[0], { answer: "accepted", text: mine });
+  Object.assign(ready.rules[1], { answer: "refused" });
+  say(ready);
+  held.resolve();
+  await later(page.getByText("Rule refused"));
+  assert.deepEqual(sent.splice(0), [
+    decide(one, "accepted", mine),
+    // Without new words, the text on this page can be older than that of Ducky.
+    decide(two, "refused"),
+  ]);
+  await refresh();
+  assert.equal(await text(1).inputValue(), mine + " And more.");
+  answers.push(accept);
+  ready.rules[2].answer = "refused";
+  await enter(choose("Refuse", 3));
+  await card.getByText("Save your text of rule 1 first.").waitFor();
+  assert(await inCard("Apply").isDisabled());
+  await button("Undo the text of rule 1").click();
+  assert.equal(await text(1).inputValue(), mine);
+  sent.length = 0;
+
+  // The launch names the proposals and no task. A refusal says why.
+  await enter(inCard("Apply"));
+  await demo.pickBot("Builder");
+  answers.push(refuse("The rules changed."));
+  await button("Start Builder").click();
+  await dialog.getByText("The rules changed.").waitFor();
+  const [{ lessons, taskId, plan, prompt }] = sent.splice(0);
+  assert.deepEqual(
+    [lessons, taskId, plan],
+    [proposed.id, undefined, undefined],
+  );
+  assert(prompt.includes(mine) && !prompt.includes("Another rule."));
+  // Another page took an answer back, so nothing can start.
+  ready.rules[2].answer = undefined;
+  await refresh();
+  await dialog.getByText("Accept or refuse each rule first.").waitFor();
+  assert(await button("Start Builder").isDisabled());
+  await shot("form-refused");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // A stopped one needs the owner too, and closing it takes it away everywhere.
+  const reason = "The agent ended without an answer that Ducky can read.";
+  const stopped = lesson({ kind: "stopped", reason });
+  say(stopped);
+  await refresh();
+  await card.getByText(reason).waitFor();
+  await shot("stopped");
+  const needs = demo.tabs.getByRole("button", { name: /^Attention/ });
+  const countOf = async () =>
+    Number((await needs.innerText()).replace(/\D/g, ""));
+  const before = await countOf();
+  await tab("Attention");
+  const asked = map
+    .locator(".board button")
+    .filter({ hasText: "Rules from the reviews" });
+  await asked.getByText("Learning stopped").waitFor();
+  await enter(asked);
+  await focused(card);
+  answers.push(accept);
+  say();
+  await enter(inCard("Close"));
+  await card.waitFor({ state: "detached" });
+  // The next key goes on from here, and not from the top of the page.
+  assert.equal(await page.locator(".lesson-place:focus").count(), 1);
+  assert.equal(await countOf(), before - 1);
+  assert.deepEqual(sent.splice(0), [{ type: "close", id: stopped.id }]);
+
+  // The weekly one waits with its reason. A choice that Ducky refused goes back.
+  say(
+    lesson(
+      { kind: "waiting", note: "Codex is over its limit." },
+      { weekly: true },
+    ),
+  );
+  await refresh();
+  // A notification says that it waits for its account, and leads to its state.
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.evaluate((value) => {
+    location.hash = value;
+  }, link);
+  await brought.getByText(/Ducky counts since /).waitFor();
+  await brought.getByRole("row").filter({ hasText: "Builder" }).waitFor();
+  await learning.getByText("Codex is over its limit.").waitFor();
+  assert(await learn.isEnabled());
+  await shot("waiting");
+  const weekly = learning.getByRole("switch", { name: /Every week/ });
+  answers.push(refuse("This project is not in Ducky any more."));
+  await weekly.click();
+  await learning
+    .getByRole("alert")
+    .getByText("This project is not in Ducky any more.")
+    .waitFor();
+  assert.equal(await weekly.isChecked(), false);
+
+  // The rules that nobody wrote. GitHub does not answer, then a pull request has them.
+  const launchId = crypto.randomUUID();
+  const written = lesson(
+    { kind: "applied", launch: launchId },
+    { rules: ready.rules },
+  );
+  synthetic.workflows = {
+    saved: [],
+    runs: [
+      {
+        ...{ id: launchId, projectId, lessons: written.id, title: "Rules" },
+        ...{ createdAt: ago(1), steps: [] },
+        state: { kind: "stopped", step: "code", at: ago(1), reason: "Sample" },
+      },
+    ],
+  };
+  say(written);
+  await refresh();
+  const last = learning.getByRole("group", { name: "The last time" });
+  await learning.getByText("No pull request has the last rules.").waitFor();
+  assert(await learn.isDisabled());
+  for (const error of [
+    "Ducky could not check if a pull request has these rules.",
+    "#7 has these rules already.",
+  ]) {
+    answers.push(refuse(error));
+    await last.getByRole("button", { name: /^Show the proposals/ }).click();
+    await last.getByRole("alert").getByText(error).waitFor();
+  }
+  await shot("reopen-refused");
+  synthetic.workflows = undefined;
+
+  // Only an agent that Ducky cannot see can be closed at work.
+  const seen = {
+    ...synthetic.agents[0],
+    ...{ id: "learner", title: "Project rules", status: "running" },
+  };
+  const working = lesson({ kind: "working" }, { pulls: proposed.pulls });
+  synthetic.assignments = [
+    {
+      ...{ requestId: working.id, projectId, profile: "lesson-finder" },
+      ...{ orchestrator: "paseo", provider: "codex", status: "started" },
+      ...{ agentId: seen.id, createdAt: ago(0) },
+    },
+  ];
+  synthetic.agents.push(seen);
+  say(working);
+  await refresh();
+  await last.getByRole("button", { name: "Open its agent" }).waitFor();
+  const close = last.getByRole("button", { name: "Close" });
+  assert.equal(await close.count(), 0);
+  synthetic.errors = { paseo: "Paseo does not answer." };
+  await refresh();
+  answers.push(refuse("Its agent still works. Stop that agent first."));
+  await close.click();
+  await last.getByRole("alert").getByText("Its agent still works.").waitFor();
+  await shot("unseen");
+  synthetic.errors = {};
+  say();
+  await refresh();
+
+  // Two clicks start one agent.
+  sent.length = 0;
+  const slow = Promise.withResolvers();
+  answers.push(async (route) => {
+    await slow.promise;
+    return accept(route);
+  });
+  await learn.evaluate((el) => {
+    el.click();
+    el.click();
+  });
+  say(lesson({ kind: "working" }, { pulls: proposed.pulls }));
+  slow.resolve();
+  await learning.getByText("An agent reads 3 merged pull requests").waitFor();
+  assert.deepEqual(sent, [{ type: "learn", projectId }]);
+
+  // A project that has results but no bots any more still shows them.
+  synthetic.bots = [];
+  say();
+  await refresh();
+  await brought.getByText("1", { exact: true }).first().waitFor();
+  assert(await weekly.isDisabled());
+  assert(await learn.isDisabled());
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+});

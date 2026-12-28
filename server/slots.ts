@@ -1,5 +1,6 @@
 import { sep } from "node:path";
 import { checkState, lastCheck } from "../shared/final.ts";
+import { learnerOf } from "../shared/lessons.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
 import { pausedNote } from "../shared/plans.ts";
@@ -125,6 +126,8 @@ export const heldUntil = (
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
 export function createSlots({
+  bots,
+  lessons,
   limits,
   plans,
   projects,
@@ -133,13 +136,24 @@ export function createSlots({
   workflows,
 }: Pick<
   Stores,
-  "limits" | "plans" | "projects" | "quotas" | "roadmaps" | "workflows"
+  | "bots"
+  | "lessons"
+  | "limits"
+  | "plans"
+  | "projects"
+  | "quotas"
+  | "roadmaps"
+  | "workflows"
 >) {
   const starts = createStarts({ plans, roadmaps });
   // An unconfirmed start keeps its place until the owner looked at it.
   const isOpen = ({ requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
-    return !!starts.get(requestId) || (!!run && !run.dismissed);
+    return (
+      !!starts.get(requestId) ||
+      (!!run && !run.dismissed) ||
+      lessons.get(requestId)?.state.kind === "working"
+    );
   };
 
   // Its agent may still work. After some minutes without its project, it is gone.
@@ -258,7 +272,7 @@ export function createSlots({
       ref && overQuota(quotaOf(known, ref), account);
   }
 
-  // The plans, the steps of the roadmaps and the runs that waited for a place, the
+  // The plans, the steps of the roadmaps, the agents of the week and the runs that waited for a place, the
   // longest first. `count` leaves out the starts that still wait for their account.
   function waiting(
     runs: Run[],
@@ -289,10 +303,20 @@ export function createSlots({
       const count = countOf(id, projectId, toStart(run, projects));
       return [{ ...state.queue, id, createdAt, count, of: projectId }];
     });
+    const learning = lessons
+      .list()
+      .flatMap(({ createdAt, id, projectId, state }) => {
+        if (state.kind !== "waiting" || !state.queue || projects.assignment(id))
+          return [];
+        const sourceId = checkouts.get(projectId);
+        const bot = sourceId && learnerOf(bots.list(), sourceId);
+        const count = bot ? countOf(id, projectId, [bot.settings]) : 0;
+        return [{ ...state.queue, id, createdAt, count, of: projectId }];
+      });
     // Several can begin to wait at once.
     const rank = (w: { since: string; createdAt: string; id: string }) =>
       w.since + w.createdAt + w.id;
-    return [...planned, ...running].sort((a, b) =>
+    return [...planned, ...running, ...learning].sort((a, b) =>
       rank(a) < rank(b) ? -1 : 1,
     );
   }

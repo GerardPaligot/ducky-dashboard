@@ -15,6 +15,7 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
    - The builder of a [design](designs.md) and the teammate who challenges it work in the worktree of its designer. Only `server/designs.ts` can start these launches, and the usual routes refuse them.
    - The [repair of the default branch](health.md#the-repair) has the broken commit in the place of a task. `alone` runs one at a time for each repository.
+   - The [rules that the owner accepted](lessons.md) have the ID of their proposals in the place of a task. The route adds the `gate` and the `lesson` of `planning`, so a launch without them is refused.
    - Only a [workflow](workflows.md#the-final-check) can start a `final-checker` and a `final-fixer`. Their pull request is read alone, because its task can be completed. `fill` completes their prompt just before the start, with the key of the check or with what is missing. The record never has it.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 5. `shared/names.ts` makes the name of the agent, from its task and its bot. Each agent of a repair has "Fix main" in the place of the task. Paseo gets it with the start (`namesAtStart`), and Orca in a second command, `rename`.

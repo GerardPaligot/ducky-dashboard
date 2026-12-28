@@ -128,7 +128,11 @@ test("The key opens nothing but its check", async (t) => {
       key,
       path.replace(/:\w+/, w.request.requestId),
     );
-    assert.equal(status, path === "/api/lead" ? 401 : 403, method + " " + path);
+    assert.equal(
+      status,
+      ["/api/lead", "/api/lesson"].includes(path) ? 401 : 403,
+      method + " " + path,
+    );
   }
   assert.equal((await ask(w, undefined, "x".repeat(43))).status, 401);
   // The page token is no key.

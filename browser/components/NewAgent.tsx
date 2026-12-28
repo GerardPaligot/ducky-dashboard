@@ -30,6 +30,7 @@ import { useDetour } from "./useDetour.ts";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { repairProblem } from "../lib/health.ts";
+import { lessonProblem } from "../lib/lessons.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
@@ -42,6 +43,7 @@ import {
   launchPrompt,
   taskWriters,
 } from "../../shared/launch.ts";
+import { applyUses } from "../../shared/lessons.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -131,6 +133,9 @@ export function NewAgent(props: AgentProps) {
   const plan = draft?.plan;
   const challenge = draft?.challenge;
   const broken = draft?.repair;
+  const learned = draft?.lessons;
+  // What a repair or the rules of the project never ask for.
+  const noTask = !!(broken || learned);
   const unread = "unread" in props && props.unread;
   // Kept, because the title needs it also when the project cannot be read.
   const [initialTask] = useState(
@@ -183,6 +188,7 @@ export function NewAgent(props: AgentProps) {
   // What a bot of a kind can do here.
   function usesFor(kind: KindId): readonly ProfileId[] {
     if (broken) return repairUses.filter((use) => hasUse(kind, use));
+    if (learned) return applyUses.filter((use) => hasUse(kind, use));
     if (wanted) return hasUse(kind, wanted) ? [wanted] : [];
     const uses = usesHere(kind, project && number ? "pull" : "task", pr);
     return switched ? withoutDesign(uses) : uses;
@@ -239,7 +245,9 @@ export function NewAgent(props: AgentProps) {
     () => plan?.request.instructions ?? initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
-  const settled = broken && repairProblem(broken, overview, requestId);
+  const settled = broken
+    ? repairProblem(broken, overview, requestId)
+    : learned && lessonProblem(learned, overview, requestId);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
   // An agent that is reused has its own setup, so it can also work without a bot.
@@ -270,7 +278,7 @@ export function NewAgent(props: AgentProps) {
     !reuse &&
     !design.on &&
     !challenge &&
-    !broken &&
+    !noTask &&
     (!profile || canPlan(profile));
   const schedule = useSchedule({
     plan,
@@ -304,7 +312,7 @@ export function NewAgent(props: AgentProps) {
   };
   const request = project &&
     profile &&
-    (task || sourcePR || broken) &&
+    (task || sourcePR || noTask) &&
     (!sourcePR || (pr && !unsafePR)) &&
     (!reuse || agent) && {
       ...common,
@@ -319,6 +327,7 @@ export function NewAgent(props: AgentProps) {
       projectId: project.id,
       taskId: task?.id,
       repair: broken?.commit,
+      lessons: learned?.id,
       existingAgentId: agent?.id,
       worktreeId: worktree.id,
       includeRelated,
@@ -418,7 +427,7 @@ export function NewAgent(props: AgentProps) {
     [required && !instructions.trim(), "Write what it must do."],
     [prompts.some((p) => p.excess > 0), "A prompt is too long."],
     [
-      project && !sourcePR && !broken && detail.isPending,
+      project && !sourcePR && !noTask && detail.isPending,
       "Checking the references of the task…",
     ],
     [worktree.checking, "Looking for its worktree…"],
@@ -515,6 +524,12 @@ export function NewAgent(props: AgentProps) {
           </p>
         </div>
       )}
+      {learned && (
+        <p>
+          The agent writes only the rules that you accepted. It opens one pull
+          request, and nothing changes in the project before you merge it.
+        </p>
+      )}
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
@@ -554,6 +569,7 @@ export function NewAgent(props: AgentProps) {
             onPR={!!number}
             onDesign={!!challenge}
             repairs={broken?.branch}
+            writesRules={!!learned}
             uses={asksUse ? taskUses : uses}
             use={asksUse ? plainUse : use}
             setUse={setUse}
@@ -671,11 +687,12 @@ export function NewAgent(props: AgentProps) {
             <small>A second opinion cannot be planned for later.</small>
           )}
           {broken && <small>A repair cannot be planned for later.</small>}
+          {learned && <small>The rules cannot be planned for later.</small>}
           {project &&
             !reuse &&
             !design.on &&
             !challenge &&
-            !broken &&
+            !noTask &&
             selected &&
             !plannable && (
               <small>

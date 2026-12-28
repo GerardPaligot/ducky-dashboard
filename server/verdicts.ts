@@ -5,6 +5,7 @@ import {
   lastCheck,
   repairGoal,
 } from "../shared/final.ts";
+import { acceptedIn, lessonsGoal } from "../shared/lessons.ts";
 import {
   reasonLimit,
   type Check,
@@ -29,7 +30,7 @@ export function findCheck(
   { checks, workflows }: Pick<Stores, "checks" | "workflows">,
   key: string,
 ): CheckKey | undefined {
-  const requestId = checks.checkOf(hashOf(key));
+  const requestId = checks.ownerOf(hashOf(key));
   const run =
     requestId &&
     workflows.runs().find((r) => lastCheck(r)?.requestId === requestId);
@@ -259,7 +260,17 @@ export async function describeCheck(
       notRead,
       ...(run.taskId
         ? { task: { id: run.taskId, title: run.title } }
-        : { goal: repairGoal, failedCommit: run.repair }),
+        : run.lessons
+          ? {
+              goal: lessonsGoal,
+              rules: acceptedIn(
+                ducky.lessons.get(run.lessons) ?? { rules: [] },
+              ).map(({ file, text, type, ...rule }) => ({
+                ...{ type, text, file },
+                how: "how" in rule ? rule.how : undefined,
+              })),
+            }
+          : { goal: repairGoal, failedCommit: run.repair }),
       pullRequest: {
         ...{ number, url, repository: project.repository },
         // What the answer is about, and what GitHub has now.

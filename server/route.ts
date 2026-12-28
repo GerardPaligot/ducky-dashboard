@@ -30,6 +30,8 @@ export interface Call {
   lead?: Lead;
   // The final check whose agent asks. Only for its own route.
   check?: CheckKey;
+  // The ID of what the agent that asks learns. Only for its own route.
+  lesson?: string;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;

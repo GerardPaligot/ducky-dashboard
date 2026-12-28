@@ -59,7 +59,7 @@ const iso = (time: number) => new Date(time).toISOString();
 
 const none = (): Waits => ({ place: 0, ci: 0, you: 0 });
 
-const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
+export const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
   fix ? "fixed" : answered ? "refused" : resolved ? "closed" : "open";
 
 // What Ducky keeps of the findings that GitHub has now.
@@ -571,12 +571,23 @@ export function createResults(
       if (run.pull) numbers.add(run.pull.number);
     }
 
+    const commented = about ? results.commentedAt() : undefined;
     const isAsked =
       about &&
-      isAbout(about, [
-        ...steps,
-        ...runs.map((run) => ({ taskId: run.taskId, pull: run.pull?.number })),
-      ]);
+      isAbout(
+        about,
+        [
+          ...steps,
+          ...runs.map((run) => ({
+            taskId: run.taskId,
+            pull: run.pull?.number,
+          })),
+        ],
+        [...numbers].flatMap((pull) => {
+          const at = commented!.get(urlOf(repository, pull));
+          return at ? [{ pull, at }] : [];
+        }),
+      );
     const pulls: Results["pulls"] = [];
     const findings: ResultFinding[] = [];
     const stepOfId = new Map(steps.map((s) => [s.id, s]));

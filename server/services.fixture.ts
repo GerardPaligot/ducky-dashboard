@@ -28,6 +28,7 @@ export const fakeServices: Services = {
   }),
   readBranch: async () => ({ pushed: true }),
   readFindings: async () => ({ head: "", threads: [] }),
+  readMergedTimes: async () => [],
   readCommenter: async () => ({
     account: "sample-owner",
     audience: "public",

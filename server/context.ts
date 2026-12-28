@@ -7,6 +7,7 @@ import { listWorktrees, removeWorktree } from "./cleanup.ts";
 import { createCosts } from "./costs.ts";
 import { undecided } from "./decisions.ts";
 import { createDesigns } from "./designs.ts";
+import { createLessons } from "./lessons.ts";
 import { createRoadmaps } from "./roadmaps.ts";
 import { findLead } from "./leads.ts";
 import { findCheck } from "./verdicts.ts";
@@ -84,12 +85,16 @@ export function createContext(
                 (pulls.has(a.prNumber!) || (planned && !a.ended)),
             )
         : [];
+    const learners = stores.lessons
+      .list()
+      .filter((l) => l.projectId === projectId && l.state.kind === "working")
+      .map((l) => projects.assignment(l.id));
     const designers = undecided(stores)
       .filter((design) => design.projectId === projectId)
       .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
       .map((id) => projects.assignment(id));
     return new Set(
-      [...steps, ...launches, ...designers].flatMap(
+      [...steps, ...launches, ...designers, ...learners].flatMap(
         (step) => step?.orchestrator ?? [],
       ),
     );
@@ -143,6 +148,7 @@ export function createContext(
     overlaps.show,
     images.shown,
     (visible) => roadmapEngine.shown(visible),
+    (visible) => lessonEngine.shown(visible),
     csrf,
   );
   const workflowEngine = createWorkflows(
@@ -164,6 +170,12 @@ export function createContext(
     workflowEngine.turnOf,
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
+  );
+  const lessonEngine = createLessons(
+    ...([services, stores, slots, workflowEngine.turnOf, directory] as const),
+    (project, catalog) => snapshots.projectSnapshot(project, catalog),
+    () => overview.recent(),
+    address,
   );
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string) {
@@ -248,11 +260,13 @@ export function createContext(
     workflowEngine,
     resultEngine,
     roadmapEngine,
+    lessonEngine,
     quotaReader,
     slots,
     address,
     findCheck: (key: string) => findCheck(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
+    findLesson: lessonEngine.find,
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {
       const catalog = await directory();

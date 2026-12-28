@@ -11,6 +11,8 @@ export async function observe(ducky: Context) {
     costEngine,
     devices,
     images,
+    lessonEngine,
+    lessons,
     overview,
     planner,
     plans,
@@ -32,6 +34,7 @@ export async function observe(ducky: Context) {
     );
   const started = () =>
     JSON.stringify([
+      lessons.list(),
       plans.list(),
       projects.unattended(),
       roadmaps.list(),
@@ -58,6 +61,12 @@ export async function observe(ducky: Context) {
     .tick()
     .catch(() =>
       process.stderr.write("Ducky could not check the workflows.\n"),
+    );
+  // Last, because nothing waits for what it finds.
+  await lessonEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check what the reviews teach.\n"),
     );
   // They can wait for days, and pages keep their result meanwhile.
   if (started() !== known) ducky.changed();

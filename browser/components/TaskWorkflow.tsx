@@ -29,6 +29,7 @@ import {
   canStop,
   conflictsNote,
   needsLook,
+  opensItself,
   finalAnswer,
   mergerOf,
   runLabel,
@@ -274,9 +275,9 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
               <span>
                 <b>{stepNames[id]}</b>
                 <small>
-                  {/* The agent of a repair opens it by itself. */}
+                  {/* The agent of a repair or of the rules opens it. */}
                   <StepBot
-                    by={run.repair && id === "open" ? author : by}
+                    by={opensItself(run) && id === "open" ? author : by}
                     use={use}
                   />
                 </small>
@@ -312,7 +313,9 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
         <p>
           {run.repair && state.step === "code"
             ? "You can start another repair on the page of its project."
-            : byHand[state.step]}
+            : run.lessons && state.step === "code"
+              ? "You can show the proposals again in the Workflow tab of its project."
+              : byHand[state.step]}
         </p>
       )}
       {canResume(run) && (
@@ -393,7 +396,7 @@ export function TaskWorkflow({
   return run ? <Run key={run.id} run={run} source={source} /> : null;
 }
 
-// Stands in for a task that the page on screen does not list, and shows a repair.
+// Stands in for a task that the page on screen does not list, and shows work that has no task.
 export function RunDetails({ run }: { run: ShownRun }) {
   const { data, go } = useDucky();
   const project = projectFor(runEntry(run), data);

@@ -1,6 +1,7 @@
 // The final check of a workflow: what its agent is told, where a check is, and what
 // Ducky never merges by itself.
 import { leadBlanks } from "./chat.ts";
+import { lessonsGoal } from "./lessons.ts";
 import {
   historyLength,
   type Check,
@@ -48,17 +49,18 @@ export const fillMissing = (
     ].join("\n"),
   );
 
-// Only a repair of the default branch has no task.
+// A repair of the default branch has no task.
 export const repairGoal =
   "The checks of the default branch failed. The goal is that they pass again with the smallest change.";
 
 // What the agent of a check is told after its job and its task.
 export function checkMethod(
   {
+    lessons,
     prNumber,
     revision,
     taskId,
-  }: Pick<LaunchRequest, "prNumber" | "revision" | "taskId">,
+  }: Pick<LaunchRequest, "lessons" | "prNumber" | "revision" | "taskId">,
   repository: string | undefined,
   base = "its base branch",
 ) {
@@ -70,7 +72,9 @@ export function checkMethod(
     `   If it has \`screenshots\`, they show the change before and after, as a test took them. Look at them, and compare them with the ${goal}. Download each one with the same header to a temporary folder outside the worktree, then delete it. They prove nothing alone, and those of another commit can be wrong.`,
     taskId
       ? "2. Read the task and list its success criteria. If it has none, take them from its text."
-      : `2. This work has no task. ${repairGoal} Its success criteria are: the description of the pull request names the cause, each check that failed on the default branch passes on this pull request, no test or check is weaker, skipped or gone, and nothing else changed.`,
+      : lessons
+        ? `2. This work has no task. ${lessonsGoal} Its success criteria are: each rule in \`rules\` of the answer of Ducky is in the project, each new test or check finds the mistake that it is for, no other test or check is weaker, skipped or gone, and nothing else changed.`
+        : `2. This work has no task. ${repairGoal} Its success criteria are: the description of the pull request names the cause, each check that failed on the default branch passes on this pull request, no test or check is weaker, skipped or gone, and nothing else changed.`,
     `3. Read the whole change against ${base}, the result of CI, and the commits that came after the review.`,
     "4. Read every review and comment with its answers. Paginate. Read the resolved ones too, because the agent that fixes a finding resolves it itself. Check in the code that each one was fixed, or refused for a good reason.",
     'Then judge each finding that the answer of Ducky lists in `findings`, by the problem in the code and not by what became of it. The value is "bug" for a real bug, "test" for a missing test, "improvement" for a small improvement, or "none" for no value. One row is one problem, with the IDs of every finding about it, also from another reviewer.',

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createDucky } from "../../server/server.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
+import { lessonPath } from "../../shared/lessons.ts";
 import { screenshotPath } from "../../shared/screenshots.ts";
 import { answer, routes } from "./server.ts";
 import { change } from "./state.ts";
@@ -26,7 +27,7 @@ test("the demo answers the same requests as the server", () => {
   // address in the snapshot, and those of the demo are its own.
   const ofPage = ducky.routes.filter(
     (r) =>
-      r.path !== leadPath &&
+      ![leadPath, lessonPath].includes(r.path) &&
       !r.path.startsWith(checkPath) &&
       !r.path.startsWith(screenshotPath),
   );

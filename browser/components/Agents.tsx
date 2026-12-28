@@ -24,11 +24,18 @@ export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
           ))
         : agent.chat
           ? "About the project"
-          : data.assignments?.some((a) => a.repair && a.agentId === agent.id)
-            ? "Repairs the default branch"
-            : "No linked task"}
+          : (workOf(agent, data) ?? "No linked task")}
     </span>
   );
+}
+
+// What an agent does when its launch named no task.
+function workOf({ id }: Agent, { assignments = [] }: Snapshot) {
+  const own = assignments.filter((a) => a.agentId === id);
+  if (own.some((a) => a.repair)) return "Repairs the default branch";
+  if (own.some((a) => a.lessons)) return "Writes the rules of the project";
+  if (own.some((a) => a.profile === "lesson-finder"))
+    return "Learns from the reviews";
 }
 
 export function Agents({
