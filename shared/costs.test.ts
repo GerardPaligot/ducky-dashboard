@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCosts, costOf, noCost } from "./costs.ts";
+import { addCosts, costOf, noCost, periodOf, type Spent } from "./costs.ts";
 import { type Cost } from "./schema/costs.ts";
 
 const tokens = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
@@ -46,4 +46,37 @@ test("A model without a price has its tokens and no amount", () => {
   });
   assert.equal(cost.tokens.input, 5);
   assert.deepEqual([cost.amount, cost.partial], [undefined, true]);
+});
+
+test("A bot that nobody could read stays in its period, and works once for each launch", () => {
+  const spent = (
+    botId: string | undefined,
+    launch: string,
+    days: number,
+    cost?: Cost,
+  ): Spent => ({
+    ...{ at: new Date(Date.now() - days * 86_400_000).toISOString(), cost },
+    turn: { launch, botId, step: "auto" },
+  });
+  const one: Cost = { tokens, amount: 1 };
+  const period = periodOf(
+    7,
+    [
+      ...[spent("a", "1", 1, one), spent("a", "1", 2, one)],
+      ...[spent("a", "2", 3, one), spent("b", "3", 1)],
+      // It used nothing.
+      ...[spent("c", "4", 1, noCost), spent("a", "5", 10, one)],
+      spent("a", "6", 20, one),
+    ],
+    [],
+  );
+  const shown = (bots = period.bots) =>
+    bots.map((b) => [b.botId, b.cost.amount, b.times]);
+  assert.deepEqual(shown(), [
+    ["a", 3, 2],
+    ["b", undefined, 1],
+  ]);
+  assert.deepEqual(shown(period.before!.bots), [["a", 1, 1]]);
+  assert.equal(period.total.partial, true);
+  assert.equal(periodOf(undefined, [], []).before, undefined);
 });

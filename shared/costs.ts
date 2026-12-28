@@ -1,5 +1,10 @@
 import { amountOf, type Usage } from "./prices.ts";
-import { type Cost, type CostPeriod, type CostStep } from "./schema/costs.ts";
+import {
+  type BotCost,
+  type Cost,
+  type CostPeriod,
+  type CostStep,
+} from "./schema/costs.ts";
 
 export const noCost: Cost = {
   tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -43,7 +48,10 @@ export function addCosts(costs: (Cost | undefined)[]): Cost {
 export interface Spent {
   at: string;
   cost?: Cost;
+  // The launch or the message that it was for.
   turn: {
+    // Its request ID. A message that asks for the pull request has the one of the launch.
+    launch?: string;
     taskId?: string;
     botId?: string;
     step: CostStep;
@@ -62,13 +70,28 @@ export function byCost(a?: Cost, b?: Cost) {
   return (b?.amount ?? -1) - (a?.amount ?? -1) || size(b) - size(a);
 }
 
+// What each bot used, the most expensive first. One that nobody could read stays, because
+// it worked.
+const botsIn = (spent: Spent[]): BotCost[] =>
+  [...Map.groupBy(spent, (s) => s.turn.botId)]
+    .map(([botId, own]) => ({
+      ...(botId && { botId }),
+      cost: totalOf(own),
+      times: new Set(own.map(({ turn }) => turn.launch ?? turn)).size,
+    }))
+    .filter(({ cost }) => isUsed(cost) || cost.partial)
+    .sort((a, b) => byCost(a.cost, b.cost));
+
 // The most expensive first, without those that are unknown. The total then says that it
 // is not complete.
-const shares = <K>(spent: Spent[], keyOf: (turn: Spent["turn"]) => K) =>
-  [...Map.groupBy(spent, (s) => keyOf(s.turn))]
-    .map(([key, spent]) => ({ key, cost: totalOf(spent) }))
+const tasksIn = (spent: Spent[]) =>
+  [...Map.groupBy(spent, (s) => s.turn.taskId)]
+    .flatMap(([taskId, own]) => (taskId ? { taskId, cost: totalOf(own) } : []))
     .filter(({ cost }) => isUsed(cost))
     .sort((a, b) => byCost(a.cost, b.cost));
+
+// Without a number, everything. The periods that a page can show.
+export const costDays = [7, 30, 90, undefined] as const;
 
 export function periodOf(
   days: CostPeriod["days"],
@@ -76,32 +99,37 @@ export function periodOf(
   // The merged tasks, with all that each one cost.
   merged: { at: string; cost?: Cost }[],
 ): CostPeriod {
-  const since = new Date(Date.now() - days * 86_400_000).toISOString();
-  const recent = spent.filter((s) => s.at >= since);
-  const done = merged.filter((m) => m.at >= since);
-  const amounts = done.flatMap((m) => m.cost?.amount ?? []);
+  const start = (times: number) =>
+    days
+      ? new Date(Date.now() - times * days * 86_400_000).toISOString()
+      : undefined;
+  const between =
+    (from = "", to?: string) =>
+    ({ at }: { at: string }) =>
+      at >= from && (!to || at < to);
+  const comparedIn = (isIn: (item: { at: string }) => boolean) => {
+    const done = merged.filter(isIn);
+    const amounts = done.flatMap((m) => m.cost?.amount ?? []);
+    return {
+      merged: {
+        count: done.length,
+        average: amounts.length
+          ? amounts.reduce((a, b) => a + b) / amounts.length
+          : undefined,
+        ...(done.some((m) => m.cost?.partial) && { partial: true as const }),
+      },
+      bots: botsIn(spent.filter(isIn)),
+    };
+  };
+  const now = between(start(1));
+  const recent = spent.filter(now);
   const talks = recent.filter((s) => s.turn.chat);
   return {
     days,
     total: totalOf(recent),
-    merged: {
-      count: done.length,
-      average: amounts.length
-        ? amounts.reduce((a, b) => a + b) / amounts.length
-        : undefined,
-      ...(done.some((m) => m.cost?.partial) && { partial: true }),
-    },
-    tasks: shares(recent, (t) => t.taskId)
-      .flatMap(({ key, cost }) => (key ? { taskId: key, cost } : []))
-      .slice(0, 5),
-    bots: shares(recent, (t) => t.botId).map(({ key, cost }) => ({
-      ...(key && { botId: key }),
-      cost,
-    })),
-    steps: shares(recent, (t) => t.step).map(({ key, cost }) => ({
-      step: key,
-      cost,
-    })),
+    ...comparedIn(now),
+    tasks: tasksIn(recent).slice(0, 5),
     chats: talks.length ? totalOf(talks) : undefined,
+    before: days ? comparedIn(between(start(2), start(1))) : undefined,
   };
 }

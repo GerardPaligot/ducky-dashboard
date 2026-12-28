@@ -18,6 +18,10 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 - An agent that another one started counts in the line of that one, until Ducky sends it something itself.
 - A conversation of the project is in no task. One that the owner linked counts from the moment when Ducky saw the link. `costChats` has a row for each change of its project or teammate, and one without a project when it is unlinked.
 
+## The periods
+
+`periodOf` in `shared/costs.ts` has the numbers of the last 7, 30 and 90 days, and of everything. `before` has the bots and the merged tasks of as many days before. `times` counts the launches, messages and conversations of a bot that used something. The message that asks for a pull request goes on with its launch.
+
 ## Merged tasks
 
 `mergedTasks` has the time of the last merge of each task. `follow` fills it from the news of `observe` and the final checks. GitHub no longer lists a merged pull request, so `costPulls` keeps the tasks that each one had while it was open. The task of its agent counts only without another link, and only if there is one: the same agent can have worked for others. A completed task from before, or whose merge Ducky missed, gets the time of its last message when it has a pull request.
@@ -27,6 +31,6 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 - An agent without one message is **Unknown**, and its total is `partial`. This is also the answer when a format changed, when a file was removed before Ducky read it, or when the tool forgot the agent. Orca forgets one when its worktree is removed.
 - An agent of a tool that does not answer is `partial`, because it can have used more since. One that its tool no longer lists is not: `tool` in `costAgents` is then null. So an adapter must answer `unread` for an agent that it knows and cannot locate, and never leave it out.
 - Codex notes the speed of its requests. Another one than the standard speed has another price, so it has no amount.
-- A project leaves out the bots, steps and tasks of which nothing is known. Its total is then `partial`.
+- A project leaves out the tasks of which nothing is known. A bot of which nothing is known stays, without an amount, because it worked. The total is then `partial`.
 - `paseo provider diagnostic` can leave a process behind. So `records` asks a provider once, and one that failed again only after an hour.
 - Only the numbers, the model, the time and the IDs of a record leave `server/records.ts`. Never log a line or a path of a record.

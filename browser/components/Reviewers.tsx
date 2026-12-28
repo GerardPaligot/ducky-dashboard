@@ -6,6 +6,7 @@ import {
   isEnough,
   notEnough,
   orphansIn,
+  resultPeriods,
   resultsOf,
   reviewersIn,
   toCsv,
@@ -21,9 +22,10 @@ import {
 } from "../../shared/schema/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { amountText, dayText, perBugText, timeText } from "../lib/results.ts";
+import { botCostText, dayText, perBugText, timeText } from "../lib/results.ts";
 import { FindingCount, FindingList, Periods, ResultState } from "./Results.tsx";
 import { CostBot, estimate } from "./TaskCosts.tsx";
+import { useProjectCosts } from "./useCosts.ts";
 import { useResults } from "./useResults.ts";
 
 // Shorter than in the panel of a bot, where a line has more room.
@@ -65,17 +67,19 @@ const orphanColumns = (orphans: ResultFinding[]): (Column | undefined)[] => [
 function Table({
   project,
   results,
+  costs,
 }: {
   project: DuckyProject;
   results: Results;
+  costs: ReturnType<typeof useProjectCosts>;
 }) {
   const { show } = useDucky();
   const [days, setDays] = useState<ResultDays>(30);
   // The bot and the column whose findings are on screen.
   const [open, setOpen] = useState<{ row: string; name: string }>();
-  const all = reviewersIn(results).map((botId) => ({
+  const all = reviewersIn(results, project.id).map((botId) => ({
     botId,
-    own: resultsOf(results, botId, { days }),
+    own: resultsOf(results, botId, { days, projectId: project.id }),
   }));
   const orphans = orphansIn(results, days);
   // Those that cannot be compared come last.
@@ -126,7 +130,7 @@ function Table({
     ));
   return (
     <>
-      <Periods days={days} choose={setDays} />
+      <Periods days={days} choose={setDays} periods={resultPeriods} />
       {/* It is wider than a phone, so the arrow keys must be able to move it. */}
       <div
         className="panel reviewers"
@@ -158,7 +162,7 @@ function Table({
           </thead>
           <tbody>
             {rows.map(({ botId, own }) => {
-              const { causes, clean, cost, pulls, unsure } = own;
+              const { causes, clean, pulls, unsure } = own;
               return (
                 <tr
                   key={botId}
@@ -191,7 +195,9 @@ function Table({
                     <>
                       <td className="time">{timeText(own.worked)}</td>
                       <td className="time">{timeText(own.waited)}</td>
-                      <td>{amountText(cost)}</td>
+                      <td>
+                        {botCostText(costs, { botId, days, isUsed: true })}
+                      </td>
                       <td>{perBugText(own)}</td>
                     </>
                   ) : (
@@ -259,6 +265,7 @@ function useExport(project: DuckyProject) {
 // The results of the bots that review a project, side by side.
 export function Reviewers({ project }: { project: DuckyProject }) {
   const { data, error, refetch } = useResults(project.id);
+  const costs = useProjectCosts(project.id);
   const save = useExport(project);
   return (
     <section aria-label="Results of the reviewers">
@@ -271,7 +278,7 @@ export function Reviewers({ project }: { project: DuckyProject }) {
           </button>
         )}
       </h2>
-      {data && <Table project={project} results={data} />}
+      {data && <Table project={project} results={data} costs={costs} />}
       {(!data || error) && (
         <ResultState error={error} retry={() => void refetch()} />
       )}

@@ -1,8 +1,10 @@
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type ProfileId } from "../../../shared/schema/profiles.ts";
+import { toResultCheck } from "../../../shared/results.ts";
 import {
   type Fate,
   type Importance,
+  type ResultCheck,
   type ResultFinding,
   type ResultPull,
   type Results,
@@ -11,7 +13,7 @@ import {
 } from "../../../shared/schema/results.ts";
 import { ago, commitId, days } from "./basics.ts";
 import { reviewer, runs } from "./checks.ts";
-import { modelOf, used } from "./costs.ts";
+import { modelOf, used, type Work as Costly } from "./costs.ts";
 import { bots as named, chief, gardener, project } from "./roadmaps.ts";
 
 // What each bot brought to the plants, over some months. Nothing here is random, so that a
@@ -28,11 +30,14 @@ const bot = (name: string, more: Partial<Bot>): Bot => ({
 
 const robin = bot("Robin", { picture: "bird" });
 const turtle = bot("Turtle", { picture: "turtle", kind: "architect" });
+// It never found a real bug.
 const rabbit = bot("Rabbit", { picture: "rabbit", kind: "documenter" });
+// Nothing used this one.
+const heron = bot("Heron", { picture: "fish", kind: "tester" });
 const mole = bot("Mole", { picture: "rat", deleted: true });
 const botanist = named.find((b) => b.name === "Botanist")!;
 
-export const bots = [robin, turtle, rabbit, mole];
+export const bots = [robin, turtle, rabbit, heron, mole];
 
 const minute = 60_000;
 const later = (at: string, minutes: number) =>
@@ -67,7 +72,7 @@ const stepOf = (
       you: 0,
     },
     ...(bot.comments && { findings: "known" }),
-    cost: { known: used(model, worked / 12) },
+    cost: { known: used(model, worked / 30) },
     ...more,
   };
 };
@@ -92,8 +97,13 @@ const values: Importance[] = [
 ];
 const types = ["feat", "fix", "feat", "refactor", "test"] as const;
 
+const isRabbit = (step?: ResultStep) => step?.botId === rabbit.id;
+const worth = (step: ResultStep, value: Importance) =>
+  isRabbit(step) && value === "bug" ? "improvement" : value;
+
 type Work = {
   steps: ResultStep[];
+  checks: ResultCheck[];
   findings: ResultFinding[];
   pull: ResultPull;
   work: ResultWork;
@@ -170,7 +180,7 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
         at: step.endedAt!,
         ...(fate === "fixed" && { commit: fixedBy, lines: 6 + ((i * 5) % 37) }),
         ...(judged && {
-          importance: values[(i * 3 + by * 2 + j) % values.length],
+          importance: worth(step, values[(i * 3 + by * 2 + j) % values.length]),
           problem: `${number}-${by}-${j}`,
         }),
       } satisfies ResultFinding as ResultFinding;
@@ -179,24 +189,76 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
   const [first, second] = [0, 1].map((by) =>
     findings.find((f) => f.stepId === reviewed[by]?.id),
   );
-  if (first?.problem && second)
+  if (first?.problem && second && !isRabbit(reviewed[1]))
     Object.assign(second, {
       problem: first.problem,
       importance: first.importance,
     });
   const author = i % 2 ? botanist : gardener;
+  const runId = crypto.randomUUID();
+  // Their tasks are not listed any more.
+  const taskId = `${repository}#${1000 + number}`;
+  const place = { runId, taskId };
+  const [cameBack, solved] = [i % 4 === 1, i % 6 === 2];
+  // It asked much more in the days before.
+  const asks = i % 5 === 3 || (i > 24 && i % 2 === 0);
+  const changed = i % 9 === 4;
+  // `before` is the number of minutes between a check and the merge.
+  const answers: (Partial<ResultCheck> & { before: number })[] = [
+    ...(cameBack
+      ? [{ before: 75, answer: "back", alone: true, sent: true } as const]
+      : []),
+    // Its agent stopped without an answer, so another one started.
+    ...(i === 6 ? [{ before: 50 }] : []),
+    asks
+      ? {
+          ...{ before: 20, answer: "ask", merged: "you" },
+          sent: changed || undefined,
+        }
+      : {
+          ...{ before: 20, answer: "merge", alone: true },
+          merged: i % 7 === 0 ? "you" : "ducky",
+        },
+  ];
+  const checks = answers.map(({ before, ...more }): ResultCheck => ({
+    ...{ id: crypto.randomUUID(), projectId: project.id, runId },
+    ...{ botId: chief.id, at: later(mergedAt, -before), ...more },
+  }));
+  const fix = (use: ProfileId, before: number, step: "fix" | "conflicts") =>
+    stepOf(
+      {
+        ...{ bot: author, use, pull: number, worked: 8 + (i % 9) },
+        readyAt: later(mergedAt, -before),
+      },
+      { ...place, step },
+    );
   return {
+    checks,
     steps: [
-      stepOf({
-        ...{ bot: author, use: "auto", pull: number, readyAt: startedAt },
-        worked: 34 + ((i * 7) % 41),
-      }),
-      ...reviewed,
-      ...left,
-      stepOf({
-        ...{ bot: chief, use: "final-checker", pull: number },
-        ...{ readyAt: later(mergedAt, -20), worked: 5 + (i % 4) },
-      }),
+      stepOf(
+        {
+          ...{ bot: author, use: "auto", pull: number, readyAt: startedAt },
+          worked: 34 + ((i * 7) % 41),
+        },
+        { ...place, step: "code" },
+      ),
+      ...[...reviewed, ...left].map((step): ResultStep => ({
+        ...step,
+        ...place,
+        step: "review",
+      })),
+      ...(findings.length ? [fix("findings-fixer", 120, "fix")] : []),
+      ...(solved ? [fix("conflict-fixer", 95, "conflicts")] : []),
+      ...checks.map(({ at, id }) =>
+        stepOf(
+          {
+            ...{ bot: chief, use: "final-checker", pull: number },
+            ...{ readyAt: at, worked: 5 + (i % 4) },
+          },
+          { id, ...place, step: "final" },
+        ),
+      ),
+      ...(cameBack ? [fix("final-fixer", 60, "fix")] : []),
     ],
     findings,
     pull: {
@@ -206,12 +268,10 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
       failures: i % 7 === 2 ? 1 : 0,
     },
     work: {
-      ...{ id: crypto.randomUUID(), projectId: project.id, startedAt },
-      // Their tasks are not listed any more.
-      ...{ taskId: `${repository}#${1000 + number}`, pull: number },
-      ...{ sentBack: i % 4 === 1 ? 1 : 0, conflicts: i % 6 === 2 ? 1 : 0 },
-      ...{ questions: i % 5 === 3 ? 1 : 0, changes: i % 9 === 4 ? 1 : 0 },
-      asked: i % 5 === 3 ? 12 * minute : 0,
+      ...{ id: runId, projectId: project.id, taskId, pull: number, startedAt },
+      ...{ sentBack: Number(cameBack), conflicts: Number(solved) },
+      ...{ questions: Number(asks), changes: Number(changed) },
+      asked: asks ? 12 * minute : 0,
       waited: {
         ...{ place: (i % 4) * minute, ci: (5 + (i % 6)) * minute },
         you: (35 + ((i * 17) % 160)) * minute,
@@ -228,7 +288,10 @@ const recent = runs.map((run, i): Work => {
   const review = (bot: Bot, use: ProfileId, worked: number) =>
     stepOf(
       { ...{ bot, use, pull: number, readyAt, worked } },
-      { ...base, instructions: bot === reviewer ? "second" : "first" },
+      {
+        ...{ ...base, step: "review" },
+        instructions: bot === reviewer ? "second" : "first",
+      },
     );
   const [bug, twin, design] = [
     review(reviewer, "reviewer", 11),
@@ -273,13 +336,17 @@ const recent = runs.map((run, i): Work => {
   };
   const question = number === 97 ? 38 : 0;
   return {
+    checks: run.checks!.map((check) => ({
+      ...{ ...toResultCheck(check), projectId: project.id, runId: run.id },
+      botId: chief.id,
+    })),
     steps: [
       stepOf(
         {
           ...{ bot: gardener, use: "auto", pull: number, worked: 24 },
           readyAt: ago(205),
         },
-        { ...base, asked: question * minute },
+        { ...base, step: "code", asked: question * minute },
       ),
       ...[bug, twin, design],
     ],
@@ -314,6 +381,7 @@ const recorded: Results = {
   findings: all.flatMap((w) => w.findings),
   pulls: all.map((w) => w.pull),
   works: all.map((w) => w.work),
+  checks: all.flatMap((w) => w.checks),
   // A pull request of the last days repairs what an earlier one broke.
   causes: [
     { projectId: project.id, item: { pull: 56 }, cause: 41, at: days(2) },
@@ -322,10 +390,28 @@ const recorded: Results = {
 
 export const results: Record<string, Results> = { [project.id]: recorded };
 
+// What these steps used, for the costs. Those of the tasks on the page have no task here,
+// because the page has the agents of these tasks.
+export const works: Costly[] = [
+  ...recent.flatMap(({ steps }) =>
+    steps
+      .filter((s) => s.use !== "auto")
+      .map((s) => ({ ...s, taskId: undefined })),
+  ),
+  ...past.flatMap(({ steps }) => steps),
+].flatMap(({ botId, cost, id, model, projectId, startedAt, taskId, use }) =>
+  startedAt
+    ? {
+        ...{ projectId, taskId, botId, model, step: use, at: startedAt },
+        ...{ agentId: "demo-past-" + id, launch: id, cost: cost?.known },
+      }
+    : [],
+);
+
 // A project where nothing is recorded yet.
 export const empty = (repository: string): Results => ({
   ...{ since: days(6), repository },
-  ...{ steps: [], findings: [], pulls: [], works: [], causes: [] },
+  ...{ steps: [], findings: [], pulls: [], works: [], checks: [], causes: [] },
 });
 
 // The pull requests that last changed the same lines, for any pull request of the demo.

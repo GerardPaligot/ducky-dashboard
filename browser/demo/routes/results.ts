@@ -70,11 +70,12 @@ function only(all: Results, query: URLSearchParams): Results {
   const about = aboutIn(query);
   if (!about) return all;
   const { findings, steps, works } = all;
-  const isAsked = isAbout(about, [...steps, ...works], findings);
+  const isAsked = isAbout(about, [...steps, ...works]);
   return {
     ...{ ...all, steps: steps.filter(isAsked), works: works.filter(isAsked) },
     findings: findings.filter(({ pull }) => isAsked({ pull })),
     pulls: all.pulls.filter((p) => isAsked({ pull: p.number })),
+    checks: [],
   };
 }
 

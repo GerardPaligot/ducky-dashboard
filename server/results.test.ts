@@ -23,6 +23,7 @@ import {
   question,
   verdictOf,
 } from "./final.fixture.ts";
+import { looking } from "./unblock.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
   automatic,
@@ -1096,28 +1097,6 @@ test("The panel of a task gets only what is about it", async (t) => {
   );
 });
 
-test("The numbers of the last 30 days ask for nothing older", async (t) => {
-  const f = await reviewing(t);
-  const { w, first, second } = f;
-  f.comment(by(first, 11));
-  await f.rest(w.agent(first), w.agent(second));
-  const all = await f.show();
-  const read = async () =>
-    results.parse(
-      (await w.get(`results?project=${w.project.id}&days=30`)).body,
-    );
-  const found = await read();
-  assert.deepEqual(
-    [found.findings, found.steps.length],
-    [all.findings, all.steps.length],
-  );
-  assert.equal(all.findings.length, 1);
-  // As if all of it were from two months ago.
-  w.pass(60 * 24 * 60);
-  const later = await read();
-  assert.deepEqual([later.findings, later.steps], [[], []]);
-});
-
 test("A review of the owner counts for its bot too, and one that posts nothing is private", async (t) => {
   const f = await reviewing(t);
   const { w, first, second } = f;
@@ -1152,4 +1131,114 @@ test("No text of GitHub or of an agent is in the results", async (t) => {
   );
   db.close();
   assert.doesNotMatch(text, /Read all of it|Be brief|Issue 1|Is this fine/);
+});
+
+test("Each final check counts, also the one of a workflow from before the update", async (t) => {
+  const f = await start(t, { review: undefined, final: lead });
+  const { w } = f;
+  const request = await w.launch();
+  w.write(request);
+  w.openPull(request, mergeable);
+  await f.observe();
+  const asked = await f.show();
+  assert.deepEqual(
+    asked.checks.map((c) => [c.botId, c.answer, c.alone]),
+    [[lead, undefined, undefined]],
+  );
+  await answer(w, back);
+  await f.observe();
+  w.pass(1);
+  await w.restart(() => {
+    w.sql("UPDATE resultSince SET at=?", new Date().toISOString());
+    // The same in a project of another checkout.
+    w.sql(
+      `INSERT INTO workflowRuns SELECT ?1, json_set(record, '$.id', ?1, '$.projectId', ?2) FROM workflowRuns`,
+      ...[uuid(70), uuid(71)],
+    );
+  });
+  const { checks, steps } = await f.show();
+  assert.deepEqual(steps, []);
+  assert.deepEqual(
+    checks.map((c) => [c.runId, c.answer, c.alone, c.sent]),
+    [[request.requestId, "back", true, true]],
+  );
+});
+
+test("Each agent of a workflow has its step, and what a final check sends back is a fix", async (t) => {
+  const f = await start(t, { final: lead });
+  const { w } = f;
+  const reviewers = await f.opened();
+  await f.rest(...reviewers.map((id) => w.agent(id)));
+  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+  await answer(w, back);
+  await f.observe();
+  const { steps } = await f.show();
+  assert.deepEqual(
+    new Set(steps.map((s) => s.step)),
+    new Set(["code", "review", "final", "fix"]),
+  );
+  // The panel of a task has no list of the checks.
+  const { body } = await w.get(
+    `results?project=${w.project.id}&task=${encodeURIComponent("example/app#1")}`,
+  );
+  assert.deepEqual((body as Results).checks, []);
+});
+
+test("The answer to a blocked agent is no step of the workflow", async (t) => {
+  const { w } = await looking(t);
+  const { body } = await w.get("results?project=" + w.project.id);
+  const steps = (body as Results).steps.map((s) => [s.use, s.step]);
+  assert.ok(steps.some(([use]) => use === "block-checker"));
+  for (const [use, step] of steps)
+    assert.equal(step === undefined, use === "block-checker", use);
+});
+
+test("A pull request says that it has work from before the update", async (t) => {
+  const f = await reviewing(t);
+  const { w, first, second } = f;
+  assert.equal((await f.show()).pulls[0].older, undefined);
+  w.pass(5);
+  await w.restart(() =>
+    w.sql("UPDATE resultSince SET at=?", new Date().toISOString()),
+  );
+  w.pass(1);
+  await f.rest(w.agent(first), w.agent(second));
+  const { requestId } = await byHand(w, "review-fixer");
+  await f.rest(w.agent(requestId));
+  const { pulls, steps } = await f.show();
+  assert.deepEqual(
+    steps.map((s) => s.id),
+    [requestId],
+  );
+  assert.deepEqual(
+    pulls.map((p) => [p.number, p.older]),
+    [[7, true]],
+  );
+});
+
+test("The older work on a pull request can be known only from its workflow", async (t) => {
+  const f = await start(t, { review: undefined });
+  const { w } = f;
+  const request = await w.launch();
+  w.write(request);
+  w.openPull(request, mergeable);
+  await f.observe();
+  await f.rest(w.agent(request.requestId));
+  w.pass(5);
+  await w.restart(() => {
+    w.sql("UPDATE resultSince SET at=?", new Date().toISOString());
+    // Another one never had a pull request.
+    w.sql(
+      `INSERT INTO workflowRuns SELECT ?1, json_remove(json_set(record, '$.id', ?1), '$.pull') FROM workflowRuns`,
+      uuid(70),
+    );
+  });
+  w.pass(1);
+  const { requestId } = await byHand(w, "review-fixer");
+  await f.rest(w.agent(requestId));
+  const { pulls } = await f.show();
+  assert.deepEqual(
+    pulls.map((p) => [p.number, p.older]),
+    [[7, true]],
+  );
 });
