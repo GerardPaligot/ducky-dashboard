@@ -102,6 +102,9 @@ const failure = (status: number, error: string) => ({
 // A tool can report an agent at rest just before it records how the turn ended.
 const settling = 60_000;
 
+// How often Ducky reads what a plan works on while the agent before it still works.
+const checkedEvery = 5 * 60_000;
+
 // How long an answer about the condition can be trusted. The Mac can also sleep
 // between the answer and the start.
 const fresh = 60_000;
@@ -163,6 +166,20 @@ export function createPlanner(
     return answer as Promise<T>;
   }
 
+  // The answers for the plans whose agent before them still works. Nothing starts from
+  // them, so they stay for some minutes, also a failure.
+  let early: { catalog: Catalog; at: number } | undefined;
+  function answersFor({ condition }: Start, catalog: Catalog) {
+    const status =
+      condition.type === "agent"
+        ? catalog.agents.find((a) => a.id === condition.id)?.status
+        : undefined;
+    if (status !== "running" && status !== "waiting") return catalog;
+    if (!early || Date.now() - early.at >= checkedEvery)
+      early = { catalog, at: Date.now() };
+    return early.catalog;
+  }
+
   const start = (value: ApprovedLaunch, catalog: Catalog, how: Planning) =>
     launch(
       services,
@@ -197,6 +214,8 @@ export function createPlanner(
   async function checkWork(
     request: ApprovedLaunch,
     catalog: Catalog,
+    // Whose answers of GitHub and the tracker are recent enough.
+    answers = catalog,
   ): Promise<{
     verdict: Verdict;
     title: string;
@@ -219,7 +238,7 @@ export function createPlanner(
     if ("status" in project) return answer(wait(project.body.error));
     let title = "";
     if (prNumber) {
-      pr = await once(catalog, ["open", project.repository, prNumber], () =>
+      pr = await once(answers, ["open", project.repository, prNumber], () =>
         services.readOpenPR(project.repository, prNumber),
       ).catch(() => null);
       if (pr === null) return answer(unchecked("GitHub"));
@@ -229,7 +248,7 @@ export function createPlanner(
         return answer(stop("Its pull request has new commits."), title);
     }
     if (taskId) {
-      const task = await readTask(taskId, project.repository, catalog);
+      const task = await readTask(taskId, project.repository, answers);
       if ("kind" in task) return answer(task, title);
       title = task.title;
       if (task.completed) return answer(stop("Its task is completed."), title);
@@ -511,7 +530,11 @@ export function createPlanner(
       if (work.verdict.kind !== "ready") return { verdict: work.verdict };
       return { verdict: sure(before), project: work.project };
     }
-    const { verdict, project } = await checkWork(plan.request, catalog);
+    const { verdict, project } = await checkWork(
+      plan.request,
+      catalog,
+      answersFor(plan, catalog),
+    );
     if (verdict.kind !== "ready" || !project) return { verdict };
     // It was met before the owner chose to wait for the others, and what happened since
     // does not count. Only a merge is read again, for its commit.
@@ -796,11 +819,11 @@ export function createPlanner(
   }
 
   return {
-    async tick() {
+    async tick(listed: typeof directory) {
       const list = starts.list();
       // A start counts until Ducky saw its agent at rest, also without a plan.
       if (!list.length && !slots.inUse()) return;
-      const catalog = await directory();
+      const catalog = await listed();
       slots.settle(catalog);
       await Promise.all(
         list.map(({ id }) =>

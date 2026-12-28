@@ -60,6 +60,8 @@ type Ducky = Pick<
 export interface Listing {
   list: WorktreeList;
   silent: string[];
+  // What this list lacks. An earlier one that stays in its place does not.
+  partial?: WorktreeList["errors"];
 }
 
 // How a removal ended.
@@ -560,10 +562,17 @@ async function findAgents({ agents }: Catalog) {
       .map(({ agent }) => agent);
 }
 
+const unreadPulls =
+  "Ducky could not read some pull requests on GitHub, so a worktree can lack its own. Refresh the page later to check again.";
+
 async function checkRepository(
   context: Check,
   { source, sourceIds, root, rows }: Repository,
-): Promise<{ rows: Omit<Checked, "kept">[]; silent: string[] }> {
+): Promise<{
+  rows: Omit<Checked, "kept">[];
+  silent: string[];
+  partial: WorktreeList["errors"];
+}> {
   const { ducky, catalog, assignments, linked, folders, unlisted } = context;
   const { services } = ducky;
   const { git } = services;
@@ -752,11 +761,19 @@ async function checkRepository(
       tool: missing ? undefined : manager,
     };
   });
+  const isPartial = [...owners.values()].some((o) => o.silent);
   const isSilent =
     down.length > 0 ||
     (failure !== undefined && !isRefused("GitHub", failure)) ||
-    [...owners.values()].some((o) => o.silent);
-  return { rows: checked, silent: isSilent ? sourceIds : [] };
+    isPartial;
+  return {
+    rows: checked,
+    silent: isSilent ? sourceIds : [],
+    // A worktree in use does not say it itself.
+    partial: isPartial
+      ? [{ project: source.project.name, sourceIds, reason: unreadPulls }]
+      : [],
+  };
 }
 
 // Checks every worktree, or only those of a project, or only the one with this id.
@@ -806,6 +823,7 @@ async function check(
       .flatMap((r) => r.rows)
       .map((w) => ({ ...w, kept: kept.has(w.id) })),
     errors,
+    partial: found.flatMap((r) => r.partial),
     // A tool that is down can hide any project.
     silent: catalog.errors.length
       ? [...projects.enabled()]
@@ -839,7 +857,7 @@ export async function listWorktrees(
   ducky: Ducky,
   sourceId?: string,
 ): Promise<Listing> {
-  const { worktrees, errors, silent } = await check(
+  const { worktrees, errors, partial, silent } = await check(
     ducky,
     await ducky.directory(),
     { sourceId },
@@ -857,7 +875,7 @@ export async function listWorktrees(
       // The other projects have their own page.
       errors: sourceId ? [] : errors,
     }),
-    silent,
+    ...{ partial, silent },
   };
 }
 

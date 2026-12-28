@@ -31,7 +31,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 7. A message goes out once, just after the approval. Its state is `unconfirmed` before it is sent, so a crash cannot send it twice or later.
 8. A stop is one write that waits for nothing. The start checks the plan again just before it reserves its ID.
 9. A new version during the run has `revises`. The steps that started stay in the plan, and the new steps take the place of the others. A step that the owner tried again stays too, unless the plan was stopped. A step that starts in the meantime changes the version, so the owner reads it again, and `prepare` checks the whole plan again with it.
-10. `tick` lists the agents of the tools only when a plan needs them. A proposal is compared every five minutes, also after a comparison that failed.
+10. `tick` needs the list of the agents only when a plan does. A proposal is compared every five minutes, also after a comparison that failed.
 11. `ready` means that the pull request is open and nobody works on it. A question of the [final check](workflows.md#the-final-check), or about a [blocked agent](unblock.md), makes the step wait for the owner. A merge of Ducky counts as any other merge. `stepLabel` says **Ready to merge** only when `mergeRefusal` allows the merge.
 12. The 14 days of a step start again each time a step of its plan is over. `movedAt` of the plan is that moment, and `changeStep` in `server/storage/roadmaps.ts` sets it. `since` does not move, because it also says which starts the owner already answered.
 13. A database restore takes the plans from the replaced database, because they say what the owner decided since. Without it, Ducky pauses all planned starts.

@@ -1,6 +1,7 @@
 # Quality
 
 - Test what a caller can observe: HTTP answers, commands sent to a tool, visible text. Do not test private functions.
+- Before you add a test, a helper, a hook or a table, search for one that already does the same, also in the proofs and on the other side of `browser/` and `server/`. Extend or share that one. Do not test again what another test proves.
 - Put each test beside its code as `<name>.test.ts`. Fake the command runner or `read`. Never call a real CLI from a test.
 - Run one test file with `npm test -- server/plans.test.ts`. `npm test -- --test-name-pattern=<name> <file>` runs one test. At most 6 files run at once.
 - Every test file imports `testing/setup.ts` first. It refuses Git outside a short list. See [Git in the tests](#git-in-the-tests). `npm test` also refuses it in a file that forgets this import. `node --test` cannot, so do not use it.
@@ -13,6 +14,7 @@
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
 - Show a failure as a failure. An empty list means "nothing found", so never return one after an error.
 - Error messages say what the user can do. They never contain command output. The only exception is the sentence that GitHub gives for a merge that it refused.
+- When you change a behaviour, or rename or remove a file or a function, search for its old name and its old rule in `docs/guide.md`, `.agents/docs/` and `.agents/skills/`. In the same pull request, correct every sentence that is no longer true.
 - Prefer deleting code to adding options. Add an abstraction when a second caller exists.
 - Comment only a reason that the code cannot show. Keep it short.
 
@@ -21,7 +23,7 @@
 CI runs every test, every proof, the types, the build and the format on each pull request. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
-2. **Before a push**, run `npm run check`. It runs the format, the types, the build, the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
+2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the types, the build, the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
    ```sh

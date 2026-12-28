@@ -2171,6 +2171,12 @@ for (const [name, stays, stop] of outages)
     const now = await list();
     assert.notDeepEqual(now, before);
     assert.deepEqual((await known()).list, stays ? before : now);
+    // The tab of the project finds its reason with this.
+    if (f.failing.has("topic"))
+      assert.deepEqual(
+        now.errors.map((e) => e.sourceIds),
+        [[f.root]],
+      );
   });
 // Two projects with the same name, each with its own repository and page.
 function neighbours() {

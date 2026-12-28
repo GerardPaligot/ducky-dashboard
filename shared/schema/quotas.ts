@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { accountId } from "./accounts.ts";
+import { text } from "./basics.ts";
 import { orchestratorId, provider } from "./tools.ts";
 
 const quotaWindow = z.object({
@@ -38,6 +39,10 @@ export const quotaLimit = z.union([
 
 export type QuotaLimit = z.infer<typeof quotaLimit>;
 
-export const quotas = z.object({ accounts: z.array(quota) });
+export const quotas = z.object({
+  accounts: z.array(quota),
+  // Why a tool did not answer the last time. Its accounts then have older numbers, or none.
+  errors: z.partialRecord(orchestratorId, text).optional(),
+});
 
 export type Quotas = z.infer<typeof quotas>;
