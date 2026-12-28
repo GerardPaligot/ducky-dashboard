@@ -145,7 +145,7 @@ test("Paseo says which message began the last turn, and not one in the middle of
   );
   assert.equal((await ask(first, "other")).text, undefined);
   process.env.PASEO_HOST = "elsewhere";
-  assert.deepEqual(await asker!("a1"), {});
+  await assert.rejects(asker!("a1"), /Another host/);
 });
 
 test("Orca only knows the last message, and is never sure of it", async () => {

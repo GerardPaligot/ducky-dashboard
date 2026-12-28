@@ -805,8 +805,8 @@ export function createPaseo(
       }
     },
     async asker(agentId) {
-      // Another host keeps this conversation.
-      if (process.env.PASEO_HOST) return {};
+      if (process.env.PASEO_HOST)
+        throw Error("Another host keeps this conversation");
       const db = openTimeline();
       try {
         return { text: askedLast(db, agentId), sure: true };

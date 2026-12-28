@@ -178,7 +178,7 @@ export interface Orchestrator {
   // is, and rejects when only a start of the agent could give the message.
   answer(agentId: string): Promise<Omit<AgentAnswer, "working">>;
   // The message that began the last turn of the agent. Without a text, no message did, or the
-  // tool cannot tell. `sure` when a message in the middle of a turn cannot be taken for it.
+  // tool shows something that nobody can judge. Rejects when it cannot be read. `sure` when a message in the middle of a turn cannot be taken for it.
   asker?(agentId: string): Promise<{ text?: string; sure?: true }>;
   // The worktrees of this checkout that the tool removes itself, without the main
   // one. Empty when the CLI is not installed.

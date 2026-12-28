@@ -8,7 +8,6 @@ import {
   withUnsent,
 } from "../shared/blocked.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
-import { launchBranch } from "../shared/launch.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
 import { type Check } from "../shared/schema/checks.ts";
@@ -31,7 +30,7 @@ import { withoutAddresses } from "./leads.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { describeFinding } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
-import { lastMessage, liveTalk } from "./talks.ts";
+import { lastMessage, liveTalk, notChecked, wasMerged } from "./talks.ts";
 import { describeEarlier, howToAnswer, wordsOf } from "./verdicts.ts";
 import { alone } from "./worktrees.ts";
 
@@ -57,22 +56,6 @@ const atRest = () =>
     "Ducky does not see that this conversation works now. Try again in a minute. If it still refuses, tell the owner.",
   );
 
-// Without a workflow, only GitHub knows that the work was merged.
-async function isMerged(
-  { services, workflows }: Context,
-  { work }: Talk,
-  { repository }: DuckyProject,
-) {
-  if (workflows.run(work)) return false;
-  const branch = launchBranch(work);
-  const found = await services
-    .readOutcomes(repository, [branch])
-    .get(branch)!
-    .catch(() => []);
-  const is = (state: string) => found.some((p) => p.state === state);
-  return is("MERGED") && !is("OPEN");
-}
-
 async function find(
   ducky: Context,
   key: TalkKey,
@@ -83,12 +66,13 @@ async function find(
   const catalog = await directory();
   const talk = liveTalk(ducky, key.work);
   const project = projects.list().find((p) => p.id === talk?.projectId);
-  if (
-    talk?.id !== key.talkId ||
-    !project ||
-    (await isMerged(ducky, talk, project))
-  )
-    return { refused: over() };
+  if (talk?.id !== key.talkId || !project) return { refused: over() };
+  try {
+    if (await wasMerged(ducky, ducky.services, talk.work, project))
+      return { refused: over() };
+  } catch {
+    return { refused: refuse(502, notChecked) };
+  }
   const agentId = projects.assignment(talk.id)?.agentId;
   // Its tool can confirm the start after its first request.
   const agent = catalog.agents.find((a) => a.id === agentId);
@@ -311,7 +295,11 @@ async function whyNot(
   const { asker } = ducky.services.orchestrators.find(
     (o) => o.id === agent.orchestrator,
   )!;
-  const { sure, text } = (await asker?.(agent.id).catch(() => undefined)) ?? {};
+  const asked = await asker?.(agent.id).catch(() => undefined);
+  // A new message of the owner would change nothing.
+  if (!asked)
+    return `Ducky could not read in ${orchestratorNames[agent.orchestrator]} who began this turn, so it does nothing. Tell the owner to use the buttons of the task on the page of Ducky.`;
+  const { sure, text } = asked;
   if (text === undefined) return notYours;
   if (isOfDucky(text))
     return "A message of Ducky began this turn. Only give the answer that it asks for. The owner can ask for more in a message of their own.";
@@ -430,9 +418,10 @@ async function perform(
         return handle({ type: "resend", id, send: sent.requestId });
       if (waits && !last!.answer)
         return handle({ type: "recheck", id, check: last!.requestId });
-      return state.kind === "stopped"
-        ? handle({ type: "resume", id })
-        : refuse(409, "No step of this task failed.");
+      if (state.kind !== "stopped")
+        return refuse(409, "No step of this task failed.");
+      const answer = await workflowEngine.startAgain(id);
+      return answer.status === 200 ? answer : changed(answer);
     }
     case "resume":
       return state.kind === "stopped"
@@ -471,10 +460,11 @@ const done = {
 export const act = (ducky: Context, key: TalkKey, request: TalkRequest) =>
   alone("talk " + key.talkId, async (): Promise<Answer> => {
     const { talks } = ducky;
+    // Another conversation can choose the same word.
     const known = talks
       .of(key.work)
-      .flatMap((t) => t.actions)
-      .find((a) => a.once === request.once);
+      .find((t) => t.id === key.talkId)
+      ?.actions.find((a) => a.once === request.once);
     if (known)
       return isSame(known, request)
         ? ok(done)

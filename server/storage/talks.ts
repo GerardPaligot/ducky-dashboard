@@ -49,6 +49,11 @@ export function openTalks(path: string) {
       const known = get(id);
       if (known) replace({ ...known, failed });
     },
+    // Its work was merged, so it is over for good.
+    end(id: string) {
+      const known = get(id);
+      if (known && !known.merged) replace({ ...known, merged: true });
+    },
     // One whose agent never started. Nothing was said there.
     remove(id: string) {
       transaction(db, () => {

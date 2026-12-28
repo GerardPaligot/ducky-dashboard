@@ -1,7 +1,8 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { test, type TestContext } from "node:test";
 import { type ShownTalk } from "../shared/schema/talks.ts";
 import { talkPath } from "../shared/talks.ts";
 import {
@@ -98,6 +99,11 @@ test("A task with a final check gets one conversation, after the agent that writ
   assert.deepEqual(w.state.asked, []);
 });
 
+const addChief = (w: World) => {
+  w.bots.push({ ...w.bots[0], id: lead, name: "Boss", kind: "chief" });
+  return w.post("bots", { type: "save", bots: w.bots });
+};
+
 test("Without a final check, a task has a conversation only when the owner asks", async (t) => {
   const w = await world(t, { ...automatic, review: undefined });
   const { requestId: work } = await w.launch();
@@ -108,10 +114,7 @@ test("Without a final check, a task has a conversation only when the owner asks"
   const none = await w.post("talks", start);
   assert.equal(none.status, 409);
   assert.match(none.body.error, /Chief of Staff/);
-  w.bots.push({
-    ...{ ...w.bots[0], id: lead, name: "Boss", kind: "chief" as const },
-  });
-  await w.post("bots", { type: "save", bots: w.bots });
+  await addChief(w);
   assert.deepEqual(await w.post("talks", start), {
     status: 200,
     body: { ok: true },
@@ -171,23 +174,159 @@ test("Without a workflow, the conversation ends with a merge or with the next wo
   w.talk();
   assert.equal((await read(w, "", second)).status, 200);
   const { readOutcomes } = w.services;
+  const states = ["MERGED", "OPEN"];
   w.services.readOutcomes = (repository, branches) =>
     new Map(
       branches.map((branch) => [
         branch,
-        Promise.resolve([
-          {
-            number: 7,
-            url: "https://github.com/example/app/pull/7",
-            state: "MERGED" as const,
-          },
-        ]),
+        Promise.resolve(
+          states.map((state, i) => ({
+            ...{ number: 7 + i, state },
+            url: "https://github.com/example/app/pull/" + (7 + i),
+          })),
+        ),
       ]),
     ) as ReturnType<typeof readOutcomes>;
   await w.restart();
+  // Its agent opened another pull request after the merge.
+  assert.equal((await read(w, "", second)).status, 200);
+  states.pop();
   assert.equal((await read(w, "", second)).status, 401);
   const author = w.agent(w.state.started.at(-1)!.requestId);
   assert.equal((await read(w, "/answers/" + author, second)).status, 401);
+});
+
+// The conversation of a task without a workflow, whose agent opened a pull request.
+async function withoutWorkflow(t: TestContext) {
+  const w = await world(t, { ...automatic, final: lead });
+  const request = { ...w.approved(), workflow: undefined };
+  await w.launch(request);
+  const start = (replaces?: string) => {
+    const id = crypto.randomUUID();
+    return w.post("talks", { work: request.requestId, id, replaces });
+  };
+  assert.equal((await start()).status, 200);
+  w.end(w.agent(w.state.talks[0].requestId));
+  w.write(request);
+  w.openPull(request, { mine: true });
+  // Ducky sees the end of the first turn.
+  await w.observe();
+  return Object.assign(w, { start });
+}
+
+test("Without a workflow, the page and the owner also see that the task was merged", async (t) => {
+  const w = await withoutWorkflow(t);
+  assert.deepEqual((await shown(w)).state, { kind: "open" });
+  w.state.pullState = "MERGED";
+  w.pass(10);
+  assert.deepEqual((await shown(w)).state, { kind: "over" });
+  // It is over for good, so GitHub is not asked again.
+  w.state.githubDown = true;
+  w.talk();
+  assert.equal((await read(w)).status, 401);
+  const refused = await w.start();
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /^This task is over/);
+  assert.equal(w.state.talks.length, 1);
+});
+
+test("Nobody starts a conversation about merged work, also when the page did not see the merge", async (t) => {
+  const w = await withoutWorkflow(t);
+  const agent = w.agent(w.state.talks[0].requestId);
+  w.state.agents = w.state.agents.filter((a) => a.id !== agent);
+  w.pass(30);
+  const { id: replaces, state } = await shown(w);
+  assert.equal(state.kind, "gone");
+  w.pass(10);
+  w.state.githubDown = true;
+  const unread = await w.start(replaces);
+  assert.equal(unread.status, 502);
+  assert.match(unread.body.error, /could not check on GitHub/);
+  w.state.githubDown = false;
+  w.state.pullState = "MERGED";
+  assert.equal((await w.start(replaces)).status, 409);
+  // It is over for good.
+  w.pass(10);
+  w.state.githubDown = true;
+  assert.equal((await w.start()).status, 409);
+  assert.equal(w.state.talks.length, 1);
+});
+
+test("Without a workflow, the key opens nothing while GitHub does not say if the task is over", async (t) => {
+  const w = await withoutWorkflow(t);
+  w.talk();
+  w.state.githubDown = true;
+  const { status, body } = await read(w);
+  assert.equal(status, 502);
+  assert.match(body.error, /could not check on GitHub/);
+  w.state.githubDown = false;
+  assert.equal((await read(w)).status, 200);
+});
+
+test("A conversation at rest makes Ducky list no agents", async (t) => {
+  const w = await withoutWorkflow(t);
+  const tool = w.services.orchestrators.find((o) => o.id === "paseo")!;
+  const { inventory } = tool;
+  let listed = 0;
+  tool.inventory = () => {
+    listed++;
+    return inventory();
+  };
+  await w.observe();
+  const alone = listed;
+  w.sql(
+    "UPDATE assignments SET record = json_remove(record, '$.ended') WHERE requestId = ?",
+    w.state.talks[0].requestId,
+  );
+  listed = 0;
+  await w.observe();
+  assert.equal(listed, alone + 1);
+});
+
+// Another agent has the only place, so the conversation of a new task waits.
+async function held(t: TestContext) {
+  const w = await world(t, { ...automatic, review: undefined, final: lead });
+  await w.limit({ type: "mac", running: 1 });
+  const other = w.approved({ taskId: "example/app#2" });
+  await w.plan("earlier", { ...other, workflow: undefined });
+  w.end("earlier");
+  await w.observe();
+  const { requestId: work } = await w.launch();
+  await w.observe();
+  assert.equal(w.state.talks.length, 0);
+  const { id, state } = await shown(w);
+  assert.deepEqual(state, { kind: "waiting" });
+  return Object.assign(w, {
+    ...{ id, other: w.agent(w.state.started[0].requestId) },
+    start: () =>
+      w.post("talks", { work, id: crypto.randomUUID(), replaces: id }),
+  });
+}
+
+test("A conversation that waits for a place says so, and Ducky starts it by itself", async (t) => {
+  const w = await held(t);
+  // The owner cannot start a second one meanwhile.
+  assert.equal((await w.start()).status, 409);
+  w.end(w.other);
+  await w.observe();
+  assert.equal(w.state.talks.length, 1);
+  assert.equal((await shown(w)).id, w.id);
+});
+
+test("One that Ducky does not start any more leaves it to the owner", async (t) => {
+  const w = await held(t);
+  w.sql(
+    `UPDATE workflowRuns SET record = json_set(record, '$.state', json(?))`,
+    JSON.stringify({
+      ...{ kind: "stopped", step: "code", reason: "The agent failed." },
+      at: new Date().toISOString(),
+    }),
+  );
+  assert.deepEqual((await shown(w)).state, {
+    ...{ kind: "failed", reason: "Ducky does not start it by itself now." },
+  });
+  assert.equal((await w.start()).status, 200);
+  assert.equal(w.state.talks.length, 1);
 });
 
 test("A conversation that cannot start holds nothing back, and starts when Ducky needs it", async (t) => {
@@ -295,11 +434,7 @@ test("Ducky waits while the owner talks there, and the task says so", async (t) 
 });
 
 test("The task says that its check waits for the first turn there", async (t) => {
-  const w = await world(t, { ...automatic, review: undefined, final: lead });
-  w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
-  await setMerger(w, "lead");
-  const request = await w.launch();
-  await w.observe();
+  const w = await written(t);
   // Its first turn goes on.
   const [{ requestId }] = w.state.talks;
   w.sql(
@@ -307,9 +442,6 @@ test("The task says that its check waits for the first turn there", async (t) =>
     requestId,
   );
   w.set(w.agent(requestId), { status: "running" });
-  w.write(request);
-  w.openPull(request, { ci: "passed", mine: true, conflicts: false });
-  w.pull({ unresolved: 0, mergeState: "allowed" });
   await w.observe();
   assert.equal(checkers(w).length, 0);
   assert.match(await noteOf(w), /^The Chief of Staff reads the task first\./);
@@ -361,6 +493,28 @@ test("A conversation that is gone gets a successor that knows the earlier answer
   await w.observe();
   assert.equal(w.state.talks.length, 3);
   assert.equal(checkers(w).length, 3);
+});
+
+test("A successor can choose a word that the earlier conversation used", async (t) => {
+  const w = await asking(t);
+  const again = () =>
+    asOwner(w, () => act(w, { do: "check", once: "check-1" }));
+  assert.equal((await again()).status, 200);
+  const [old] = w.state.talks;
+  w.state.agents = w.state.agents.filter(
+    (a) => a.id !== w.agent(old.requestId),
+  );
+  w.pass(30);
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.talks.length, 2);
+  assert.equal(checkers(w).length, 2);
+  await answer(w, question);
+  await w.observe();
+  assert.equal((await again()).status, 200);
+  await w.observe();
+  assert.equal(checkers(w).length, 3);
+  assert.deepEqual(await actionsOf(w), ["check", "check"]);
 });
 
 test("A turn of the owner that failed loses no conversation", async (t) => {
@@ -804,6 +958,162 @@ test("The owner starts again a check that gave no answer", async (t) => {
   assert.equal(checkers(w).length, 2);
 });
 
+test("The owner starts an agent again that failed twice", async (t) => {
+  const w = await world(t, { ...automatic, review: undefined, final: lead });
+  await setMerger(w, "lead");
+  const author = w.agent((await w.launch()).requestId);
+  await w.observe();
+  const fail = async () => {
+    w.end(author, { status: "failed" });
+    await w.observe();
+  };
+  await fail();
+  assert.equal(w.state.sent.length, 1);
+  await fail();
+  assert.equal(await w.at(), "stopped code");
+  // Resume only continues the workflow, which stops for the same reason.
+  await asOwner(w, () => act(w, { do: "resume" }));
+  await w.observe();
+  assert.equal(await w.at(), "stopped code");
+  assert.equal(w.state.sent.length, 1);
+  const { status } = await asOwner(w, () => act(w, { do: "again" }));
+  assert.equal(status, 200);
+  await w.observe();
+  assert.equal(w.state.sent.length, 2);
+  const [, { id, prompt }] = w.state.sent;
+  assert.equal(id, author);
+  assert.match(
+    prompt,
+    /the owner asked for it:\n> The agent failed\. First look/,
+  );
+  assert.equal(await w.at(), "waiting code");
+  // Once: the next failure is another one.
+  await fail();
+  assert.equal(w.state.sent.length, 3);
+  assert.match(w.state.sent[2].prompt, /^Ducky starts you again/);
+  await fail();
+  assert.equal(w.state.sent.length, 3);
+  assert.equal(await w.at(), "stopped code");
+});
+
+test("The owner starts an agent again where Ducky starts none by itself", async (t) => {
+  const w = await world(t, { ...automatic, review: undefined, final: lead });
+  const author = w.agent((await w.launch()).requestId);
+  await w.observe();
+  // While the message goes out, nothing is left that a crash could repeat.
+  const left: unknown[] = [];
+  w.state.answer = async () => {
+    const db = new DatabaseSync(w.services.dbPath!);
+    left.push(
+      db.prepare("SELECT record ->> '$.again' AS a FROM workflowRuns").get()!.a,
+    );
+    db.close();
+  };
+  for (const sent of [0, 1]) {
+    w.end(author, { status: "failed" });
+    await w.observe();
+    assert.equal(w.state.sent.length, sent);
+    assert.equal(await w.at(), "stopped code");
+    await asOwner(w, () => act(w, { do: "again" }));
+    await w.observe();
+    assert.equal(w.state.sent.length, sent + 1);
+  }
+  assert.deepEqual(left, [null, null]);
+});
+
+test("The owner starts a reviewer again that failed twice", async (t) => {
+  const w = await world(t, { ...automatic, final: lead });
+  await setMerger(w, "lead");
+  const request = await w.launch();
+  await w.observe();
+  w.write(request);
+  w.openPull(request, { mine: true });
+  await w.observe();
+  const reviewer = w.agent(w.state.started.at(-1)!.requestId);
+  for (let n = 0; n < 2; n++) {
+    w.end(reviewer, { status: "failed" });
+    await w.observe();
+  }
+  assert.equal(await w.at(), "stopped review");
+  const sent = w.state.sent.length;
+  await asOwner(w, () => act(w, { do: "again" }));
+  await w.observe();
+  assert.equal(w.state.sent.length, sent + 1);
+  const { id, prompt } = w.state.sent.at(-1)!;
+  assert.equal(id, reviewer);
+  assert.match(prompt, /the owner asked for it:\n> Bot 2: The agent failed/);
+  assert.equal(await w.at(), "waiting review");
+});
+
+test("What the owner asked to start again waits for its tool, and is done once", async (t) => {
+  // The owner opens the pull requests, so an agent without work leaves the task waiting.
+  const w = await world(t, { openPR: false });
+  await addChief(w);
+  const { requestId: work } = await w.launch();
+  const author = w.agent(work);
+  await w.post("talks", { work, id: crypto.randomUUID() });
+  w.end(w.agent(w.state.talks[0].requestId));
+  w.end(author, { status: "failed" });
+  await w.observe();
+  assert.equal(await w.at(), "stopped code");
+  await asOwner(w, () => act(w, { do: "again" }));
+  w.end(author);
+  w.pass(3);
+  w.state.down = ["paseo"];
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  w.state.down = [];
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  for (let n = 0; n < 2; n++) {
+    w.end(author);
+    w.pass(3);
+    await w.observe();
+  }
+  assert.equal(w.state.sent.length, 1);
+  assert.equal(await w.at(), "waiting open");
+});
+
+test("What the owner asked to start again is forgotten once the task waits for them", async (t) => {
+  const w = await world(t, { openPR: false });
+  await addChief(w);
+  const request = await w.launch();
+  const author = w.agent(request.requestId);
+  const start = { work: request.requestId, id: crypto.randomUUID() };
+  await w.post("talks", start);
+  w.end(w.agent(w.state.talks[0].requestId));
+  w.end(author, { status: "failed" });
+  await w.observe();
+  await asOwner(w, () => act(w, { do: "again" }));
+  w.write(request);
+  w.pass(3);
+  await w.observe();
+  assert.equal(await noteOf(w), "Choose Open PR.");
+  w.end(author, { status: "failed" });
+  await w.observe();
+  assert.equal(await w.at(), "stopped open");
+  assert.equal(w.state.sent.length, 0);
+});
+
+test("What the owner asked to start again is forgotten once the step goes on", async (t) => {
+  const w = await world(t, { ...automatic, review: undefined, final: lead });
+  const request = await w.launch();
+  const author = w.agent(request.requestId);
+  await w.observe();
+  w.end(author, { status: "failed" });
+  await w.observe();
+  await asOwner(w, () => act(w, { do: "again" }));
+  // Its work is there after all.
+  w.write(request);
+  await w.observe();
+  const sent = w.state.sent.length;
+  w.end(author, { status: "failed" });
+  await w.observe();
+  await w.observe();
+  assert.equal(await w.at(), "stopped open");
+  assert.equal(w.state.sent.length, sent);
+});
+
 test("The owner resumes a workflow that stopped, and stops it", async (t) => {
   const w = await written(t);
   // Its author is gone, so the workflow stops.
@@ -891,20 +1201,24 @@ for (const tool of ["paseo", "orca"] as const)
     assert.equal((await act(w, { do: "stop" })).status, 200);
   });
 
+test("When Ducky cannot read who began a turn, the owner uses the buttons", async (t) => {
+  const w = await asking(t);
+  const tool = w.services.orchestrators.find((o) => o.id === "paseo")!;
+  const { asker } = tool;
+  w.talk();
+  for (const broken of [() => Promise.reject(Error("private")), undefined]) {
+    tool.asker = broken;
+    const { status, body } = await act(w, { do: "stop" });
+    assert.equal(status, 409);
+    assert.match(body.error, /could not read in Paseo.*buttons of the task/);
+  }
+  assert.equal((await read(w)).status, 200);
+  tool.asker = asker;
+  assert.equal((await act(w, { do: "stop" })).status, 200);
+});
+
 test("Orca cannot tell who began a turn, so Ducky first sees its own turn end", async (t) => {
-  const w = await world(
-    t,
-    { ...automatic, review: undefined, final: lead },
-    "orca",
-  );
-  w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
-  const request = await w.launch();
-  await w.observe();
-  w.write(request);
-  w.openPull(request, { ci: "passed", mine: true, conflicts: false });
-  w.pull({ unresolved: 0, mergeState: "allowed" });
-  await w.observe();
-  assert.equal(checkers(w).length, 1);
+  const w = await checking(t, { by: "you", tool: "orca" });
   // The owner writes in the middle of the check.
   w.talk();
   const refused = await act(w, { do: "stop" });

@@ -283,7 +283,7 @@ export function createContext(
     images.shown,
     (visible) => roadmapEngine.shown(visible),
     (visible) => lessonEngine.shown(visible),
-    talks.shown,
+    talks,
     csrf,
   );
   const workflowEngine = createWorkflows(

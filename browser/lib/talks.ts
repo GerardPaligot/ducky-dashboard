@@ -47,6 +47,10 @@ export function talkLabel({
 }: Pick<ShownTalk, "orchestrator" | "state">): { tone?: string; text: string } {
   const tool = orchestratorNames[orchestrator];
   switch (state.kind) {
+    case "waiting":
+      return {
+        text: "It did not start yet. Ducky starts it as soon as it can.",
+      };
     case "starting":
       return { text: `It starts. ${tool} does not list it yet.` };
     case "open":

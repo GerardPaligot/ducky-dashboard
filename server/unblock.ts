@@ -38,9 +38,9 @@ import { hiddenIn } from "./linked.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { giveKey } from "./reviews.ts";
 import { type Services } from "./services.ts";
-import { answeredBy, heardBy, silent } from "./slots.ts";
+import { answeredBy, heardBy, silent, toTalk } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import { type createTalking, type Listener } from "./talking.ts";
+import { type createTalking } from "./talking.ts";
 import { hasFailed, isAtWork, stop, wait } from "./turns.ts";
 import {
   type Decision,
@@ -156,7 +156,6 @@ export function createUnblock(
     launchFor,
     start,
     talking,
-    toTalk,
     turnOf,
   }: {
     address: () => string;
@@ -174,17 +173,6 @@ export function createUnblock(
     talking: Pick<
       ReturnType<typeof createTalking>,
       "isUnread" | "message" | "ready"
-    >;
-    toTalk: (
-      to: Listener,
-    ) => Pick<
-      ApprovedLaunch,
-      | "account"
-      | "existingAgentId"
-      | "model"
-      | "orchestrator"
-      | "provider"
-      | "reasoning"
     >;
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
@@ -654,9 +642,10 @@ export function createUnblock(
     if (!agent || !isAtRest(agent)) return;
     // One that ended its turn can have asked something, so who can read it goes first.
     const again =
-      (failed || !looks) &&
-      !whyNotAgain(stores, run) &&
-      !wasRestarted(run, step, agent.id);
+      !!run.again ||
+      ((failed || !looks) &&
+        !whyNotAgain(stores, run) &&
+        !wasRestarted(run, step, agent.id));
     if (!looks && !again) return;
     const place = placeIn(run, { step, ...(failed && { failed }) });
     if (run.restored) return stop(place, restored);
@@ -683,7 +672,8 @@ export function createUnblock(
     // Before the start, so that a crash cannot start another one.
     const reason = why(decision) ?? "Its agent ended its turn.";
     const sent: Sent = {
-      ...{ kind: "sent", at: now(), by: "ducky", requestId: randomUUID() },
+      ...{ kind: "sent", at: now(), requestId: randomUUID() },
+      ...(run.again ? { by: "you", talk: true } : { by: "ducky" }),
       text: againText(reason),
     };
     workflows.addBlock(run.id, {

@@ -1,5 +1,5 @@
 // Which agent is the conversation of which task, and what the pages see of it.
-import { justLaunched } from "../shared/launch.ts";
+import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -10,6 +10,8 @@ import { hashOf } from "./leads.ts";
 import { accessTo } from "./linked.ts";
 import { silence } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { type Services } from "./services.ts";
+import { type Outcome } from "./sources/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 
 type Known = Pick<Stores, "projects" | "talks" | "workflows">;
@@ -21,6 +23,7 @@ const later = (a: Assignment, b: Assignment) =>
 function isOver({ talks, workflows }: Known, talk: Talk) {
   const run = workflows.run(talk.work);
   if (run || talk.workflow) return !run || !!run.dismissed;
+  if (talk.merged) return true;
   const isNewer = (other: { taskId?: string; projectId: string }, at: string) =>
     !!talk.taskId &&
     other.taskId === talk.taskId &&
@@ -38,6 +41,32 @@ export function liveTalk(stores: Known, work: string) {
   return talk && !isOver(stores, talk) ? talk : undefined;
 }
 
+export const notChecked =
+  "Ducky could not check on GitHub if this task is over. Try again in a minute.";
+
+const isMerged = (found: Outcome[]) =>
+  found.some((p) => p.state === "MERGED") &&
+  !found.some((p) => p.state === "OPEN");
+
+// Whether this work was merged, and its conversation is over then. The run of a workflow
+// says it itself. Rejects when GitHub does not answer.
+export async function wasMerged(
+  { talks, workflows }: Known,
+  { readOutcomes }: Pick<Services, "readOutcomes">,
+  work: string,
+  { repository }: Pick<DuckyProject, "repository">,
+) {
+  if (workflows.run(work)) return false;
+  const last = talks.last(work);
+  if (last?.merged) return true;
+  const branch = launchBranch(work);
+  const merged = isMerged(
+    await readOutcomes(repository, [branch]).get(branch)!,
+  );
+  if (merged && last) talks.end(last.id);
+  return merged;
+}
+
 // The conversation that this key belongs to, as long as its task is not over. `find` in
 // `server/deeds.ts` refuses the one of an earlier conversation.
 export function findTalk(stores: Known, key: string): TalkKey | undefined {
@@ -51,11 +80,12 @@ export function findTalk(stores: Known, key: string): TalkKey | undefined {
 export function lastMessage(
   { projects }: Pick<Stores, "projects">,
   { id }: Pick<Talk, "id">,
+  // For who asks about several.
+  launches?: Assignment[],
 ) {
   const launch = projects.assignment(id);
   if (!launch?.agentId) return launch;
-  return projects
-    .allAssignments()
+  return (launches ?? projects.allAssignments())
     .filter((a) => a.existingAgentId === launch.agentId)
     .reduce(later, launch);
 }
@@ -95,7 +125,12 @@ export function createTalks(stores: Known) {
     if (isOver(stores, talk)) return { kind: "over" };
     const launch = projects.assignment(talk.id);
     if (!launch)
-      return { kind: "failed", reason: talk.failed ?? "It did not start." };
+      return !talk.failed && workflows.run(talk.work)?.state.kind === "waiting"
+        ? { kind: "waiting" }
+        : {
+            kind: "failed",
+            reason: talk.failed ?? "Ducky does not start it by itself now.",
+          };
     const { agentId, orchestrator } = launch;
     const { errors, older, absent } = catalog;
     if ([errors, older, absent].flat().includes(orchestrator))
@@ -123,10 +158,9 @@ export function createTalks(stores: Known) {
       const known = new Map(talks.list().map((t) => [t.id, t]));
       if (!known.size) return agents;
       const owners = new Map(
-        projects.starts().flatMap(({ agentId, requestId }) => {
-          const talk = known.get(requestId);
-          return agentId && talk ? [[agentId, talk] as const] : [];
-        }),
+        projects
+          .agentsOf([...known.keys()])
+          .map((a) => [a.agentId, known.get(a.requestId)!] as const),
       );
       return agents.map((agent) => {
         const talk = owners.get(agent.id);
@@ -134,6 +168,15 @@ export function createTalks(stores: Known) {
           ? { ...agent, ...unlinked, chat: talk.projectId, talk: talk.work }
           : agent;
       });
+    },
+    // What a refresh read about the pull requests of the agents, so the page asks GitHub
+    // nothing more.
+    noteMerged(pulls: Map<string, { found: Outcome[] }>) {
+      for (const { id, work } of this.live()) {
+        const agentId = projects.assignment(work)?.agentId;
+        const { found } = pulls.get(agentId ?? "") ?? {};
+        if (!workflows.run(work) && found && isMerged(found)) talks.end(id);
+      }
     },
     shown(catalog: Catalog, visible: Pick<DuckyProject, "id">[]): ShownTalk[] {
       const all = talks.list();

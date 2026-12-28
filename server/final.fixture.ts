@@ -10,6 +10,7 @@ import {
 } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import {
   automatic,
@@ -46,6 +47,7 @@ export async function written(
     heal,
     pull,
     settings,
+    tool,
   }: {
     by?: "you" | "lead";
     byYou?: true;
@@ -53,12 +55,14 @@ export async function written(
     heal?: true;
     pull?: Partial<PR>;
     settings?: Partial<Workflow>;
+    tool?: OrchestratorId;
   } = {},
 ) {
-  const w = await world(t, {
-    ...{ ...automatic, review: undefined, final: lead },
-    ...settings,
-  });
+  const w = await world(
+    t,
+    { ...automatic, review: undefined, final: lead, ...settings },
+    tool,
+  );
   w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
   if (by === "lead") await setMerger(w, by);
   if (heal) {

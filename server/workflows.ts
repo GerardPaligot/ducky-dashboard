@@ -153,6 +153,7 @@ import {
   heardBy,
   silent,
   toStart,
+  toTalk,
   type Held,
   type Launcher,
   type Slots,
@@ -1430,7 +1431,10 @@ export function createWorkflows(
       !next.local &&
       !pull &&
       turns.code.kind === "done" &&
-      (openBlock(run) || !whyOwner(stores, run) || !whyNotAgain(stores, run))
+      (run.again ||
+        openBlock(run) ||
+        !whyOwner(stores, run) ||
+        !whyNotAgain(stores, run))
     )
       facts.work = await workOf(run, project.sourceId, catalog);
     const reviewed = reviewers.flatMap((r) => of(r) ?? []);
@@ -1581,14 +1585,6 @@ export function createWorkflows(
         : "The workflow of this project is off. Turn it on, or choose Fix conflicts.";
 
   const offAt = (step: StepId) => (sourceId: string) => whyOff(sourceId, step);
-
-  // What makes a launch a message to the conversation of its task, which keeps its account
-  // and its model.
-  const toTalk = ({ agentId, launch }: Listener) => ({
-    ...{ existingAgentId: agentId, orchestrator: launch.orchestrator },
-    provider: launch.provider!,
-    ...{ account: undefined, model: undefined, reasoning: undefined },
-  });
 
   // What only the agent of a final check gets, so nothing that Ducky keeps holds it: a
   // new key, or what is missing.
@@ -2085,11 +2081,11 @@ export function createWorkflows(
   }
 
   const talking = createTalking(stores, talks, {
-    ...{ address, directory, launchFor, start, turnOf },
+    ...{ address, directory, launchFor, services, start, turnOf },
   });
 
   const unblock = createUnblock(services, stores, {
-    ...{ launchFor, start, turnOf, address, talking, toTalk },
+    ...{ launchFor, start, turnOf, address, talking },
   });
 
   // A pause of its code. It then waits, and nothing is read or decided. The next check
@@ -2206,6 +2202,10 @@ export function createWorkflows(
           },
         }),
         ...{ result, dismissed, seen: undefined },
+        // Forgotten once the step goes on, or once it waits for the owner.
+        ...((decision.kind !== "waiting" || decision.you) && {
+          again: undefined,
+        }),
         ...(result && { late: undefined }),
       });
     if (blocked || decision.kind === "note") return blocked && change(blocked);
@@ -2579,7 +2579,7 @@ export function createWorkflows(
   }
 
   // The next check continues it. It decides again from everything that is true then.
-  function resume(run: Run, at?: string, idle?: Set<string>) {
+  function resume(run: Run, at?: string, idle?: Set<string>, again?: true) {
     const { id, state } = run;
     // Another click was first.
     if (!run.dismissed && state.kind !== "stopped") return ok();
@@ -2590,7 +2590,7 @@ export function createWorkflows(
       );
     if (at && state.kind === "stopped" && state.at !== at)
       return refuse(409, "This workflow changed. Check it again.");
-    workflows.resume(id);
+    workflows.resume(id, again);
     if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
   }
@@ -2896,7 +2896,7 @@ export function createWorkflows(
       const list = workflows
         .runs()
         .filter((run) => !run.dismissed || goingOn(run).length);
-      if (!list.length && !talks.live().length) return;
+      if (!list.length && !talking.hasUnsettled()) return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
       const awake = await woken(list);
@@ -2920,6 +2920,14 @@ export function createWorkflows(
       await talking.settle(catalog);
     },
     startTalk: talking.byOwner,
+    // Continues a stopped workflow, and tells the agent that stopped to go on. The owner
+    // asked for it in the conversation of the task.
+    startAgain: (id: string) =>
+      alone("workflow " + id, async () => {
+        const run = workflows.run(id)!;
+        const idle = run.next.local && (await idleReviewers(run));
+        return resume(run, undefined, idle, true);
+      }),
     // Puts another answer in the place of the last one of the final check. The owner asked
     // for it in the conversation of the task.
     replaceAnswer(

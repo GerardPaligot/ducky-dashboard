@@ -1,6 +1,6 @@
 // The conversation of a task with the Chief of Staff: what its agent is told, what it can do
 // when the owner asks, and which one a task has.
-import { leadBlanks } from "./chat.ts";
+import { fillLead, leadBlanks } from "./chat.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
@@ -11,17 +11,6 @@ export const talkJob = "task-lead" satisfies ProfileId;
 
 export const talkPath = "/api/talk";
 
-// These stand for what only its agent gets.
-export const talkBlanks = {
-  address: leadBlanks.address,
-  key: leadBlanks.key,
-};
-
-export const fillTalk = (prompt: string, address: string, key: string) =>
-  prompt
-    .replaceAll(talkBlanks.address, () => address)
-    .replaceAll(talkBlanks.key, () => key);
-
 // Every message that Ducky writes there begins with it, also the first one. So Ducky knows
 // that the owner did not begin that turn.
 const mark = "Message of Ducky ";
@@ -31,7 +20,7 @@ export const isOfDucky = (text: string) => text.trimStart().startsWith(mark);
 const heading = (id: string, says: string) =>
   `${mark}${id}. The owner did not write it. ${says}`;
 
-const call = `curl -sS -H "Authorization: Bearer ${talkBlanks.key}" ${talkBlanks.address}${talkPath}`;
+const call = `curl -sS -H "Authorization: Bearer ${leadBlanks.key}" ${leadBlanks.address}${talkPath}`;
 
 const ownPlace =
   "Another agent can write in your worktree, or it can be behind. Change nothing in it: no branch, commit or file. Never detach, reset or stash there.";
@@ -86,7 +75,7 @@ export const talkMessage = (
   address: string,
   key: string,
 ) =>
-  fillTalk(
+  fillLead(
     [
       heading(
         id,

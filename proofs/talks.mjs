@@ -232,6 +232,12 @@ await prove(async (tools) => {
   await visit();
   await says("It did not start. Boss: choose an account.");
   await views("failed");
+  // One that waits for a place needs nobody.
+  now({ kind: "waiting" });
+  await visit();
+  await says("It did not start yet. Ducky starts it as soon as it can.");
+  assert.equal(await talk.getByRole("button").count(), 0);
+  await views("waiting");
   now({ kind: "gone" });
   const [{ id: replaces }] = synthetic.talks;
   await visit();

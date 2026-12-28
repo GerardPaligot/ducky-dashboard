@@ -101,7 +101,7 @@ export function createSnapshots(
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
   showLessons: LessonEngine["shown"],
-  showTalks: Talks["shown"],
+  talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
 ) {
   const {
@@ -511,6 +511,7 @@ export function createSnapshots(
           counts.get(run.id) ?? countFindings([]),
         ),
       );
+    talks.noteMerged(checked.pulls);
     const agents = progress.apply({ ...result, agents: kept }, checked, runs);
     const overlaps = await showOverlaps(
       { ...result, agents },
@@ -578,7 +579,7 @@ export function createSnapshots(
       github: services.points.status(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
-      talks: showTalks(catalog, visible),
+      talks: talks.shown(catalog, visible),
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible),
       screenshots,

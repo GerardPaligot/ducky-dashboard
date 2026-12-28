@@ -4,7 +4,6 @@ import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
 import { chat } from "./chats.ts";
-import { shownTalk } from "./talks.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
@@ -27,6 +26,7 @@ import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
+import { shownTalk } from "./talks.ts";
 import { shownWorkflows } from "./workflows.ts";
 
 // One line for each field, in alphabetical order.
@@ -38,7 +38,6 @@ export const snapshot = z.object({
   bots: z.array(bot).optional(),
   // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
-  talks: z.array(shownTalk).optional(),
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
   designs: z.array(shownDesign).optional(),
@@ -105,6 +104,8 @@ export const snapshot = z.object({
   suggestions: z.array(suggestion).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.
   refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
+  // The last one of each task. Only the overview has them.
+  talks: z.array(shownTalk).optional(),
   // The open tasks of the owner in each list of a linked project. One that this
   // refresh could not read completely is missing.
   taskLists: z.record(text, z.array(text)).optional(),

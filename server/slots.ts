@@ -124,6 +124,13 @@ export const heardBy = (
   account: projects.agentAccount(agentId) ?? launch.account,
 });
 
+// What makes a launch a message to that conversation, which keeps its account and its model.
+export const toTalk = ({ agentId, launch }: Listener) => ({
+  ...{ existingAgentId: agentId, orchestrator: launch.orchestrator },
+  provider: launch.provider!,
+  ...{ account: undefined, model: undefined, reasoning: undefined },
+});
+
 // The agents that the step of a run still has to start.
 export function toStart(
   run: Run,

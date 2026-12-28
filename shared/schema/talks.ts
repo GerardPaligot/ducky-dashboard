@@ -68,6 +68,8 @@ export const talk = z.object({
   at,
   // Why it took the place of an earlier one.
   after: text.optional(),
+  // Without a workflow, only GitHub says that the work was merged. Ducky saw it.
+  merged: z.literal(true).optional(),
   // Why its agent did not start. Ducky tries again when it needs the conversation.
   failed: text.optional(),
   actions: z.array(talkAction),
@@ -85,6 +87,8 @@ export const shownTalk = talk
     // Absent while nobody knows it.
     agentId: resourceId.optional(),
     state: z.discriminatedUnion("kind", [
+      // Something holds back its start, such as a limit. Ducky tries again by itself.
+      z.object({ kind: z.literal("waiting") }),
       // It started, and its tool does not list it yet.
       z.object({ kind: z.literal("starting") }),
       // It waits for the owner or for Ducky.

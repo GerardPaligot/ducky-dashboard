@@ -2,6 +2,7 @@
 // Ducky, and when the turn of such a message ended.
 import { randomBytes, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
+import { fillLead } from "../shared/chat.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type ApprovedLaunch,
@@ -11,7 +12,7 @@ import {
 import { type StepId, type Run } from "../shared/schema/workflows.ts";
 import { type Talk, type TalkStart } from "../shared/schema/talks.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { fillTalk, talkJob, talkMessage } from "../shared/talks.ts";
+import { talkJob, talkMessage } from "../shared/talks.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
 import { workflowOf } from "../shared/workflows.ts";
 import { type Planning } from "./launch.ts";
@@ -19,9 +20,16 @@ import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { refuse, type Answer } from "./route.ts";
+import { type Services } from "./services.ts";
 import { silent } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import { lastMessage, liveTalk, type Talks } from "./talks.ts";
+import {
+  lastMessage,
+  liveTalk,
+  notChecked,
+  wasMerged,
+  type Talks,
+} from "./talks.ts";
 import { isAtWork, wait, withoutProject } from "./turns.ts";
 import { type Next, type Starting, type Turn } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
@@ -34,6 +42,8 @@ type Settings = Pick<
   "account" | "bot" | "model" | "orchestrator" | "provider" | "reasoning"
 >;
 
+const noWork = "This task is over, or it has no agent.";
+
 type Work = Pick<Talk, "work" | "projectId" | "taskId" | "title">;
 
 export function createTalking(
@@ -43,6 +53,7 @@ export function createTalking(
     address,
     directory,
     launchFor,
+    services,
     start,
     turnOf,
   }: {
@@ -54,6 +65,7 @@ export function createTalking(
       how: Omit<Planning, "planned" | "approvedBot">,
       byOwner?: true,
     ) => ReturnType<Starting["begin"]>;
+    services: Pick<Services, "readOutcomes">;
     start: (
       run: Run,
       starting: Starting,
@@ -134,7 +146,7 @@ export function createTalking(
         ...how,
         asApproved: true,
         talk: { title, place: projects.assignment(work)?.workspaceId },
-        fill: (prompt) => fillTalk(prompt, address(), giveKey(id)),
+        fill: (prompt) => fillLead(prompt, address(), giveKey(id)),
       },
       byOwner,
     );
@@ -246,8 +258,20 @@ export function createTalking(
     return { agentId: agent.id, launch };
   }
 
+  // The conversations whose last message Ducky did not see end.
+  function unsettled() {
+    const live = talks.live();
+    if (!live.length) return [];
+    const launches = projects.allAssignments();
+    return live.flatMap((talk) => {
+      const last = lastMessage(stores, talk, launches);
+      return last && !last.ended ? [{ talk, last }] : [];
+    });
+  }
+
   return {
     isUnread,
+    hasUnsettled: () => unsettled().length > 0,
     // Who gets the next message of Ducky. Else what the workflow waits for: its
     // conversation starts first, or somebody talks there.
     async ready(
@@ -310,11 +334,8 @@ export function createTalking(
     // Remembers which messages of Ducky ended, with their turn or with their answer. What the
     // agent does later is for the owner, who can write before that turn ends.
     async settle(catalog: Catalog) {
-      for (const talk of talks.live()) {
-        const last = lastMessage(stores, talk);
+      for (const { talk, last } of unsettled()) {
         if (
-          !last ||
-          last.ended ||
           silent(catalog, last.orchestrator) ||
           hiddenIn(projects, catalog, last)
         )
@@ -335,7 +356,14 @@ export function createTalking(
         const code = projects.assignment(work);
         const run = workflows.run(work);
         if (!code || code.existingAgentId || run?.dismissed)
-          return refuse(409, "This task is over, or it has no agent.");
+          return refuse(409, noWork);
+        const project = projects.list().find((p) => p.id === code.projectId);
+        try {
+          if (project && (await wasMerged(stores, services, work, project)))
+            return refuse(409, noWork);
+        } catch {
+          return refuse(502, notChecked);
+        }
         const known = liveTalk(stores, work);
         const changed = refuse(
           409,

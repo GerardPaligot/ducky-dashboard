@@ -778,16 +778,16 @@ The task shows every check with its answer, its reason, its commit, what you wro
 
 A task with a final check has one conversation with the Chief of Staff, from its start to its merge. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
-It starts in the worktree of the task, after the agent that writes the code. It reads the task, says in a few lines what it will check at the end, and waits. While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
+It starts in the worktree of the task, after the agent that writes the code. If the tool of the Chief of Staff does not know this worktree, it gets a new one. It reads the task, says in a few lines what it will check at the end, and waits. While it reads the task, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
 
-Open the task and choose **Talk to the Chief of Staff**. This opens the conversation in Paseo or Orca, at every stage of the work. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings and the last answer of each agent.
+Open the task and choose **Talk to the Chief of Staff**. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings and the last answer of each agent.
 
 You can also ask it to do something:
 
 - **Send a message** to the author when the final check waits for you, or to an agent that is blocked.
 - **Start a new final check**, with or without a text for it.
 - **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**.
-- **Start again** a step that failed.
+- **Start again** a step that failed. Its agent gets a message to go on, also after it failed twice. **Resume** alone does not do that.
 - **Resume** the workflow, or **stop** it.
 
 Ducky does each action once, after the same checks as the buttons of the page. If it refuses, the conversation tells you why. The task shows each action with its time.
@@ -795,7 +795,7 @@ Ducky does each action once, after the same checks as the buttons of the page. I
 - It acts only in a turn that you started. In a turn that Ducky started, it can only give the answer that Ducky asked for. With Orca, wait a minute after such a turn before you ask for an action.
 - It never merges, approves a plan, gives a permission, changes a setting, or acts on another task. Its prompt tells it to write no file and to push nothing.
 - While you talk, the other agents go on: the author gets its messages, and the reviewers start. The end of its turn sends no notification. Only a question of a final check, a question about a blocked agent, or a permission that it waits for needs you.
-- A task without a final check has no conversation by itself. If the project has a Chief of Staff, the same button starts one. A task from before this update gets its conversation at its next final check, or with this button.
+- A task without a final check has no conversation by itself, unless the Chief of Staff looks at a blocked agent there. If the project has a Chief of Staff, the same button starts one. If the task follows no workflow, it can only read and answer you. A task from before this update gets its conversation at its next final check, or with this button.
 - If the conversation is gone or cannot get a message, Ducky starts another one with the earlier answers and your texts, and the task says why. What you only said in the earlier conversation is lost. Its key then opens nothing. If the new one is lost too before it gets a message, Ducky asks you.
 - After the merge, or after you stop the workflow, it can do nothing more. You can read it until you remove the worktree. The [clean up](#find-forgotten-work-and-clean-up-worktrees) says before that it goes away too.
 
@@ -1379,7 +1379,7 @@ Each number says how much it changed since the period before, with the same numb
 
 **The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none. When Ducky counts for less than these days, the page says since when, because the older steps and their cost are missing there.
 
-**The Chief of Staff** says how many final checks ended with **Merge**, **Send back** or **Ask you**. **Decided without you** uses the same rule as the [history of the setting](#let-ducky-merge). A check without an answer decided nothing. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
+**The Chief of Staff** says how many final checks ended with **Merge**, **Send back** or **Ask you**. **Decided without you** uses the same rule as the [history of the setting](#let-ducky-merge). A check without an answer decided nothing. An answer that you had changed in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task) counts as one more, and not as decided without you. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
 
 ### What each number means
 
@@ -1499,7 +1499,7 @@ Open an agent and read **Last message**. It shows the last thing that the agent 
 
 - A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
 - An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.
-- Ducky reads the message when you open the panel, and does not store it. When a step of a plan needs you, Ducky also reads it for the [Chief of Staff](#create-the-chief-of-staff). It stores only the answer of a blocked agent, with its workflow, if you [let the Chief of Staff answer it](#let-the-chief-of-staff-answer-a-blocked-agent). The agent does not start, and stays unread in Paseo or Orca.
+- Ducky reads the message when you open the panel, and does not store it. When a step of a plan needs you, Ducky also reads it for the [Chief of Staff](#create-the-chief-of-staff), and for the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), when it asks for the answer of one of its agents. It stores only the answer of a blocked agent, with its workflow, if you [let the Chief of Staff answer it](#let-the-chief-of-staff-answer-a-blocked-agent). The agent does not start, and stays unread in Paseo or Orca.
 - **With Paseo**, some older conversations are not in its local database. Paseo would have to start the agent to read them, so Ducky asks you to open it in Paseo.
 - **With Orca**, Ducky can read the latest 100 entries of a conversation. The panel says so when Orca gives only a part.
 

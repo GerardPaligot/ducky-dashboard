@@ -396,7 +396,9 @@ export function openWorkflows(path: string) {
       const known = get(id);
       if (!known || known.dismissed || known.state.kind === "stopped") return;
       raiseFormat(db, blockSince(value));
-      replace({ ...known, blocks: [...(known.blocks ?? []), value] });
+      const blocks = [...(known.blocks ?? []), value];
+      // The owner asked for one message.
+      replace({ ...known, blocks, again: undefined });
     },
     // Changes the last blocked agent, unless something else happened to it since `seen`.
     changeBlock(id: string, seen: Block, value: Block, more?: Partial<Run>) {
@@ -430,7 +432,8 @@ export function openWorkflows(path: string) {
       if (known) replace({ ...known, reviews });
     },
     // Never one that the owner stopped, because that one is dismissed.
-    resume(id: string) {
+    // With `again`, the agent that stopped gets a message to go on.
+    resume(id: string, again?: true) {
       const known = get(id);
       if (!known || known.dismissed || known.state.kind !== "stopped") return;
       const { step, at } = known.state;
@@ -440,6 +443,7 @@ export function openWorkflows(path: string) {
         resumed: known.resumed ?? at ?? known.createdAt,
         // What waits for the last commit has its whole time again.
         ...{ unsure: undefined, seenHead: undefined, restored: undefined },
+        again,
       });
     },
     // Remembers whether the pull request of a stopped one is closed.

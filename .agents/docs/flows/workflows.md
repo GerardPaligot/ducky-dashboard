@@ -72,7 +72,7 @@ A workflow can end with a check by a teammate of the kind `chief`. Each check is
 - It cannot merge, start or stop anything. The answer "Merge" is only one of the conditions of a merge.
 - **Known limit.** As for the key of a lead, it is not a sandbox. The agent runs with the rights of the owner, and only its prompt forbids the rest.
 
-`history` in the snapshot has the last ten answers of each checkout, how many said "Merge", and how many of those the owner merged with that commit. What Ducky merged counts only in the first number.
+`history` in the snapshot has the last ten answers of each checkout, how many said "Merge" without the owner asking for it in the conversation, and how many of those the owner merged with that commit. What Ducky merged counts only in the first number.
 
 ## A blocked agent
 
