@@ -6,6 +6,7 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
+import { type ReviewPlace } from "../../shared/schema/local.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -30,6 +31,7 @@ import { approvedBlank } from "../../shared/architecture.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
+import { localBlanks, reviewPlaceOf } from "../../shared/local.ts";
 import { alwaysReviews, ruleOf } from "../../shared/rules.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -53,6 +55,7 @@ export function useNextSteps(
   const [follow, setFollow] = useState(!planned || !!planned.workflow);
   // A retry in the same form must never start a step twice.
   const [ids] = useState(() => ({
+    commit: crypto.randomUUID(),
     open: crypto.randomUUID(),
     fix: crypto.randomUUID(),
     conflicts: Array.from({ length: conflictLimit }, () => crypto.randomUUID()),
@@ -108,7 +111,22 @@ export function useNextSteps(
   const offered =
     !!project && !!workflow?.on && !!request && canFollow(request);
   const on = offered && follow;
-  const posting = on && wanted.some((bot) => bot.comments);
+  // Where the bots review this task. The setting decides, until the owner does it here. A
+  // plan keeps its own choice.
+  const saved = reviewPlaceOf(data.workflows?.places, project?.sourceId ?? "");
+  const [here, setPlace] = useState<ReviewPlace["in"] | undefined>(
+    planned?.workflow?.review?.length
+      ? planned.workflow.local
+        ? "ducky"
+        : "github"
+      : undefined,
+  );
+  const place = here ?? saved.in;
+  // A repair and the rules of the project stay on GitHub.
+  const placeable =
+    on && wanted.length > 0 && !request.repair && !request.lessons;
+  const inDucky = placeable && place === "ducky";
+  const posting = on && !inDucky && wanted.some((bot) => bot.comments);
   const commenting = useCommenter(project?.id, posting);
   const { comments } = commenting;
   const start = useQuery({
@@ -129,6 +147,7 @@ export function useNextSteps(
     offered
       ? stepsAfter(request, {
           ...{ workflow, bots, project, base, comments },
+          local: inDucky ? { summary: saved.summary } : undefined,
           ids: {
             ...ids,
             review: Object.fromEntries(
@@ -180,6 +199,10 @@ export function useNextSteps(
       : reviewers.filter(
           (bot) => comparesDesign(bot.kind) && !wanted.includes(bot),
         ),
+    placeable,
+    place,
+    setPlace,
+    inDucky,
     posting,
     commenting,
     start,
@@ -197,14 +220,21 @@ const shown = <Id extends string>(
 
 // The steps after the code, with the exact prompt of each one.
 export function StepList({
-  steps: { open, review, fix, final, conflicts },
+  steps: { local, open, review, fix, final, conflicts },
 }: {
   steps: NextSteps;
 }) {
+  const opening = {
+    ...{ id: "open" as const, by: open ? author : "you" },
+    prompt: open?.prompt,
+  };
   const list = [
-    { id: "open", by: open ? author : "you", prompt: open?.prompt } as const,
+    local
+      ? { id: "commit" as const, by: author, prompt: local.prompt }
+      : opening,
     ...(review ?? []).map((step) => shown("review", step)),
     ...(fix ? [shown("fix", fix, author)] : []),
+    ...(local ? [opening] : []),
     ...(final ? [shown("final", final.check)] : []),
   ];
   const back = sentBack(final);
@@ -326,6 +356,11 @@ const filled: Record<string, string> = {
   [checkBlanks.missing]: "what the final check or you found missing",
   [checkBlanks.address]: "the address of Ducky",
   [checkBlanks.key]: "the key of this check",
+  [localBlanks.key]: "the key of this review",
+  [localBlanks.fixKey]: "the key of these findings",
+  [localBlanks.commit]: "the commit of the work",
+  [localBlanks.pull]: "the number of the pull request, if there is one",
+  [localBlanks.summary]: "the summary of the review",
   [worktreeBlank]: "whether the worktree of a reviewer is new or shared",
 };
 

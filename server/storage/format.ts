@@ -26,6 +26,9 @@ export const blocks = 17;
 // Until this format, no bot looked at the security.
 const security = 18;
 
+// Until this format, every review of a workflow was about a pull request.
+export const local = 19;
+
 // The first format with each use, without those from before the formats.
 const usesSince: Partial<Record<ProfileId, number>> = {
   "code-simplifier": withKinds,
@@ -55,6 +58,7 @@ export const knowsLaunch = (
   format: number,
   { profile, workflow }: ApprovedLaunch,
 ) =>
+  (!workflow?.local || format >= local) &&
   [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
     knowsUse(format, use),
   );
@@ -66,12 +70,14 @@ export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
 type Steps = {
   review?: (string | { profile: ProfileId })[];
   final?: unknown;
+  local?: unknown;
 };
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
-const stepsSince = ({ review = [], final }: Steps = {}) =>
+const stepsSince = ({ review = [], final, local: inDucky }: Steps = {}) =>
   Math.max(
+    inDucky ? local : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
     // The bots of a workflow raised it themselves.

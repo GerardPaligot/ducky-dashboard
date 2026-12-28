@@ -341,11 +341,14 @@ export function createRoadmaps(
     const reviewers = workflow.on
       ? botsAt("review", workflow, bots.list())
       : [];
-    const comments = reviewers.some((b) => b.comments)
-      ? await services.readCommenter(project.repository).catch(() => {
-          throw new Unread("Ducky could not read your GitHub account.");
-        })
-      : undefined;
+    const place = workflows.placeOf(project.sourceId);
+    const inDucky = place.in === "ducky";
+    const comments =
+      !inDucky && reviewers.some((b) => b.comments)
+        ? await services.readCommenter(project.repository).catch(() => {
+            throw new Unread("Ducky could not read your GitHub account.");
+          })
+        : undefined;
     // The same facts as just before the start, or a step could stop for what the owner
     // did not see here.
     const seen = await readOthers(
@@ -354,6 +357,7 @@ export function createRoadmaps(
     if ("unread" in seen) throw new Unread(seen.unread);
     return {
       ...{ project, catalog, workflow, reviewers, comments, seen },
+      local: inDucky ? { summary: place.summary } : undefined,
       base: base.slice("origin/".length),
       assignments: projects.allAssignments(),
       rules: workflows.rules(),
@@ -373,7 +377,7 @@ export function createRoadmaps(
     { taskId, direction }: ProposedStep,
     bot: Bot,
     profile: ProfileId,
-    { base, comments, project, reviewers, workflow }: Ground,
+    { base, comments, local, project, reviewers, workflow }: Ground,
     known?: ApprovedLaunch,
   ): ApprovedLaunch {
     const request: LaunchRequest = {
@@ -391,7 +395,9 @@ export function createRoadmaps(
         workflow.on && canFollow(request)
           ? stepsAfter(request, {
               ...{ workflow, bots: bots.list(), project, base, comments },
+              local,
               ids: {
+                commit: known?.workflow?.local?.requestId ?? randomUUID(),
                 open: open?.requestId ?? randomUUID(),
                 review: Object.fromEntries(
                   reviewers.map(({ id }) => [
@@ -1310,7 +1316,8 @@ function promptsOf(
   bots: Bot[],
 ) {
   const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
-  const { open, review = [], fix, final, conflicts } = workflow ?? {};
+  const { local, open, review = [], fix, final, conflicts } = workflow ?? {};
+  const opening = open ? [{ title: stepNames.open, prompt: open.prompt }] : [];
   const titled = (title: string, name?: string) =>
     name ? `${name} · ${title}` : title;
   return [
@@ -1318,7 +1325,7 @@ function promptsOf(
       title: titled(profileOf(profile).use, nameOf(bot?.id) ?? "The agent"),
       prompt,
     },
-    ...(open ? [{ title: stepNames.open, prompt: open.prompt }] : []),
+    ...(local ? [{ title: stepNames.commit, prompt: local.prompt }] : opening),
     ...review.map((r) => ({
       title: titled(profileOf(r.profile).use, nameOf(r.bot?.id)),
       prompt: r.prompt,
@@ -1331,6 +1338,7 @@ function promptsOf(
           },
         ]
       : []),
+    ...(local ? opening : []),
     ...(final
       ? [
           {

@@ -18,7 +18,7 @@ export function giveDesign(
     designs: Pick<Stores["designs"], "all">;
   },
   { repository, sourceId }: DuckyProject,
-  { branch, isCrossRepository }: PR,
+  { branch, isCrossRepository }: Pick<PR, "branch" | "isCrossRepository">,
 ): { how: string; approved?: Assignment["approved"] } {
   const here = new Set(
     projects

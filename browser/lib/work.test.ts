@@ -812,6 +812,43 @@ test("A resumed workflow has no step left to ask about", () => {
   assert.deepEqual(after("dismiss").unsure, ["open"]);
 });
 
+test("A review in Ducky that waits for the owner needs attention once", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const at = "2026-01-01T12:00:00.000Z";
+  const counts = { found: 1, fixed: 0, refused: 0, open: 1, secrets: 0 };
+  const keys = (more: Partial<ShownRun>) =>
+    queue({
+      ...{ prs: [], issues: [], errors: {}, tasks: [task("42")] },
+      agents: [{ ...agent, status: "failed", taskId: "42" }],
+      assignments: [
+        {
+          ...{ requestId: id, projectId: id, agentId: agent.id, taskId: "42" },
+          ...{ profile: "auto", orchestrator: "paseo", provider: "codex" },
+          ...{ createdAt: at, status: "started" },
+        },
+      ],
+      workflows: {
+        saved: [],
+        runs: [
+          {
+            ...{ id, projectId: id, taskId: "42", title: "Task 42" },
+            ...{ createdAt: at, steps: [{ id: "code", requestId: id }] },
+            state: {
+              ...{ kind: "waiting", step: "fix" },
+              ...{ note: "No answer.", you: true },
+            },
+            ...more,
+          },
+        ],
+      },
+    }).map(({ entry }) => key(entry));
+  const local = { ...counts, sends: [], unanswered: true as const };
+  assert.deepEqual(keys({ local }), ["Workflow:" + id]);
+  assert.ok(!keys({ local, dismissed: true }).includes("Workflow:" + id));
+  // On GitHub, the agent that did not answer says it.
+  assert.deepEqual(keys({}), ["Agent:agent"]);
+});
+
 test("Conflicts that a workflow handles need nobody, and the other ones do", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const stuck: PR = {
@@ -1224,6 +1261,41 @@ test("a rule and a review that starts anyway show at once", () => {
   );
   const late = after({ kind: "ready", at: "" }).state;
   assert.ok(late.kind === "waiting" && late.step === "review");
+});
+
+test("The place of the reviews and the answers of the owner about them show at once", () => {
+  const [sourceId, id] = ["/app", "run"];
+  const place = { sourceId, in: "ducky", summary: true } as const;
+  const none = { saved: [], runs: [] };
+  const chosen = withWorkflow(none, { type: "place", ...place });
+  assert.deepEqual(chosen.places, [place]);
+  const github = { ...place, in: "github" } as const;
+  const changed = withWorkflow(chosen, { type: "place", ...github });
+  assert.deepEqual(changed.places, [github]);
+
+  const counts = { found: 2, fixed: 1, refused: 0, open: 1, secrets: 1 };
+  const run: ShownRun = {
+    ...{ id, projectId: "one", taskId: "1", title: "", createdAt: "" },
+    ...{ steps: [], local: { ...counts, sends: [], unanswered: true } },
+    state: { kind: "waiting", step: "fix", note: "No answer.", you: true },
+  };
+  const after = (request: WorkflowRequest) =>
+    withWorkflow({ saved: [], runs: [run] }, request).runs[0];
+  const sent = after({ type: "resend", id, send: "send" });
+  assert.ok(sent.state.kind === "waiting" && sent.state.step === "fix");
+  assert.equal(sent.local?.unanswered, undefined);
+  const opened = after({ type: "anyway", id, send: "send" });
+  assert.ok(opened.state.kind === "waiting" && opened.state.step === "open");
+  assert.deepEqual(
+    [opened.local?.anyway, opened.local?.unanswered],
+    [true, undefined],
+  );
+  // Another commit of the pull request says nothing about the answers.
+  const accepted = after({ type: "anyway", id, head: "a".repeat(40) });
+  assert.deepEqual(accepted.state, opened.state);
+  assert.deepEqual(accepted.local, run.local);
+  const replaced = after({ type: "replaced", id, finding: "finding" });
+  assert.equal(replaced.local?.secrets, 0);
 });
 
 test("Who merges and the files that Ducky never merges change apart, each in one project", () => {

@@ -328,7 +328,7 @@ const names = new Intl.ListFormat("en");
 // Who goes on after a planned agent, until the work comes back to the owner.
 function Afterwards({
   plan,
-  steps: { open, review, fix, final },
+  steps: { local, open, review, fix, final },
 }: {
   plan: Plan;
   steps: NextSteps;
@@ -339,8 +339,11 @@ function Afterwards({
   const author: Mate = { name: nameOfPlan(plan, data), picture };
   const mate = (bot?: { id: string }): Mate =>
     data.bots?.find((b) => b.id === bot?.id) ?? { name: "An agent" };
+  const opening: [Mate[], string] = open
+    ? [[author], "opens the PR"]
+    : [[you], "open the PR"];
   const list: [who: Mate[], does: string][] = [
-    open ? [[author], "opens the PR"] : [[you], "open the PR"],
+    local ? [[author], "commits"] : opening,
     ...(review
       ? [
           [
@@ -352,6 +355,7 @@ function Afterwards({
     ...(fix
       ? [[[fix.bot ? mate(fix.bot) : author], "fixes"] as [Mate[], string]]
       : []),
+    ...(local ? [opening] : []),
     ...(final
       ? [[[mate(final.check.bot)], "checks it"] as [Mate[], string]]
       : []),

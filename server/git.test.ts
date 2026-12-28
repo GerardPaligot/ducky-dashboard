@@ -417,6 +417,11 @@ both(
     side.add(tree);
     side.commit(tree);
     await read("committed");
+    answers.between = [
+      await git.filesBetween(root, base, "topic"),
+      await git.filesBetween(root, "topic", base),
+      await git.filesBetween(root, base, base),
+    ];
     side.reset(tree, base);
     side.write(tree, { "image.bin": "\0one", "no end.txt": "last" });
     symlinkSync("one.txt", join(tree, "link"));
@@ -498,21 +503,39 @@ both(
   },
 );
 
-both("What a commit has, and a text that no branch has", async (side) => {
-  const { root } = project(side);
-  const { git } = side;
-  const commit = side.save(root, { "Specs/a b.md": "1\n", "Specs/in/c": "2" });
-  const id = git.keepText(root, "A plan with é\n");
-  return {
-    top: await git.entries(root, commit),
-    named: await git.entries(root, "origin/main"),
-    names: await git.entryNames(root, commit + ":Specs"),
-    noFolder: await outcome(() => git.entryNames(root, commit + ":gone")),
-    noCommit: await outcome(() => git.entries(root, "gone")),
-    id,
-    text: side.textOf(root, id),
-  };
-});
+both(
+  "What a commit has, and a text that no branch has",
+  async (side) => {
+    const { root } = project(side);
+    const { git } = side;
+    const commit = side.save(root, {
+      "Specs/a b.md": "1\n",
+      "Specs/in/c": "2",
+    });
+    const id = git.keepText(root, "A plan with é\n");
+    return {
+      top: await git.entries(root, commit),
+      named: await git.entries(root, "origin/main"),
+      names: await git.entryNames(root, commit + ":Specs"),
+      files: await git.filesAt(root, commit, [
+        ...["Specs/in/c", "Specs/a b.md", "Specs/a*", "Specs", "Specs/in/"],
+        ...["gone", "one.txt", "one.txt/", "a\\b"],
+      ]),
+      // It was not there yet.
+      before: await git.filesAt(root, "origin/main", ["Specs/in/c", "one.txt"]),
+      without: await git.filesAt(root, "gone", []),
+      noFiles: await outcome(() => git.filesAt(root, "gone", ["one.txt"])),
+      noFolder: await outcome(() => git.entryNames(root, commit + ":gone")),
+      noCommit: await outcome(() => git.entries(root, "gone")),
+      id,
+      text: side.textOf(root, id),
+    };
+  },
+  (answers) => {
+    assert.deepEqual(answers.files, ["Specs/a b.md", "Specs/in/c", "one.txt"]);
+    assert.deepEqual(answers.before, ["one.txt"]);
+  },
+);
 
 both("What a cleanup asks", async (side) => {
   const { root, tree } = project(side);
@@ -724,6 +747,7 @@ const calls: {
   uncommittedFiles: (git, cwd) => git.uncommittedFiles(cwd),
   entries: (git, cwd) => git.entries(cwd, "HEAD"),
   entryNames: (git, cwd) => git.entryNames(cwd, "HEAD"),
+  filesAt: (git, cwd) => git.filesAt(cwd, "HEAD", ["one.txt"]),
   isIgnored: (git, cwd) => git.isIgnored(cwd, "one.txt"),
   excludeFile: (git, cwd) => git.excludeFile(cwd),
   ignoredIn: (git, cwd) => git.ignoredIn(cwd, "specs"),
@@ -739,6 +763,7 @@ const calls: {
   changedSince: (git, cwd, head) => git.changedSince(cwd, head),
   statusSince: (git, cwd, head) => git.statusSince(cwd, head),
   linesSince: (git, cwd, head) => git.linesSince(cwd, head),
+  filesBetween: (git, cwd, head) => git.filesBetween(cwd, head, "main"),
   untracked: (git, cwd) => git.untracked(cwd),
   patchSince: (git, cwd, head) => git.patchSince(cwd, head, "one.txt"),
   patchOfNew: (git, cwd) => git.patchOfNew(cwd, "one.txt"),

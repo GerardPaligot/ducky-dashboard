@@ -17,10 +17,16 @@ import { isTeam } from "../lib/team.ts";
 import { agentEntry } from "../lib/work.ts";
 import { canCreateIssues, leadJob, talkOf } from "../../shared/chat.ts";
 import { designs } from "../../shared/designs.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { usesOf } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { botsAt, triggers, workflowOf } from "../../shared/workflows.ts";
+import {
+  botsAt,
+  titleOf,
+  triggers,
+  workflowOf,
+} from "../../shared/workflows.ts";
 
 type Props = {
   project: DuckyProject;
@@ -110,9 +116,11 @@ function Details({
     (p) => p.request.bot?.id === bot.id,
   ).length;
   const workflow = workflowOf(data.workflows?.saved, bot.sourceId);
-  const used = triggers.filter(
-    ({ id }) => botsAt(id, workflow, [bot]).length > 0,
-  );
+  const { places } = data.workflows ?? {};
+  const inDucky = reviewPlaceOf(places, bot.sourceId).in === "ducky";
+  const used = triggers
+    .filter(({ id }) => botsAt(id, workflow, [bot]).length > 0)
+    .map((trigger) => ({ id: trigger.id, title: titleOf(trigger, inDucky) }));
   const change = useBotChange(() => {
     finish();
     report("Bot deleted");

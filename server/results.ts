@@ -6,6 +6,7 @@ import { launchBranch } from "../shared/launch.ts";
 import { agentIdOf, agentOf, hasRested } from "../shared/launches.ts";
 import { type Cost } from "../shared/schema/costs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { findingId, type LocalFinding } from "../shared/schema/local.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -52,6 +53,17 @@ const showsWithin = 2 * 60_000;
 const urlOf = (repository: string, number: number) =>
   `https://github.com/${repository}/pull/${number}`.toLowerCase();
 
+// Where to read a finding. One of Ducky has no place on GitHub but its pull request.
+const linkTo = (
+  url: string,
+  { id, review }: Pick<SavedFinding, "id" | "review">,
+) =>
+  review
+    ? `${url}#pullrequestreview-${review}`
+    : findingId.safeParse(id).success
+      ? url
+      : `${url}#discussion_r${id}`;
+
 const timesOf = (...dates: (string | null | undefined)[]) =>
   dates.flatMap((date) => (date ? [Date.parse(date)] : []));
 
@@ -61,6 +73,16 @@ const none = (): Waits => ({ place: 0, ci: 0, you: 0 });
 
 export const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
   fix ? "fixed" : answered ? "refused" : resolved ? "closed" : "open";
+
+// The same for a finding of a review in Ducky.
+export const fateIn = ({ answer }: Pick<LocalFinding, "answer">): Fate =>
+  answer?.kind ?? "open";
+
+const toSaved = (finding: LocalFinding): SavedFinding => ({
+  ...{ id: finding.id, at: finding.at, launch: finding.reviewer },
+  fate: fateIn(finding),
+  commit: finding.answer?.kind === "fixed" ? finding.answer.commit : undefined,
+});
 
 // What Ducky keeps of the findings that GitHub has now.
 function toSave({ texts = [], threads }: Findings) {
@@ -148,10 +170,11 @@ function lengthOf(holds: Hold[]): Waits {
 export function createResults(
   services: Pick<Services, "git" | "orchestrators" | "readFindings">,
   {
+    local,
     projects,
     results,
     workflows,
-  }: Pick<Stores, "projects" | "results" | "workflows">,
+  }: Pick<Stores, "local" | "projects" | "results" | "workflows">,
   costEngine: Pick<ReturnType<typeof createCosts>, "ofLaunches">,
 ) {
   let closed = false;
@@ -169,6 +192,26 @@ export function createResults(
     tried.set(key, { at: Date.now(), times: times + 1 });
     return false;
   }
+
+  // The findings of each pull request that was reviewed in Ducky, by its address. Another
+  // project with the same repository has its own runs, and a finding has one run.
+  const inDucky = () => {
+    const found = new Map<string, SavedFinding[]>();
+    for (const { id, pull } of workflows.inDucky())
+      if (pull) {
+        const url = pull.url.toLowerCase();
+        found.set(url, [
+          ...(found.get(url) ?? []),
+          ...local.findings(id).map(toSaved),
+        ]);
+      }
+    return found;
+  };
+
+  const findingsOf = (url: string) => [
+    ...results.findings(url),
+    ...(inDucky().get(url) ?? []),
+  ];
 
   // The launches of these projects since Ducky records. A conversation is no step.
   const launchesOf = (found: Pick<DuckyProject, "id">[]) =>
@@ -382,7 +425,7 @@ export function createResults(
     const { data } = judged.safeParse(value);
     if (!data?.length || !run.pull) return false;
     const url = run.pull.url.toLowerCase();
-    const known = new Map(results.findings(url).map((f) => [f.id, f]));
+    const known = new Map(findingsOf(url).map((f) => [f.id, f]));
     const ids = data.flatMap((row) => row.ids);
     if (new Set(ids).size < ids.length || !ids.every((id) => known.has(id)))
       return false;
@@ -591,6 +634,7 @@ export function createResults(
     const pulls: Results["pulls"] = [];
     const findings: ResultFinding[] = [];
     const stepOfId = new Map(steps.map((s) => [s.id, s]));
+    const here = inDucky();
     for (const number of [...numbers].sort((a, b) => a - b)) {
       const key = urlOf(repository, number);
       const url = `https://github.com/${repository}/pull/${number}`;
@@ -602,10 +646,13 @@ export function createResults(
         failures: results.failures(key),
       });
       const settled = settledOf(results.judgments(key));
-      for (const { at, commit, fate, id, launch, lines, review } of results
-        .findings(key)
-        // The number of a comment grows with time.
-        .sort((a, b) => parseFloat(a.id) - parseFloat(b.id))) {
+      for (const { at, commit, fate, id, launch, lines, review } of [
+        ...(here.get(key) ?? []),
+        ...results
+          .findings(key)
+          // The number of a comment grows with time.
+          .sort((a, b) => parseFloat(a.id) - parseFloat(b.id)),
+      ]) {
         const step = launch ? stepOfId.get(launch) : undefined;
         // Anybody can copy a mark, so it has to fit. The text of a test is about what it
         // did not try.
@@ -615,16 +662,24 @@ export function createResults(
         findings.push({
           ...{ id, pull: number, at, fate, commit, lines, importance, problem },
           stepId: fits ? step.id : undefined,
-          url:
-            url +
-            (review ? `#pullrequestreview-${review}` : `#discussion_r${id}`),
+          url: linkTo(url, { id, review }),
           byYou: byYou || undefined,
         });
       }
     }
 
+    // Only what a reviewer sent says that it has no other finding.
+    const sent = new Set(
+      runs
+        .filter((run) => run.next.local)
+        .flatMap((run) => local.reviews(run.id).map((r) => r.id)),
+    );
     for (const step of steps) {
       if (!isReview(step) || !step.startedAt) continue;
+      if (sent.has(step.id) || runOf.get(step.runId ?? "")?.next.local) {
+        step.findings = sent.has(step.id) ? "known" : "unsure";
+        continue;
+      }
       const { marked } = launchOf.get(step.id)!;
       const { endedAt = "", startedAt } = step;
       const until = Date.parse(endedAt) + showsWithin;
@@ -727,17 +782,13 @@ export function createResults(
         );
         await see(key, sourceId, found, stamp);
       }
-      return results.findings(key).flatMap(({ id, launch, review }) => {
+      return findingsOf(key).flatMap(({ id, launch, review }) => {
         const use = launch && projects.assignment(launch)?.profile;
         return review && use && testsProduct(use)
           ? []
           : {
               id,
-              link:
-                url +
-                (review
-                  ? `#pullrequestreview-${review}`
-                  : `#discussion_r${id}`),
+              link: linkTo(url, { id, review }),
             };
       });
     },
@@ -775,9 +826,10 @@ export function createResults(
       const { id, pull } = request;
       const url = urlOf(project.repository, pull);
       const settled = settledOf(results.judgments(url));
-      const all = results
-        .findings(url)
-        .map(({ id }) => ({ id, ...settled.get(id) }));
+      const all = findingsOf(url).map(({ id }) => ({
+        id,
+        ...settled.get(id),
+      }));
       const finding = all.find((f) => f.id === id);
       if (!finding) return gone();
       if (request.type === "judge") {
@@ -871,8 +923,10 @@ export function createResults(
 // The step of the workflow that a launch belongs to.
 function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
   const { conflicts, fix, review } = run.next;
+  const { sends = [] } = run.local ?? {};
   if (requestId === run.id) return "code";
   if (requestId === fix?.requestId) return "fix";
+  if (sends.some((s) => s.requestId === requestId)) return "fix";
   if (review?.some((r) => r.requestId === requestId)) return "review";
   if (conflicts?.requestIds.includes(requestId)) return "conflicts";
   return "final";

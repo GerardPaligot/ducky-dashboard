@@ -436,6 +436,8 @@ Someone can already have copied a secret that was pushed, such as a key or a pas
 
 The author removes it from the code, answers the comment with **Fixed in** and the commit, and leaves the comment open. Replace the secret, then resolve the comment on GitHub. Until then, Ducky does not [merge](#let-ducky-merge) this pull request by itself.
 
+When the bots [review in Ducky first](#a-secret-in-a-commit), the pull request waits until you replaced the secret.
+
 #### Where it tries things
 
 - The agent tries a problem only on your Mac, in a temporary copy with false data. It deletes the copy at the end.
@@ -453,6 +455,8 @@ An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Doc
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
 - A new review leaves out what an open comment already says.
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
+
+A task whose bots [review in Ducky first](#review-in-ducky-before-the-pull-request) does not use this setting, and nothing is posted.
 
 Ducky itself posts nothing. The agent posts with `gh`, because its prompt allows it. Check its result, since Ducky cannot enforce these rules.
 
@@ -581,7 +585,7 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 
 ### Let the bots continue the work of each other
 
-A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
    - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request): a Reviewer, Tester, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can be of the same kind, because their instructions can differ. The same bot cannot be there twice. Each one can review always, or [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
@@ -673,6 +677,7 @@ The box helps you decide. It shows the last ten answers, and how many times you 
 Before each merge, Ducky reads the pull request again on GitHub. All the rules of the [**Merge**](#merge-a-pull-request) button apply. The commit and the base branch must be the ones that were checked. Ducky never merges these by itself, and asks you:
 
 - a pull request without CI, or with a comment that is not resolved
+- a pull request with a [finding in Ducky](#read-the-findings) that has no answer
 - a change of a file in `.github/`, or a deleted test file
 - a change of a file in your own list, under **Ducky always asks you before it merges**
 - a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
@@ -740,6 +745,64 @@ Each reviewer uses your subscription, and the task waits for it. A reviewer can 
 
 If you go back to a release of Ducky without this setting, every reviewer starts again.
 
+### Review in Ducky before the pull request
+
+By default, the pull request opens first and the bots review it on GitHub. A project can do it the other way around: the bots review and fix the work on this Mac, and GitHub gets one finished pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/songs).
+
+Open a project, choose **Workflow**, then **Where do the bots review?** under **A pull request opens**. It is **On GitHub** until you change it.
+
+|                            | On GitHub                                                      | In Ducky first                                                |
+| -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| Order                      | Code, pull request, review, fix                                | Code, commit, review, fix, pull request                       |
+| Where the findings are     | In comments on the pull request                                | On the task in Ducky, on this Mac                             |
+| What your team sees        | Each comment of the bots, each answer and each commit of a fix | One pull request, with a summary of the review if you want it |
+| When CI starts             | As soon as the pull request opens, and again after the fix     | Later, when the findings have an answer                       |
+| Who can answer a finding   | Anybody who can write on the pull request                      | Only the bot that fixes the findings                          |
+| How long the findings stay | As long as the pull request                                    | Their texts stay for 90 days after the end of the task        |
+
+- **On GitHub fits** when other people follow or answer the review, when you want its history beside the code, or when CI finds problems that the bots need to know early.
+- **In Ducky first fits** when a person reads the pull request and the comments of the bots are in the way, when each push starts a long or paid CI, or when your team did not agree to comments of bots.
+
+The rest is the same: the bots, the rules of each reviewer, the limits, the final check, the conflicts and who merges. A bot does not need [**Post the review on GitHub**](#post-the-review-on-github) there, because every reviewer sends its findings to Ducky.
+
+**For one task**, choose another place in the form of the start or of the plan, under **Then the team continues**. The list of the bots shows the new order, and **See the full prompts** the new prompts. The choice stays with this task. A change of the project applies to the next tasks only. A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) uses the choice of the project.
+
+#### What happens to a task
+
+1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
+2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
+3. The bot that fixes the findings gets all of them in one message. It fixes each one and names the commit, or refuses it and gives the reason.
+4. The pull request opens when every finding has an answer. If you did not select **Open the pull request without asking me**, the task waits until you choose **Open PR**.
+
+You can also choose **Open PR** while the bots review, as long as nobody changed the worktree since the commit. The review goes on in Ducky and no second pull request opens. While a bot fixes the findings, wait until it ends.
+
+When you start another review of this pull request by hand, it writes in Ducky too, and the form says so. It cannot start before the author committed the work. If it finds something after the final check, Ducky does another final check before it merges.
+
+If you rebase or squash the work yourself, the pull request does not have the commits that the bots read, so the task waits for you. Check that the pull request has all the work, then choose **Go on with this pull request**. This counts for its last commit only. After another push, Ducky asks again.
+
+#### Read the findings
+
+The panel of the task has **Findings**, with those that wait for something first. Each one has its bot, its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. If a bot could not check a part of the work, its note is above the list. The texts are from agents, so Ducky shows them as plain text, without links or images.
+
+If the bot ends without an answer to each finding, the task needs you:
+
+- **Send again** sends the findings without an answer once more. It is not there when nobody can fix them. If the message could not start, the task says why, and Ducky waits for your choice.
+- **Open the pull request anyway** goes on without these answers. The findings stay **Open** in the list, and the summary says so.
+
+#### The summary in the pull request
+
+With **Add a summary to the pull request**, the description says how many findings were fixed, and lists each one that was not fixed with its reason. Of a refused finding about a secret, it does not give the reason. It names no bot. Everyone who can read the repository can read it. Turn it off if the pull request must not say that bots reviewed it.
+
+#### A secret in a commit
+
+A finding about a secret stays **Open** after its fix, because the secret is still in the history of the branch. The pull request does not open while it is there, since a push would publish that history. Replace the secret where it is used, then choose **I replaced the secret** on the finding. **Open PR** waits for this too, also after you stop or dismiss the workflow.
+
+#### What stays on GitHub
+
+[Repairs of the main branch](#repair-the-main-branch) and the agent that [applies rules from the reviews](#apply-them) open their pull request themselves. Their review stays on GitHub, whatever the project says.
+
+**What Ducky cannot prevent.** The agents run on your Mac with your rights. In this mode, Ducky gives a reviewer no way to comment on GitHub, and its prompt forbids it. But Ducky cannot stop an agent that ignores its rules and uses your GitHub account. The key that each agent gets only lets it read and send the findings of its own step.
+
 ### Choose how many bots review a pull request
 
 Open a project, choose **Workflow**, then **Reviewers for one pull request**, from 1 to 10. It is 6 until you change it.
@@ -755,7 +818,7 @@ Two projects with the same checkout share both settings, as they share their bot
 
 A Reviewer, an Optimizer, an Architect, a Documenter or a Guardian that reviews leaves the code as it is. When it can, it works in the worktree that has the branch of the pull request. Several of them can work there at the same time, so they create no worktree. A Tester or a Simplifier runs or tries code, so it always gets a new worktree.
 
-Under each reviewer that started, the task says **Worktree of this pull request** or **New worktree**. Compare both in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Print a shopping list** and **Convert cups to grams**.
+Under each reviewer that started, the task says **Worktree of this pull request** or **New worktree**. Before the pull request of a [review in Ducky](#review-in-ducky-before-the-pull-request), it says **Worktree of this task**. Compare both in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Print a shopping list** and **Convert cups to grams**.
 
 - Just before each start, Ducky checks [the same conditions as for an agent that you start](#share-the-worktree-of-a-pull-request). The other reviewers of the same workflow can work there, if they only read. Any other agent at work there prevents it.
 - If a condition is not met, the reviewer gets a new worktree and the task says why. The workflow does not stop for this.
@@ -912,7 +975,7 @@ Open a project and choose **Workflow**. The box **An agent of a plan stops befor
 
 **With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
 
-Ducky starts a look when an agent of a plan at work ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back. The task shows **The Chief of Staff is looking**, and you get no notification.
+Ducky starts a look when an agent of a plan at work ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. The task shows **The Chief of Staff is looking**, and you get no notification.
 
 - Each look is a new agent, with the instructions and the model of the Chief of Staff. If several fit, it is the one of the final check. It is not your conversation with it, which can read what happened but cannot answer an agent. It counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), and uses a part of your subscription.
 - It reads the task, the step of the plan with its direction, why the step is blocked, the last answer of the agent, the earlier answers and the worktree of the agent. Its prompt tells it to change nothing.
@@ -1082,7 +1145,7 @@ Ducky records what each bot did, so that you can decide to keep it, change it or
 - **A project** has **How the work goes** in its **Overview** tab. It is folded at first.
 - **A task** has **Results** in its panel: its rounds, then the findings of its pull requests. You can [correct them](#correct-the-importance-of-a-finding).
 
-A number of findings opens the list of these findings, each with a link to GitHub. Ducky does not have their text.
+A number of findings opens the list of these findings, each with a link to GitHub. The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count too, once its pull request is open.
 
 ### What each number means
 
@@ -1129,7 +1192,7 @@ Ducky suggests the pull requests that last changed the same lines, from the comm
 
 ### What is recorded
 
-Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a finding, of a prompt or of a conversation. The records stay after the bot, the agent, the worktree or the project is gone.
+Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a comment on GitHub, of a prompt or of a conversation. It keeps the text of a finding only for a [review in Ducky](#review-in-ducky-before-the-pull-request), until 90 days after the end of the task. The records stay after the bot, the agent, the worktree or the project is gone.
 
 - **It counts from this update.** Ducky does not guess what happened before. A task without records says so, with the date.
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
@@ -1152,6 +1215,7 @@ Open a project and choose **Workflow**. Below the steps, **What the reviewers br
 - **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer** and **Not known** appear only when there are some. **Comments** is always the sum of these columns.
 - Select a number to see its comments, each with a link to GitHub.
 - An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
+- The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count as comments.
 - If Ducky counts for less than 30 days, the page says since when.
 
 **A reviewer with few comments is not always useless.** The code can be good, and one comment can stop a serious bug. A fixed comment is also [not always a good one](#what-these-numbers-cannot-prove).
@@ -1187,7 +1251,7 @@ The tab **Workflow** says how far it is. No other agent learns in this project u
 
 ### What the agent can read and do
 
-- It reads the comments that your reviewers wrote with your GitHub account. Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project.
+- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project.
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
@@ -1295,7 +1359,7 @@ GitHub usually starts no CI for a pull request with conflicts, so the agent does
 
 - **Request sent** stays until the agent finishes. If the agent still has the label **Not pushed** then, open it to read why.
 - **Not confirmed** means that Paseo or Orca did not answer. Ducky never sends the message again by itself, and starts no other agent in that worktree until the agent shows new activity.
-- The button is disabled, with the reason, when another agent works in the same worktree, when Paseo, Orca or GitHub does not answer, or when the agent cannot receive a message.
+- The button is disabled, with the reason, when another agent works in the same worktree, except the bots of a [review in Ducky](#review-in-ducky-before-the-pull-request) that only read there, when Paseo, Orca or GitHub does not answer, or when the agent cannot receive a message.
 - When several agents share a worktree, only the last one that could edit it has the button.
 - There is no button for work in the main checkout of the project, on the default branch, or on a detached HEAD.
 

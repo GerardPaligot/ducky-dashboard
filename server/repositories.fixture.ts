@@ -703,6 +703,16 @@ export function createRepositories() {
     entries: (cwd, at) => ask("entries", cwd, () => entriesAt(cwd, at)),
     entryNames: (cwd, at) =>
       ask("entryNames", cwd, () => entriesAt(cwd, at).map(({ name }) => name)),
+    filesAt: async (cwd, commit, paths) =>
+      !paths.length
+        ? []
+        : ask("filesAt", cwd, () => {
+            const found = find(cwd);
+            const files = treeOf(found.repo, idOf(found, commit));
+            return [...files.keys()]
+              .filter((path) => paths.includes(path))
+              .sort(byName);
+          }),
     isIgnored: (cwd, path) =>
       ask("isIgnored", cwd, () => {
         const { top, shared } = withFiles(cwd);
@@ -775,6 +785,25 @@ export function createRepositories() {
             countLines(repo, was, now),
           ]),
         );
+      }),
+    filesBetween: (cwd, from, to) =>
+      ask("filesBetween", cwd, () => {
+        if (!isInside(cwd)) throw failed(1);
+        const found = find(cwd);
+        const [old, now] = [from, to].map((name) =>
+          treeOf(found.repo, idOf(found, name)),
+        );
+        return [...new Set([...old.keys(), ...now.keys()])]
+          .sort(byName)
+          .filter((path) => !same(old.get(path), now.get(path)))
+          .map((path) => {
+            const [a, b] = [old.get(path), now.get(path)];
+            const { added = 0, removed = 0 } = countLines(found.repo, a, b);
+            return {
+              ...{ path, status: !a ? "A" : !b ? "D" : "M" },
+              lines: added + removed,
+            };
+          });
       }),
     untracked: (cwd) => ask("untracked", cwd, () => newFiles(cwd)),
     replacedIn: (cwd) =>

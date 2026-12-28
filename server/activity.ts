@@ -19,6 +19,7 @@ import { listKey, taskName } from "../shared/tasks.ts";
 import {
   finalAnswer,
   followedAs,
+  waitsHere,
   handlesConflicts,
   lacksProject,
   needsLook,
@@ -243,6 +244,9 @@ export async function compare(
   const mergeOf = (url: string) =>
     merges.find((m) => m.run.pull?.url.toLowerCase() === url.toLowerCase());
   const asking = (data.workflows?.runs ?? []).flatMap((run) => {
+    // One that waits for the owner at the same step is no news.
+    if (waitsHere(run) && run.state.kind === "waiting")
+      return { run, key: `${run.id} ${run.state.step}` };
     const block = askingBlock(run)?.block;
     // An answer that could not be sent asks once more.
     return block ? { run, key: `${block.id} ${block.events.length}` } : [];
@@ -513,8 +517,10 @@ export async function compare(
     for (const { key, run } of asking)
       if (!seen.asking?.includes(key))
         found.push({
-          ...{ kind: "workflow-asks", item: runItem(run.id) },
-          ...{ title: run.title, url: run.pull?.url },
+          kind: waitsHere(run) ? "workflow-stopped" : "workflow-asks",
+          ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
+          detail:
+            waitsHere(run) && "note" in run.state ? run.state.note : undefined,
         });
     for (const { detail, done, run } of merges)
       if (done && !seen.merged?.includes(run.id))

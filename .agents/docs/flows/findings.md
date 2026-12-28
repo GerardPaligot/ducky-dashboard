@@ -1,5 +1,7 @@
 # A send of findings
 
+This is about the comments on GitHub. The findings of a [review in Ducky](reviews.md) have their own message.
+
 1. `server/sources/findings.ts` reads the review threads that a robot comment started: its ID, if it is resolved, how many comments it has, and if a person wrote there. The text never leaves that file. The key of the cache has what changes with the threads, so a refresh rarely costs a call.
 2. `shared/findings.ts` works out what the page says, from the threads, the launches and the agents. Only the overview does this. `/api/projects/:id/author` finds the author, with the rules of a [fix of conflicts](conflicts.md).
 3. The send is a [launch](launch.md) with the use `findings-fixer`, without a form. Its message names the ID of each comment. The server reads them again, rebuilds the message and refuses a mismatch.

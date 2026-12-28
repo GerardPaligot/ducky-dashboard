@@ -20,6 +20,7 @@ import {
   taskWriters,
   worktreeBlank,
 } from "./launch.ts";
+import { commitPrompt, countFindings, localBlanks } from "./local.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -40,6 +41,11 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "./schema/launch.ts";
+import {
+  type FindingCounts,
+  type LocalWork,
+  type ShownLocal,
+} from "./schema/local.ts";
 import {
   canPost,
   profileOf,
@@ -63,6 +69,8 @@ import {
 export type Trigger = {
   id: TriggerId;
   title: string;
+  // The same in a project that reviews in Ducky.
+  localTitle?: string;
   // What it asks for. A bot fits if its kind has one of them.
   uses: ProfileId[];
   // The agent that wrote the code can do it too.
@@ -77,6 +85,7 @@ export const triggers: Trigger[] = [
   {
     id: "review",
     title: "A pull request opens",
+    localTitle: "The work is committed",
     // The next trigger needs its comments.
     uses: profiles.map((p) => p.id).filter(canPost),
     author: false,
@@ -105,6 +114,7 @@ export const triggers: Trigger[] = [
 
 export const stepNames: Record<StepId, string> = {
   code: "Write the code",
+  commit: "Commit the work",
   open: "Open the pull request",
   review: "Review it",
   fix: "Fix the findings",
@@ -133,6 +143,13 @@ export const workflowOf = (workflows: Workflow[] = [], sourceId: string) =>
 
 const triggerOf = (id: TriggerId) => triggers.find((t) => t.id === id)!;
 
+// What the owner reads about a trigger, also in a project that reviews in Ducky.
+export const titleOf = ({ localTitle, title }: Trigger, inDucky: boolean) =>
+  (inDucky && localTitle) || title;
+
+export const titleAt = (id: TriggerId, inDucky: boolean) =>
+  titleOf(triggerOf(id), inDucky);
+
 // What a trigger asks of a bot of this kind. Undefined when it does not fit.
 export const useAt = (id: TriggerId, kind: KindId) =>
   triggerOf(id).uses.find((use) => hasUse(kind, use));
@@ -142,10 +159,14 @@ export const comparesDesign = (kind: KindId) =>
   reviewsArchitecture(useAt("review", kind));
 
 // Why a trigger refuses a bot.
-export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "kind">) {
-  const { title, uses } = triggerOf(id);
+export function misfit(
+  id: TriggerId,
+  bot: Pick<Bot, "name" | "kind">,
+  inDucky = false,
+) {
+  const { uses } = triggerOf(id);
   if (useAt(id, bot.kind)) return;
-  const needs = `“${title}” needs ${kindsWith(uses)}.`;
+  const needs = `“${titleAt(id, inDucky)}” needs ${kindsWith(uses)}.`;
   return bot.name === kindOf(bot.kind).name
     ? needs
     : `${needs} ${bot.name} is ${aKind(bot.kind)}.`;
@@ -173,8 +194,14 @@ export const healerOf = ({ ci, sourceId }: Workflow, bots: Bot[] = []) =>
   botsOf(bots, sourceId).find((b) => b.id === ci && hasUse(b.kind, "ci-fixer"));
 
 // Why a trigger that takes several bots refuses one more.
-export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[], most: number) {
-  const { title } = triggerOf(id);
+export function noPlace(
+  id: TriggerId,
+  bot: Bot,
+  chosen: Bot[],
+  most: number,
+  inDucky = false,
+) {
+  const title = titleAt(id, inDucky);
   if (chosen.some((b) => b.id === bot.id))
     return `${bot.name} is already in “${title}”.`;
   if (chosen.length >= most) {
@@ -184,8 +211,11 @@ export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[], most: number) {
 }
 
 // Why a number of reviewers is too low for the bots that review now.
-export function removeFirst(bots: number, most: number) {
-  const { title } = triggers.find((t) => t.several)!;
+export function removeFirst(bots: number, most: number, inDucky = false) {
+  const title = titleOf(
+    triggers.find((t) => t.several)!,
+    inDucky,
+  );
   return `“${title}” has ${bots} bots. Remove ${bots - most} first.`;
 }
 
@@ -282,6 +312,7 @@ export function stepsAfter(
     project,
     base,
     comments,
+    local,
     ids,
   }: {
     workflow: Workflow;
@@ -291,7 +322,12 @@ export function stepsAfter(
     base: string;
     // Who posts the comments of the reviewer.
     comments?: Commenter;
+    // Present when the bots of this task review in Ducky, and whether its pull request
+    // then says what they found. Without a reviewer, it changes nothing.
+    local?: { summary: boolean };
     ids: Record<"open" | "fix", string> & {
+      // Of the message that asks for the commit. Only with `local`.
+      commit?: string;
       // By the ID of the bot, only for the reviewers that the owner wants for this task.
       review: Record<string, string>;
       conflicts: string[];
@@ -320,16 +356,33 @@ export function stepsAfter(
     ],
     tasks: [],
   };
+  const reviewers = botsAt("review", workflow, bots).filter(
+    (bot) => ids.review[bot.id],
+  );
+  const inDucky = local && reviewers.length > 0 ? branch : undefined;
   // The prompt of a message can differ from the one of a new agent.
   const prompted = (step: LaunchRequest, existingAgentId?: string) => {
+    // The review and its fix come before the pull request.
+    const alone =
+      !!inDucky &&
+      (canPost(step.profile) ||
+        ["findings-fixer", "review-fixer"].includes(step.profile));
     const filled = {
       ...step,
       existingAgentId,
-      prNumber: unknown.prNumber,
+      prNumber: alone ? undefined : unknown.prNumber,
       revision: unknown.revision,
     };
     const { shares } = profileOf(step.profile);
-    return { ...step, prompt: withBlanks(launchPrompt(filled, data, shares)) };
+    const prompt = launchPrompt(filled, data, shares, inDucky);
+    return {
+      ...step,
+      prompt: withBlanks(
+        alone
+          ? prompt.replaceAll(unknown.revision, localBlanks.commit)
+          : prompt,
+      ),
+    };
   };
   const byBot = (
     requestId: string,
@@ -348,9 +401,6 @@ export function stepsAfter(
       instructions: "",
       ...more,
     });
-  const reviewers = botsAt("review", workflow, bots).filter(
-    (bot) => ids.review[bot.id],
-  );
   const [fixer] = botsAt("fix", workflow, bots);
   const [solver] = botsAt("conflicts", workflow, bots);
   const [lead] = ids.final ? botsAt("final", workflow, bots) : [];
@@ -376,9 +426,15 @@ export function stepsAfter(
     workflow.conflicts === author
       ? byAuthor(first, "conflict-fixer")
       : solver && byBot(first, solver, "conflict-fixer");
-  // Without comments on GitHub, there is nothing to send.
-  const posts = reviewers.some((bot) => bot.comments);
+  // Without comments on GitHub, there is nothing to send. Ducky gets every finding.
+  const posts = !!inDucky || reviewers.some((bot) => bot.comments);
   return {
+    ...(inDucky && {
+      local: {
+        requestId: ids.commit ?? "",
+        prompt: commitPrompt(branch, base),
+      },
+    }),
     open: workflow.openPR
       ? {
           requestId: ids.open,
@@ -386,6 +442,9 @@ export function stepsAfter(
             {
               ...{ repository, branch, base, files: 0, draft: false },
               taskId: request.taskId,
+              reviewed: inDucky
+                ? { summary: local?.summary ? localBlanks.summary : undefined }
+                : undefined,
             },
             false,
           ),
@@ -397,7 +456,7 @@ export function stepsAfter(
             ids.review[bot.id],
             bot,
             useAt("review", bot.kind)!,
-            bot.comments && comments ? { comments } : {},
+            !inDucky && bot.comments && comments ? { comments } : {},
           ),
           ...(request.design?.kind === "follow" &&
             comparesDesign(bot.kind) &&
@@ -438,7 +497,8 @@ export function settledSteps(
     ...steps,
     review: left?.length ? left : undefined,
     fix:
-      left?.length === review?.length || left?.some((step) => step.comments)
+      left?.length === review?.length ||
+      left?.some((step) => step.comments || steps.local)
         ? fix
         : undefined,
   };
@@ -465,6 +525,21 @@ function reviewOf(
   return { review: started ? "working" : "waiting" };
 }
 
+const showLocal = (
+  state: Run["state"],
+  { anyway, commit, sends = [] }: LocalWork = {},
+  counts = countFindings([]),
+): ShownLocal => ({
+  ...counts,
+  commit,
+  sends: sends.map((s) => s.requestId),
+  ...(anyway && { anyway: true as const }),
+  ...(state.kind === "waiting" &&
+    state.step === "fix" &&
+    state.you &&
+    counts.open > 0 && { unanswered: true as const }),
+});
+
 export function showRun(
   {
     next,
@@ -478,14 +553,22 @@ export function showRun(
     rules: ____,
     restored: _____,
     blocks,
+    local,
     ...run
   }: Run,
   // Whether this launch was started.
   started: (requestId: string) => boolean = () => false,
+  // Only for a review in Ducky.
+  counts?: FindingCounts,
 ): ShownRun {
   const { open, review, fix, final, conflicts } = next;
+  const opening = {
+    ...{ id: "open" as const, by: open ? author : ("you" as const) },
+    requestId: open?.requestId,
+  };
   return {
     ...run,
+    ...(next.local && { local: showLocal(run.state, local, counts) }),
     // The pages read every run often, and a whole answer can be long.
     ...(blocks && {
       blocks: withUnsent(blocks, started).map((b) => ({
@@ -500,7 +583,14 @@ export function showRun(
     },
     steps: [
       { id: "code", by: run.botId, requestId: run.id },
-      { id: "open", by: open ? author : "you", requestId: open?.requestId },
+      ...(next.local
+        ? [
+            {
+              ...{ id: "commit" as const, by: author },
+              requestId: next.local.requestId,
+            },
+          ]
+        : [opening]),
       ...(review ?? []).map(({ bot, profile, requestId }) => ({
         id: "review" as const,
         by: bot?.id,
@@ -514,8 +604,12 @@ export function showRun(
               id: "fix" as const,
               by: fix.bot?.id ?? author,
               use: fix.profile,
-              requestId: fix.requestId,
+              requestId: next.local
+                ? local?.sends?.at(-1)?.requestId
+                : fix.requestId,
+              // In Ducky, a later finding gets another message.
               ...(late &&
+                !next.local &&
                 started(fix.requestId) && {
                   earlier: done?.includes("fix")
                     ? ("done" as const)
@@ -524,6 +618,7 @@ export function showRun(
             },
           ]
         : []),
+      ...(next.local ? [opening] : []),
       ...(final
         ? [
             {
@@ -706,13 +801,15 @@ export function agentsOf(
     conflicts,
     checks,
     blocks,
+    local,
   }: Pick<ShownRun, "steps"> &
-    Pick<Partial<ShownRun>, "conflicts" | "checks" | "blocks">,
+    Pick<Partial<ShownRun>, "conflicts" | "checks" | "blocks" | "local">,
   assignments: Assignment[] = [],
 ) {
   const ids = [
     ...steps.map((s) => s.requestId),
     ...(conflicts?.requestIds ?? []),
+    ...(local?.sends ?? []),
     ...checkLaunches({ checks }),
     ...blockLaunches({ blocks }),
   ];
@@ -782,6 +879,16 @@ export const endedQuietly = (
   agent.status !== "waiting" &&
   !!duringReviews(run, agent, assignments);
 
+// Whether a task that is reviewed in Ducky waits for the owner. It says so once, in the
+// place of its agents.
+export const waitsHere = (run: ShownRun) =>
+  !!run.local &&
+  !run.result &&
+  !run.dismissed &&
+  run.state.kind === "waiting" &&
+  !!run.state.you &&
+  !askingBlock(run);
+
 // What a workflow changes about an agent that ended: the next step takes over, or the
 // workflow ended too and speaks for it. What the agent does later is other work.
 export function followedAs(
@@ -791,7 +898,7 @@ export function followedAs(
 ): "next" | "ready" | undefined {
   const mine = runs.filter((r) => agentsOf(r, assignments).has(agent.id));
   // The question is about the agent that is blocked, and about who looked at it.
-  if (mine.some(askingBlock)) return "ready";
+  if (mine.some((r) => askingBlock(r) || waitsHere(r))) return "ready";
   // The notification about the project speaks for the agent too.
   if (mine.some(({ state }) => state.kind === "waiting" && !state.you))
     return "next";
@@ -849,6 +956,19 @@ export function mergerOf(run: Pick<ShownRun, "checks">) {
   const state = last && checkState(last);
   return state?.kind === "merged" ? state.by : undefined;
 }
+
+// Whether its bots work on it in Ducky, and GitHub has nothing of it yet.
+export const isReviewedHere = ({
+  local,
+  pull,
+  state,
+}: Pick<ShownRun, "local" | "pull" | "state">) =>
+  !!local &&
+  !pull &&
+  state.kind === "waiting" &&
+  ["commit", "review", "fix", "open"].includes(state.step);
+
+export const reviewedHereNote = "In review on this Mac";
 
 // What to say about a workflow, in a list and on its task.
 export function runLabel(run: ShownRun): {
@@ -911,6 +1031,7 @@ export function runLabel(run: ShownRun): {
       const checking = last && checkState(last).kind;
       const at = {
         code: "Writing the code",
+        commit: "Committing the work",
         open: "Opening the pull request",
         review: pull ? `Reviewing #${pull.number}` : "Reviewing",
         fix: "Fixing the findings",
@@ -937,10 +1058,11 @@ export function runLabel(run: ShownRun): {
       if (isLooked(run))
         return { tone: "running", label: lookingNote, detail: state.note };
       const needsOwner = state.you || state.project;
+      const here = isReviewedHere(run);
       return {
         tone: needsOwner ? "waiting" : "running",
-        label: needsOwner ? "Waits for you" : at,
-        detail: state.note,
+        label: needsOwner ? "Waits for you" : here ? reviewedHereNote : at,
+        detail: here && !state.note ? at + "." : state.note,
       };
     }
   }
@@ -958,13 +1080,15 @@ export function stepState(run: ShownRun, id: StepId) {
     // Without a finding, nobody had to fix anything.
     return id === "fix" && !fixed ? "skipped" : "done";
   }
+  // The owner can open the pull request during the review.
+  if (id === "open" && run.local && run.pull) return "done";
   const place = steps.findIndex((s) => s.id === id);
   // A reviewer started after the fix, so it does not come again.
   const { earlier } = steps[place] ?? {};
   if (earlier && state.step !== "fix") return earlier;
   // They are solved before the review starts.
   if (state.step === "conflicts")
-    return ["code", "open"].includes(id) ? "done" : "next";
+    return run.local || ["code", "open"].includes(id) ? "done" : "next";
   const at = steps.findIndex((s) => s.id === state.step);
   if (place < at) return "done";
   if (place > at) return "next";

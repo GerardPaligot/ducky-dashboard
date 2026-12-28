@@ -60,11 +60,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findCheck: ducky.findCheck,
         findLesson: ducky.findLesson,
         findBlock: ducky.findBlock,
+        findReview: ducky.findReview,
+        findFix: ducky.findFix,
         routes,
       });
       if ("status" in admitted) return await json(admitted);
       const { url, route, params, device, value } = admitted;
-      const { lead, check, lesson, block } = admitted;
+      const { lead, check, lesson, block, review, fix } = admitted;
       if (!route) {
         const file = await readPage(url.pathname);
         if (!file) return await json(refuse(404, "Not found."));
@@ -91,6 +93,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
         check,
         lesson,
         block,
+        review,
+        fix,
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };

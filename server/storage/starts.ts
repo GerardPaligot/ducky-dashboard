@@ -4,6 +4,12 @@ import { z } from "zod";
 import { blockLaunches } from "../../shared/blocked.ts";
 import { checkLaunches } from "../../shared/final.ts";
 import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
+import {
+  localFinding,
+  localReview,
+  localWork,
+  type LocalWork,
+} from "../../shared/schema/local.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
 import {
@@ -165,14 +171,19 @@ const setState = (db: DatabaseSync, id: string, state: PlanState) =>
     .run(JSON.stringify(state), id);
 
 // The other release can have more columns.
-function insert(db: DatabaseSync, table: Proofs, row: Row) {
+function insert(
+  db: DatabaseSync,
+  table: string,
+  row: Row,
+  or: "" | "OR REPLACE" = "",
+) {
   const names = db
     .prepare("SELECT name FROM pragma_table_info(?)")
     .all(table)
     .map(({ name }) => String(name))
     .filter((name) => name in row);
   db.prepare(
-    `INSERT INTO ${table} (${names.join()}) VALUES (${names.map(() => "?").join()})`,
+    `INSERT ${or} INTO ${table} (${names.join()}) VALUES (${names.map(() => "?").join()})`,
   ).run(...names.map((name) => row[name]));
 }
 
@@ -191,13 +202,20 @@ function pause(db: DatabaseSync) {
 // second start.
 function unsureOf(
   db: DatabaseSync,
-  { next, pull, result, skipped, state }: Run,
+  { local, next, pull, result, skipped, state }: Run,
 ) {
   const asked = (table: Proofs, id: string) =>
     has(db, table) && !!proofOf(db, table, id);
   const { open, review, fix, conflicts } = next;
   const over = !!result || state.kind === "ready";
   const found: StepId[] = [];
+  if (
+    next.local &&
+    !over &&
+    !local?.commit &&
+    !asked("publications", next.local.requestId)
+  )
+    found.push("commit");
   if (open && !over && !pull && !asked("publications", open.requestId))
     found.push("open");
   if (
@@ -211,7 +229,12 @@ function unsureOf(
     )
   )
     found.push("review");
-  if (fix && !over && !fix.bot && !asked("assignments", fix.requestId))
+  if (
+    fix &&
+    !over &&
+    // Each message about findings in Ducky has its own ID, which the copy does not know.
+    (next.local || (!fix.bot && !asked("assignments", fix.requestId)))
+  )
     found.push("fix");
   if (
     conflicts &&
@@ -299,13 +322,68 @@ function hold(db: DatabaseSync) {
 
 const idsOf = (
   id: string,
-  { open, review = [], fix, conflicts }: NextSteps = {},
+  { local, open, review = [], fix, conflicts }: NextSteps = {},
+  { sends = [] }: LocalWork = {},
 ) =>
   [
-    ...[id, open?.requestId, fix?.requestId],
+    ...[id, local?.requestId, open?.requestId, fix?.requestId],
+    ...sends.map((s) => s.requestId),
     ...review.map((r) => r.requestId),
     ...(conflicts?.requestIds ?? []),
   ].filter((step) => step !== undefined);
+
+const locals = ["localReviews", "localFindings", "localFixes"] as const;
+
+const localIds = z.object({
+  next: z.object({ review: z.array(z.object({ requestId: z.uuid() })) }),
+});
+
+// The messages about the findings, and the reviewers that started again, got their IDs since
+// the copy. Without them, nothing tells that they started.
+function takeLocalIds(db: DatabaseSync, theirs: DatabaseSync) {
+  for (const { id, next } of liveRuns(db)) {
+    if (!next.local) continue;
+    const row = theirs
+      .prepare("SELECT record FROM workflowRuns WHERE id=?")
+      .get(id);
+    if (!row) continue;
+    const since = z
+      .object({ local: localWork.optional() })
+      .parse(recordOf(row));
+    const ids = localIds.safeParse(recordOf(row)).data?.next.review ?? [];
+    const review = next.review?.map((step, i) => ({ ...step, ...ids[i] }));
+    db.prepare(
+      "UPDATE workflowRuns SET record=json_patch(record, ?) WHERE id=?",
+    ).run(JSON.stringify({ local: since.local, next: { review } }), id);
+  }
+}
+
+// What the bots found and answered since the copy. Without its run, nothing shows it.
+function takeLocal(db: DatabaseSync, theirs: DatabaseSync) {
+  for (const table of locals) {
+    if (!has(db, table) || !has(theirs, table)) continue;
+    for (const row of theirs.prepare(`SELECT * FROM ${table}`).all()) {
+      if (
+        "runId" in row &&
+        !db.prepare("SELECT 1 FROM workflowRuns WHERE id=?").get(row.runId)
+      )
+        continue;
+      if (table === "localReviews") localReview.parse(recordOf(row));
+      if (table === "localFindings") localFinding.parse(recordOf(row));
+      insert(db, table, row, "OR REPLACE");
+    }
+  }
+}
+
+// When a run ended, and what it waited for. The record alone does not say it.
+function takeMoves(db: DatabaseSync, theirs: DatabaseSync, id: string) {
+  if (!has(db, "runMoves") || !has(theirs, "runMoves")) return;
+  db.prepare("DELETE FROM runMoves WHERE runId=?").run(id);
+  for (const { seq: _, ...row } of theirs
+    .prepare("SELECT * FROM runMoves WHERE runId=? ORDER BY seq")
+    .all(id))
+    insert(db, "runMoves", row);
+}
 
 // Takes from the replaced database what started since the copy.
 function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
@@ -328,6 +406,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   };
   // An older release cannot read the launches of the blocked agents, or what was said.
   const answers = formatOf(db) >= blocks;
+  if (!lacks("workflowRuns")) takeLocalIds(db, theirs);
   const runs = liveRuns(db);
   const plans = plansOf(db);
   const lost = !tried && takeRoadmaps(db, theirs);
@@ -336,7 +415,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...(message ? [message.launch] : []),
   ]);
   const steps = [
-    ...runs.map(({ id, next }) => idsOf(id, next)),
+    ...runs.map(({ id, next, local }) => idsOf(id, next, local)),
     // Only the replaced database knows the checks since the copy.
     ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),
     ...runs.map((r) => (answers ? blockLaunches(findRun(r.id) ?? r) : [])),
@@ -372,20 +451,27 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   const unknown: Run[] = [];
   for (const value of tried ? [] : runs) {
     const since = findRun(value.id);
-    if (since)
+    if (since) {
       db.prepare(
         "UPDATE workflowRuns SET record=json_set(?, '$.next', json_extract(record, '$.next')) WHERE id=?",
       ).run(JSON.stringify(since), value.id);
+      takeMoves(db, theirs, value.id);
+    }
     // It does not continue this copy, as an empty one that Ducky just made.
     else unknown.push(value);
   }
   for (const { id, request, state } of plans) {
     const started = !!proofOf(db, "assignments", id);
     const since = started && request.workflow && findRun(id);
-    if (since)
-      db.prepare(
-        "INSERT INTO workflowRuns (id, record) SELECT id, json_set(?, '$.next', json_extract(record, '$.request.workflow')) FROM plans WHERE id=? ON CONFLICT DO NOTHING",
-      ).run(JSON.stringify(since), id);
+    if (
+      since &&
+      db
+        .prepare(
+          "INSERT INTO workflowRuns (id, record) SELECT id, json_set(?, '$.next', json_extract(record, '$.request.workflow')) FROM plans WHERE id=? ON CONFLICT DO NOTHING",
+        )
+        .run(JSON.stringify(since), id).changes
+    )
+      takeMoves(db, theirs, id);
     if (tried) continue;
     const known = find("plans", id);
     if (known) {
@@ -413,11 +499,15 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
       workflow &&
       proofOf(db, "assignments", requestId) &&
       find("workflowRuns", requestId);
-    if (since)
-      db.prepare(
-        "INSERT INTO workflowRuns VALUES (?,?) ON CONFLICT DO NOTHING",
-      ).run(requestId, JSON.stringify(run.parse(since)));
+    if (
+      since &&
+      db
+        .prepare("INSERT INTO workflowRuns VALUES (?,?) ON CONFLICT DO NOTHING")
+        .run(requestId, JSON.stringify(run.parse(since))).changes
+    )
+      takeMoves(db, theirs, requestId);
   }
+  takeLocal(db, theirs);
   if (tried) return;
   // The owner may have turned a workflow off to stop its messages.
   if (has(db, "workflows"))

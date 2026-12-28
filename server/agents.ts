@@ -10,9 +10,14 @@ import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { hashOf } from "./leads.ts";
 import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
+import { type ReviewedIn } from "./reviews.ts";
 
 // Finds the task and the launch of each agent.
-export function createAgents(projects: Projects, markChats: Chats["mark"]) {
+export function createAgents(
+  projects: Projects,
+  markChats: Chats["mark"],
+  reviewedIn: ReviewedIn,
+) {
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
     !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
@@ -224,6 +229,7 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
     return {
       ...{ visible, unavailable, assignments },
       ...{ rows, refs, taskOf, workTaskOf, started: startedAgents() },
+      reviewedIn: reviewedIn(),
     };
   }
   return { isTask, assignedAgents, linkedAgents, startedAgents };

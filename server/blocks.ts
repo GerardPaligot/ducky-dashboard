@@ -31,8 +31,15 @@ export function launchAt(
   run: Run,
   step: BlockedStep,
   projects: Pick<Stores["projects"], "assignment">,
+  // The one of several reviewers.
+  launch = "",
 ): Assignment | undefined {
-  if (step === "code" || step === "open") return projects.assignment(run.id);
+  if (step === "code" || step === "commit" || step === "open")
+    return projects.assignment(run.id);
+  if (step === "review") return projects.assignment(launch);
+  // On GitHub, nobody answers who fixes the findings.
+  if (step === "fix")
+    return projects.assignment(run.local?.sends?.at(-1)?.requestId ?? "");
   if (step === "conflicts")
     return (run.next.conflicts?.requestIds ?? [])
       .flatMap((id) => projects.assignment(id) ?? [])
@@ -204,7 +211,7 @@ export async function describeBlock(
   if (!run || !block) return over();
   const { projects, roadmaps } = ducky;
   const planned = plannedStep({ roadmaps }, run);
-  const record = launchAt(run, block.step, projects);
+  const record = launchAt(run, block.step, projects, block.launch);
   return ok(
     withoutAddresses({
       readAt: new Date().toISOString(),

@@ -123,6 +123,7 @@ export function createPlanner(
     project: DuckyProject,
     catalog: Catalog,
   ) => Promise<Snapshot>,
+  fillReview: (requestId: string, prompt: string, runId: string) => string,
 ) {
   const { git } = services;
   const starts = createStarts({ plans, roadmaps });
@@ -170,7 +171,7 @@ export function createPlanner(
       directory,
       projectSnapshot,
       value,
-      how,
+      { ...how, fillReview },
     );
 
   async function readTask(id: string, repository: string, catalog: Catalog) {

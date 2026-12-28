@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { studio, type Studio } from "../designs.fixture.ts";
+import { setPlace } from "../local.fixture.ts";
 import { folder } from "../../testing/folder.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
@@ -52,6 +53,24 @@ for (const [name, store] of Object.entries(steps))
     await store(s);
     assert.equal(needsCopy(), true);
     assert.equal(s.version(), 11);
+  });
+
+const inDucky: Record<string, (s: Studio) => Promise<unknown>> = {
+  "The workflow of a task": (s) => s.launch(),
+  "A planned agent": (s) => s.plan("before", s.approved()),
+  "A design": (s) => s.start(),
+};
+
+for (const [name, store] of Object.entries(inDucky))
+  test(`${name} that is reviewed in Ducky needs a newer release`, async (t) => {
+    const { s, needsCopy } = await project(t, 1);
+    // An older release only ignores the setting.
+    await setPlace(s);
+    assert.equal(needsCopy(), false);
+    s.state.inDucky = { summary: true };
+    await store(s);
+    assert.equal(needsCopy(), true);
+    assert.equal(s.version(), 19);
   });
 
 const withGuardian: Record<string, (s: Studio) => Promise<unknown>> = {

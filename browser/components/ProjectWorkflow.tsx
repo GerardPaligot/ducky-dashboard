@@ -2,6 +2,7 @@ import { Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { limitsOf } from "../../shared/limits.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { hasUse, kindFor, kindsWith } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -18,6 +19,7 @@ import {
   misfit,
   noPlace,
   stepNames,
+  titleOf,
   triggers,
   useAt,
   workersAt,
@@ -32,6 +34,7 @@ import { detailsOf, MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { ProjectLimits } from "./Limits.tsx";
 import { ReviewRules } from "./ReviewRules.tsx";
+import { WhereReview } from "./WhereReview.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
 import { WhoMerges } from "./WhoMerges.tsx";
 
@@ -57,6 +60,8 @@ export function ProjectWorkflow({
   const [refusal, setRefusal] = useState<{ id: TriggerId; bot: Bot }>();
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
+  const inDucky =
+    reviewPlaceOf(data.workflows?.places, sourceId).in === "ducky";
   const only = (id: "fix" | "final" | "conflicts") =>
     saved[id] === author ? author : botsAt(id, saved, bots).at(0)?.id;
   const idsOf = (list: Bot[]) =>
@@ -75,8 +80,8 @@ export function ProjectWorkflow({
     act({ type: "save", workflow: { ...workflow, ...next } });
   };
   const refuses = (id: TriggerId, bot: Bot) =>
-    misfit(id, bot) ??
-    (id === "review" ? noPlace(id, bot, reviewers, most) : undefined);
+    misfit(id, bot, inDucky) ??
+    (id === "review" ? noPlace(id, bot, reviewers, most, inDucky) : undefined);
   const put = (id: TriggerId, bot: Bot) =>
     save(
       id === "review"
@@ -109,7 +114,7 @@ export function ProjectWorkflow({
   function noteOf(id: TriggerId): ReactNode {
     const { uses } = triggers.find((t) => t.id === id)!;
     const lost = bots.filter((b) => workersAt(id, saved).includes(b.id));
-    const reason = lost.flatMap((b) => misfit(id, b) ?? []).join(" ");
+    const reason = lost.flatMap((b) => misfit(id, b, inDucky) ?? []).join(" ");
     if (reason) return <p className="waiting">{reason}</p>;
     if (
       (id === "review" || id === "final") &&
@@ -149,9 +154,14 @@ export function ProjectWorkflow({
       if (!reviewers.length)
         return (
           <p className="waiting">
-            No bot reviews the pull request, so this trigger starts nothing.
+            {inDucky
+              ? "No bot reviews the work"
+              : "No bot reviews the pull request"}
+            , so this trigger starts nothing.
           </p>
         );
+      // Ducky gets every finding there.
+      if (inDucky) return null;
       const quiet = reviewers.filter((b) => !b.comments);
       const names = new Intl.ListFormat("en").format(quiet.map((b) => b.name));
       const post = quiet.length > 1 ? "do not post" : "does not post";
@@ -172,7 +182,9 @@ export function ProjectWorkflow({
     }
     return null;
   }
-  function slotOf({ id, title, uses, author: byAuthor, several }: Trigger) {
+  function slotOf(trigger: Trigger) {
+    const { id, uses, author: byAuthor, several } = trigger;
+    const title = titleOf(trigger, inDucky);
     const chosen = id === "review" ? undefined : workflow[id];
     const here = botsAt(id, workflow, bots);
     const full = several && here.length >= most;
@@ -321,7 +333,7 @@ export function ProjectWorkflow({
         )}
         {/* Any other bot gets this answer. */}
         {full && !refused && (
-          <p>{noPlace(id, { ...here[0], id: "" }, here, most)}</p>
+          <p>{noPlace(id, { ...here[0], id: "" }, here, most, inDucky)}</p>
         )}
         {refused && (
           <p role="alert" className="failed">
@@ -329,6 +341,15 @@ export function ProjectWorkflow({
           </p>
         )}
         {noteOf(id)}
+        {several &&
+          (inTeam ? (
+            <p>
+              The bots review on GitHub in each new project, until you change it
+              there.
+            </p>
+          ) : (
+            <WhereReview project={project} />
+          ))}
         {several && <ReviewRules project={project} reviewers={reviewers} />}
       </li>
     );
@@ -385,9 +406,11 @@ export function ProjectWorkflow({
                 Open the pull request without asking me
               </label>
               <small>
-                {workflow.openPR
-                  ? "When the bot finishes without a failure, Ducky asks it to open the pull request."
-                  : "The workflow waits until you choose Open PR."}
+                {!workflow.openPR
+                  ? "The workflow waits until you choose Open PR."
+                  : inDucky && reviewers.length > 0
+                    ? "When every finding has an answer, Ducky asks the bot to open the pull request."
+                    : "When the bot finishes without a failure, Ducky asks it to open the pull request."}
               </small>
             </li>
             {triggers.filter((t) => t.id !== "conflicts").map(slotOf)}

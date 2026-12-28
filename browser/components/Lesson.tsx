@@ -353,7 +353,9 @@ function Avoided({
 }) {
   const [all, setAll] = useState(false);
   const comments = rule.comments.toSorted(
-    (a, b) => b.pull - a.pull || a.id - b.id,
+    (a, b) =>
+      b.pull - a.pull ||
+      String(a.id).localeCompare(String(b.id), "en", { numeric: true }),
   );
   const more = comments.length - fewLinks;
   return (
@@ -365,10 +367,15 @@ function Avoided({
       <ul aria-label="Comments">
         {comments.slice(0, all ? undefined : fewLinks).map(({ id, pull }) => (
           <li key={id}>
-            <PullLink
-              url={`https://github.com/${repository}/pull/${pull}#discussion_r${id}`}
-              number={pull}
-            />
+            {typeof id === "number" ? (
+              <PullLink
+                url={`https://github.com/${repository}/pull/${pull}#discussion_r${id}`}
+                number={pull}
+              />
+            ) : (
+              // It is a finding of a review in Ducky, so GitHub has no comment.
+              <span className="muted">#{pull}, in Ducky</span>
+            )}
           </li>
         ))}
         {more > 0 && !all && (

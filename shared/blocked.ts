@@ -154,9 +154,9 @@ export function askingBlock(
 export const isLooked = (run: Blocks) =>
   ["looking", "answered"].includes(openBlock(run)?.state.kind ?? "");
 
-// The step of the workflow that waits meanwhile.
-export const placeOf = (step: BlockedStep): StepId =>
-  step === "code" ? "open" : step;
+// The step of the workflow that waits meanwhile. `inDucky` when its bots review there.
+export const placeOf = (step: BlockedStep, inDucky = false): StepId =>
+  step === "code" ? (inDucky ? "commit" : "open") : step;
 
 // How many answers of the Chief of Staff went to the agent at this step since the owner
 // last answered it. One that Ducky could not send does not count.

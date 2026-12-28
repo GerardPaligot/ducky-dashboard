@@ -1,3 +1,4 @@
+import { type TaskReview } from "../../shared/schema/local.ts";
 import {
   workflowRequest,
   type ProjectStart,
@@ -8,8 +9,10 @@ import { explain } from "../sources/problems.ts";
 
 export const workflows: Routes = ({
   findProject,
+  local,
   services,
   workflowEngine,
+  workflows,
 }) => [
   {
     method: "GET",
@@ -39,6 +42,19 @@ export const workflows: Routes = ({
             explain("GitHub", error),
         );
       }
+    },
+  },
+  {
+    // Only the panel of a task asks for them, because they can be long.
+    method: "GET",
+    path: "/api/workflows/:id/findings",
+    answer({ params: { id } }) {
+      if (!workflows.run(id))
+        return refuse(404, "This workflow is no longer available.");
+      return ok({
+        reviews: local.reviews(id),
+        findings: local.findings(id),
+      } satisfies TaskReview);
     },
   },
   {

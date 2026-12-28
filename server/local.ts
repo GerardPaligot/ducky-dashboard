@@ -1,0 +1,472 @@
+// The steps of a task whose bots review in Ducky, before its pull request. `workflows.ts`
+// starts what this decides, with the same limits as every other step.
+import { existsSync } from "node:fs";
+import { openBlock } from "../shared/blocked.ts";
+import {
+  countFindings,
+  readyCommit,
+  secretNote,
+  unansweredIn,
+} from "../shared/local.ts";
+import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
+import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import { authorWorks } from "./final.ts";
+import { type Git } from "./git.ts";
+import { noDefaultBranch } from "./launch.ts";
+import { defaultBranch } from "./orchestrators/index.ts";
+import {
+  beforeLate,
+  blockedAt,
+  git as unreadGit,
+  github,
+  hasEnded,
+  isAtWork,
+  isStarted,
+  pending,
+  reviewing,
+  still,
+  stop,
+  wait,
+} from "./turns.ts";
+import {
+  type Decision,
+  type Facts,
+  type Next,
+  type Pull,
+  type Review,
+  type Turn,
+} from "./workflows.ts";
+
+// What the reviewers read, and where that change starts.
+export type Work = Required<Pick<LocalWork, "commit" | "start" | "base">>;
+
+// What Git, the tools and the findings say about a review in Ducky.
+export type LocalFacts = {
+  findings: LocalFinding[];
+  // What can be reviewed now, or why nothing can. Only while a reviewer needs it.
+  ready?: Work | { reason: string } | "unread";
+  // The last commit of the worktree of the work, and what is in the way of the next agent
+  // there, in sentences. Only once nobody works there.
+  tree?: { head: string; changes: string[] } | "unread";
+  // Whether the pull request misses a commit of the work. Only once it can be ready.
+  behind?: boolean | "unread";
+  // Why nobody can send the author a message any more. Its last turn can have ended well.
+  gone?: string;
+  // The agent that the owner asked for the pull request with Open PR, since the last fix.
+  opening?: Turn;
+};
+
+const openPull = ({ pull }: Facts) =>
+  pull && pull !== "unread" && pull.state === "OPEN" ? pull : undefined;
+
+const anyway = (facts: Facts) =>
+  openPull(facts) ? "go on anyway" : "open the pull request anyway";
+
+// What the owner can do with findings that stay without an answer.
+const anywayNote = (facts: Facts) => `You can ${anyway(facts)}.`;
+
+// The message about the findings could not start.
+export const failedNote = (reason: string, facts: Facts) =>
+  `${reason} Send again, or ${anyway(facts)}.`;
+
+// The findings that nobody was asked to fix yet.
+export function unsentIn({ local = {} }: Run, findings: LocalFinding[]) {
+  const sent = new Set((local.sends ?? []).flatMap((s) => s.findings));
+  return unansweredIn(findings, local).filter((f) => !sent.has(f.id));
+}
+
+const countOf = (list: LocalFinding[]) =>
+  list.length === 1 ? "1 finding has" : `${list.length} findings have`;
+
+// Nobody may take what somebody else left there for the work of the author.
+function inTheWay(run: Run, facts: Facts, step: StepId): Next | undefined {
+  const { tree } = facts.local!;
+  const { code } = facts.turns;
+  if (code.kind === "working") return wait(step, authorWorks(code));
+  if (!tree || tree === "unread") return still(run, step, unreadGit);
+  if (tree.changes.length)
+    return stop(
+      step,
+      [
+        "The worktree of this work changed since the review, so nothing was sent.",
+        ...tree.changes,
+      ].join(" "),
+    );
+}
+
+// The commit that the reviewers read. Its author is asked for it once.
+function toCommit(run: Run, facts: Facts): Decision {
+  const { commit = { kind: "none" as const }, code } = facts.turns;
+  const { ready } = facts.local!;
+  const step = "commit";
+  const isAsked = commit.kind !== "none";
+  const turn = isAsked ? commit : code;
+  const pull = openPull(facts);
+  // With a pull request of the owner, how its agent ended says nothing more.
+  const over = hasEnded(turn) ? isAsked || !!pull : !!pull && !isAtWork(turn);
+  const at = isAsked || ("step" in run.state && run.state.step === step);
+  const held = !over && pending(run, at ? step : "code", turn);
+  if (held) return held;
+  if (!isAsked && !pull) return { kind: "start", step };
+  if (!ready || ready === "unread")
+    return still(
+      run,
+      step,
+      "Ducky cannot check the commit of the agent. It tries again.",
+    );
+  if (!("reason" in ready)) return { kind: "committed", work: ready };
+  return turn.kind === "unsure" && !turn.rested
+    ? still(run, step, turn.note)
+    : blockedAt(step, turn, wait(step, ready.reason, true));
+}
+
+// Every reviewer reads the same commit, and sends what it found once.
+function toReview(run: Run, facts: Facts): Decision | undefined {
+  const { local, reviewed, reviews } = facts;
+  const step = "review";
+  if (run.late && !reviewed) {
+    const held = beforeLate(run, facts);
+    if (held) return held;
+    const { ready } = local!;
+    if (!ready || ready === "unread") return still(run, step, unreadGit);
+    if ("reason" in ready) return wait(step, ready.reason, true);
+    // It reads what the others became.
+    if (ready.commit !== run.local!.commit)
+      return { kind: "committed", work: ready };
+  }
+  const held = reviewing(run, reviews.filter(isStarted));
+  if (held?.kind === "stopped") {
+    const first = reviews.find(
+      ({ turn }) => turn.kind === "lost" && !turn.hidden,
+    );
+    return first?.silent === "done"
+      ? { ...held, blocked: step, launch: first.requestId }
+      : held;
+  }
+  return reviews.every(isStarted) ? held : { kind: "local", step };
+}
+
+// Every finding needs an answer. Ducky asks for each one once by itself.
+function toFix(run: Run, facts: Facts): Decision | undefined {
+  const { findings, gone, tree } = facts.local!;
+  const { code, fix } = facts.turns;
+  const step = "fix";
+  const last = run.local!.sends?.at(-1);
+  const open = unansweredIn(findings, run.local);
+  const missing = open.filter((f) => last?.findings.includes(f.id));
+  // The author works again, on what came after its answers.
+  const opens = facts.turns.open.kind !== "none" && !openPull(facts);
+  if (last && fix.kind !== "none" && (missing.length || !opens)) {
+    // Its answers say more than how it ended.
+    const goesOn = isAtWork(fix) && (fix.kind !== "unsure" || missing.length);
+    const held = goesOn ? pending(run, step, fix) : undefined;
+    if (held) return held;
+    if (missing.length)
+      return blockedAt(
+        step,
+        fix,
+        wait(
+          step,
+          [
+            fix.kind === "lost" && fix.reason,
+            `${countOf(missing)} no answer. Send again, or ${anyway(facts)}.`,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          true,
+        ),
+      );
+  }
+  // Only the owner knows if that changed, so Ducky does not try it at each check.
+  if (last?.failed && fix.kind === "none" && missing.length)
+    return wait(step, failedNote(last.failed, facts), true);
+  const next = last && fix.kind === "none" ? missing : [];
+  const send = next.length ? next : unsentIn(run, findings);
+  if (!send.length) return;
+  const nobody = !run.next.fix
+    ? "Nobody fixes them in this project."
+    : run.next.fix.bot
+      ? undefined
+      : (gone ??
+        (code.kind === "lost" && !code.hidden ? code.reason : undefined));
+  if (nobody)
+    return wait(
+      step,
+      `${countOf(send)} no answer. ${nobody} ${anywayNote(facts)}`,
+      true,
+    );
+  return (
+    inTheWay(run, facts, step) ?? {
+      ...{ kind: "local", step, findings: send.map((f) => f.id) },
+      commit: (tree as { head: string }).head,
+    }
+  );
+}
+
+function toOpen(run: Run, facts: Facts): Decision {
+  const { behind, findings, opening } = facts.local!;
+  const step = "open";
+  const pull = openPull(facts);
+  if (pull) {
+    if (behind === undefined || behind === "unread")
+      return still(run, step, github);
+    if (behind)
+      return {
+        ...wait(
+          step,
+          `#${pull.number} does not have the last commits of this work. Push them to its branch, or go on with this one.`,
+          true,
+        ),
+        head: pull.head,
+      };
+    if (pull.draft)
+      return wait(
+        step,
+        `#${pull.number} is a draft. Mark it ready for review.`,
+        true,
+      );
+    return {
+      kind: "ready",
+      open: countFindings(findings).open,
+      ...(run.local!.sends?.length && { fixed: true as const }),
+    };
+  }
+  // GitHub can show it late here too.
+  if (
+    opening &&
+    (isAtWork(opening) || (opening.kind === "done" && !opening.rested))
+  )
+    return wait(step, "note" in opening ? opening.note : undefined);
+  const turn = facts.turns.open;
+  if (turn.kind !== "none") {
+    const held = pending(run, step, turn);
+    if (held) return held;
+    // GitHub can show a new pull request late.
+    return "rested" in turn && turn.rested
+      ? blockedAt(
+          step,
+          turn,
+          wait(
+            step,
+            "The agent opened no pull request. Read its answer.",
+            true,
+          ),
+        )
+      : wait(step);
+  }
+  // Its history would publish it.
+  const secret = secretNote(countFindings(findings));
+  if (secret) return wait(step, secret, true);
+  if (!run.next.open) return wait(step, "Choose Open PR.", true);
+  return inTheWay(run, facts, step) ?? { kind: "start", step };
+}
+
+// The steps in their order, up to a task that is ready. It only reads its arguments.
+export function followLocal(run: Run, facts: Facts): Decision {
+  if (!run.local?.commit) return toCommit(run, facts);
+  const next = () => toFix(run, facts) ?? toOpen(run, facts);
+  // The Chief of Staff answers a blocked agent first. A late reviewer reads what follows.
+  if (
+    run.late &&
+    !facts.reviewed &&
+    ["looking", "answered", "sent"].includes(openBlock(run)?.state.kind ?? "")
+  ) {
+    const held = next();
+    if ("blocked" in held) return held;
+  }
+  return toReview(run, facts) ?? next();
+}
+
+// Whether a review said something, or got an answer, after this moment.
+export const isNewer = (findings: LocalFinding[], since: string) =>
+  findings.some((f) =>
+    [f.at, f.answer?.at].some((at) => at && Date.parse(at) > Date.parse(since)),
+  );
+
+// Only what a reviewer sent says that it reviewed. One that ended without that failed,
+// however its turn ended.
+export function heard(review: Review, sent: Set<string>): Review {
+  const { requestId, turn } = review;
+  if (!requestId || turn.kind === "none") return review;
+  if (sent.has(requestId))
+    return turn.kind === "working"
+      ? review
+      : { ...review, turn: { kind: "done", rested: true } };
+  if (!hasEnded(turn) || isAtWork(turn)) return review;
+  return {
+    ...review,
+    turn: {
+      kind: "lost",
+      reason: "It ended without a review for Ducky. Read its answer.",
+    },
+    silent: turn.kind as "done" | "unsure",
+  };
+}
+
+const listed = (files: string[]) => {
+  const more = files.length - 3;
+  const names = files.slice(0, 3).join(", ");
+  return more > 0
+    ? `${names} and ${more} other ${more === 1 ? "file" : "files"}`
+    : names;
+};
+
+type Place = {
+  git: Git;
+  // The checkout of the project.
+  sourceId: string;
+  // The worktree of the author, and the branch of the work.
+  path?: string;
+  branch?: string;
+};
+
+// What nobody committed there, and a branch that is not the one of the work.
+async function readPlace({ branch, git, path, sourceId }: Place) {
+  const tree = path && (await git.worktrees(sourceId)).get(path);
+  if (!tree || !existsSync(path)) return;
+  const files = await git.uncommittedFiles(path);
+  return {
+    head: tree.head,
+    changes: [
+      tree.branch !== branch &&
+        (tree.branch
+          ? `It is on the branch ${tree.branch}.`
+          : "It is on no branch."),
+      files.length && `It has uncommitted changes in ${listed(files)}.`,
+    ].filter((change) => typeof change === "string"),
+  };
+}
+
+const gone = "The worktree of this work is gone.";
+
+export async function readTree(
+  place: Place,
+  { local, resumed }: Run,
+  pull: Pull | undefined,
+): Promise<LocalFacts["tree"]> {
+  try {
+    const found = await readPlace(place);
+    if (!found)
+      return {
+        head: "",
+        changes: [gone, "Open its pull request from its branch."],
+      };
+    const { changes, head } = found;
+    const { accepted, commit = "", sends = [] } = local ?? {};
+    // Who fixes the findings commits there, and so can the owner.
+    const moves = sends.length > 0 || !!resumed || pull?.head === head;
+    const fits =
+      [commit, accepted].includes(head) ||
+      (moves && (await place.git.contains(place.sourceId, head, commit)));
+    const all = [...changes, ...(fits ? [] : ["It is at another commit."])];
+    return {
+      head,
+      changes: all.length
+        ? [...all, "Look at it and undo this, then choose Resume."]
+        : [],
+    };
+  } catch {
+    return "unread";
+  }
+}
+
+// What can be reviewed, from the last answer of the author or from its pull request.
+export async function readReady(
+  place: Place,
+  {
+    answer,
+    isLate,
+    pull,
+  }: {
+    // The last answer of the author. Only when it was asked for a commit.
+    answer?: () => Promise<string | undefined>;
+    isLate: boolean;
+    pull?: Pull;
+  },
+): Promise<LocalFacts["ready"]> {
+  const { git, sourceId } = place;
+  try {
+    const base = await defaultBranch(git, sourceId);
+    if (!base) return { reason: noDefaultBranch };
+    const ref = "refs/remotes/" + base;
+    const from = async (commit: string): Promise<Work> => ({
+      ...{ commit, start: await git.mergeBase(sourceId, ref, commit) },
+      base: base.slice("origin/".length),
+    });
+    const fromPull = async () => {
+      const head = pull!.head!;
+      const isHere = await git.commitAt(sourceId, head).then(
+        () => true,
+        () => false,
+      );
+      return isHere
+        ? from(head)
+        : {
+            reason: `This Mac does not have the last commit of #${pull!.number}. Fetch its branch.`,
+          };
+    };
+    const fromTree = async () => {
+      const said = isLate ? undefined : readyCommit(await answer!());
+      if (!isLate && !said)
+        return {
+          reason:
+            "The agent did not say which commit is ready for review. Read its answer.",
+        };
+      const tree = await readPlace(place);
+      if (!tree) return { reason: gone };
+      if (tree.changes.length)
+        return {
+          reason: [
+            "The work is not ready for review.",
+            ...tree.changes,
+            "Ask its agent to commit it.",
+          ].join(" "),
+        };
+      if (said && tree.head !== said)
+        return {
+          reason:
+            "The last commit of the worktree is not the one that the agent named. Read its answer.",
+        };
+      if (!(await git.beyondRef(sourceId, tree.head, ref)))
+        return {
+          reason: "The agent committed nothing. Read its answer.",
+        };
+      return from(tree.head);
+    };
+    if (isLate) return await (pull ? fromPull() : fromTree());
+    const found = answer && (await fromTree());
+    // The owner can open the pull request before that.
+    return found && !("reason" in found) ? found : pull ? fromPull() : found;
+  } catch {
+    return "unread";
+  }
+}
+
+// Whether GitHub misses the reviewed commit, or one that fixed a finding.
+export async function isBehind(
+  { git, sourceId }: Place,
+  { local }: Run,
+  findings: LocalFinding[],
+  head: string,
+  isOnGitHub: (commit: string) => Promise<boolean>,
+): Promise<LocalFacts["behind"]> {
+  const commits = new Set([
+    local!.commit!,
+    ...findings.flatMap((f) =>
+      f.answer?.kind === "fixed" ? f.answer.commit : [],
+    ),
+  ]);
+  // The owner looked at it.
+  if (head === local!.accepted) return false;
+  try {
+    for (const commit of commits)
+      if (
+        !(await git.contains(sourceId, head, commit)) &&
+        !(await isOnGitHub(commit))
+      )
+        return true;
+    return false;
+  } catch {
+    return "unread";
+  }
+}

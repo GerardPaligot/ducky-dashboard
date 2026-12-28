@@ -227,6 +227,8 @@ export function Findings({
         goesOn(r) &&
         // Only conflicts are left to do.
         !r.result &&
+        // It sends the findings of Ducky, not these comments.
+        !r.local &&
         r.steps.some((s) => s.id === "fix"),
     );
     const refusal = reviewing

@@ -1,6 +1,14 @@
 // Where a workflow is, in a few words.
-import { type StepId } from "../shared/schema/workflows.ts";
-import { type Stopped, type Turn, type Waiting } from "./workflows.ts";
+import { type BlockedStep } from "../shared/schema/blocks.ts";
+import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import {
+  type Facts,
+  type Next,
+  type Review,
+  type Stopped,
+  type Turn,
+  type Waiting,
+} from "./workflows.ts";
 
 export const wait = (step: StepId, note?: string, you?: true): Waiting => ({
   ...{ kind: "waiting", step, note },
@@ -16,3 +24,123 @@ export const isAtWork = (turn: Turn) =>
   turn.kind === "working" ||
   (turn.kind === "unsure" && !turn.rested) ||
   (turn.kind === "lost" && !!turn.hidden && !turn.gone);
+
+// Nothing could be checked, so what waits for the owner still does.
+export const still = (
+  { state }: Pick<Run, "state">,
+  step: StepId,
+  note?: string,
+) =>
+  wait(
+    step,
+    note,
+    state.kind === "waiting" && state.step === step ? state.you : undefined,
+  );
+
+// What a step waits for or stops with, when its agent ended its turn as it should.
+export const blockedAt = <T extends Next>(
+  step: BlockedStep,
+  { kind }: Turn,
+  next: T,
+): T => (kind === "done" ? { ...next, blocked: step } : next);
+
+export const github = "Ducky cannot check GitHub.";
+
+export const git = "Ducky cannot check Git.";
+
+// Its project cannot be used now. Nothing of the workflow is lost meanwhile.
+export const withoutProject = (
+  run: Run,
+  step: StepId,
+  kind: "silent" | "checking" | "missing",
+  reason: string,
+): Waiting =>
+  kind === "silent"
+    ? still(run, step, reason)
+    : {
+        ...still(
+          run,
+          step,
+          reason +
+            (kind === "checking"
+              ? " Ducky checks again, then the workflow continues by itself."
+              : " Then the workflow continues by itself."),
+        ),
+        project: kind,
+      };
+
+export const isStarted = ({ turn }: Review) => turn.kind !== "none";
+
+export const hasEnded = ({ kind }: Turn) =>
+  kind === "done" || kind === "unsure";
+
+// What still holds the reviewers that were started. Undefined once they all ended.
+export function reviewing(run: Run, reviews: Review[]) {
+  const held = reviews.flatMap(({ name, turn }) => {
+    const next = pending(run, "review", turn);
+    if (!next) return [];
+    // A tool that does not answer is not about this reviewer.
+    if (
+      next.kind === "waiting" &&
+      (!next.note || "unread" in turn || "hidden" in turn)
+    )
+      return next;
+    return next.kind === "waiting"
+      ? { ...next, note: `${name}: ${next.note}` }
+      : { ...next, reason: `${name}: ${next.reason}` };
+  });
+  const waiting = held.filter((next) => next.kind === "waiting");
+  return (
+    held.find((next) => next.kind === "stopped") ??
+    // The owner is asked only when no other reviewer goes on.
+    waiting.find((next) => !next.you && next.note) ??
+    waiting.find((next) => !next.you) ??
+    waiting[0]
+  );
+}
+
+// What a late reviewer waits for, so that it reads a commit that stays.
+export function beforeLate(
+  run: Run,
+  { fixing, turns }: Facts,
+): Next | undefined {
+  const step = "review";
+  for (const [turn, does] of [
+    [turns.fix, "fixes the findings"],
+    [turns.code, "wrote the code"],
+    [turns.final, "does the final check"],
+  ] as const) {
+    if (turn.kind === "working")
+      return wait(
+        step,
+        turn.unread ? turn.note : `The agent that ${does} is working.`,
+      );
+    if (turn.kind === "lost" && turn.hidden && !turn.gone)
+      return withoutProject(run, step, turn.hidden.kind, turn.hidden.reason);
+  }
+  if (fixing) return wait(step, "An agent is fixing this pull request.");
+  // It ended before, and its agent can do other work since.
+  if (turns.fix.kind === "none" || run.done?.includes("fix")) return;
+  return (
+    pending(run, "fix", turns.fix) ??
+    ("rested" in turns.fix && !turns.fix.rested ? wait(step) : undefined)
+  );
+}
+
+// What still holds a step whose agent was started. Undefined once it ended.
+export function pending(run: Run, step: StepId, turn: Turn) {
+  const { state } = run;
+  if (turn.kind === "working")
+    return turn.unread
+      ? // A draft waits for the owner in the step before.
+        still(run, state.kind === "waiting" ? state.step : step, turn.note)
+      : wait(step, turn.note);
+  if (turn.kind === "lost")
+    return turn.hidden
+      ? withoutProject(run, step, turn.hidden.kind, turn.hidden.reason)
+      : stop(step, turn.reason);
+  if (turn.kind === "unsure")
+    return turn.rested
+      ? wait(step, turn.note, true)
+      : still(run, step, turn.note);
+}

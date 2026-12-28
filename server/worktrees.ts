@@ -107,6 +107,31 @@ export const findWorktree = async (
       )
     : { reason: worktreeReasons.branch };
 
+// The one of a task that has no pull request yet, at the commit to read or to go on from.
+export const findLocal = (
+  git: Git,
+  catalog: Catalog,
+  sourceId: string,
+  { branch, commit, place }: { branch: string; commit: string; place?: string },
+  tool: OrchestratorId,
+  assignments: Assignment[],
+  publications: Publication[],
+  // The agents that can work there at the same time.
+  mates?: Set<string>,
+) =>
+  findShared(
+    git,
+    catalog,
+    sourceId,
+    (name, id) => id === place && name === branch,
+    tool,
+    assignments,
+    publications,
+    async (_, head) =>
+      head === commit ? undefined : "It is at another commit.",
+    mates,
+  );
+
 export const hasCommits =
   "It has a commit that the default branch does not have.";
 

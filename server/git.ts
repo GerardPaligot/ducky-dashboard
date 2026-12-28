@@ -286,6 +286,22 @@ export function createGit(patience = 1) {
       fields(
         await line(cwd, "ls-tree", "-z", "--full-tree", "--name-only", at),
       ),
+    // Those of these paths that are files of a commit.
+    async filesAt(cwd: string, commit: string, paths: string[]) {
+      if (!paths.length) return [];
+      const found = await line(
+        cwd,
+        ...["--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit],
+        ...["--", ...paths],
+      );
+      return fields(found).flatMap((row) => {
+        const [about, path] = row.split("\t");
+        // Git shows what a folder has for a path that ends with a slash.
+        return about.split(" ")[1] !== "tree" && paths.includes(path)
+          ? path
+          : [];
+      });
+    },
     // Whether a rule ignores this path, also when a commit has it.
     isIgnored: (cwd: string, path: string) =>
       line(cwd, "check-ignore", "-q", "--no-index", path).then(
@@ -443,6 +459,31 @@ export function createGit(patience = 1) {
           ];
         }),
       ),
+    // What changed between two commits, whatever the files of the checkout are.
+    async filesBetween(cwd: string, from: string, to: string) {
+      const diff = ["diff", ...plainDiff];
+      const [names, counts] = await Promise.all([
+        ask(cwd, forChanges, ...diff, "--name-status", "-z", from, to, "--"),
+        ask(cwd, forChanges, ...diff, "--numstat", "-z", from, to, "--"),
+      ]);
+      const lines = new Map(
+        fields(counts).map((row) => {
+          const [added, removed, ...path] = row.split("\t");
+          return [
+            path.join("\t"),
+            added === "-" ? 0 : Number(added) + Number(removed),
+          ];
+        }),
+      );
+      const found = fields(names);
+      const files: { status: string; path: string; lines: number }[] = [];
+      for (let i = 0; i + 1 < found.length; i += 2)
+        files.push({
+          ...{ status: found[i], path: found[i + 1] },
+          lines: lines.get(found[i + 1]) ?? 0,
+        });
+      return files;
+    },
     // The files that no commit has and no rule ignores.
     untracked: async (cwd: string) =>
       fields(
