@@ -259,6 +259,18 @@ test("The answer of the author says what became of a finding, and one commit can
   assert.deepEqual(all.at(-1), ["fixed", 9, undefined]);
 });
 
+test("A secret that was removed counts as fixed, also while its comment stays open", async (t) => {
+  const f = await reviewing(t);
+  const fix = "f".repeat(40);
+  f.comment(by(f.first, 11, { fix, answered: true, comments: 2 }));
+  await f.rest(f.w.agent(f.first), f.w.agent(f.second));
+  const { findings } = await f.show();
+  assert.deepEqual(
+    findings.map((x) => [x.id, x.fate, x.commit]),
+    [["11", "fixed", fix]],
+  );
+});
+
 test("A reviewer that a condition skipped is not a review without findings", async (t) => {
   const f = await start(t, { review: [uuid(2), uuid(5)] });
   const { w } = f;

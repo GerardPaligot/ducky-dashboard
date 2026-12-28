@@ -100,6 +100,22 @@ const downloadsPatches: Record<string, Patches> = {
 +    <string name="downloads_shortcut">Latest downloads</string>
 `,
   },
+  // What its two findings are about.
+  "demo-guardian": {
+    "app/src/main/AndroidManifest.xml": `@@ -48,3 +48,3 @@
+         <activity
+             android:name=".downloads.DownloadsActivity"
+-            android:exported="false" />
++            android:exported="true" />
+`,
+    [downloads + "ShortcutMenu.kt"]: `@@ -0,0 +1,5 @@
++fun DownloadsActivity.openFromShortcut(intent: Intent) {
++    val path = intent.getStringExtra("path") ?: return
++    Log.d("Shortcut", "Open $path")
++    setResult(RESULT_OK, linkTo(File(path)))
++}
+`,
+  },
 };
 
 function list(patches: Patches): AgentChanges {

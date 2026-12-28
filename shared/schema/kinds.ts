@@ -61,6 +61,12 @@ export const kinds = [
     own: [],
   },
   {
+    ...{ id: "guardian", name: "Guardian", picture: "shell" },
+    task: ["security-fixer", "security-finder"],
+    pull: ["security-reviewer"],
+    own: [],
+  },
+  {
     ...{ id: "challenger", name: "Challenger", picture: "dog" },
     task: ["challenger"],
     pull: ["challenger"],

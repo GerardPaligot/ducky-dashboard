@@ -147,6 +147,7 @@ test("The prompt of a reviewer that only reads covers a shared worktree and a ne
     "perf-reviewer",
     "architecture-reviewer",
     "docs-reviewer",
+    "security-reviewer",
   ]);
   // One that was approved before says only what to do in a new worktree.
   assert.equal(canShare({ profile: "reviewer", prompt: "Review it." }), false);
@@ -381,9 +382,10 @@ test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", bot(5, "simplifier")), undefined);
   assert.equal(misfit("review", bot(5, "tester")), undefined);
   assert.equal(misfit("review", bot(5, "docs-reviewer")), undefined);
+  assert.equal(misfit("review", bot(5, "security-reviewer")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester or Documenter. Bot 5 is a Challenger.",
+    "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Documenter or Guardian. Bot 5 is a Challenger.",
   );
 });
 

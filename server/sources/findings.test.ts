@@ -132,6 +132,11 @@ test("reads which launch wrote each finding, and what fixed it", async () => {
       ["Not worth it 🤖"],
       [`Fixed in ${sha.slice(0, 9)} 🤖`],
     ]),
+    // A secret that nobody replaced yet.
+    thread(false, [
+      [`fix(security): remove the key ${markerOf(two)} 🤖`],
+      [`Fixed in ${sha} 🤖`],
+    ]),
     // Only the robot says what fixed a finding.
     thread(false, [
       [`test(app): cover it ${markerOf(two)} 🤖`],
@@ -157,6 +162,7 @@ test("reads which launch wrote each finding, and what fixed it", async () => {
     found.threads.map((t) => [t.launch, t.fix]),
     [
       [one, sha.slice(0, 9)],
+      [two, sha],
       [two, undefined],
       [undefined, undefined],
     ],

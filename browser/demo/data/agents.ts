@@ -188,6 +188,24 @@ export const agents: Agent[] = [
     unread: true,
     updatedAt: ago(32),
   },
+  {
+    // It found a problem that its pull request did not add.
+    id: "demo-guardian",
+    orchestrator: "paseo",
+    canStop: true,
+    canOpen: false,
+    workspace: { id: "downloads-security", name: "Downloads security" },
+    prNumber: 8427,
+    prVia: "request",
+    provider: "claude",
+    account: "claude",
+    title: nameOf("demo-guardian"),
+    taskId: asanaTasks[4].id,
+    taskLinks: [{ taskId: asanaTasks[4].id, via: "agent" }],
+    status: "done",
+    unread: true,
+    updatedAt: ago(27),
+  },
   // One for each label, on the same task. They started before Ducky named its agents,
   // so each has another title.
   ...(

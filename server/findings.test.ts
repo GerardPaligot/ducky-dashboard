@@ -304,6 +304,7 @@ for (const [profile, taskId] of [
   ["perf-reviewer", undefined],
   ["simplifier", undefined],
   ["tester", undefined],
+  ["security-reviewer", undefined],
   ["challenger", "42"],
 ] as const)
   test(`Nothing is sent while a ${profile} runs${taskId ? " for the task" : ""}, and it is cleared after the send`, async (t) => {

@@ -81,9 +81,9 @@ await proveDemo(async (demo) => {
   await map.getByText("View all").click();
   await board.getByText("Fix native input focus… · Reviewer").waitFor();
   // A PR that is ready to merge needs the owner, and so does one with conflicts, and its task is listed with them.
-  // The default branch that was not tested is there too.
+  // The default branch that was not tested is there too, and an older security problem.
   assert.deepEqual(await board.locator("h2 code").allTextContents(), [
-    "6",
+    "7",
     "2",
     "1",
     "0",

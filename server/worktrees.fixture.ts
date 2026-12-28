@@ -266,6 +266,9 @@ export function fixture(followed?: string, pushed = false) {
             kind,
           })),
         };
+      // No agent here wrote anything. Without this, a read would start an agent.
+      if (args[0] === "agent" && args[1] === "read")
+        return { kind: "structured", limited: false, entries: [] };
       if (args[1] === "send") {
         await start(args, () => {});
         return { status: "accepted" };

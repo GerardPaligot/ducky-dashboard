@@ -42,4 +42,23 @@ webView.post {
 
 The rules are in the [guide to focus](https://developer.android.com/develop/ui/views/touch-and-input/keyboard-input).
 `,
+  // The parts that the prompt of a review of the security asks for.
+  "demo-guardian": `## Findings
+
+1. **fix(security): Medium.** Any app on the phone can read a private file of this one. \`DownloadsActivity\` is now open to other apps. It takes the \`path\` that they send, and gives them a link to this file. Put the ID of the download in the shortcut, and look for its file in the list of downloads.
+2. **fix(security): Low.** Anyone who gets a report of a problem can read the names of the downloaded files, because \`openFromShortcut\` writes them in the log. Write the ID instead.
+
+## An older problem
+
+**High.** The default branch already has it, so I did not post it. A site can write a file outside of the downloads folder. \`DownloadNames.of\` keeps \`../\` in the name that the site sends. Keep only the last part of the name.
+
+## What I checked
+
+- [x] Who can open the new screen, and with which data.
+- [x] The file names, the log and the rights of the app.
+- [x] The dependencies and the rights of the CI. They did not change.
+- [ ] I could not check the versions before Android 10.
+
+Older problems: some
+`,
 };

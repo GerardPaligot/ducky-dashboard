@@ -62,7 +62,8 @@ test("The prompt of a shared worktree protects the work of the others", () => {
     const fixes = [
       ...["auto", "perf-improver", "ci-fixer", "review-fixer"],
       ...["conflict-fixer", "findings-fixer", "final-fixer", "custom"],
-      ...["code-simplifier", "docs-writer", "docs-updater", "block-fixer"],
+      ...["code-simplifier", "docs-writer", "docs-updater", "security-fixer"],
+      "block-fixer",
     ].includes(id);
     assert.equal(/Commit on that branch/.test(text), fixes, id);
     assert.equal(/Do not change its branch/.test(text), !fixes, id);
@@ -339,6 +340,18 @@ test("The instructions of a bot come after the method of its job", () => {
       prompt("tester", undefined, { comments, ...more }),
       "List every criterion",
     ],
+    [
+      prompt("security-reviewer", undefined, { comments, ...more }),
+      "End it with what you checked and could not check",
+    ],
+    [
+      prompt("security-fixer", undefined, { ...fromTask, ...more }),
+      "Report how you proved",
+    ],
+    [
+      prompt("security-finder", undefined, { ...fromTask, ...more }),
+      "Never say that the project is safe",
+    ],
   ]) {
     assert.ok(text.indexOf(last) > 0);
     assert.ok(text.indexOf(last) < text.indexOf("Of the bot."));
@@ -359,6 +372,7 @@ test("The longest instructions still fit in a prompt with the rules for comments
       "perf-reviewer",
       "simplifier",
       "architecture-reviewer",
+      "security-reviewer",
       "tester",
     ] as const) {
       const text = prompt(job, worktreeId, posting);
@@ -366,6 +380,8 @@ test("The longest instructions still fit in a prompt with the rules for comments
       assert.ok(filled.length + longer < 8192, `${job}: ${filled.length}`);
     }
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
+    assert.ok(prompt("security-fixer", worktreeId, more).length < 8192);
+    assert.ok(prompt("security-finder", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
   }
 });
@@ -411,6 +427,7 @@ test("The longest instructions of a review still fit with a long repository name
     "perf-reviewer",
     "simplifier",
     "architecture-reviewer",
+    "security-reviewer",
   ] as const) {
     const text = launchPrompt(
       {
@@ -719,6 +736,7 @@ test("The instructions of a bot come last in the prompt of each new use", () => 
   for (const use of [
     ...(["code-simplifier", "docs-writer"] as const),
     ...(["docs-reviewer", "docs-updater"] as const),
+    ...(["security-fixer", "security-finder", "security-reviewer"] as const),
   ])
     assert.match(prompt(use, undefined, { bot }), /Speak of the kitchen\.$/);
 });

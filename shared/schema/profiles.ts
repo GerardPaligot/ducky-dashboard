@@ -163,6 +163,42 @@ export const profiles = [
     shares: false,
   },
   {
+    id: "security-fixer",
+    label: "Security fixer",
+    use: "Fix a security problem",
+    description:
+      "Prove the security problem of the task, make the smallest correction and look for the same problem elsewhere.",
+    requiresPR: false,
+    edits: true,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "security-finder",
+    label: "Security finder",
+    use: "Look for security problems",
+    description:
+      "Look for security problems in the code that exists, without editing code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "security-reviewer",
+    label: "Security reviewer",
+    use: "Review the security",
+    description:
+      "Report the security problems that the pull request adds. Do not edit code.",
+    requiresPR: true,
+    edits: false,
+    pushes: false,
+    review: "posts",
+    shares: true,
+  },
+  {
     id: "investigator",
     label: "Investigator",
     use: "Find a cause",

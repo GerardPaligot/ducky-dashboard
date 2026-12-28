@@ -21,6 +21,8 @@ export const progress = z.discriminatedUnion("kind", [
       "answer",
       // The next step of its workflow takes over.
       "followed",
+      // Its answer has something that only the owner can take care of.
+      "needs-you",
       "not-pushed",
       "unread",
       "unchecked",

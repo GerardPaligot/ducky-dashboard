@@ -56,6 +56,7 @@ const reviewButtons: { use: ProfileId; label: string; always?: true }[] = [
   { use: "simplifier", label: "Simplify PR" },
   { use: "tester", label: "Test PR" },
   { use: "docs-reviewer", label: "Review documentation" },
+  { use: "security-reviewer", label: "Review security" },
 ];
 
 // The last one asks for nothing, so its form shows all that the bots can do here.

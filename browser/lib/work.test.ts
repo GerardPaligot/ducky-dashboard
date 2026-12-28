@@ -758,6 +758,43 @@ test("A workflow needs attention once, and its agents again only for later work"
   assert.ok(busyTasks({ ...waiting, agents: [] }).has("42"));
 });
 
+test("An older security problem needs the owner, although a workflow speaks for its agents", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const at = "2026-01-01T12:00:00.000Z";
+  const reviews = ["guardian", "reader"].map((agentId, i) => ({
+    ...{ requestId: id.slice(0, -1) + (i + 2), projectId: id, taskId: "42" },
+    ...{ agentId, orchestrator: "paseo" as const, provider: "claude" as const },
+    profile: i ? ("reviewer" as const) : ("security-reviewer" as const),
+    ...{ createdAt: at, status: "started" as const },
+  }));
+  const run: ShownRun = {
+    ...{ id, projectId: id, taskId: "42", title: "Task 42", createdAt: at },
+    steps: reviews.map(({ requestId }) => ({
+      ...{ id: "review", requestId, review: "done", endedAt: at },
+    })),
+    state: { kind: "ready", at },
+  };
+  const agents = reviews.map(({ agentId }): Agent => ({
+    ...{ ...agent, id: agentId, taskId: "42", updatedAt: at },
+    ...{ status: "done", unread: true },
+    progress: { kind: agentId === "guardian" ? "needs-you" : "unread" },
+  }));
+  const items = (more: Partial<ShownRun>) =>
+    queue({
+      ...{ agents, prs: [], issues: [], errors: {}, tasks: [task("42")] },
+      assignments: reviews,
+      workflows: { saved: [], runs: [{ ...run, ...more }] },
+    }).map(({ entry, reason, tone }) => [key(entry), reason, tone]);
+  const asked = ["Agent:guardian", "Needs you", "waiting"];
+  assert.deepEqual(items({}), [
+    asked,
+    ["Workflow:" + id, "Ready for you", "passed"],
+  ]);
+  const merged = { kind: "stopped", step: "review", reason: "", at } as const;
+  assert.deepEqual(items({ dismissed: true }), [asked]);
+  assert.deepEqual(items({ dismissed: true, state: merged }), [asked]);
+});
+
 test("A resumed workflow has no step left to ask about", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const at = "2026-01-01T12:00:00.000Z";
