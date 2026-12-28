@@ -54,6 +54,8 @@ const ready = join(live, "ready");
 // A busy Mac can need minutes to start Ducky.
 const seconds = Number(process.env.DUCKY_RELEASE_SECONDS || 180);
 const waitSeconds = Number(process.env.DUCKY_RELEASE_WAIT_SECONDS || 600);
+// A connection that never answers would hold the lock, and block the next update.
+const prepareSeconds = Number(process.env.DUCKY_PREPARE_SECONDS || 600);
 
 const usage =
   "Usage: npm run release [-- local | -- rollback | -- restore <copy>]";
@@ -149,7 +151,12 @@ const fromGitHub = (commit, date) => ({
   commit,
   date,
   files: () =>
-    run("gh", ["api", `repos/${ownRepository}/tarball/${commit}`], binary),
+    run("gh", ["api", `repos/${ownRepository}/tarball/${commit}`], {
+      ...binary,
+      // Nothing else runs meanwhile, so the timer of `prepare` cannot stop it.
+      timeout: background ? prepareSeconds * 1000 : undefined,
+      killSignal: "SIGKILL",
+    }),
   // GitHub puts the files in a folder.
   unpack: ["-xz", "--strip-components=1"],
 });
@@ -260,6 +267,9 @@ async function prepare(wanted, date) {
   free?.close();
   if (!free) return;
   setPriority(constants.priority.PRIORITY_LOW);
+  // Here and not in the server, which can restart before the end. The server gives this
+  // process its own group, so this also stops npm and what it started.
+  setTimeout(() => process.kill(0, "SIGKILL"), prepareSeconds * 1000).unref();
   commit = wanted;
   await build(fromGitHub(wanted, date));
 }

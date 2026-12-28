@@ -170,11 +170,8 @@ export function openUpdates({
     const { ended, stop } = prepare(folder, script("prepare", commit, date));
     const own = { commit, stop };
     preparation = own;
-    // A connection that never answers would block the next update.
-    const limit = setTimeout(stop, 600_000).unref();
     ended
       .then((worked) => {
-        clearTimeout(limit);
         // Ducky stopped it for another version.
         if (preparation !== own) return;
         preparation = undefined;
@@ -255,9 +252,14 @@ export function openUpdates({
       run,
       sending,
     };
-    const preparing = () => (preparation ? true : undefined);
     // The release script and the page ask often during a run, so do not wait for GitHub.
-    if (run?.active) return { ...base, preparing: preparing() };
+    // Only an update of the same version waits for the preparation.
+    if (run?.active)
+      return {
+        ...base,
+        preparing: preparation?.commit === run.commit || undefined,
+      };
+    const preparing = () => (preparation ? true : undefined);
     const before = linked(folder, "previous");
     const previous =
       before && before !== live

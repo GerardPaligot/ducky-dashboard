@@ -44,7 +44,7 @@ export const updateStatus = z.object({
       ready: z.literal(true).optional(),
     })
     .optional(),
-  // A version is being prepared in the background.
+  // A version is being prepared in the background. During a run, only the one it waits for.
   preparing: z.literal(true).optional(),
   // The latest commit of main, when it is newer and cannot be offered.
   held: z

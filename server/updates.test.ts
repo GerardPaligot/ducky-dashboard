@@ -368,16 +368,17 @@ test("A click uses the preparation that runs, and starts none", async (t) => {
   assert.equal((await f.post(...ask("update", id("4")))).status, 200);
   assert.deepEqual(f.commits(), { prepared: [], stopped: [] });
 
-  for (const [type, commit] of [
-    ["update", id("4")],
-    ["rollback", older],
-  ]) {
+  // A return to the previous version does not wait for it.
+  for (const [type, commit, waits] of [
+    ["update", id("4"), true],
+    ["rollback", older, undefined],
+  ] as const) {
     const g = await world(t);
     g.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
     await g.status();
     assert.equal((await g.post(...ask(type, commit))).status, 200);
     const { run, preparing } = await g.status();
-    assert.deepEqual([run?.active, preparing], [true, true]);
+    assert.deepEqual([run?.active, preparing], [true, waits]);
     assert.deepEqual(g.commits(), { prepared: [id("4")], stopped: [] });
   }
 });
@@ -452,36 +453,15 @@ test("Ducky prepares nothing with few points, during a release or after a failed
   lock!.close();
 });
 
-test("A preparation that never ends is stopped after 10 minutes, as a failure", async (t) => {
-  const f = await world(t);
-  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
-  const { status } = openUpdates(f.options)!;
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  await status();
-  t.mock.timers.tick(599_999);
-  assert.deepEqual(f.commits().stopped, []);
-  t.mock.timers.tick(1);
-  assert.deepEqual(f.commits().stopped, [id("4")]);
-  await status();
-  assert.equal((await status()).preparing, undefined);
-  assert.equal(f.prepared.length, 1);
-});
-
 test("A preparation that found another release starts again later", async (t) => {
   const f = await world(t);
   f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
   const { status } = openUpdates(f.options)!;
-  t.mock.timers.enable({ apis: ["setTimeout"] });
   await status();
   f.end(true, false);
   await status();
   await status();
   assert.equal(f.prepared.length, 2);
-  f.end(true);
-  await status();
-  // Its process is gone, and another one can have its number.
-  t.mock.timers.tick(600_000);
-  assert.deepEqual(f.commits().stopped, []);
 });
 
 test("A stopped preparation takes with it what it started", async () => {

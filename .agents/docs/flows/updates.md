@@ -21,7 +21,7 @@ Two SQLite locks, which macOS frees if their process dies:
 2. When the page asks for the status, the server starts `deploy/release.mjs prepare <commit>`. It does not when an update runs, the version is ready, the update needs commands on the Mac, GitHub has fewer than [1,500 points](github.md#what-is-left), or this commit already failed, in a preparation or in the last update.
 3. The script takes the lowest priority and `prepare.lock`. It removes any other version from `ready`, then does the steps `download`, `install` and `check`. If an update runs, or if the lock is busy for 5 seconds, it ends without work and without an error, and the server asks again later.
 4. The page gets `preparing`, then `ready` in the offer. It asks every 5 seconds during a preparation.
-5. When a newer version is offered, the server kills the process group of the preparation and starts the new one. It also kills it after 10 minutes, so that a dead connection does not hold the lock. This counts as a failure.
+5. When a newer version is offered, the server kills the process group of the preparation and starts the new one. The script stops itself, and what it started, after 10 minutes, so that a dead connection does not hold the lock. This also works when the server restarted meanwhile. It counts as a failure.
 6. After a failure, the server writes the commit in `prepare-failed`. The script adds a line to `update.log`, except when it was killed. The server does not try this commit again. **Update** does.
 
 ## The update

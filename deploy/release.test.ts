@@ -40,7 +40,11 @@ const setup = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 // A small app, a home folder and a launchctl that starts the app from them.
 // Its npm does what a release needs without starting Node, unless `realNpm` is set.
 // `wait` is the longest wait for a launch or a preparation, in seconds.
-async function world(t: TestContext, { realNpm = false, wait = 3 } = {}) {
+// `limit` is the one of a preparation.
+async function world(
+  t: TestContext,
+  { realNpm = false, wait = 3, limit = 60 } = {},
+) {
   const root = folder("release");
   const home = join(root, "home");
   const app = join(root, "app");
@@ -108,7 +112,9 @@ esac
     `#!/bin/sh
 case "$2" in
   graphql) cat ${answer} ;;
-  */tarball/*) git -C ${app} archive --prefix=sample/ --format=tar.gz "\${2##*/}" ;;
+  */tarball/*)
+    [ -e ${root}/silent ] && exec sleep 300
+    git -C ${app} archive --prefix=sample/ --format=tar.gz "\${2##*/}" ;;
   *) exit 1 ;;
 esac
 `,
@@ -144,6 +150,7 @@ esac
     PATH: bin + ":" + process.env.PATH,
     DUCKY_RELEASE_SECONDS: "3",
     DUCKY_RELEASE_WAIT_SECONDS: String(wait),
+    DUCKY_PREPARE_SECONDS: String(limit),
     // For the setup.
     DUCKY_REPOSITORY: app,
     DUCKY_PORT: String(port),
@@ -299,9 +306,22 @@ createServer((req, res) => {
     },
     // A build that says that it began, and then waits for `finish`.
     slow: (then = "true") =>
-      `touch ${root}/building; while [ -d ${root} ] && [ ! -e ${root}/finish ]; do sleep 0.05; done; ${then}`,
+      `echo $$ >${root}/building; while [ -d ${root} ] && [ ! -e ${root}/finish ]; do sleep 0.05; done; ${then}`,
     building: () => until(() => existsSync(join(root, "building"))),
+    stopped: () =>
+      until(() => {
+        try {
+          return !process.kill(
+            Number(readFileSync(join(root, "building"), "utf8")),
+            0,
+          );
+        } catch {
+          return true;
+        }
+      }),
     finish: () => writeFileSync(join(root, "finish"), ""),
+    // GitHub does not answer the next downloads.
+    silence: () => writeFileSync(join(root, "silent"), ""),
     // Fails the first time only.
     once: `! mkdir ${root}/failed 2>/dev/null`,
     dbPath: join(live, "projects.sqlite"),
@@ -491,6 +511,22 @@ echo "Failed test: a.test.ts · first"; echo "Failed test: b.test.ts · second";
       assert.deepEqual(f.ready(), [commit]);
     }
     assert.deepEqual(f.kept(), [one]);
+  });
+
+  test("A preparation that never ends stops itself, without the server", async (t) => {
+    const f = await world(t, { limit: 4 });
+    await f.release("one");
+    const slow = f.commit("slow", { build: f.slow() });
+    const prepared = f.run("prepare", slow);
+    await f.building();
+    assert.equal((await prepared).ok, false);
+    await f.stopped();
+    f.silence();
+    assert.equal((await f.run("prepare", f.commit("two"))).ok, false);
+    const lock = f.lockBuild();
+    assert.ok(lock);
+    lock.close();
+    assert.equal(f.failures().at(-1).step, "download");
   });
 
   test("A rollback or a release of a kept version keeps the one that is prepared", async (t) => {
@@ -850,7 +886,11 @@ echo "Failed test: a.test.ts · first"; echo "Failed test: b.test.ts · second";
     const f = await world(t);
     const one = await f.release("one", { sending: 1 });
     const two = f.commit("two");
-    const refused = await f.run("local");
+    const waiting = f.run("local");
+    await until(() => f.progress()?.step === "restart");
+    // Nothing else can build now, and so remove the version before it is live.
+    assert.equal(f.lockBuild(), undefined);
+    const refused = await waiting;
     assert.equal(refused.ok, false);
     assert.match(refused.text, /did not finish/);
     assert.deepEqual(f.ready(), [two]);
