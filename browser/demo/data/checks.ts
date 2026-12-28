@@ -73,6 +73,9 @@ const stages: {
           to: "findings",
           reason:
             "The task asks for a message when no plant is found, and the code shows an empty page. The comment about it was resolved without a change.",
+          decisions: [
+            "Kept the smaller photo that goes to the search, because the task allows it.",
+          ],
         },
         toAuthor(2),
       ),
@@ -90,15 +93,26 @@ const stages: {
           kind: "back",
           to: "ci",
           reason: "CI failed. The test of the empty list expects the old text.",
+          question: "Must the photos also leave the backup?",
+          decisions: [],
         },
         toAuthor(63),
         { kind: "outdated", at: ago(50) },
       ),
       answered(38, "e097", {
         kind: "ask",
+        because: "loss",
         question: "Must the photos also leave the backup?",
         reason:
-          "Every criterion is met and CI passed. But this deletes stored photos, and the task does not say what happens to their copies.",
+          "Every criterion is met and CI passed. But this also deletes the copies in the backup, and nobody can get them back.",
+        recommend: {
+          do: "send",
+          message:
+            "Keep the photos in the backup for 30 days, then delete them. Say it in the text before the button.",
+        },
+        decisions: [
+          "Refused the finding about the name of the button, because the task names it.",
+        ],
       }),
     ],
   },
@@ -119,6 +133,11 @@ const stages: {
           kind: "merge",
           reason:
             "The icon shows the next watering, also after a restart. Both comments are fixed in the code, and CI passed.",
+          decisions: [
+            "It stores the date of the next watering in a new column, and no plant is lost.",
+            "Refused the finding about the longer form, because the task asks for both dates.",
+          ],
+          toTry: "Look at the icon on your phone the day after a watering.",
         },
         { kind: "merging", at: ago(69) },
         { kind: "merged", at: ago(69), by: "ducky" },
@@ -135,9 +154,31 @@ const stages: {
         kind: "merge",
         reason:
           "The list keeps the rooms in the order of the owner. No comment is open, and CI passed.",
+        decisions: [
+          "A plant without a room comes last, because the task does not say where.",
+        ],
       }),
     ],
     more: { byYou: true },
+  },
+  {
+    task: task(100, "Let a neighbor water the plants", "plants"),
+    pull: 101,
+    state: { kind: "ready", at: ago(31), ...result },
+    checks: [
+      answered(31, "e101", {
+        kind: "ask",
+        because: "access",
+        question:
+          "Can everyone who has the link see the list, also without a password?",
+        reason:
+          "Every criterion is met and CI passed. The task asks for a link, but it does not say who can open it. The link ends after one week and shows no address.",
+        recommend: { do: "merge" },
+        decisions: [
+          "The link ends after one week, because the task names no time.",
+        ],
+      }),
+    ],
   },
 ];
 
@@ -215,6 +256,7 @@ export const earlier = (
       {
         kind: "merge",
         reason: "Every criterion is met, no comment is open, and CI passed.",
+        decisions: [],
       },
       { kind: "merged", at: days(ago), by: "you" },
     ),
@@ -289,6 +331,6 @@ export const activity: Activity[] = [
   {
     ...{ id: 102, at: ago(69), kind: "workflow-merged" },
     ...{ item: runItem(merged.id), title: merged.title, url: merged.pull!.url },
-    detail: merged.checks![0].answer!.reason,
+    detail: merged.checks![0].answer!.decisions!.join(" "),
   },
 ];

@@ -1,7 +1,9 @@
-// What a workflow does when the agent of a step ended its turn and the step is not done:
-// the Chief of Staff looks, then Ducky sends its answer or asks the owner.
+// What a workflow does when the agent of a step failed, or ended its turn, and the step is
+// not done: Ducky starts it again once, or the Chief of Staff looks. Then Ducky sends its
+// answer or asks the owner.
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  againText,
   answerLimit,
   answerPrompt,
   blockState,
@@ -9,7 +11,9 @@ import {
   longestSaid,
   openBlock,
   placeOf,
+  tailOf,
   timesAnswered,
+  wasRestarted,
 } from "../shared/blocked.ts";
 import { checkState, fillMissing, lastCheck } from "../shared/final.ts";
 import { fillWorktree, launchPrompt } from "../shared/launch.ts";
@@ -26,8 +30,8 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
-import { fillBlanks, fillBranch } from "../shared/workflows.ts";
-import { chiefFor, launchAt, whyOwner } from "./blocks.ts";
+import { fillBlanks, fillBranch, opensItself } from "../shared/workflows.ts";
+import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
 import { type Planning } from "./launch.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
@@ -36,7 +40,7 @@ import { giveKey } from "./reviews.ts";
 import { type Services } from "./services.ts";
 import { answeredBy, silent } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import { isAtWork, stop, wait } from "./turns.ts";
+import { hasFailed, isAtWork, stop, wait } from "./turns.ts";
 import {
   type Decision,
   type Facts,
@@ -73,6 +77,10 @@ const isUnclear = (
 
 type Blocked = Pick<Block, "launch" | "step">;
 
+type Sent = Extract<BlockEvent, { kind: "sent" }>;
+
+type Pull = Extract<Facts["pull"], object>;
+
 // What became of the blocked agent.
 function turnAt({ reviews, turns }: Facts, { launch, step }: Blocked): Turn {
   if (step !== "review") return turns[step] ?? { kind: "none" };
@@ -83,8 +91,8 @@ function turnAt({ reviews, turns }: Facts, { launch, step }: Blocked): Turn {
 }
 
 // The step of the workflow that waits meanwhile.
-const placeIn = ({ next }: Run, step: BlockedStep) =>
-  placeOf(step, !!next.local);
+const placeIn = ({ next }: Run, block: Pick<Block, "failed" | "step">) =>
+  placeOf(block, !!next.local);
 
 // Something did not answer, or needs some time, so nothing is known about the block.
 function isUnread(decision: Decision, facts: Facts, block: Blocked) {
@@ -190,7 +198,7 @@ export function createUnblock(
 
   const asks = (run: Run, block: Block): Next => {
     const state = blockState(block);
-    const place = placeIn(run, block.step);
+    const place = placeIn(run, block);
     return state.kind === "asks"
       ? wait(place, state.question ?? state.reason, true)
       : wait(place);
@@ -214,7 +222,7 @@ export function createUnblock(
     catalog: Catalog,
     checkedAt: number,
   ): Promise<Next> {
-    const step = placeIn(run, block.step);
+    const step = placeIn(run, block);
     const kind = blockState(block).kind;
     const next = await start(
       run,
@@ -304,6 +312,22 @@ export function createUnblock(
         fillBranch(fillLocal(prompt, { commit }), run.id, branch!),
         run.id,
       );
+    const { number, head } = (typeof pull === "object" ? pull : {}) as Pull;
+    const known = { prNumber: number, revision: head! };
+    const fill = (prompt: string, findings?: number[]) =>
+      fillBranch(fillBlanks(prompt, { ...known, findings }), run.id, branch!);
+    if (step === "fix" && !local) {
+      const { findings } = projects.assignment(fix!.requestId)!;
+      return fill(
+        fix!.prompt,
+        findings?.map((f) => f.id),
+      );
+    }
+    if (step === "review" && !local) {
+      const { worktreeId } = projects.assignment(launch!)!;
+      const { prompt } = review!.find((r) => r.requestId === launch)!;
+      return fill(fillWorktree(prompt, worktreeId ? "shared" : "new"));
+    }
     if (step === "fix") {
       const { commit, requestId } = run.local!.sends!.at(-1)!;
       return again(requestId, commit, fix!.prompt);
@@ -318,13 +342,6 @@ export function createUnblock(
       return fillLocal(fillBranch(open!.prompt, run.id, branch!), {
         summary: local && reviewSummary(stores.local.findings(run.id)),
       });
-    const { number, head } = pull as Exclude<typeof pull, "unread" | undefined>;
-    const fill = (prompt: string) =>
-      fillBranch(
-        fillBlanks(prompt, { prNumber: number, revision: head! }),
-        run.id,
-        branch!,
-      );
     if (step === "conflicts") return fill(conflicts!.prompt);
     const last = lastCheck(run)!;
     const state = checkState(last);
@@ -342,7 +359,7 @@ export function createUnblock(
   async function send(
     run: Run,
     block: Block,
-    sent: Extract<BlockEvent, { kind: "sent" }>,
+    sent: Sent,
     facts: Facts,
     catalog: Catalog,
     checkedAt: number,
@@ -351,7 +368,7 @@ export function createUnblock(
     const { orchestrator, provider } = record;
     const agent = catalog.agents.find((a) => a.id === block.agentId)!;
     const project = projects.list().find((p) => p.id === run.projectId);
-    const step = placeIn(run, block.step);
+    const step = placeIn(run, block);
     if (
       project &&
       facts.branch &&
@@ -363,10 +380,10 @@ export function createUnblock(
       )
     )
       return wait(step, "Another agent works on the branch of this task.");
-    const pull =
-      block.step === "conflicts" || block.step === "final"
-        ? (facts.pull as Extract<Facts["pull"], object>)
-        : undefined;
+    const isOnPull =
+      ["conflicts", "final"].includes(block.step) ||
+      (!run.next.local && ["review", "fix"].includes(block.step));
+    const pull = isOnPull ? (facts.pull as Pull) : undefined;
     const request: ApprovedLaunch = {
       ...{ requestId: sent.requestId, projectId: run.projectId },
       ...{ taskId: run.taskId, profile: "block-fixer" },
@@ -382,15 +399,13 @@ export function createUnblock(
       {
         ...{ requestId: sent.requestId, orchestrator, agentId: agent.id },
         launcher: answeredBy(run, block, projects),
-        off: () =>
-          sent.by === "lead"
-            ? whyOwner(stores, workflows.run(run.id)!)
-            : undefined,
+        off: () => whyStopped(workflows.run(run.id)!, sent.by),
         begin: (gate) =>
           launchFor(catalog, request, {
             ...{ gate, workflow: run.id },
             blocked: { title: run.title, updatedAt: agent.updatedAt },
-            fill: () => answerPrompt(sent, promptOf(run, block, facts)),
+            fill: () =>
+              answerPrompt(sent, promptOf(run, block, facts), opensItself(run)),
           }),
       },
       catalog,
@@ -409,9 +424,9 @@ export function createUnblock(
     const { updatedAt } = agent;
     if (updatedAt === block.updatedAt) return true;
     try {
-      const { text } = await answerOf(agent.orchestrator, agent.id);
+      const { text = "" } = await answerOf(agent.orchestrator, agent.id);
       return (
-        text === block.said &&
+        tailOf(text, longestSaid) === block.said &&
         workflows.changeBlock(run.id, block, { ...block, updatedAt })
       );
     } catch {
@@ -428,14 +443,14 @@ export function createUnblock(
     checkedAt: number,
   ): Promise<Next | undefined> {
     const { block, state } = openBlock(run)!;
-    const step = placeIn(run, block.step);
+    const step = placeIn(run, block);
     // An answer can come meanwhile. The next check then sees both.
     const end = (event: ReturnType<typeof endOf>) =>
       note(run, block, { kind: "over", at: now(), ...event })
         ? undefined
         : wait(step);
     const found = "blocked" in decision ? decision.blocked : undefined;
-    const place = placeIn(run, block.step);
+    const place = placeIn(run, block);
     const { local, open } = run.next;
     const asked = local ?? open;
     // The first step is done once Ducky asked for what comes next, or once there is work
@@ -454,7 +469,16 @@ export function createUnblock(
       (decision.step === "open" || decision.step === "commit");
     if (state.kind === "sent" && projects.assignment(state.requestId)) {
       if (!found && (sends || isUnread(decision, facts, block))) return;
-      return end(found ? { how: "again" } : endOf(decision, facts, place));
+      const same =
+        found === block.step &&
+        ("launch" in decision ? decision.launch : undefined) === block.launch;
+      return end(
+        same
+          ? { how: "again" }
+          : found
+            ? { how: "on" }
+            : endOf(decision, facts, place),
+      );
     }
     const record = launchAt(run, block.step, projects, block.launch);
     const agent = catalog.agents.find((a) => a.id === block.agentId);
@@ -510,11 +534,10 @@ export function createUnblock(
     checkedAt: number,
   ): Promise<Next> {
     const { block, state } = openBlock(run)!;
-    const step = placeIn(run, block.step);
+    const step = placeIn(run, block);
     if (state.kind === "asks") return asks(run, block);
     if (run.restored) return stop(step, restored);
-    const byOwner = state.kind === "sent" && state.by === "you";
-    const owner = byOwner ? undefined : whyOwner(stores, run);
+    const owner = whyStopped(run, state.kind === "sent" ? state.by : "lead");
     if (owner) return ask(run, owner);
     const launched = projects.assignment(block.id);
     const turn = await turnOf(launched, catalog);
@@ -542,7 +565,7 @@ export function createUnblock(
         `The Chief of Staff already answered this agent ${answerLimit} times at this step.`,
       );
     // Before the message, so that a crash cannot send another one.
-    const sent: Extract<BlockEvent, { kind: "sent" }> = {
+    const sent: Sent = {
       ...{ kind: "sent", at: now(), by: "lead", text: state.message },
       requestId: randomUUID(),
     };
@@ -550,6 +573,14 @@ export function createUnblock(
     run = workflows.run(run.id)!;
     return send(run, openBlock(run)!.block, sent, facts, catalog, checkedAt);
   }
+
+  // Why nobody but the owner writes to the agent any more.
+  const whyStopped = (run: Run, by: Sent["by"]) =>
+    by === "you"
+      ? undefined
+      : by === "ducky"
+        ? whyNotAgain(stores, run)
+        : whyOwner(stores, run);
 
   // What the workflow shows instead of its own decision. Undefined when that one counts.
   return async function unblock(
@@ -566,39 +597,55 @@ export function createUnblock(
       if (openBlock(run)) return;
     }
     const step = "blocked" in decision ? decision.blocked : undefined;
-    if (!step || whyOwner(stores, run)) return;
+    if (!step) return;
     const launch = "launch" in decision ? decision.launch : undefined;
+    const looks = !whyOwner(stores, run);
+    const failed = hasFailed(turnAt(facts, { launch, step }));
     const { agentId, existingAgentId } =
       launchAt(run, step, projects, launch) ?? {};
     const agent = catalog.agents.find(
       (a) => a.id === (agentId ?? existingAgentId),
     );
     if (!agent || !isAtRest(agent)) return;
-    const place = placeIn(run, step);
+    // One that ended its turn can have asked something, so who can read it goes first.
+    const again =
+      (failed || !looks) &&
+      !whyNotAgain(stores, run) &&
+      !wasRestarted(run, step, agent.id);
+    if (!looks && !again) return;
+    const place = placeIn(run, { step, ...(failed && { failed }) });
     if (run.restored) return stop(place, restored);
     if (useless.get(agent.id) === agent.updatedAt) return;
     let said: string | undefined;
     try {
       const { text, whole } = await answerOf(agent.orchestrator, agent.id);
       failing.delete(agent.id);
-      if (whole) said = text;
+      // Nobody has to read all of it to tell the agent to go on.
+      if (whole || failed || again) said = text;
     } catch {
-      return failsFor(agent.id, readsFor)
-        ? undefined
-        : wait(place, "Ducky reads the last answer of the agent.");
+      if (!failed && !again)
+        return failsFor(agent.id, readsFor)
+          ? undefined
+          : wait(place, "Ducky reads the last answer of the agent.");
     }
-    if (!said?.trim() || said.length > longestSaid) {
+    if (failed || again) said = tailOf(said ?? "", longestSaid);
+    else if (!said?.trim() || said.length > longestSaid) {
       // Its tool can write the end of an answer late.
       if (hasRested(Date.parse(agent.updatedAt)))
         useless.set(agent.id, agent.updatedAt);
       return;
     }
     // Before the start, so that a crash cannot start another one.
+    const reason = why(decision) ?? "Its agent ended its turn.";
+    const sent: Sent = {
+      ...{ kind: "sent", at: now(), by: "ducky", requestId: randomUUID() },
+      text: againText(reason),
+    };
     workflows.addBlock(run.id, {
       ...{ id: randomUUID(), step, launch, agentId: agent.id },
-      ...{ updatedAt: agent.updatedAt, at: now(), said },
-      why: why(decision) ?? "Its agent ended its turn.",
-      events: [],
+      ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
+      ...(failed && { failed }),
+      events: again ? [sent] : [],
     });
     run = workflows.run(run.id)!;
     return openBlock(run) ? answer(run, facts, catalog, checkedAt) : undefined;

@@ -36,7 +36,7 @@ test("the demo shows one task for each end of a final check, with an answer for 
   const response = await answer("/api/snapshot", {});
   const { workflows }: Snapshot = await response.json();
   const [history] = workflows!.history!;
-  assert.equal(history.last.length, 8);
+  assert.equal(history.last.length, 9);
   assert.deepEqual([history.merge, history.agreed], [5, 3]);
 });
 

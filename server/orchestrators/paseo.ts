@@ -136,12 +136,12 @@ function statusOf(
   }
 }
 
+const resting = ["idle", "done", "completed", "closed", "error", "failed"];
+
 const working = (agent: z.infer<typeof row>) =>
   !!agent.waitingOn ||
   !!agent.backgroundWork?.count ||
-  !["idle", "done", "completed", "closed", "error", "failed"].includes(
-    agent.status,
-  );
+  !resting.includes(agent.status);
 
 const projectList = z.array(
   z.object({
@@ -631,9 +631,8 @@ export function createPaseo(
           const reason = await localAttention(info?.home, id, expandHome(cwd));
           const status = statusOf(agent, reason);
           const label = agent.labels?.asana;
-          const atRest =
-            !agent.background &&
-            ["idle", "done", "completed", "closed"].includes(agent.status);
+          // One that failed takes a message too. Its status keeps it from a new task.
+          const atRest = !agent.background && resting.includes(agent.status);
           const crowded = live.some(
             (other) => other.cwd === cwd && other.id !== id && working(other),
           );

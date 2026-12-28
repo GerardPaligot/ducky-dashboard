@@ -6,6 +6,7 @@ import {
   checkState,
   filesToAsk,
   lastCheck,
+  restartedCheck,
   sendBacks,
   timesSent,
 } from "../shared/final.ts";
@@ -19,6 +20,7 @@ import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
 import { heldUntil } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
+import { canGoOn } from "./turns.ts";
 import { alone } from "./worktrees.ts";
 import { type Turn } from "./workflows.ts";
 
@@ -57,6 +59,8 @@ export type FinalFacts = {
   };
   // An agent works on the branch, whoever started it.
   fixing?: boolean;
+  // Ducky starts an agent that failed again.
+  again?: boolean;
   // A review in Ducky found something, or got an answer, since the last check began.
   newer?: boolean;
   // When Ducky first saw this commit.
@@ -82,7 +86,7 @@ export type FinalStep =
   | { kind: "ready" }
   | { kind: "stop"; reason: string }
   // Something that needs no agent. What comes next follows from it.
-  // `blocked` when its agent ended its turn and pushed nothing.
+  // `blocked` when its agent failed, or ended its turn, and pushed nothing.
   | { kind: "note"; event: CheckEvent; blocked?: true }
   | { kind: "check" | "send" | "merge" };
 
@@ -92,8 +96,8 @@ const forCi = (note: string): FinalStep => ({ kind: "wait", note, ci: true });
 
 const forYou = (note: string): FinalStep => ({ kind: "wait", note, you: true });
 
-export const asked = (reason: string, now = Date.now()): CheckEvent => ({
-  ...{ kind: "asked", reason },
+export const asked = (reason: string, now = Date.now()) => ({
+  ...{ kind: "asked" as const, reason },
   at: new Date(now).toISOString(),
 });
 
@@ -194,11 +198,21 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (newer && (decided || state.kind === "merging"))
     return note({ kind: "again", at: new Date(now).toISOString() });
   switch (state.kind) {
-    case "checking":
-      return ask(
+    case "checking": {
+      const reason =
         "The final check gave no answer. " +
-          over(turn, "Its agent ended without one."),
-      );
+        over(turn, "Its agent ended without one.");
+      // Its key ended with its turn, so another agent does it.
+      return facts.again &&
+        canGoOn(turn) &&
+        !restartedCheck(run) &&
+        checksInRow(run) < checkLimit
+        ? note({
+            ...{ kind: "again", failed: reason },
+            at: new Date(now).toISOString(),
+          })
+        : ask(reason);
+    }
     case "sent":
       return {
         kind: "note",
@@ -207,7 +221,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
             over(turn, "Read its answer."),
           now,
         ),
-        ...(turn.kind === "done" && { blocked: true }),
+        ...(canGoOn(turn) && { blocked: true }),
       };
     case "back":
       return timesSent(run) >= sendBacks
@@ -232,9 +246,13 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       return { kind: "ready" };
   }
   if (pull.into !== last.base)
-    return ask(
-      `Its base branch changed from ${last.base} to ${pull.into} since the final check.`,
-    );
+    return note({
+      ...asked(
+        `Its base branch changed from ${last.base} to ${pull.into} since the final check.`,
+        now,
+      ),
+      unchecked: true,
+    });
   if (now - mergedAt < settles)
     return wait(
       state.kind === "merging"

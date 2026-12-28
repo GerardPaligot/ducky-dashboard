@@ -57,6 +57,12 @@ test("what happened after a check names who did it, once", () => {
     eventText({ ...sent, to: "author", text: "Keep the old name." }),
     "You wrote to the bot that wrote the code: “Keep the old name.”",
   );
+  const again: CheckEvent = { kind: "again", at };
+  assert.equal(eventText(again), "You asked for a new final check.");
+  assert.equal(
+    eventText({ ...again, failed: "Its agent failed." }),
+    "Its agent failed. Ducky started a new final check once.",
+  );
   const merging: CheckEvent = { kind: "merging", at };
   const merged: CheckEvent = { kind: "merged", at, by: "ducky" };
   const kinds = (...events: CheckEvent[]) =>

@@ -33,7 +33,9 @@ export function eventText(event: CheckEvent, name?: string) {
         : `Ducky sent it to ${who}.`;
     }
     case "again":
-      return "You asked for a new final check.";
+      return event.failed === undefined
+        ? "You asked for a new final check."
+        : `${event.failed} Ducky started a new final check once.`;
     case "outdated":
       return "The pull request has a new commit, so this answer does not count any more.";
     case "merging":

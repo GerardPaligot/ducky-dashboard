@@ -1,4 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { useState } from "react";
+import { asksOnly, decidesAlone } from "../../shared/asking.ts";
+import { answeringOf, chiefOf } from "../../shared/blocked.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -8,22 +11,41 @@ type Props = { project: DuckyProject };
 
 // Asks before Ducky merges in a project without the owner.
 function ConfirmMerging({ project: { name, sourceId } }: Props) {
-  const { close, finish } = useDucky();
+  const { close, data, finish } = useDucky();
+  const [answers, setAnswers] = useState(true);
+  // Without a Chief of Staff, nobody could answer.
+  const offers =
+    !!chiefOf(data.bots, sourceId) &&
+    answeringOf(data.workflows?.answering, sourceId).by !== "lead";
   const { act, busy, error } = useWorkflowChange({ done: () => finish() });
   return (
     <>
       <Dialog.Title>Let Ducky merge in {name}?</Dialog.Title>
       <p>
-        When the final check answers <b>Merge</b>, Ducky merges the pull
-        request. You get one notification for each merge.
+        The Chief of Staff decides if the work is finished. Then Ducky merges
+        the pull request, and you get one notification with its decisions.
+      </p>
+      <p>
+        {decidesAlone} {asksOnly}
       </p>
       <ul className="merge-risks">
         <li className="waiting">
           Nobody else looks at the work before it is merged.
         </li>
+        <li>Ducky starts an agent that failed again, once and without you.</li>
         <li>It does not fit a project where a merge also deploys.</li>
         <li>It does not fit a repository that belongs to a company.</li>
       </ul>
+      {offers && (
+        <label className="merge-answers">
+          <input
+            type="checkbox"
+            checked={answers}
+            onChange={(e) => setAnswers(e.target.checked)}
+          />
+          Let it also answer a blocked agent, without you
+        </label>
+      )}
       <p>
         You can go back to <b>You</b> at any time. No merge starts after that.
       </p>
@@ -39,7 +61,12 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
         <button
           className="primary"
           disabled={busy}
-          onClick={() => act({ type: "merging", sourceId, by: "lead" })}
+          onClick={() =>
+            act({
+              ...{ type: "merging", sourceId, by: "lead" },
+              ...(offers && { answering: answers ? "lead" : "you" }),
+            })
+          }
         >
           Let Ducky merge
         </button>

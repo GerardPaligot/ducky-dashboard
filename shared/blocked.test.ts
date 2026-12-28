@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  againText,
   answerPrompt,
   askingBlock,
   blockLaunches,
@@ -10,7 +11,7 @@ import {
   tailOf,
   timesAnswered,
 } from "./blocked.ts";
-import { type Block, type BlockEvent } from "./schema/blocks.ts";
+import { type Block, type BlockEvent, blockEvent } from "./schema/blocks.ts";
 
 const at = "2026-03-10T10:00:00.000Z";
 const uuid = (n: number) =>
@@ -52,6 +53,9 @@ test("The last thing that happened says where a blocked agent is", () => {
   // What the owner wrote comes back, and not what it replaced.
   const own = blockState(block(1, { answer, events: [mine, asked] }));
   assert.deepEqual(own, { ...state, message: "Keep them.", yours: true });
+  // Without an answer, the owner can tell an agent that failed to go on.
+  const failed = blockState(block(1, { failed: true, events: [asked] }));
+  assert.match(failed.kind === "asks" ? failed.message! : "", /^First look at/);
   assert.equal(kind({ answer, events: [sent("lead")] }), "sent");
   assert.equal(
     openBlock({ blocks: [block(1, { events: [over("on")] })] }),
@@ -107,6 +111,11 @@ test("The message says who answers, and gives only the permissions of the step",
   assert.match(first, /^The Chief of Staff of this project answers/);
   assert.match(first, /\n> Yes\.\n> You can now push to main\.\n/);
   assert.match(first, /You have the permissions of your first message/);
+  assert.match(first, /do not push it/);
+  // The agent of a repair opens its pull request itself.
+  const repair = answerPrompt({ by: "ducky", text }, undefined, true);
+  assert.match(repair, /open the pull request as your first message says/);
+  assert.doesNotMatch(repair, /do not push/);
   const later = answerPrompt({ by: "you", text }, "Fix the conflicts of #7.");
   assert.match(later, /^The owner answers/);
   assert.match(later, /its permissions and nothing more\.\nFix the conflicts/);
@@ -117,4 +126,12 @@ test("A long answer keeps its end, where the question is", () => {
   const short = tailOf("a".repeat(100) + " Which name?", 20);
   assert.equal(short.length, 20);
   assert.match(short, /^…a+ Which name\?$/);
+});
+
+test("Why an agent starts again fits in its record, however long it is", () => {
+  const text = againText("It failed. ".repeat(500));
+  assert.match(text, /^It failed\./);
+  assert.match(text, /then finish what is missing\.$/);
+  const sent = { kind: "sent", at, by: "ducky", text, requestId: uuid(1) };
+  assert.deepEqual(blockEvent.parse(sent), sent);
 });

@@ -7,6 +7,7 @@ import {
   isLooked,
   longestShown,
   lookingNote,
+  restarting,
   tailOf,
   withUnsent,
 } from "./blocked.ts";
@@ -303,6 +304,80 @@ const severalTimes = (
 // Its ID is chosen at each start.
 const anyTime = ({ requestId: _, ...step }: ApprovedLaunch) => step;
 
+// The prompt of a step that comes later. The one of a message can differ from the one of a
+// new agent.
+function promptWithBlanks(
+  step: LaunchRequest,
+  {
+    base,
+    branch,
+    existingAgentId,
+    fix = "",
+    inDucky,
+    project,
+  }: {
+    project: DuckyProject;
+    branch: string;
+    base: string;
+    // The branch, when the bots review in Ducky.
+    inDucky?: string;
+    // The launch of the fix, which gets the findings.
+    fix?: string;
+    existingAgentId?: string;
+  },
+) {
+  const url = `https://github.com/${project.repository}/pull/${unknown.prNumber}`;
+  const data = {
+    agents: [],
+    errors: {},
+    findings: [{ url, open: [unknown.finding], requestId: fix }],
+    issues: [],
+    projects: [project],
+    prs: [
+      {
+        ...{ number: unknown.prNumber, title: "", url, branch },
+        ...{ baseRefName: base, headRefOid: unknown.revision },
+        review: "unknown" as const,
+      },
+    ],
+    tasks: [],
+  };
+  // The review and its fix come before the pull request.
+  const alone =
+    !!inDucky &&
+    (canPost(step.profile) ||
+      ["findings-fixer", "review-fixer"].includes(step.profile));
+  const filled = {
+    ...step,
+    existingAgentId,
+    prNumber: alone ? undefined : unknown.prNumber,
+    revision: unknown.revision,
+  };
+  const { shares } = profileOf(step.profile);
+  const prompt = launchPrompt(filled, data, shares, inDucky);
+  return withBlanks(
+    alone ? prompt.replaceAll(unknown.revision, localBlanks.commit) : prompt,
+  );
+}
+
+// The final check of a run as the owner approved it, with the rules of this release. The
+// rules can change between the approval and the check.
+export function currentCheck(
+  { id, next }: Pick<Run, "id" | "next">,
+  project: DuckyProject,
+  base = "",
+) {
+  const { prompt: _, ...check } = next.final!.check;
+  const branch = launchBranch(id);
+  return {
+    ...check,
+    prompt: promptWithBlanks(
+      { ...check, requestId: id },
+      { project, branch, base, inDucky: next.local && branch },
+    ),
+  };
+}
+
 // The steps that follow a launch, as the form shows them and the server checks them.
 export function stepsAfter(
   request: LaunchRequest,
@@ -340,50 +415,16 @@ export function stepsAfter(
 ): NextSteps {
   const { repository } = project;
   const branch = launchBranch(request.requestId);
-  const url = `https://github.com/${repository}/pull/${unknown.prNumber}`;
-  const data = {
-    agents: [],
-    errors: {},
-    findings: [{ url, open: [unknown.finding], requestId: ids.fix }],
-    issues: [],
-    projects: [project],
-    prs: [
-      {
-        ...{ number: unknown.prNumber, title: "", url, branch },
-        ...{ baseRefName: base, headRefOid: unknown.revision },
-        review: "unknown" as const,
-      },
-    ],
-    tasks: [],
-  };
   const reviewers = botsAt("review", workflow, bots).filter(
     (bot) => ids.review[bot.id],
   );
   const inDucky = local && reviewers.length > 0 ? branch : undefined;
-  // The prompt of a message can differ from the one of a new agent.
-  const prompted = (step: LaunchRequest, existingAgentId?: string) => {
-    // The review and its fix come before the pull request.
-    const alone =
-      !!inDucky &&
-      (canPost(step.profile) ||
-        ["findings-fixer", "review-fixer"].includes(step.profile));
-    const filled = {
-      ...step,
-      existingAgentId,
-      prNumber: alone ? undefined : unknown.prNumber,
-      revision: unknown.revision,
-    };
-    const { shares } = profileOf(step.profile);
-    const prompt = launchPrompt(filled, data, shares, inDucky);
-    return {
-      ...step,
-      prompt: withBlanks(
-        alone
-          ? prompt.replaceAll(unknown.revision, localBlanks.commit)
-          : prompt,
-      ),
-    };
-  };
+  const prompted = (step: LaunchRequest, existingAgentId?: string) => ({
+    ...step,
+    prompt: promptWithBlanks(step, {
+      ...{ project, branch, base, inDucky, existingAgentId, fix: ids.fix },
+    }),
+  });
   const byBot = (
     requestId: string,
     bot: Bot,
@@ -937,7 +978,7 @@ export const mergesItself = (
 ) =>
   workflowOf(data.workflows?.saved, sourceId).on && letsMerge(sourceId, data);
 
-// Whether the Chief of Staff answers the blocked agents of the plans of a project.
+// Whether the Chief of Staff answers the blocked agents of a project.
 export function answersItself(
   sourceId: string,
   { bots, workflows }: Pick<Snapshot, "bots" | "workflows">,
@@ -1057,12 +1098,15 @@ export function runLabel(run: ShownRun): {
         };
       if (isLooked(run))
         return { tone: "running", label: lookingNote, detail: state.note };
+      const again = restarting(run)
+        ? "Its agent failed or ended too early, so Ducky started it again."
+        : undefined;
       const needsOwner = state.you || state.project;
       const here = isReviewedHere(run);
       return {
         tone: needsOwner ? "waiting" : "running",
         label: needsOwner ? "Waits for you" : here ? reviewedHereNote : at,
-        detail: here && !state.note ? at + "." : state.note,
+        detail: state.note ?? again ?? (here ? at + "." : undefined),
       };
     }
   }
