@@ -106,7 +106,7 @@ export function messageFor(
     return {
       title: "The update of Ducky failed",
       body: [
-        "The previous version is live again.",
+        "The restart failed. The previous version is live again.",
         length
           ? `${length} ${length === 1 ? "task needs" : "tasks need"} you.`
           : back.paused && "Planned starts are paused.",

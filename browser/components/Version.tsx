@@ -1,6 +1,7 @@
 import { Download, Undo2 } from "lucide-react";
 import {
   type Progress,
+  type Step,
   type UpdateStatus,
 } from "../../shared/schema/updates.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -11,10 +12,18 @@ const steps: Record<Progress["step"], string> = {
   start: "Starting",
   download: "Downloading",
   install: "Installing dependencies",
-  check: "Checking and building",
+  check: "Building",
   restart: "Restarting",
   done: "Done",
   failed: "Failed",
+};
+
+const failedSteps: Record<Step, string> = {
+  start: "the start of the update",
+  download: "the download",
+  install: "the packages",
+  check: "the build",
+  restart: "the restart",
 };
 
 const day = (date?: string) =>
@@ -47,7 +56,8 @@ export function Version() {
     ) : (
       <Empty>Reading the version…</Empty>
     );
-  const { live, previous, offer, held, problem, run, sending } = status;
+  const { live, previous, offer, held, problem, run, sending, preparing } =
+    status;
   return (
     <>
       <h2>
@@ -77,7 +87,9 @@ export function Version() {
             <Status tone="running">
               {run.step === "restart" && sending > 0
                 ? "Waiting for a launch or a message"
-                : steps[restarting ? "restart" : run.step]}
+                : preparing && run.step === "start" && !restarting
+                  ? "Finishing the preparation"
+                  : steps[restarting ? "restart" : run.step]}
             </Status>
           </div>
         )}
@@ -92,6 +104,9 @@ export function Version() {
                   ? `${short(run.commit)} was not installed`
                   : `${short(run.commit)} was installed`}
               </b>
+              {run.during && (
+                <small>Failed step: {failedSteps[run.during]}</small>
+              )}
               <small>{run.message}</small>
             </span>
             <code>{day(run.at)}</code>
@@ -118,13 +133,20 @@ export function Version() {
               )}
             </span>
             {!offer.commands && (
-              <button
-                className="primary"
-                onClick={() => show({ kind: "version", type: "update" })}
-              >
-                <Download />
-                Update
-              </button>
+              <>
+                {offer.ready ? (
+                  <Status tone="passed">Ready to install</Status>
+                ) : (
+                  preparing && <Status tone="running">Preparing</Status>
+                )}
+                <button
+                  className="primary"
+                  onClick={() => show({ kind: "version", type: "update" })}
+                >
+                  <Download />
+                  Update
+                </button>
+              </>
             )}
           </div>
         )}

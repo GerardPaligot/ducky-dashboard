@@ -5,6 +5,7 @@
 - Put each test beside its code as `<name>.test.ts`. Fake the command runner or `read`. Never call a real CLI from a test.
 - Run one test file with `npm test -- server/plans.test.ts`. `npm test -- --test-name-pattern=<name> <file>` runs one test. At most 6 files run at once.
 - Every test file imports `testing/setup.ts` first. It refuses Git outside a short list. See [Git in the tests](#git-in-the-tests). `npm test` also refuses it in a file that forgets this import. `node --test` cannot, so do not use it.
+- On a Mac, `npm test` runs in a sandbox (`testing/live.ts`), because the owner's Ducky runs there too. macOS then refuses the real `launchctl`, a write to `~/.ducky` or `LaunchAgents`, ports 4179 and 4180, and a signal to a process that is not from the tests. Without this sandbox, a test file does not start. Never go around it, also in a script of your own that runs `deploy/release.mjs`.
 - Get a temporary folder from `folder(name)` in `testing/folder.ts`, in a test, a fixture or a proof. It goes when the process ends, also after a failure. The next run removes what a killed run left, after a day. Never make one in another way.
 - `link` in `server/prepared.fixture.ts` links a project without a refresh. Do not read the page again when nothing changed.
 - A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the demo shows or hides something. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
@@ -20,7 +21,7 @@
 
 ## What to run, and when
 
-CI runs every test, every proof, the types, the build and the format on each pull request. On the Mac, run only what is close to your change.
+CI runs every test, every proof, the types, the build and the format on each pull request. It skips the tests that need macOS, such as those in `deploy/release.test.ts`, and a release does not run them either. So run that file on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
 2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the types, the build, the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
@@ -66,7 +67,7 @@ CI runs on an Ubuntu computer of the owner, with three runners that have the lab
 `npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. `scripts/choose.mjs` has the rules:
 
 - Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that import it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
-- Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/`, or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in a release.
+- Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/`, or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in `npm run release -- local`.
 
 ### Full runs on one Mac
 

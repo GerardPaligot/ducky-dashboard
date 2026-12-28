@@ -44,7 +44,8 @@ export function useUpdate(report: (text: string) => void) {
     queryKey: ["update"],
     retry: false,
     networkMode: "always",
-    refetchInterval: (query) => (query.state.data?.run?.active ? 1000 : 60000),
+    refetchInterval: ({ state: { data } }) =>
+      data?.run?.active ? 1000 : data?.preparing ? 5000 : 60000,
     queryFn: ({ signal }) =>
       read("/api/update", updateStatus.nullable(), { signal }).catch(
         (error) => {

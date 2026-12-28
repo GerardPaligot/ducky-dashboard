@@ -1177,16 +1177,23 @@ The service runs a copy of one commit, in `~/.ducky/releases`. Nothing you edit 
 
 When a newer commit of `main` on GitHub has passed its CI, **Update available** appears within five minutes. A mark beside **Updates** in the sidebar also shows it. Nothing is installed until you confirm.
 
+Ducky then prepares this version in the background: it gets the files, installs the packages and builds the page. It does not restart, and does not touch the database. [Updates](http://127.0.0.1:4179/#updates) shows **Preparing**, then **Ready to install**. Only the restart is left after your click.
+
 1. Open [Updates](http://127.0.0.1:4179/#updates). **Version** shows the live version, its date and the pull requests that the update brings. If the CI of the latest commit is running, failed or has no result, Ducky says so and does not offer that commit.
 2. Choose **Update**, then **Confirm update**. This also works from a paired device.
-3. Keep using Ducky while it downloads, checks and builds the new version. It then waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
-4. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
+3. If the version is not ready yet, keep using Ducky. The update waits for the preparation that is running, or does the same steps itself.
+4. Ducky waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
+5. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
 
-If the checks fail, the live version stays. After the restart, Ducky waits up to 3 minutes for the new version to answer, because a busy Mac can be slow. If it does not answer, or if its process stops, the previous version returns. After a process that stopped, this takes less than a minute. Your workflows [continue](#workflows-and-planned-agents-after-a-return-or-a-restore).
+The preparation has a low priority, so it leaves the Mac to your agents. Ducky tries it once for each commit. If it fails, you see neither **Preparing** nor **Ready to install**, and get no notification. **Update** tries again. Ducky prepares nothing [below 1,500 points of GitHub](#when-few-github-requests-are-left), or when the update changes the macOS services. If the Mac restarts during a preparation, Ducky starts it again, and never installs the incomplete one.
 
-- **Version** gives the reason. When the previous version returned, you also receive one notification, which says if some tasks need you.
-- `~/.ducky/update.log` keeps every failed update: its time, its version, how long Ducky waited and which request did not answer.
-- `~/.ducky/update-output.log` has the output of the last update from the page.
+The Mac trusts the CI of `main` and does not run the tests again. CI runs on Ubuntu, so a problem that exists only on macOS shows at the restart. The previous version then returns.
+
+If a step before the restart fails, the live version stays. After the restart, Ducky waits up to 3 minutes for the new version to answer, because a busy Mac can be slow. If it does not answer, or if its process stops, the previous version returns. After a process that stopped, this takes less than a minute. Your workflows [continue](#workflows-and-planned-agents-after-a-return-or-a-restore).
+
+- **Version** names the step that failed and gives the reason. When the previous version returned, you also receive one notification, which says if some tasks need you.
+- `~/.ducky/update.log` keeps every failed update and every failed preparation: the time, the version, the step and the last 20 lines of its output. It also has the names of the tests that failed, how long Ducky waited and which request did not answer. The next update does not erase it.
+- `~/.ducky/update-output.log` has the whole output of the last update from the page only.
 
 If the Mac restarts during an update from the page, the update continues after you log in.
 
@@ -1200,7 +1207,7 @@ npm run release -- rollback   # returns to the previous release
 npm run release -- local      # installs the current local commit, for an emergency
 ```
 
-The terminal shows the details itself. If the Mac restarts during one of these commands, run it again. Only `local` uses your local commits, and it refuses uncommitted changes. Ducky keeps the live release and the previous one.
+The terminal shows the details itself. If the Mac restarts during one of these commands, run it again. Only `local` uses your local commits, and it refuses uncommitted changes. It runs every check and every test first, because CI may not have tested that commit. Ducky keeps the live release, the previous one, and at most one that is ready to install.
 
 Two kinds of update need more:
 
@@ -1563,6 +1570,7 @@ Open [Settings](http://127.0.0.1:4179/#settings) and look at **GitHub**. It has 
 - A project is quiet when no agent works in it, none of its workflows or plans waits for GitHub, and its page is not open. When you open it, you see its last data at once, with its age, and Ducky reads it again. Below 1,500 points, it does so only when the data is older than 2 minutes. Below 500, choose **Refresh** to read it again.
 - While the page of a project is open, Ducky reads its issues every minute, or every 2 minutes below 1,500 points. So a new link between two issues appears there too. Without the page, Ducky reads them when GitHub reports a change, or after 5 minutes.
 - Below 1,500 points, the page says that Ducky reads GitHub less often, why, and until when. This is not a problem, so you get no notification. It ends by itself when the points start again.
+- Below 1,500 points, Ducky does not [prepare its own updates](#update-ducky). **Update** still works.
 - **Refresh** reads everything again, also with few points.
 - A launch, a merge and each step of a workflow always check the newest answer of GitHub.
 
