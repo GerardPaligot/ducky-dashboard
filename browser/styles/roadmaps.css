@@ -1,4 +1,6 @@
 .roadmap {
+  /* Its hidden texts would make the whole page longer. */
+  position: relative;
   scroll-margin-top: 12px;
 }
 .roadmap:focus {

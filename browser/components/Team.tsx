@@ -34,8 +34,7 @@ export function Team({
   const { conditional, always, wantAlways } = next;
   const ruleId = useId();
   const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
-  const { repairs } = next;
-  const work = repairs ? "repair" : "task";
+  const { alone, onlyByYou, work } = next;
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
     step.bot
@@ -58,7 +57,7 @@ export function Team({
       {!team ? (
         <p>
           Nobody continues. You{" "}
-          {repairs
+          {alone
             ? "ask for the review of its pull request"
             : "open the pull request, ask for its review"}{" "}
           and merge it.
@@ -66,7 +65,7 @@ export function Team({
       ) : (
         <>
           <ol aria-label="Next steps">
-            {team.open || repairs ? (
+            {team.open || alone ? (
               <Step who={author}>opens the pull request</Step>
             ) : (
               <Step who={you}>open the pull request</Step>
@@ -111,7 +110,7 @@ export function Team({
                   checked={always.includes(id)}
                   onChange={(e) => wantAlways(id, e.target.checked)}
                 />
-                Always for this task
+                Always for this {work}
               </label>
             </div>
           ))}
@@ -132,6 +131,11 @@ export function Team({
                 </p>
               )}
             </>
+          )}
+          {onlyByYou && (
+            <p>
+              Only you merge the rules, because every later agent reads them.
+            </p>
           )}
           {!team.review && (
             <p>

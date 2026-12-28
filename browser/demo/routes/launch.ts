@@ -15,6 +15,7 @@ import { followLaunch } from "../runs.ts";
 import { change, read } from "../state.ts";
 import { finishPush } from "./conflicts.ts";
 import { checkRepair, finishRepair } from "./health.ts";
+import { apply, checkApply } from "./lessons.ts";
 import { pullOf } from "./pulls.ts";
 
 const models: Record<Provider, LaunchModel[]> = {
@@ -45,6 +46,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     provider,
     prNumber,
     repair,
+    lessons,
     revision,
   } = launch;
   const previous = data.agents.find(
@@ -72,7 +74,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     title:
       previous?.title ??
       agentName({
-        ...{ profile, prNumber, repair, taskId: task?.id ?? taskId },
+        ...{ profile, prNumber, repair, lessons, taskId: task?.id ?? taskId },
         title: task?.title,
         bot: data.bots?.find((b) => b.id === launch.bot?.id),
       }),
@@ -106,6 +108,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
         reasoning: launch.reasoning,
         prNumber,
         repair,
+        lessons,
         revision,
         worktreeId: launch.worktreeId,
         agentId,
@@ -134,8 +137,10 @@ export const launch: Route[] = [
     path: "/api/launch",
     answer({ value }: Call<ApprovedLaunch>) {
       if (value.repair) checkRepair(value);
+      if (value.lessons) checkApply(value);
       change((old) => startAgent(old, value));
       if (value.repair) setTimeout(finishRepair, 4000, value);
+      if (value.lessons) apply(value);
       if (value.profile === "conflict-fixer")
         setTimeout(finishPush, 4000, value, { conflicts: false });
       if (value.profile === "findings-fixer") {

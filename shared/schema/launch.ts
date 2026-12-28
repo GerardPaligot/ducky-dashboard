@@ -41,6 +41,8 @@ const launchFields = {
   revision: commitId.optional(),
   // The broken commit of the default branch that it repairs, instead of a task.
   repair: commitId.optional(),
+  // The proposals whose accepted rules it writes, instead of a task.
+  lessons: z.uuid().optional(),
 };
 
 export const instructionLimit = { project: 4096, global: 8192 };

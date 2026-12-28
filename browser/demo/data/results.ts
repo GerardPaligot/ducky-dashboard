@@ -129,7 +129,7 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
       ],
       [i % 3 === 0, launch(turtle, "architecture-reviewer", 21 + (i % 5)), {}],
       [i % 4 === 1, launch(rabbit, "docs-reviewer", 6 + (i % 3)), {}],
-      [i > 29 && i < 52, launch(mole, "reviewer", 26 + (i % 6)), {}],
+      [i > 19 && i < 52, launch(mole, "reviewer", 26 + (i % 6)), {}],
     ] as [boolean, Launch, Partial<ResultStep>][]
   )
     .filter(([works]) => works)

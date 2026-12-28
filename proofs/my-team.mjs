@@ -227,7 +227,7 @@ const fromProject = proveDemo(async (demo) => {
   await toast.getByText("My team saved").waitFor();
   await button("My team").click();
   assert.deepEqual((await rows.locator("b").allInnerTexts()).sort(), [
-    ...["Beetle", "Botanist", "Chief of Staff", "Gardener"],
+    ...["Assistant", "Beetle", "Botanist", "Chief of Staff", "Gardener"],
     ...["Rabbit", "Robin", "Turtle"],
   ]);
   assert(await fits(map));

@@ -178,22 +178,33 @@ export function removeFirst(bots: number, most: number) {
   return `“${title}” has ${bots} bots. Remove ${bots - most} first.`;
 }
 
-// Whether a launch can have next steps: a new agent that writes code from a task, or that
-// repairs the default branch.
+// Whether a launch can have next steps: a new agent that writes code from a task, that
+// repairs the default branch, or that writes the rules that the owner accepted.
 export const canFollow = ({
   profile,
   taskId,
   repair,
+  lessons,
   prNumber,
   existingAgentId,
 }: Pick<
   LaunchRequest,
-  "profile" | "taskId" | "repair" | "prNumber" | "existingAgentId"
+  "profile" | "taskId" | "repair" | "lessons" | "prNumber" | "existingAgentId"
 >) =>
-  !!(taskId || repair) &&
+  !!(taskId || repair || lessons) &&
   !prNumber &&
   !existingAgentId &&
   taskWriters.some((p) => p.id === profile);
+
+// Whether the agent that writes the code also opens its pull request, because the owner
+// allowed it before the start.
+export const opensItself = ({
+  lessons,
+  repair,
+}: Pick<Run, "lessons" | "repair">) => !!(lessons || repair);
+
+// Why a workflow is over. The page also reads it.
+export const pullMerged = "The pull request was merged.";
 
 // These stand for what is not known yet, and no real one looks like them.
 const unknown = {
@@ -388,11 +399,16 @@ export function stepsAfter(
         ? byAuthor(ids.fix, "findings-fixer")
         : fixer && byBot(ids.fix, fixer, "review-fixer"),
     final: lead && {
-      check: anyTime(byBot(request.requestId, lead, "final-checker")),
+      check: anyTime(
+        byBot(request.requestId, lead, "final-checker", {
+          lessons: request.lessons,
+        }),
+      ),
       author: anyTime(byAuthor(request.requestId, "final-fixer")),
       findings: fixer && finish(fixer),
       ci: healer && finish(healer),
-      ...(ids.final?.byYou && { byYou: true as const }),
+      // The rules steer every later agent, so only the owner merges them.
+      ...((ids.final?.byYou || request.lessons) && { byYou: true as const }),
     },
     conflicts: solving && severalTimes(solving, ids.conflicts),
   };

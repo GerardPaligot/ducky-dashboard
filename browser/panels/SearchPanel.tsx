@@ -29,7 +29,9 @@ function SearchPanel() {
             ? label(e, shown)
             : e.kind === "Roadmap"
               ? "Plan"
-              : e.kind,
+              : e.kind === "Lesson"
+                ? "Rules"
+                : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

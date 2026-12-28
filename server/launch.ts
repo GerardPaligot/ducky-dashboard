@@ -22,7 +22,8 @@ import {
 import { repairUses } from "../shared/health.ts";
 import { markerOf } from "../shared/marker.ts";
 import { linksTask } from "../shared/links.ts";
-import { agentName, plain, repairName } from "../shared/names.ts";
+import { applyUses } from "../shared/lessons.ts";
+import { agentName, lessonsName, plain, repairName } from "../shared/names.ts";
 import { rulesOf } from "../shared/rules.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
@@ -36,6 +37,7 @@ import {
   type NextSteps,
 } from "../shared/schema/launch.ts";
 import { startsOnPull } from "../shared/schema/kinds.ts";
+import { type Lesson } from "../shared/schema/lessons.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -396,6 +398,14 @@ export type Planning = {
     // Why this is not the design that the owner saw.
     refuse?: () => Promise<string | undefined>;
   };
+  // Only to learn from the reviews of a project.
+  learns?: true;
+  // Only to write the rules that the owner accepted.
+  lesson?: {
+    value: Lesson;
+    // Marks them as applied by this launch. The answer undoes it.
+    keep: () => () => void;
+  };
 };
 
 // Tells whether the instructions of a bot changed, and nothing about them.
@@ -503,6 +513,7 @@ export async function launch(
     comments,
     prompt,
     repair,
+    lessons,
   } = request;
   if (chatJobs.includes(profile)) return error(400, onlyFromProject);
   const checks = profile === "final-checker";
@@ -511,12 +522,37 @@ export async function launch(
     return error(400, "Only the workflow of a task starts this.");
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
+  const targets = [
+    ...[taskId, prNumber, revision, request.design],
+    ...[request.existingAgentId, request.worktreeId],
+  ];
+  const learns = profile === "lesson-finder";
+  if (
+    learns &&
+    (!planning.learns || [...targets, repair, lessons].some(Boolean))
+  )
+    return error(
+      400,
+      "Learn from the reviews in the Workflow tab of a project.",
+    );
+  // The final check of this work names it too.
+  const applied = lessons && !planning.workflow ? planning.lesson : undefined;
+  if (lessons && !planning.workflow) {
+    if (!applyUses.includes(profile) || [...targets, repair].some(Boolean))
+      return error(
+        400,
+        "Only a new agent that writes code can write the rules of the project.",
+      );
+    if (applied?.value.id !== lessons || applied.value.projectId !== projectId)
+      return error(
+        409,
+        "These rules are not there any more. Refresh the page.",
+      );
+    if (planning.check || planning.planned)
+      return error(400, "The rules are applied at once, so not planned.");
+  }
   if (repair) {
-    const others = [
-      ...[taskId, prNumber, revision, request.design],
-      ...[request.existingAgentId, request.worktreeId],
-    ];
-    if (!repairUses.includes(profile) || others.some((other) => other))
+    if (!repairUses.includes(profile) || targets.some((other) => other))
       return error(
         400,
         "Only a new agent that writes code can repair the default branch.",
@@ -542,6 +578,8 @@ export async function launch(
   };
   const existing = replay();
   if (existing) return existing;
+  const undecided = applied && planning.gate?.();
+  if (undecided) return error(409, undecided);
   if (
     !prNumber &&
     (revision || profiles.find((p) => p.id === profile)?.requiresPR)
@@ -625,6 +663,9 @@ export async function launch(
     broken = await readBroken(services, project.repository, repair);
     data = { tasks: [], prs: [], errors: {} };
     title = repairName;
+  } else if (learns || applied) {
+    data = { tasks: [], prs: [], errors: {} };
+    title = lessonsName;
   } else if (taskId) {
     const result = await context(
       services,
@@ -744,6 +785,7 @@ export async function launch(
     {
       ...data,
       health: broken && [broken],
+      lessons: applied && { list: [applied.value], weekly: [] },
       findings: open && [{ url: pr!.url, open, requestId }],
       prs: pr ? [pr] : [],
       agents: [],
@@ -762,7 +804,9 @@ export async function launch(
         ? changed
         : repair
           ? "The failed checks changed. Refresh the page and check the prompt again."
-          : "The prompt would now be different. Refresh the task and review it.",
+          : applied
+            ? "The rules changed. Refresh the page and check the prompt again."
+            : "The prompt would now be different. Refresh the task and review it.",
     );
   // The owner cannot shorten it any more when the builder starts.
   const excess = expected.length - promptLimit.project;
@@ -1020,7 +1064,7 @@ export async function launch(
       : undefined;
     // A review from a pull request names no task, but the pull request can link one.
     const linked =
-      !taskId && !run?.repair && pr
+      !taskId && !run?.repair && !run?.lessons && pr
         ? data.tasks.find((t) => linksTask(pr, t))
         : undefined;
     const input = {
@@ -1030,6 +1074,7 @@ export async function launch(
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,
         repair: repair ?? run?.repair,
+        lessons: lessons ?? run?.lessons,
         title: title || (run?.title ?? linked?.title),
         prNumber,
         // Also one that was deleted after a plan with it was approved.
@@ -1037,7 +1082,7 @@ export async function launch(
         profile,
       }),
       workspaceTitle:
-        (taskId ? taskLabel(taskId) : repair ? repairName : "PR #" + prNumber) +
+        (taskId ? taskLabel(taskId) : prNumber ? "PR #" + prNumber : title) +
         " · " +
         launchName(profile),
     };
@@ -1167,6 +1212,7 @@ export async function launch(
       prNumber,
       revision,
       repair,
+      lessons,
       existingAgentId,
       worktreeId: place,
       apart,
@@ -1195,9 +1241,10 @@ export async function launch(
       return replay() ?? error(409, "Refresh the launch history.");
     if (!existingAgentId)
       expectName(orchestrator, projects, requestId, input.name);
+    const reopen = applied?.keep();
     const forget = request.workflow
       ? workflows.add({
-          ...{ id: requestId, projectId, taskId, repair, title },
+          ...{ id: requestId, projectId, taskId, repair, lessons, title },
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,
@@ -1229,6 +1276,7 @@ export async function launch(
       if (problem instanceof NotStarted) {
         projects.release(requestId);
         forget?.();
+        reopen?.();
         throw problem;
       }
       return ok(record);

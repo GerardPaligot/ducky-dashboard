@@ -59,7 +59,7 @@ const iso = (time: number) => new Date(time).toISOString();
 
 const none = (): Waits => ({ place: 0, ci: 0, you: 0 });
 
-const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
+export const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
   fix ? "fixed" : answered ? "refused" : resolved ? "closed" : "open";
 
 // What Ducky keeps of the findings that GitHub has now.

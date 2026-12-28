@@ -195,8 +195,20 @@ export function isOver(
 // Works out what remains to do about each agent.
 export function createProgress(
   services: Services,
-  { progress, projects }: Pick<Stores, "progress" | "projects">,
+  {
+    lessons,
+    progress,
+    projects,
+  }: Pick<Stores, "lessons" | "progress" | "projects">,
 ) {
+  // Whether Ducky has the answer of an agent that learns from the reviews.
+  const hasTaught = (agent: Agent, assignments: Assignment[] = []) =>
+    assignments.some(
+      (a) =>
+        a.agentId === agent.id &&
+        a.profile === "lesson-finder" &&
+        !!lessons.get(a.requestId)?.read,
+    );
   const knownWork = new Map<string, Work | undefined>();
   // The marks that still count. Opening a conversation can change `updatedAt`, so
   // only new work ends a mark: a run, a new question, a new result to read, or a
@@ -376,7 +388,10 @@ export function createProgress(
         const { unpushed, worktreeProblem } = work.get(id) ?? {};
         return withProgress(agent, {
           marked: marked.has(id),
-          followed: followedAs(agent, runs, data.assignments),
+          followed:
+            followedAs(agent, runs, data.assignments) ??
+            // Its card says what it found.
+            (hasTaught(agent, data.assignments) ? "ready" : undefined),
           unpushed,
           worktreeProblem,
           completed: tasks.length > 0 && tasks.every((t) => t?.completed),

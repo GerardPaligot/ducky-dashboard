@@ -8,6 +8,7 @@ import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
 import { openKept } from "./kept.ts";
+import { openLessons } from "./lessons.ts";
 import { openLimits } from "./limits.ts";
 import { openMerges } from "./merges.ts";
 import { openPlans } from "./plans.ts";
@@ -39,6 +40,7 @@ export function openStores(dbPath?: string) {
     designs: openDesigns(path),
     devices: openDevices(path),
     kept: openKept(path),
+    lessons: openLessons(path),
     limits: openLimits(path),
     merges: openMerges(path),
     plans: openPlans(path),

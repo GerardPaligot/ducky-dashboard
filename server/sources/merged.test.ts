@@ -119,9 +119,20 @@ test("A pull request whose files GitHub cuts or does not give is marked", async 
   );
 });
 
+test("The times of the last merges come with the latest merge first", async () => {
+  const { sources } = github([pull(1, [], 5), pull(2, [], 9), pull(3, [], 7)]);
+  const found = await sources.readMergedTimes(repository);
+  assert.deepEqual(
+    found.map((p) => p.number),
+    [2, 3, 1],
+  );
+  assert.equal(found[0].mergedAt, "2026-01-01T00:09:00.000Z");
+});
+
 test("A list that GitHub does not give is a failure, and not an empty list", async () => {
   const sources = sourcesOf(async () => {
     throw Error("private");
   });
   await assert.rejects(sources.readMergedFiles(repository));
+  await assert.rejects(sources.readMergedTimes(repository));
 });

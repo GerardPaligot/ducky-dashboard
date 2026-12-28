@@ -276,6 +276,20 @@ export const profiles = [
     shares: false,
   },
   {
+    // Only the Workflow tab of a project starts it. It works in a worktree of its own, and
+    // can only send its proposals to Ducky.
+    id: "lesson-finder",
+    label: "Learn from the reviews",
+    use: "Learn from the reviews",
+    description:
+      "Find the mistakes that the reviewers of this project find again and again, and propose rules that avoid them. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     // No bot has it any more. Older launches and plans do, and so does the message of a
     // plan of the project.
     id: "custom",

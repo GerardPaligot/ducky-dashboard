@@ -10,6 +10,7 @@ import { finding } from "./findings.ts";
 import { health } from "./health.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
+import { shownLessons } from "./lessons.ts";
 import { limits } from "./limits.ts";
 import { overlaps } from "./overlaps.ts";
 import { plan } from "./plans.ts";
@@ -64,6 +65,8 @@ export const snapshot = z.object({
   // overview has them.
   health: z.array(health).optional(),
   issues: z.array(issue),
+  // What was learned from the reviews. Only the overview has it.
+  lessons: shownLessons.optional(),
   // Only the overview has them.
   limits: limits.optional(),
   // Only the overview has them. Absent until the first comparison.

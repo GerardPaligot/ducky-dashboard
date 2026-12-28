@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  broughtIn,
   isEnough,
   median,
   projectResults,
@@ -315,4 +316,47 @@ test("A finding that only the owner can judge stays not judged when a group chan
     ["12", "bug", "11"],
     ["13", "bug", "11"],
   ]);
+});
+
+test("The numbers of a reviewer come from what became of each comment, and nothing is hidden", () => {
+  const [a, b, old] = [
+    review(first, 1),
+    review(first, 2),
+    review(second, 3, { startedAt: ago(40), endedAt: ago(40) }),
+  ];
+  const alone = review("", 4, { id: "alone", botId: undefined });
+  const { reviewers, unknown } = broughtIn(
+    of({
+      steps: [a, b, old, alone],
+      findings: [
+        finding("1", a, { fate: "fixed" }),
+        finding("2", a, { fate: "fixed" }),
+        finding("3", a, { fate: "refused" }),
+        // Nobody answered it.
+        finding("4", b),
+        finding("5", b, { fate: "closed" }),
+        finding("6", b, { fate: "unknown" }),
+        finding("7", old, { at: ago(40), fate: "fixed" }),
+        // From before the mark of the reviewers.
+        finding("8", {}, { stepId: undefined }),
+        finding("9", {}, { stepId: undefined, at: ago(31) }),
+        // No bot started this agent.
+        finding("10", {}, { stepId: "alone" }),
+      ],
+    }),
+    { now },
+  );
+  assert.deepEqual(
+    reviewers.map(({ botId, comments, fates, pulls }) => [
+      ...[botId, pulls.length, comments.length],
+      ...[fates.fixed, fates.refused, fates.open].map((f) => f.length),
+      ...[fates.closed, fates.unknown].map((f) => f.length),
+    ]),
+    // The second one reviewed nothing in the last 30 days.
+    [[first, 2, 6, 2, 1, 1, 1, 1]],
+  );
+  assert.deepEqual(
+    unknown.map((f) => f.id),
+    ["8", "10"],
+  );
 });

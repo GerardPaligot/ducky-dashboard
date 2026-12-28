@@ -8,10 +8,13 @@ import { ok, refuse, type Routes } from "../route.ts";
 // `launch` checks the rest.
 const withAlways = z.looseObject({ always });
 
+const withLessons = z.looseObject({ lessons: z.uuid(), requestId: z.uuid() });
+
 export const launch: Routes = ({
   bots,
   designs,
   directory,
+  lessonEngine,
   projectSnapshot,
   projects,
   services,
@@ -44,6 +47,7 @@ export const launch: Routes = ({
       if (!parsed.success)
         return refuse(400, "Check the launch options and instructions.");
       const { always, ...request } = parsed.data;
+      const { data: rules } = withLessons.safeParse(request);
       return start(
         services,
         projects,
@@ -54,7 +58,10 @@ export const launch: Routes = ({
         directory,
         projectSnapshot,
         request,
-        { askedAt, always },
+        {
+          ...{ askedAt, always },
+          ...(rules && lessonEngine.applying(rules.lessons, rules.requestId)),
+        },
       );
     },
   },

@@ -35,7 +35,7 @@ const table: Record<KindId, Uses> = {
     pull: ["docs-reviewer", "docs-updater"],
   },
   challenger: { task: ["challenger"], pull: ["challenger"] },
-  assistant: { own: ["project-chat"] },
+  assistant: { own: ["project-chat", "lesson-finder"] },
   chief: { own: ["project-lead", "final-checker"] },
 };
 

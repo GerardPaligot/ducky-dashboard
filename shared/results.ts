@@ -311,6 +311,27 @@ export const orphansIn = (
   now = Date.now(),
 ) => results.findings.filter((f) => !f.stepId && isIn(spanOf(days, now), f.at));
 
+// What each reviewer brought in these days, and the comments that no known bot wrote. Also
+// those of an agent that no bot started, so that nothing is missing from the sum.
+export function broughtIn(
+  results: Results,
+  { days = 30, now = Date.now() }: { days?: ResultDays; now?: number } = {},
+) {
+  const steps = stepsById(results);
+  return {
+    reviewers: reviewersIn(results).flatMap((botId) => {
+      const { fates, pulls } = resultsOf(results, botId, { days, now });
+      const comments = fate.options.flatMap((id) => fates[id]);
+      return pulls.length || comments.length
+        ? [{ botId, comments, fates, pulls }]
+        : [];
+    }),
+    unknown: results.findings.filter(
+      (f) => !authorOf(f, steps) && isIn(spanOf(days, now), f.at),
+    ),
+  };
+}
+
 // The instructions that a bot had, the latest first, and since when. With them, the results
 // before and after a change can be compared.
 export function versionsOf({ steps }: Results, botId: string) {

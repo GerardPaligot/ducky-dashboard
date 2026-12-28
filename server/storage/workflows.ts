@@ -11,7 +11,7 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows.ts";
-import { raiseFormat, raiseForSteps, repairs } from "./format.ts";
+import { lessons, raiseFormat, raiseForSteps, repairs } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
@@ -53,13 +53,15 @@ function moveOf({ dismissed, state }: Run): Pick<Move, "step" | "kind"> {
   };
 }
 
-// What a run works on: its task, or the default branch of its project. Only the latest
-// one of each counts.
+// What a run works on: its task, or the default branch or the rules of its project. Only
+// the latest one of each counts.
 const work = `coalesce(record ->> '$.taskId',
-  iif(record ->> '$.repair' IS NULL, id, 'repair ' || (record ->> '$.projectId')))`;
+  iif(record ->> '$.repair' IS NOT NULL, 'repair ' || (record ->> '$.projectId'),
+    iif(record ->> '$.lessons' IS NOT NULL, 'lessons ' || (record ->> '$.projectId'), id)))`;
 
-const workOf = ({ id, projectId, repair, taskId }: Run) =>
-  taskId ?? (repair ? "repair " + projectId : id);
+const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
+  taskId ??
+  (repair ? "repair " + projectId : lessons ? "lessons " + projectId : id);
 
 export function saveWorkflow(db: DatabaseSync, value: Workflow) {
   raiseForSteps(db, value);
@@ -230,14 +232,16 @@ export function openWorkflows(path: string) {
                     step: state.step,
                     reason: value.repair
                       ? "Another repair started."
-                      : "Another agent started on this task.",
+                      : value.lessons
+                        ? "Another agent started on the rules of the project."
+                        : "Another agent started on this task.",
                     at: value.createdAt,
                   }
                 : state,
             dismissed: true,
           });
         raiseForSteps(db, value.next);
-        if (!value.taskId) raiseFormat(db, repairs);
+        if (!value.taskId) raiseFormat(db, value.lessons ? lessons : repairs);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,
           JSON.stringify(value),

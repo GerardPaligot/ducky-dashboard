@@ -8,6 +8,7 @@ import {
 } from "./designs.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
+import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
 import { markerOf } from "./marker.ts";
 import { performanceMethod } from "./performance.ts";
 import { afterPush } from "./publish.ts";
@@ -426,6 +427,11 @@ export function launchPrompt(
   const { taskId, prNumber, revision, instructions, worktreeId, comments } =
     request;
   const { design, repair } = request;
+  // The final check of this work names it too, and writes nothing.
+  const learned =
+    request.lessons &&
+    !prNumber &&
+    data.lessons?.list.find((l) => l.id === request.lessons);
   const writing = design?.kind === "write";
   const challenge = design?.kind === "challenge" && design;
   const builds = design && !writing && !challenge;
@@ -469,11 +475,13 @@ export function launchPrompt(
           request,
           repair
             ? repairs
-            : writing
-              ? writesDesign
-              : challenge
-                ? challengesDesign
-                : undefined,
+            : learned
+              ? applies
+              : writing
+                ? writesDesign
+                : challenge
+                  ? challengesDesign
+                  : undefined,
         ),
     taskId &&
       (writing || challenge || finishes || checks
@@ -568,7 +576,15 @@ export function launchPrompt(
                         project?.repository.toLowerCase(),
                   ),
                 )
-              : externalContent,
+              : learned
+                ? applyMethod(
+                    acceptedIn(learned),
+                    project?.repository,
+                    launchBranch(request.requestId),
+                  )
+                : request.profile === "lesson-finder"
+                  ? lessonMethod(project?.repository)
+                  : externalContent,
           ]
             .filter(Boolean)
             .join("\n"),

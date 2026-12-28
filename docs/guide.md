@@ -113,6 +113,8 @@ To take a project out of Ducky, choose **⋯** on its card, then **Remove from D
 
 What needs you is inside each project. Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel. The **Overview** of the project starts with the same list, under **Needs attention**.
 
+The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are there too, until you decided about each one and applied them, and also when that agent stopped.
+
 A [main branch that is broken or was not tested](#repair-the-main-branch) is also on the home page, under **Needs you**.
 
 What belongs to no project is in other places:
@@ -171,7 +173,7 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 | **Tester**         | –                                                                                      | [Use the product](#test-a-pull-request), and try each success criterion.                                             |
 | **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                       |
 | **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                |
-| **Assistant**      | –                                                                                      | – It answers questions and helps with ideas in [a conversation](#talk-about-a-project).                              |
+| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), and [learns from the reviews](#learn-from-the-reviews).       |
 | **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), and can do the [final check](#end-with-a-final-check). |
 
 What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer or a Documenter reviews it. Choose another one if you want.
@@ -626,6 +628,7 @@ The box helps you decide. It shows the last ten answers, and how many times you 
 
 - **To go back**, choose **You**, or remove the bot of the final check. No merge starts after that, also when the answer was already given. Ducky cannot take back a merge that GitHub already received.
 - **For one task**, select **I merge this one myself** when you start it.
+- **For the rules of the project** that you [accepted from the reviews](#apply-them), you always merge yourself.
 - An answer from before you chose **Chief of Staff** merges nothing. That task stays ready to merge, and you merge it.
 - You get one notification for each merge, with a link to the pull request. **Since you left** shows the reason.
 
@@ -1005,6 +1008,7 @@ If Ducky cannot read the costs again, the last ones stay, with the reason and **
 Ducky records what each bot did, so that you can decide to keep it, change it or remove it. Ducky only shows the facts. It gives no advice and no score, and it never removes, changes or skips a bot because of these numbers. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
 
 - **A bot** has the tab **Results** in its panel, for the last 30 days, the last 90 days or everything. When its instructions changed, choose which ones to see, to compare the results before and after.
+- **What the reviewers brought in the last 30 days** is in the tab **Workflow** of the project, below the steps. It says [what became of their comments](#what-the-reviewers-bring).
 - **The reviewers of a project** are side by side in its tab **Bots**, under the list of the bots. A bot that you deleted keeps its line, under its name.
 - **A project** has **How the work goes** in its **Overview** tab. It is folded at first.
 - **A task** has **Results** in its panel: its rounds, then the findings of its pull requests. You can [correct them](#correct-the-importance-of-a-finding).
@@ -1066,6 +1070,58 @@ Ducky records numbers, categories, times and IDs, on your Mac only. It never rec
 - **CI that fails twice on one commit** counts once.
 
 **Export CSV**, in the tab **Bots**, gives the records of the project as a file, with a line for each step, finding, pull request, task and problem.
+
+## Learn from the reviews
+
+The reviewers often write the same comment again and again. Ducky shows what each one brought, and an agent can propose rules that avoid the comments that come back. Nothing changes in the project before you merge. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
+
+### What the reviewers bring
+
+Open a project and choose **Workflow**. Below the steps, **What the reviewers bring** has one line for each reviewer, for the last 30 days.
+
+- **Pull requests** counts those that it reviewed, once each. **Comments** counts what it wrote there.
+- **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer** and **Not known** appear only when there are some. **Comments** is always the sum of these columns.
+- Select a number to see its comments, each with a link to GitHub.
+- An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
+- If Ducky counts for less than 30 days, the page says since when.
+
+**A reviewer with few comments is not always useless.** The code can be good, and one comment can stop a serious bug. A fixed comment is also [not always a good one](#what-these-numbers-cannot-prove).
+
+### Ask an agent to learn
+
+The project needs an [Assistant](#create-the-bots-of-a-project). Without one, the page offers to create it. In the tab **Workflow**, choose **Learn from the reviews**.
+
+One new agent starts with the settings of the Assistant. It is not your conversation with it, and it counts in no limit. It reads the pull requests that were merged since the last time, 50 at most. At least three must be new. It proposes at most five rules, and only for a mistake that came back in at least three pull requests and was fixed there. It can also propose to remove a rule that nobody needs any more. When nothing is worth a rule, the page says so.
+
+Turn on **Every week** if Ducky must start it by itself. It is off until you choose it. It then starts when seven days passed since the last time and ten pull requests were merged since. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. While it waits, the page says why.
+
+If the agent ends without an answer, or its tool does not show the project any more, the project says so under **Needs attention**, with the reason. Choose **Close**, then ask again. Nothing is lost, because the next agent reads the same pull requests. An agent at work can be closed only while its tool does not answer. Otherwise, stop the agent first.
+
+### Decide about each rule
+
+The proposals are in the **Overview** of the project, under **Rules from the reviews**. Each one says if it is a test, an automatic check or a text, and in which file it goes. It says how many comments it would have avoided, in how many pull requests, with a link to each. Ducky counts them, not the agent. A removal has its reason instead.
+
+- Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
+- Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload, and **Apply** waits.
+- Ducky refuses a text with a secret, a path of your Mac, an email address, or a link, an ID or the title of a task in Asana, because the pull request shows it to everybody who can read the repository. It knows only the common shapes of a secret, so read the text too. If the tasks of the project are in Asana and Asana does not answer, Ducky takes no new words until it does.
+- **Close** drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
+
+**A refused rule can come back.** Ducky keeps it, with its comments. The next agents add the new comments about it. When twice as many comments are about it as when you refused it, you see it once more, and the card says so. A removal that you refused never comes back.
+
+### Apply them
+
+Choose **Apply** when you decided about each rule and accepted at least one. The form of a start opens. Choose who writes the rules, and read the prompt. It has the accepted rules only. This work cannot be planned for later.
+
+The agent writes the rules, shows that each new test or check finds the mistake, and opens one pull request. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, it goes on from there. **Only you merge this pull request**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge), because every later agent follows these rules.
+
+The tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
+
+### What the agent can read and do
+
+- It reads the comments that your reviewers wrote with your GitHub account. Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project.
+- It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
+- **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
+- Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
 
 ## Read an agent's answer
 

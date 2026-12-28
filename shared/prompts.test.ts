@@ -38,6 +38,9 @@ const added = {
   "docs-writer": "967c86fa0d54c1c8",
 };
 
+// The use that learns from the reviews.
+const learning = { "lesson-finder": "27a1590f5295ebaa" };
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
@@ -51,5 +54,5 @@ test("The prompt of each use stays as the owner knows it", () => {
         .slice(0, 16),
     ]),
   );
-  assert.deepEqual(digests, { ...before, ...added });
+  assert.deepEqual(digests, { ...before, ...added, ...learning });
 });

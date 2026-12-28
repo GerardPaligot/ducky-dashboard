@@ -15,6 +15,7 @@ export { folders } from "./folders.ts";
 export { health } from "./health.ts";
 export { issues } from "./issues.ts";
 export { launch } from "./launch.ts";
+export { lessons } from "./lessons.ts";
 export { limits } from "./limits.ts";
 export { merge } from "./merge.ts";
 export { notifications } from "./notifications.ts";

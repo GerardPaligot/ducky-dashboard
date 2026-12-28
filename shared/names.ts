@@ -27,10 +27,14 @@ export const isNamed = (agent: { title: string }, name: string) =>
 // The work of an agent that repairs the default branch.
 export const repairName = "Fix main";
 
+// The work of an agent that learns from the reviews, and of the one that writes the rules.
+export const lessonsName = "Project rules";
+
 // The name of every other agent. The task comes first, because a tab cuts the end.
 export function agentName({
   taskId,
   repair,
+  lessons,
   title = "",
   prNumber,
   bot,
@@ -39,6 +43,8 @@ export function agentName({
   taskId?: string;
   // The broken commit of the default branch.
   repair?: string;
+  // The proposals whose accepted rules it writes.
+  lessons?: string;
   // The title of the task. Only a task in Asana needs it.
   title?: string;
   prNumber?: number;
@@ -51,7 +57,9 @@ export function agentName({
       : start(plain(title)) || "Asana task"
     : repair
       ? repairName
-      : prNumber && "PR #" + prNumber;
+      : lessons || profile === "lesson-finder"
+        ? lessonsName
+        : prNumber && "PR #" + prNumber;
   return [work, plain(bot?.name ?? "") || profileOf(profile).use]
     .filter(Boolean)
     .join(" · ");

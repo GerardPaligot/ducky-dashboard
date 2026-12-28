@@ -51,6 +51,41 @@ const query = `repository(owner: $owner, name: $name) {
     }
   }`;
 
+const times = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequests: z.object({
+        nodes: z.array(
+          z.object({ number: z.number(), mergedAt: z.iso.datetime() }),
+        ),
+      }),
+    }),
+  }),
+});
+
+export type Merged = z.infer<
+  typeof times
+>["data"]["repository"]["pullRequests"]["nodes"][number];
+
+// When the last pull requests were merged, the latest first.
+export async function readMergedTimes(
+  read: Read,
+  repository: string,
+): Promise<Merged[]> {
+  if (!validRepository(repository)) throw Error("Invalid repository");
+  return times
+    .parse(
+      await graphql(
+        read,
+        repository,
+        "repository(owner: $owner, name: $name) { pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number mergedAt } } }",
+      ),
+    )
+    .data.repository.pullRequests.nodes.sort(
+      (a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt),
+    );
+}
+
 // The files of the last merged pull requests, to show what a rule of a reviewer would
 // have done.
 export async function readMerged(

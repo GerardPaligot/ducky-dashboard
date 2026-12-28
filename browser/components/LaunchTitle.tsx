@@ -3,7 +3,9 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { botUse } from "../../shared/schema/kinds.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { acceptedIn } from "../../shared/lessons.ts";
 import { taskLabel } from "../../shared/tasks.ts";
+import { counted } from "../lib/results.ts";
 import { type Entry } from "../lib/work.ts";
 import { type Draft } from "./AgentActions.tsx";
 import { BlockedBy } from "./TaskState.tsx";
@@ -32,7 +34,7 @@ export function LaunchTitle({
   name?: string;
   use?: ProfileId;
 }) {
-  const { challenge, plan, repair, source } = draft ?? {};
+  const { challenge, lessons, plan, repair, source } = draft ?? {};
   const from = pr ?? task ?? plan ?? entry?.value ?? source?.value;
   const item = number
     ? "#" + number
@@ -44,13 +46,18 @@ export function LaunchTitle({
   return (
     <>
       <Dialog.Title>
-        {repair ? `Fix ${repair.branch}` : from?.title}
+        {repair
+          ? `Fix ${repair.branch}`
+          : lessons
+            ? "Write the accepted rules"
+            : from?.title}
       </Dialog.Title>
       <p className="place">
         {[
           project,
           item,
           repair && `${repair.branch} is broken`,
+          lessons && counted(acceptedIn(lessons).length, "accepted rule"),
           challenge
             ? "Second opinion about its design"
             : use && botUse(name ? { name } : undefined, use),

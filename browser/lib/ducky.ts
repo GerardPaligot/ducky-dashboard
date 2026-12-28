@@ -16,7 +16,7 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   showWorkflow(on: boolean): void;
   // Shows an item: a task of the project on screen has an address there.
   open: Open;
-  // The plan to bring into view on the page of its project, until its card did.
+  // The card to bring into view on the page of its project, until it did.
   spot?: string;
   arrived(): void;
   // Shows another dialog, or none. It waits for the request of the current one.

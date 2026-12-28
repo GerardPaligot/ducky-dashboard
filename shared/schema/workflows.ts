@@ -118,16 +118,18 @@ const reviewState = z.enum([
 
 export type ReviewState = z.infer<typeof reviewState>;
 
-// The workflow of one task, or of one repair of the default branch, from the start of its
-// implementer.
+// The workflow of one task, of one repair of the default branch, or of the rules that the
+// owner accepted, from the start of its implementer.
 export const run = z.object({
   // The request ID of the launch of its implementer.
   id: z.uuid(),
   projectId: z.uuid(),
-  // Absent for a repair.
+  // Absent for a repair and for the rules of the project.
   taskId: taskId.optional(),
   // The broken commit of the default branch that it repairs.
   repair: commitId.optional(),
+  // The proposals whose accepted rules it writes.
+  lessons: z.uuid().optional(),
   title: text,
   // The bot that writes the code.
   botId: z.uuid().optional(),

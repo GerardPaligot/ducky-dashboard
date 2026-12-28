@@ -100,6 +100,17 @@ function overview(): Snapshot {
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),
     ),
+    lessons: {
+      list: data.lessons!.list.filter(
+        ({ projectId, state }, i, all) =>
+          state.kind !== "closed" &&
+          projects.some((p) => p.id === projectId) &&
+          all.findIndex((l) => l.projectId === projectId) === i,
+      ),
+      weekly: data.lessons!.weekly.filter((id) =>
+        projects.some((p) => p.id === id),
+      ),
+    },
     overlaps: {
       list: overlaps.filter(({ sides }) => sides.every(inProgress)),
       leftOut: {},

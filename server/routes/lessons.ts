@@ -1,0 +1,49 @@
+import { lessonPath } from "../../shared/lessons.ts";
+import { lessonAnswer, lessonRequest } from "../../shared/schema/lessons.ts";
+import { type Access } from "../access.ts";
+import { howToTeach } from "../lessons.ts";
+import { refuse, type Routes } from "../route.ts";
+
+const access: Access = { only: "lesson" };
+
+export const lessons: Routes = ({ lessonEngine }) => [
+  {
+    method: "POST",
+    path: "/api/lessons",
+    answer({ value }) {
+      const parsed = lessonRequest.safeParse(value);
+      return parsed.success
+        ? lessonEngine.handle(parsed.data)
+        : refuse(400, "Check the rule, then try again.");
+    },
+  },
+  // All that the agent that learns can do in Ducky. A new right is a new line here, and
+  // needs a decision of the owner.
+  {
+    method: "GET",
+    path: lessonPath,
+    access,
+    answer: ({ lesson }) => lessonEngine.describe(lesson!),
+  },
+  {
+    method: "POST",
+    path: lessonPath,
+    access,
+    answer({ lesson, value }) {
+      const { data, error } = lessonAnswer.safeParse(value);
+      if (data) return lessonEngine.receive(lesson!, data);
+      return {
+        status: 400,
+        body: {
+          error:
+            "Ducky cannot read these proposals. Correct them and send them again.",
+          problems: error.issues.map(({ message, path }) => ({
+            at: path.join("."),
+            problem: message,
+          })),
+          how: howToTeach,
+        },
+      };
+    },
+  },
+];

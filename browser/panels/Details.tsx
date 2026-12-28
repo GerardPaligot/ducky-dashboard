@@ -176,7 +176,12 @@ function Inspect({ entry: asked }: Props) {
     </p>
   );
   // These are on the page of their project.
-  if (!entry || entry.kind === "Roadmap" || entry.kind === "Branch")
+  if (
+    !entry ||
+    entry.kind === "Roadmap" ||
+    entry.kind === "Lesson" ||
+    entry.kind === "Branch"
+  )
     return (
       <>
         <Dialog.Title>Item no longer available</Dialog.Title>
@@ -209,7 +214,7 @@ function Details({
 }: {
   entry: Exclude<
     Entry,
-    { kind: "Plan" | "Workflow" | "Design" | "Roadmap" | "Branch" }
+    { kind: "Plan" | "Workflow" | "Design" | "Roadmap" | "Lesson" | "Branch" }
   >;
   data: Snapshot;
   // The project on screen, when it has this item.

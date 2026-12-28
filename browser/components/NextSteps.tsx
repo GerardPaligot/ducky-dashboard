@@ -20,6 +20,7 @@ import {
   canFollow,
   comparesDesign,
   mergesItself,
+  opensItself,
   stepNames,
   stepsAfter,
   useAt,
@@ -93,7 +94,11 @@ export function useNextSteps(
   );
   const [byYou, setByYou] = useState(!!planned?.workflow?.final?.byYou);
   // Whether Ducky can merge this task by itself.
-  const byDucky = checked && !!project && mergesItself(project.sourceId, data);
+  const byDucky =
+    checked &&
+    !!project &&
+    !request?.lessons &&
+    mergesItself(project.sourceId, data);
   // Who is there only because of the design.
   const withDesign = !designed
     ? []
@@ -141,8 +146,9 @@ export function useNextSteps(
     on: !!workflow?.on,
     // Whether the team can continue this launch.
     offered,
-    // Its agent opens the pull request by itself, and it has no task.
-    repairs: !!request?.repair,
+    // Its agent opens the pull request by itself.
+    alone: !!request && opensItself(request),
+    work: request?.repair ? "repair" : request?.lessons ? "work" : "task",
     // Who does each step, unless the owner wants nobody. It does not depend on what
     // Ducky still reads, but the prompts do, so only `steps` can be shown and sent.
     team: steps ?? (on ? after("") : undefined),
@@ -162,6 +168,8 @@ export function useNextSteps(
     checked,
     setChecked,
     byDucky,
+    // Only the owner merges the rules of the project.
+    onlyByYou: !!request?.lessons,
     // The owner merges this task, although Ducky could.
     byYou,
     setByYou,

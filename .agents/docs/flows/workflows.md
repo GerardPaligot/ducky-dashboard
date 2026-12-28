@@ -80,4 +80,4 @@ A start that is ready but has no place keeps `queue` in its waiting state, in a 
 - A plan whose condition is not met any more, and a run that is at another step, lose it.
 - The second gate, in Orca, comes when the start has its own record. It checks the account and the limits then, not the order.
 
-More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. The run of a repair, and an activity about a default branch, raise it to 13. One about an [account](quotas.md) raises it to 15. See `raiseForSteps` in `server/storage/format.ts`.
+More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. The run of a repair, and an activity about a default branch, raise it to 13. One about an [account](quotas.md) raises it to 15, and the [rules that the reviews teach](lessons.md) raise it to 16. See `raiseForSteps` in `server/storage/format.ts`.

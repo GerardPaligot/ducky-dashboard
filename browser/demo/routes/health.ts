@@ -1,5 +1,4 @@
 import { healthOf } from "../../../shared/health.ts";
-import { launchBranch } from "../../../shared/launch.ts";
 import { repositoryOf } from "../../../shared/links.ts";
 import {
   type HealthState,
@@ -10,10 +9,8 @@ import { type PR } from "../../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { canRerun, repairProblem } from "../../lib/health.ts";
 import { ago, commitId } from "../data/basics.ts";
-import { link, prs } from "../data/workflows.ts";
+import { endOpened, openPull } from "../opened.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
-import { withRun } from "../runs.ts";
-import { settle } from "../starts.ts";
 import { change, read } from "../state.ts";
 import { projectOf } from "./projects.ts";
 
@@ -54,69 +51,16 @@ export function checkRepair({ projectId, repair, requestId }: ApprovedLaunch) {
   if (problem) throw new Refusal(409, problem + " Nothing was started.");
 }
 
-const number = 63;
-
-// The agent of a repair opened its pull request and ended. The workflow goes on.
-export const finishRepair = ({ projectId, requestId }: ApprovedLaunch) =>
-  change((old) => {
-    const { repository } = old.projects!.find((p) => p.id === projectId)!;
-    const branch = launchBranch(requestId);
-    const updatedAt = ago(0);
-    const pr: PR = {
-      ...prs[0],
-      ...{ number, branch, updatedAt, url: link(number), taskId: undefined },
-      title: "Read the amounts with and without spaces",
-      headRefOid: commitId("ab63"),
-      ...{ conflicts: false, mergeState: "allowed", unresolved: 0 },
-    };
-    const next: Snapshot = {
-      ...old,
-      agents: old.agents.map((a) =>
-        a.launchId === requestId
-          ? {
-              ...{ ...a, status: "done", stage: "Done", unread: true },
-              ...{ updatedAt, branch, branchPRs: [pr.url] },
-              ...{
-                prNumber: number,
-                prRepository: repository,
-                prVia: "branch",
-              },
-            }
-          : a,
-      ),
-      assignments: old.assignments!.map((a) =>
-        a.requestId === requestId ? { ...a, ended: true } : a,
-      ),
-      prs: [pr, ...old.prs],
-    };
-    return settle(
-      withRun(next, requestId, (run) => ({
-        ...run,
-        pull: { number, url: pr.url },
-        state: run.steps.some((s) => s.review)
-          ? { kind: "waiting", step: "review", queue: { since: updatedAt } }
-          : { kind: "ready", at: updatedAt, open: 0 },
-      })),
-    );
+export const finishRepair = (launch: ApprovedLaunch) =>
+  openPull(launch, {
+    number: 63,
+    title: "Read the amounts with and without spaces",
+    headRefOid: commitId("ab63"),
   });
 
-// The merge of a repair ends its workflow, and starts the checks of the branch.
+// The merge of a repair starts the checks of the branch.
 export function afterRepair(pr: PR) {
-  const repair = read().assignments!.find(
-    (a) => a.repair && launchBranch(a.requestId) === pr.branch,
-  );
-  if (!repair) return;
-  change((old) =>
-    withRun(old, repair.requestId, (run) => ({
-      ...run,
-      state: {
-        ...{ kind: "stopped", step: "review", at: ago(0), closed: true },
-        reason: "The pull request was merged.",
-      },
-      dismissed: true,
-    })),
-  );
-  runChecks(repositoryOf(pr.url)!, pr.headRefOid);
+  if (endOpened(pr)?.repair) runChecks(repositoryOf(pr.url)!, pr.headRefOid);
 }
 
 export const health: Route[] = [

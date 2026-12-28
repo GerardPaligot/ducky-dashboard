@@ -75,7 +75,7 @@ await proveDemo(async (demo) => {
   await row("Mole").getByRole("button", { name: "Mole" }).click();
   await dialog.getByText("This bot was deleted. Its results stay.").waitFor();
   await period(dialog, "Everything").click();
-  await dialog.getByText("22 reviewed pull requests").waitFor();
+  await dialog.getByText("32 reviewed pull requests").waitFor();
   await views("deleted-bot", dialog);
   await close();
 

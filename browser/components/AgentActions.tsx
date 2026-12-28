@@ -8,6 +8,7 @@ import { canFixFeedback } from "../../shared/launch.ts";
 import { taskIds } from "../../shared/links.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
+import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -36,6 +37,8 @@ export type Draft = {
   plan?: Plan;
   // The broken branch to repair, as the page showed it.
   repair?: Health;
+  // The proposals whose accepted rules it writes, as the page showed them.
+  lessons?: Lesson;
   // The design to challenge, in the version that the owner reads.
   challenge?: { design: ShownDesign; version: string };
 };

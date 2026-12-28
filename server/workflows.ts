@@ -43,6 +43,8 @@ import {
 } from "../shared/schema/workflows.ts";
 import {
   botsAt,
+  opensItself,
+  pullMerged,
   canResume,
   canReview,
   canStop,
@@ -540,7 +542,7 @@ export function decide(run: Run, facts: Facts): Decided {
   if (pull?.state === "MERGED")
     return only({
       ...{ kind: "over", step: at },
-      reason: "The pull request was merged.",
+      reason: pullMerged,
     });
   if (pull?.state === "CLOSED") {
     const reason = `#${pull.number} was closed without a merge.`;
@@ -712,7 +714,7 @@ function follow(run: Run, facts: Facts): Decision {
   if (!pull) {
     // Its agent opens the pull request itself, and GitHub can show it late. Without this
     // wait, Ducky would ask for another one.
-    if (run.repair && !asked && "rested" in code && !code.rested)
+    if (opensItself(run) && !asked && "rested" in code && !code.rested)
       return wait("open");
     if (!next.open || asked) {
       // GitHub can show a new pull request late. While the owner is asked, nothing
@@ -1001,10 +1003,11 @@ export function createWorkflows(
   // Only the branch of this workflow leads to its pull request. Without a branch, only a
   // pull request that is already known is read.
   async function readPull(
-    { id, pull, checks, repair }: Run,
+    run: Run,
     repository: string,
     branch: string | undefined,
   ): Promise<Pull | undefined> {
+    const { id, pull, checks } = run;
     let known = pull;
     if (!known) {
       if (!branch) return;
@@ -1014,7 +1017,7 @@ export function createWorkflows(
         .readOutcomes(
           repository,
           [branch],
-          repair ? "fresh" : (error) => (problem = error),
+          opensItself(run) ? "fresh" : (error) => (problem = error),
         )
         .get(branch)!;
       if (problem) throw problem;
@@ -1568,9 +1571,7 @@ export function createWorkflows(
   // The pull request was merged with the commit of the last check.
   function settleMerged(run: Run, event: Merged) {
     const byDucky = event.by === "ducky";
-    const reason = byDucky
-      ? "Ducky merged the pull request."
-      : "The pull request was merged.";
+    const reason = byDucky ? "Ducky merged the pull request." : pullMerged;
     const state = withTime(stop("final", reason));
     const more = { state, dismissed: true, seen: undefined } as const;
     if (workflows.note(run.id, lastCheck(run)!, event, more) && byDucky)

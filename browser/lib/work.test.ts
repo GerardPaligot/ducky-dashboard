@@ -8,6 +8,7 @@ import {
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
 import { type Check } from "../../shared/schema/checks.ts";
+import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -17,6 +18,7 @@ import {
 } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { healthItem } from "../../shared/health.ts";
+import { lessonItem } from "../../shared/lessons.ts";
 import { roadmapItem } from "../../shared/roadmaps.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
@@ -34,6 +36,7 @@ import {
   isApproved,
   key,
   label,
+  lessonNeed,
   linked,
   prEntry,
   stateLabel,
@@ -1070,6 +1073,65 @@ const checked = (
       },
     ],
   },
+});
+
+test("The rules from the reviews need the owner until each one is decided and applied", () => {
+  const at = "2026-07-01T10:00:00Z";
+  const rule = (answer?: "accepted" | "refused"): Lesson["rules"][number] => ({
+    ...{ id: crypto.randomUUID(), type: "remove", answer },
+    ...{ text: "Rule", file: "AGENTS.md", reason: "Nobody needs it." },
+  });
+  const learned = (
+    state: Lesson["state"],
+    rules: Lesson["rules"] = [],
+  ): Snapshot => ({
+    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    projects: [
+      {
+        ...{ id: "p", name: "Tools", repository: "example/tools" },
+        ...{ workspaceName: "Main", workspaceId: "main", sourceId: "p1" },
+        tasks: { tracker: "github" },
+      },
+    ],
+    lessons: {
+      list: [
+        {
+          ...{ id: "lesson", projectId: "p", createdAt: at },
+          ...{ pulls: [], rules, state },
+        },
+      ],
+      weekly: [],
+    },
+  });
+  const proposed = { kind: "proposed", at } as const;
+  const reasons = (known: Snapshot) => queue(known).map((q) => q.reason);
+  const half = learned(proposed, [rule("accepted"), rule()]);
+  assert.deepEqual(reasons(half), ["Rules to decide"]);
+  assert.equal(
+    lessonNeed(half.lessons!.list[0])?.detail,
+    "1 of 2 wait for your answer.",
+  );
+  const [{ entry }] = queue(half);
+  assert.equal(key(entry), lessonItem("p"));
+  assert.equal(projectFor(entry, half)?.id, "p");
+  assert.deepEqual(
+    reasons(learned(proposed, [rule("accepted"), rule("refused")])),
+    ["Rules to apply"],
+  );
+  assert.deepEqual(reasons(learned(proposed, [rule("refused")])), [
+    "Rules to close",
+  ]);
+  const reason = "The agent stopped.";
+  assert.deepEqual(reasons(learned({ kind: "stopped", at, reason })), [
+    "Learning stopped",
+  ]);
+  for (const state of [
+    { kind: "waiting" },
+    { kind: "working" },
+    { kind: "empty", at },
+    { kind: "applied", at, launch: crypto.randomUUID() },
+  ] as const)
+    assert.deepEqual(reasons(learned(state)), []);
 });
 
 test("The question of a final check is what needs the owner, and nothing says that its pull request is ready", () => {

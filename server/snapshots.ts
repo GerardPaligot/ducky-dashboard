@@ -31,6 +31,7 @@ import {
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
+import { type LessonEngine } from "./lessons.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { type Services } from "./services.ts";
@@ -48,6 +49,7 @@ export function createSnapshots(
   showOverlaps: ShowOverlaps,
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
+  showLessons: LessonEngine["shown"],
   csrf: string,
 ) {
   const {
@@ -417,6 +419,7 @@ export function createSnapshots(
         rules: workflows.rules(),
         history: historyOf(workflows.checked(), projects.list()),
       },
+      lessons: showLessons(visible),
       limits: limits.get(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
