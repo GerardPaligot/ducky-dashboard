@@ -30,13 +30,14 @@ function viewsOf({ page, dialog, map, shot, wide, fits }) {
 }
 
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button } = demo;
+  const { page, base, map, dialog, button, openLine } = demo;
   const views = viewsOf(demo);
   const block = dialog.locator(".findings");
   const send = button("Send to #11 · Write the code");
 
   // The author of this one is working, so a new agent is offered instead.
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
+  await openLine("Review comments");
   await block.getByText(/#8431: 2 robot comments are not resolved/).waitFor();
   await block.getByText("It is working.").waitFor();
   assert.equal(
@@ -60,8 +61,10 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await demo.openTask("Search inside a note");
+  await openLine("Review comments");
   await send.waitFor();
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2311");
+  await openLine("Review comments");
   await send.waitFor();
   await block
     .getByText(/can push to this pull request, answer the robot comments and/)
@@ -187,7 +190,10 @@ await prove(async (tools) => {
     await button("Refresh").click();
     await openTask();
   };
-  const openTask = () => tools.openTask("Sample task");
+  const openTask = async () => {
+    await tools.openTask("Sample task");
+    await tools.openLine("Review comments");
+  };
   const send = dialog.getByRole("button", { name: /^Send to/ });
   await page.goto(base + "/");
 

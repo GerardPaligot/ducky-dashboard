@@ -17,7 +17,7 @@ export function TaskCleanup({ task }: { task: Task }) {
   if (!task.completed || !ready.length) return null;
   return (
     <button
-      className="secondary mb-3"
+      className="secondary"
       onClick={() => showWorktrees({ projectId: project?.id, taskId: task.id })}
     >
       <Trash2 />

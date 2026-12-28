@@ -22,6 +22,7 @@ function viewsOf({ page, dialog, shot, wide, narrow, fits }) {
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, nav, button, shot, board, card, preview } =
     demo;
+  const { now, openLine } = demo;
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2312");
   const views = viewsOf(demo);
   const draft = dialog.getByLabel("Open as a draft");
@@ -51,14 +52,15 @@ await proveDemo(async (demo) => {
   await button("Send").click();
   await page.getByText("Demo · Request sent").waitFor();
   await dialog.getByText("Request sent", { exact: true }).waitFor();
+  await openLine("Agents");
   assert.equal(await button("Open PR").count(), 0);
   await views("publish-sent");
   // The agent stops before it pushes.
   await dialog.locator(".session .row").first().click();
   await button("Stop").click();
   await button("Confirm stop").click();
-  await dialog.getByText("Not pushed", { exact: true }).waitFor();
-  await button("Open PR").click();
+  await now.getByText("Not pushed", { exact: true }).waitFor();
+  await now.getByRole("button", { name: "Open PR" }).click();
   assert(await draft.isChecked());
   await button("Cancel").click();
   await page.keyboard.press("Escape");

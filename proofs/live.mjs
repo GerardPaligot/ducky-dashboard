@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { showFailure } from "./lib/app.mjs";
 import { openDetails, readPrompt } from "./lib/bots.mjs";
+import { tools } from "./lib/page.mjs";
 import { projectCards } from "../browser/lib/projects.ts";
 
 // Reads the owner's running copy, only when the owner asks. It sends nothing but GET.
@@ -16,6 +17,7 @@ try {
   const nativeLink = (scope) =>
     scope.getByRole("link", { name: "Open in Paseo" });
   const live = await browser.newPage();
+  const { newAgent, openMore } = tools(live);
   live.on("pageerror", () => failures.push("Live render failed"));
   await live.route("**/*", (route) => {
     const req = route.request();
@@ -61,7 +63,8 @@ try {
       assert.equal(taskInfo.status(), 200);
       const detail = await taskInfo.json();
       const panel = live.getByRole("dialog");
-      await panel.getByText("New agent").waitFor();
+      await openMore();
+      await newAgent.waitFor();
       assert.equal(await panel.locator("h2").first().textContent(), task.title);
       assert(!("description" in detail.task));
       const tracker = linked.tasks.tracker === "github" ? "GitHub" : "Asana";
@@ -69,7 +72,7 @@ try {
       const catalog = live
         .waitForResponse((r) => r.url().startsWith(base + "/api/models?"))
         .catch(() => undefined);
-      await panel.getByText("New agent").click();
+      await newAgent.click();
       const bots = panel
         .getByRole("group", { name: "Who takes this task?" })
         .getByRole("radio");

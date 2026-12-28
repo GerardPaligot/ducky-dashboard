@@ -18,14 +18,17 @@ const focused = (at) => at.evaluate((el) => el === document.activeElement);
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, rows, shot } = demo;
   const { narrow, wide, fits, pickBot, adjust, field, nav } = demo;
+  const { now, newAgent, openLine, openMore } = demo;
   const views = areaViewsOf(demo);
   const { keyboard } = page;
   const visit = async (hash) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#" + hash);
   };
-  const taskOf = (number) =>
-    visit(`projects/songs/tasks/example%2Fsongs%23${number}`);
+  const taskOf = async (number) => {
+    await visit(`projects/songs/tasks/example%2Fsongs%23${number}`);
+    await openLine("Review comments");
+  };
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
   const tab = async (project) => {
@@ -79,9 +82,8 @@ await proveDemo(async (demo) => {
   // The choice of one task starts at the setting, and does not change it.
   const start = async (title) => {
     await rows.getByText(title).click();
-    await dialog
-      .getByRole("button", { name: /^(New agent|Start another agent)$/ })
-      .click();
+    await openMore();
+    await newAgent.click();
   };
   const choice = dialog.getByRole("combobox", { name: placeName });
   const steps = dialog.getByRole("list", { name: "Next steps" });
@@ -209,12 +211,11 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // A task in review, with a long path, a long word and a text that looks like HTML.
-  const panel = dialog.getByRole("region", { name: "Workflow" });
-  const found = panel.getByRole("region", { name: "Findings in Ducky" });
+  const found = dialog.getByRole("region", { name: "Findings in Ducky" });
   const items = found.getByRole("list", { name: "Findings" }).locator("> li");
   const item = (text) => items.filter({ hasText: text });
   await taskOf(reviewing);
-  await panel.getByText("In review on this Mac").waitFor();
+  await now.getByText("In review on this Mac").waitFor();
   await found.getByText("2 findings: 2 without an answer.").waitFor();
   assert.equal(await items.count(), 2);
   await item("app/words/lines.tsx:48").getByText("Listener").waitFor();
@@ -232,8 +233,8 @@ await proveDemo(async (demo) => {
 
   // One finding has no answer.
   await taskOf(unanswered);
-  await panel.getByText("Waits for you").waitFor();
-  await panel.getByText("1 finding has no answer.").waitFor();
+  await now.getByText("Waits for you").waitFor();
+  await now.getByText("1 finding has no answer.").waitFor();
   await found
     .getByText("3 findings: 1 fixed, 1 not fixed, 1 without an answer.")
     .waitFor();
@@ -243,26 +244,26 @@ await proveDemo(async (demo) => {
     .getByText("The tests cannot fill a disk")
     .waitFor();
   await found.getByText("2 of 5 criteria were not tested").waitFor();
-  await views("unanswered", dialog, panel);
+  await views("unanswered", dialog, now);
   await views("answers", dialog, found);
   await button("Send again").focus();
   await keyboard.press("Enter");
   await button("Send again").waitFor({ state: "detached" });
-  assert(await focused(panel));
+  assert(await focused(now));
   await later(found.getByText("3 findings: 2 fixed, 1 not fixed."));
-  await later(panel.getByText("Ready for you"));
+  await later(now.getByText("Ready for you"));
   // The other way opens the pull request without the answer.
   await taskOf(unanswered);
   await button("Open the pull request anyway").focus();
   await keyboard.press("Enter");
   await button("Open the pull request anyway").waitFor({ state: "detached" });
-  assert(await focused(panel));
-  await later(panel.getByText("Ready for you"));
-  await panel.getByText("1 finding stays open.").waitFor();
+  assert(await focused(now));
+  await later(now.getByText("Ready for you"));
+  await now.getByText("1 finding stays open.").waitFor();
 
   // A secret holds the pull request until the owner says that it was replaced.
   await taskOf(secret);
-  await panel.getByText("Waits for you").waitFor();
+  await now.getByText("Waits for you").waitFor();
   await item("config.ts:4").getByText("Open", { exact: true }).waitFor();
   await item("config.ts:4").getByText("It stays open after the fix").waitFor();
   await views("secret", dialog, found);
@@ -270,21 +271,22 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await item("config.ts:4").getByText("Fixed", { exact: true }).waitFor();
   await item("config.ts:4").getByText("You replaced the secret").waitFor();
-  assert(await focused(panel));
-  await later(panel.getByText("Ready for you"));
+  // The button is gone, and the focus stays on the line that had it.
+  await dialog.locator("[data-line=comments] > summary:focus").waitFor();
+  await later(now.getByText("Ready for you"));
 
   // The commits of this pull request are not the reviewed ones.
   await taskOf(squashed);
-  await panel.getByText("Waits for you").waitFor();
-  await panel.getByText("does not have the last commits").waitFor();
+  await now.getByText("Waits for you").waitFor();
+  await now.getByText("does not have the last commits").waitFor();
   const goOn = button("Go on with this pull request");
-  await panel.getByText("only if the pull request has all the work").waitFor();
+  await now.getByText("only if the pull request has all the work").waitFor();
   await views("other-commits", dialog, goOn);
   await goOn.focus();
   await keyboard.press("Enter");
   await goOn.waitFor({ state: "detached" });
-  assert(await focused(panel));
-  await later(panel.getByText("Ready for you"));
+  assert(await focused(now));
+  await later(now.getByText("Ready for you"));
 
   // The pull request came after the review. A long list shows its start.
   await taskOf(opened);
@@ -294,9 +296,10 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   assert.equal(await items.count(), 12);
   assert(await focused(items.nth(10)));
-  await views("after-review", dialog, panel);
+  await views("after-review", dialog, now);
 
   // Another review of that pull request writes in Ducky too.
+  await openMore();
   await button("Review PR").click();
   await pickBot("Listener");
   const here = dialog.getByText("This review also writes there");
@@ -315,6 +318,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: what loads, what fails, what is empty and what was removed.
 await prove(async (demo) => {
   const { page, base, dialog, button, shot, narrow, fits } = demo;
+  const { now, openLine } = demo;
   const { projectId, scoped, synthetic } = await answerProject(page);
   const [listener] = synthetic.bots;
   const [id, reviewer] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -327,7 +331,7 @@ await prove(async (demo) => {
     ...{ local: { ...counts, commit, sends: [] } },
     steps: [
       { id: "code", requestId: id },
-      { id: "review", requestId: reviewer, by: listener.id, review: "waiting" },
+      { id: "review", requestId: reviewer, by: listener.id, review: "done" },
     ],
   };
   const show = (more = {}) => {
@@ -335,7 +339,8 @@ await prove(async (demo) => {
     Object.assign(synthetic, { workflows });
     Object.assign(scoped, { workflows });
   };
-  show();
+  const [code, first] = run.steps;
+  show({ steps: [code, { ...first, review: "waiting" }] });
   let answer;
   await page.route("**/api/workflows/*/findings", async (route) => {
     assert(route.request().url().endsWith(`/api/workflows/${id}/findings`));
@@ -348,9 +353,19 @@ await prove(async (demo) => {
   });
   const found = dialog.getByRole("region", { name: "Findings in Ducky" });
   const at123 = `${base}/#projects/${projectId}/tasks/123`;
+  // Before the first review, there is nothing to open.
+  await page.goto(at123);
+  await openLine("Steps");
+  const line = dialog.getByRole("heading", { name: "Review comments" });
+  assert.equal(await line.count(), 0);
+  show();
+  const reload = async () => {
+    await page.reload();
+    await openLine("Review comments");
+  };
   let give;
   answer = new Promise((resolve) => (give = resolve));
-  await page.goto(at123);
+  await reload();
   await found.getByText("Reading the findings…").waitFor();
   give();
   await found.getByRole("alert").getByText("could not read").waitFor();
@@ -364,11 +379,11 @@ await prove(async (demo) => {
   assert.equal(await found.getByRole("alert").count(), 0);
   const review = { id: reviewer, runId: id, botId: listener.id, at, commit };
   answer = { reviews: [review], findings: [] };
-  await page.reload();
+  await reload();
   // Another bot can still find something.
   await found.getByText("Nothing found yet.").waitFor();
   show({ state: { kind: "waiting", step: "open" } });
-  await page.reload();
+  await reload();
   await found.getByText("The bots found nothing.").waitFor();
   await shot("nothing-found");
   // Nobody can fix it, so nothing can be sent again.
@@ -388,8 +403,10 @@ await prove(async (demo) => {
     show({ state: { kind: "waiting", step: "open" } });
     return route.fulfill({ json: { ok: true } });
   });
-  await page.reload();
-  await dialog.getByText(note).waitFor();
+  await reload();
+  // An agent of the task needs the owner too, and comes first.
+  await now.getByRole("button", { name: /Its workflow$/ }).click();
+  await now.getByText(note).waitFor();
   assert.equal(await button("Send again").count(), 0);
   await shot("nobody-fixes");
   await button("Open the pull request anyway").click();
@@ -401,7 +418,7 @@ await prove(async (demo) => {
     ...{ at, commit, type: "fix", answer: { kind: "fixed", at, commit } },
   };
   answer = { reviews: [review], findings: [old] };
-  await page.reload();
+  await reload();
   await found.getByText("removes the texts 90 days after").waitFor();
   await found.getByText("Fixed", { exact: true }).waitFor();
   await shot("removed");

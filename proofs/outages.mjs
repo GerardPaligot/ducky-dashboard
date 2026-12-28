@@ -19,8 +19,8 @@ const tallest = async (map) => {
 
 // A project whose tool does not answer stays, says so, and starts nothing.
 await proveDemo(async (demo) => {
-  const { map, nav, dialog, button, shot, tabs, rows } = demo;
-  const { narrow, fits, wide } = demo;
+  const { page, map, nav, dialog, now, button, shot, tabs, rows } = demo;
+  const { narrow, fits, wide, openMore, newAgent } = demo;
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
   const before = await count.innerText();
   await button("Projects").click();
@@ -46,12 +46,21 @@ await proveDemo(async (demo) => {
     .getByRole("button", { name: "Search inside a note" })
     .first()
     .click();
-  assert(await dialog.getByRole("button", { name: "New agent" }).isDisabled());
+  await openMore();
+  assert(await newAgent.isDisabled());
   assert(
     await dialog.getByRole("button", { name: "Reuse agent" }).isDisabled(),
   );
   await dialog.getByText("Paseo did not answer.").first().waitFor();
   await shot("task");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  // The card of a task in progress says that it can be old.
+  await page.evaluate(() => {
+    location.hash = "#projects/recipes/tasks/example%2Frecipes%2340";
+  });
+  await now.getByText("Writing the code", { exact: true }).waitFor();
+  await now.getByText("Paseo does not answer now.").waitFor();
+  await shot("silent-task");
   await dialog.getByRole("button", { name: "Close" }).click();
   await button("Projects").click();
   const row = map.locator(".project-card");
@@ -69,8 +78,9 @@ await proveDemo(async (demo) => {
   await tabs.getByText("Tasks").click();
   const canStart = async () => {
     await rows.getByText("Fix native input").click();
-    await button("New agent").waitFor();
-    assert(await button("New agent").isEnabled());
+    await openMore();
+    await newAgent.waitFor();
+    assert(await newAgent.isEnabled());
     await button("Close").click();
   };
   await canStart();
@@ -82,7 +92,7 @@ await proveDemo(async (demo) => {
 // The same on the live page, which hears of the end at a refresh, and what it says
 // when a project is certainly not there.
 await prove(async ({ page, base, map, dialog, button, ...more }) => {
-  const { openTask, shot, narrow, wide } = more;
+  const { openTask, openMore, newAgent, shot, narrow, wide } = more;
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [project] = synthetic.projects;
   const outage = { reason: "Orca did not answer.", blocked: true };
@@ -191,13 +201,13 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
   await map.getByText("The workspace is gone.").waitFor();
 
   // A run without a project needs the followed one, unless a tool only is silent.
-  const start = button("Run with dstack");
   const investigate = async (sources, reason) => {
     synthetic.sources = sources;
     await button("Refresh").click();
     await openTask("Synthetic task");
-    assert(await start.isDisabled());
-    await dialog.getByText(reason).waitFor();
+    await openMore();
+    assert(await newAgent.isDisabled());
+    await dialog.getByText(reason).first().waitFor();
     await button("Close").click();
   };
   const other = { ...source, canStart: false };

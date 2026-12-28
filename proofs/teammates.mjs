@@ -14,7 +14,7 @@ await proveDemo(async (demo) => {
   const views = viewsOf(demo);
   const open = async (task) => {
     await page.goto(base + "/?demo#" + task);
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await demo.newAgent.click();
   };
   const details = dialog.locator(".launch-details");
   const line = details.locator("summary");
@@ -169,7 +169,8 @@ await prove(async (live) => {
     bot("p1", "Helper", { kind: "implementer" }),
   ];
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
-  await dialog.getByRole("button", { name: "New agent" }).click();
+  await live.openMore();
+  await live.newAgent.click();
   const cards = dialog.locator(".cards").first().locator(".mate");
   assert.equal(await cards.count(), 14);
   const rows = async () =>
@@ -208,7 +209,8 @@ await prove(async (live) => {
   const isOpen = () => details.evaluate((el) => el.open);
   const address = `${base}/#projects/${projectId}/tasks/123`;
   await page.goto(address);
-  await button("New agent").click();
+  await live.openMore();
+  await live.newAgent.click();
   await pickBot("Ann");
   await dialog.getByText("was signed out in Paseo").waitFor();
   await details.locator(":scope > summary").click();

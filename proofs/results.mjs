@@ -5,8 +5,9 @@ import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 
+// The task with its costs and its results open.
 const taskAt = (project, id) =>
-  `projects/${project}/tasks/${encodeURIComponent(id)}`;
+  `projects/${project}/tasks/${encodeURIComponent(id)}/costs`;
 
 const parts = ({ page, map, dialog }) => ({
   table: map.getByRole("region", { name: "Results of the reviewers" }),
@@ -477,6 +478,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: what loads, what fails, and what the page sends.
 await prove(async (demo) => {
   const { page, map, dialog, base, button, fits, narrow, shot } = demo;
+  const { openLine } = demo;
   const { work, results, caused, goTo, close } = parts(demo);
   const { projectId, synthetic, scoped } = await answerProject(page);
   const [builder] = synthetic.bots;
@@ -546,7 +548,10 @@ await prove(async (demo) => {
   // The task loads, and its panel does not wait. Then it fails, then it answers.
   const { promise, resolve } = Promise.withResolvers();
   answer = promise;
-  await page.goto(`${base}/#${taskAt(projectId, "123")}`);
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  await dialog.getByRole("heading", { name: "Cost and results" }).waitFor();
+  assert.equal(reads, 0);
+  await openLine("Cost and results");
   await results.getByText("Reading the results…").waitFor();
   await dialog.getByRole("heading", { name: "Pull requests" }).waitFor();
   resolve();

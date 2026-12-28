@@ -11,7 +11,10 @@ const routeOf = (hash: string) => {
   page.hash = hash;
   return projectRoute();
 };
-const nothing = { projectId: undefined, taskId: undefined, tab: "overview" };
+const nothing = {
+  ...{ projectId: undefined, taskId: undefined, line: undefined },
+  tab: "overview",
+};
 
 test("the address of a project gives its tab and the task over it", () => {
   const issue = "example/tools#12";
@@ -23,7 +26,11 @@ test("the address of a project gives its tab and the task over it", () => {
     ["#projects/one/tasks/tasks/12", "tasks", "12"],
     ["#projects/one/results/tasks/example%2Ftools%2312", "results", issue],
   ] as const) {
-    assert.deepEqual(routeOf(hash), { projectId: "one", taskId, tab }, hash);
+    assert.deepEqual(
+      routeOf(hash),
+      { projectId: "one", taskId, line: undefined, tab },
+      hash,
+    );
     assert.equal(projectHash("one", { tab, taskId }), hash);
   }
 });
@@ -31,6 +38,44 @@ test("the address of a project gives its tab and the task over it", () => {
 test("the links from before the tabs had an address still work", () => {
   assert.equal(routeOf("#projects/one/workflow").tab, "workflow");
   assert.equal(routeOf("#projects/one/tasks/12").taskId, "12");
+});
+
+test("the address of a task can name one of its lines", () => {
+  for (const [hash, tab, taskId, line] of [
+    ["#projects/one/tasks/12/decisions", "overview", "12", "decisions"],
+    ["#projects/one/tasks/tasks/12/costs", "tasks", "12", "costs"],
+    [
+      ...([
+        "#projects/one/tasks/example%2Ftools%2312/agents",
+        "overview",
+      ] as const),
+      ...(["example/tools#12", "agents"] as const),
+    ],
+  ] as const) {
+    assert.deepEqual(routeOf(hash), { projectId: "one", tab, taskId, line });
+    assert.equal(projectHash("one", { tab, taskId, line }), hash);
+  }
+  page.hash = "#projects/one/results/tasks/3/costs";
+  assert.equal(
+    taskHash("one", "12", "decisions"),
+    "#projects/one/results/tasks/12/decisions",
+  );
+  // The task on screen does not give its line to the next one.
+  assert.equal(taskHash("one", "12"), "#projects/one/results/tasks/12");
+});
+
+test("a line that Ducky does not know still opens the task", () => {
+  for (const hash of [
+    "#projects/one/tasks/12/other",
+    "#projects/one/tasks/12/",
+  ])
+    assert.deepEqual(
+      routeOf(hash),
+      { projectId: "one", taskId: "12", line: undefined, tab: "overview" },
+      hash,
+    );
+  // A line needs a task.
+  assert.equal(projectHash("one", { line: "costs" }), "#projects/one");
 });
 
 test("another address is not one of a project", () => {
@@ -49,7 +94,7 @@ test("a task opens over the tab on screen only in the same project", () => {
 });
 
 test("the tab Code can have only the worktrees of a task or a pull request", () => {
-  const all = { projectId: "one", taskId: undefined, tab: "code" };
+  const all = { ...nothing, projectId: "one", tab: "code" };
   const pull = "https://github.com/example/tools/pull/7";
   for (const [hash, place] of [
     ["#projects/one/code/worktrees/task/12", { taskId: "12" }],

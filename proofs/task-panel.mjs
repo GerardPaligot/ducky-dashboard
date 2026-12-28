@@ -6,7 +6,7 @@ import { later } from "./lib/page.mjs";
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
   const { tabs, taskChoice, mate, pickBot, adjust, addBot } = demo;
-  const { model, reasoning, readPrompt } = demo;
+  const { model, reasoning, readPrompt, openLine, openMore, newAgent } = demo;
   // What the owner writes for this start.
   const notes = dialog.locator(".notes textarea");
   const summary = dialog.locator(".launch-details > summary");
@@ -22,14 +22,19 @@ await proveDemo(async (demo) => {
     .getByText("Fix native input focus after restoring a tab")
     .last()
     .click();
-  await dialog.getByText("#8431", { exact: true }).waitFor();
+  // Each line opens once. It stays open after each form, and so does More.
+  const pulls = await openLine("Pull requests");
+  await pulls.getByText("#8431", { exact: true }).waitFor();
   assert.match(page.url(), /#projects\/browser\/tasks\/tasks\/1000$/);
-  await dialog
+  await (
+    await openLine("Agents")
+  )
     .getByText("Fix native input focus… · Reviewer", { exact: true })
     .first()
     .waitFor();
   await shot("task-light");
-  await dialog.getByText("New agent").click();
+  await openMore();
+  await newAgent.click();
   // The form is about this task, so it asks for no task and no pull request.
   await dialog.getByText("Browser · Asana 1000", { exact: true }).waitFor();
   await dialog
@@ -135,11 +140,10 @@ await proveDemo(async (demo) => {
     await button("Cancel").click();
   }
   const names = await dialog
-    .locator(".task-pr")
-    .first()
+    .getByRole("group", { name: "Reviews of #8431" })
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 10), [
+  assert.deepEqual(names, [
     "Review PR",
     "Interrogate",
     "Review performance",
@@ -177,8 +181,8 @@ await proveDemo(async (demo) => {
   );
   await showMethod("test-pr", "Tester");
   // Nobody requested changes, but two comments are open.
-  await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
-  await button("Address feedback").click();
+  await pulls.getByText("2 unresolved comments", { exact: true }).waitFor();
+  await pulls.getByRole("button", { name: "Address feedback" }).click();
   await dialog.getByText(/resolve robot comments with your GitHub/).waitFor();
   // Both of its Implementers can do it.
   await mate("Second opinion").waitFor();
@@ -231,9 +235,12 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "hidden" });
   await button("Dark mode").click();
   await page.goForward();
-  await dialog.getByText("New agent").waitFor();
+  await openMore();
+  await newAgent.waitFor();
   await shot("task-dark");
-  await button("Fix CI").click();
+  await openLine("Pull requests");
+  const fixCI = pulls.getByRole("button", { name: "Fix CI" });
+  await fixCI.click();
   await pickBot("Implementer");
   await adjust();
   await model.selectOption("demo-codex");
@@ -248,6 +255,7 @@ await proveDemo(async (demo) => {
   assert(await fits(dialog));
   await wide();
   // From an agent, the owner can choose another task.
+  await openLine("Agents");
   await dialog.locator(".session .row").first().click();
   await button("New agent").click();
   assert(await button("Start agent").isDisabled());
@@ -261,7 +269,7 @@ await proveDemo(async (demo) => {
   await button("Cancel").click();
   await button("New agent").waitFor();
   await page.keyboard.press("Escape");
-  await button("Fix CI").waitFor();
+  await fixCI.waitFor();
   await page.keyboard.press("Escape");
   await narrow();
   assert(await fits(map));
@@ -271,6 +279,7 @@ await proveDemo(async (demo) => {
   await page.evaluate(() => {
     location.hash = "projects/recipes/tasks/example%2Frecipes%2333";
   });
+  await openMore();
   await button("Review PR").first().waitFor();
   await button("Review performance").first().waitFor();
   assert.equal(await button("Simplify PR").count(), 0);

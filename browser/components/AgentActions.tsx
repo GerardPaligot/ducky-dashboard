@@ -1,11 +1,9 @@
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
-import { nobodyYet, usePlansOf } from "./TaskPlans.tsx";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
-import { taskIds } from "../../shared/links.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
@@ -32,6 +30,8 @@ export type Draft = {
   // The panel to return to, when it is not the one of `source`.
   from?: Entry;
   reuse?: boolean;
+  // The task to work on, when no address names it.
+  task?: Task;
   prNumber?: number;
   // The plan that this form changes.
   plan?: Plan;
@@ -100,45 +100,44 @@ export function ReviewButtons({
   );
 }
 
+// Why no agent can be reused now, or undefined. `none` says why the list is empty.
+export function reuseProblem(
+  data: Snapshot,
+  { id }: DuckyProject,
+  none: string,
+  taskId?: string,
+) {
+  // The server refuses it while a tool cannot be checked.
+  const unchecked = orchestratorId.options.filter((tool) => data.errors[tool]);
+  return unchecked.length
+    ? `Reuse is unavailable while Ducky cannot check ${unchecked.map((tool) => orchestratorNames[tool]).join(" and ")}.`
+    : reusableAgents(data, id, taskId).length
+      ? undefined
+      : none;
+}
+
+// For a pull request, or for the project of an agent.
 export function AgentActions({
   data,
   project,
   source,
-  task,
 }: {
   data: Snapshot;
   project: DuckyProject;
-  source?: Source;
-  // Only its agents can be reused.
-  task?: Task;
+  source: Source;
 }) {
   const { data: overview, show } = useDucky();
   const problem = projectProblem(project, overview);
-  const plans = usePlansOf(task, data);
-  const planned = plans.length > 0;
-  const pr = source?.kind === "PR" ? source.value : undefined;
-  // The server refuses reuse while a tool cannot be checked.
-  const unchecked = orchestratorId.options.filter((id) => data.errors[id]);
-  const reusable =
-    !problem &&
-    !unchecked.length &&
-    reusableAgents(data, project.id, task?.id).length > 0;
-  const none = !task
-    ? "No agents available to reuse in this project."
-    : data.agents.some((a) => taskIds(a, data).includes(task.id)) ||
-        data.assignments?.some((a) => a.taskId === task.id)
-      ? "The agents of this task cannot be reused now."
-      : planned
-        ? nobodyYet(plans)
-        : "This task has no agent yet.";
-  function choose(reuse: boolean) {
-    show({
-      kind: "launch",
-      profile: pr && "review-fixer",
-      source,
-      reuse,
-    });
-  }
+  const pr = source.kind === "PR" ? source.value : undefined;
+  const refusal =
+    problem ??
+    reuseProblem(
+      data,
+      project,
+      "No agents available to reuse in this project.",
+    );
+  const choose = (reuse: boolean) =>
+    show({ kind: "launch", profile: pr && "review-fixer", source, reuse });
   if (pr && !canFixFeedback(pr))
     return (
       <p role="alert">
@@ -160,25 +159,18 @@ export function AgentActions({
           onClick={() => choose(false)}
         >
           <Plus />
-          {planned ? "Start another agent" : "New agent"}
+          New agent
         </button>
         <button
           className="secondary"
-          disabled={!reusable}
+          disabled={!!refusal}
           onClick={() => choose(true)}
         >
           <Bot />
           Reuse agent
         </button>
       </div>
-      <Reason>{problem}</Reason>
-      {!reusable && !problem && (
-        <small className="muted">
-          {unchecked.length
-            ? `Reuse is unavailable while Ducky cannot check ${unchecked.map((id) => orchestratorNames[id]).join(" and ")}.`
-            : none}
-        </small>
-      )}
+      <Reason>{refusal}</Reason>
     </div>
   );
 }

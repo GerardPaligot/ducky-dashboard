@@ -8,6 +8,7 @@ import * as checked from "./data/checks.ts";
 import { health } from "./data/health.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
+import * as largest from "./data/largest.ts";
 import * as planned from "./data/planned.ts";
 import { plans } from "./data/plans.ts";
 import * as limited from "./data/quotas.ts";
@@ -39,6 +40,7 @@ let data: Snapshot = {
     ...planned.agents,
     ...plants.agents,
     ...checked.agents,
+    ...largest.agents,
     ...limited.agents,
     ...songs.agents,
     ...conversations,
@@ -50,6 +52,7 @@ let data: Snapshot = {
     ...planned.assignments,
     ...plants.assignments,
     ...checked.assignments,
+    ...largest.assignments,
     ...limited.assignments,
     ...songs.assignments,
   ],
@@ -58,6 +61,7 @@ let data: Snapshot = {
     ...recipes.bots,
     ...plants.bots,
     ...checked.bots,
+    ...largest.bots,
     ...judged.bots,
     ...learned.bots,
     ...team.bots,
@@ -89,6 +93,7 @@ let data: Snapshot = {
     ...planned.prs,
     ...plants.prs,
     ...checked.prs,
+    ...largest.prs,
     ...limited.prs,
     ...songs.prs,
   ],
@@ -103,6 +108,7 @@ let data: Snapshot = {
     ...planned.tasks,
     ...plants.tasks,
     ...checked.tasks,
+    ...largest.tasks,
     ...limited.tasks,
     ...songs.tasks,
   ],
@@ -117,6 +123,7 @@ let data: Snapshot = {
       drawn.run,
       ...blocked.runs,
       ...checked.runs,
+      largest.run,
       ...limited.runs,
       ...songs.runs,
     ],

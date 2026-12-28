@@ -24,6 +24,7 @@ import {
 import { withServices } from "../../../shared/services.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
+import { review as largest } from "./largest.ts";
 
 // A project whose bots review on this Mac, before the pull request.
 const repository = "example/songs";
@@ -336,6 +337,8 @@ export const reviews = new Map<string, TaskReview>(
     ];
   }),
 );
+
+reviews.set(...largest);
 
 export const runs = started.map(
   ({ id, pull, reviewers, sends, state, task }): ShownRun => {

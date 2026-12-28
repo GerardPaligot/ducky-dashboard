@@ -170,7 +170,10 @@
   padding: 7px;
 }
 @media (min-width: 671px) {
-  .task-panel section:has(.agent-link) .session:not(:has(.agent-link)) .row {
+  .task-panel
+    :is(section, [role="region"]):has(.agent-link)
+    .session:not(:has(.agent-link))
+    .row {
     padding-right: 138px;
   }
 }

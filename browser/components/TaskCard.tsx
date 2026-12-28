@@ -1,0 +1,467 @@
+import { Bot, GitMerge, Play, Plus } from "lucide-react";
+import { type ComponentType, type ReactNode } from "react";
+import { canFixFeedback } from "../../shared/launch.ts";
+import { repositoryOf } from "../../shared/links.ts";
+import { mergeRefusal } from "../../shared/merge.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { below } from "../../shared/stacks.ts";
+import { inProject, issueRepository } from "../../shared/tasks.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { isStep } from "../lib/planned.ts";
+import { type Planning } from "../lib/plans.ts";
+import { isMerged, type Need, type Now } from "../lib/stage.ts";
+import {
+  agentEntry,
+  ago,
+  fixOf,
+  followedProblem,
+  prEntry,
+  projectFor,
+  projectProblem,
+  sourceProblem,
+  taskCheckout,
+  taskEntry,
+} from "../lib/work.ts";
+import { reuseProblem, ReviewButtons } from "./AgentActions.tsx";
+import { AgentLink } from "./AgentLink.tsx";
+import { AgentBot, BotTag } from "./BotTag.tsx";
+import { MergeButton, MergeNote } from "./Merge.tsx";
+import { canPublish, Publish } from "./Publish.tsx";
+import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
+import { TaskCleanup } from "./TaskCleanup.tsx";
+import { nobodyYet, PlannedAgent } from "./TaskPlans.tsx";
+import { FirstScreenshots } from "./Screenshots.tsx";
+import { BlockedBy } from "./TaskState.tsx";
+import { EndRun } from "./TaskWorkflow.tsx";
+import { Reason, Status } from "./ui.tsx";
+
+type Props = CardProps & { planning: Planning };
+
+type Of<Kind extends Now["kind"]> = Extract<Now, { kind: Kind }>;
+
+// What each card shows under its first words. It has one main button at most, and two
+// others.
+const cards: { [Kind in Now["kind"]]: ComponentType<Of<Kind> & Props> } = {
+  design: DesignCard,
+  run: RunCard,
+  plan: PlanCard,
+  agent: AgentCard,
+  pull: PullCard,
+  agents: AgentsCard,
+  unread: () => (
+    <p>Until then, Ducky cannot say if somebody works on this task.</p>
+  ),
+  completed: ({ subject: { task } }) => (
+    <div className="now-buttons">{task && <TaskCleanup task={task} />}</div>
+  ),
+  start: StartCard,
+};
+
+// Where the work is, what it needs from the owner and what to click.
+export function TaskCard({
+  others,
+  choose,
+  more,
+  setMore,
+  changed,
+  showNew,
+  ...props
+}: Props & {
+  // The other things that need the owner now. The stage can be the one from before the
+  // owner started to write.
+  others: Need[];
+  choose: (id: string) => void;
+  more: boolean;
+  setMore: (open: boolean) => void;
+  showNew: () => void;
+}) {
+  const { change, planning, stage } = props;
+  const { free, now, silence, words } = stage;
+  const { label, since, text, tone } = words;
+  const at = ago(since);
+  const Content = cards[now.kind] as ComponentType<Now & Props>;
+  // The line of the agents says it next to the other plans.
+  const plans = props.subject.plans.length > 0 && now.kind !== "plan";
+  const errors = [change.error, plans ? null : planning.error];
+  return (
+    <section className="task-now" aria-label="Now" tabIndex={-1}>
+      <div role="status">
+        {changed && (
+          <p className="now-changed">
+            This changed while you were writing.{" "}
+            <button className="inline-action" onClick={showNew}>
+              Show what is new
+            </button>
+          </p>
+        )}
+      </div>
+      <div className="now-head">
+        <Status tone={tone}>{label}</Status>
+        {at !== "—" && <small>{at}</small>}
+      </div>
+      {text && <p className="now-text">{text}</p>}
+      {silence && (
+        <p className="waiting">{silence} This is what Ducky knew before.</p>
+      )}
+      <Content {...now} {...props} changed={changed} />
+      {free && (
+        <p className="muted">
+          Nobody works on it now, so the lists say “Ready”.
+        </p>
+      )}
+      {errors.map(
+        (error, i) =>
+          error && (
+            <p key={i} role="alert" className="failed">
+              {error.message}
+            </p>
+          ),
+      )}
+      {others.length > 0 && (
+        <ul className="now-others" aria-label="Also on this task">
+          {others.map(({ id, now, reason, tone }) => (
+            <li key={id}>
+              <button className="row" onClick={() => choose(id)}>
+                <Status tone={tone}>{reason}</Status>
+                <b>{nameOf(now)}</b>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <More {...props} open={more} setOpen={setMore} />
+    </section>
+  );
+}
+
+function nameOf(now: Now) {
+  switch (now.kind) {
+    case "agent":
+      return now.agent.title;
+    case "pull":
+      return `#${now.pr.number} ${now.pr.title}`;
+    case "plan":
+      return isStep(now.plan)
+        ? now.plan.roadmap.steps.length > 1
+          ? "A step of its plan"
+          : "Its plan"
+        : "Its planned agent";
+    case "design":
+      return "Its design";
+    default:
+      return "Its workflow";
+  }
+}
+
+function DesignCard({ design, see }: Of<"design"> & Props) {
+  const { data } = useDucky();
+  const { designer, state } = design;
+  const bot = data.bots?.find((b) => b.id === designer.botId);
+  const read = see("design");
+  return (
+    <>
+      <p>
+        {state.kind === "working" ? "Its designer is " : "Written by "}
+        {bot ? <BotTag bot={bot} /> : "an agent without a bot"}
+      </p>
+      <div className="now-buttons">
+        <button
+          className={state.kind === "working" ? "secondary" : "primary"}
+          onClick={read}
+        >
+          {state.kind === "working" ? "See the design" : "Read the design"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function PlanCard({ plan, planning, subject }: Of<"plan"> & Props) {
+  return (
+    <section aria-label="Planned agent">
+      <PlannedAgent
+        plan={plan}
+        planning={planning}
+        from={taskEntry(subject.task!)}
+        said
+      />
+    </section>
+  );
+}
+
+function AgentCard({ agent, source, subject }: Of<"agent"> & Props) {
+  const { open } = useDucky();
+  const publishes = canPublish(agent);
+  return (
+    <>
+      <p>
+        <b>{agent.title}</b> <AgentBot agent={agent} />
+      </p>
+      <div className="now-buttons">
+        <Publish
+          agent={agent}
+          data={subject.view}
+          source={source}
+          main={!agent.unsent?.blocked}
+        />
+        <button
+          className={
+            publishes && !agent.unsent?.blocked ? "secondary" : "primary"
+          }
+          onClick={() => open(agentEntry(agent))}
+        >
+          See its last message
+        </button>
+        <AgentLink agent={agent} />
+      </div>
+    </>
+  );
+}
+
+function AgentsCard({ agents, source, subject }: Of<"agents"> & Props) {
+  const { open } = useDucky();
+  const [first] = agents;
+  if (!first) return null;
+  return (
+    <>
+      <p>
+        <b>{first.title}</b> <AgentBot agent={first} />
+        {agents.length > 1 && ` and ${agents.length - 1} more`}
+      </p>
+      {/* What became of the last request to open a pull request. */}
+      <Publish agent={first} data={subject.view} source={source} />
+      <div className="now-buttons">
+        <button className="secondary" onClick={() => open(agentEntry(first))}>
+          See its work
+        </button>
+        <AgentLink agent={first} />
+      </div>
+    </>
+  );
+}
+
+// The project of a pull request, and how to start an agent on it. The form returns to the
+// task.
+export function usePullStart(pr: PR, { project, source, subject }: PartProps) {
+  const { data, show } = useDucky();
+  const entry = prEntry(pr);
+  const bound = project ?? subject.project ?? projectFor(entry, subject.view);
+  const from = source ?? (subject.task && taskEntry(subject.task));
+  return {
+    bound,
+    problem: projectProblem(bound, data),
+    // The form offers the author of a pull request only when it is about that pull
+    // request, and starts an agent of the task only when it is about the task.
+    start: (profile?: ProfileId) =>
+      show(
+        source || profile === "conflict-fixer"
+          ? {
+              ...{ kind: "launch", profile, from },
+              source: { kind: "PR", value: pr },
+            }
+          : { kind: "launch", profile, prNumber: pr.number },
+      ),
+  };
+}
+
+function PullCard({ pr, ...props }: Of<"pull"> & Props) {
+  const { data, open, pulls } = useDucky();
+  const { see, source, stage } = props;
+  const { bound, problem, start } = usePullStart(pr, props);
+  const here = bound?.repository.toLowerCase() === repositoryOf(pr.url);
+  const merges = !mergeRefusal(pr, below(pr, pulls));
+  const comments = see("comments");
+  const pushes = here && canFixFeedback(pr);
+  const launch = (label: string, profile: ProfileId, icon?: ReactNode) => ({
+    ...{ label, icon, disabled: !!problem },
+    click: () => start(profile),
+  });
+  // The first one that applies is the main one, if the owner has something to do.
+  const first = !merges && stage.needed;
+  const actions = [
+    here && pr.ci === "failed" && launch("Fix CI", "ci-fixer"),
+    pushes &&
+      !!pr.conflicts &&
+      !!pr.baseRefName &&
+      fixOf(pr, data)?.state !== "fixing" &&
+      launch("Fix conflicts", "conflict-fixer", <GitMerge />),
+    pushes &&
+      (pr.review === "changes" || !!pr.unresolved) &&
+      launch("Address feedback", "review-fixer"),
+    comments && { label: "See the comments", click: comments },
+    { label: "Open it", click: () => open(prEntry(pr)) },
+  ]
+    .filter((a) => !!a)
+    .slice(0, first ? 3 : 2);
+  return (
+    <>
+      <p>
+        <b>#{pr.number}</b> {pr.title}
+      </p>
+      {merges && <MergeNote pr={pr} />}
+      <div className="now-buttons">
+        <MergeButton pr={pr} source={source} main />
+        {actions.map(({ click, label, ...action }, i) => (
+          <button
+            key={label}
+            className={!i && first ? "primary" : "secondary"}
+            disabled={"disabled" in action && action.disabled}
+            onClick={click}
+          >
+            {"icon" in action && action.icon}
+            {label}
+          </button>
+        ))}
+      </div>
+      <Reason>{problem}</Reason>
+      {merges && <FirstScreenshots url={pr.url} />}
+    </>
+  );
+}
+
+// How a new agent starts on this task. Without `start`, `reason` says why it cannot. The
+// page of its project has a form of its own.
+function useStart({ project, source, subject: { task, view } }: PartProps) {
+  const { data, projectId, show } = useDucky();
+  if (!task) return {};
+  if (project)
+    return {
+      start: () => show({ kind: "launch", reuse: false, task, from: source }),
+      reason: projectProblem(project, data),
+    };
+  if (projectId)
+    return { reason: "Open the task in its project to start an agent." };
+  const entry = taskEntry(task);
+  if (issueRepository(task.id) && !projectFor(entry, view))
+    return {
+      reason: view.projects?.some((p) => inProject(task, p))
+        ? "Several projects hold this task. Start an agent from one of them."
+        : "Link this repository as a project first.",
+    };
+  const home = taskCheckout(task, data);
+  return {
+    start: () => show({ kind: "start", entry }),
+    reason: home
+      ? sourceProblem(data.sources?.find((s) => s.id === home))
+      : followedProblem(data),
+  };
+}
+
+function StartCard(props: Of<"start"> & Props) {
+  const { task } = props.subject;
+  const { reason, start } = useStart(props);
+  return (
+    <>
+      {task && <BlockedBy task={task} />}
+      {start && (
+        <div className="now-buttons">
+          <button className="primary" disabled={!!reason} onClick={start}>
+            <Play />
+            Start
+          </button>
+        </div>
+      )}
+      <Reason>{reason}</Reason>
+    </>
+  );
+}
+
+// What the owner needs less often. A button that is disabled has its reason in text.
+function More({
+  open,
+  setOpen,
+  ...props
+}: PartProps & {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  const { show } = useDucky();
+  const { change, project, source, stage, subject } = props;
+  const { agents, missing, plans, prs, run, task, view } = subject;
+  const { reason, start } = useStart(props);
+  const refusal = !project
+    ? "Open the task in its project to reuse an agent."
+    : (reason ??
+      reuseProblem(
+        view,
+        project,
+        agents.length || missing.length
+          ? "The agents of this task cannot be reused now."
+          : plans.length
+            ? nobodyYet(plans)
+            : "This task has no agent yet.",
+        task?.id,
+      ));
+  if (!task && !run && !prs.length) return null;
+  return (
+    <details className="more task-more" open={open}>
+      <summary
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen(!open);
+        }}
+      >
+        More
+      </summary>
+      {task && (
+        <>
+          {stage.now.kind !== "start" && (
+            <div>
+              <button
+                className="secondary"
+                disabled={!start || !!reason}
+                onClick={start}
+              >
+                <Plus />
+                {plans.length ? "Start another agent" : "New agent"}
+              </button>
+              <Reason>{reason}</Reason>
+            </div>
+          )}
+          <div>
+            <button
+              className="secondary"
+              disabled={!!refusal}
+              onClick={() =>
+                show({ kind: "launch", reuse: true, task, from: source })
+              }
+            >
+              <Bot />
+              Reuse agent
+            </button>
+            <Reason>{refusal}</Reason>
+          </div>
+        </>
+      )}
+      {task && stage.now.kind !== "completed" && !(run && isMerged(run)) && (
+        <div className="empty:hidden">
+          <TaskCleanup task={task} />
+        </div>
+      )}
+      {run && <EndRun run={run} change={change} />}
+      {prs.map((pr) => (
+        <PullReviews key={pr.url} {...props} pr={pr} />
+      ))}
+    </details>
+  );
+}
+
+function PullReviews({ pr, ...props }: PartProps & { pr: PR }) {
+  const { bound, problem, start } = usePullStart(pr, props);
+  if (!bound) return null;
+  return (
+    <div role="group" aria-label={"Reviews of #" + pr.number}>
+      <small>#{pr.number}</small>
+      <div className="now-buttons">
+        <ReviewButtons
+          project={bound}
+          pr={pr}
+          disabled={!!problem}
+          start={start}
+        />
+      </div>
+      <Reason>{problem}</Reason>
+    </div>
+  );
+}

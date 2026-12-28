@@ -11,6 +11,7 @@ await proveDemo(async (demo) => {
   const { page, base, map, nav, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, model, reasoning } = demo;
   const { mate, pickBot, adjust, readPrompt } = demo;
+  const { newAgent, openLine, openMore } = demo;
   const setup = dialog.locator(".launch-details > summary");
   const name = dialog.getByLabel("Name");
   const rows = map.locator(".row.bot");
@@ -208,7 +209,8 @@ await proveDemo(async (demo) => {
   // A task without a pull request leaves one bot, so it is chosen.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
-  await button("New agent").click();
+  await openMore();
+  await newAgent.click();
   await mate("Implementer").waitFor();
   assert(await mate("Implementer").isChecked());
   assert.equal(await mate("Tester").count(), 0);
@@ -232,6 +234,7 @@ await proveDemo(async (demo) => {
   await page.goto(
     base + "/?demo#projects/recipes/tasks/example%2Frecipes%2333",
   );
+  await openMore();
   await button("Review architecture").click();
   await pickBot("Inspector");
   await dialog
@@ -252,14 +255,16 @@ await proveDemo(async (demo) => {
   await views("architecture-prompt", dialog);
   await button("Back").click();
   await button("Start Inspector").click();
+  await openLine("Agents");
   await dialog.locator(".session", { hasText: "#33 · Inspector" }).waitFor();
 
   // A card has the bot and its kind, and one line its setup. A change is for this
   // start only.
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
+  await openMore();
   await button("Review PR").first().waitFor();
-  await button("New agent").click();
+  await newAgent.click();
   await pickBot("Implementer");
   await dialog.getByLabel(/^Something Implementer should know/).fill("Mine");
   await setup
@@ -275,6 +280,7 @@ await proveDemo(async (demo) => {
   await views("launch-changed", dialog);
   await button("Start Implementer").click();
   await button("Start Implementer").waitFor({ state: "detached" });
+  await openLine("Agents");
   await dialog
     .locator(".session", { hasText: "Fix native input focus… · Implementer" })
     .waitFor();
@@ -285,7 +291,8 @@ await proveDemo(async (demo) => {
 
   // A task that belongs to a project is run by its bots.
   await demo.openTask("Fix native input focus");
-  await button("Run with dstack").click();
+  await openMore();
+  await newAgent.click();
   await pickBot("Second opinion");
   assert.match(await readPrompt(), /Start with the simplest design/);
   await shot("outside-project-dark");
@@ -298,7 +305,7 @@ await proveDemo(async (demo) => {
 await prove(async (tools) => {
   const { page, base, map, dialog, button, field, tabs, shot } = tools;
   const { narrow, wide, fits, model, reasoning } = tools;
-  const { mate, pickBot, adjust, readPrompt } = tools;
+  const { mate, pickBot, adjust, readPrompt, newAgent, openMore } = tools;
   const setup = dialog.locator(".launch-details > summary");
   const notes = dialog.getByLabel(/should know\?/);
   const root = "/work/app";
@@ -410,7 +417,8 @@ await prove(async (tools) => {
   // The only bot that can do it is chosen.
   const open = async (state) => {
     await go("#projects/" + id + "/tasks/42", state);
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await openMore();
+    await newAgent.click();
     await setup.waitFor();
   };
   const refreshed = async () => {
@@ -584,6 +592,7 @@ await prove(async (tools) => {
     "This bot runs the code of the pull request, so it cannot start for a fork.",
   );
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(true)] });
+  await openMore();
   await button("Review PR").waitFor();
   assert.equal(await button("Test PR").count(), 0);
   await button("Review PR").click();
@@ -591,6 +600,7 @@ await prove(async (tools) => {
   await launch.click({ trial: true });
   assert.equal(await refusal.count(), 0);
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
+  await openMore();
   await button("Test PR").click();
   assert(await mate("Tester").isChecked());
   await launch.click({ trial: true });
@@ -606,6 +616,7 @@ await prove(async (tools) => {
   await shot("test-fork-phone");
   await wide();
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
+  await openMore();
   await button("Test PR").click();
   await launch.click();
   await page.getByText("Agent launched").waitFor();
@@ -614,7 +625,8 @@ await prove(async (tools) => {
 
   // A run outside the project uses the bots of the project of its task.
   await go("#open/Task%3A42");
-  await button("Run with dstack").click();
+  await openMore();
+  await newAgent.click();
   await pickBot("Coder");
   await adjust();
   await field("Account").waitFor();

@@ -126,7 +126,10 @@ function History({
         return (
           <FinalCheck key={check.requestId} check={check} title={title}>
             {entry ? (
-              <button className="inline-action" onClick={() => open(entry)}>
+              <button
+                className="inline-action"
+                onClick={() => open(entry, "decisions")}
+              >
                 Open its task
               </button>
             ) : (

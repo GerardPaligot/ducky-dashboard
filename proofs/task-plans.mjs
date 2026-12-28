@@ -37,6 +37,7 @@ async function noLimit(page, base) {
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, shot, rows } = demo;
   const { wide, narrow, fits, adjust, pickBot } = demo;
+  const { now, openLine, openMore } = demo;
   const list = () => page.goto(base + "/?demo#projects/recipes/tasks");
   // The address changes without a reload, so the demo keeps what the proof did.
   const openRecipe = async (number, title) => {
@@ -142,6 +143,12 @@ await proveDemo(async (demo) => {
   assert.deepEqual(many.slice(3), ["+3 more", "+1 finished"]);
   await button("+3 more").click();
   await dialog.getByRole("heading", { name: "Search in every note" }).waitFor();
+  // The line with all of them is open.
+  await dialog
+    .getByRole("region", { name: "Agents", exact: true })
+    .locator(".session")
+    .first()
+    .waitFor();
   await button("Close").click();
 
   // The panel has the plan above the actions, with the next steps and the prompt.
@@ -152,17 +159,15 @@ await proveDemo(async (demo) => {
     (await cards.innerText()).replace(/\s+/g, " "),
     /when #61 Show one step at a time is merged Then Cook opens the PR Taster reviews Cook fixes you merge/,
   );
-  await dialog
-    .getByText("No agent has worked on this task yet.")
-    .last()
-    .waitFor();
-  assert.equal(await dialog.getByText("No agents assigned").count(), 0);
+  await openMore();
+  await dialog.getByText("No agent has worked on this task yet.").waitFor();
+  assert.equal(await dialog.getByText("has no agent yet").count(), 0);
   await dialog.getByText("See the prompt").click();
   await dialog.locator(".plan-prompt pre").getByText("issues/52").waitFor();
   await dialog.getByText("See the prompt").click();
   for (const theme of ["dark", "light"]) {
     await useTheme(page, theme);
-    await readable(dialog.locator(".task-plans"));
+    await readable(now);
     await shot("panel-" + theme);
     await narrow();
     assert(await fits(dialog));
@@ -212,10 +217,12 @@ await proveDemo(async (demo) => {
 
   // The other side of a task, and of an agent.
   await button("Show one step at a time").first().click();
+  await openLine("Linked tasks");
   await dialog
     .getByText("Cook starts on Send the shopping list to a phone after this.")
     .waitFor();
   await openRecipe(53, "Load the photos faster");
+  await openLine("Agents");
   await button("Swift").click();
   await dialog
     .getByText("Taster starts on Load the photos faster after this.")
@@ -229,15 +236,21 @@ await proveDemo(async (demo) => {
 
   // One that needs the owner names what is gone, without a link.
   await openRecipe(54, "Search by ingredient");
-  await cards.getByText("Cook did not start").waitFor();
+  await now.getByText("Cook did not start").waitFor();
   await cards.getByText("#30 was closed without a merge.").waitFor();
   assert.equal(await cards.getByRole("button", { name: /#30/ }).count(), 0);
   await cards.locator("b").getByText("#30 Name each ingredient").waitFor();
-  await readable(dialog.locator(".task-plans"));
+  await readable(now);
   await shot("stopped-dark");
   await button("Start now").press("Enter");
   await cards.waitFor({ state: "detached" });
-  await dialog.locator(".session").getByText("Working").waitFor();
+  await (
+    await openLine("Agents")
+  )
+    .locator(".session")
+    .getByText("Working")
+    .waitFor();
+  await openMore();
   await button("New agent").waitFor();
   await list();
   assert.deepEqual(await texts(rows, "Search by ingredient"), [
@@ -247,15 +260,24 @@ await proveDemo(async (demo) => {
   // One that is not confirmed can only be dismissed.
   await openRecipe(55, "Print a recipe on one page");
   await cards.getByText("Check Paseo before you start another one").waitFor();
+  await openMore();
+  await dialog.getByText("An agent may be running on this task.").waitFor();
   assert.equal(await dialog.getByText("No agent has worked").count(), 0);
   assert.deepEqual(
-    (await cards.locator(".secondary").allInnerTexts()).map((t) => t.trim()),
+    (await cards.locator(".primary, .secondary").allInnerTexts()).map((t) =>
+      t.trim(),
+    ),
     ["Dismiss"],
   );
   await shot("unconfirmed-dark");
   await button("Dismiss").click();
-  await dialog.getByText("No agents assigned.").waitFor();
+  await dialog.getByText("This task has no agent yet.").waitFor();
   assert.equal(await cards.count(), 0);
+  // Nor is it in a closed line.
+  assert.equal(
+    await dialog.getByRole("heading", { name: "Agents" }).count(),
+    0,
+  );
 
   // A pause is said in the list, on the card and before a merge.
   const toggle = page.getByRole("switch", { name: /Start planned agents/ });
@@ -318,8 +340,10 @@ await proveDemo(async (demo) => {
   // Cancel removes the plan, and the task has its agent as before. Also on a phone.
   await narrow();
   await openRecipe(53, "Load the photos faster");
+  await openLine("Agents");
   await button("Cancel plan").press("Enter");
   await cards.waitFor({ state: "detached" });
+  await openMore();
   await button("New agent").waitFor();
   await wide();
   await list();
@@ -384,7 +408,7 @@ await proveDemo(async ({ page, base, dialog, button, field, ...demo }) => {
 await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   const { adjust, pickBot } = demo;
   await page.goto(base + "/?demo#projects/browser/tasks/2001");
-  await button("New agent").click();
+  await button("Start").click();
   await pickBot("Implementer");
   await adjust();
   await dialog.getByLabel("Start later").check();
@@ -447,8 +471,13 @@ await proveDemo(async (demo) => {
   // A plan that waits for an answer planned nothing yet.
   await page.goto(base + "/?demo#projects/browser/tasks/2001");
   // A task of it still has no agent.
-  await dialog.getByText("No agents assigned.").waitFor();
+  await demo.openMore();
+  await dialog.getByText("This task has no agent yet.").waitFor();
   assert.equal(await card.count(), 0);
+  assert.equal(
+    await dialog.getByRole("heading", { name: "Agents" }).count(),
+    0,
+  );
   // Once it is refused, the list has the task again, without an agent.
   await page.goto(base + "/?demo#projects/browser/tasks");
   await button("Refuse").click();
@@ -464,10 +493,8 @@ await proveDemo(async (demo) => {
       "when the pull request of “List the amounts in a table” is merged",
     )
     .waitFor();
-  await dialog
-    .getByText("No agent has worked on this task yet.")
-    .last()
-    .waitFor();
+  await demo.openMore();
+  await dialog.getByText("No agent has worked on this task yet.").waitFor();
   for (const theme of ["dark", "light"]) {
     await useTheme(page, theme);
     await shot("step-" + theme);
@@ -496,7 +523,7 @@ await proveDemo(async (demo) => {
   await toggle.click();
 
   await page.goto(base + recipe(90));
-  await card.getByText("Swift did not start").waitFor();
+  await demo.now.getByText("Swift did not start").waitFor();
   await card.getByText("Choose a Claude account that is signed in.").waitFor();
   await shot("step-stopped-dark");
   await button("Open the plan").press("Enter");
@@ -513,6 +540,7 @@ await proveDemo(async (demo) => {
     .filter({ hasText: "List the amounts in a table" });
   await started.locator("summary").getByText("At work").waitFor();
   await page.goto(base + recipe(90));
+  await demo.openLine("Agents");
   const mates = dialog.locator(".session");
   await mates.filter({ hasText: "Swift" }).getByText("Working").waitFor();
   assert.equal(await mates.count(), 1);

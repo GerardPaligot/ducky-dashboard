@@ -29,6 +29,7 @@ const conflicts = "A pull request has conflicts";
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { pickBot, adjust, board, nav, narrow, wide, fits } = demo;
+  const { now, newAgent, openLine, openMore } = demo;
   const views = viewsOf(demo);
   const { toggle, opening, trigger, menu, adding, chip } = parts(map);
   const visit = async (hash) => {
@@ -187,14 +188,15 @@ await proveDemo(async (demo) => {
   await tabs.getByText("Workflow").click();
   assert.equal(await chosen(found), "Mender");
 
+  const another = async () => {
+    await openMore();
+    await newAgent.click();
+  };
   // Without the switch, the form has no workflow.
   const start = async () => {
     await tabs.getByText("Tasks").click();
     await map.getByText("Scale a recipe for more people").click();
-    // The task has a planned agent once this proof has planned one.
-    await dialog
-      .getByRole("button", { name: /^(New agent|Start another agent)$/ })
-      .click();
+    await another();
     await pickBot("Cook");
   };
   const follow = dialog.getByRole("switch", { name: followed });
@@ -310,18 +312,19 @@ await proveDemo(async (demo) => {
   assert.equal(await steps.count(), 0);
   await shot("form-off-dark");
   await button("Start Cook").click();
-  const panel = dialog.getByRole("region", { name: "Workflow" });
+  await openLine("Agents");
   await dialog.locator(".session", { hasText: "Cook" }).waitFor();
-  assert.equal(await panel.count(), 0);
+  const noSteps = dialog.getByRole("heading", { name: "Steps", exact: true });
+  assert.equal(await noSteps.count(), 0);
 
   // With it, the task shows where its workflow is.
-  await dialog.getByRole("button", { name: "New agent" }).click();
+  await another();
   await pickBot("Cook");
   await steps.waitFor();
   await button("Start Cook").click();
-  await panel.getByText("Writing the code").waitFor();
+  await now.getByText("Writing the code").waitFor();
   assert.match(
-    await panel.innerText(),
+    await (await openLine("Steps")).innerText(),
     /Cook[\s\S]*Taster[\s\S]*Stopwatch[\s\S]*Mender/,
   );
   await page.keyboard.press("Escape");
@@ -333,7 +336,7 @@ await proveDemo(async (demo) => {
 
   // A planned one keeps its steps, and starts with them.
   await map.getByText("Scale a recipe for more people").click();
-  await dialog.getByRole("button", { name: "New agent" }).click();
+  await another();
   await pickBot("Cook");
   await adjust();
   await dialog.getByLabel("Start later").check();
@@ -373,10 +376,16 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // One is in review, one is ready and one stopped.
-  await visit("projects/recipes/tasks/example%2Frecipes%2332");
-  await panel.getByText("Reviewing #42").waitFor();
-  await panel.getByText("An agent that is working goes on.").waitFor();
-  const step = (name) => panel.locator("ol > li").filter({ hasText: name });
+  const taskOf = async (number, ...lines) => {
+    await visit(`projects/recipes/tasks/example%2Frecipes%23${number}`);
+    for (const line of lines) await openLine(line);
+  };
+  const list = dialog.getByRole("region", { name: "Steps", exact: true });
+  await taskOf(32, "Steps");
+  await now.getByText("Reviewing #42").waitFor();
+  await openMore();
+  await now.getByText("An agent that is working goes on.").waitFor();
+  const step = (name) => list.locator("ol > li").filter({ hasText: name });
   await step("Taster").getByText("Finished").waitFor();
   await step("Stopwatch").getByText("Working").waitFor();
   // Both reviewers are in the worktree of the pull request.
@@ -384,9 +393,10 @@ await proveDemo(async (demo) => {
   const refusal = "The worktree of this pull request is not available.";
   for (const name of ["Taster", "Stopwatch"])
     await step(name).getByText(place, { exact: true }).waitFor();
-  assert.equal(await panel.getByText(place, { exact: true }).count(), 2);
-  assert.equal(await panel.getByText(refusal).count(), 0);
-  await views("running", dialog, panel);
+  assert.equal(await list.getByText(place, { exact: true }).count(), 2);
+  assert.equal(await list.getByText(refusal).count(), 0);
+  await views("running", dialog, now);
+  await openLine("Agents");
   // The panel of one names the author and the other one.
   await dialog.locator(".session", { hasText: "Stopwatch" }).click();
   const sharing = dialog.getByRole("heading", {
@@ -398,10 +408,11 @@ await proveDemo(async (demo) => {
     ["#32 · Cook Paseo", "#32 · Taster Paseo"],
   );
   await views("neighbours", dialog, sharing);
-  await visit("projects/recipes/tasks/example%2Frecipes%2332");
+  await taskOf(32, "Steps", "Agents");
+  await openMore();
   await button("Stop the workflow").click();
-  await panel.getByText("You stopped it.").waitFor();
-  await panel.getByText("You can still choose Review PR").waitFor();
+  await list.getByText("You stopped it.").waitFor();
+  await list.getByText("You can still choose Review PR").waitFor();
   // The agent goes on, and the owner can do the step by hand.
   await dialog
     .locator(".session", { hasText: "Stopwatch" })
@@ -412,8 +423,8 @@ await proveDemo(async (demo) => {
   assert.equal(await button("Resume").count(), 0);
   await button("Review PR").click({ trial: true });
   await shot("stopped-by-me-dark");
-  await visit("projects/recipes/tasks/example%2Frecipes%2333");
-  await panel.getByText("1 finding stays open.").waitFor();
+  await taskOf(33, "Steps");
+  await now.getByText("1 finding stays open.").waitFor();
   // One reviewer got a new worktree, and the task says why.
   await step("Taster").getByText(place, { exact: true }).waitFor();
   assert.equal(await step("Taster").getByText(refusal).count(), 0);
@@ -421,44 +432,45 @@ await proveDemo(async (demo) => {
   await step("Stopwatch")
     .getByText(refusal + " An agent is working there.")
     .waitFor();
-  await views("ready", dialog, panel);
-  await visit("projects/recipes/tasks/example%2Frecipes%2334");
-  await panel
+  await views("ready", dialog, now);
+  await taskOf(34, "Steps");
+  await now
     .getByText("Stopwatch: Choose a Claude account that is signed in.")
     .waitFor();
   await step("Taster").getByText("Finished").waitFor();
   await step("Stopwatch").getByText("Failed").waitFor();
   // It never started, so it has no worktree.
   assert.equal(await step("Stopwatch").getByText("worktree").count(), 0);
-  await panel.getByText("A step that already started does not").waitFor();
-  await views("stopped", dialog, panel);
+  await now.getByText("A step that already started does not").waitFor();
+  await views("stopped", dialog, now);
   // It continues from its step.
-  await panel.getByRole("button", { name: "Resume", exact: true }).click();
-  await panel.getByText("Reviewing #44").waitFor();
-  await panel.getByText("Ducky continues it in less than a minute.").waitFor();
-  assert.equal(await panel.getByRole("button", { name: "Resume" }).count(), 0);
-  await views("resumed", dialog, panel);
+  await now.getByRole("button", { name: "Resume", exact: true }).click();
+  await now.getByText("Reviewing #44").waitFor();
+  await now.getByText("Ducky continues it in less than a minute.").waitFor();
+  assert.equal(await now.getByRole("button", { name: "Resume" }).count(), 0);
+  await views("resumed", dialog, now);
 
   // The conflicts of one are being solved, one is ready again and one stopped.
-  const solver = panel.getByRole("list", { name: "If it gets conflicts" });
-  await visit("projects/recipes/tasks/example%2Frecipes%2335");
-  await panel.getByText("Fixing conflicts", { exact: true }).waitFor();
+  const solver = list.getByRole("list", { name: "If it gets conflicts" });
+  await taskOf(35, "Steps");
+  await now.getByText("Fixing conflicts", { exact: true }).waitFor();
   await solver.getByText("Untangler").waitFor();
   await solver.getByText("Started 1 of at most 3 times").waitFor();
-  await views("conflicts-running", dialog, panel);
-  await visit("projects/recipes/tasks/example%2Frecipes%2337");
-  await panel.getByText("the agent pushed nothing").waitFor();
-  await panel.getByText("You can still choose Fix conflicts").waitFor();
+  await views("conflicts-running", dialog, now);
+  await taskOf(37, "Pull requests");
+  await now.getByText("the agent pushed nothing").waitFor();
+  await now.getByText("You can still choose Fix conflicts").waitFor();
   await dialog
     .getByRole("button", { name: "Fix conflicts", exact: true })
     .click({ trial: true });
-  await views("conflicts-stopped", dialog, panel);
-  await visit("projects/recipes/tasks/example%2Frecipes%2336");
-  await panel
+  await views("conflicts-stopped", dialog, now);
+  await taskOf(36, "Steps");
+  await now
     .getByText("Conflicts were solved after the review.", { exact: false })
     .waitFor();
-  await views("conflicts-solved", dialog, panel);
+  await views("conflicts-solved", dialog, now);
   // A ready one can leave the list and go on, or stop.
+  await openMore();
   await button("Dismiss").click();
   await button("Dismiss").waitFor({ state: "detached" });
   await solver.getByText("Watching").waitFor();
@@ -467,17 +479,17 @@ await proveDemo(async (demo) => {
   assert.equal(await button("Stop the workflow").count(), 0);
 
   // One fixes its findings while its pull request has conflicts, and says who solves them.
-  const also = panel.getByText("The pull request also has conflicts.");
+  const also = dialog.getByText("The pull request also has conflicts.");
   const solved = dialog.getByText("The workflow of its task solves them.");
-  await visit("projects/recipes/tasks/example%2Frecipes%2350");
-  await panel.getByText("Fixing the findings", { exact: true }).waitFor();
+  await taskOf(50, "Pull requests");
+  await now.getByText("Fixing the findings", { exact: true }).waitFor();
   await also.waitFor();
   assert.equal(
     await also.innerText(),
     "The pull request also has conflicts. Ducky fixes them after this step.",
   );
   await solved.waitFor();
-  await views("conflicts-later", dialog, panel);
+  await views("conflicts-later", dialog, now);
   // Without the workflow of the project, the owner has to do it.
   await page.keyboard.press("Escape");
   await tabs.getByText("Workflow").click();
@@ -485,19 +497,23 @@ await proveDemo(async (demo) => {
   await page.getByText("Workflow saved").waitFor();
   await tabs.getByText("Tasks").click();
   await map.getByText("Add a note to a recipe").first().click();
+  await openLine("Pull requests");
+  // The conflicts come first in the card, so the steps say it.
+  await now.getByText("Has conflicts", { exact: true }).waitFor();
+  await openLine("Steps");
   await also.waitFor();
   assert.equal(
     await also.innerText(),
     "The pull request also has conflicts. No bot fixes them now, so you have to do it.",
   );
   assert.equal(await solved.count(), 0);
-  await dialog
+  await now
     .getByRole("button", { name: "Fix conflicts", exact: true })
     .click({ trial: true });
-  await views("conflicts-by-hand", dialog, panel);
+  await views("conflicts-by-hand", dialog, now);
   // A task whose conflicts are being solved has its own text.
-  await visit("projects/recipes/tasks/example%2Frecipes%2335");
-  await panel.getByText("Fixing conflicts", { exact: true }).waitFor();
+  await taskOf(35, "Steps");
+  await now.getByText("Fixing conflicts", { exact: true }).waitFor();
   assert.equal(await also.count(), 0);
   // The demo starts over.
   await visit("projects/recipes/tasks/example%2Frecipes%2334");
@@ -545,8 +561,9 @@ await proveDemo(async (demo) => {
   );
   const before = await total();
   await card("Keep the screen on").getByRole("button").first().click();
-  await panel.getByText("Workflow stopped").waitFor();
-  await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await now.getByText("Workflow stopped").waitFor();
+  await openMore();
+  await now.getByRole("button", { name: "Dismiss", exact: true }).click();
   await button("Dismiss").waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   assert.equal(await card("Keep the screen on").count(), 0);
@@ -560,12 +577,12 @@ await proveDemo(async (demo) => {
   await dialog
     .getByRole("heading", { name: "Convert cups to grams" })
     .waitFor();
-  await panel.getByText("Ready for you").waitFor();
+  await now.getByText("Ready for you").waitFor();
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+k");
   await dialog.getByLabel("Search").fill("Workflow:10000000");
   await dialog.locator(".row").filter({ hasText: "Print a shopping" }).click();
-  await panel.getByText("Reviewing #42").waitFor();
+  await now.getByText("Reviewing #42").waitFor();
   await page.keyboard.press("Escape");
   await button("Overview").click();
   await narrow();
@@ -691,9 +708,8 @@ await proveDemo(async (demo) => {
   await reviewers("Stopwatch");
   await tabs.getByText("Tasks").click();
   await map.getByText("Print a shopping list").first().click();
-  await panel
-    .getByText("Taster · Review the change", { exact: true })
-    .waitFor();
+  await openLine("Steps");
+  await list.getByText("Taster · Review the change", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
 
   // The switch of the planned agents pauses the workflows too.
@@ -710,8 +726,8 @@ await proveDemo(async (demo) => {
   await page.evaluate(() => {
     location.hash = "#projects/recipes/tasks/example%2Frecipes%2332";
   });
-  await panel.getByText("so the next step does not start by itself").waitFor();
-  await panel.getByRole("link", { name: "Agents" }).click();
+  await now.getByText("so the next step does not start by itself").waitFor();
+  await now.getByRole("link", { name: "Agents" }).click();
   await starts.waitFor();
   assert.equal(await starts.isChecked(), false);
 });
@@ -719,7 +735,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: what the page sends, and what it does when Ducky cannot answer.
 await prove(async (tools) => {
   const { page, base, map, dialog, button, tabs, shot } = tools;
-  const { narrow, wide, fits } = tools;
+  const { narrow, wide, fits, now, newAgent, openLine, openMore } = tools;
   const { server, project } = await answerTask(page);
   const { id, sourceId: root } = project;
   const coder = bot(root, "Coder");
@@ -735,7 +751,8 @@ await prove(async (tools) => {
     Object.assign(server, { unread: false, noBase: false, posts: [] }, state);
     await page.goto("about:blank");
     await page.goto(base + "/#projects/" + id + "/tasks/42");
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    await openMore();
+    await newAgent.click();
     await follow.waitFor();
   };
   const launch = button("Start Coder");
@@ -887,7 +904,9 @@ await prove(async (tools) => {
     server.workflows = waits(note, by);
     await page.goto("about:blank");
     await page.goto(base + "/#projects/" + id + "/tasks/42");
-    const line = dialog.locator("ol > li").filter({ hasText: "Second" });
+    const line = (await openLine("Steps"))
+      .locator("ol > li")
+      .filter({ hasText: "Second" });
     await line.getByText(label, { exact: true }).waitFor();
     await dialog.getByText(note).waitFor();
     assert.equal(
@@ -924,6 +943,7 @@ await prove(async (tools) => {
   await page.goto(base + "/#open/Workflow%3A" + run);
   await dialog.getByText("Its project is gone.").waitFor();
   await shot("gone-dark");
+  await openMore();
   await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
   await page.getByText("Workflow dismissed").waitFor();
   assert.deepEqual(server.posts.at(-1), [
@@ -1044,7 +1064,6 @@ await prove(async (tools) => {
     await page.goto(from + "/#" + hash);
   };
   const runs = (...list) => ({ workflows: { saved: [], runs: list } });
-  const panel = dialog.getByRole("region", { name: "Workflow" });
   const asking = dialog.getByRole("heading", { name: "Resume this workflow?" });
   const twice = dialog.getByRole("list", { name: "May run twice" });
   const confirm = dialog.getByRole("button", { name: "Resume", exact: true });
@@ -1099,10 +1118,10 @@ await prove(async (tools) => {
   };
   const task42 = "projects/" + id + "/tasks/42";
   await visit(task42, { ...runs(both), assignments: [launched] });
-  await panel.getByText("“Fix the findings”, “Fix the conflicts”").waitFor();
-  await panel.getByText("Ducky first names what may run twice").waitFor();
-  assert.equal(await panel.getByText("does not start again").count(), 0);
-  await views("restored-task", dialog, panel);
+  await now.getByText("“Fix the findings”, “Fix the conflicts”").waitFor();
+  await now.getByText("Ducky first names what may run twice").waitFor();
+  assert.equal(await now.getByText("does not start again").count(), 0);
+  await views("restored-task", dialog, now);
   await confirm.click();
   await asking.waitFor();
   assert.deepEqual(await twice.locator("li").allInnerTexts(), [
@@ -1115,7 +1134,7 @@ await prove(async (tools) => {
   await views("resume", dialog);
   await page.keyboard.press("Escape");
   await back();
-  await panel.getByText("Workflow stopped").waitFor();
+  await now.getByText("Workflow stopped").waitFor();
   assert.deepEqual(server.posts, []);
 
   // A review starts agents, so it says to look for them, and not for a message.
@@ -1165,7 +1184,7 @@ await prove(async (tools) => {
   };
   await confirm.click();
   await back();
-  await panel.getByText("Fixing the findings").waitFor();
+  await now.getByText("Fixing the findings").waitFor();
   assert.deepEqual(server.posts, [request, request]);
 
   // Another page came on screen meanwhile. The refusal is a notice there.
@@ -1192,12 +1211,12 @@ await prove(async (tools) => {
 
   // The details of a workflow whose task is not listed ask too, and come back.
   await visit("open/Workflow%3A" + run, { ...runs(both), tasks: [] });
-  await panel.getByText("Workflow stopped").waitFor();
+  await now.getByText("Workflow stopped").waitFor();
   await confirm.click();
   await asking.waitFor();
   await button("Cancel").click();
   await back();
-  await panel.getByText("Workflow stopped").waitFor();
+  await now.getByText("Workflow stopped").waitFor();
 
   // While the starts are paused, a task says so before its next step, once.
   const cause =
@@ -1207,28 +1226,28 @@ await prove(async (tools) => {
     const { unsure: _, ...rest } = both;
     return runs({ ...rest, state: { kind: "waiting", ...state } });
   };
-  const pausedLine = panel.getByText(/planned starts are paused/i);
+  const pausedLine = dialog.getByText(/planned starts are paused/i);
   await visit(task42, { ...known, plans, ...goes({ step: "code" }) });
   await pausedLine.waitFor();
-  await panel.getByText("Writing the code").waitFor();
-  await views("paused-next", dialog, panel);
+  await now.getByText("Writing the code").waitFor();
+  await views("paused-next", dialog, now);
   await visit(task42, goes({ step: "open", note: pausedNote }));
-  await panel.getByRole("link", { name: "Agents" }).waitFor();
+  await now.getByRole("link", { name: "Agents" }).waitFor();
   assert.equal(await pausedLine.count(), 1);
-  await views("paused-held", dialog, panel);
+  await views("paused-held", dialog, now);
   // The next step is for the owner, or nothing is paused.
   for (const state of [
     goes({ step: "open", you: true, note: "Choose Open PR." }),
     { ...goes({ step: "code" }), plans: { paused: false, list: [] } },
   ]) {
     await visit(task42, state);
-    await panel.locator("ol > li").first().waitFor();
+    await (await openLine("Steps")).locator("ol > li").first().waitFor();
     assert.equal(await pausedLine.count(), 0);
   }
 
   // The link leads to the switch, which says why Ducky paused the starts itself.
   await visit(task42, { plans, ...goes({ step: "code" }) });
-  await panel.getByRole("link", { name: "Agents" }).click();
+  await now.getByRole("link", { name: "Agents" }).click();
   await dialog.waitFor({ state: "detached" });
   const why = map.getByText("Ducky paused the planned starts itself.");
   await why.getByText(cause).waitFor();

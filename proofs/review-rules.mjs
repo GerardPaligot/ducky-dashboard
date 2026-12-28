@@ -26,6 +26,7 @@ const everythingElse = "!docs/\n!*.md\n!*.mdx\n!*.rst\n!*.adoc";
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, tabs, base } = demo;
   const { pickBot, adjust, field, narrow, wide, fits } = demo;
+  const { newAgent, openMore } = demo;
   const { taster, stopwatch } = parts(page);
   const views = areaViewsOf(demo);
   const tab = async () => {
@@ -124,9 +125,8 @@ await proveDemo(async (demo) => {
   const form = async (title) => {
     await tabs.getByText("Tasks").click();
     await map.getByText(title).click();
-    await dialog
-      .getByRole("button", { name: /^(New agent|Start another agent)$/ })
-      .click();
+    await openMore();
+    await newAgent.click();
     await pickBot("Cook");
   };
   await form("Scale a recipe for more people");
@@ -156,23 +156,25 @@ await proveDemo(async (demo) => {
 
 // A reviewer that was skipped, and that the owner starts anyway.
 await proveDemo(async (demo) => {
-  const { page, map, dialog, button } = demo;
+  const { page, map, dialog, button, openLine } = demo;
   const views = areaViewsOf(demo);
-  const panel = dialog.getByRole("region", { name: "Workflow" });
-  const line = panel.locator("ol > li").filter({ hasText: "Stopwatch" });
+  const steps = dialog.getByRole("region", { name: "Steps" });
+  const line = steps.locator("ol > li").filter({ hasText: "Stopwatch" });
   const task = "projects/recipes/tasks/example%2Frecipes%2342";
   const go = (hash) =>
     page.evaluate((value) => {
       location.hash = value;
     }, hash);
   await go(task);
+  await openLine("Steps");
   await line.getByText("Skipped: only documentation changed").waitFor();
   await views("skipped", dialog, line);
   await button("Start it anyway: Stopwatch").click();
   await line.getByText("Skipped").waitFor({ state: "detached" });
   // It takes a place, like the others, and none is free.
   await line.getByText("Waiting for room", { exact: true }).waitFor();
-  assert(await panel.evaluate((el) => el === document.activeElement));
+  // The button is gone, and the focus stays on the line that had it.
+  await dialog.locator("[data-line=steps] > summary:focus").waitFor();
   for (const [at, label] of [
     ["settings", "No limit"],
     ["projects/recipes/workflow", "6"],
@@ -183,6 +185,7 @@ await proveDemo(async (demo) => {
     await page.getByText("Limit saved").waitFor();
   }
   await go(task);
+  await openLine("Steps");
   await line.getByText("Working", { exact: true }).waitFor();
   await views("started-anyway", dialog, line);
   await later(line.getByText("Done", { exact: true }), { within: 12_000 });

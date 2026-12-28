@@ -49,6 +49,7 @@ const sizes = [
 await prove(async (tools) => {
   const { page, base, map, dialog, button, field, mate, adjust, shot, fits } =
     tools;
+  const { newAgent } = tools;
   const { server, task, project } = await answerTask(page);
   const { id: projectId, sourceId: root } = project;
   const other = { ...task, id: "43", title: "Another task" };
@@ -84,7 +85,7 @@ await prove(async (tools) => {
       merging: [{ sourceId: root, by: "lead", since, guarded: [] }],
     };
     await visit();
-    await button("New agent").click();
+    await newAgent.click();
     await mate(names.coder).check();
     await steps.waitFor();
   };
