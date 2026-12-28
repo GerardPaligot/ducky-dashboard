@@ -32,6 +32,7 @@ import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { detailsOf, MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
+import { standingOf, WorkflowStanding } from "./Following.tsx";
 import { ProjectLimits } from "./Limits.tsx";
 import { ReviewRules } from "./ReviewRules.tsx";
 import { WhereReview } from "./WhereReview.tsx";
@@ -49,6 +50,7 @@ export function ProjectWorkflow({
   const { data, show } = useDucky();
   const { sourceId } = project;
   const inTeam = isTeam(project);
+  const standing = inTeam ? undefined : standingOf(data, sourceId);
   const bots = botsOf(data.bots, sourceId);
   const { act, error, saving } = useWorkflowChange();
   const limiting = useLimitChange();
@@ -103,6 +105,7 @@ export function ProjectWorkflow({
           This project has no bots yet. A workflow needs one that writes the
           code and one that reviews it.
         </p>
+        {standing && <WorkflowStanding {...{ sourceId, standing }} />}
         <button className="secondary" onClick={showBots}>
           <Plus />
           Create bots
@@ -341,15 +344,7 @@ export function ProjectWorkflow({
           </p>
         )}
         {noteOf(id)}
-        {several &&
-          (inTeam ? (
-            <p>
-              The bots review on GitHub in each new project, until you change it
-              there.
-            </p>
-          ) : (
-            <WhereReview project={project} />
-          ))}
+        {several && <WhereReview project={project} />}
         {several && <ReviewRules project={project} reviewers={reviewers} />}
       </li>
     );
@@ -371,7 +366,7 @@ export function ProjectWorkflow({
             <b>Use this workflow</b>
             <small>
               {inTeam
-                ? "When this is off, it is also off in each new project."
+                ? "When this is off, it is also off in the projects that follow."
                 : "When this is off, no bot starts by itself after another one, none fixes conflicts, and Ducky merges nothing, also for a task that already started."}
             </small>
           </span>
@@ -379,9 +374,10 @@ export function ProjectWorkflow({
       </div>
       <p className="muted mt-2">
         {inTeam
-          ? "A change applies to the next projects that you add."
+          ? "A change applies to the next tasks of the projects that follow. A task that already started keeps its steps."
           : "A change applies to the next tasks. A task that already started keeps its steps."}
       </p>
+      {standing && <WorkflowStanding {...{ sourceId, standing }} />}
       {error && (
         <p role="alert" className="failed">
           {error.message}
@@ -417,7 +413,7 @@ export function ProjectWorkflow({
             <li className="panel trigger">
               <b>The work is finished</b>
               {inTeam ? (
-                <p>You merge in each new project, until you change it there.</p>
+                <p>You choose who merges in each project.</p>
               ) : (
                 <WhoMerges project={project} checked={!!workflow.final} />
               )}
@@ -430,10 +426,7 @@ export function ProjectWorkflow({
               <li className="panel trigger">
                 <b>An agent stops before its step is done</b>
                 {inTeam ? (
-                  <p>
-                    You answer it in each new project, until you change it
-                    there.
-                  </p>
+                  <p>You choose who answers it in each project.</p>
                 ) : (
                   <WhoAnswers project={project} final={workflow.final} />
                 )}

@@ -13,6 +13,7 @@ import { ProjectChats } from "./components/ProjectChat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { StarButton } from "./components/StarButton.tsx";
 import { Busy } from "./components/TaskState.tsx";
+import { TeamQuestions } from "./components/TeamQuestions.tsx";
 import { Empty } from "./components/ui.tsx";
 import { useFilter } from "./components/useFilter.tsx";
 import { useAway } from "./lib/away.ts";
@@ -432,7 +433,11 @@ export function App() {
             {loading ? (
               <Empty>Reading local sources…</Empty>
             ) : (
-              (!failed || live.data) && <view.Content />
+              (!failed || live.data) && (
+                <TeamQuestions>
+                  <view.Content />
+                </TeamQuestions>
+              )
             )}
           </main>
           {beside && (
@@ -489,7 +494,11 @@ export function App() {
                 <button className="close" aria-label="Close" onClick={close}>
                   <X />
                 </button>
-                {popup && <popup.Content {...shown} />}
+                {popup && (
+                  <TeamQuestions>
+                    <popup.Content {...shown} />
+                  </TeamQuestions>
+                )}
               </Dialog.Popup>
             </Dialog.Portal>
           </Dialog.Root>

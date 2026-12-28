@@ -9,15 +9,22 @@ import { BotState, setupKey } from "../components/BotState.tsx";
 import { BotResults } from "../components/BotResults.tsx";
 import { BotPicture, useBotOf } from "../components/BotTag.tsx";
 import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
+import {
+  BotStanding,
+  FollowAgain,
+  standingOf,
+} from "../components/Following.tsx";
 import { Progress } from "../components/Progress.tsx";
 import { useBotChange } from "../lib/bots.ts";
 import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { isTeam } from "../lib/team.ts";
+import { factsOf } from "../lib/follow.ts";
 import { agentEntry } from "../lib/work.ts";
 import { canCreateIssues, leadJob, talkOf } from "../../shared/chat.ts";
 import { designs } from "../../shared/designs.ts";
+import { wayOf } from "../../shared/follow.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { usesOf } from "../../shared/schema/kinds.ts";
@@ -120,8 +127,13 @@ function Details({
   asked: boolean;
 }) {
   const { data, finish, open, report, show } = useDucky();
-  const [deleting, setDeleting] = useState(asked);
   const inTeam = isTeam(project);
+  const standing = inTeam ? undefined : standingOf(data, bot.sourceId);
+  const known = standing?.bots.find((b) => b.bot?.id === bot.id);
+  const request = { type: "delete", id: bot.id } as const;
+  // The question about My team then says all of it.
+  const asks = wayOf({ on: "bots", request }, data, factsOf(data)) === "ask";
+  const [deleting, setDeleting] = useState(asked && !asks);
   const commenting = useCommenter(project.id, bot.comments && !inTeam);
   const botOf = useBotOf();
   const agents = data.agents.filter((a) => botOf(a)?.id === bot.id);
@@ -145,6 +157,16 @@ function Details({
       ))}
       <Uses kind={bot.kind} />
       <BotState key={setupKey(bot)} bot={bot} project={project} />
+      {standing && (
+        <>
+          <BotStanding full id={bot.id} standing={standing} />
+          {known?.link?.as === "own" && (
+            <div className="team-actions">
+              <FollowAgain sourceId={bot.sourceId} bot={known.theirs} />
+            </div>
+          )}
+        </>
+      )}
       {bot.comments && !inTeam && <CommenterNote {...commenting} />}
       {!talkOf(bot) ? (
         <p className="muted">{concurrency}</p>
@@ -172,7 +194,8 @@ function Details({
         {!deleting && (
           <button
             className="secondary failed"
-            onClick={() => setDeleting(true)}
+            disabled={change.isPending}
+            onClick={() => (asks ? change.mutate(request) : setDeleting(true))}
           >
             <Trash2 />
             Delete
@@ -187,9 +210,8 @@ function Details({
         >
           <p>
             Delete {bot.name}?{" "}
-            {inTeam
-              ? "Your projects keep their copies."
-              : plannedNote(planned) + " Its older agents keep its name."}
+            {!inTeam &&
+              plannedNote(planned) + " Its older agents keep its name."}
           </p>
           {data.chats
             ?.filter((c) => c.botId === bot.id)
@@ -225,7 +247,7 @@ function Details({
             <button
               className="secondary failed"
               disabled={change.isPending}
-              onClick={() => change.mutate({ type: "delete", id: bot.id })}
+              onClick={() => change.mutate(request)}
             >
               Delete bot
             </button>

@@ -6,11 +6,14 @@ import { client, holding } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
+import { useEdit } from "./team.ts";
 
 // The limits, and how the owner changes one. The page that shows them shows `error` too.
 export function useLimitChange() {
   const { data, notify, refresh, report } = useDucky();
   const gone = useGone();
+  const edit = useEdit();
+  const finished = () => report("Limit saved");
   const { mutate, error, isPending, variables } = useMutation({
     mutationKey: holding("limit"),
     // One after the other, so that a quick second choice is not lost.
@@ -23,7 +26,7 @@ export function useLimitChange() {
         (old) => old && { ...old, limits: withLimit(old.limits, request) },
       );
     },
-    onSuccess: () => report("Limit saved"),
+    onSuccess: finished,
     onError(error) {
       if (gone.current) notify(error.message, true);
     },
@@ -35,6 +38,14 @@ export function useLimitChange() {
     limits: isPending
       ? withLimit(data.limits, variables)
       : (data.limits ?? firstLimits),
-    act: (request: LimitRequest) => mutate(request),
+    act(request: LimitRequest) {
+      const plain = () => mutate(request);
+      if (request.type === "reviewers")
+        edit.send({
+          ...{ edit: { on: "reviewers", request }, plain },
+          done: finished,
+        });
+      else plain();
+    },
   };
 }

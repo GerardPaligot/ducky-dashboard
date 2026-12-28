@@ -15,6 +15,8 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { client, holding } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
+import { withMore } from "./effects.ts";
+import { useEdit } from "./team.ts";
 
 function botsAfter(bots: Bot[], request: BotRequest) {
   switch (request.type) {
@@ -30,7 +32,8 @@ function botsAfter(bots: Bot[], request: BotRequest) {
 // Changes bots, then calls `done`.
 export function useBotChange(done: (request: BotRequest) => void) {
   const { refresh } = useDucky();
-  return useMutation({
+  const edit = useEdit();
+  const { error, isPending, mutate } = useMutation({
     mutationKey: holding("bots"),
     async mutationFn(request: BotRequest) {
       await send("/api/bots", request, "The bot was not saved.");
@@ -49,6 +52,20 @@ export function useBotChange(done: (request: BotRequest) => void) {
     },
     onSettled: () => void refresh(),
   });
+  return {
+    error,
+    isPending: isPending || edit.busy,
+    // `more` is what the project adds to the instructions of this bot.
+    mutate(request: BotRequest, more?: string) {
+      if (request.type === "keep") mutate(request);
+      else
+        edit.send({
+          ...{ edit: { on: "bots", request }, more },
+          plain: () => mutate(withMore(request, more)),
+          done: () => done(request),
+        });
+    },
+  };
 }
 
 // What the first bot of a kind is told, where that helps a new project.

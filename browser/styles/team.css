@@ -1,15 +1,16 @@
 .team-actions,
-.copy-actions {
+.team-buttons {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .team-actions {
-  margin-bottom: 12px;
+  margin-block: 12px;
 }
-.copy-actions {
+.team-buttons {
   justify-content: end;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .add-team {
   margin-block: 12px 20px;
@@ -19,21 +20,118 @@
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
-/* It has the fields of the form of a start, inside another form. */
-.popup .copied-bots {
+.following {
+  margin-block: 12px 20px;
+  padding: 14px 16px;
+}
+.following .team-actions {
+  margin-bottom: 0;
+}
+.inline-link {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+}
+.missing-bots > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--stroke);
+}
+.missing-bots > li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.missing-bots > li > button {
+  flex: none;
+}
+.following small,
+.team-projects small {
+  display: block;
+  font-size: 12px;
+}
+small.own {
+  color: var(--accent);
+  font-size: 12px;
+}
+.differences {
+  margin-block: 4px 8px;
+  padding-left: 18px;
+  color: var(--mid);
+  font-size: 12px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.team-question {
+  /* It is over the form that asked. */
+  max-height: 80dvh;
+}
+.team-effects {
   display: grid;
   gap: 10px;
-  width: auto;
-  max-height: none;
-  margin-block: 14px;
 }
-.popup .copied-bots[hidden] {
-  display: none;
-}
-.copied-bots li {
+.team-effects > li {
   padding: 12px 14px;
 }
-.popup .copied-bots .copied-bot {
+.team-effects b {
+  font-weight: 560;
+}
+.popup .team-change p {
+  margin-block: 6px 0;
+}
+.team-projects .panel {
+  margin-bottom: 12px;
+}
+.team-projects li + li {
+  border-top: 1px solid var(--stroke);
+}
+.team-projects .select-project {
+  min-height: 42px;
+  border-radius: 0;
+  color: var(--text);
+}
+.team-projects div.select-project {
+  cursor: default;
+}
+.team-projects .select-project :is(b, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.team-projects small.waiting {
+  color: var(--tone);
+}
+.team-projects .select-project > svg {
+  margin-left: auto;
+  color: var(--dim);
+}
+.follow-start > ul {
+  display: grid;
+  gap: 10px;
+  margin-block: 12px;
+}
+.follow-start > ul > li {
+  padding: 12px 14px;
+}
+.follow-start legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.follow-start legend b,
+.picked-bot b {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 560;
+}
+.follow-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 8px;
+}
+.popup .follow-choice label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -41,48 +139,68 @@
   margin: 0;
   color: var(--text);
 }
-.copied-bot b {
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 560;
+/* It has the fields of the form of a start, inside another form. */
+.popup .picked-bots {
+  display: grid;
+  gap: 10px;
+  width: auto;
+  max-height: none;
+  margin-block: 14px;
 }
-.popup .copied-bot small {
+.picked-bots li {
+  padding: 12px 14px;
+}
+.popup .picked-bots .picked-bot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  color: var(--text);
+}
+.popup .picked-bot small {
   margin: 0 0 0 auto;
 }
-.popup .copied-bots textarea {
+.popup .picked-bots textarea {
   /* The whole text is on screen, because the owner checks it. */
   field-sizing: content;
   min-height: 42px;
   margin-bottom: 0;
 }
-.copied-bots .muted {
+.picked-bots .muted {
   margin-bottom: 0;
 }
-.popup .copied-bots small.waiting,
-.popup .copy-notes .waiting {
+.popup .picked-bots small.waiting,
+.popup .team-notes .waiting,
+.popup .choice small.waiting {
   color: var(--tone);
 }
-.popup .copy-notes p {
+.popup .team-notes p {
   margin-block: 6px;
   color: var(--mid);
   font-size: 12px;
 }
-.copied-files {
+.rule-files {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 4px;
 }
-.copied-files code {
+.rule-files code {
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--bg);
 }
 @media (max-width: 670px) {
-  .popup .copied-bots .copied-bot,
-  .copy-actions button,
+  .popup .picked-bots .picked-bot,
+  .popup .follow-choice label,
+  .team-buttons button,
   .team-actions button,
+  .missing-bots > li > button,
   .add-team button {
     min-height: 42px;
+  }
+  .missing-bots > li {
+    flex-wrap: wrap;
   }
 }

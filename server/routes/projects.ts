@@ -12,8 +12,8 @@ import { explain } from "../sources/problems.ts";
 import { isNow, shown } from "./snapshot.ts";
 
 export const projects: Routes = (ducky) => {
-  const { everyTool, followServices, projectView, projects, services, stars } =
-    ducky;
+  const { everyTool, followServices, projectView, projects } = ducky;
+  const { services, stars, team } = ducky;
   let writing = false;
   const exclusive =
     (write: (call: Call) => Promise<Answer>) => async (call: Call) => {
@@ -98,6 +98,7 @@ export const projects: Routes = (ducky) => {
         const leaving = projects.all().filter((p) => p.sourceId === sourceId);
         // First, so that after a crash the owner can remove the project again.
         stars.remove(leaving.map((p) => p.id));
+        team.stop(sourceId);
         projects.disable(sourceId);
         return ok();
       }),

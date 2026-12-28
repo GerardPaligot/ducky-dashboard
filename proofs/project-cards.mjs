@@ -22,10 +22,10 @@ await proveDemo(async (demo) => {
   // The starred project comes first, then the others, then the folders without tasks.
   assert.deepEqual(await names(), [
     ...["notes", "Browser", tablets, "recipes", "plants", "songs"],
-    ...["Journal", "Sketches"],
+    ...["poems", "Journal", "Sketches"],
   ]);
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
-  assert.equal(await count.innerText(), "8");
+  assert.equal(await count.innerText(), "9");
   const texts = await cards.allInnerTexts();
   assert.deepEqual(
     texts.map((text) => text.split(/\s*\n\s*/).filter(Boolean)),
@@ -36,6 +36,7 @@ await proveDemo(async (demo) => {
       ["R", "recipes", "GitHub"],
       ["P", "plants", "GitHub"],
       ["S", "songs", "GitHub"],
+      ["P", "poems", "GitHub"],
       ["J", "Journal", "Choose tasks"],
       ["S", "Sketches", "No agent tool has it"],
     ],
@@ -82,9 +83,11 @@ await proveDemo(async (demo) => {
     await shot("cards-phone-" + theme);
     await more("Sketches").click();
     await item("Add it again").waitFor();
+    // The card is the last one, so the page can scroll to the end of its menu.
+    await menu.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     const { x, y, width, height } = await menu.boundingBox();
     assert(width >= 140 && x >= 0 && x + width <= 390);
-    assert(y >= 0 && y + height <= 844);
+    assert(y >= 0 && Math.floor(y + height) <= 844);
     await shot("menu-phone-" + theme);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
@@ -139,13 +142,13 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "hidden" });
   await map.locator(".more:focus").waitFor();
   assert(await focused(more("Browser")));
-  assert.equal(await cards.count(), 8);
+  assert.equal(await cards.count(), 9);
   await more("Browser").click();
   await item("Remove from Ducky").click();
   await button("Confirm removal").click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual((await names()).slice(0, 2), ["notes", "recipes"]);
-  assert.equal(await count.innerText(), "6");
+  assert.equal(await count.innerText(), "7");
 
   // A folder without tasks opens the form to choose them, from its whole card.
   await open("Journal").focus();

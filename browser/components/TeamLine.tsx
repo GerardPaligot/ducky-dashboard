@@ -1,35 +1,40 @@
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
+import {
+  firstStart,
+  linkOf,
+  outcomeOf,
+  type Facts,
+} from "../../shared/follow.ts";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
-import { teamId } from "../../shared/schema/team.ts";
+import { teamId, type TeamRequest } from "../../shared/schema/team.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import { firstChoice, teamName } from "../../shared/team.ts";
+import { firstChoice, teamAt, teamName } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { useTeamCopy, type Places } from "../lib/team.ts";
+import { changesOf } from "../lib/effects.ts";
+import { factsOf, lacksTool } from "../lib/follow.ts";
 import { Choice } from "./Choice.tsx";
 import { useFolderCommenter } from "./Commenter.tsx";
-import { CopiedBots, CopyNotes } from "./CopiedBots.tsx";
+import { PickedBots, TeamNotes } from "./PickedBots.tsx";
 
-// Whether a new project starts with a copy of My team.
+const followIt = `Follow ${teamName}`;
+
+// Whether a new project follows My team.
 export function useTeamLine({
   folder,
-  held,
-  failure,
+  tools,
 }: {
   folder: FolderCheck;
-  held?: Places;
-  failure?: string;
+  // The ones that the project will have.
+  tools: OrchestratorId[];
 }) {
   const { data } = useDucky();
   const [wanted, setWanted] = useState<boolean>();
-  const copy = useTeamCopy({
-    ...{ from: teamId, to: folder.id, repository: folder.repository },
-    ...{ held, failure },
-  });
-  const { bots } = held ?? data;
-  const team = botsOf(bots, teamId);
-  const kept = botsOf(bots, folder.id);
-  const offered = team.length > 0 && !kept.length;
+  const [left, setLeft] = useState<string[]>([]);
+  const team = teamAt(teamId, data);
+  const kept = botsOf(data.bots, folder.id);
+  const follows = !!linkOf(data, folder.id);
+  const offered = team.bots.length > 0 && !kept.length && !follows;
   // For a project that is in Ducky, the answer decides nothing. It only says who posts.
   const commenting = useFolderCommenter(
     folder.id,
@@ -48,13 +53,52 @@ export function useTeamLine({
     isFetching &&
     !commenter;
   const start = wanted ?? first.start;
+  const following = offered && start && !checking;
+  // The project is not in Ducky yet, so only this form knows about it.
+  const facts: Facts = {
+    ...factsOf(data),
+    isHere: () => true,
+    nameOf: () => folder.name,
+    repositoryOf: () => folder.repository,
+    unusable: (_, bot) => lacksTool(bot, tools),
+  };
+  const bots = firstStart(folder.id, data).bots.map((line) => ({
+    ...line,
+    keep: left.includes(line.from) ? (true as const) : undefined,
+  }));
+  const request: Extract<TeamRequest, { type: "follow" }> = {
+    type: "follow",
+    projects: [{ sourceId: folder.id, bots }],
+  };
+  const outcome = outcomeOf(request, data, facts);
+  const problem =
+    "problem" in outcome
+      ? outcome.problem
+      : left.length === team.bots.length
+        ? "Choose at least one bot, or No bots for now."
+        : undefined;
   return {
-    ...{ checking, commenting, copy, kept, offered, start },
-    // It is no reason to start with the team.
+    ...{ checking, commenting, following, follows, kept, left, offered },
+    ...{ setLeft, start, team },
+    // It is no reason to follow.
     reason: folder.added && start ? undefined : first.reason,
     // The line is there when My team has bots.
-    shown: team.length > 0 || copy.arrived,
-    copying: offered && start && !checking,
+    shown: team.bots.length > 0 || follows,
+    problem: following ? problem : undefined,
+    follow:
+      following && "after" in outcome
+        ? { request, seen: outcome.seen }
+        : undefined,
+    result:
+      "after" in outcome
+        ? {
+            team: teamAt(folder.id, outcome.after),
+            // Every bot is new here, so only the rest says something.
+            notes: outcome.projects.flatMap((p) =>
+              changesOf({ ...p, bots: [], workflow: [] }, data),
+            ),
+          }
+        : undefined,
     choose: setWanted,
   };
 }
@@ -63,43 +107,41 @@ type Line = ReturnType<typeof useTeamLine>;
 
 export function TeamLine({
   line,
-  tools,
   open,
   toggle,
   onChange,
 }: {
   line: Line;
-  // The ones that the project will have.
-  tools: OrchestratorId[];
   open: boolean;
   toggle: () => void;
   onChange: () => void;
 }) {
-  const { checking, choose, commenting, copy, copying, kept, start } = line;
+  const { checking, choose, commenting, following, kept, left, start } = line;
   if (!line.shown) return null;
   if (!line.offered)
     return (
       <Choice
         name="Bots"
         text={
-          <>
-            <b>
-              {copy.arrived
-                ? `Copied from ${teamName}`
-                : `Keeps its ${kept.length} ${kept.length === 1 ? "bot" : "bots"}`}
-            </b>
-            {!copy.arrived && (
+          line.follows ? (
+            <b>Follows {teamName}</b>
+          ) : (
+            <>
+              <b>
+                Keeps its {kept.length} {kept.length === 1 ? "bot" : "bots"}
+              </b>
               <small>
                 This folder already has bots. They stay as they are, with their
-                workflow, and Ducky copies nothing.
+                workflow. To follow {teamName}, open Team on the page of the
+                project.
               </small>
-            )}
-          </>
+            </>
+          )
         }
       />
     );
-  const names = copy.copy.bots.map((b) => b.name);
   const { poster } = commenting;
+  const taken = line.team.bots.filter((b) => !left.includes(b.id));
   return (
     <Choice
       name="Bots"
@@ -110,7 +152,7 @@ export function TeamLine({
           <span role="status">Checking whose repository this is…</span>
         ) : (
           <>
-            <b>{start ? "Start with my team" : "No bots for now"}</b>
+            <b>{start ? followIt : "No bots for now"}</b>
             <small>
               {line.reason}{" "}
               {!start && poster.isError && !poster.isFetching && (
@@ -122,27 +164,33 @@ export function TeamLine({
                 </button>
               )}
             </small>
-            {copying && (
+            {following && (
               <>
                 <small>
-                  {names.length
-                    ? new Intl.ListFormat("en").format(names)
-                    : "Choose at least one bot, or No bots for now."}
+                  {new Intl.ListFormat("en").format(taken.map((b) => b.name))}
                 </small>
-                {copy.reading && (
-                  <small role="status">
-                    Checking the tools and accounts of these bots…
-                  </small>
+                <small>
+                  Each later change of {teamName} changes this project too.
+                </small>
+                {line.result && (
+                  <>
+                    <TeamNotes
+                      from={line.team}
+                      left={left}
+                      team={line.result.team}
+                      commenting={commenting}
+                      advice="Check that each list fits the folders of this repository. If not, give this project its own workflow later."
+                    />
+                    {line.result.notes.map(({ text }) => (
+                      <small key={text} className="waiting">
+                        {text}
+                      </small>
+                    ))}
+                  </>
                 )}
-                <CopyNotes copy={copy} commenting={commenting} />
               </>
             )}
           </>
-        )
-      }
-      after={
-        copying && (
-          <CopiedBots copy={copy} tools={tools} place={{}} hidden={!open} />
         )
       }
     >
@@ -158,10 +206,15 @@ export function TeamLine({
                 onChange();
               }}
             />
-            {value ? "Start with my team" : "No bots for now"}
+            {value ? followIt : "No bots for now"}
           </label>
         ))}
       </div>
+      {following && (
+        <PickedBots bots={line.team.bots} left={left} onLeft={line.setLeft}>
+          {() => null}
+        </PickedBots>
+      )}
     </Choice>
   );
 }
