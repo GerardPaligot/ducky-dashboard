@@ -87,6 +87,7 @@ import { createPoints } from "./points.ts";
 import { explain, type FailureLog, type Service } from "./problems.ts";
 import { createPulls, openPull, type Marks, type Open } from "./pulls.ts";
 import { type Read } from "./run.ts";
+import { createWriters } from "./writers.ts";
 
 type AsanaTasks = Extract<TaskSource, { tracker: "asana" }>;
 
@@ -392,6 +393,9 @@ export function createSources(
       ),
   );
   const merges = createMerges(readCode);
+  const writers = createWriters({
+    ...{ code: readCode, issues: readIssue, asana: readAsana, asanaMe },
+  });
   const readMergedFiles = byKey(
     watched("GitHub", "merged", (repository) =>
       readMerged(readCode, merges.readChangedFiles, repository),
@@ -1476,6 +1480,7 @@ export function createSources(
     rerunChecks: health.rerunChecks,
     searchAsanaProjects,
     settleMerge,
+    ...writers,
   };
 }
 

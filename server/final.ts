@@ -293,12 +293,15 @@ export const mergeChecked = (
   { head, base }: Check,
   {
     mergedAt,
+    onlyYou,
     stopped,
     guarded,
     begin,
   }: {
     // The last merge of the repository that the decision knew.
     mergedAt?: string;
+    // Reads why only a click of the owner merges it. It never throws.
+    onlyYou: () => Promise<string | undefined>;
     // These run just before the merge, with no wait in between. First why it must not
     // happen now.
     stopped: () => string | undefined;
@@ -324,11 +327,9 @@ export const mergeChecked = (
         .catch(() => {
           throw new NotYet(502, "Ducky could not read the changed files.");
         });
-      await merge(
-        services,
-        merges,
-        { url, head, base, method },
-        ({ unresolved }, facts) => {
+      await merge(services, merges, { url, head, base, method }, async () => {
+        const needsYou = await onlyYou();
+        return ({ unresolved }, facts) => {
           const reason = stopped();
           if (reason) throw new NotYet(409, reason);
           if (merges.lastAt(repository) !== mergedAt)
@@ -349,9 +350,10 @@ export const mergeChecked = (
             );
           const guardedFile = filesToAsk(files, guarded());
           if (guardedFile) throw new Refusal(409, guardedFile);
+          if (needsYou) throw new Refusal(409, needsYou);
           if (!begin()) throw new NotYet(409, "The final check changed.");
-        },
-      );
+        };
+      });
     } catch (error) {
       return {
         reason:

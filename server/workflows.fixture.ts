@@ -166,6 +166,9 @@ export async function world(
     fileCount: undefined as number | undefined,
     // Runs while Ducky reads the changed files, just before a merge.
     readingFiles: undefined as (() => Promise<unknown>) | undefined,
+    // Whether the owner wrote everything in the task, and on the pull request. Nobody can
+    // tell without an answer.
+    own: { task: true, pull: true } as { task?: boolean; pull?: boolean },
     // Each merge that GitHub was asked for. What `mergePull` throws is a lost answer.
     merges: [] as { number: number; method: string; head: string }[],
     mergePull: undefined as (() => void) | undefined,
@@ -411,6 +414,8 @@ export async function world(
       await state.readingFiles?.();
       return files;
     },
+    wroteTask: async () => state.own.task ?? Promise.reject(Error("private")),
+    wrotePull: async () => state.own.pull ?? Promise.reject(Error("private")),
     async mergePull(_, number, method, head) {
       state.merges.push({ number, method, head });
       if (state.mergePull) return state.mergePull();

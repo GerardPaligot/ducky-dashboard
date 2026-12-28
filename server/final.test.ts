@@ -882,6 +882,7 @@ test("Two pull requests of a repository are never merged together", async (t) =>
       { ...check, events: [] },
       {
         mergedAt: stores.merges.lastAt("example/app"),
+        onlyYou: async () => undefined,
         stopped: () => undefined,
         guarded: () => [],
         begin: () => !!++begun,

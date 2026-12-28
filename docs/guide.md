@@ -867,7 +867,7 @@ You can also ask it to do something:
 
 - **Send a message** to the author when the final check waits for you, or to an agent that is blocked.
 - **Start a new final check**, with or without a text for it.
-- **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**.
+- **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
 - **Start again** a step that failed. Its agent gets a message to go on, also after it failed twice. **Resume** alone does not do that.
 - **Resume** the workflow, or **stop** it.
 
@@ -929,6 +929,9 @@ Before each merge, Ducky reads the pull request again on GitHub. All the rules o
 - a change of a file in `.github/`, or a deleted test file
 - a change of a file in your own list, under **Ducky always asks you before it merges**
 - a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
+- an answer **Merge** that you asked for [in the conversation](#talk-to-the-chief-of-staff-about-a-task), if somebody else wrote or changed something in the task, or wrote a comment or a review on the pull request
+
+For the last one, a bot with its own account is somebody else too. Ducky reads who wrote each text just before the merge. If it cannot read this, it asks you. The task says why, and you confirm with **Merge**. If everything is from your own account, Ducky merges.
 
 Your list has one file or folder in each line. `server/storage/` is everything in this folder. `*` is a part of a name, and a line without a `/` counts in every folder, so `*.sql` is every SQL file. `**` is any folders, as in `server/**/keys.ts`. A change of the list applies to the next merge.
 

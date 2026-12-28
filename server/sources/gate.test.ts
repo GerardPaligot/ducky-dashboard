@@ -151,6 +151,8 @@ test("A paused service shows its last answer, asks nothing, and reads again at o
       sources.readTaskState("example/app#1", true),
       /paused/,
     );
+    await assert.rejects(sources.wrotePull("example/app", 1), /paused/);
+    await assert.rejects(sources.wroteTask("example/app#1"), /paused/);
   });
   assert.deepEqual(during, { gh: 0, uv: 0, asana: 0 });
   assert.deepEqual(after!.errors, {});

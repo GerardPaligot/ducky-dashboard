@@ -103,9 +103,10 @@ export const merge = (
   services: Services,
   merges: Stores["merges"],
   { url, head, base, method }: Omit<MergeRequest, "projectId">,
-  // More to check for a merge that nobody confirmed. It runs just before the merge, with
-  // no wait in between, and can refuse.
-  own?: (pr: PR, facts: Facts) => void,
+  // More for a merge that nobody confirmed. First what it reads, at the same time as the
+  // last read here. The rest runs just before the merge, with no wait in between, and can
+  // refuse.
+  reads?: () => Promise<(pr: PR, facts: Facts) => void>,
 ) =>
   alone("merge " + url.toLowerCase(), async () => {
     const isMerged = (facts: Facts) => {
@@ -122,7 +123,10 @@ export const merge = (
       .catch(unreadable);
     if (isMerged(facts)) return;
     if (facts.head !== head || facts.base !== base) throw changed();
-    const pr = await check(services, url, facts);
+    const [pr, own] = await Promise.all([
+      check(services, url, facts),
+      reads?.(),
+    ]);
     if (!facts.methods.includes(method))
       throw new Refusal(
         409,

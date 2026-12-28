@@ -1976,6 +1976,25 @@ export function createWorkflows(
     );
   }
 
+  // The Chief of Staff gave this answer in the conversation of the task. Ducky knows that the
+  // owner began that turn, and not what they asked for. A text of somebody else can have
+  // asked for it, so this is no click of the owner.
+  async function whyOnlyYou(run: Run, { answer }: Check, repository: string) {
+    if (!answer?.talk) return;
+    const [task, pull] = await Promise.all([
+      !run.taskId || services.wroteTask(run.taskId).catch(() => undefined),
+      services.wrotePull(repository, run.pull!.number).catch(() => undefined),
+    ]);
+    if (task && pull) return;
+    const why =
+      task === false
+        ? "Somebody else wrote or changed something in the task."
+        : pull === false
+          ? "Somebody else wrote something on the pull request."
+          : "Ducky could not read who wrote the task and the comments.";
+    return `${why} The answer Merge came from the conversation, so you confirm this merge yourself.`;
+  }
+
   // Merges what was checked, or says why not. Only the owner can end a reason that does
   // not pass.
   async function mergeNow(
@@ -2066,6 +2085,7 @@ export function createWorkflows(
         check,
         {
           ...{ mergedAt, stopped },
+          onlyYou: () => whyOnlyYou(run, check, repository),
           guarded: () => checks.mergingOf(sourceId).guarded,
           begin: () =>
             workflows.note(run.id, check, {

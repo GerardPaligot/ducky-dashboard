@@ -851,6 +851,73 @@ test("The owner says that it can be merged, and Ducky merges after its own check
   assert.deepEqual([last.length, alone, merged], [2, 0, 0]);
 });
 
+// The owner accepts the work there, and its CI still runs.
+async function accepted(t: TestContext) {
+  const w = await asking(t);
+  await asOwner(w, () => act(w, { do: "answer", answer: verdictOf(w, merge) }));
+  w.pull({ ci: "pending" });
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  return w;
+}
+
+// Ducky never merges it, and says why. The owner still can.
+async function waitsForClick(w: World, why: RegExp) {
+  w.pull({ ci: "passed" });
+  await w.observe();
+  assert.match(await lastState(w), why);
+  assert.match(await lastState(w), /^asks: .* you confirm this merge yourself/);
+  assert.equal(await w.at(), "ready");
+  // What was read once does not count later.
+  w.state.own = { task: true, pull: true };
+  w.pass(30);
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
+  const { baseRefName: base, headRefOid: head, url } = w.state.pull!;
+  const { projectId } = await w.run();
+  const { status, body } = await w.post("merge", {
+    ...{ projectId, url, head, base, method: "squash" },
+  });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(w.state.merges.length, 1);
+}
+
+test("What the conversation accepts for a task from somebody else waits for a click", async (t) => {
+  const w = await accepted(t);
+  w.state.own.task = false;
+  await waitsForClick(w, /Somebody else .* in the task\./);
+});
+
+test("What the conversation accepts waits for a click when somebody else commented since", async (t) => {
+  const w = await accepted(t);
+  w.state.own.pull = false;
+  await waitsForClick(w, /Somebody else .* on the pull request\./);
+});
+
+test("What the conversation accepts waits for a click when Ducky cannot tell who wrote", async (t) => {
+  for (const unread of ["task", "pull"] as const)
+    await t.test(unread, async (t) => {
+      const w = await accepted(t);
+      w.state.own[unread] = undefined;
+      await waitsForClick(w, /could not read who wrote/);
+    });
+});
+
+test("What the conversation accepts is merged when the owner wrote everything", async (t) => {
+  const w = await accepted(t);
+  w.pull({ ci: "passed" });
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("The answer of a final check is merged as before, whoever wrote the task", async (t) => {
+  const w = await checking(t);
+  w.state.own = { task: false, pull: false };
+  await answer(w, merge);
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
 test("Where the owner merges, the new answer waits for them", async (t) => {
   const w = await asking(t, { by: "you" });
   await asOwner(w, () => act(w, { do: "answer", answer: verdictOf(w, merge) }));
