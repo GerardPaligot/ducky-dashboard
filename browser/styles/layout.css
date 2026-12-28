@@ -84,6 +84,10 @@ nav code,
   font-size: 12px;
   gap: 10px;
 }
+.sources small {
+  display: block;
+  overflow-wrap: anywhere;
+}
 .mode {
   border-top: 1px solid var(--stroke);
   border-radius: 0;

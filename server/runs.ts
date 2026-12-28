@@ -10,6 +10,7 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
+import { toolOff, usesTool } from "../shared/services.ts";
 import { issueRepository, trackerOf } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
@@ -29,15 +30,23 @@ import {
 } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 
+const projectGone = "This project is not in Ducky any more. Refresh the page.";
+
 // The checkout where a run from outside a project starts.
 export async function placeRun(
   { projects, services }: Context,
   catalog: Catalog,
   orchestrator: OrchestratorId,
   taskId?: string,
+  projectId?: string,
 ) {
   const { shown } = linkedProjects(projects, catalog);
-  const bound = taskId ? await boundProjects(services, shown, taskId) : [];
+  const chosen = shown.filter((p) => p.id === projectId);
+  if (projectId && !chosen.length) return refuse(404, projectGone);
+  const bound =
+    taskId && !projectId
+      ? await boundProjects(services, shown, taskId)
+      : chosen;
   if (!bound)
     return refuse(
       502,
@@ -81,9 +90,16 @@ export async function startRun(
 ): Promise<Answer> {
   const { bots, projects, services } = ducky;
   if (chatJobs.includes(run.profile)) return refuse(400, onlyFromProject);
-  const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
+  if (run.taskId && run.projectId)
+    return refuse(400, "Start the task from its project.");
+  const place = await placeRun(
+    ...([ducky, catalog, run.orchestrator] as const),
+    ...([run.taskId, run.projectId] as const),
+  );
   if ("status" in place) return place;
   const { current, bound } = place;
+  if (bound.length && !bound.some((p) => usesTool(p, run.orchestrator)))
+    return refuse(409, toolOff(run.orchestrator));
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)
     return refuse(400, "Select a linked pull request from a project task.");
   if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))

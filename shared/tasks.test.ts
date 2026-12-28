@@ -5,6 +5,7 @@ import { globalPrompt, launchPrompt } from "./launch.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { suggestedTracker, taskFromPath, taskReferences } from "./tasks.ts";
+import { withServices } from "./services.ts";
 
 const requestId = "11111111-1111-4111-8111-111111111111";
 const request: LaunchRequest = {
@@ -28,7 +29,7 @@ const data = (tracker: "asana" | "github", ids: string[]): Snapshot => ({
     parentId: i ? ids[0] : undefined,
   })),
   projects: [
-    {
+    withServices({
       id: requestId,
       name: "App",
       repository: "Example/App",
@@ -39,7 +40,7 @@ const data = (tracker: "asana" | "github", ids: string[]): Snapshot => ({
         tracker === "asana"
           ? { tracker, kind: "project", id: "7" }
           : { tracker },
-    },
+    }),
   ],
 });
 

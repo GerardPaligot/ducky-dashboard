@@ -47,16 +47,8 @@ await proveDemo(async (demo) => {
     await page.getByText("Fix native input focus… · Reviewer").count(),
     0,
   );
-  // The button says what is missing.
-  await button("Crashes").click();
-  await map.getByText("WebView.onTouchEvent").click();
-  await dialog.getByRole("heading", { name: "WebView.onTouchEvent" }).waitFor();
-  assert(await start.isDisabled());
-  await dialog
-    .getByText("Add the project of DUCKY_REPOSITORY to Ducky first.")
-    .waitFor();
-  await shot("not-followed");
-  await page.keyboard.press("Escape");
+  // Its crashes leave with it, because no other project has an app.
+  assert.equal(await button("Crashes").count(), 0);
 
   // Without a project, there is nothing to follow.
   await removed("notes");
@@ -78,6 +70,7 @@ await proveDemo(async (demo) => {
   await button("Add").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Fix native input focus… · Reviewer").waitFor();
+  // The project comes back with its services.
   await button("Crashes").click();
   await map.getByText("WebView.onTouchEvent").click();
   assert(await start.isEnabled());

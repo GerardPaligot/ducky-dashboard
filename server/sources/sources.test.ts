@@ -10,6 +10,7 @@ import { type Read } from "./run.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
 
 const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
+const app = "com.example.app";
 const parentTask: TaskSource = { tracker: "asana", kind: "task", id: "91" };
 
 // Links the Asana project 7, which these tests read.
@@ -19,7 +20,10 @@ function linkedSources(read: Read, origin?: string) {
     ...sources,
     readSources: (ids?: string[], hints?: AgentHints) =>
       sources.readSources(ids, hints, [
-        { tasks: android, repository: "example/app" },
+        {
+          ...{ tasks: android, repository: "example/app" },
+          services: { crashes: { app } },
+        },
       ]),
   };
 }
@@ -75,8 +79,8 @@ function fixture(command: string, args: string[]) {
         type: "ANR",
         reports: [
           {
-            frames: ["com.duckduckgo.Main"],
-            blockedBy: ["com.duckduckgo.Lock"],
+            frames: ["com.example.Main"],
+            blockedBy: ["com.example.Lock"],
             reportText: "private",
           },
         ],
@@ -144,11 +148,11 @@ test("joins task references, preserves failure and reports only filtered frames"
   assert.equal(data.prs[0]?.ci, "failed");
   assert.equal(data.prs[0]?.review, "changes");
   assert.equal(data.issues[0]?.users, "100+");
-  const summary = await readTrace(data.issues[0]!.id);
+  const summary = await readTrace(app, data.issues[0]!.id);
   assert.match(summary, /Main/);
   assert.match(summary, /Lock/);
   assert.doesNotMatch(summary, /private/);
-  await assert.rejects(readTrace("--help"));
+  await assert.rejects(readTrace(app, "--help"));
 });
 
 test("keeps working sources and never echoes provider errors", async () => {
@@ -1245,11 +1249,16 @@ test("the linked projects share one limit of Asana commands", async () => {
   let reads = 0;
   const { readSources } = sourcesOf(async (command, args) => {
     if (command === "gh") return [];
+    if (args[0] === "projects") {
+      const gid = args[args.indexOf("--project") + 1];
+      return { data: { gid, name: "List", workspace: { gid: "1" } } };
+    }
     if (args[0] !== "tasks") return fixture(command, args);
     most = Math.max(most, ++now);
     reads++;
     await new Promise((resolve) => setImmediate(resolve));
     now--;
+    const list = args[args.indexOf("--project") + 1];
     // One that fails must leave its place to the next.
     if (args.includes("105")) throw Error("private");
     return {
@@ -1258,13 +1267,14 @@ test("the linked projects share one limit of Asana commands", async () => {
         : Array.from({ length: 20 }, (_, i) => ({
             ...task,
             gid: String(100 + i),
+            projects: [{ gid: list, name: "List" }],
             num_subtasks: 1,
           })),
     };
   });
-  const projects = ["one", "two", "three"].map((name) => ({
-    tasks: android,
-    repository: "example/" + name,
+  const projects = ["7", "8", "9"].map((id) => ({
+    tasks: { ...android, id },
+    repository: "example/app",
   }));
   assert.equal((await readSources([], undefined, projects)).tasks.length, 20);
   assert.equal(reads, 63);

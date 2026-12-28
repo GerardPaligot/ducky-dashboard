@@ -35,10 +35,11 @@ import {
 import { type LocalFinding } from "../shared/schema/local.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { pausedReason } from "../shared/services.ts";
 import { launch, type Planning } from "./launch.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { findLinked } from "./linked.ts";
-import { type Catalog } from "./orchestrators/index.ts";
+import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { fateIn, fateOf } from "./results.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -129,7 +130,7 @@ export function createLessons(
   stores: Stores,
   slots: Slots,
   turnOf: ReturnType<typeof createWorkflows>["turnOf"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -364,6 +365,8 @@ export function createLessons(
       return project.status === 404
         ? lessons.remove(id)
         : wait({ note: project.body.error });
+    const paused = pausedReason(project, "code");
+    if (paused) return wait({ note: paused });
     const bot = learnerOf(bots.list(), project.sourceId);
     if (!bot) return stop(noLearner);
     const held = slots.held(catalog, {
@@ -408,7 +411,11 @@ export function createLessons(
       // The last points of the hour are for work that somebody waits for.
       services.points.level() === "reserve" ? [] : lessons.weekly(),
     );
-    const due = projects.list().filter((p) => weekly.has(p.id) && isDue(p.id));
+    const due = projects
+      .list()
+      .filter(
+        (p) => weekly.has(p.id) && isDue(p.id) && !pausedReason(p, "code"),
+      );
     for (const project of due)
       await turn(project.id, async () => {
         if (!isDue(project.id)) return;

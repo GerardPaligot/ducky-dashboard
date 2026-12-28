@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import {
   countWords,
   defaultFormat,
@@ -520,7 +521,7 @@ await prove(
     synthetic.errors = {};
     synthetic.bots = [cook, sage];
     synthetic.projects = [
-      {
+      withServices({
         id: projectId,
         name: "Example project",
         repository: "example/android",
@@ -528,7 +529,7 @@ await prove(
         workspaceId: "demo",
         sourceId: "p1",
         tasks: { tracker: "asana", kind: "project", id: "345" },
-      },
+      }),
     ];
     // Each request brings the time of the page, which can reload before the answer.
     await page.addInitScript(() => {

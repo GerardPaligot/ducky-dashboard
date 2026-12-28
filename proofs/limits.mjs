@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
@@ -304,11 +305,12 @@ await prove(async (tools) => {
     ...{ id: "42", title: "Sample task", url: "" },
     projects: [{ id: "7", name: "Backlog" }],
   };
-  const project = (id, name) => ({
-    ...{ id, name, repository: "example/app", sourceId: root },
-    ...{ workspaceId: root, workspaceName: "Base" },
-    tasks: { tracker: "asana", kind: "project", id: "7" },
-  });
+  const project = (id, name) =>
+    withServices({
+      ...{ id, name, repository: "example/app", sourceId: root },
+      ...{ workspaceId: root, workspaceName: "Base" },
+      tasks: { tracker: "asana", kind: "project", id: "7" },
+    });
   const server = { posts: [], limits: undefined, refused: undefined };
   const planned = {
     ...{ id: crypto.randomUUID(), title: "Sample plan", awaited: "Sample" },

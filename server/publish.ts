@@ -15,7 +15,7 @@ import {
 } from "../shared/schema/tools.ts";
 import { countChanges } from "./changes.ts";
 import { expandHome } from "./config.ts";
-import { accessTo, originProblem } from "./linked.ts";
+import { accessTo, originProblem, seenAt } from "./linked.ts";
 import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import { type Git } from "./git.ts";
 import { NotStarted, real, type Catalog } from "./orchestrators/index.ts";
@@ -237,6 +237,7 @@ export async function readWork(
         .files(place, rows, { branch, base })
         .catch(() => undefined);
       if (files === undefined) return;
+      const seen = seenAt(projects, catalog, sourceId);
       unsent.set(agent.id, {
         repository,
         branch,
@@ -246,8 +247,8 @@ export async function readWork(
         taskId: workTaskOf(agent),
         ...(here?.reviewed && { reviewed: here.reviewed }),
         draft: projects.prefersDraft(sourceId),
-        blocked: catalog.errors.length
-          ? uncheckedTools(catalog)
+        blocked: seen.errors.length
+          ? uncheckedTools(seen)
           : !remote
             ? unreadBranch
             : (whyBlocked(
@@ -320,8 +321,12 @@ export async function publish(
   };
   const check = async () => {
     const { catalog, rows, workTaskOf, reviewedIn } = await read();
-    if (catalog.errors.length)
-      throw new NotStarted(uncheckedTools(catalog) + nothing, true);
+    const seen = seenAt(
+      ...([projects, catalog] as const),
+      catalog.agents.find((a) => a.id === agentId)?.sourceId,
+    );
+    if (seen.errors.length)
+      throw new NotStarted(uncheckedTools(seen) + nothing, true);
     // Its agent can be missing for the same reason, so this comes first.
     const access =
       workflow &&

@@ -21,6 +21,7 @@ import {
   type ShownRun,
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
+import { withServices } from "../../../shared/services.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
 
@@ -37,7 +38,7 @@ export const source: SourceProject = {
   workspaces: [{ id: "ws-9", name: "Main" }],
 };
 
-export const project: DuckyProject = {
+export const project: DuckyProject = withServices({
   id: "songs",
   sourceId: source.id,
   workspaceId: "ws-9",
@@ -45,7 +46,7 @@ export const project: DuckyProject = {
   tasks: { tracker: "github" },
   name: "songs",
   repository,
-};
+});
 
 export const place: ReviewPlace = {
   ...{ sourceId: source.id, in: "ducky", summary: true },

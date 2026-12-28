@@ -97,9 +97,10 @@ function check(path: string): FolderCheck {
     workspaces: source?.workspaces ?? [],
     links: projects!
       .filter((p) => p.sourceId === id)
-      .map(({ name, tasks, workspaceId, workspaceName }) => ({
+      .map(({ name, services, tasks, workspaceId, workspaceName }) => ({
         ...{ name, tasks, workspaceId, workspaceName },
         gone: false,
+        app: services.crashes?.app,
       })),
   };
 }

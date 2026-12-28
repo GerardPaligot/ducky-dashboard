@@ -72,3 +72,34 @@ test("the switch of the demo removes the reason of a pause, and nothing else doe
     reason: undefined,
   });
 });
+
+test("the demo changes and pauses the services of a project", async () => {
+  const project = async (name: string) =>
+    (await ask("/api/snapshot")).body.projects.find(
+      (p: { name: string }) => p.name === name,
+    );
+  const { id, services, tasks } = await project("Browser");
+  const pause = async (paused: boolean) => {
+    const request = { projectId: id, role: "code", paused };
+    assert.equal((await ask("/api/projects/pause", request)).status, 200);
+    return !!(await project("Browser")).services.code.pausedAt;
+  };
+  assert.equal(await pause(true), true);
+  assert.equal(await pause(false), false);
+  const save = (app?: string) =>
+    ask("/api/projects/services", {
+      ...{ projectId: id, tools: ["paseo"], tasks, app },
+    });
+  const refused = await save("com.example.private");
+  assert.notEqual(refused.status, 200);
+  assert.deepEqual(
+    (await project("Browser")).services.crashes,
+    services.crashes,
+  );
+  assert.equal((await save()).status, 200);
+  const now = await project("Browser");
+  assert.deepEqual(now.services.agents.tools, ["paseo"]);
+  assert.equal(now.services.crashes, undefined);
+  // No other project of the demo has an app, so no report is left.
+  assert.deepEqual((await ask("/api/snapshot")).body.issues, []);
+});

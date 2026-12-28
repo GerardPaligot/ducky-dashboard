@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -217,7 +218,7 @@ async function live() {
   const builder = bot("/work/app", "Builder", { kind: "optimizer" });
   const reviewer = bot("/work/app", "Reviewer", { kind: "reviewer" });
   let bots = [builder, fixerBot, reviewer];
-  const project = {
+  const project = withServices({
     id,
     name: "Backlog",
     repository: "example/app",
@@ -225,7 +226,7 @@ async function live() {
     workspaceId: "/work/app",
     workspaceName: "Base",
     tasks: { tracker: "asana", kind: "project", id: "7" },
-  };
+  });
   // A project that is used for some time: 30 more agents ended, some on the same task.
   const agents = [
     writer,

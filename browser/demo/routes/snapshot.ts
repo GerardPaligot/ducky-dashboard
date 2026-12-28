@@ -21,6 +21,7 @@ import { repository } from "../data/basics.ts";
 import { earlier } from "../data/checks.ts";
 import { overlaps } from "../data/overlaps.ts";
 import { findingsIn } from "../findings.ts";
+import { servicesOf } from "../services.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { withChats } from "./chats.ts";
@@ -83,12 +84,16 @@ function overview(): Snapshot {
     },
   );
   const prs = data.prs.filter((p) => shown(repositoryOf(p.url)));
-  const projects = data.projects!.filter((p) => inDucky(p.sourceId));
+  const projects = data
+    .projects!.filter((p) => inDucky(p.sourceId))
+    .map((p) => ({ ...p, uses: servicesOf(p, data) }));
   const own = new Set(projects.flatMap(tasksOf).map((t) => t.id));
   const linked = new Set([
     ...agents.flatMap((a) => taskIds(a, data)),
     ...prs.flatMap((p) => p.taskIds ?? p.taskId ?? []),
   ]);
+  const projectsWith = (app: string) =>
+    projects.some((p) => p.services.crashes?.app === app);
   // One that was merged or closed has nothing to compare any more.
   const inProgress = ({ item }: Side) =>
     prs.some((p) => p.url === item) || agents.some((a) => a.id === item);
@@ -106,6 +111,7 @@ function overview(): Snapshot {
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
+    issues: data.issues.filter((i) => projectsWith(i.app)),
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),
     ),

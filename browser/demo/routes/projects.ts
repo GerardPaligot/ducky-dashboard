@@ -4,6 +4,10 @@ import {
   type ProjectRequest,
   type SourceProject,
 } from "../../../shared/schema/projects.ts";
+import {
+  type PauseRequest,
+  type ServicesRequest,
+} from "../../../shared/schema/services.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
 import { type AsanaSource } from "../../../shared/schema/tasks.ts";
@@ -19,6 +23,7 @@ import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { withChats } from "./chats.ts";
+import { usesTool, withServices } from "../../../shared/services.ts";
 
 function search(term: string): AsanaSource[] {
   const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;
@@ -90,7 +95,9 @@ export function withOutage(data: Snapshot): Snapshot {
     sources,
     projects: data.projects?.map((project) => ({
       ...project,
-      outage: sources?.find((s) => s.id === project.sourceId)?.outage,
+      outage: usesTool(project, silent)
+        ? sources?.find((s) => s.id === project.sourceId)?.outage
+        : undefined,
     })),
     agents: data.agents.map((agent) =>
       agent.orchestrator === silent ? { ...agent, reusable: false } : agent,
@@ -175,7 +182,7 @@ function remove(sourceId: string) {
 function link(
   request: Extract<ProjectRequest, { tasks: unknown }>,
 ): DuckyProject {
-  const { sourceId, tasks } = request;
+  const { app, orchestrators, sourceId, tasks } = request;
   const linked = read().projects!.find(
     (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
   );
@@ -189,18 +196,24 @@ function link(
     ("workspaceId" in request
       ? { id: sourceId, name: "Main checkout" }
       : { id: crypto.randomUUID(), name: request.workspaceName });
-  const project: DuckyProject = {
-    id: crypto.randomUUID(),
-    sourceId,
-    workspaceId: workspace.id,
-    workspaceName: workspace.name,
-    tasks,
-    name:
-      tasks.tracker === "asana"
-        ? search(tasks.id)[0].name
-        : shortName(source.repository!),
-    repository: source.repository!,
-  };
+  const project: DuckyProject = withServices(
+    {
+      id: crypto.randomUUID(),
+      sourceId,
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      tasks,
+      name:
+        tasks.tracker === "asana"
+          ? search(tasks.id)[0].name
+          : shortName(source.repository!),
+      repository: source.repository!,
+    },
+    {
+      agents: { tools: orchestrators.length ? orchestrators : undefined },
+      crashes: app ? { app } : undefined,
+    },
+  );
   change((old) => ({
     ...old,
     projects: [...old.projects!, project],
@@ -215,6 +228,73 @@ function link(
     ),
   }));
   return project;
+}
+
+const save = (project: DuckyProject) =>
+  change((old) => ({
+    ...old,
+    projects: old.projects!.map((p) => (p.id === project.id ? project : p)),
+  }));
+
+// The one app that nobody can read in the demo.
+function checkApp(app?: string) {
+  if (app?.endsWith(".private"))
+    throw new Refusal(
+      502,
+      "Play Console does not show this app to your account. Check its ID, and that your account can see it in Play Console. Nothing was changed.",
+    );
+}
+
+function changeServices({ app, projectId, tasks, tools }: ServicesRequest) {
+  const project = projectOf(projectId);
+  const { services, sourceId } = project;
+  const { plans, projects, workflows } = read();
+  if (!sameSource(project.tasks, tasks)) {
+    const held = [
+      ...plans!.list
+        .filter((p) => p.request.projectId === projectId)
+        .map((p) => `the planned agent of “${p.title}”`),
+      ...workflows!.runs
+        .filter(
+          (r) =>
+            r.projectId === projectId &&
+            !r.dismissed &&
+            r.state.kind !== "stopped",
+        )
+        .map((r) => `the workflow of “${r.title}”`),
+    ];
+    if (held.length)
+      throw new Refusal(
+        409,
+        `The task list cannot change while Ducky works on it. End this first: ${held.join(", ")}. Nothing was changed.`,
+      );
+    if (
+      projects!.some(
+        (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
+      )
+    )
+      throw new Refusal(
+        409,
+        "Another project of this folder already has these tasks. Choose others. Nothing was changed.",
+      );
+  }
+  if (app !== services.crashes?.app) checkApp(app);
+  add({ sourceId, orchestrators: tools });
+  save({
+    ...project,
+    tasks,
+    name: sameSource(project.tasks, tasks)
+      ? project.name
+      : tasks.tracker === "asana"
+        ? search(tasks.id)[0].name
+        : shortName(project.repository),
+    services: {
+      ...services,
+      agents: { tools },
+      tasks: { source: tasks },
+      crashes: app ? { ...services.crashes, app } : undefined,
+    },
+  });
 }
 
 export const projects: Route[] = [
@@ -232,13 +312,40 @@ export const projects: Route[] = [
     method: "POST",
     path: "/api/projects",
     answer({ value }: Call<ProjectRequest>) {
+      if ("tasks" in value) {
+        checkApp(value.app);
+        add(value);
+        return { project: link(value) };
+      }
       add(value);
-      if ("tasks" in value) return { project: link(value) };
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/projects/pause",
+    answer({ value: { paused, projectId, role } }: Call<PauseRequest>) {
+      const project = projectOf(projectId);
+      const service = project.services[role];
+      if (!service)
+        throw new Refusal(
+          409,
+          "This project does not use Play Console any more.",
+        );
+      const pausedAt = paused ? new Date().toISOString() : undefined;
+      save({
+        ...project,
+        services: { ...project.services, [role]: { ...service, pausedAt } },
+      });
     },
   },
   {
     method: "POST",
     path: "/api/projects/remove",
     answer: ({ value }: Call<{ sourceId: string }>) => remove(value.sourceId),
+  },
+  {
+    method: "POST",
+    path: "/api/projects/services",
+    answer: ({ value }: Call<ServicesRequest>) => changeServices(value),
   },
 ];

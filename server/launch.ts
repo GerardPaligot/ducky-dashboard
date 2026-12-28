@@ -56,6 +56,7 @@ import {
   taskLabel,
   trackerOf,
 } from "../shared/tasks.ts";
+import { pausedReason, toolOff, usesTool } from "../shared/services.ts";
 import { screenshotFolder } from "../shared/screenshots.ts";
 import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
 import {
@@ -67,7 +68,7 @@ import {
 } from "../shared/workflows.ts";
 import { giveDesign } from "./approved.ts";
 import { expandHome } from "./config.ts";
-import { accessTo, findLinked } from "./linked.ts";
+import { accessTo, findLinked, seenBy } from "./linked.ts";
 import {
   changed,
   checkFindings,
@@ -89,12 +90,14 @@ import {
   describeAgents,
   sourceRef,
   type Catalog,
+  type Directory,
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { ownerOf } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { readBroken, whyRepaired } from "./repairs.ts";
 import { type Projects, type Services } from "./services.ts";
+import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { hideFolder } from "./specs.ts";
 import { type Bots } from "./storage/bots.ts";
@@ -116,11 +119,19 @@ export async function context(
   project: DuckyProject,
   taskId: string,
   selected: number | "all" | null = "all",
+  // For a page of a project that paused something. It shows what was read last.
+  older = false,
 ) {
   const missing = { status: 404, error: "This task is not in this project." };
   const tracker = project.tasks.tracker;
   const data = {
-    ...(await services.readProjectSources(project.tasks, project.repository)),
+    ...(await services.readProjectSources(
+      project.tasks,
+      project.repository,
+      older ? [taskId] : [],
+      undefined,
+      older,
+    )),
   };
   const listed = data.tasks.some((t) => t.id === taskId && !t.linkedOnly);
   const unread = data.errors.asana;
@@ -134,21 +145,27 @@ export async function context(
   // A restricted task hides the whole list, so this one must not show alone.
   if (!listed && tracker === "asana" && unread)
     return { status: 502, error: unread };
-  const task = await services
-    .readTaskDetail(
-      taskId,
-      project.repository,
-      listed ? undefined : project.tasks,
-    )
-    .catch((error: unknown) => {
-      throw error instanceof Refusal
-        ? error
-        : new Refusal(
-            502,
-            "Ducky could not read this task. " +
-              explain(trackerServices[tracker], error),
-          );
-    });
+  const isHeld = !!project.services.tasks.pausedAt;
+  const known = data.tasks.find((t) => t.id === taskId);
+  if (isHeld && !known) throw new Paused("tasks");
+  const task =
+    isHeld && known
+      ? known
+      : await services
+          .readTaskDetail(
+            taskId,
+            project.repository,
+            listed ? undefined : project.tasks,
+          )
+          .catch((error: unknown) => {
+            throw error instanceof Refusal
+              ? error
+              : new Refusal(
+                  502,
+                  "Ducky could not read this task. " +
+                    explain(trackerServices[tracker], error),
+                );
+          });
   if (task.id !== taskId) return missing;
   // The lists do not hold every task, so the task itself says where it belongs.
   if (!listed) {
@@ -512,8 +529,8 @@ export async function launch(
   bots: Bots,
   workflows: Workflows,
   designs: Pick<Designs, "all">,
-  catalog: Catalog,
-  directory: () => Promise<Catalog>,
+  everything: Catalog,
+  everyAnswer: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -598,8 +615,11 @@ export async function launch(
   }
   // It works in the worktree of the design.
   const inDesign = !!request.design && request.design.kind !== "write";
-  const project = findLinked(projects, catalog, projectId);
+  const project = findLinked(projects, everything, projectId);
   if ("status" in project) return project;
+  const catalog = seenBy(project, everything);
+  // An agent of any tool can work in the checkout or on the branch of this launch.
+  const directory = async () => seenBy(project, await everyAnswer("every"));
   const source = catalog.sources.find(
     (d) => d.project.id === project.sourceId,
   )!;
@@ -614,6 +634,16 @@ export async function launch(
   };
   const existing = replay();
   if (existing) return existing;
+  if (!request.existingAgentId && !usesTool(project, request.orchestrator))
+    return error(409, toolOff(request.orchestrator));
+  const paused = pausedReason(
+    project,
+    ...(taskId ? (["tasks"] as const) : []),
+    ...(prNumber || planning.local || repair || learns || applied
+      ? (["code"] as const)
+      : []),
+  );
+  if (paused) return error(502, paused);
   const undecided = applied && planning.gate?.();
   if (undecided) return error(409, undecided);
   const { local } = planning;

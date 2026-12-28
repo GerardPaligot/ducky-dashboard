@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
+import { appId, projectServices, serviceStatus } from "./services.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -43,12 +44,18 @@ export const duckyProject = z.object({
   workspaceId: resourceId,
   workspaceName: text,
   tasks: taskSource,
+  // `repository` and `tasks` above are short names for what is here.
+  services: projectServices,
 });
 
 export type DuckyProject = z.infer<typeof duckyProject>;
 
 // A project as the page shows it.
-export const linkedProject = duckyProject.extend({ outage: outage.optional() });
+export const linkedProject = duckyProject.extend({
+  outage: outage.optional(),
+  // The services that it uses, in the order of the roles. Only the overview has them.
+  uses: z.array(serviceStatus).optional(),
+});
 
 export type LinkedProject = z.infer<typeof linkedProject>;
 
@@ -76,17 +83,20 @@ export const workspaceTitle = text
 
 const added = {
   sourceId: resourceId,
-  // Where to add the folder first. A tool that already has it changes nothing.
+  // The agent tools of the project. One that lacks the folder gets it first. Without any,
+  // the project has every tool that has the folder.
   orchestrators: z.array(orchestratorId).max(2).default([]),
 };
+
+// The app whose crashes it shows.
+const linkedTo = { ...added, tasks: taskSource, app: appId.optional() };
 
 export const projectRequest = z.union([
   // Without tasks for now, or with the links that it had before it was removed.
   z.strictObject(added),
-  z.strictObject({ ...added, tasks: taskSource, workspaceId: resourceId }),
+  z.strictObject({ ...linkedTo, workspaceId: resourceId }),
   z.strictObject({
-    ...added,
-    tasks: taskSource,
+    ...linkedTo,
     orchestrator: orchestratorId,
     workspaceName: workspaceTitle,
   }),

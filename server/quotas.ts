@@ -1,5 +1,8 @@
 import { type Quotas } from "../shared/schema/quotas.ts";
-import { orchestratorNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type QuotaStore } from "./storage/quotas.ts";
@@ -15,12 +18,14 @@ const tooOld = 5 * 60_000;
 export function createQuotas(
   { failures, orchestrators }: Pick<Services, "failures" | "orchestrators">,
   store: QuotaStore,
+  isUsed: (tool: OrchestratorId) => boolean = () => true,
 ) {
   const errors: NonNullable<Quotas["errors"]> = {};
   async function read() {
     await Promise.all(
       orchestrators.map(async (tool) => {
-        if (!tool.quotas) return;
+        if (!isUsed(tool.id)) delete errors[tool.id];
+        if (!tool.quotas || !isUsed(tool.id)) return;
         const name = orchestratorNames[tool.id];
         const start = Date.now();
         try {

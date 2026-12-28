@@ -454,7 +454,7 @@ test("What the owner started by hand since the copy still stands for the step", 
       );
     add(uuid(901), "projectId", "later");
     w.sql(
-      "INSERT INTO projects SELECT 'later', 'later', taskSource, 'later', name, workspaceName, 'example/later' FROM projects LIMIT 1",
+      "INSERT INTO projects SELECT 'later', 'later', taskSource, 'later', name, workspaceName, 'example/later', services FROM projects LIMIT 1",
     );
     add(uuid(902), "'later'", "review-fixer");
   }

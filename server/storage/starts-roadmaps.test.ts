@@ -88,7 +88,7 @@ test("A restore from before its project was added pauses the starts, and keeps t
   await l.run([step(1), step(2, { after: after("step-1") })]);
   const late = "00000000-0000-4000-8000-000000000077";
   w.sql(
-    "INSERT INTO projects VALUES (?,?,?,?,?,?,?)",
+    "INSERT INTO projects (id,sourceId,taskSource,workspaceId,name,workspaceName,repository) VALUES (?,?,?,?,?,?,?)",
     ...[late, w.root, "asana:project:9", w.root + "/x"],
     ...["Late", "Main", "example/app"],
   );

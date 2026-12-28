@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
@@ -77,6 +78,16 @@ await prove(async (tools) => {
   await page.getByRole("alert").waitFor();
   assert(requests.some((r) => r.endsWith("/api/snapshot")));
   const synthetic = await answerOverview(page);
+  synthetic.projects = [
+    withServices(
+      {
+        ...{ id: "crashing", name: "Example", repository: "example/app" },
+        ...{ sourceId: "p1", workspaceId: "p1", workspaceName: "Base" },
+        tasks: { tracker: "github" },
+      },
+      { crashes: { app: "com.example.app" } },
+    ),
+  ];
   const mutations = [];
   await page.route("**/api/**", (route) => {
     const req = route.request();
@@ -93,7 +104,15 @@ await prove(async (tools) => {
   await map.getByText("Crash sample").click();
   await button("Sample report").click();
   await dialog.getByText("Sample text").waitFor();
-  await page.keyboard.press("Escape");
+  // The agent starts in the project that has this app.
+  await dialog.getByText(/^Example · CRASH/).waitFor();
+  await button("Investigate with dstack").click();
+  await dialog.getByText("Example · Play Console").waitFor();
+  await button("Start run").click();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  const [[, crash]] = mutations.splice(0);
+  assert.equal(crash.projectId, "crashing");
+  assert.equal(crash.taskId, undefined);
   await map.getByText("Test session").click();
   assert.equal(await dialog.getByRole("textbox").count(), 0);
   assert.equal(

@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { type Issue } from "../../shared/schema/issues.ts";
+import { namespaceOf } from "../../shared/services.ts";
+import { Refusal } from "../refusal.ts";
+import { explain } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 const bucket = z.enum(["0", "1-9", "10-99", "100+"]).nullish();
@@ -20,25 +23,49 @@ const sample = z.object({
   blockedBy: z.array(z.string()).optional(),
 });
 
-function vitals(read: Read, kind: Issue["kind"], issue?: string) {
-  return read("uv", [
-    "run",
-    "--no-project",
-    "scripts/vitals.py",
-    "--auth",
-    "adc",
-    "--package",
-    "com.duckduckgo.mobile.android",
-    "--namespace",
-    "com.duckduckgo",
-    "--type",
-    kind.toUpperCase(),
-    ...(issue ? ["--issue=" + issue] : ["--limit", "10"]),
+const vitals = (read: Read, app: string, args: string[]) =>
+  read("uv", [
+    ...["run", "--no-project", "scripts/vitals.py", "--auth", "adc"],
+    ...["--package", app, ...args],
   ]);
+
+const reports = (
+  read: Read,
+  app: string,
+  kind: Issue["kind"],
+  args: string[],
+) =>
+  vitals(read, app, [
+    ...["--namespace", namespaceOf(app), "--type", kind.toUpperCase()],
+    ...args,
+  ]);
+
+// Whether Ducky can read the reports of an app, before a project uses it. Its refusal
+// says why not.
+export async function checkApp(read: Read, app: string) {
+  try {
+    await vitals(read, app, ["--doctor"]);
+  } catch (error) {
+    throw new Refusal(
+      502,
+      `Ducky cannot read the crashes of ${app}. ${whyNot(error)} Nothing was changed.`,
+    );
+  }
+}
+
+// The script says these for the answers of Google. Nothing else of its output may reach
+// the page.
+function whyNot(error: unknown) {
+  const said =
+    error instanceof Error && "stderr" in error ? String(error.stderr) : "";
+  return /Play returned HTTP 40[034]/.test(said)
+    ? "Check its ID, and that your account can see it in Play Console."
+    : explain("Play Console", error);
 }
 
 export async function issues(
   read: Read,
+  app: string,
   kind: Issue["kind"],
 ): Promise<Issue[]> {
   const page = z
@@ -46,9 +73,10 @@ export async function issues(
       type: z.literal(kind.toUpperCase()),
       issues: z.array(issueSchema),
     })
-    .parse(await vitals(read, kind));
+    .parse(await reports(read, app, kind, ["--limit", "10"]));
   return page.issues.map((i) => ({
     id: i.id,
+    app,
     kind,
     title: i.cause || i.location || kind.toUpperCase() + " " + i.id,
     users: i.users ?? undefined,
@@ -60,15 +88,15 @@ export async function issues(
   }));
 }
 
-export async function summary(read: Read, issue: Issue) {
-  const { reports } = z
+export async function summary(read: Read, app: string, issue: Issue) {
+  const { reports: found } = z
     .object({
       issue: z.literal(issue.id),
       type: z.literal(issue.kind.toUpperCase()),
       reports: z.array(sample),
     })
-    .parse(await vitals(read, issue.kind, issue.id));
-  const report = reports[0];
+    .parse(await reports(read, app, issue.kind, ["--issue=" + issue.id]));
+  const report = found[0];
   if (!report) return "No sample available in the last 24 complete UTC hours.";
   return [
     report.version && "Version " + report.version,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
@@ -68,24 +69,19 @@ await prove(async ({ page, map, base, shot }) => {
   await page.goto(base);
   // Without a project, there is nothing to suggest.
   await next.getByText("Link a project to see").waitFor();
-  // The menu says how Asana is only when something asks it.
+  // The menu has only what something in Ducky uses, which is the tool of its folder.
   const sources = page.locator(".sources");
-  const asana = sources.getByText("Asana", { exact: true });
-  await sources.getByText("GitHub", { exact: true }).waitFor();
-  assert.equal(await asana.count(), 0);
-  synthetic.errors = { asana: "Unavailable" };
-  await page.reload();
-  await asana.and(page.locator(".failed")).waitFor();
+  await sources.getByText("Paseo", { exact: true }).waitFor();
+  assert.equal(await sources.locator(".status").count(), 1);
   synthetic.errors = {};
   await page.reload();
   await next.getByText("Link a project to see").waitFor();
-  assert.equal(await asana.count(), 0);
   assert.equal(await warning.count(), 0);
   await shot("unlinked");
   await next.getByRole("button", { name: "Open Projects" }).click();
   await map.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   synthetic.projects = [
-    {
+    withServices({
       id: "one",
       name: "Example",
       repository: "example/app",
@@ -93,7 +89,8 @@ await prove(async ({ page, map, base, shot }) => {
       workspaceId: "w1",
       workspaceName: "Base",
       tasks: { tracker: "asana", kind: "project", id: "7" },
-    },
+      uses: [{ id: "asana", role: "tasks" }],
+    }),
   ];
   synthetic.errors = {};
   synthetic.tasks = [
@@ -109,7 +106,8 @@ await prove(async ({ page, map, base, shot }) => {
   await next
     .getByText("No task is ready to start. 1 task is blocked.")
     .waitFor();
-  await asana.and(page.locator(".passed")).waitFor();
+  const asana = sources.locator(".passed").getByText("Asana", { exact: true });
+  await asana.waitFor();
   assert.equal(await warning.count(), 0);
   await shot("empty");
   synthetic.errors = { github: "Unavailable" };

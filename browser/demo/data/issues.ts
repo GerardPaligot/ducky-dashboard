@@ -1,12 +1,14 @@
 import { type Issue } from "../../../shared/schema/issues.ts";
 
+export const app = "com.example.browser";
+
 export const issues: Issue[] = [
   "WebView.onTouchEvent",
   "TabRepository.restoreTabs",
   "AutofillService.onFillRequest",
   "SettingsActivity.onCreate",
 ].map((title, i) => ({
-  title,
+  ...{ app, title },
   id: String(i),
   kind: i % 2 ? "anr" : "crash",
   users: i < 2 ? "10-99" : "1-9",

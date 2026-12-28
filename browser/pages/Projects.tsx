@@ -18,6 +18,7 @@ import { Empty, Section } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
 import { fullName, projectCards, type ProjectCard } from "../lib/projects.ts";
+import { noticeOf } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
 import { age, queue } from "../lib/work.ts";
 import { Attention } from "./Attention.tsx";
@@ -41,8 +42,15 @@ function Projects() {
     <>
       {outage && <OutageNotice outage={outage} />}
       {Object.entries(shown.errors)
-        // The notice above says it for the tools of this project.
-        .filter(([source]) => !(outage && source in orchestratorNames))
+        // The notice above says it for the tools of this project, and its services say
+        // the rest next to the tabs.
+        .filter(
+          ([source, reason]) =>
+            !(outage && source in orchestratorNames) &&
+            !project.uses?.some(
+              (s) => noticeOf[s.id] === source && s.problem === reason,
+            ),
+        )
         .map(([source, reason]) => (
           <div key={source} className="warning">
             {sources[source as keyof typeof sources]} · {reason}
@@ -155,7 +163,7 @@ function List() {
 }
 
 function Card({ card }: { card: ProjectCard }) {
-  const { go, show } = useDucky();
+  const { data, go, show } = useDucky();
   const { detail, hasPage, id, name, problem, repair } = card;
   const { repository, source, tracker } = card;
   const place = useRef<HTMLLIElement>(null);
@@ -205,6 +213,16 @@ function Card({ card }: { card: ProjectCard }) {
                 }}
               >
                 {repair}
+              </button>
+            )}
+            {data.projects?.some((p) => p.id === id) && (
+              <button
+                onClick={() => {
+                  setChoosing(false);
+                  show({ kind: "services", projectId: id });
+                }}
+              >
+                Services
               </button>
             )}
             <button

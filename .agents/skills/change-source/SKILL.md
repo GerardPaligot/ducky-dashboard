@@ -12,6 +12,7 @@ description: Fix or extend how Ducky reads tasks from Asana or GitHub Issues, Gi
 - Asana goes through the installed `asana-cli` skill, which reads the Keychain. Play Console goes through the installed `android-vitals` skill.
 - Keep `checkSensitivity` and `checkTask` on every Asana result. A restricted task hides the whole Asana list, on purpose.
 - Keep a failed read distinct from an empty one: set `errors.<source>` and keep the other sources working. For issues that key is `githubTasks`, because `github` is for pull requests.
+- Read only what a project uses. Every read about a repository, a task list or an app goes through the gate of `server/sources/gate.ts`. A refused read throws `Paused`, which is no failure. See [The services of a project](../../docs/flows/services.md).
 - Limit calls. A refresh runs every 15 seconds while a page is open. Use `cached` or `byKey` from `cache.ts`, and keep the limits on linked tasks and pull requests. Wrap the read in `watched`, so that the minute check waits for it and its failure is logged. A new read of GitHub goes through `graphql` of `github.ts` with a name, and gives its cache `pace.rest`. See [The points of GitHub](../../docs/flows/github.md).
 - Pass `late` only for what a page shows. A change must get the current answer or the failure.
 - Say why a read failed with `explain` from `problems.ts`. Never show or log the output of a command.

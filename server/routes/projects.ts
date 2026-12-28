@@ -3,17 +3,17 @@ import {
   projectRequest,
 } from "../../shared/schema/projects.ts";
 import { trackerNames } from "../../shared/tasks.ts";
+import { pauseRequest, servicesRequest } from "../../shared/schema/services.ts";
 import { bindProject } from "../bindings.ts";
+import { changeServices, pauseService } from "../project-services.ts";
+import { Refusal } from "../refusal.ts";
 import { ok, refuse, type Answer, type Call, type Routes } from "../route.ts";
+import { explain } from "../sources/problems.ts";
 import { isNow, shown } from "./snapshot.ts";
 
-export const projects: Routes = ({
-  directory,
-  projectView,
-  projects,
-  services,
-  stars,
-}) => {
+export const projects: Routes = (ducky) => {
+  const { everyTool, followServices, projectView, projects, services, stars } =
+    ducky;
   let writing = false;
   const exclusive =
     (write: (call: Call) => Promise<Answer>) => async (call: Call) => {
@@ -23,6 +23,7 @@ export const projects: Routes = ({
       try {
         return await write(call);
       } finally {
+        followServices();
         writing = false;
       }
     };
@@ -34,7 +35,14 @@ export const projects: Routes = ({
         const q = query.get("q")?.trim() ?? "";
         if (q.length > 512 || q.includes("\0"))
           return refuse(400, "Enter a project name, Asana URL or ID.");
-        return ok({ projects: await services.searchAsanaProjects(q) });
+        const found = await services
+          .searchAsanaProjects(q)
+          .catch((error: unknown) => {
+            throw error instanceof Refusal
+              ? error
+              : new Refusal(502, explain("Asana", error));
+          });
+        return ok({ projects: found });
       },
     },
     {
@@ -64,10 +72,20 @@ export const projects: Routes = ({
         return bindProject(
           services,
           projects,
-          directory,
+          everyTool,
           parsed.data,
           !!call.device,
         );
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/projects/pause",
+      answer: exclusive(async ({ value }) => {
+        const { data } = pauseRequest.safeParse(value);
+        return data
+          ? pauseService(ducky, data)
+          : refuse(400, "Choose a service of the project.");
       }),
     },
     {
@@ -82,6 +100,20 @@ export const projects: Routes = ({
         stars.remove(leaving.map((p) => p.id));
         projects.disable(sourceId);
         return ok();
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/projects/services",
+      answer: exclusive(async (call) => {
+        const { data } = servicesRequest.safeParse(call.value);
+        if (!data)
+          return refuse(
+            400,
+            "Choose an agent tool and the tasks. The ID of an app looks like com.example.app.",
+          );
+        call.failure = `Could not change the services. Check ${trackerNames[data.tasks.tracker]} and the agent tools, then try again.`;
+        return changeServices(ducky, data, !!call.device);
       }),
     },
   ];

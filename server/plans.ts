@@ -23,15 +23,22 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
+import {
+  pausedReason,
+  resumedAt,
+  toolOff,
+  usesTool,
+} from "../shared/services.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
 import { type Agents } from "./agents.ts";
-import { findLinked, hiddenIn } from "./linked.ts";
+import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { toolNames, uncheckedGitHub } from "./messages.ts";
 import {
   defaultBranch,
   fetchDefault,
   type Catalog,
+  type Directory,
 } from "./orchestrators/index.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
@@ -119,7 +126,7 @@ export function createPlanner(
   designs: Designs,
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -232,8 +239,10 @@ export function createPlanner(
       pr: pr ?? undefined,
       project: "status" in project ? undefined : project,
     });
-    if (!projects.list().some((p) => p.id === request.projectId))
-      return answer(stop("Its project is not in Ducky any more."));
+    const linked = projects.list().find((p) => p.id === request.projectId);
+    if (!linked) return answer(stop("Its project is not in Ducky any more."));
+    if (!usesTool(linked, orchestrator))
+      return answer(stop(toolOff(orchestrator)));
     if (silent(catalog, orchestrator))
       return answer(unchecked(toolNames([orchestrator])));
     if ("status" in project) return answer(wait(project.body.error));
@@ -511,13 +520,22 @@ export function createPlanner(
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
     const { afterOthers, condition, createdAt, idleSince = createdAt } = plan;
     const now = Date.now();
-    const since = Math.max(Date.parse(idleSince), heldUntil(heldOf(plan), now));
+    const linked = projects.list().find((p) => p.id === plan.request.projectId);
+    // Even one that waits for an agent starts from the code and reads its tasks.
+    const paused = linked && pausedReason(linked, "code", "tasks");
+    if (paused) return { verdict: wait(paused) };
+    const since = Math.max(
+      Date.parse(idleSince),
+      heldUntil(heldOf(plan), now),
+      linked ? resumedAt(linked) : 0,
+    );
     if (now - since > planDays * 86_400_000)
       return { verdict: stop(`${planDays} days have passed.`) };
     // Somebody can be on its task where Ducky cannot look now.
+    const { errors } = linked ? seenBy(linked, catalog) : catalog;
     const sure = (verdict: Verdict) =>
-      verdict.kind === "ready" && catalog.errors.length
-        ? unchecked(toolNames(catalog.errors))
+      verdict.kind === "ready" && errors.length
+        ? unchecked(toolNames(errors))
         : verdict;
     if (condition.type === "steps") {
       // First what it waits for, because that asks the task tracker for nothing.

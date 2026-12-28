@@ -8,10 +8,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { realGit } from "../server/git.ts";
 import { createDucky } from "../server/server.ts";
-import { createPace } from "../server/sources/pace.ts";
-import { createPoints } from "../server/sources/points.ts";
 import { folder } from "../testing/folder.ts";
-import { showFailure } from "./lib/app.mjs";
+import { noSources, showFailure } from "./lib/app.mjs";
 
 // A paired phone hears about a change, opens it and reads an agent's edits.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -77,9 +75,9 @@ const tool = (id, agents, more) => ({
 });
 const phoneAgent = agent("a1", { url });
 const sent = [];
-const points = createPoints();
 const { local, remote, observe } = createDucky(
   {
+    ...noSources(),
     git: realGit,
     orchestrators: [
       tool("paseo", [phoneAgent]),
@@ -90,7 +88,7 @@ const { local, remote, observe } = createDucky(
     },
     home: checkout,
     arrived: async () => false,
-    ...{ points, pace: createPace(points), pullsReadAt: () => undefined },
+    pullsReadAt: () => undefined,
     async readPRState() {
       return "OPEN";
     },

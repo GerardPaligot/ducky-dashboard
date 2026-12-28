@@ -22,6 +22,7 @@ import { createDucky } from "./server.ts";
 import { createFindings } from "./sources/findings.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { type Outcome } from "./sources/outcomes.ts";
+import { withServices } from "../shared/services.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
@@ -409,14 +410,14 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
     return body.project.id;
   };
   const [{ id: projectId }] = link(f.state.dbPath, [
-    {
+    withServices({
       name: "Input",
       repository: "example/app",
       sourceId: f.root,
       workspaceId: f.tree,
       workspaceName: "Topic",
       tasks: { tracker: "asana", kind: "project", id: "7" },
-    },
+    }),
   ]);
   const project = (id = projectId): Promise<Snapshot> => get("projects/" + id);
   const offer = (tool: OrchestratorId, id = projectId) =>

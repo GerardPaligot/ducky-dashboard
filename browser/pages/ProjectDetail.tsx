@@ -9,6 +9,7 @@ import { ProjectResults } from "../components/ProjectResults.tsx";
 import { Brought } from "../components/Brought.tsx";
 import { Learning } from "../components/Learning.tsx";
 import { LessonCard } from "../components/Lesson.tsx";
+import { ProjectServices } from "../components/ProjectServices.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { Roadmaps } from "../components/Roadmap.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -16,12 +17,14 @@ import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open } from "../lib/navigation.ts";
+import { crashProject } from "../lib/services.ts";
 import { age, events, key, queue } from "../lib/work.ts";
 import { readyWorktrees, useProjectWorktrees } from "../lib/worktrees.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
 import { Attention, Board } from "./Attention.tsx";
+import { Issues } from "./Issues.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { StackedPulls } from "./PullRequests.tsx";
 import { WorktreeBoard } from "./Worktrees.tsx";
@@ -37,7 +40,12 @@ export function ProjectDetail({
 }) {
   const { data: overview, onWorkflow, showWorkflow, spot } = useDucky();
   const [other, setOther] = useState("Overview");
-  const tab = onWorkflow ? "Workflow" : other;
+  const chosen = onWorkflow ? "Workflow" : other;
+  const { app } = project.services.crashes ?? {};
+  const crashes = app
+    ? overview.issues.filter((i) => crashProject(i, { projects: [project] }))
+    : undefined;
+  const tab = chosen === "Crashes" && !crashes ? "Overview" : chosen;
   function setTab(name: string) {
     showWorkflow(name === "Workflow");
     if (name !== "Workflow") setOther(name);
@@ -66,6 +74,7 @@ export function ProjectDetail({
     ["Workflow", undefined],
     ["Pull requests", data.prs.length],
     ["Worktrees", checkouts.data && readyWorktrees(checkouts.data).length],
+    ...(crashes ? ([["Crashes", crashes.length]] as const) : []),
     ["Activity", recent.length],
   ] as const;
   return (
@@ -105,119 +114,132 @@ export function ProjectDetail({
           </>
         )}
       </div>
-      <div className="project-tabs">
-        {tabs.map(([name, count]) => (
-          <button
-            key={name}
-            onClick={() => setTab(name)}
-            aria-pressed={tab === name}
-          >
-            {name}
-            {count !== undefined && <code>{count}</code>}
-          </button>
-        ))}
-        {tab === "Attention" && filter.input}
-        {tab === "Worktrees" && worktreeFilter.input}
-      </div>
-      {tab === "Overview" && (
-        <>
-          <Roadmaps project={project} />
-          <LessonCard project={project} />
-          <Section
-            title="Needs attention"
-            count={attention.length}
-            go={() => {
-              filter.setQuery("");
-              setTab("Attention");
-            }}
-          >
-            <Attention data={data} items={attention} open={open} />
-          </Section>
-          <ProjectCosts projectId={project.id} />
-          <ProjectResults projectId={project.id} />
-        </>
-      )}
-      {tab === "Attention" && (
-        <Board
-          data={data}
-          attention={attention}
-          matches={filter.matches}
-          open={open}
-        />
-      )}
-      {(tab === taskTab || tab === "Overview") && (
-        <section>
-          <h2>
-            {subtasks ? "Subtasks" : "Tasks and subtasks"}
-            <code>{tasks.length}</code>
-          </h2>
-          <p className="muted">
-            {github
-              ? "The 200 latest open and 50 latest closed · Everyone who can see the repository can read them"
-              : "Section headings and Meta work hidden · Links among the 50 latest open repository PRs"}
-          </p>
-          <ProjectTasks
-            data={{ ...data, tasks }}
-            project={project}
-            open={open}
-          />
-        </section>
-      )}
-      {tab === "Agents" && (
-        <div className="panel">
-          <Agents
-            data={data}
-            list={[
-              ...data.agents.filter((a) => a.chat),
-              ...data.agents.filter((a) => !a.chat),
-            ]}
-            open={open}
-          />
-        </div>
-      )}
-      {tab === "Bots" && <ProjectBots project={project} />}
-      {tab === "Workflow" && (
-        <>
-          <ProjectWorkflow project={project} showBots={() => setTab("Bots")} />
-          <Brought project={project} hasBots={bots.length > 0} />
-          <Learning project={project} />
-        </>
-      )}
-      {tab === "Pull requests" && (
-        <>
-          <p className="muted">
-            {github
-              ? "The 50 latest open PRs of the repository"
-              : "Linked PRs among the 50 latest open repository PRs"}
-          </p>
-          <div className="panel">
-            <StackedPulls data={data} list={data.prs} open={open} />
+      <div className="project-page">
+        <div className="project-columns">
+          <ProjectServices project={project} />
+          <div className="min-w-0">
+            <div className="project-tabs">
+              {tabs.map(([name, count]) => (
+                <button
+                  key={name}
+                  onClick={() => setTab(name)}
+                  aria-pressed={tab === name}
+                >
+                  {name}
+                  {count !== undefined && <code>{count}</code>}
+                </button>
+              ))}
+              {tab === "Attention" && filter.input}
+              {tab === "Worktrees" && worktreeFilter.input}
+            </div>
+            {tab === "Overview" && (
+              <>
+                <Roadmaps project={project} />
+                <LessonCard project={project} />
+                <Section
+                  title="Needs attention"
+                  count={attention.length}
+                  go={() => {
+                    filter.setQuery("");
+                    setTab("Attention");
+                  }}
+                >
+                  <Attention data={data} items={attention} open={open} />
+                </Section>
+                <ProjectCosts projectId={project.id} />
+                <ProjectResults projectId={project.id} />
+              </>
+            )}
+            {tab === "Attention" && (
+              <Board
+                data={data}
+                attention={attention}
+                matches={filter.matches}
+                open={open}
+              />
+            )}
+            {(tab === taskTab || tab === "Overview") && (
+              <section>
+                <h2>
+                  {subtasks ? "Subtasks" : "Tasks and subtasks"}
+                  <code>{tasks.length}</code>
+                </h2>
+                <p className="muted">
+                  {github
+                    ? "The 200 latest open and 50 latest closed · Everyone who can see the repository can read them"
+                    : "Section headings and Meta work hidden · Links among the 50 latest open repository PRs"}
+                </p>
+                <ProjectTasks
+                  data={{ ...data, tasks }}
+                  project={project}
+                  open={open}
+                />
+              </section>
+            )}
+            {tab === "Agents" && (
+              <div className="panel">
+                <Agents
+                  data={data}
+                  list={[
+                    ...data.agents.filter((a) => a.chat),
+                    ...data.agents.filter((a) => !a.chat),
+                  ]}
+                  open={open}
+                />
+              </div>
+            )}
+            {tab === "Bots" && <ProjectBots project={project} />}
+            {tab === "Workflow" && (
+              <>
+                <ProjectWorkflow
+                  project={project}
+                  showBots={() => setTab("Bots")}
+                />
+                <Brought project={project} hasBots={bots.length > 0} />
+                <Learning project={project} />
+              </>
+            )}
+            {tab === "Pull requests" && (
+              <>
+                <p className="muted">
+                  {github
+                    ? "The 50 latest open PRs of the repository"
+                    : "Linked PRs among the 50 latest open repository PRs"}
+                </p>
+                <div className="panel">
+                  <StackedPulls data={data} list={data.prs} open={open} />
+                </div>
+              </>
+            )}
+            {tab === "Worktrees" && (
+              <WorktreeBoard
+                check={checkouts}
+                matches={worktreeFilter.matches}
+                project={project}
+              />
+            )}
+            {tab === "Crashes" && crashes && (
+              <Issues list={crashes} project={project} />
+            )}
+            {tab === "Activity" && (
+              <div className="panel">
+                {recent.map(({ entry, label, at, tone }) => (
+                  <button
+                    key={key(entry)}
+                    className="row"
+                    onClick={() => open(entry)}
+                  >
+                    <Status tone={tone}>{label}</Status>
+                    <b>{entry.value.title}</b>
+                    <code>{age(at)}</code>
+                  </button>
+                ))}
+                {!recent.length && <Empty>No recent activity.</Empty>}
+              </div>
+            )}
           </div>
-        </>
-      )}
-      {tab === "Worktrees" && (
-        <WorktreeBoard
-          check={checkouts}
-          matches={worktreeFilter.matches}
-          project={project}
-        />
-      )}
-      {tab === "Activity" && (
-        <div className="panel">
-          {recent.map(({ entry, label, at, tone }) => (
-            <button
-              key={key(entry)}
-              className="row"
-              onClick={() => open(entry)}
-            >
-              <Status tone={tone}>{label}</Status>
-              <b>{entry.value.title}</b>
-              <code>{age(at)}</code>
-            </button>
-          ))}
-          {!recent.length && <Empty>No recent activity.</Empty>}
         </div>
-      )}
+      </div>
     </>
   );
 }

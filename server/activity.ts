@@ -328,9 +328,20 @@ export async function compare(
       if (news) found.push({ kind, item, title: pr.title, url: pr.url });
     }
   }
+  // How the code of each project was read. One that failed or that is paused says nothing,
+  // and does not speak for the others, also when they share a repository.
+  const read = new Map<string, boolean>();
+  for (const { repository, uses } of data.projects ?? []) {
+    const code = uses?.find((s) => s.role === "code");
+    const key = repository.toLowerCase();
+    if (code)
+      read.set(key, !!read.get(key) || (!code.problem && !code.pausedAt));
+  }
+  const isUnread = (url: string) =>
+    !(read.get(repositoryOf(url) ?? "") ?? !data.errors.github);
   for (const [item, pr] of Object.entries(seen?.prs ?? {})) {
     if (next.prs[item]) continue;
-    const state = data.errors.github
+    const state = isUnread(pr.url)
       ? undefined
       : await closedAs(pr.url).catch(() => undefined);
     // One of a project in doubt comes back with it, and is not new then.

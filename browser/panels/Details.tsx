@@ -43,6 +43,7 @@ import { conversationsOf } from "../lib/chats.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
+import { crashProject } from "../lib/services.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
   agentEntry,
@@ -224,9 +225,10 @@ function Details({
   const botOf = useBotOf();
   // Every agent, because another project can share the worktree.
   const { agents } = overview;
-  // Where a run starts. A project page starts its agents in another way.
+  // Where a run starts. A project page starts its agents in another way, but not the one
+  // that investigates a crash.
   const checkout = checkoutOf(overview)?.repository;
-  const readOnly = !!projectId && entry.kind !== "Agent";
+  const readOnly = !!projectId && !["Agent", "Issue"].includes(entry.kind);
   const related = linked(entry, data);
   const planned =
     usePlansOf(entry.kind === "Task" ? entry.value : undefined, data).length >
@@ -238,14 +240,16 @@ function Details({
   // The project that holds its results.
   const recorded =
     entry.kind === "Task" ? (project ?? projectFor(entry, data)) : bound;
-  const issueId = entry.kind === "Issue" ? entry.value.id : "";
+  const issue = entry.kind === "Issue" ? entry.value : undefined;
+  const crashed = issue && crashProject(issue, overview, project?.id);
   const trace = useQuery({
     queryKey: ["trace", key(entry)],
     enabled: false,
     retry: false,
     queryFn: () =>
       read(
-        "/api/trace?id=" + encodeURIComponent(issueId),
+        "/api/trace?" +
+          new URLSearchParams({ app: issue?.app ?? "", id: issue?.id ?? "" }),
         z.object({ trace: z.string() }),
       ),
   });
@@ -255,7 +259,9 @@ function Details({
   const teammate = entry.kind === "Agent" && botOf(entry.value)?.name;
   // Where the start form would start it.
   const home =
-    entry.kind === "Task" ? taskCheckout(entry.value, overview) : undefined;
+    entry.kind === "Task"
+      ? taskCheckout(entry.value, overview)
+      : crashed?.sourceId;
   const problem =
     entry.kind === "Agent"
       ? toolProblem(entry.value.orchestrator, overview)
@@ -492,6 +498,7 @@ function Details({
       {entry.kind === "Issue" && (
         <>
           <p>
+            {crashed && crashed.name + " · "}
             {entry.value.kind.toUpperCase()} · {entry.value.users ?? "—"} users
             · {entry.value.events ?? "—"} events
           </p>

@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { text } from "./basics.ts";
+import { taskSource } from "./tasks.ts";
+import { orchestratorId } from "./tools.ts";
+
+// What a project can use a service for, in the order of the page.
+export const role = z.enum(["agents", "tasks", "code", "crashes"]);
+
+export type Role = z.infer<typeof role>;
+
+// Agents keep working, so only these can be paused.
+export const pausable = role.exclude(["agents"]);
+
+export type Pausable = z.infer<typeof pausable>;
+
+// The ID of an Android app, such as "com.example.app".
+export const appId = text
+  .max(255)
+  .regex(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/);
+
+// `resumedAt` keeps a wait from counting the time of the last pause.
+const pause = {
+  pausedAt: z.iso.datetime().optional(),
+  resumedAt: z.iso.datetime().optional(),
+};
+
+// The services that a project uses, with one entry for each role.
+export const projectServices = z.object({
+  // Absent for a project from before the services: every tool that has its folder.
+  agents: z.object({
+    tools: z.array(orchestratorId).min(1).optional(),
+    // The tools that the owner removed while their agents still worked, until these end.
+    leaving: z.array(orchestratorId).optional(),
+  }),
+  tasks: z.object({
+    source: taskSource,
+    // Whether it had the issues of its repository before. Its agents can name them.
+    hadIssues: z.literal(true).optional(),
+    ...pause,
+  }),
+  code: z.object({ repository: text, ...pause }),
+  // Absent when the project does not use Play Console.
+  crashes: z.object({ app: appId, ...pause }).optional(),
+});
+
+export type ProjectServices = z.infer<typeof projectServices>;
+
+export const serviceId = z.enum([
+  ...orchestratorId.options,
+  "asana",
+  "githubIssues",
+  "github",
+  "playConsole",
+]);
+
+export type ServiceId = z.infer<typeof serviceId>;
+
+// One service of a project as its page shows it.
+export const serviceStatus = z.object({
+  id: serviceId,
+  role,
+  // When its last good answer was read. Absent when nothing was read since Ducky started.
+  readAt: z.iso.datetime().optional(),
+  // Since when the owner paused it.
+  pausedAt: z.iso.datetime().optional(),
+  // What does not work, and what the owner can do.
+  problem: text.optional(),
+});
+
+export type ServiceStatus = z.infer<typeof serviceStatus>;
+
+// What the form of a project sends. Its code always comes from the origin of the folder.
+export const chosenServices = z.strictObject({
+  tools: z.array(orchestratorId).min(1).max(2),
+  tasks: taskSource,
+  app: appId.optional(),
+});
+
+export type ChosenServices = z.infer<typeof chosenServices>;
+
+export const servicesRequest = z.strictObject({
+  projectId: text,
+  ...chosenServices.shape,
+});
+
+export type ServicesRequest = z.infer<typeof servicesRequest>;
+
+export const pauseRequest = z.strictObject({
+  projectId: text,
+  role: pausable,
+  paused: z.boolean(),
+});
+
+export type PauseRequest = z.infer<typeof pauseRequest>;

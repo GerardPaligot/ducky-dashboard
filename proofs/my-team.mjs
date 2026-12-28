@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { copyOf, copyProblem, isCopied, withCopy } from "../shared/team.ts";
 import { bot } from "./lib/bots.mjs";
@@ -308,7 +309,7 @@ const adding = proveDemo(async (demo) => {
   await line("Helper").scrollIntoViewIfNeeded();
   await views("add-missing-tool");
   // The other tool is one answer, and another setup is one too.
-  await button("Change agent tool").click();
+  await button("Change agents").click();
   await dialog.getByLabel(/^Orca/).check();
   await never("Orca is not available here.");
   await add.click({ trial: true });
@@ -543,11 +544,11 @@ async function serve(page) {
     },
   };
   server.overview = overview;
-  const project = {
+  const project = withServices({
     ...{ id, name: "own", repository: "someone/own", sourceId: root },
     ...{ workspaceId: root, workspaceName: "Base" },
     tasks: { tracker: "github" },
-  };
+  });
   server.add = () => {
     if (overview.sources.length) return;
     overview.sources = [
@@ -678,7 +679,14 @@ const halfway = prove(async (tools) => {
   server.held.resolve();
   await says("is in Ducky. Its bots were not copied.");
   await says("First could not be copied.");
-  for (const name of ["Repository", "Agent tool", "Tasks", "Workspace"])
+  for (const name of [
+    "Repository",
+    "Agents",
+    "Tasks",
+    "Code",
+    "Crashes",
+    "Workspace",
+  ])
     assert.equal(await dialog.getByRole("group", { name }).count(), 0, name);
   await never(/already linked/);
   for (const account of accounts)

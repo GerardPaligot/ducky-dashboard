@@ -652,9 +652,10 @@ test("The log and the page say that a tool failed, and nothing of its answer", a
     quotas: () => Promise.reject(Error("me@example.com is over")),
   } as Partial<Orchestrator> as Orchestrator;
   const failures = createFailureLog((line) => lines.push(line));
+  let used = true;
   const reader = createQuotas(
     { failures, orchestrators: [tool] },
-    stores.quotas,
+    ...([stores.quotas, () => used] as const),
   );
   await reader.refresh();
   assert.equal(lines.length, 1);
@@ -663,7 +664,17 @@ test("The log and the page say that a tool failed, and nothing of its answer", a
   assert.doesNotMatch(lines[0] + reader.show().errors!.orca, /@/);
   // Only the last read counts.
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 5 * 60_000 });
+  const { quotas } = tool;
   tool.quotas = async () => [];
+  await reader.refresh();
+  assert.deepEqual(reader.show().errors, {});
+  // Nor does a tool that no project uses any more keep its failure.
+  tool.quotas = quotas;
+  t.mock.timers.tick(5 * 60_000);
+  await reader.refresh();
+  assert.ok(reader.show().errors!.orca);
+  used = false;
+  t.mock.timers.tick(5 * 60_000);
   await reader.refresh();
   assert.deepEqual(reader.show().errors, {});
   stores.close();

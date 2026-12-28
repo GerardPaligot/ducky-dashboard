@@ -94,7 +94,7 @@ function Launch(draft: Draft) {
   return (
     <>
       <NewAgent
-        tools={toolsOf(data, project.sourceId)}
+        tools={toolsOf(data, project.sourceId, project)}
         project={project}
         data={{
           ...view,

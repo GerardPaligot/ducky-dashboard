@@ -554,6 +554,10 @@ export async function discover(
 
 export type Catalog = Awaited<ReturnType<typeof discover>>;
 
+// What the tools of the projects answer now. An action that must see every agent, because
+// it starts, sends, merges or removes something, also asks the tools that no project uses.
+export type Directory = (tools?: "every") => Promise<Catalog>;
+
 export type Source = Catalog["sources"][number];
 
 export const sourceRef = (

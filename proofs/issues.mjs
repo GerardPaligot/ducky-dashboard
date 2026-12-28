@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -21,15 +22,16 @@ const source = (name) => ({
   workspaceCount: 1,
   workspaces: [{ id: "/work/" + name, name: "Base" }],
 });
-const project = (name, number) => ({
-  id: String(number).repeat(8) + "-1111-4111-8111-111111111111",
-  name,
-  repository: "Example/" + name,
-  sourceId: "/work/" + name,
-  workspaceId: "/work/" + name,
-  workspaceName: "Base",
-  tasks: { tracker: "github" },
-});
+const project = (name, number) =>
+  withServices({
+    id: String(number).repeat(8) + "-1111-4111-8111-111111111111",
+    name,
+    repository: "Example/" + name,
+    sourceId: "/work/" + name,
+    workspaceId: "/work/" + name,
+    workspaceName: "Base",
+    tasks: { tracker: "github" },
+  });
 const issue = (repository, more) => ({
   id: repository + "#12",
   title: "Task of " + repository,

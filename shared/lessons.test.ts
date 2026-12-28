@@ -11,6 +11,7 @@ import {
   type LessonRule,
 } from "./schema/lessons.ts";
 import { type ProfileId } from "./schema/profiles.ts";
+import { withServices } from "./services.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -37,11 +38,11 @@ function promptOf(profile: ProfileId, instructions = "", lesson?: Lesson) {
       ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
       lessons: lesson && { list: [lesson], weekly: [] },
       projects: [
-        {
+        withServices({
           ...{ id: uuid(9), sourceId: "/app", workspaceId: "/app" },
           ...{ name: "App", workspaceName: "Main" },
           ...{ repository: "example/app", tasks: { tracker: "github" } },
-        },
+        }),
       ],
     },
   );

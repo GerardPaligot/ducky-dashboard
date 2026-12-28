@@ -21,15 +21,16 @@ import { Refused, send, Unreachable } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { refreshAccounts } from "./launch.ts";
+import { withServices } from "../../shared/services.ts";
 
 // My team, for the parts of the page that show the bots of a project. No agent starts
 // there, so it needs no repository.
-export const myTeam: DuckyProject = {
+export const myTeam: DuckyProject = withServices({
   ...{ id: teamId, sourceId: teamId, workspaceId: teamId },
   ...{ name: teamName, workspaceName: teamName, repository: "" },
   // Its Assistants can have the right to create issues.
   tasks: { tracker: "github" },
-};
+});
 
 export const isTeam = ({ sourceId }: Pick<DuckyProject, "sourceId">) =>
   sourceId === teamId;

@@ -20,7 +20,15 @@ export function createAgents(
 ) {
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
-    !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
+    !issueRepository(id) ||
+    projects
+      .list()
+      .some(
+        (p) =>
+          ownsIssue(p, id) ||
+          (p.services.tasks.hadIssues &&
+            issueRepository(id) === p.repository.toLowerCase()),
+      );
   // The agents that Ducky started. Read it after `assignedAgents`, which finds those of the
   // launches that nobody confirmed.
   const startedAgents = () => new Set(projects.starts().map((s) => s.agentId));

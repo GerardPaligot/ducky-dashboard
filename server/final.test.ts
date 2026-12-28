@@ -838,6 +838,31 @@ test("Ducky does not merge while an agent that it did not start works on the bra
   assert.equal(w.state.merges.length, 1);
 });
 
+test("Ducky does not merge while an agent of a tool that the project does not use works on the branch", async (t) => {
+  const w = await checking(t);
+  const { status } = await w.post("projects/services", {
+    ...{ projectId: w.project.id, tools: ["paseo"] },
+    tasks: { tracker: "github" },
+  });
+  assert.equal(status, 200);
+  await answer(w, merge);
+  const author = w.state.agents.find(
+    (a) => a.id === w.agent(w.request.requestId),
+  )!;
+  w.state.agents.push({
+    ...{ ...author, id: "other", launchId: undefined, status: "running" },
+    tool: "orca",
+  });
+  await w.observe();
+  assert.match(await noteOf(w), /An agent works on the branch/);
+  assert.deepEqual(w.state.merges, []);
+  // What the other tool does not say holds nothing.
+  w.end("other");
+  w.state.down = ["orca"];
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
 test("The review comes before the final check, which knows what it read", async (t) => {
   const w = await written(t, { settings: { review: [uuid(2)] } });
   await w.observe();

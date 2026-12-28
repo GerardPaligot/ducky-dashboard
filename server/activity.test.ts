@@ -18,6 +18,7 @@ import { type Task } from "../shared/schema/tasks.ts";
 import { compare, type Seen } from "./activity.ts";
 import { messageFor } from "./push.ts";
 import { openActivity } from "./storage/activity.ts";
+import { withServices } from "../shared/services.ts";
 
 const agent = (status: Agent["status"], more: Partial<Agent> = {}): Agent => ({
   id: "a1",
@@ -248,15 +249,16 @@ test("A failed source reports nothing, then nothing twice", async () => {
   );
 });
 
-const repository = (name: string): DuckyProject => ({
-  id: name,
-  name,
-  repository: "Example/" + name,
-  sourceId: name,
-  workspaceId: name,
-  workspaceName: name,
-  tasks: { tracker: "github" },
-});
+const repository = (name: string): DuckyProject =>
+  withServices({
+    id: name,
+    name,
+    repository: "Example/" + name,
+    sourceId: name,
+    workspaceId: name,
+    workspaceName: name,
+    tasks: { tracker: "github" },
+  });
 
 const board: DuckyProject = {
   ...repository("Board"),
@@ -547,11 +549,11 @@ test("A project in doubt keeps its own pull requests, and is told once", async (
 });
 
 test("A workflow that does not know yet that its project is back repeats nothing", async () => {
-  const project: DuckyProject = {
+  const project: DuckyProject = withServices({
     ...{ id: crypto.randomUUID(), name: "App", sourceId: "/app" },
     ...{ workspaceId: "/app", workspaceName: "Main" },
     ...{ repository: "example/app", tasks: { tracker: "github" } },
-  };
+  });
   const run = {
     ...{ id: crypto.randomUUID(), projectId: project.id, taskId: "1" },
     ...{ title: "Task", createdAt: new Date().toISOString(), steps: [] },
@@ -731,4 +733,62 @@ test("The first start that waits for an account stands for the others, in the ch
     messageFor(found, { ...choices, agents: false, prs: true }),
     undefined,
   );
+});
+
+test("A repository is read while one of its projects does not pause it", async () => {
+  const project = (id: string, more: object = {}) => ({
+    ...withServices({
+      ...{ id, name: id, sourceId: "/" + id, workspaceId: "/" + id },
+      ...{ workspaceName: "Main", tasks: { tracker: "github" as const } },
+      repository: "example/app",
+    }),
+    uses: [{ id: "github" as const, role: "code" as const, ...more }],
+  });
+  const projects = [
+    project("one"),
+    project("two", { pausedAt: "2026-01-01T10:00:00.000Z" }),
+  ];
+  const [, second] = await play(
+    [
+      { projects, prs: [pr({ number: 1 })] },
+      { projects, prs: [] },
+    ],
+    "MERGED",
+  );
+  assert.equal(second.length, 1);
+});
+
+test("A project whose code is paused or not read says nothing, and the others do", async () => {
+  const uses = (id: string, more: object) => ({
+    ...withServices({
+      ...{ id, name: id, sourceId: "/" + id, workspaceId: "/" + id },
+      ...{ workspaceName: "Main", tasks: { tracker: "github" as const } },
+      repository: "example/" + id,
+    }),
+    uses: [{ id: "github" as const, role: "code" as const, ...more }],
+  });
+  const url = (id: string, n: number) =>
+    `https://github.com/example/${id}/pull/${n}`;
+  const both = [
+    pr({ number: 1, url: url("app", 1) }),
+    pr({ number: 2, url: url("other", 2) }),
+  ];
+  for (const state of [
+    { pausedAt: "2026-01-01T10:00:00.000Z" },
+    { problem: "GitHub does not have this repository." },
+  ]) {
+    const quiet = [uses("app", state), uses("other", {})];
+    const all = [uses("app", {}), uses("other", {})];
+    const reports = await play(
+      [
+        { projects: all, prs: both },
+        { projects: quiet, prs: [] },
+        { projects: quiet, prs: [] },
+        { projects: all, prs: [] },
+      ],
+      "MERGED",
+    );
+    const merged = (n: number) => reports.map((r) => r.length === n);
+    assert.deepEqual(merged(1), [false, true, false, true]);
+  }
 });

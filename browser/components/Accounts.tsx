@@ -16,7 +16,11 @@ import { read, send } from "../lib/connection.ts";
 // Where the default account comes from: a checkout, or wherever a run starts. My team and
 // a folder that is not in Ducky have none.
 export type Place =
-  { project: string } | { run: string } | Record<string, never>;
+  | { project: string }
+  // `of` is the project that a run without a task starts in.
+  | { run: string }
+  | { run: string; of: string }
+  | Record<string, never>;
 
 export const placeOf = (sourceId: string): Place =>
   sourceId === teamId ? {} : { project: sourceId };

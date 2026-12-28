@@ -52,6 +52,7 @@ import {
   taskState,
   withWorkflow,
 } from "./work.ts";
+import { withServices } from "../../shared/services.ts";
 
 const pr = (repository: string, taskId: string): PR => ({
   number: 7,
@@ -109,7 +110,7 @@ test("A PR lists only the agents bound to its repository", () => {
 });
 
 test("A task offers only its own agents that can get a message now", () => {
-  const project: DuckyProject = {
+  const project: DuckyProject = withServices({
     id: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11",
     name: "Tools",
     repository: "example/tools",
@@ -117,7 +118,7 @@ test("A task offers only its own agents that can get a message now", () => {
     workspaceId: "main",
     sourceId: "p1",
     tasks: { tracker: "asana", kind: "project", id: "345" },
-  };
+  });
   const on = (id: string, taskId: string, status: Agent["status"]): Agent => ({
     ...agent,
     id,
@@ -268,7 +269,7 @@ test("A matching name is only a suggestion, never an assignment", () => {
 });
 
 test("A PR finds the project bound to its task's parent", () => {
-  const project: DuckyProject = {
+  const project: DuckyProject = withServices({
     id: "p",
     name: "Parent",
     repository: "example/tools",
@@ -276,7 +277,7 @@ test("A PR finds the project bound to its task's parent", () => {
     workspaceId: "w",
     workspaceName: "W",
     tasks: { tracker: "asana", kind: "task", id: "70" },
-  };
+  });
   const child = { ...task("42"), parentId: "70" };
   const bound = { ...data, tasks: [child], projects: [project] };
   assert.equal(projectFor(prEntry(tools), bound)?.id, "p");
@@ -289,18 +290,18 @@ test("A PR belongs to its repository's GitHub project, unless its task names ano
     sourceId: "tools",
     workspaceName: "W",
   };
-  const issues: DuckyProject = {
+  const issues: DuckyProject = withServices({
     ...base,
     id: "issues",
     workspaceId: "w1",
     tasks: { tracker: "github" },
-  };
-  const asana: DuckyProject = {
+  });
+  const asana: DuckyProject = withServices({
     ...base,
     id: "asana",
     workspaceId: "w2",
     tasks: { tracker: "asana", kind: "project", id: "70" },
-  };
+  });
   const child = { ...task("42"), projects: [{ id: "70", name: "Backlog" }] };
   const all = { ...data, tasks: [child], projects: [issues, asana] };
   assert.equal(projectFor(prEntry(tools), all)?.id, "asana");
@@ -315,15 +316,16 @@ test("A PR belongs to its repository's GitHub project, unless its task names ano
 });
 
 test("A task gives a checkout when all its projects share one", () => {
-  const bound = (sourceId: string, id: string): DuckyProject => ({
-    id: sourceId + id,
-    name: "Project " + id,
-    repository: "example/app",
-    sourceId,
-    workspaceId: "main",
-    workspaceName: "Main",
-    tasks: { tracker: "asana", kind: "project", id },
-  });
+  const bound = (sourceId: string, id: string): DuckyProject =>
+    withServices({
+      id: sourceId + id,
+      name: "Project " + id,
+      repository: "example/app",
+      sourceId,
+      workspaceId: "main",
+      workspaceName: "Main",
+      tasks: { tracker: "asana", kind: "project", id },
+    });
   const shared: Task = {
     ...task("42"),
     projects: ["1", "2"].map((id) => ({ id, name: "Project " + id })),
@@ -917,11 +919,12 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
 });
 
 test("the conversation of a project is no work, and belongs to its project", () => {
-  const project = (id: string, workspaceId: string): DuckyProject => ({
-    ...{ id, workspaceId, workspaceName: "Main", name: id, sourceId: "/app" },
-    repository: "example/app",
-    tasks: { tracker: "github" },
-  });
+  const project = (id: string, workspaceId: string): DuckyProject =>
+    withServices({
+      ...{ id, workspaceId, workspaceName: "Main", name: id, sourceId: "/app" },
+      repository: "example/app",
+      tasks: { tracker: "github" },
+    });
   const chat: Agent = {
     ...agent,
     status: "waiting",
@@ -1049,11 +1052,12 @@ test("A design needs attention once, and its designer again only for other work"
 });
 
 test("A design belongs to the project it started in", () => {
-  const project = (id: string): DuckyProject => ({
-    ...{ id, workspaceId: "/" + id, workspaceName: "Main", name: id },
-    ...{ sourceId: "/" + id, repository: "example/app" },
-    tasks: { tracker: "github" },
-  });
+  const project = (id: string): DuckyProject =>
+    withServices({
+      ...{ id, workspaceId: "/" + id, workspaceName: "Main", name: id },
+      ...{ sourceId: "/" + id, repository: "example/app" },
+      tasks: { tracker: "github" },
+    });
   const [mine, other] = [
     "00000000-0000-4000-8000-000000000003",
     "00000000-0000-4000-8000-000000000004",
@@ -1161,11 +1165,11 @@ test("The rules from the reviews need the owner until each one is decided and ap
   ): Snapshot => ({
     ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
     projects: [
-      {
+      withServices({
         ...{ id: "p", name: "Tools", repository: "example/tools" },
         ...{ workspaceName: "Main", workspaceId: "main", sourceId: "p1" },
         tasks: { tracker: "github" },
-      },
+      }),
     ],
     lessons: {
       list: [
@@ -1364,11 +1368,12 @@ test("A broken default branch needs the owner until something repairs it, in eve
     readAt: "2026-07-01T11:00:00Z",
     state: { kind: "broken", since, checks: [{ name: "Unit tests" }] },
   };
-  const project = (id: string): DuckyProject => ({
-    ...{ id, name: "Tools", repository: "example/tools", sourceId: "p1" },
-    ...{ workspaceName: "Main", workspaceId: "main" },
-    tasks: { tracker: "asana", kind: "project", id: "345" },
-  });
+  const project = (id: string): DuckyProject =>
+    withServices({
+      ...{ id, name: "Tools", repository: "example/tools", sourceId: "p1" },
+      ...{ workspaceName: "Main", workspaceId: "main" },
+      tasks: { tracker: "asana", kind: "project", id: "345" },
+    });
   const [first, second] = [
     project("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11"),
     project("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a12"),

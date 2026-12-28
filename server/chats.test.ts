@@ -20,6 +20,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { createSlots } from "./slots.ts";
 import { openStores } from "./storage/index.ts";
+import { withServices } from "../shared/services.ts";
 
 const tools = ["paseo", "orca"] as const;
 const minute = 60_000;
@@ -934,14 +935,16 @@ test("A conversation is never cleared or given other work", async (t) => {
 
 test("Conversations take no place of the agents that Ducky starts by itself", () => {
   const stores = openStores();
-  const project: DuckyProject = {
+  const project: DuckyProject = withServices({
     ...{ id: crypto.randomUUID(), name: "App", repository: "example/app" },
     ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Base" },
     tasks: { tracker: "github" },
-  };
+  });
   stores.projects.save(project);
   const slots = createSlots(stores);
-  const catalog = { agents: [], working: [], errors: [], absent: [] };
+  const catalog = {
+    ...{ agents: [], working: [], errors: [], older: [], absent: [] },
+  };
   const fill = (planned?: true) => {
     for (let i = 0; i < Number(firstLimits.running); i++)
       stores.projects.reserve(

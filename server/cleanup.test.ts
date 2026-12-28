@@ -44,6 +44,7 @@ import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openKept } from "./storage/kept.ts";
 import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
+import { withServices } from "../shared/services.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
@@ -736,6 +737,25 @@ test("Ducky never removes a checkout that something else needs", async (t) => {
   assert.deepEqual([row.group, row.removable], ["missing", false]);
   assert.match(row.note ?? "", /project in Ducky.*Restore its folder/);
   assert.equal((await remove(confirm(row))).state, "stayed");
+});
+
+test("An agent in a tool that no project uses keeps its worktree", async (t) => {
+  const f = fixture(inMemory);
+  const topic = f.add("topic");
+  const { post, find, removeAll } = await serve(t, f);
+  const bound = await post("projects", {
+    ...{ sourceId: f.root, workspaceId: f.root, orchestrators: ["orca"] },
+    tasks: { tracker: "github" },
+  });
+  assert.equal(bound.status, 200);
+  const free = await find(topic);
+  assert.equal(free.group, "safe");
+  // The owner starts it in Paseo, not from Ducky.
+  f.paseo.agents.push(f.agent("one", topic, { status: "running" }));
+  const [{ state }] = await removeAll([confirm(free)]);
+  assert.equal(state, "stayed");
+  await kept(f, topic);
+  assert.equal((await find(topic)).group, "active");
 });
 
 test("Ducky keeps the checkout that it follows", async (t) => {
@@ -1455,14 +1475,14 @@ function owned(t: TestContext, on = inMemory) {
   const f = fixture(on);
   const dbPath = join(f.tmp, "db.sqlite");
   const [project] = link(dbPath, [
-    {
+    withServices({
       sourceId: f.root,
       workspaceId: f.root,
       name: "App",
       workspaceName: "Base",
       repository: "example/app",
       tasks: { tracker: "asana", kind: "project", id: "7" },
-    },
+    }),
   ]);
   // Without a state, the task cannot be read.
   const tasks = new Map<string, "open" | "complete" | undefined>();
@@ -2025,14 +2045,14 @@ test("Each worktree says why it stays, and names all its pull requests", async (
   f.write(paths[4], "new");
   f.paseo.agents.push(f.agent("one", paths[2], { status: "running" }));
   link(f.dbPath, [
-    {
+    withServices({
       sourceId: f.root,
       workspaceId: paths[3],
       name: "App",
       workspaceName: "Linked",
       repository: "example/app",
       tasks: { tracker: "asana", kind: "project", id: "8" },
-    },
+    }),
   ]);
   const gone = f.add("gone");
   rmSync(gone, { recursive: true });

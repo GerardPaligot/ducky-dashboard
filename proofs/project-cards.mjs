@@ -113,7 +113,10 @@ await proveDemo(async (demo) => {
   assert(await focused(more("Browser")));
   await page.keyboard.press("Enter");
   await item("Remove from Ducky").waitFor();
-  assert.equal(await menu.getByRole("button").count(), 1);
+  assert.deepEqual(await menu.getByRole("button").allInnerTexts(), [
+    "Services",
+    "Remove from Ducky",
+  ]);
   assert.match(page.url(), /#projects$/);
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
@@ -122,6 +125,8 @@ await proveDemo(async (demo) => {
   // A folder leaves with its two projects, once the owner confirms.
   await page.keyboard.press("Enter");
   await menu.locator("button:focus").waitFor();
+  await page.keyboard.press("Tab");
+  assert(await focused(item("Remove from Ducky")));
   await page.keyboard.press("Enter");
   await dialog.getByText("Remove Android from Ducky?").waitFor();
   await dialog.getByText("These 2 projects leave Ducky:").waitFor();

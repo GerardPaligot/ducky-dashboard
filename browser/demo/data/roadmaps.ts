@@ -20,6 +20,7 @@ import { nameOf } from "./launches.ts";
 import { android } from "./projects.ts";
 import { asanaTasks, shortcuts } from "./tasks.ts";
 import * as recipes from "./workflows.ts";
+import { withServices } from "../../../shared/services.ts";
 
 // A plan to approve in Browser, one that needs the owner in Recipes, and one that runs in
 // a project of its own.
@@ -35,7 +36,7 @@ export const source: SourceProject = {
   workspaces: [{ id: "ws-7", name: "Main" }],
 };
 
-export const project: DuckyProject = {
+export const project: DuckyProject = withServices({
   id: "plants",
   sourceId: source.id,
   workspaceId: "ws-7",
@@ -43,7 +44,7 @@ export const project: DuckyProject = {
   tasks: { tracker: "github" },
   name: "plants",
   repository,
-};
+});
 
 const claude = {
   orchestrator: "paseo",

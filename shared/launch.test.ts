@@ -11,6 +11,7 @@ import {
 } from "./schema/launch.ts";
 import { profiles, type ProfileId } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
+import { withServices } from "./services.ts";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
 const data: Snapshot = {
@@ -20,7 +21,7 @@ const data: Snapshot = {
   issues: [],
   errors: {},
   projects: [
-    {
+    withServices({
       id: projectId,
       name: "App",
       repository: "example/app",
@@ -28,7 +29,7 @@ const data: Snapshot = {
       workspaceId: "/app",
       workspaceName: "Base",
       tasks: { tracker: "github" },
-    },
+    }),
   ],
 };
 const prompt = (

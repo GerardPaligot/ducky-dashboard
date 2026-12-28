@@ -5,6 +5,7 @@ import {
   type MergeOffer,
   type MergeRequest,
 } from "../../../shared/schema/merges.ts";
+import { pausedReason } from "../../../shared/services.ts";
 import { trackerOf } from "../../../shared/tasks.ts";
 import { below } from "../../../shared/stacks.ts";
 import { notes } from "../data/basics.ts";
@@ -73,16 +74,28 @@ export function mergePull(url: string, by: "ducky" | "you") {
   afterRepair(pr);
 }
 
+function checkPaused(projectId?: string | null) {
+  const project = read().projects!.find((p) => p.id === projectId);
+  const reason = project && pausedReason(project, "code");
+  if (reason) throw new Refusal(409, reason + " Nothing was merged.");
+}
+
 export const merge: Route[] = [
   {
     method: "GET",
     path: "/api/merge",
-    answer: ({ query }) => offerOf(query.get("url")),
+    answer({ query }) {
+      checkPaused(query.get("project"));
+      return offerOf(query.get("url"));
+    },
   },
   {
     method: "POST",
     path: "/api/merge",
-    answer({ value: { url, head, base, method } }: Call<MergeRequest>) {
+    answer({
+      value: { url, head, base, method, projectId },
+    }: Call<MergeRequest>) {
+      checkPaused(projectId);
       const offer = offerOf(url);
       if (head !== offer.head || base !== offer.base)
         throw new Refusal(

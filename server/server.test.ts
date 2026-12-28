@@ -461,6 +461,11 @@ test("existing Ducky SQLite project bindings survive the source kind migration",
         name: "Old project",
         workspaceName: "Input",
         repository: "example/app",
+        services: {
+          agents: {},
+          tasks: { source: { tracker: "asana", kind: "project", id: "42" } },
+          code: { repository: "example/app" },
+        },
       },
     ]);
   } finally {

@@ -195,7 +195,7 @@ const projects = proveDemo(async (demo) => {
   // Its other tool can still get it, and the link stays.
   await dialog.getByLabel("No other tasks").check();
   assert(await add.isDisabled());
-  await button("Change agent tool").click();
+  await button("Change agents").click();
   assert(await dialog.getByLabel(/^Paseo/).isDisabled());
   await dialog.getByLabel(/^Orca/).check();
   await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
@@ -204,7 +204,7 @@ const projects = proveDemo(async (demo) => {
   await project("notes").getByText("GitHub").waitFor();
   await button("Add project").click();
   await pickFolder("notes");
-  await line("Agent tool").getByText("Paseo and Orca").waitFor();
+  await line("Agents").getByText("Paseo and Orca").waitFor();
   await dialog.getByText("Settings", { exact: true }).click();
   await button("Change workspace").click();
   await dialog.getByLabel("Create worktree").check();
@@ -215,7 +215,7 @@ const projects = proveDemo(async (demo) => {
   // A folder that a tool knows joins no other tool. GitHub Issues ask nothing more.
   await button("Change repository").click();
   await pickFolder("tools");
-  await line("Agent tool").getByText("Already has this project.").waitFor();
+  await line("Agents").getByText("Already has this folder.").waitFor();
   assert.equal(await dialog.getByText(/Ducky adds the folder/).count(), 0);
   await line("Tasks").getByText("GitHub Issues").waitFor();
   assert.equal(await dialog.locator("input").count(), 0);
@@ -243,7 +243,7 @@ const projects = proveDemo(async (demo) => {
   await pickFolder("garden");
   await dialog.getByText("Ducky adds the folder to Paseo.").waitFor();
   await dialog.getByText("Ducky opens it as a workspace in Paseo").waitFor();
-  await button("Change agent tool").click();
+  await button("Change agents").click();
   await dialog.getByLabel(/^Paseo/).uncheck();
   await dialog.getByText("Choose Paseo, Orca or both.").waitFor();
   assert(await add.isDisabled());
@@ -428,7 +428,7 @@ const live = prove(async (tools) => {
   // Ducky chooses the first folder.
   assert.deepEqual([...new Set(asked)], [null]);
 
-  await button("Change agent tool").click();
+  await button("Change agents").click();
   await dialog.getByLabel(/^Orca/).check();
   await button("Change workspace").click();
   await dialog.getByLabel("Create worktree").check();
@@ -442,13 +442,13 @@ const live = prove(async (tools) => {
   assert(await button("Adding…").isDisabled());
   held.resolve();
   await dialog.getByText("Orca did not add this folder.").waitFor();
-  // The choices stay, and only the missing tool is left.
+  // The choices stay, and only the missing tool gets the folder.
   await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
   assert.equal(
     await dialog.getByLabel("Workspace name").inputValue(),
     "My place",
   );
-  assert(await dialog.getByLabel(/^Paseo/).isDisabled());
+  assert(await dialog.getByLabel(/^Paseo/).isChecked());
   await dialog.getByText("Orca did not add").scrollIntoViewIfNeeded();
   await shot("partial");
   await button("Try again").click();
@@ -459,7 +459,7 @@ const live = prove(async (tools) => {
   };
   assert.deepEqual(sent, [
     { ...choice, orchestrators: ["paseo", "orca"] },
-    { ...choice, orchestrators: ["orca"] },
+    { ...choice, orchestrators: ["paseo", "orca"] },
   ]);
   // Without tasks, Ducky gets only the folder and its tools.
   await button("Change tasks").click();
@@ -510,24 +510,24 @@ const live = prove(async (tools) => {
   absent = undefined;
   known.push("paseo");
   await again();
-  await dialog.getByText("Already has this project.").first().waitFor();
+  await dialog.getByText("Already has this folder.").first().waitFor();
   assert.equal(await dialog.getByText("Ducky adds the folder to").count(), 0);
   await button("Close").click();
 
-  // A tool that the owner chose stays.
+  // The choice of the owner stays, without the tool that they did not take.
   absent = "paseo";
   known.length = 0;
   await button("Add project").click();
   await fresh.click();
-  await button("Change agent tool").click();
+  await button("Change agents").click();
   await dialog.getByLabel(/^Orca/).uncheck();
   await dialog.getByLabel(/^Orca/).check();
-  await button("Change agent tool").click();
+  await button("Change agents").click();
   absent = undefined;
   known.push("paseo");
   await again();
-  await dialog.getByText("Paseo: Already has this project.").waitFor();
   await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
+  assert.equal(await dialog.getByText("Already has this folder.").count(), 0);
   await button("Close").click();
 
   // A path that the owner enters before the folders arrive stays.

@@ -11,6 +11,7 @@ import { realGit, type Git } from "./git.ts";
 import { defaultBranch } from "./orchestrators/index.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { prepared } from "./prepared.fixture.ts";
+import { withServices } from "../shared/services.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync(
@@ -129,15 +130,16 @@ export const pull = (
   ...more,
 });
 
-export const project = (root: string) => ({
-  id: "project",
-  name: "App",
-  repository: "example/app",
-  sourceId: root,
-  workspaceId: root,
-  workspaceName: "App",
-  tasks: { tracker: "github" as const },
-});
+export const project = (root: string) =>
+  withServices({
+    id: "project",
+    name: "App",
+    repository: "example/app",
+    sourceId: root,
+    workspaceId: root,
+    workspaceName: "App",
+    tasks: { tracker: "github" as const },
+  });
 
 const stores = () =>
   readdirSync(temporary).filter((n) => n.startsWith("ducky-trials-"));

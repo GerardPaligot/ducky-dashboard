@@ -2,13 +2,18 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { realGit } from "../../server/git.ts";
 import { createDucky } from "../../server/server.ts";
+import { createSources } from "../../server/sources/index.ts";
+
+// Sources where every read fails, and no command starts.
+export const noSources = () =>
+  createSources(() => Promise.reject(Error("A proof has no source.")), realGit);
 
 // Serves the built page with no data source, on a free port.
 export async function serveApp() {
-  const server = createDucky({ git: realGit, orchestrators: [] }).local.listen(
-    0,
-    "127.0.0.1",
-  );
+  const server = createDucky({
+    ...noSources(),
+    ...{ git: realGit, orchestrators: [] },
+  }).local.listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
     base: "http://127.0.0.1:" + server.address().port,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { workspace } from "./projects.ts";
+import { appId } from "./services.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -55,6 +56,8 @@ export const folderCheck = z.object({
       workspaceName: text,
       // Its workspace or its repository is not there any more.
       gone: z.boolean(),
+      // Its app in Play Console.
+      app: appId.optional(),
     }),
   ),
 });

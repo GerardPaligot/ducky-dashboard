@@ -11,15 +11,16 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { pullMerged } from "../../shared/workflows.ts";
 import { lessonProblem, unwritten, withLesson, writerOf } from "./lessons.ts";
+import { withServices } from "../../shared/services.ts";
 
 const at = "2026-07-01T10:00:00Z";
 const launch = "0b8e4f6c-2f0e-4d0a-8a55-1f1d5a3c7e01";
-const project: DuckyProject = {
+const project: DuckyProject = withServices({
   id: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11",
   ...{ name: "Tools", repository: "Example/tools", sourceId: "p1" },
   ...{ workspaceName: "Main", workspaceId: "main" },
   tasks: { tracker: "github" },
-};
+});
 const [first, second] = [1, 2].map((n) => ({
   id: `1f1f0c2a-0000-4000-8000-00000000000${n}`,
   ...{ type: "remove", text: "Rule " + n, file: "AGENTS.md" },

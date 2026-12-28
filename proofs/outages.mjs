@@ -81,7 +81,7 @@ await proveDemo(async (demo) => {
 // The same on the live page, which hears of the end at a refresh, and what it says
 // when a project is certainly not there.
 await prove(async ({ page, base, map, dialog, button, ...more }) => {
-  const { shot, narrow, wide } = more;
+  const { openTask, shot, narrow, wide } = more;
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [project] = synthetic.projects;
   const outage = { reason: "Orca did not answer.", blocked: true };
@@ -190,12 +190,11 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
   await map.getByText("The workspace is gone.").waitFor();
 
   // A run without a project needs the followed one, unless a tool only is silent.
-  const start = button("Investigate with dstack");
+  const start = button("Run with dstack");
   const investigate = async (sources, reason) => {
     synthetic.sources = sources;
     await button("Refresh").click();
-    await button("Crashes").click();
-    await map.getByText("Crash sample").click();
+    await openTask("Synthetic task");
     assert(await start.isDisabled());
     await dialog.getByText(reason).waitFor();
     await button("Close").click();

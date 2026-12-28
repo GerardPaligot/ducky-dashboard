@@ -12,6 +12,7 @@ import { historyOf } from "../shared/final.ts";
 import { settledFinish, settledSend } from "../shared/findings.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
@@ -22,7 +23,8 @@ import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
 import { readFindings } from "./findings.ts";
-import { linkableSources, originProblem } from "./linked.ts";
+import { linkableSources, originProblem, seenBy } from "./linked.ts";
+import { servicesOf } from "./used.ts";
 import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
 import {
   cleanCheckout,
@@ -37,6 +39,7 @@ import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
+import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 
@@ -66,6 +69,19 @@ function waitingForGitHub({ plans, projects, roadmaps, workflows }: Stores) {
     .list()
     .filter((p) => ids.has(p.id))
     .map((p) => p.repository);
+}
+
+// The tasks that only projects with paused tasks gave to an agent.
+function restingTasks(projects: LinkedProject[], assignments: Assignment[]) {
+  const paused = new Set(
+    projects.filter((p) => p.services.tasks.pausedAt).map((p) => p.id),
+  );
+  const resting = new Set<string>();
+  for (const { projectId, taskId } of assignments)
+    if (taskId && paused.has(projectId)) resting.add(taskId);
+  for (const { projectId, taskId } of assignments)
+    if (taskId && !paused.has(projectId)) resting.delete(taskId);
+  return resting;
 }
 
 // The pull requests of an open project are not older than this, unless Ducky was slowed
@@ -138,6 +154,7 @@ export function createSnapshots(
         if (urls.length) agents[i] = { ...agent, branchPRs: urls };
       } catch (error) {
         unchecked.add(agent.id);
+        if (error instanceof Paused) return;
         errors.github ??=
           "Could not check the pull requests of some agents. " +
           explain("GitHub", error);
@@ -246,7 +263,10 @@ export function createSnapshots(
     const result = {
       ...data,
       prs: lastKnown(data.prs),
-      errors: { ...data.errors, ...toolErrors(catalog) },
+      errors: {
+        ...data.errors,
+        ...toolErrors(seenBy(project, catalog)),
+      },
       assignments,
       agents: rows,
       issues: [],
@@ -310,6 +330,7 @@ export function createSnapshots(
         ),
       },
       visible,
+      restingTasks(visible, assignments),
     );
     let lateOutcomes: string | undefined;
     const late: Late = (error, readAt) => {
@@ -350,6 +371,7 @@ export function createSnapshots(
           services
             .readAssignedPR(a.prRepository!, a.prNumber!, late)
             .catch((error: unknown) => {
+              if (error instanceof Paused) return;
               data.errors.github ??=
                 "Some pull requests assigned to agents could not be loaded. " +
                 explain("GitHub", error);
@@ -409,6 +431,7 @@ export function createSnapshots(
         lateFindings ??= explain("GitHub", error, { readAt });
       },
       (error) => {
+        if (error instanceof Paused) return;
         data.errors.findings ??=
           "The robot comments of some pull requests could not be read. " +
           explain("GitHub", error);
@@ -431,7 +454,10 @@ export function createSnapshots(
       fixes: fixesOf(prs, work),
       agents: connected,
       sources,
-      projects: visible,
+      projects: visible.map((project) => ({
+        ...project,
+        uses: servicesOf(project, catalog, data.states),
+      })),
       unavailable,
       errors: {
         ...data.errors,

@@ -1,3 +1,9 @@
+import {
+  pausedReason,
+  resumedAt,
+  toolOff,
+  usesTool,
+} from "../shared/services.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { botsOf } from "../shared/bots.ts";
@@ -102,7 +108,13 @@ import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { giveKey, readFiles } from "./reviews.ts";
 import { hashOf } from "./leads.ts";
-import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
+import {
+  accessTo,
+  hiddenIn,
+  seenBy,
+  type Access,
+  type Hidden,
+} from "./linked.ts";
 import {
   failedNote,
   followLocal,
@@ -121,7 +133,11 @@ import {
   uncheckedGitHub,
   uncheckedTools,
 } from "./messages.ts";
-import { describeAgents, type Catalog } from "./orchestrators/index.ts";
+import {
+  describeAgents,
+  type Catalog,
+  type Directory,
+} from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
@@ -221,6 +237,8 @@ type Found = {
 // "unread" when GitHub did not answer.
 export type Facts = {
   now: number;
+  // When its project went on after its last pause, or now while it is paused.
+  resumed?: number;
   project?: Doubt;
   // For the conflicts, the turn of the latest fix, unless it is over. For the final
   // check, the one of the last agent that it started.
@@ -504,7 +522,11 @@ export function decide(run: Run, facts: Facts): Decided {
     // The owner asked for it after the others ended, which can be much later.
     !run.late &&
     at !== "conflicts" &&
-    facts.now - Math.max(Date.parse(createdAt), heldUntil(run, facts.now)) >
+    facts.now -
+      Math.max(
+        ...[Date.parse(createdAt), heldUntil(run, facts.now)],
+        facts.resumed ?? 0,
+      ) >
       planDays * 86_400_000
   )
     return only(stop(at, `${planDays} days have passed.`));
@@ -804,7 +826,7 @@ export function createWorkflows(
   stores: Stores,
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -1288,8 +1310,13 @@ export function createWorkflows(
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
     const { next, result, settled = 0 } = run;
     const none: Turn = { kind: "none" };
+    const linked = projects.list().find((p) => p.id === run.projectId);
+    const now = Date.now();
     const facts: Facts = {
-      now: Date.now(),
+      now,
+      resumed:
+        linked &&
+        (pausedReason(linked, "code", "tasks") ? now : resumedAt(linked)),
       turns: {
         ...{ code: none, open: none, fix: none, final: none, conflicts: none },
       },
@@ -1431,7 +1458,7 @@ export function createWorkflows(
             : facts.now,
         merges: merging(run, project.sourceId),
         mergedAt: merges.lastAt(repository),
-        heldAt: heldAt.get(run.id),
+        heldAt: Math.max(heldAt.get(run.id) ?? 0, resumedAt(project)),
         fixing: fixing(pull, catalog),
       };
     }
@@ -1471,7 +1498,13 @@ export function createWorkflows(
     return facts;
   }
 
-  const catalogAndAgents = async (listed = directory) => {
+  // Without the tools that its project does not use.
+  function seenIn(projectId: string, catalog: Catalog) {
+    const project = projects.list().find((p) => p.id === projectId);
+    return project ? seenBy(project, catalog) : catalog;
+  }
+
+  const catalogAndAgents = async (listed: () => Promise<Catalog>) => {
     const catalog = await listed();
     return { catalog, ...(await linkedAgents(catalog)) };
   };
@@ -1540,10 +1573,14 @@ export function createWorkflows(
     const isLimited = () => starting.readsGitHub && services.points.held();
     const message = agentId !== undefined;
     const tool = orchestratorNames[orchestrator];
-    if (message ? catalog.errors.length : silent(catalog, orchestrator))
+    const seen = seenIn(run.projectId, catalog);
+    if (message ? seen.errors.length : silent(catalog, orchestrator))
       return hold(
-        message ? uncheckedTools(catalog) : `Ducky cannot check ${tool}.`,
+        message ? uncheckedTools(seen) : `Ducky cannot check ${tool}.`,
       );
+    const linked = projects.list().find((p) => p.id === run.projectId);
+    if (linked && !message && !usesTool(linked, orchestrator))
+      return wait(step, toolOff(orchestrator), true);
     const access = accessTo(projects, catalog, run.projectId, orchestrator);
     if (access.kind === "gone") return stop(step, access.reason);
     if (access.kind !== "ready")
@@ -1683,7 +1720,7 @@ export function createWorkflows(
       return publish(
         services,
         projects,
-        catalogAndAgents,
+        () => catalogAndAgents(() => directory("every")),
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
@@ -1916,12 +1953,14 @@ export function createWorkflows(
       Date.now() - Math.max(held, Date.parse(check.answer!.at)) > waitsFor
         ? { asks: reason }
         : { wait: wait(step, reason) };
-    if (catalog.errors.length)
+    const everyone = await directory("every");
+    const seen = seenIn(run.projectId, everyone);
+    if (seen.errors.length)
       return later(
-        uncheckedTools(catalog, ", where an agent may work on this branch"),
+        uncheckedTools(seen, ", where an agent may work on this branch"),
       );
     if (
-      (await describeAgents(catalog, sourceId)).some(
+      (await describeAgents(everyone, sourceId)).some(
         (a) => a.branch === branch && ["running", "waiting"].includes(a.status),
       )
     )
@@ -1990,6 +2029,16 @@ export function createWorkflows(
   const unblock = createUnblock(services, stores, {
     ...{ launchFor, start, turnOf, address },
   });
+
+  // A pause of its code. It then waits, and nothing is read or decided. The next check
+  // after the pause goes on. A pause of the tasks holds only the launches that read one.
+  function isPaused({ id, projectId, state }: Run) {
+    const project = projects.list().find((p) => p.id === projectId);
+    const note = project && pausedReason(project, "code");
+    if (note && state.kind === "waiting" && state.note !== note)
+      workflows.change(id, { state: { ...state, note, you: undefined } });
+    return !!note;
+  }
 
   async function advance(run: Run, catalog: Catalog) {
     const checkedAt = Date.now();
@@ -2752,7 +2801,7 @@ export function createWorkflows(
             const run = workflows.run(id);
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
-            if (run.dismissed) return;
+            if (run.dismissed || isPaused(run)) return;
             await (run.state.kind === "waiting" || awake.has(id)
               ? advance(run, catalog)
               : retire(run).catch(() => {}));

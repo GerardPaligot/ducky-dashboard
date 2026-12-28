@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { commitId, text } from "./basics.ts";
+import { commitId, resourceId, text } from "./basics.ts";
 import { pullUrl } from "./pulls.ts";
 
 export const mergeMethod = z.enum(["merge", "squash", "rebase"]);
@@ -34,6 +34,8 @@ export const mergeRequest = z.strictObject({
   head: commitId,
   base: text.min(1).max(256),
   method: mergeMethod,
+  // The project on screen. Another one with the same repository can have its code on.
+  projectId: resourceId.optional(),
 });
 
 export type MergeRequest = z.infer<typeof mergeRequest>;

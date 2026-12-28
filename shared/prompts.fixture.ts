@@ -6,6 +6,7 @@ import { type LaunchRequest } from "./schema/launch.ts";
 import { canPost, profileOf, profiles } from "./schema/profiles.ts";
 import { type Unsent } from "./schema/publish.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
+import { withServices } from "./services.ts";
 
 export const work: Unsent = {
   repository: "Example/App",
@@ -20,11 +21,11 @@ export function messages() {
   const uuid = "11111111-1111-4111-8111-111111111111";
   const revision = "a".repeat(40);
   const url = "https://github.com/example/app/pull/13";
-  const project = {
+  const project = withServices({
     ...{ id: uuid, name: "App", repository: "example/app", sourceId: "/app" },
     ...{ workspaceId: "/app", workspaceName: "Main" },
     tasks: { tracker: "github" as const },
-  };
+  });
   const data: Snapshot = {
     ...{ agents: [], errors: {}, issues: [], tasks: [], projects: [project] },
     findings: [{ url, open: [5], requestId: uuid }],

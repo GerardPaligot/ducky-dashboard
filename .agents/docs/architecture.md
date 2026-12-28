@@ -33,7 +33,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 ## A refresh
 
 1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents, and merges the tools by checkout path. A page reads `view()`, where the last known answer replaces a missing one.
-2. `server/sources/index.ts` returns tasks, pull requests and Play Console issues from its caches. It reads the followed repository and the repository of each linked project.
+2. `server/sources/index.ts` returns tasks, pull requests and Play Console issues from its caches. It reads only [what the projects use](flows/services.md).
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
 5. `browser/lib/work.ts` decides what needs attention.
@@ -61,11 +61,12 @@ Every page, phone and minute check shares one refresh:
 ## Decisions
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
+- **A project says which [services](flows/services.md) it uses.** `ProjectServices` has one entry for each role: agents, tasks, code and crashes. The page, the reads and the routes take the service from there, never from a setting for everybody.
 - **A project is in Ducky because the owner added its [folder](flows/folders.md).** Paseo and Orca can know other projects. Nothing about them reaches the page.
-- **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The files of `server/storage/` say what.
-- **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `keepInventories` keeps the last answers of the agent tools and `server/orchestrators/memory.ts` those of Git, until Ducky stops and for reading only. An action uses `directory()`, which has only fresh answers. `server/linked.ts` decides if a linked project is shown, blocked or gone.
+- **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The last answers of a [paused service](flows/services.md#a-pause) are the exception, because nothing reads them again after a restart. The files of `server/storage/` say what.
+- **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `keepInventories` keeps the last answers of the agent tools and `server/orchestrators/memory.ts` those of Git, until Ducky stops and for reading only. An action uses `directory()`, which has only fresh answers and asks only the tools that a project uses. With `"every"`, it asks all of them. A launch, a message, a merge and a cleanup need this, because the owner can start an agent in any tool. So does the form where the owner chooses the tools (`everyTool`). `server/linked.ts` decides if a linked project is shown, blocked or gone.
 - **One answer that does not fit a link proves nothing.** Git or a tool can be wrong for a moment. `trackProblems` stores since when in `projectProblems`, for the project and for each tool that its workflows use. For five minutes, the project is shown and blocked. Then it is unavailable, and its workflows need the owner.
-- **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
+- **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It only sets the project of the global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **`server/git.ts` is the only way to Git.** It has one named function for each question and command, and `createDucky` receives it as `git`. Put a new question there. What combines several answers stays with its feature. [Git in the tests](quality.md#git-in-the-tests) says how to test it.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

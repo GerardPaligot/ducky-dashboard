@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
@@ -206,11 +207,11 @@ await prove(async (tools) => {
     ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
     ...{ csrf: "proof", bots: [first, second] },
     projects: [
-      {
+      withServices({
         ...{ id, name: "Backlog", repository: "example/app", sourceId: root },
         ...{ workspaceId: root, workspaceName: "Base" },
         tasks: { tracker: "github" },
-      },
+      }),
     ],
     workflows: { saved: [saved], runs: [] },
     sources: [

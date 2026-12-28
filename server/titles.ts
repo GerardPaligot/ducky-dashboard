@@ -25,17 +25,19 @@ export async function readTitles(
   { id: projectId }: Pick<DuckyProject, "id">,
 ) {
   const lists = await Promise.all(
-    stores.projects
-      .list()
-      .flatMap(({ id, repository, tasks }) =>
-        tasks.tracker === "asana"
-          ? services
-              .readProjectSources(tasks, repository)
-              .then((found) => ({ ...found, id }))
-          : [],
-      ),
+    stores.projects.list().flatMap(({ id, repository, tasks, ...project }) => {
+      if (tasks.tracker !== "asana") return [];
+      // An agent at work goes on during a pause, so the last list has to do.
+      const isPaused = !!project.services.tasks.pausedAt;
+      return services
+        .readProjectSources(tasks, repository, [], undefined, isPaused)
+        .then((found) => ({
+          ...{ id, tasks: found.tasks },
+          unread: !!found.errors.asana || (isPaused && !found.tasks.length),
+        }));
+    }),
   );
-  if (lists.some((l) => l.id === projectId && l.errors.asana))
+  if (lists.some((l) => l.id === projectId && l.unread))
     throw Error("Asana was not read");
   return [
     ...inAsana(lists.flatMap((l) => l.tasks)),
