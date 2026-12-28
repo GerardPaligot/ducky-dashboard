@@ -480,6 +480,23 @@ test("A step is done once Ducky knows that its agent left no work", async (t) =>
   assert.equal(await l.states(), "1 done, 2 working");
 });
 
+test("A task that another step of the plan is about stays open", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after("step-1") })]);
+  // As when the first step is the design of the second one.
+  l.w.sql(
+    "UPDATE roadmaps SET record=json_set(record, '$.steps[1].launch.taskId', ?)",
+    task(1),
+  );
+  await l.say(1, { answer: "finished", result: "Nothing has to change." });
+  await l.look();
+  const [ended] = (await l.w.read()).completions!;
+  assert.equal(
+    ended.hold?.note,
+    "Another step of the plan is about this task.",
+  );
+});
+
 test("An agent that only stops did not finish its step", async (t) => {
   const l = await leadWorld(t);
   await l.run([step(1), step(2, { after: after(["step-1", "finished"]) })]);

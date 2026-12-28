@@ -855,6 +855,7 @@ export function createWorkflows(
   // Ducky merged a pull request by itself.
   merged: () => void,
   talks: Talks,
+  lastSeen: Parameters<typeof createCompletions>[2]["lastSeen"],
 ) {
   const { bots, checks, designs, merges, plans, projects } = stores;
   const { workflows } = stores;
@@ -2111,7 +2112,7 @@ export function createWorkflows(
 
   const ending = createCompletions(services, stores, {
     ...{ address, launchFor, mergesFor, start, talking, turnOf },
-    ...{ completed: merged, recent: overview },
+    ...{ completed: merged, lastSeen, recent: overview },
   });
 
   // A pause of its code. It then waits, and nothing is read or decided. The next check

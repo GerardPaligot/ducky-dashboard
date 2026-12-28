@@ -21,7 +21,7 @@ import {
   type StepState,
 } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { endedAs, resultItem } from "../../shared/completions.ts";
+import { endedAgents, resultItem } from "../../shared/completions.ts";
 import { healthItem } from "../../shared/health.ts";
 import { lessonItem } from "../../shared/lessons.ts";
 import { roadmapItem } from "../../shared/roadmaps.ts";
@@ -1563,7 +1563,7 @@ test("A task with a result is not free, and needs attention once when the owner 
       tasks: [{ ...task("42"), relations }],
       agents: [
         withProgress(writer, {
-          followed: endedAs(writer, completions, assignments),
+          followed: endedAgents(completions, assignments).get(writer.id),
         }),
       ],
     };
@@ -1585,6 +1585,17 @@ test("A task with a result is not free, and needs attention once when the owner 
       needsOwner ? [[resultItem(id), label]] : [],
     );
   }
+  // Another workflow that still runs on the task speaks first.
+  const other = "00000000-0000-4000-8000-000000000009";
+  const busy = view([result], { hold: { note: "It waits.", busy: true } });
+  const run: ShownRun = {
+    ...{ id: other, projectId: id, taskId: "42", title: "Task 42" },
+    ...{ createdAt: at, steps: [] },
+    state: { kind: "waiting", step: "code" },
+  };
+  const beside = { ...busy, workflows: { saved: [], runs: [run] } };
+  assert.equal(noteOf(busy)?.text, "Kept open");
+  assert.notEqual(noteOf(beside)?.text, "Kept open");
   // Nothing is left to say once it is over.
   const over = view([result, { kind: "completed", at, by: "you" }]);
   assert.deepEqual(queue(over), []);

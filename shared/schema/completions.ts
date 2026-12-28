@@ -101,8 +101,15 @@ export const completionEvent = z.discriminatedUnion("kind", [
     question: words.optional(),
     recommend: advice.optional(),
   }),
-  // The owner decides, whatever the answers were.
-  z.object({ kind: z.literal("asked"), at, reason: text }),
+  // The owner decides, whatever the answers were. `digest` is the text of the task that they
+  // then read, and `unwritten` when the comment that the agent names is not there.
+  z.object({
+    ...{ kind: z.literal("asked"), at, reason: text },
+    digest: z.string().optional(),
+    unwritten: z.literal(true).optional(),
+  }),
+  // The agent works again after its question, because the owner answered in its conversation.
+  z.object({ kind: z.literal("answered"), at }),
   // The owner completes it. An empty comment is no comment.
   z.object({
     ...{ kind: z.literal("approved"), at },
@@ -140,6 +147,9 @@ export const completion = z.object({
       you: z.literal(true).optional(),
       // Other work on the task goes on, so it stays open.
       busy: z.literal(true).optional(),
+      // The turn that asked the question ended, and whether it left the worktree clean.
+      rested: z.literal(true).optional(),
+      clean: z.literal(true).optional(),
       queue: queue.optional(),
     })
     .optional(),
@@ -154,6 +164,8 @@ export const shownCompletion = completion.extend({
   unread: z.literal(true).optional(),
   // The comment that Ducky would write, for the owner to read.
   comment: z.string().optional(),
+  // It ended, and its long texts are only there when somebody reads them.
+  cut: z.literal(true).optional(),
 });
 
 export type ShownCompletion = z.infer<typeof shownCompletion>;

@@ -121,6 +121,8 @@ export async function world(
     })[],
     // The other checkouts that the tools list.
     others: [] as string[],
+    // The open pull requests of other people, which the pages do not show.
+    openPulls: [] as PR[],
     down: [] as OrchestratorId[],
     // Where the form says that the bots review: in Ducky, or on GitHub without it.
     inDucky: undefined as { summary: boolean } | undefined,
@@ -453,6 +455,7 @@ export async function world(
     },
     readTaskDetail: async (id) => online(tasks.find((task) => task.id === id)!),
     readTaskPRs: async () => ({ prs: [], partial: false }),
+    readOpenPRs: async () => online(structuredClone(state.openPulls)),
     checkIssues: async () => {},
     readProjectSources: sources,
     readSources: async () => ({

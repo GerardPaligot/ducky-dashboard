@@ -51,6 +51,10 @@ const isFor = (draft: Draft, question: Question) =>
 const asks = (draft: Draft, asker?: Asker) =>
   !!asker && questionsOf(asker).some((q) => isFor(draft, q));
 
+// The lists have only the start of a long text.
+const isSame = (kept: string, text: string) =>
+  kept === text || (kept.endsWith("…") && text.startsWith(kept.slice(0, -1)));
+
 function wasSent(asker: Asker, draft: Draft) {
   const text = draft.text.trim();
   const events = isRun(asker)
@@ -63,7 +67,7 @@ function wasSent(asker: Asker, draft: Draft) {
     .some(
       (e) =>
         ("text" in e && e.text === text) ||
-        ("comment" in e && e.kind === "approved" && e.comment.trim() === text),
+        (e.kind === "approved" && isSame(e.comment.trim(), text)),
     );
 }
 

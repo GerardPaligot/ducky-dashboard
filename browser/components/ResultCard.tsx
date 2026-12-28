@@ -1,21 +1,25 @@
 import { ArrowUpRight, Check, RotateCcw, Send, Square } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   choicesFor,
   completionState,
   describeCompletion,
   isDue,
+  isWritten,
   lastJudged,
   resultOf,
   seenAt,
 } from "../../shared/completions.ts";
 import {
+  completion as wholeCompletion,
   resultLimit,
   type CompletionEvent,
   type ShownCompletion,
 } from "../../shared/schema/completions.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type useResultChange } from "../lib/completions.ts";
+import { read } from "../lib/connection.ts";
 import { type Drafts, type ResultField } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { completedBy, type Subject } from "../lib/stage.ts";
@@ -127,7 +131,7 @@ export function ResultCard({
           draft={written("comment")}
           write={write("comment")}
           help={
-            result?.comment ? (
+            result?.comment && isWritten(completion) ? (
               <>
                 Its agent already{" "}
                 <a href={result.comment} target="_blank" rel="noreferrer">
@@ -256,6 +260,8 @@ function eventOf(event: CompletionEvent):
       };
     case "silent":
       return { label: "No result", tone: "waiting", text: event.reason };
+    case "answered":
+      return { label: "Its agent went on after its question" };
     case "sent":
       return {
         label:
@@ -296,11 +302,32 @@ function eventOf(event: CompletionEvent):
 
 // How a task without a pull request ended, the latest first. It stays after its agent.
 export function ResultHistory({ completion }: { completion: ShownCompletion }) {
-  const { events } = completion;
+  const { cut, id } = completion;
+  // The lists have only the start of the long texts of one that ended.
+  const whole = useQuery({
+    queryKey: ["result", id, completion.events.length],
+    enabled: !!cut,
+    retry: false,
+    staleTime: Infinity,
+    queryFn: ({ signal }) =>
+      read("/api/completions?" + new URLSearchParams({ id }), wholeCompletion, {
+        signal,
+        failure: "Ducky could not read the whole result.",
+      }),
+  });
+  const { events } = (cut && whole.data) || completion;
   const result = events.findLast((e) => e.kind === "finished");
   const open = [result, lastJudged(completion), events.at(-1)];
   return (
     <section className="final-checks" aria-label="Result">
+      {cut && whole.error && (
+        <p role="alert" className="failed">
+          {whole.error.message}{" "}
+          <button className="inline-action" onClick={() => whole.refetch()}>
+            Try again
+          </button>
+        </p>
+      )}
       {events.toReversed().map((event) => {
         const said = eventOf(event);
         if (!said) return null;

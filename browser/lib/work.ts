@@ -402,6 +402,19 @@ export function withWorkflow(
 
 // What the lists say about a task: if it is ready or blocked, where its design and its
 // workflow are, and what its pull requests need.
+// Whether a workflow that is not the one of this result still runs on its task.
+export const worksBeside = (
+  { id, taskId }: Pick<ShownCompletion, "id" | "taskId">,
+  { workflows }: Pick<Snapshot, "workflows">,
+) =>
+  !!workflows?.runs.some(
+    (r) =>
+      r.taskId === taskId &&
+      r.id !== id &&
+      !r.dismissed &&
+      r.state.kind === "waiting",
+  );
+
 export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const state = taskState(task, data, busy);
   const prs = taskPRs(task.id, data);
@@ -416,7 +429,8 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   );
   const run = runOf(task.id, data);
   const open = designing(task.id, data);
-  const ended = completionOf(data.completions, task.id);
+  const last = completionOf(data.completions, task.id);
+  const ended = last && !worksBeside(last, data) ? last : undefined;
   // Once its agent says that nothing has to change, its workflow has nothing left.
   const result = ended && describeCompletion(ended);
   const at =
@@ -912,7 +926,8 @@ export function queue(page: Snapshot, overview = page) {
   }
   for (const result of ended) {
     const { label, needsYou, tone } = describeCompletion(result);
-    if (needsYou)
+    // One to read waits for the workflow that works on the same task.
+    if (needsYou && !(result.unread && worksBeside(result, data)))
       items.push({ entry: resultEntry(result), tone, reason: label });
   }
   for (const run of urgent) {

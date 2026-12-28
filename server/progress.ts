@@ -13,7 +13,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type ShownRun } from "../shared/schema/workflows.ts";
 import { olderProblem, reviewsSecurity } from "../shared/security.ts";
-import { endedAs } from "../shared/completions.ts";
+import { endedAgents } from "../shared/completions.ts";
 import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
@@ -460,6 +460,7 @@ export function createProgress(
       for (const [url, agents] of prAgents(data))
         for (const { id } of agents)
           linked.set(id, [...(linked.get(id) ?? []), url]);
+      const results = endedAgents(data.completions, data.assignments);
       return data.agents.map((agent): Agent => {
         const { id } = agent;
         const known = pulls.get(id) ?? { found: [], past: [], failed: false };
@@ -497,7 +498,7 @@ export function createProgress(
           older: older.get(id),
           followed:
             followedAs(agent, runs, data.assignments) ??
-            endedAs(agent, data.completions, data.assignments) ??
+            results.get(id) ??
             // Its card says what it found.
             (hasTaught(agent, data.assignments) ? "ready" : undefined),
           unpushed,

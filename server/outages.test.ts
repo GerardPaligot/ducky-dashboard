@@ -1015,7 +1015,15 @@ async function inLocalFix(t: TestContext): Promise<Scene> {
 async function inResultCheck(t: TestContext): Promise<Scene> {
   const w = await judging(t);
   const key = bearer(keyOf(judges(w)[0].prompt));
-  return { w, asked: [["/api/judge", "/api/judge", key], everything] };
+  const [{ id }] = (await w.read()).completions!;
+  return {
+    w,
+    asked: [
+      ["/api/completions", "/api/completions?id=" + id],
+      ["/api/judge", "/api/judge", key],
+      everything,
+    ],
+  };
 }
 
 // Where an answer gives a reason.

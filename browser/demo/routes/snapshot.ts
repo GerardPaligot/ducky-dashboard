@@ -1,5 +1,5 @@
 import { visibleActivity } from "../../../shared/attention.ts";
-import { endedAs } from "../../../shared/completions.ts";
+import { endedAgents } from "../../../shared/completions.ts";
 import { fixesOf } from "../../../shared/conflicts.ts";
 import {
   assignedTaskIds,
@@ -36,6 +36,7 @@ import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
   const pulls = prAgents(data);
+  const ended = endedAgents(data.completions, data.assignments);
   return clear(data).map((agent) => {
     const { id, unsent, updatedAt } = agent;
     const tasks = assignedTaskIds(agent, data).map((taskId) =>
@@ -47,7 +48,7 @@ function labelled(data: Snapshot): Agent[] {
       marked: marks.get(id) === updatedAt,
       followed:
         followedAs(agent, data.workflows?.runs, data.assignments) ??
-        endedAs(agent, data.completions, data.assignments),
+        ended.get(id),
       unpushed: unsent && {
         files: unsent.files,
         commits: 0,

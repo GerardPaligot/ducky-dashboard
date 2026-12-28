@@ -870,6 +870,39 @@ test("the result of an agent takes the place of what its workflow says", () => {
   ]);
 });
 
+test("a workflow that still runs keeps its place beside another result", () => {
+  const working = run(
+    { kind: "waiting", step: "review" },
+    { id: other, taskId: "42" },
+  );
+  const alone = shown({ run: working });
+  for (const ended of [
+    completion([result], { hold: { note: "It waits.", busy: true } }),
+    completion([], { unread: true }),
+  ]) {
+    const both = shown({ run: working, completions: [ended] });
+    assert.deepEqual(card(both), card(alone));
+    assert.equal(path(both), path(alone));
+  }
+  // A question still needs the owner.
+  const asks = completion([result, { kind: "asked", at, reason: "Read it." }]);
+  assert.deepEqual(card(shown({ run: working, completions: [asks] })), [
+    "result",
+    "Result ready",
+  ]);
+});
+
+test("the decisions keep the results before the last one", () => {
+  const over = { kind: "over", at, reason: "Another agent began." } as const;
+  const done = shown({
+    completions: [
+      completion([result, judged("keep"), over]),
+      completion([result], { id: other }),
+    ],
+  });
+  assert.equal(line(done, "decisions"), "2 results · 1 check of it");
+});
+
 test("every task of the demo says on its screen what the lists say", () => {
   const overview = read();
   const lists = [

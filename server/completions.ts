@@ -8,6 +8,7 @@ import { botsOf } from "../shared/bots.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
 import {
   backLimit,
+  callsOut,
   choicesFor,
   completionState,
   endsItself,
@@ -16,7 +17,9 @@ import {
   fillJudge,
   goOnPrompt,
   hasFinished,
+  isCommentOf,
   isOver,
+  isWritten,
   judgeLimit,
   lastEvent,
   resultOf,
@@ -28,6 +31,7 @@ import {
   writesNoCode,
 } from "../shared/completions.ts";
 import { justLaunched, launchPrompt } from "../shared/launch.ts";
+import { agentIdOf } from "../shared/launches.ts";
 import { taskPRs } from "../shared/links.ts";
 import { leakOf } from "../shared/local.ts";
 import { markerOf } from "../shared/marker.ts";
@@ -49,6 +53,7 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
@@ -129,6 +134,9 @@ const askedEvery = 5 * 60_000;
 // How long the pages have a result after the end of its task.
 const keptFor = 90 * 24 * 60 * 60_000;
 
+// How much of a long text of an ended task the pages always have.
+const cutAt = 200;
+
 // How long Ducky tries to complete an issue when GitHub does not answer.
 const triesFor = 60 * 60_000;
 
@@ -172,7 +180,8 @@ export function findEnd(
   const kind = value && lastEvent(value)?.kind;
   return id &&
     value &&
-    (!kind || ["sent", "finished", "question", "silent"].includes(kind))
+    (!kind ||
+      ["sent", "answered", "finished", "question", "silent"].includes(kind))
     ? id
     : undefined;
 }
@@ -185,7 +194,7 @@ export function findJudge(
   const requestId = checks.ownerOf(hashOf(key));
   const found =
     requestId &&
-    completions.list().find((value) => {
+    completions.open().find((value) => {
       const last = lastEvent(value);
       return (
         (last?.kind === "checking" || last?.kind === "judged") &&
@@ -236,14 +245,30 @@ export async function receiveEnd(
   const lastOf = (value = completions.get(id)) => value && lastEvent(value);
   const known = () => {
     const last = lastOf();
-    if (last?.kind !== "finished" && last?.kind !== "question") return;
-    return isSame(last, event)
-      ? ok()
-      : refuse(409, "Ducky already has another answer for this task.");
+    if (last && isSame(last, event)) return ok();
+    // The owner can answer a question in the conversation of the agent, which then ends again.
+    return last?.kind === "finished"
+      ? refuse(409, "Ducky already has another answer for this task.")
+      : undefined;
   };
   const before = known();
   if (before) return before;
   const found = completions.get(id);
+  // The pages show this link to the owner, and an agent can be told to send any address.
+  if (
+    found &&
+    value.answer === "finished" &&
+    value.comment &&
+    !isCommentOf(found.taskId, value.comment)
+  )
+    return {
+      status: 400,
+      body: {
+        error:
+          "`comment` is not the address of a comment on this issue. Correct it or leave it out, then send the answer again.",
+        how: howToEnd,
+      },
+    };
   if (!found || !(await isAlive(ducky, answering(found)))) return over();
   const run = workflows.run(id);
   if (
@@ -389,12 +414,15 @@ export function showCompletions(
   tasks: Task[],
 ): ShownCompletion[] {
   const ids = new Set(visible.map((p) => p.id));
-  const all = completions.list().filter((c) => ids.has(c.projectId));
-  const known = new Set(all.map((c) => c.id));
+  const all = completions
+    .since(new Date(Date.now() - keptFor).toISOString())
+    .filter((c) => ids.has(c.projectId));
   // A design has its own page.
   const designed = new Set(designs.all().map((d) => d.id));
   const newest = new Map<string, Assignment>();
-  for (const a of projects.allAssignments()) {
+  const launches = projects.allAssignments();
+  const launched = new Set(launches.map((a) => a.requestId));
+  for (const a of launches) {
     if (!a.taskId || a.profile === talkJob || a.existingAgentId) continue;
     const last = newest.get(a.taskId);
     if (!last || Date.parse(a.createdAt) >= Date.parse(last.createdAt))
@@ -408,10 +436,10 @@ export function showCompletions(
     return task &&
       !task.completed &&
       ids.has(projectId) &&
-      !known.has(id) &&
       status === "started" &&
       !designed.has(id) &&
       writesNoCode(requestOf(a)) &&
+      !completions.get(id) &&
       (agent ? !["running", "waiting"].includes(agent.status) : !!a.ended)
       ? [
           {
@@ -425,19 +453,41 @@ export function showCompletions(
     ...older,
     ...all
       // A task that somebody works on says so itself.
-      .filter(
-        (c, i) =>
-          c.events.length &&
-          projects.assignment(c.id) &&
-          (!isOver(c) ||
-            (Date.parse(c.events.at(-1)!.at) > Date.now() - keptFor &&
-              !all.slice(i + 1).some((o) => o.taskId === c.taskId))),
-      )
+      .filter((c) => c.events.length && launched.has(c.id))
       .map((c): ShownCompletion => {
+        if (isOver(c)) return withoutTexts(c);
         const result = resultOf(c);
-        return result && !result.comment ? { ...c, comment: result.result } : c;
+        return result && !isWritten(c) ? { ...c, comment: result.result } : c;
       }),
   ];
+}
+
+// There can be many that ended, so the pages ask for the whole texts of the one that they
+// show.
+function withoutTexts(value: Completion): ShownCompletion {
+  const cut = (text: string) =>
+    text.length > cutAt ? text.slice(0, cutAt - 1) + "…" : text;
+  const events = value.events.map((e) =>
+    e.kind === "finished"
+      ? { ...e, result: cut(e.result) }
+      : e.kind === "approved"
+        ? { ...e, comment: cut(e.comment) }
+        : e,
+  );
+  return isDeepStrictEqual(events, value.events)
+    ? value
+    : { ...value, events, cut: true };
+}
+
+// One of them with all its texts.
+export function readCompletion(
+  { completions, projects }: Launches & Pick<Stores, "completions">,
+  id: string,
+): Answer {
+  const value = completions.get(id);
+  return value && projects.list().some((p) => p.id === value.projectId)
+    ? ok(value)
+    : refuse(404, "This result is no longer available.");
 }
 
 export function createCompletions(
@@ -446,6 +496,7 @@ export function createCompletions(
   {
     address,
     completed,
+    lastSeen,
     launchFor,
     mergesFor,
     recent,
@@ -456,6 +507,8 @@ export function createCompletions(
     address: () => string;
     // Ducky completed a task by itself.
     completed: () => void;
+    // An agent as its tool last listed it, and when. It costs no new list.
+    lastSeen: (id: string) => { agent: Agent; at: number } | undefined;
     launchFor: (
       catalog: Catalog,
       request: ApprovedLaunch,
@@ -481,8 +534,11 @@ export function createCompletions(
   const note = (seen: Completion, event: CompletionEvent) =>
     completions.note(seen.id, seen, event);
 
-  const ask = (seen: Completion, reason: string) =>
-    note(seen, { kind: "asked", at: now(), reason });
+  const ask = (
+    seen: Completion,
+    reason: string,
+    more?: Pick<Event<"asked">, "digest" | "unwritten">,
+  ) => note(seen, { kind: "asked", at: now(), reason, ...more });
 
   const hold = (seen: Completion, value: Completion["hold"]) => {
     if (!isDeepStrictEqual(seen.hold, value))
@@ -550,6 +606,7 @@ export function createCompletions(
   // What else is planned or works on the task, so that it stays open.
   async function whyBusy(
     value: Completion,
+    project: DuckyProject,
     catalog: Catalog,
   ): Promise<{ note: string; busy?: true } | undefined> {
     const { id, taskId } = value;
@@ -603,9 +660,19 @@ export function createCompletions(
       )
     )
       return busy("Ducky cannot check another agent of this task.");
+    const paused = pausedReason(project, "code");
+    if (paused) return { note: paused };
     const data = await recent().catch(() => undefined);
     if (!data || data.errors.github) return { note: github };
-    const [pull] = taskPRs(taskId, data);
+    // The pages leave out the ones of other people.
+    const open = await services
+      .readOpenPRs(project.repository)
+      .catch(() => undefined);
+    if (!open) return { note: github };
+    const [pull] = taskPRs(taskId, {
+      tasks: data.tasks,
+      prs: [...data.prs, ...open],
+    });
     if (pull) return busy(`#${pull.number} is open for this task.`);
   }
 
@@ -773,6 +840,11 @@ export function createCompletions(
   async function wasCompleted(value: Completion) {
     if (Date.now() - (lastAsked.get(value.id) ?? 0) < askedEvery) return false;
     lastAsked.set(value.id, Date.now());
+    // The lists have most of the tasks, so many results cost no request each.
+    const listed = (await recent().catch(() => undefined))?.tasks.find(
+      (t) => t.id === value.taskId,
+    );
+    if (listed) return !!listed.completed;
     const found = await services
       .readTaskState(value.taskId)
       .catch(() => undefined);
@@ -829,6 +901,11 @@ export function createCompletions(
       return {
         asks: `The result has ${leak}, so Ducky does not publish it. Change the comment, then complete the task.`,
       };
+    // A text of somebody else can be in it, and it would come from the account of the owner.
+    if (!isWritten(value) && callsOut(result))
+      return found(
+        "The result has a mention or a command, which can call somebody or start a bot. Read the comment first.",
+      );
     const commenter = await services
       .readCommenter(repository)
       .catch(() => undefined);
@@ -876,6 +953,16 @@ export function createCompletions(
       );
     if (!approved && checked?.digest !== issue.digest)
       return void judge(value, issue);
+    // The owner decided about the text that the check, or they themselves, read last.
+    const read = events.findLast(
+      (e) => (e.kind === "checking" || e.kind === "asked") && e.digest,
+    );
+    if (read && "digest" in read && read.digest !== issue.digest)
+      return void ask(
+        value,
+        "The text of the task changed since the check. Read it again before you complete the task.",
+        { digest: issue.digest },
+      );
     if (tried && Date.now() - Date.parse(tried.at) > triesFor)
       return void ask(
         value,
@@ -894,6 +981,13 @@ export function createCompletions(
       written = found.find(
         (c) => c.url === result.comment && c.by === commenter.account,
       )?.url;
+      // The page said that the result is there, so an empty field was no choice.
+      if (!written && !text && isWritten(value))
+        return void ask(
+          value,
+          "The comment that its agent names is not on the task, or is not from your account. Read the result, then complete the task.",
+          { unwritten: true },
+        );
     }
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release)
@@ -1015,12 +1109,38 @@ export function createCompletions(
     );
   }
 
+  // Whether its agent went on after its question, because the owner answered in its
+  // conversation. The turn of the question has to end first.
+  async function wasAnswered(value: Completion) {
+    const last = lastEvent(value);
+    const record = projects.assignment(answering(value));
+    const id = record && agentIdOf(record);
+    const seen = id ? lastSeen(id) : undefined;
+    if (last?.kind !== "question" || !seen || seen.at <= Date.parse(last.at))
+      return false;
+    const works = ["running", "waiting"].includes(seen.agent.status);
+    const { hold: known } = value;
+    if (works) return !!known?.rested;
+    const first = projects.assignment(value.id)!;
+    if (known?.rested && !known.clean) return false;
+    // A short turn is only seen by the code that it left.
+    const work = writesNoCode(requestOf(first))
+      ? undefined
+      : await hasWork(first);
+    if (known?.rested) return work === true;
+    hold(value, { rested: true, ...(work === false && { clean: true }) });
+    return false;
+  }
+
   // Somebody can complete the task on its own page, or begin it again.
   async function look(id: string) {
     const value = completions.get(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
     if (!value || !project || !rests(value) || value.restored) return;
-    if (replace(value) || pausedReason(project, "tasks")) return;
+    if (replace(value)) return;
+    if (await wasAnswered(value))
+      return void note(value, { kind: "answered", at: now() });
+    if (pausedReason(project, "tasks")) return;
     if (await wasCompleted(value)) complete(value, "elsewhere");
   }
 
@@ -1032,10 +1152,12 @@ export function createCompletions(
     // Its agent can still answer, and then it waits for the owner.
     if (value.restored && value.events.length) return;
     const state = completionState(value);
-    if (state.kind === "working")
-      return writesNoCode(requestOf(record))
-        ? listen(value, record, record, catalog)
+    if (state.kind === "working") {
+      const last = projects.assignment(answering(value)) ?? record;
+      return value.events.length || writesNoCode(requestOf(record))
+        ? listen(value, last, record, catalog)
         : undefined;
+    }
     if (replace(value)) return;
     if (wasStopped(value))
       return void note(value, { kind: "stopped", at: now() });
@@ -1047,8 +1169,10 @@ export function createCompletions(
         ? listen(value, sent, record, catalog)
         : send(value, state, record, catalog, checkedAt);
     }
-    if (clicked(value) && ["approved", "closing"].includes(state.kind))
-      return close(value, project, checkedAt);
+    if (clicked(value) && ["approved", "closing"].includes(state.kind)) {
+      const busy = await whyBusy(value, project, catalog);
+      return busy ? hold(value, busy) : close(value, project, checkedAt);
+    }
     // The issue can be closed by a request whose answer was lost, which `close` finds.
     if (state.kind !== "closing" && (await wasCompleted(value)))
       return void complete(value, "elsewhere");
@@ -1080,7 +1204,7 @@ export function createCompletions(
     }
     if (!["finished", "complete", "closing"].includes(state.kind)) return;
     if (!(await leftNothing(value, catalog))) return;
-    const busy = await whyBusy(value, catalog);
+    const busy = await whyBusy(value, project, catalog);
     if (busy) return hold(value, busy);
     if (state.kind === "finished") {
       const bot = checkerOf(project);
@@ -1119,18 +1243,25 @@ export function createCompletions(
     };
   }
 
+  // Its agent was still at work at the last look, so there is nothing to ask its tool.
+  function isWorking({ events, id }: Completion) {
+    const agentId = projects.assignment(id)?.agentId;
+    const seen = agentId ? lastSeen(agentId) : undefined;
+    return !events.length && seen?.agent.status === "running";
+  }
+
   return {
     // The ones that can still need something, whatever started them. Those that rest wait for
     // the owner, so they need no agent.
     open() {
       const all = completions
-        .list()
-        .filter((c) => !isOver(c) && !(c.restored && c.events.length));
+        .open()
+        .filter((c) => !(c.restored && c.events.length));
       const moves = all.filter((c) => {
         const record = projects.assignment(c.id);
         return c.events.length
           ? !rests(c)
-          : !!record && writesNoCode(requestOf(record));
+          : !!record && writesNoCode(requestOf(record)) && !isWorking(c);
       });
       return { moves, rest: all.filter((c) => c.events.length && rests(c)) };
     },

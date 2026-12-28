@@ -84,6 +84,7 @@ import {
   unhandled,
   unhandledLabel,
   type Entry,
+  worksBeside,
   type QueueItem,
   type TaskState,
 } from "./work.ts";
@@ -112,6 +113,8 @@ export type Subject = {
   design?: ShownDesign;
   // How its last agent without a pull request ended.
   completion?: ShownCompletion;
+  // The results before it, the latest first.
+  earlier: ShownCompletion[];
   agents: Agent[];
   // Its conversation with the Chief of Staff, and the agent of it. It is none of `agents`,
   // because it does no work on the task.
@@ -195,6 +198,10 @@ export function subjectOf(
       a.profile === talkJob ? [a.requestId, a.agentId] : [],
     ),
   );
+  const results = (overview.completions ?? [])
+    .filter((c) => c.taskId === taskId)
+    .toReversed();
+  const completion = ended ?? results.at(0);
   const plans = task
     ? [
         ...plansOf(task, agents, overview, pulls),
@@ -206,8 +213,8 @@ export function subjectOf(
     ...{ busy: from.busy, project: from.project, talk },
     talker: talk && overview.agents.find((a) => a.id === talk.agentId),
     design: drawn ?? (taskId ? designOf(taskId, overview) : undefined),
-    completion:
-      ended ?? overview.completions?.findLast((c) => c.taskId === taskId),
+    completion,
+    earlier: results.filter((c) => c.id !== completion?.id),
     prs: taskId
       ? taskPRs(taskId, view)
       : pulls.filter((p) => sameUrl(p.url, run?.pull?.url)),
@@ -271,9 +278,11 @@ const live = ({ design, run }: Subject) =>
     ? run
     : undefined;
 
-// The result of a task that is not completed.
-const pendingResult = ({ completion }: Subject) =>
-  completion && !hasEnded(completion) ? completion : undefined;
+// The result of a task that is not completed. The work of another agent goes first.
+const pendingResult = ({ completion, overview }: Subject) =>
+  completion && !hasEnded(completion) && !worksBeside(completion, overview)
+    ? completion
+    : undefined;
 
 // What an item of the list is about, if it is a part of this work.
 function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
@@ -873,14 +882,16 @@ const joined = (parts: (string | false | undefined)[]) =>
 type Said = Omit<Line, "id"> | undefined;
 
 function decisionsLine(
-  { completion, run, talk }: Subject,
+  { completion, earlier, run, talk }: Subject,
   unsent: boolean,
 ): Said {
   const checks = run?.checks ?? [];
   const blocks = run?.blocks ?? [];
   if (unsent) return { result: "Text that was not sent", tone: "waiting" };
   const asked = talk?.actions.length ?? 0;
-  const ends = completion?.events ?? [];
+  const ends = [...(completion ? [completion] : []), ...earlier].flatMap(
+    (c) => c.events,
+  );
   const times = (kind: CompletionEvent["kind"]) =>
     ends.filter((e) => e.kind === kind).length;
   const results = times("finished");

@@ -10,6 +10,7 @@ import {
   describeJudge,
   howToEnd,
   howToJudge,
+  readCompletion,
   receiveEnd,
   receiveJudge,
 } from "../completions.ts";
@@ -61,6 +62,12 @@ export const completions: Routes = (ducky) => [
         ? receiveJudge(ducky, judge!, data)
         : unreadable(error!, howToJudge);
     },
+  },
+  {
+    // An ended one has only the start of its texts in the lists.
+    method: "GET",
+    path: "/api/completions",
+    answer: ({ query }) => readCompletion(ducky, query.get("id") ?? ""),
   },
   {
     // What the owner decides about a result.

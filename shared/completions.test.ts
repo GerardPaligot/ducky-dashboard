@@ -2,11 +2,12 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  callsOut,
   choicesFor,
   completionOf,
   describeCompletion,
   endMethod,
-  endedAs,
+  endedAgents,
   endsItself,
   goOnPrompt,
   hasFinished,
@@ -38,6 +39,7 @@ const events = {
   },
   asked: { kind: "asked", at, reason: "Read it." },
   approved: { kind: "approved", at, comment: "" },
+  over: { kind: "over", at, reason: "It went on." },
   completed: { kind: "completed", at, by: "ducky" },
   stopped: { kind: "stopped", at },
   resumed: { kind: "resumed", at },
@@ -122,6 +124,27 @@ test("What the owner or the check writes cannot leave its quote", () => {
   assert.ok(prompt.endsWith(endMethod(request)));
 });
 
+test("An agent that went on with its code tells its own end", () => {
+  const record: Assignment = {
+    ...{ requestId, agentId: "agent-1", projectId: requestId, createdAt: at },
+    ...{ provider: "codex", orchestrator: "paseo", status: "started" },
+    profile: "auto",
+  };
+  const as = (profile: Assignment["profile"]) =>
+    endedAgents([ended("question", "over")], [{ ...record, profile }]).get(
+      "agent-1",
+    );
+  assert.equal(as("auto"), undefined);
+  assert.equal(as("investigator"), "ready");
+});
+
+test("A mention, and a command at the start of a line, can call somebody", () => {
+  for (const text of ["Ask @sample.", "Run:\n /deploy", "`@bot review`"])
+    assert.ok(callsOut(text), text);
+  for (const text of ["It is in src/app.", "See one@example.com."])
+    assert.ok(!callsOut(text), text);
+});
+
 test("The newest work speaks for a task, and its end speaks for its agent", () => {
   const all = [ended("finished", "completed"), ended("question")];
   assert.equal(completionOf(all, "example/app#1"), all[1]);
@@ -136,9 +159,10 @@ test("The newest work speaks for a task, and its end speaks for its agent", () =
       status: "started",
     },
   };
-  const as = (...names: Name[]) => endedAs(agent, [ended(...names)], [record]);
+  const as = (...names: Name[]) =>
+    endedAgents([ended(...names)], [record]).get(agent.id);
   assert.equal(as("finished"), "next");
   assert.equal(as("question"), "ready");
   assert.equal(as("completed"), "ready");
-  assert.equal(endedAs(agent, [], [record]), undefined);
+  assert.equal(endedAgents([], [record]).get(agent.id), undefined);
 });

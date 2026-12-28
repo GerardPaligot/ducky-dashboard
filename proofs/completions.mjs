@@ -143,6 +143,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: a step of a plan that waits for an answer, an Asana task, and the requests.
 await prove(async (proof) => {
   const { page, base, map, now, button, shot, narrow, wide, fits } = proof;
+  const { openLine } = proof;
   const views = viewsOf(proof);
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [builder] = synthetic.bots;
@@ -243,4 +244,27 @@ await prove(async (proof) => {
   await now.getByText("Result to read", { exact: true }).waitFor();
   assert.equal(sent.length, 2);
   await views("to-read");
+
+  // The list has the start of a long result that ended, and the page reads the whole one.
+  const whole = "It is a cache, and here is all the evidence.";
+  const ends = (result) => [
+    { kind: "finished", at, result },
+    { kind: "completed", at, by: "you" },
+  ];
+  delete completion.unread;
+  Object.assign(completion, { cut: true, events: ends("It is a cac…") });
+  let reads = 0;
+  await page.route(/\/api\/completions\?id=/, (route) =>
+    ++reads === 1
+      ? route.fulfill({ status: 502, json: { error: "Ducky did not answer." } })
+      : route.fulfill({
+          json: { ...completion, cut: undefined, events: ends(whole) },
+        }),
+  );
+  await visit("/123");
+  const history = await openLine("Decisions");
+  await history.getByText("It is a cac…").waitFor();
+  await later(history.getByRole("button", { name: "Try again" }));
+  await history.getByRole("button", { name: "Try again" }).click();
+  await history.getByText(whole).waitFor();
 });

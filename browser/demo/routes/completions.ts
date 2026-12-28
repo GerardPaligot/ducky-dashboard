@@ -6,6 +6,7 @@ import {
   withClick,
 } from "../../../shared/completions.ts";
 import {
+  type Completion,
   type CompletionEvent,
   type CompletionRequest,
 } from "../../../shared/schema/completions.ts";
@@ -104,6 +105,15 @@ function goOn(id: string, seen: number) {
 }
 
 export const completions: Route[] = [
+  {
+    method: "GET",
+    path: "/api/completions",
+    answer({ query }): Completion {
+      const known = find(query.get("id") ?? "", read());
+      if (!known) throw new Refusal(404, "This result is no longer available.");
+      return known;
+    },
+  },
   {
     method: "POST",
     path: "/api/completions",

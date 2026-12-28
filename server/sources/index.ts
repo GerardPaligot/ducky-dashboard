@@ -779,6 +779,9 @@ export function createSources(
       errors[place as SourceKey] ??= problem;
     return value;
   }
+  // The open ones of everybody, from the list that the pages also use.
+  const readOpenPRs = async (repository: string): Promise<PR[]> =>
+    (await openPulls(repository)).map(({ pr }) => pr);
   // One repository that fails hides only its own pull requests.
   const readPersonalPRs = async (repositories: string[], reading: Reading) => {
     const lists = await Promise.all(
@@ -1474,6 +1477,7 @@ export function createSources(
       readMergedTimes(readCode, repository),
     ),
     readOpenPR,
+    readOpenPRs,
     readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
       readOutcomes(...wanted),
     readProjectSources,

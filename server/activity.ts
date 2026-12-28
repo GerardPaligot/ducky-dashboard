@@ -3,7 +3,7 @@ import { designItem, needsReview, speaksFor } from "../shared/designs.ts";
 import { askingBlock } from "../shared/blocked.ts";
 import {
   describeCompletion,
-  endedAs,
+  endedAgents,
   lastJudged,
   resultItem,
 } from "../shared/completions.ts";
@@ -270,6 +270,7 @@ export async function compare(
   // One reviewer speaks for the others of its workflow, first of all one that failed.
   const reviewers = new Map<string, { id: string; item: Found }>();
   const quiet = new Set(seen?.quiet);
+  const closings = endedAgents(data.completions, data.assignments);
   for (const agent of data.agents) {
     // Stored even when it is cleared, so showing the agent again is not news. The same
     // for a conversation that is unlinked.
@@ -281,7 +282,7 @@ export async function compare(
     const followed = alone
       ? undefined
       : (followedAs(agent, data.workflows?.runs, data.assignments) ??
-        endedAs(agent, data.completions, data.assignments));
+        closings.get(agent.id));
     const together =
       alone || followed ? undefined : reviewedTogether(agent, data);
     if (followed === "next" || together?.goesOn) {

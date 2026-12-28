@@ -398,7 +398,8 @@ test("A plan that started or was cancelled since the copy does not start, and it
       (await w.read()).plans!.list.map((p) => [p.id, p.state.kind]),
     );
   backUp(w.dbPath, copy);
-  w.end(awaited.id);
+  w.write(first);
+  w.openPull(first);
   w.pass(3);
   await w.observe();
   assert.deepEqual(ids(), [first.requestId, started.requestId]);

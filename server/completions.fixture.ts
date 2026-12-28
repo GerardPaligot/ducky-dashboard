@@ -36,8 +36,16 @@ export const complete = {
 
 // GitHub with one issue, and what Ducky writes there.
 function issueOf(w: World) {
+  const { state } = w;
   const hub = {
-    open: true,
+    // The lists of Ducky have it while it is open.
+    get open() {
+      return !state.closed.includes(taskId);
+    },
+    set open(value: boolean) {
+      state.closed = state.closed.filter((id) => id !== taskId);
+      if (!value) state.closed.push(taskId);
+    },
     reopened: false,
     digest: "first",
     comments: [] as Comment[],

@@ -142,7 +142,7 @@ export function TaskLine({
 function DecisionsLine({
   drafts,
   stage,
-  subject: { completion, run, talk },
+  subject: { completion, earlier, run, talk },
 }: Props) {
   return (
     <>
@@ -156,7 +156,10 @@ function DecisionsLine({
             />
           ),
       )}
-      {completion && <ResultHistory completion={completion} />}
+      {completion &&
+        [completion, ...earlier].map((ended) => (
+          <ResultHistory key={ended.id} completion={ended} />
+        ))}
       {run && (
         <>
           {run.checks && <FinalChecks checks={run.checks} />}

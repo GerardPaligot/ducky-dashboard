@@ -22,7 +22,7 @@ import {
 } from "./completions.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { backUp, restore } from "./storage/backups.ts";
-import { minute, taskId, uuid } from "./workflows.fixture.ts";
+import { minute, taskId, uuid, type World } from "./workflows.fixture.ts";
 
 const written = ["comment example/app#1", "close example/app#1"];
 
@@ -853,4 +853,325 @@ test("An agent can still answer after its owner resumes the task", async (t) => 
   await e.ends(finished);
   await e.look();
   assert.equal(judges(e).length, 1);
+});
+
+const comment = "https://github.com/example/app/issues/1#issuecomment-9";
+
+// The result is ready, and the owner completes the task.
+async function clicking(t: Parameters<typeof judging>[0]) {
+  const e = await judging(t, { by: "you" });
+  await e.judge(complete);
+  await e.look();
+  return e;
+}
+
+const pullOf = (task: string) => ({
+  ...{ number: 7, title: "The code", branch: "work", draft: false },
+  ...{ url: "https://github.com/example/app/pull/7", review: "", ci: "" },
+  ...{ updatedAt: new Date().toISOString(), taskIds: [task] },
+});
+
+for (const [name, start, reason] of [
+  [
+    "an open pull request of somebody else",
+    async (e: World) => {
+      const pull = pullOf(taskId) as unknown;
+      e.state.openPulls.push(pull as World["state"]["openPulls"][number]);
+    },
+    /^Kept open · #7 is open for this task/,
+  ],
+  [
+    "another workflow",
+    async (e: World) => {
+      const other = e.approved({ requestId: uuid(92) });
+      await e.launch(other);
+      e.end(e.agent(other.requestId));
+      // It began first, so it does not take the place of the result.
+      e.sql(
+        "UPDATE assignments SET record=json_set(record, '$.createdAt', '2020-01-01T00:00:00.000Z') WHERE requestId=?",
+        other.requestId,
+      );
+    },
+    /^Kept open · Another workflow of this task/,
+  ],
+  [
+    "a planned agent",
+    async (e: World) => {
+      const next = e.approved({ requestId: uuid(90) });
+      await e.plan("agent-elsewhere", { ...next, workflow: undefined });
+    },
+    /^Kept open · An agent is planned/,
+  ],
+] as const) {
+  test(`A result is not checked during ${name}`, async (t) => {
+    const e = await investigating(t);
+    await start(e);
+    await e.ends(finished);
+    await e.look();
+    assert.match(await e.says(), reason);
+    assert.equal(judges(e).length, 0);
+  });
+
+  test(`A click completes nothing during ${name}`, async (t) => {
+    const e = await clicking(t);
+    await start(e);
+    assert.equal((await e.click("complete", { comment: "" })).status, 200);
+    await e.look();
+    assert.match(await e.says(), reason);
+    assert.deepEqual(e.hub.writes, []);
+  });
+}
+
+test("A click does not complete a text that nobody compared with the result", async (t) => {
+  const e = await clicking(t);
+  e.hub.digest = "second";
+  await e.click("complete", { comment: "" });
+  await e.look();
+  assert.match(await e.says(), /^Result ready · needs you · The text of the/);
+  assert.deepEqual(e.hub.writes, []);
+  // The owner read it now.
+  await e.click("complete", { comment: "" });
+  await e.look();
+  assert.deepEqual(e.hub.writes, written.slice(1));
+});
+
+test("The owner can stop Ducky while it tries to complete an issue", async (t) => {
+  const e = await judging(t);
+  await e.judge(complete);
+  e.hub.closing = () => {
+    throw Error("private");
+  };
+  await e.look();
+  assert.match(await e.says(), /^Completing/);
+  assert.equal((await e.click("stop")).status, 200);
+  e.hub.closing = undefined;
+  await e.look();
+  assert.deepEqual(e.hub.writes, written.slice(0, 1));
+  assert.equal((await e.click("resume")).status, 200);
+  await e.look();
+  assert.deepEqual(e.hub.writes, written);
+});
+
+test("A mention or a command in a result needs the owner first", async (t) => {
+  const e = await investigating(t);
+  await e.ends({ ...finished, result: "The issue says:\n/deploy now" });
+  await e.look();
+  await e.judge(complete);
+  await e.look();
+  assert.match(await e.says(), /^Result ready · needs you · .*a command/);
+  assert.deepEqual(e.hub.writes, []);
+});
+
+test("Only a comment on the same issue can be the result", async (t) => {
+  const e = await investigating(t);
+  for (const wrong of [
+    "https://example.com/sign-in",
+    "https://github.com/example/app/issues/2#issuecomment-9",
+    "https://github.com.example.com/example/app/issues/1#issuecomment-9",
+    comment + "/../../../9",
+  ])
+    assert.equal((await e.say({ ...finished, comment: wrong })).status, 400);
+  assert.equal((await e.say({ ...finished, comment })).status, 200);
+});
+
+test("The owner hears that the comment of the agent is not there", async (t) => {
+  const e = await investigating(t, { by: "you" });
+  await e.ends({ ...finished, comment });
+  await e.look();
+  await e.judge(complete);
+  await e.look();
+  assert.equal((await e.shown())!.comment, undefined);
+  await e.click("complete", { comment: "" });
+  await e.look();
+  assert.match(await e.says(), /needs you · The comment that its agent names/);
+  assert.deepEqual(e.hub.writes, []);
+  // Now the field has the result, and an empty one is a choice.
+  assert.equal((await e.shown())!.comment, finding);
+  await e.click("complete", { comment: "" });
+  await e.look();
+  assert.deepEqual(e.hub.writes, written.slice(1));
+});
+
+test("An agent can finish after the owner answered in its own conversation", async (t) => {
+  const e = await investigating(t);
+  await e.ends(asking);
+  await e.look();
+  assert.match(await e.says(), /^Needs your answer/);
+  e.pass(1);
+  e.set(e.author, { status: "running" });
+  await e.look();
+  assert.equal(await e.says(), "Working");
+  await e.ends(finished);
+  await e.look();
+  assert.equal(judges(e).length, 1);
+});
+
+test("A question stays while its own turn goes on, and after somebody opens it", async (t) => {
+  const e = await investigating(t);
+  assert.equal((await e.say(asking)).status, 200);
+  e.pass(1);
+  await e.look();
+  assert.match(await e.says(), /^Needs your answer/);
+  e.end(e.author);
+  await e.look();
+  e.pass(1);
+  e.set(e.author, {});
+  await e.look();
+  assert.match(await e.says(), /^Needs your answer/);
+});
+
+for (const [name, seen] of [
+  ["a long turn", true],
+  ["a turn that Ducky did not see", false],
+] as const)
+  test(`Code that follows an answer in the tool goes on with its workflow, after ${name}`, async (t) => {
+    const e = await investigating(t, writer);
+    await e.ends(asking);
+    await e.look();
+    e.pass(1);
+    if (seen) {
+      e.set(e.author, { status: "running" });
+      await e.look();
+    }
+    e.write(e.request);
+    e.pass(5);
+    await e.look();
+    e.pass(5);
+    await e.look();
+    assert.equal(await e.current(), undefined);
+    assert.notEqual(await e.at(), "waiting code");
+  });
+
+test("The end of an agent that went on with its code is news", async (t) => {
+  const e = await investigating(t, { request: { profile: "auto" } });
+  e.sql("DELETE FROM workflowRuns");
+  await e.ends(asking);
+  await e.look();
+  await e.click("send", { text });
+  await e.look();
+  e.write(e.request);
+  e.pass(5);
+  await e.look();
+  await e.look();
+  assert.equal((await e.shown())!.events.at(-1)!.kind, "over");
+  assert.ok((await e.news()).includes("agent-finished"));
+});
+
+test("A result stays on the task when another agent follows it", async (t) => {
+  const e = await investigating(t, { request: { profile: "architect" } });
+  await e.ends(finished);
+  await e.look();
+  await e.judge({ answer: "keep", reason: "The code is left." });
+  await e.look();
+  e.pass(1);
+  const next = e.approved({ requestId: uuid(93) });
+  await e.launch({ ...next, workflow: undefined });
+  await e.look();
+  const { events } = (await e.shown())!;
+  assert.deepEqual(
+    events.map((x) => x.kind),
+    ["finished", "checking", "judged", "over"],
+  );
+});
+
+test("The lists have only the start of a long result that ended", async (t) => {
+  const e = await investigating(t);
+  const result = "A long text. ".repeat(100).trim();
+  await e.ends({ ...finished, result });
+  await e.look();
+  assert.equal((await e.shown())!.comment, result);
+  await e.judge(complete);
+  await e.look();
+  const { comment, cut, events } = (await e.shown())!;
+  assert.deepEqual([comment, cut], [undefined, true]);
+  assert.ok(JSON.stringify(events).length < 1000);
+  const whole = await e.get("completions?id=" + e.id);
+  assert.equal(whole.body.events[0].result, result);
+  assert.equal((await e.get("completions?id=" + uuid(94))).status, 404);
+});
+
+test("An agent at work costs no list of its own", async (t) => {
+  const e = await investigating(t);
+  const [tool] = e.services.orchestrators;
+  const { inventory } = tool;
+  let lists = 0;
+  tool.inventory = () => {
+    lists++;
+    return inventory.call(tool);
+  };
+  await e.observe();
+  lists = 0;
+  await e.observe();
+  const quiet = lists;
+  e.sql("DELETE FROM completions");
+  lists = 0;
+  await e.observe();
+  assert.equal(quiet, lists);
+});
+
+test("A result at rest costs no request of its own", async (t) => {
+  const e = await investigating(t);
+  await e.ends(asking);
+  await e.look();
+  let reads = 0;
+  const { readTaskState } = e.services;
+  e.services.readTaskState = (...given) => {
+    reads++;
+    return readTaskState(...given);
+  };
+  e.pass(6);
+  await e.look();
+  assert.equal(reads, 0);
+});
+
+test("A planned agent waits for the pull request of one that writes code", async (t) => {
+  const e = await investigating(t, writer);
+  e.sql("DELETE FROM workflowRuns");
+  const next = e.approved({
+    ...{ requestId: uuid(95), taskId: "example/app#2" },
+  });
+  await e.plan(e.author, { ...next, workflow: undefined });
+  const started = () => e.state.started.some((s) => s.requestId === uuid(95));
+  e.write(e.request);
+  e.pass(5);
+  await e.look();
+  const says = async () =>
+    JSON.stringify((await e.read()).plans!.list.map((p) => p.state));
+  assert.ok(!started());
+  assert.match(await says(), /ended without a pull request/);
+  const { readOutcomes } = e.services;
+  e.services.readOutcomes = (_, wanted) =>
+    new Map(wanted.map((item) => [item, Promise.reject(Error("private"))]));
+  await e.look();
+  assert.match(await says(), /Ducky cannot check GitHub/);
+  e.services.readOutcomes = readOutcomes;
+  e.openPull(e.request);
+  await e.look();
+  assert.ok(started());
+});
+
+test("A planned agent waits for the last task of the agent before it", async (t) => {
+  const e = await investigating(t);
+  await e.ends(finished);
+  await e.look();
+  await e.judge({ answer: "keep", reason: "It takes a week." });
+  await e.look();
+  const other = e.approved({
+    ...{ requestId: uuid(96), taskId: "example/app#2", bot: undefined },
+    ...{ profile: "investigator", existingAgentId: e.author },
+    account: undefined,
+  });
+  await e.launch({ ...other, workflow: undefined });
+  await e.plan(e.author, {
+    ...e.approved({ requestId: uuid(95), taskId: "example/app#3" }),
+    workflow: undefined,
+  });
+  const prompt = e.state.sent.at(-1)!.prompt;
+  assert.equal((await ask(e, asking, keyOf(prompt), endPath)).status, 200);
+  e.end(e.author);
+  e.pass(5);
+  await e.look();
+  assert.ok(!e.state.started.some((s) => s.requestId === uuid(95)));
+  const [plan] = (await e.read()).plans!.list;
+  assert.match(JSON.stringify(plan.state), /did not finish/);
 });

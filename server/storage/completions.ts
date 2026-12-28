@@ -26,6 +26,13 @@ export function openCompletions(path: string) {
     const row = db.prepare("SELECT record FROM completions WHERE id=?").get(id);
     return row && parse(row);
   };
+  const select = (where: string, ...values: string[]): Completion[] =>
+    db
+      .prepare(`SELECT record FROM completions WHERE ${where} ORDER BY rowid`)
+      .all(...values)
+      .map(parse);
+  const last = "coalesce(json_extract(record, '$.events[#-1].kind'), '')";
+  const isOpen = `${last} NOT IN ('completed', 'over')`;
   const replace = (value: Completion) =>
     db
       .prepare("UPDATE completions SET record=? WHERE id=?")
@@ -33,11 +40,15 @@ export function openCompletions(path: string) {
   return {
     get,
     // The oldest first.
-    list: (): Completion[] =>
-      db
-        .prepare("SELECT record FROM completions ORDER BY rowid")
-        .all()
-        .map(parse),
+    list: () => select("true"),
+    // The ones that are not over, which are few.
+    open: () => select(isOpen),
+    // Also the ones that ended since a time.
+    since: (at: string) =>
+      select(
+        `${isOpen} OR json_extract(record, '$.events[#-1].at') > ?`,
+        ...[at],
+      ),
     // A start that is tried again keeps the first one.
     add(value: Completion) {
       db.prepare("INSERT OR IGNORE INTO completions VALUES (?,?)").run(

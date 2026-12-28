@@ -1,9 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import {
-  completionLaunches,
-  isOver as hasEnded,
-} from "../shared/completions.ts";
+import { completionLaunches } from "../shared/completions.ts";
 import { concerns } from "../shared/services.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -153,10 +150,8 @@ export function createContext(
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
     const enders = stores.completions
-      .list()
-      .filter(
-        (c) => c.projectId === projectId && c.events.length > 0 && !hasEnded(c),
-      )
+      .open()
+      .filter((c) => c.projectId === projectId && c.events.length > 0)
       .flatMap((c) => [c.id, ...completionLaunches(c)])
       .map((id) => projects.assignment(id))
       .filter((a) => a && !a.ended);
@@ -314,6 +309,12 @@ export function createContext(
     // In the background, because it takes long.
     () => worktreeCheck.changed(),
     talks,
+    (id) => {
+      for (const { agents, at } of lastSeen.values()) {
+        const agent = agents.find((a) => a.id === id);
+        if (agent) return { agent, at };
+      }
+    },
   );
   const roadmapEngine = createRoadmaps(
     services,

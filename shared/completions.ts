@@ -101,6 +101,7 @@ export const endMethod = (request: Ends) =>
       howToAsk.because +
       ". For anything else, decide yourself.",
     `Send it once, with \`${call(endPath, endBlanks.key)}\`. If Ducky refuses it, correct it and send it again. A result never has a secret, a path of this computer, or anything private from another tool.`,
+    'Only if your first message let you write the result on the task yourself, and you did, add "comment":"<the link of that comment>" to `finished`. Without it, Ducky can write the result there again.',
     "That key is for this one answer. Never show it, write it in a file or give it to an agent.",
   ].join("\n");
 
@@ -212,6 +213,7 @@ export function completionState(value: Events): CompletionState {
       return judgedState(last);
     case "asked":
       return { kind: "asks", at: last.at, reason: last.reason };
+    case "answered":
     case "resumed":
       return { kind: "working" };
     default:
@@ -240,6 +242,17 @@ export const hasFinished = (value: Events) =>
 export const lastJudged = ({ events }: Events) =>
   events.findLast((e) => e.kind === "judged");
 
+// Whether the result is already on the task, in a comment that its agent wrote.
+export function isWritten({ events }: Events) {
+  const at = events.findLastIndex((e) => e.kind === "finished");
+  const found = events[at];
+  return (
+    found?.kind === "finished" &&
+    !!found.comment &&
+    !events.slice(at).some((e) => e.kind === "asked" && e.unwritten)
+  );
+}
+
 // How often the check sent the work back. What the owner sends does not count.
 export const timesBack = ({ events }: Events) =>
   events.filter((e) => e.kind === "sent" && e.by === "check").length;
@@ -262,6 +275,21 @@ export const completionLaunches = ({ events }: Events) =>
 // show them. `version` is about its text, so another text is another comment.
 export const signedComment = (id: string, version: string, comment: string) =>
   `${comment.trim()}\n\n${markerOf(id)}\n${versionMark(version)}\n🤖`;
+
+// Whether a text could call somebody or start a bot, when it is in a comment.
+export const callsOut = (text: string) =>
+  /(^|\W)@[a-z\d]|^\s*\/[a-z]/im.test(text);
+
+// Whether this is the address of a comment on this issue.
+export function isCommentOf(taskId: string, url: string) {
+  const [repository, number] = taskId.split("#");
+  const start = `https://github.com/${repository}/issues/${number}#issuecomment-`;
+  return (
+    trackerOf(taskId) === "github" &&
+    url.toLowerCase().startsWith(start.toLowerCase()) &&
+    /^\d+$/.test(url.slice(start.length))
+  );
+}
 
 export const versionMark = (version: string) => `<!-- text:${version} -->`;
 
@@ -345,7 +373,7 @@ function saidOf(
       };
     case "approved":
     case "closing":
-      return { label: "Completing", ...held };
+      return { label: hold?.busy ? "Kept open" : "Completing", ...held };
     case "kept":
       return {
         ...{ label: "Kept open", needsYou: isDue(state, now) },
@@ -383,7 +411,9 @@ export function choicesFor(
   >,
 ) {
   const state = completionState(value);
-  const goesOn = ["finished", "checking", "back", "complete", "approved"];
+  const goesOn = [
+    ...["finished", "checking", "back", "complete", "approved", "closing"],
+  ];
   // Other work on the task keeps it open.
   const isHeld = !!value.hold?.busy;
   const decides =
@@ -393,11 +423,11 @@ export function choicesFor(
     (isHeld && ["complete", "finished"].includes(state.kind));
   const onGitHub = trackerOf(value.taskId) === "github";
   return {
-    complete: decides && onGitHub && state.kind !== "question",
+    complete: decides && onGitHub && !isHeld && state.kind !== "question",
     // Ducky never writes to Asana.
     completeThere: decides && !onGitHub,
     send: decides && !value.unread && !value.restored,
-    stop: !value.restored && !isHeld && goesOn.includes(state.kind),
+    stop: !value.restored && goesOn.includes(state.kind),
     resume: state.kind === "stopped" || !!value.restored,
   };
 }
@@ -445,22 +475,29 @@ export const completionOf = <T extends Pick<Completion, "events" | "taskId">>(
 ) => all?.findLast((c) => c.taskId === taskId && !isOver(c));
 
 // What the end of a task changes about its agent: it speaks for the agent, as a workflow does.
-export function endedAs(
-  { id }: Pick<Agent, "id">,
+// For every agent at once, because the lists can be long.
+export function endedAgents(
   all: ShownCompletion[] = [],
   assignments: Assignment[] = [],
-): "next" | "ready" | undefined {
-  const mine = all.findLast(
-    (c) =>
-      !c.unread &&
-      assignments.some((a) => a.requestId === c.id && agentIdOf(a) === id),
-  );
-  if (!mine) return;
-  return isOver(mine) ||
-    describeCompletion(mine).needsYou ||
-    completionState(mine).kind === "kept"
-    ? "ready"
-    : "next";
+) {
+  const launches = all.length
+    ? new Map(assignments.map((a) => [a.requestId, a]))
+    : undefined;
+  const found = new Map<Agent["id"], "next" | "ready" | undefined>();
+  for (const c of all) {
+    const launch = c.unread ? undefined : launches?.get(c.id);
+    const id = launch && agentIdOf(launch);
+    if (!id) continue;
+    // One that went on with its code has its own end to tell.
+    const goesAlone =
+      c.events.at(-1)?.kind === "over" && profileOf(launch.profile).edits;
+    const rests =
+      isOver(c) ||
+      describeCompletion(c).needsYou ||
+      completionState(c).kind === "kept";
+    found.set(id, goesAlone ? undefined : rests ? "ready" : "next");
+  }
+  return found;
 }
 
 // The key of its card, and of its news.
