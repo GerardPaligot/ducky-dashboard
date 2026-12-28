@@ -17,6 +17,11 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
+import {
+  githubAnswer,
+  questionOf,
+  repositoryOf,
+} from "./sources/github.fixture.ts";
 import { withoutCommit } from "./sources/health.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
@@ -81,6 +86,7 @@ async function world(t: TestContext) {
       issues: Row[];
       prs: Row[];
       problem?: string;
+      issuesOff?: boolean;
       // The closed issues that the search of GitHub does not have yet.
       late?: number[];
       // What GitHub says when one issue is read alone.
@@ -127,10 +133,24 @@ async function world(t: TestContext) {
     }
     reads.push(args);
     const [kind, verb] = args;
-    if (kind === "api") return withoutCommit(args) ?? { login: "owner" };
-    const repo = github[option("--repo").toLowerCase()];
+    if (kind === "api" && verb === "user") return { login: "owner" };
+    const name = kind === "api" ? repositoryOf(args) : option("--repo");
+    const repo = github[name.toLowerCase()];
     if (!repo) throw said("GraphQL: Could not resolve to a Repository");
-    if (repo.problem && kind === "issue") throw said(repo.problem);
+    const question = questionOf(args);
+    if (repo.problem && (kind === "issue" || question === "Issues"))
+      throw said(repo.problem);
+    if (question)
+      return (
+        withoutCommit(args) ??
+        githubAnswer(args, {
+          pulls: repo.prs,
+          issues: repo.issues.filter(
+            (r) => !(r.state === "CLOSED" && repo.late?.includes(r.number)),
+          ),
+          issuesOff: repo.issuesOff,
+        })
+      );
     const rows = kind === "issue" ? repo.issues : repo.prs;
     if (verb === "view") {
       if (repo.viewProblem) throw said(repo.viewProblem);
@@ -138,12 +158,8 @@ async function world(t: TestContext) {
       if (row) return row;
       throw said("GraphQL: Could not resolve to an issue or pull request");
     }
-    if (args.includes("review-requested:@me")) return [];
-    return rows.filter(
-      (r) =>
-        r.state === option("--state").toUpperCase() &&
-        !(r.state === "CLOSED" && repo.late?.includes(r.number)),
-    );
+    // The open pull requests of a branch.
+    return [];
   }, "https://github.com/example/android.git");
   const dbPath = join(tmp, "ducky.sqlite");
   const { local, observe } = createDucky({
@@ -714,7 +730,7 @@ for (const withAgent of [true, false])
     assert.equal((await opened(f, project.id, id)).done, true);
 
     notes.late = [];
-    assert.deepEqual(await shown(61), completed);
+    assert.deepEqual(await shown(301), completed);
     // The list has it, so it is not read alone any more.
     f.reads.length = 0;
     assert.deepEqual(await shown(400), completed);

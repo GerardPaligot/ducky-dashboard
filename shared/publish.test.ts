@@ -99,6 +99,7 @@ test("The rule after a push ends every wait that has no run", () => {
     /gh pr view NUMBER --json headRefOid,mergeable/,
     /UNKNOWN, or is about another head .* one minute at most/,
     /has a run for your commit, wait for its result, also when conflicts come/,
+    /conflicts come meanwhile. Ask GitHub once a minute at most/,
     /With conflicts and no run, do not wait for CI, do not run every test here instead, and do not solve the conflicts without a permission/,
     // Some projects then want every test to run on this computer.
     /Without conflicts, if there is still no run two minutes after the push, stop waiting too, and do what the instructions of this project say when CI cannot run/,

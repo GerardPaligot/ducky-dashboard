@@ -65,7 +65,7 @@ export type FinalFacts = {
   merges: boolean;
   // When Ducky last asked for a merge in this repository.
   mergedAt?: string;
-  // When the default branch last held back this merge.
+  // When the default branch last held back this merge, or the limit of GitHub all of it.
   heldAt?: number;
 };
 
@@ -99,14 +99,14 @@ export const asked = (reason: string, now = Date.now()): CheckEvent => ({
 
 // Why the commit cannot be checked yet.
 function notYet(run: Run, facts: FinalFacts): FinalStep | undefined {
-  const { now, pull, seenAt } = facts;
+  const { heldAt = 0, now, pull, seenAt } = facts;
   if (pull.draft)
     return forYou(`#${pull.number} is a draft. Mark it ready for review.`);
   if (pull.conflicts)
     return forYou(
       `#${pull.number} has conflicts. Solve them, then the final check follows.`,
     );
-  const long = now - Math.max(seenAt, heldUntil(run, now)) > waitsFor;
+  const long = now - Math.max(heldAt, seenAt, heldUntil(run, now)) > waitsFor;
   if (pull.conflicts === undefined)
     return long
       ? { kind: "stop", reason: "GitHub does not say if it has conflicts." }

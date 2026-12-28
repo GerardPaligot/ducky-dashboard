@@ -13,6 +13,7 @@ import {
 } from "../shared/schema/updates.ts";
 import { cached } from "./sources/cache.ts";
 import { type MainCommit } from "./sources/main.ts";
+import { type Points } from "./sources/points.ts";
 import { copyNeeded } from "./storage/backups.ts";
 import {
   gitId,
@@ -81,6 +82,7 @@ export type Updates = NonNullable<ReturnType<typeof openUpdates>>;
 // Only the live release can be updated. A server started from a workspace has none.
 export function openUpdates({
   readMain,
+  points,
   start = startJob,
   dbPath,
   publicOrigin,
@@ -88,6 +90,7 @@ export function openUpdates({
   app = fileURLToPath(new URL("..", import.meta.url)),
 }: {
   readMain: () => Promise<MainCommit[]>;
+  points?: Pick<Points, "level">;
   start?: (folder: string, args: string[]) => Promise<unknown>;
   dbPath: string;
   publicOrigin?: string;
@@ -164,7 +167,13 @@ export function openUpdates({
     };
   }
 
-  async function status(): Promise<UpdateStatus> {
+  // With few points left, a page shows the last answer.
+  function readCommits(needed: boolean) {
+    const known = main.peek();
+    return known && !needed && points?.level() === "reserve" ? known : main();
+  }
+
+  async function status(needed = false): Promise<UpdateStatus> {
     const run = lastRun();
     const base = {
       live: { commit: live, date: releaseDate(folder, live) },
@@ -184,7 +193,7 @@ export function openUpdates({
           }
         : undefined;
     try {
-      return { ...base, previous, ...describe(await main()) };
+      return { ...base, previous, ...describe(await readCommits(needed)) };
     } catch {
       return {
         ...base,
@@ -211,7 +220,7 @@ export function openUpdates({
       if (starting) return busy;
       starting = true;
       try {
-        const now = await status();
+        const now = await status(true);
         // A release from the terminal may have started since.
         if (now.run?.active || lastRun()?.active) return busy;
         const target = type === "update" ? now.offer : now.previous;

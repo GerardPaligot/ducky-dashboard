@@ -34,7 +34,7 @@ The numbers of the reviewers in the **Workflow** tab are not part of this. They 
 
 ## Every week
 
-`tick` runs after the workflows, each minute. A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer.
+`tick` runs after the workflows, each minute. A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer. Below [500 points](github.md#what-waits), it is not asked, so the lesson waits.
 
 It starts without a click, so it waits like a [planned agent](plans.md): `held` in `server/slots.ts` holds it back for the switch, for its [account](quotas.md) and for a [place](workflows.md#the-limits). Its launch is `planned`, so it takes a place too. A click on **Learn from the reviews** takes the place of one that waits. That start counts in no limit, like every other click.
 

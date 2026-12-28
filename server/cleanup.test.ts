@@ -287,7 +287,8 @@ async function serve(
     searchAsanaProjects: async () => [],
     readProjectSources: async () => none,
     readSources: async () => none,
-    readPublished: sourcesOf((...args) => f.github.run(...args)).readPublished,
+    readPublished: sourcesOf((command, args) => f.github.run(command, args))
+      .readPublished,
     readTrace: async () => "",
     dbPath,
     ...more,

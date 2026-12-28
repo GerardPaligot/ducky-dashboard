@@ -3,7 +3,7 @@ import { startsWithin } from "../../shared/health.ts";
 import { commitId } from "../../shared/schema/basics.ts";
 import { type Health, type HealthState } from "../../shared/schema/health.ts";
 import { Refusal } from "../refusal.ts";
-import { byKey, type Late } from "./cache.ts";
+import { byKey, quietly, type Late } from "./cache.ts";
 import { graphql, validRepository, wrote } from "./github.ts";
 import { explain } from "./problems.ts";
 import { type Read } from "./run.ts";
@@ -504,7 +504,9 @@ export async function readHealth(
 ): Promise<Reading | undefined> {
   if (!validRepository(repository)) throw Error("Invalid GitHub repository");
   const ask = async (commits: number) =>
-    historyAnswer.parse(await graphql(read, repository, historyQuery(commits)));
+    historyAnswer.parse(
+      await graphql(read, repository, historyQuery(commits), "Health"),
+    );
   const latestOnly = await ask(1);
   // The long list is slow, and a branch that passed does not need it.
   const history = passes(
@@ -524,8 +526,9 @@ export async function readHealth(
     const batch = checked.slice(i, i + (i ? batches.next : batches.first));
     const unread = batch.filter((c) => !over.has(keyOf(c))).map((c) => c.oid);
     const answer = unread.length
-      ? checksAnswer.parse(await graphql(read, repository, checksQuery(unread)))
-          .data.repository
+      ? checksAnswer.parse(
+          await graphql(read, repository, checksQuery(unread), "Health"),
+        ).data.repository
       : {};
     for (const commit of batch) {
       const { oid } = commit;
@@ -557,8 +560,14 @@ const nothing = " Ducky started nothing.";
 export function createHealth(
   read: Read,
   load: (repository: string) => Promise<Reading | undefined>,
+  // How long a page can show the last one, in seconds.
+  rest?: (
+    repository: string,
+    reading: Reading | undefined,
+    readAt: number,
+  ) => number,
 ) {
-  const known = byKey(load, 120);
+  const known = byKey(load, 120, undefined, undefined, rest);
   // When Ducky asked GitHub to run the checks of a commit again. GitHub needs some time
   // to show it.
   const asked = new Map<string, number>();
@@ -575,6 +584,10 @@ export function createHealth(
   }
   return {
     forgetHealth: known.forget,
+    // For what the default branch shows, when GitHub says that it changed.
+    refreshHealth: (repository: string) => {
+      if (known.readAt(repository)) known(repository, quietly).catch(() => {});
+    },
     // Undefined for a repository without a commit. With `late`, the last answer can
     // stand for the one that is missing.
     async readHealth(

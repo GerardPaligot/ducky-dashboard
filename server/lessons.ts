@@ -404,7 +404,10 @@ export function createLessons(
   };
 
   async function tick() {
-    const weekly = new Set(lessons.weekly());
+    const weekly = new Set(
+      // The last points of the hour are for work that somebody waits for.
+      services.points.level() === "reserve" ? [] : lessons.weekly(),
+    );
     const due = projects.list().filter((p) => weekly.has(p.id) && isDue(p.id));
     for (const project of due)
       await turn(project.id, async () => {

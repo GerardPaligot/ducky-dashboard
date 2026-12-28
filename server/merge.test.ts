@@ -10,6 +10,7 @@ import { type MergeOffer } from "../shared/schema/merges.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createDucky } from "./server.ts";
 import { createMerges } from "./sources/merges.ts";
+import { githubAnswer, questionOf } from "./sources/github.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 // The repository that Ducky follows.
@@ -47,7 +48,8 @@ function github() {
     // What the facts say instead of the row, when something changed in between.
     facts: {} as Record<string, unknown>,
     queue: false,
-    threads: true,
+    // Whether GitHub answers for what the first page of a pull request does not hold.
+    pages: true,
     rules: [] as object[],
     linear: null as { requiresLinearHistory: boolean } | null,
     baseGone: false,
@@ -90,13 +92,7 @@ function github() {
     g.calls.push(args);
     const [kind, verb] = args;
     if (kind === "api" && verb === "user") return { login: "owner" };
-    if (kind === "issue") {
-      if (verb === "view") return issue();
-      return args[args.indexOf("--state") + 1].toUpperCase() === g.issueState &&
-        !(g.late && g.issueState === "CLOSED")
-        ? [issue()]
-        : [];
-    }
+    if (kind === "issue") return issue();
     if (verb === "merge") {
       g.merges.push(args);
       await g.merge();
@@ -105,36 +101,32 @@ function github() {
     if (verb === "graphql") {
       const query = args.at(-1)!;
       if (!query.includes("mergeCommitAllowed")) {
-        if (!g.threads) throw Error("private");
-        const threads = {
-          nodes: [{ isResolved: false }],
-          pageInfo: { hasNextPage: false, endCursor: null },
-        };
-        return {
-          data: {
-            repository: {
-              p7: {
-                isMergeQueueEnabled: g.queue,
-                baseRepository: {
-                  defaultBranchRef: g.settings.defaultBranchRef,
-                  pullRequests: {
-                    totalCount:
-                      g.mergedInto[query.match(/baseRefName: "(.*?)"/)![1]] ??
-                      0,
-                  },
+        // The lists stay behind after a merge, as those of GitHub do.
+        const state = questionOf(args) === "Pulls" ? "OPEN" : g.row.state;
+        if (!g.pages && questionOf(args) === "PullPages")
+          throw Error("private");
+        return githubAnswer(args, {
+          issues: g.late && g.issueState === "CLOSED" ? [] : [issue()],
+          mergedInto: g.mergedInto,
+          pulls: [
+            {
+              ...g.row,
+              state,
+              isMergeQueueEnabled: g.queue,
+              threads: [false],
+              baseRepository: {
+                defaultBranchRef: g.settings.defaultBranchRef,
+              },
+              baseRef: {
+                name: g.row.baseRefName,
+                target: { oid: other },
+                associatedPullRequests: {
+                  nodes: g.mergedBelow.map((headRefOid) => ({ headRefOid })),
                 },
-                baseRef: {
-                  name: g.row.baseRefName,
-                  target: { oid: other },
-                  associatedPullRequests: {
-                    nodes: g.mergedBelow.map((headRefOid) => ({ headRefOid })),
-                  },
-                },
-                reviewThreads: threads,
               },
             },
-          },
-        };
+          ],
+        });
       }
       if (!g.readable) throw said("private");
       return {
@@ -171,9 +163,6 @@ function github() {
         },
       };
     }
-    // The lists stay behind after a merge, as those of GitHub do.
-    if (verb === "list")
-      return args.includes("review-requested:@me") ? [] : [g.row];
     if (verb === "view") return g.row;
     throw Error("Unexpected command: " + args.join(" "));
   };
@@ -381,6 +370,12 @@ test("A merge asks gh for exactly the commit and the way that were confirmed", a
 
 type GitHub = ReturnType<typeof github>;
 
+// The base branch can be left over from a merge, and GitHub does not say if it is.
+const withoutBase = (g: GitHub) => {
+  g.row.baseRefName = "topic";
+  Object.assign(g, { mergedBelow: [other], pages: false });
+};
+
 test("Ducky refuses what is not ready, and asks gh for nothing", async (t) => {
   const checks = (conclusion: string) => (g: GitHub) =>
     (g.row.statusCheckRollup = [{ name: "Build", conclusion }]);
@@ -402,7 +397,7 @@ test("Ducky refuses what is not ready, and asks gh for nothing", async (t) => {
     ["behind", state("BEHIND"), /behind/],
     ["unknown", state("UNKNOWN"), /still checking/],
     ["queue", (g) => (g.queue = true), /merge queue/],
-    ["queue not read", (g) => (g.threads = false), /still checking/],
+    ["base not read", withoutBase, /still checking/, { base: "topic" }],
     ["new commit", (g) => (g.row.headRefOid = other), /changed/],
     ["new base", (g) => (g.row.baseRefName = "topic"), /changed/],
     [
@@ -660,8 +655,6 @@ test("The lists say which pull requests go into the default branch", async () =>
   assert.equal(await intoDefault(), false);
   g.row.baseRefName = "trunk";
   assert.equal(await intoDefault(), true);
-  g.threads = false;
-  assert.equal(await intoDefault(), undefined);
 });
 
 test("The last way to merge comes back, also after a restart", async (t) => {
@@ -685,12 +678,13 @@ test("The last way to merge comes back, also after a restart", async (t) => {
 
 test("The lists say whether GitHub allows a merge", async () => {
   const stateOf = async (
-    mergeStateStatus: string | undefined,
-    { queue = false, threads = true, reviewDecision = "" } = {},
+    mergeStateStatus: string,
+    { queue = false, reviewDecision = "", change = (_: GitHub) => {} } = {},
   ) => {
     const g = github();
     Object.assign(g.row, { mergeStateStatus, reviewDecision });
-    Object.assign(g, { queue, threads });
+    g.queue = queue;
+    change(g);
     const { prs } = await sourcesOf(g.read, android).readSources();
     return prs[0].mergeState;
   };
@@ -710,8 +704,7 @@ test("The lists say whether GitHub allows a merge", async () => {
   assert.equal(await stateOf("BLOCKED", { reviewDecision }), "approval");
   assert.equal(await stateOf("CLEAN", { queue: true }), "queue");
   assert.equal(await stateOf("BLOCKED", { queue: true }), "queue");
-  assert.equal(await stateOf("CLEAN", { threads: false }), undefined);
-  assert.equal(await stateOf(undefined), undefined);
+  assert.equal(await stateOf("CLEAN", { change: withoutBase }), undefined);
 });
 
 test("Ducky reads every changed file, and where a renamed one was", async () => {

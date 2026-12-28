@@ -153,7 +153,7 @@ export function createMerges(read: Read) {
   async function readMergeFacts(repository: string, number: number) {
     if (!validRepository(repository)) throw Error("Invalid repository");
     const { pullRequest: pr, ...allowed } = factsAnswer.parse(
-      await graphql(read, repository, factsQuery(number)),
+      await graphql(read, repository, factsQuery(number), "MergeFacts"),
     ).data.repository;
     if (!matchesRepo({ url: pr.url, number }, repository))
       throw Error("Another repository answered");

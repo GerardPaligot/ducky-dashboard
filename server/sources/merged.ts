@@ -55,7 +55,7 @@ async function readLatest<Row extends Merged>(
         }),
       }),
     })
-    .parse(await graphql(read, repository, query))
+    .parse(await graphql(read, repository, query, "Merged"))
     .data.repository.pullRequests.nodes.sort(
       (a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt),
     );

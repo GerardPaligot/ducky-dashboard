@@ -40,6 +40,38 @@ import { inBatches, type Late } from "./sources/cache.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 
+// The repositories where the next step of a workflow or of a plan depends on GitHub.
+function waitingForGitHub({ plans, projects, roadmaps, workflows }: Stores) {
+  const ids = new Set([
+    ...workflows
+      .runs()
+      .filter(
+        ({ dismissed, next, state }) =>
+          !dismissed &&
+          (state.kind === "waiting" ||
+            // A new commit or a conflict wakes it.
+            (state.kind === "ready" && (next.conflicts || next.final))),
+      )
+      .map((run) => run.projectId),
+    ...plans
+      .list()
+      .filter((p) => p.state.kind === "waiting" && p.condition.type !== "agent")
+      .map((p) => p.request.projectId),
+    ...roadmaps
+      .list()
+      .filter((r) => r.state.kind === "running")
+      .map((r) => r.projectId),
+  ]);
+  return projects
+    .list()
+    .filter((p) => ids.has(p.id))
+    .map((p) => p.repository);
+}
+
+// The pull requests of an open project are not older than this, unless Ducky was slowed
+// down.
+const readLately = 120_000;
+
 // What the page shows, with the page token.
 export function createSnapshots(
   services: Services,
@@ -221,8 +253,13 @@ export function createSnapshots(
       projects: [project],
       csrf,
     };
+    const readAt = older ? services.pullsReadAt(project.repository) : undefined;
     const { data: complete } = await withUnlistedPRs({
       ...result,
+      pullsReadAt:
+        readAt && Date.now() - readAt > readLately
+          ? new Date(readAt).toISOString()
+          : undefined,
       agents: connect(result, refs, startedAgents()),
     });
     return snapshot.parse(complete);
@@ -240,6 +277,19 @@ export function createSnapshots(
       workTaskOf,
       reviewedIn,
     } = await linkedAgents(catalog);
+    services.pace.follow({
+      working: visible.flatMap((project) =>
+        rows.some(
+          (a) =>
+            ["running", "waiting"].includes(a.status) &&
+            catalog.workspaces.get(a.workspace?.id ?? "")?.root ===
+              project.sourceId,
+        )
+          ? project.repository
+          : [],
+      ),
+      waiting: waitingForGitHub(stores),
+    });
     const requests = projects.publications();
     const references = [...refs.values()];
     const priority: string[] = [];
@@ -436,6 +486,7 @@ export function createSnapshots(
       },
       lessons: showLessons(visible),
       limits: limits.get(),
+      github: services.points.status(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       designs: shownDesigns,

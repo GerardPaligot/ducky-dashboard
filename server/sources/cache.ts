@@ -24,6 +24,8 @@ export function cached<T>(
   seconds: Seconds<T>,
   // Marks an answer that lacks something a later read could find.
   partial: (value: T) => boolean = () => false,
+  // How many seconds the last good answer is enough with `late`, also when it expired.
+  rest: (value: T, readAt: number) => number = () => 0,
 ) {
   // The last read. It can still run, or have failed.
   let last: { value: Promise<T>; expires: number } | undefined;
@@ -35,6 +37,10 @@ export function cached<T>(
   // Something changed since `good` was read.
   let outdated = false;
   const due = () => !last || Date.now() >= last.expires;
+  const isEnough = () =>
+    good &&
+    !outdated &&
+    Date.now() < good.readAt + 1000 * rest(good.value, good.readAt);
   function read() {
     if (last && !due()) return last.value;
     const readAt = Date.now();
@@ -78,7 +84,7 @@ export function cached<T>(
   async function get(late?: Late): Promise<T> {
     if (!late) return read();
     if (good && !outdated) {
-      if (due()) read().catch(() => {});
+      if (due() && !isEnough()) read().catch(() => {});
     } else {
       try {
         // Another call can forget it meanwhile, so `good` may not hold it.
@@ -92,11 +98,13 @@ export function cached<T>(
   }
   return Object.assign(get, {
     // Whether a call starts a read.
-    due,
+    due: (late = false) => due() && !(late && isEnough()),
     // Whether the last read failed.
     failing: () => failures > 0,
     // The last good answer, without a read.
     peek: () => good?.value,
+    // When that one was read.
+    readAt: () => good?.readAt,
     // The next call waits for a new answer. The older one only stands for a failure.
     forget() {
       last = undefined;
@@ -116,10 +124,18 @@ export function byKey<T>(
   seconds: Seconds<T>,
   partial?: (value: T) => boolean,
   limit = 32,
+  rest?: (key: string, value: T, readAt: number) => number,
 ) {
   const entries = new Map<string, ReturnType<typeof cached<T>>>();
   function entry(key: string) {
-    const get = entries.get(key) ?? cached(() => load(key), seconds, partial);
+    const get =
+      entries.get(key) ??
+      cached(
+        () => load(key),
+        seconds,
+        partial,
+        rest && ((...good) => rest(key, ...good)),
+      );
     // The one that was not used for the longest time goes first.
     entries.delete(key);
     if (entries.size >= limit) entries.delete(entries.keys().next().value!);
@@ -127,8 +143,9 @@ export function byKey<T>(
     return get;
   }
   return Object.assign((key: string, late?: Late) => entry(key)(late), {
-    due: (key: string) => entries.get(key)?.due() ?? true,
+    due: (key: string, late?: boolean) => entries.get(key)?.due(late) ?? true,
     peek: (key: string) => entries.get(key)?.peek(),
+    readAt: (key: string) => entries.get(key)?.readAt(),
     replace: (key: string, value: T) => entry(key).replace(value),
     // GitHub names ignore case.
     last(key: string) {
@@ -144,6 +161,31 @@ export function byKey<T>(
       for (const [known, get] of entries) if (matches(known)) get.forget();
     },
   });
+}
+
+// Gathers the items that are wanted in the same moment for a key, so that they share a
+// call. That one gives what finds each item in its answer.
+export function gathered<Item, T>(
+  load: (key: string, items: Item[]) => Promise<(item: Item) => T>,
+  // How many items one call can hold.
+  size = Infinity,
+) {
+  type Group = { items: Item[]; answer: Promise<(item: Item) => T> };
+  const groups = new Map<string, Group>();
+  return (key: string, item: Item): Promise<T> => {
+    let group = groups.get(key);
+    if (!group || group.items.length >= size) {
+      const items: Item[] = [];
+      const answer = Promise.resolve().then(() => {
+        if (groups.get(key)?.items === items) groups.delete(key);
+        return load(key, items);
+      });
+      group = { items, answer };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+    return group.answer.then((find) => find(item));
+  };
 }
 
 // Each item can start a command, so only a few run together.

@@ -4,6 +4,7 @@ import { launchesIn } from "../../shared/marker.ts";
 import { typeOf } from "../../shared/results.ts";
 import { byKey, type Late } from "./cache.ts";
 import { graphql, validRepository } from "./github.ts";
+import { type Pace } from "./pace.ts";
 import { type Read } from "./run.ts";
 
 const at = z.iso.datetime();
@@ -102,6 +103,7 @@ export async function readThreads(
         read,
         repository,
         `repository(owner: $owner, name: $name) { pullRequest(number: ${number}) { headRefOid ${after ? "" : onceFields}reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved comments(first: 50) { totalCount nodes { fullDatabaseId createdAt viewerDidAuthor body } } } pageInfo { hasNextPage endCursor } } } }`,
+        "Findings",
       ),
     ).data.repository;
     head ??= pr.headRefOid;
@@ -158,6 +160,7 @@ export async function readThreads(
 
 export function createFindings(
   load: (repository: string, number: number) => Promise<Findings>,
+  pace: Pick<Pace, "rest"> = { rest: () => 0 },
 ) {
   // No part before the stamp can contain a space.
   const known = byKey(
@@ -168,6 +171,9 @@ export function createFindings(
     300,
     undefined,
     1024,
+    // The key changes with the comments, so a page needs the same ones again only when
+    // the key misses something.
+    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, "step", 1800),
   );
   return {
     // `stamp` holds what changes with the threads, so that nothing else costs a call.

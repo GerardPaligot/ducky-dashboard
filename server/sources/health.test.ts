@@ -508,7 +508,7 @@ test("Without an answer, the page keeps the last one and says that it is late", 
   assert.deepEqual([now.state.kind, now.late], ["passed", undefined]);
 });
 
-test("GitHub is asked every two minutes, once for each repository, and after a merge", async (t) => {
+test("A branch that passed is read again only when it changed, after ten minutes and after a merge", async (t) => {
   const { g, pass, readSources, settleMerge, arrived } = world(t, [
     { id: "a", at: 20, checks: green },
   ]);
@@ -521,10 +521,18 @@ test("GitHub is asked every two minutes, once for each repository, and after a m
     return g.asked.splice(0).length;
   };
   assert.equal(await look(), 1);
-  pass(1);
-  assert.equal(await look(), 0);
-  pass(1);
+  for (let i = 0; i < 4; i++) {
+    pass(2);
+    assert.equal(await look(), 0);
+  }
+  pass(2);
   assert.equal(await look(), 1);
+  // The list of pull requests says it, and the branch is read at once.
+  g.commits = [{ id: "b", at: 0, checks: green }, ...g.commits];
+  pass(2);
+  assert.equal(await look(), 1);
+  pass(2);
+  assert.equal(await look(), 0);
   settleMerge("https://github.com/example/app/pull/3", []);
   assert.equal(await look(), 1);
 });

@@ -7,6 +7,7 @@ import { chat } from "./chats.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
+import { githubUse } from "./github.ts";
 import { health } from "./health.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
@@ -61,6 +62,8 @@ export const snapshot = z.object({
   findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
+  // Only the overview has it.
+  github: githubUse.optional(),
   // One for each repository of a linked project that GitHub answered about. Only the
   // overview has them.
   health: z.array(health).optional(),
@@ -81,6 +84,9 @@ export const snapshot = z.object({
     .optional(),
   projects: z.array(linkedProject).optional(),
   prs: z.array(pr),
+  // When the pull requests of a project were read. Only when this is long ago, because
+  // Ducky reads a project where nothing happens less often.
+  pullsReadAt: text.optional(),
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
   // The plans of the leads. Only the overview has them.
