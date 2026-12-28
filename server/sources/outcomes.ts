@@ -111,7 +111,7 @@ export function createOutcomes(
         : openSeconds,
     undefined,
     4096,
-    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, true),
+    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, "pulls"),
   );
   // Shows an older answer while a new one is read, and tells `late` when it cannot
   // be read. "fresh" is for a decision that must not rest on an old answer.

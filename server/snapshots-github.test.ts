@@ -216,7 +216,9 @@ test("The page of a quiet project says how old its pull requests are, then reads
   // Just before the next read of a quiet project.
   const age = () =>
     Date.now() - b.services.pullsReadAt(b.projects[0].repository)!;
-  for (let i = 0; i < 6 && age() < 200_000; i++) await b.minutes(1);
+  assert.ok(age() <= 60_000, String(age()));
+  b.github.hour.left = 1400;
+  for (let i = 0; i < 16 && age() < 200_000; i++) await b.minutes(1);
   const old = age();
   const shown = await b.detail(id);
   assert.equal(Date.now() - Date.parse(shown.pullsReadAt!), old);

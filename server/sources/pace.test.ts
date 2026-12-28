@@ -41,8 +41,14 @@ function world(t: TestContext) {
   return {
     ...{ github, now, points, refresh, sources },
     pass: (seconds: number) => t.mock.timers.tick(seconds * 1000),
-    // How often the pull requests of a repository are read in so many minutes.
-    async reads(repository: string, minutes: number, each = () => {}) {
+    // How often the pull requests of a repository, or its issues, are read in so many
+    // minutes.
+    async reads(
+      repository: string,
+      minutes: number,
+      each = () => {},
+      question = "Pulls",
+    ) {
       const before = github.uses.length;
       for (let i = 0; i < minutes * 4; i++) {
         t.mock.timers.tick(15_000);
@@ -53,28 +59,61 @@ function world(t: TestContext) {
       }
       return github.uses
         .slice(before)
-        .filter((u) => u.question === "Pulls" && u.repository === repository)
+        .filter((u) => u.question === question && u.repository === repository)
         .length;
     },
   };
 }
 
-test("A quiet project is read every 5 minutes, and one with an agent as often as before", async (t) => {
-  const { now, reads, refresh } = world(t);
+test("The pull requests of a quiet project are read every minute, and its issues every 5 minutes", async (t) => {
+  const { github, now, reads, refresh, sources } = world(t);
   now.working = [app];
   await refresh();
-  assert.equal(await reads(app, 20), 20);
-  assert.equal(await reads(other, 20), 4);
-  // What its agent opened just before its end is not late.
-  now.working = [];
-  assert.equal(await reads(app, 5), 4);
-  assert.equal(await reads(app, 20), 4);
-  now.waiting = [app.toUpperCase()];
-  assert.equal(await reads(app, 20), 20);
+  const before = github.uses.length;
+  const look = () => {
+    // What became of a pull request, and whether a branch is on GitHub.
+    for (const name of [app, other]) {
+      void sources.readOutcomes(name, [200]);
+      void sources.readBranch(name, "topic-0", "a".repeat(40));
+    }
+  };
+  assert.equal(await reads(other, 20, look), 20);
+  const count = (repository: string, question: string) =>
+    github.uses
+      .slice(before)
+      .filter((u) => u.repository === repository && u.question === question)
+      .length;
+  const ofBoth = (question: string) =>
+    [app, other].map((r) => count(r, question));
+  assert.deepEqual(ofBoth("Pulls"), [20, 20]);
+  assert.deepEqual(ofBoth("Issues"), [4, 4]);
+  assert.deepEqual(ofBoth("Outcomes"), [20, 20]);
+  assert.deepEqual(ofBoth("Branch"), [20, 4]);
+});
+
+test("The issues are read every minute while the page of their project is open", async (t) => {
+  const { github, reads, refresh, sources } = world(t);
+  const open = () => sources.pace.opened(app.toUpperCase());
+  await refresh();
+  assert.equal(await reads(app, 20, open, "Issues"), 20);
+  assert.equal(await reads(other, 20, open, "Issues"), 4);
+  // The page closes.
+  await reads(app, 1);
+  assert.equal(await reads(app, 20, undefined, "Issues"), 4);
+  github.hour.left = 1400;
+  await reads(app, 2, open);
+  assert.equal(await reads(app, 10, open, "Issues"), 5);
+  github.hour.left = 400;
+  await reads(app, 3, open);
+  assert.equal(await reads(app, 5, open, "Issues"), 0);
 });
 
 test("A quiet project that opens shows its last data at once, and is read again", async (t) => {
   const { github, pass, refresh, sources } = world(t);
+  await refresh();
+  // With few points, some minutes pass between two reads.
+  github.hour.left = 1400;
+  pass(61);
   await refresh();
   const readAt = sources.pullsReadAt(other)!;
   pass(240);
@@ -101,7 +140,7 @@ test("Few points slow down only what nobody waits for, until the hour starts aga
   const open = () => sources.pace.opened(app);
   await refresh();
   github.hour.left = 1400;
-  now.waiting = [other];
+  now.waiting = [other.toUpperCase()];
   await reads(app, 2, open);
   assert.equal(points.level(), "saving");
   assert.equal(await reads(app, 20, open), 10);
@@ -129,6 +168,20 @@ test("Few points slow down only what nobody waits for, until the hour starts aga
   pass(15 * 60);
   assert.equal(points.level(), "normal");
   assert.ok((await reads(app, 5, open)) >= 4);
+});
+
+test("With few points, what an agent opened just before its end is not late", async (t) => {
+  const { github, now, points, reads, refresh } = world(t);
+  await refresh();
+  github.hour.left = 1400;
+  now.working = [app];
+  await reads(app, 2);
+  assert.equal(points.level(), "saving");
+  assert.equal(await reads(app, 10), 5);
+  now.working = [];
+  assert.equal(await reads(app, 4), 2);
+  await reads(app, 1);
+  assert.ok((await reads(app, 15)) <= 1);
 });
 
 test("A click reads again also what changed too little to be read by itself", async (t) => {

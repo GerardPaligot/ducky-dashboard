@@ -227,7 +227,7 @@ export function createSources(
     (found) =>
       found.some(({ pr }) => pr.unresolved === undefined || !pr.mergeState),
     undefined,
-    (repository, _, readAt) => pace.rest(repository, readAt, true),
+    (repository, _, readAt) => pace.rest(repository, readAt, "pulls"),
   );
   const issueLists = byKey(
     watched("GitHub", "issues", (repository) =>
@@ -242,7 +242,7 @@ export function createSources(
     undefined,
     undefined,
     // GitHub does not say that every link between two issues changed, so some minutes are
-    // the longest wait.
+    // the longest wait, and none while the owner looks at them.
     (repository, { rows }, readAt) =>
       rows.some((row) =>
         stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
@@ -251,8 +251,11 @@ export function createSources(
         : pace.rest(
             repository,
             readAt,
-            false,
-            readAt < (marksOf(repository)?.issuesAt ?? 0) ? 0 : 300,
+            "page",
+            pace.isOpen(repository) ||
+              readAt < (marksOf(repository)?.issuesAt ?? 0)
+              ? 0
+              : 300,
           ),
   );
   // Apart from the lists, so one that fails is read again without them. Every
@@ -299,7 +302,7 @@ export function createSources(
       pace.rest(
         repository,
         readAt,
-        false,
+        "page",
         // A branch that passed stays so until GitHub says that something changed.
         reading?.health.state.kind === "passed" &&
           marksOf(repository) &&
@@ -527,7 +530,7 @@ export function createSources(
     60,
     undefined,
     1024,
-    (key, _, readAt) => pace.rest(key.split("#", 1)[0], readAt, true),
+    (key, _, readAt) => pace.rest(key.split("#", 1)[0], readAt, "pulls"),
   );
   // A pull request of an agent that no list holds, if it is open. One that ended is
   // asked for again after some minutes, because it can open again.

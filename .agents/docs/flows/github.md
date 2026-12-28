@@ -5,7 +5,7 @@ GitHub gives the account of the owner 5,000 points for each hour. Ducky, the age
 ## Fewer questions
 
 1. `server/sources/pulls.ts` asks for the open pull requests of a repository in one query, `Pulls`, with their checks, threads and reviews. It is one request, whatever the number of pull requests up to 25, and its points depend on the size of the page. A repository with more has a second page, up to 50 pull requests in all, because GitHub often ends a query for 50 with an error. Only beyond 50 does a `Pull` query add those that the owner opened or must review.
-2. The same answer has `marks`: the latest change of an issue, and the latest commit of the default branch with its checks. `mark` in `server/sources/index.ts` compares them with the last ones. The issues are read again only when their mark changed, or after 5 minutes. The same is true for the health of a branch that passed, after 10 minutes. Any other branch is read every 2 minutes. [The pace](#what-waits) can make each of these longer.
+2. The same answer has `marks`: the latest change of an issue, and the latest commit of the default branch with its checks. `mark` in `server/sources/index.ts` compares them with the last ones. The issues are read again only when their mark changed, or after 5 minutes. While the page of the project is open, they are read every minute, because GitHub does not say that every link between two issues changed. The same is true for the health of a branch that passed, after 10 minutes. Any other branch is read every 2 minutes. [The pace](#what-waits) can make each of these longer.
 3. Reads of single pull requests in the same moment go in one query, and so do the outcomes. `gathered` in `server/sources/cache.ts` does it for both.
 4. `guard` in `server/sources/problems.ts` gives two callers that ask the same within a second one answer. A write ends this, because what was asked before it is wrong after it.
 
@@ -27,7 +27,9 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 - `follow` gets the projects where an agent works, and those where a step waits for GitHub (`waitingForGitHub` in `server/snapshots.ts`), at each overview. A project keeps its pace for 5 minutes after its last agent.
 - `opened` is for the page of a project, and `clicked` for **Refresh**. A click also ends the 5 and 10 minutes above.
-- With `needed`, a project where a step waits is read as often as ever, on each level. These reads have it: the list of pull requests, the single pull requests of agents, the outcomes, the branches and the findings. They go on below 500 points in such a project. The steps read the rest themselves, without `late`.
+- Each read says what it is for. The list of pull requests, the single pull requests of agents and the outcomes are `pulls`. The branches and the findings are `step`. The issues and the health of the default branch are `page`.
+- A project where a step waits has its `pulls` and `step` reads as often as ever, on each level, also below 500 points. The steps read the rest themselves, without `late`.
+- At the normal level, a quiet project has its `pulls` reads every minute too, and the others after 5 minutes. Below 1,500 points, all of them wait 15 minutes.
 
 In reserve, the weekly lessons and the results are not read either, and the page shows the last updates of Ducky that it knows.
 

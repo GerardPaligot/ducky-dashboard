@@ -370,6 +370,12 @@ test("A merge asks gh for exactly the commit and the way that were confirmed", a
 
 type GitHub = ReturnType<typeof github>;
 
+// The base branch can be left over from a merge, and GitHub does not say if it is.
+const withoutBase = (g: GitHub) => {
+  g.row.baseRefName = "topic";
+  Object.assign(g, { mergedBelow: [other], pages: false });
+};
+
 test("Ducky refuses what is not ready, and asks gh for nothing", async (t) => {
   const checks = (conclusion: string) => (g: GitHub) =>
     (g.row.statusCheckRollup = [{ name: "Build", conclusion }]);
@@ -391,6 +397,7 @@ test("Ducky refuses what is not ready, and asks gh for nothing", async (t) => {
     ["behind", state("BEHIND"), /behind/],
     ["unknown", state("UNKNOWN"), /still checking/],
     ["queue", (g) => (g.queue = true), /merge queue/],
+    ["base not read", withoutBase, /still checking/, { base: "topic" }],
     ["new commit", (g) => (g.row.headRefOid = other), /changed/],
     ["new base", (g) => (g.row.baseRefName = "topic"), /changed/],
     [
@@ -672,11 +679,12 @@ test("The last way to merge comes back, also after a restart", async (t) => {
 test("The lists say whether GitHub allows a merge", async () => {
   const stateOf = async (
     mergeStateStatus: string,
-    { queue = false, reviewDecision = "" } = {},
+    { queue = false, reviewDecision = "", change = (_: GitHub) => {} } = {},
   ) => {
     const g = github();
     Object.assign(g.row, { mergeStateStatus, reviewDecision });
     g.queue = queue;
+    change(g);
     const { prs } = await sourcesOf(g.read, android).readSources();
     return prs[0].mergeState;
   };
@@ -696,6 +704,7 @@ test("The lists say whether GitHub allows a merge", async () => {
   assert.equal(await stateOf("BLOCKED", { reviewDecision }), "approval");
   assert.equal(await stateOf("CLEAN", { queue: true }), "queue");
   assert.equal(await stateOf("BLOCKED", { queue: true }), "queue");
+  assert.equal(await stateOf("CLEAN", { change: withoutBase }), undefined);
 });
 
 test("Ducky reads every changed file, and where a renamed one was", async () => {

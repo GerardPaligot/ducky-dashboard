@@ -23,7 +23,7 @@ export function createBranches(
     60,
     undefined,
     1024,
-    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, true),
+    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, "step"),
   );
   const branchLists = byKey(
     async (key) => {
@@ -52,7 +52,7 @@ export function createBranches(
     300,
     undefined,
     1024,
-    (key, _, readAt) => pace.rest(key.split(":", 1)[0], readAt, true),
+    (key, _, readAt) => pace.rest(key.split(":", 1)[0], readAt, "step"),
   );
   // The URLs of the open pull requests from a branch, whoever opened them.
   const readBranchPRs = async (

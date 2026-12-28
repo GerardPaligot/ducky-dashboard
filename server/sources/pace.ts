@@ -14,6 +14,10 @@ const rests: Record<Level, { shown: number; quiet: number }> = {
   reserve: { shown: Infinity, quiet: Infinity },
 };
 
+// "pulls" is for the pull requests and what became of them, "step" for the rest of what a
+// step looks at, and "page" for what only a page shows.
+type Reading = "pulls" | "step" | "page";
+
 const nameOf = (repository: string) => repository.toLowerCase();
 
 // Slows down what Ducky reads from GitHub only to show it. A workflow, a plan, a merge
@@ -27,7 +31,10 @@ export function createPace(points: Pick<Points, "level">) {
   let told = false;
   const isRecent = (times: Map<string, number>, name: string, within: number) =>
     Date.now() - (times.get(name) ?? -Infinity) < within;
+  const isOpen = (repository: string) =>
+    isRecent(opened, nameOf(repository), pageOpen);
   return {
+    isOpen,
     // The owner asked for new data.
     clicked: () => void (clickedAt = Date.now()),
     // The page of this project is open.
@@ -39,17 +46,25 @@ export function createPace(points: Pick<Points, "level">) {
       waiting = new Set(now.waiting.map(nameOf));
       for (const name of now.working) worked.set(nameOf(name), Date.now());
     },
-    // `needed` is for what such a step looks at. Only a click makes it shorter than `least`.
-    rest(repository: string, readAt: number, needed = false, least = 0) {
+    // Only a click makes it shorter than `least`.
+    rest(
+      repository: string,
+      readAt: number,
+      reading: Reading = "page",
+      least = 0,
+    ) {
       if (readAt < clickedAt) return 0;
       const name = nameOf(repository);
       const waits = waiting.has(name);
-      if (needed && waits) return least;
-      const { shown, quiet } = rests[points.level()];
+      if (reading !== "page" && waits) return least;
+      const level = points.level();
+      const { shown, quiet } = rests[level];
       const isShown =
         !told ||
         waits ||
-        isRecent(opened, name, pageOpen) ||
+        // One read for each repository also says whether the rest changed.
+        (reading === "pulls" && level === "normal") ||
+        isOpen(repository) ||
         isRecent(worked, name, afterWork);
       return Math.max(least, isShown ? shown : quiet);
     },
