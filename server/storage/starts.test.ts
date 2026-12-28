@@ -41,7 +41,9 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { talkPath } from "../../shared/talks.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { author } from "../../shared/schema/workflows.ts";
+import { approverOf } from "../../shared/workflows.ts";
 import { backUp, restore } from "./backups.ts";
 import { formatOf } from "./format.ts";
 import { openStores } from "./index.ts";
@@ -638,6 +640,18 @@ for (const [name, change, after] of [
     const [{ by }] = (await w.read()).workflows!.answering!;
     assert.equal(by, after);
   });
+
+test("After a restore over a database that cannot be read, the owner approves each design", async (t) => {
+  const w = await checking(t);
+  const approver = async () =>
+    approverOf(w.root, (await w.read()) as Snapshot).by;
+  assert.equal(await approver(), "lead");
+  backUp(w.dbPath, copy);
+  await goBack(w);
+  assert.equal(await approver(), "lead");
+  await goBack(w, () => writeFileSync(w.dbPath, "damaged"));
+  assert.equal(await approver(), "you");
+});
 
 test("An older release gets nothing about a blocked agent that it cannot read", async (t) => {
   const l = await looking(t);

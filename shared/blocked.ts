@@ -178,13 +178,13 @@ export const isLooked = (run: Blocks) =>
   ["looking", "answered"].includes(openBlock(run)?.state.kind ?? "");
 
 // The step of the workflow that waits meanwhile. An agent that left no work is seen when
-// Ducky asks for it, and one that failed is seen before. `inDucky` when its bots review
-// there.
+// Ducky asks for it. One that failed, or whose design cannot work, is seen before.
+// `inDucky` when its bots review there.
 export const placeOf = (
-  { failed, step }: Pick<Block, "failed" | "step">,
+  { design, failed, step }: Pick<Block, "design" | "failed" | "step">,
   inDucky = false,
 ): StepId =>
-  step === "code" && !failed ? (inDucky ? "commit" : "open") : step;
+  step === "code" && !failed && !design ? (inDucky ? "commit" : "open") : step;
 
 // How many answers of the Chief of Staff went to the agent at this step since the owner
 // last answered it. One that Ducky could not send does not count.

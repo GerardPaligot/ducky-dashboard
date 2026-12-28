@@ -36,6 +36,9 @@ export const restarts = 20;
 // Until this format, no task had a conversation, and each final check was a new agent.
 export const talks = 21;
 
+// Until this format, no workflow began with a design, and only the owner approved one.
+export const designs = 22;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ events, step }: Block) =>
@@ -58,6 +61,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "security-finder": security,
   "security-reviewer": security,
   "task-lead": talks,
+  "design-checker": designs,
 };
 
 // The same for each kind, without those that came with the kinds.
@@ -73,8 +77,9 @@ export const knowsUse = (format: number, use: ProfileId) =>
 // The same for an approved launch and what follows it.
 export const knowsLaunch = (
   format: number,
-  { profile, workflow }: ApprovedLaunch,
+  { designer, profile, undesigned, workflow }: ApprovedLaunch,
 ) =>
+  ((!designer && !undesigned) || format >= designs) &&
   (!workflow?.local || format >= local) &&
   [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
     knowsUse(format, use),
@@ -85,6 +90,7 @@ export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
   raiseFormat(db, usesSince[use] ?? 0);
 
 type Steps = {
+  design?: unknown;
   review?: (string | { profile: ProfileId })[];
   final?: unknown;
   local?: unknown;
@@ -92,8 +98,14 @@ type Steps = {
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
-const stepsSince = ({ review = [], final, local: inDucky }: Steps = {}) =>
+const stepsSince = ({
+  design,
+  review = [],
+  final,
+  local: inDucky,
+}: Steps = {}) =>
   Math.max(
+    design ? designs : 0,
     inDucky ? local : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
@@ -115,8 +127,11 @@ export const raiseForLaunch = (
     db,
     Math.max(
       0,
-      ...launches.map(({ profile, workflow }) =>
-        Math.max(usesSince[profile] ?? 0, stepsSince(workflow)),
+      ...launches.map(({ designer, profile, undesigned, workflow }) =>
+        Math.max(
+          usesSince[profile] ?? 0,
+          stepsSince({ ...workflow, design: designer ?? undesigned }),
+        ),
       ),
     ),
   );

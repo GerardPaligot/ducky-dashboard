@@ -5,6 +5,7 @@ import { assignedTaskIds, repositoryOf, taskPRs } from "./links.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Assignment } from "./schema/launch.ts";
+import { type ShownDesign } from "./schema/designs.ts";
 import { type Condition, type Plan } from "./schema/plans.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type Publication } from "./schema/publish.ts";
@@ -26,6 +27,10 @@ export type Work = Pick<Snapshot, "prs" | "tasks"> & {
     "agentId" | "taskId" | "createdAt" | "previousUpdate"
   >[];
   runs: Pick<Run, "id" | "taskId" | "botId" | "pull" | "state" | "dismissed">[];
+  // Those that wait for an approval, whatever their agents do.
+  designs?: (Pick<ShownDesign, "id" | "taskId"> & {
+    builder: Pick<ShownDesign["builder"], "requestId">;
+  })[];
 };
 
 type Facts = Work & {
@@ -115,6 +120,14 @@ export function occupiedBy(taskId: string, facts: Facts): string | undefined {
     );
   if (lost)
     return `Ducky does not know if ${whoGot(lost) ?? "an agent"} started on this task. Check ${orchestratorNames[lost.orchestrator]}.`;
+
+  if (
+    facts.designs?.some(
+      (d) =>
+        d.taskId === taskId && !own.has(d.id) && !own.has(d.builder.requestId),
+    )
+  )
+    return "The design of this task has no approval yet.";
 
   const run = runs.find(
     (r) =>

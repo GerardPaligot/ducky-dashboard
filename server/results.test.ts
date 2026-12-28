@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { approval, approving } from "./designs.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -1194,6 +1195,17 @@ test("The answer to a blocked agent is no step of the workflow", async (t) => {
   assert.ok(steps.some(([use]) => use === "block-checker"));
   for (const [use, step] of steps)
     assert.equal(step === undefined, use === "block-checker", use);
+});
+
+test("The approval of a design is no step of the workflow", async (t) => {
+  const s = await approving(t);
+  await s.reading();
+  await s.answer(approval);
+  await s.look();
+  const { body } = await s.get("results?project=" + s.project.id);
+  const steps = (body as Results).steps.map((s) => [s.use, s.step]);
+  assert.ok(steps.some(([use]) => use === "design-checker"));
+  assert.ok(!steps.some(([, step]) => step === "fix"), JSON.stringify(steps));
 });
 
 test("A pull request says that it has work from before the update", async (t) => {

@@ -250,6 +250,7 @@ export const roadmaps: ShownRoadmap[] = [
       launchId: stopped.id,
     }),
     step("amounts", amounts, swift, "The large letters need its new table.", {
+      without: "It is one table, and the task shows how it looks.",
       state: {
         kind: "stopped",
         reason: "Choose a Claude account that is signed in.",
@@ -257,6 +258,7 @@ export const roadmaps: ShownRoadmap[] = [
     }),
     step("letters", large, cook, "It shows the table of the step before it.", {
       after: [{ step: "amounts", until: "merged" }],
+      designerId: recipes.designer.id,
       rules: recipes.workflows.rules,
     }),
   ]),

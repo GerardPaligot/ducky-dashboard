@@ -6,6 +6,7 @@ import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
+import { designerOf } from "./designs.ts";
 import { overviewOf, projectView } from "./held.ts";
 import { useStarred } from "./stars.ts";
 import { isGone, useTask } from "./task.ts";
@@ -280,9 +281,12 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     // The card that a notification or an old update names.
     card(item: string) {
       // The plan became an agent.
-      const started = data.agents.find(
-        (a) => a.launchId && planItem(a.launchId) === item,
+      const planned = data.designs?.find(
+        (d) => d.builder && planItem(d.builder.requestId) === item,
       );
+      const started =
+        data.agents.find((a) => a.launchId && planItem(a.launchId) === item) ??
+        (planned && designerOf(planned.builder!.requestId, data));
       // One that waits for its account has a notification, but no card.
       const lesson = data.lessons?.list.find(
         (l) => lessonItem(l.projectId) === item,

@@ -1,7 +1,9 @@
 import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
+import { approveMethod } from "./approval.ts";
 import { lookMethod } from "./blocked.ts";
 import {
   buildMethod,
+  buildsDesign,
   challengeMethod,
   challengesDesign,
   designMethod,
@@ -17,7 +19,11 @@ import { afterPush } from "./publish.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
 import { id } from "./schema/basics.ts";
-import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
+import {
+  type ApprovedLaunch,
+  type Assignment,
+  type LaunchRequest,
+} from "./schema/launch.ts";
 import {
   canPost,
   profileOf,
@@ -40,6 +46,13 @@ import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { readTask, taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 import { testingMethod, testsProduct } from "./testing.ts";
+
+// The launch that starts first. With a design, its designer does.
+export const firstOf = ({
+  designer,
+  ...build
+}: ApprovedLaunch): Omit<ApprovedLaunch, "designer" | "workflow"> =>
+  designer ?? build;
 
 // The branch that Ducky asks for in a launch. Its pull request keeps it.
 export const launchBranch = (requestId: string) => "ducky/" + requestId;
@@ -74,12 +87,14 @@ function profilePrompt(
     profile,
     provider,
     comments,
-  }: GlobalRequest & Pick<LaunchRequest, "comments">,
+    design,
+  }: GlobalRequest & Pick<LaunchRequest, "comments" | "design">,
   description: string = profileOf(profile).description,
   // Ducky takes the findings, so the others need not read them in the answer.
   inDucky = false,
 ) {
-  const skill = skills[profile];
+  // An approved design took the choices that the skill would take again.
+  const skill = design?.kind === "follow" ? undefined : skills[profile];
   return [
     skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
     description,
@@ -471,8 +486,9 @@ export function launchPrompt(
     data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
   const checks = request.profile === "final-checker";
   const looks = request.profile === "block-checker";
-  // Both are messages in the conversation of the task.
-  const inTalk = checks || looks;
+  // These are messages in the conversation of the task.
+  const approves = request.profile === "design-checker";
+  const inTalk = checks || looks || approves;
   const finishes = request.profile === "final-fixer" && pr;
   // Another review of such a pull request also writes in Ducky.
   const inDucky =
@@ -520,11 +536,13 @@ export function launchPrompt(
                   ? writesDesign
                   : challenge
                     ? challengesDesign
-                    : undefined,
+                    : design?.kind === "follow"
+                      ? buildsDesign
+                      : undefined,
           inDucky,
         ),
     taskId &&
-      (writing || challenge || finishes || checks || looks || alone
+      (writing || challenge || finishes || inTalk || alone
         ? readTask(taskId)
         : taskInstruction(taskId)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -635,7 +653,9 @@ export function launchPrompt(
                   ? lessonMethod(project?.repository)
                   : looks
                     ? lookMethod()
-                    : externalContent,
+                    : approves
+                      ? approveMethod()
+                      : externalContent,
           ]
             .filter(Boolean)
             .join("\n"),

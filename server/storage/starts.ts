@@ -3,7 +3,9 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { blockLaunches } from "../../shared/blocked.ts";
 import { checkLaunches } from "../../shared/final.ts";
-import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
+import { firstOf } from "../../shared/launch.ts";
+import { design, type Design } from "../../shared/schema/designs.ts";
+import { type ApprovedLaunch, assignment } from "../../shared/schema/launch.ts";
 import {
   localFinding,
   localReview,
@@ -25,6 +27,7 @@ import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
 import {
   blockSince,
   canWaitLong,
+  designs as designFormat,
   formatOf,
   knowsLaunch,
   knowsUse,
@@ -195,6 +198,48 @@ function takeTalks(db: DatabaseSync, theirs: DatabaseSync) {
   return taken;
 }
 
+const designsOf = (db: DatabaseSync): Design[] =>
+  !has(db, "designs")
+    ? []
+    : db
+        .prepare("SELECT record FROM designs")
+        .all()
+        .map((row) => design.parse(recordOf(row)));
+
+// The designs say what was approved, read and sent since the copy, so the later ones take
+// the place of those in the copy.
+function takeDesigns(db: DatabaseSync, theirs: DatabaseSync) {
+  if (!has(db, "designs") || !has(theirs, "designs")) return;
+  const format = formatOf(db);
+  const linked = db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map((p) => p.id);
+  db.exec("DELETE FROM designs");
+  for (const row of theirs
+    .prepare("SELECT * FROM designs ORDER BY rowid")
+    .all()) {
+    const { build, projectId } = design.parse(recordOf(row));
+    if (linked.includes(projectId) && knowsLaunch(format, build))
+      insert(db, "designs", row);
+  }
+}
+
+// The launches and the messages of a design. An older release does not know the last ones.
+const idsOfDesign = (
+  { checks = [], id, opinions = [], returns = [] }: Design,
+  format: number,
+) =>
+  [
+    ...[id, ...opinions.flatMap((o) => [o.id, o.message])],
+    ...(format < designFormat
+      ? []
+      : [
+          ...checks.flatMap((c) => [c.id, c.sent]),
+          ...returns.flatMap((r) => [r.id, r.go]),
+        ]),
+  ].filter((step) => step !== undefined);
+
 const setState = (db: DatabaseSync, id: string, state: PlanState) =>
   db
     .prepare(
@@ -298,17 +343,39 @@ function holdRuns(db: DatabaseSync, runs: Run[]) {
   }
 }
 
-// Who merges, and who answers a blocked agent, stays only where the replaced database says
-// exactly the same. Elsewhere the owner can have taken it back since the copy, so Ducky does
-// neither until the owner allows it again.
+// Who merges, who answers a blocked agent and who approves a design, stays only where the
+// replaced database says exactly the same. Elsewhere the owner can have taken it back since
+// the copy, so Ducky does none of them until the owner allows it again.
+const rights = ["merging", "answering", "approving"] as const;
+
 function settleRights(db: DatabaseSync, theirs?: DatabaseSync) {
-  for (const table of ["merging", "answering"] as const)
-    settleRight(db, table, theirs);
+  for (const table of rights) settleRight(db, table, theirs);
+  takeApprovers(db, theirs);
+}
+
+// Without a choice, the Chief of Staff approves the designs. So the owner approves them where
+// the replaced database says it, and everywhere when nobody can read it.
+function takeApprovers(db: DatabaseSync, theirs?: DatabaseSync) {
+  if (!has(db, "approving")) return;
+  const own = !theirs
+    ? db.prepare("SELECT DISTINCT sourceId FROM projects").all()
+    : has(theirs, "approving")
+      ? theirs
+          .prepare(
+            "SELECT sourceId FROM approving WHERE json_extract(record, '$.by')='you'",
+          )
+          .all()
+      : [];
+  for (const { sourceId } of own)
+    db.prepare("INSERT OR REPLACE INTO approving VALUES (?,?)").run(
+      sourceId,
+      JSON.stringify({ sourceId, by: "you" }),
+    );
 }
 
 function settleRight(
   db: DatabaseSync,
-  table: "merging" | "answering",
+  table: (typeof rights)[number],
   theirs?: DatabaseSync,
 ) {
   if (!has(db, table)) return;
@@ -352,17 +419,26 @@ function hold(db: DatabaseSync) {
     pause(db);
 }
 
+type Work = Pick<ApprovedLaunch, "designer" | "requestId" | "workflow">;
+
 const idsOf = (
-  id: string,
-  { local, open, review = [], fix, conflicts }: NextSteps = {},
+  { designer, requestId, workflow = {} }: Work,
   { sends = [] }: LocalWork = {},
-) =>
-  [
-    ...[id, local?.requestId, open?.requestId, fix?.requestId],
+) => {
+  const { local, open, review = [], fix, conflicts } = workflow;
+  return [
+    ...[
+      designer?.requestId,
+      requestId,
+      local?.requestId,
+      open?.requestId,
+      fix?.requestId,
+    ],
     ...sends.map((s) => s.requestId),
     ...review.map((r) => r.requestId),
     ...(conflicts?.requestIds ?? []),
   ].filter((step) => step !== undefined);
+};
 
 const locals = ["localReviews", "localFindings", "localFixes"] as const;
 
@@ -443,17 +519,25 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   const runs = liveRuns(db);
   const plans = plansOf(db);
   const lost = !tried && takeRoadmaps(db, theirs);
-  const launches = roadmapsOf(db).flatMap(({ message, steps }) => [
-    ...steps.map((s) => s.launch),
-    ...(message ? [message.launch] : []),
-  ]);
+  if (!tried) takeDesigns(db, theirs);
+  const designs = designsOf(db);
+  const launches = [
+    ...roadmapsOf(db).flatMap(({ message, steps }) => [
+      ...steps.map((s) => s.launch),
+      ...(message ? [message.launch] : []),
+    ]),
+    ...designs.map((d) => d.build),
+  ];
   const steps = [
-    ...runs.map(({ id, next, local }) => idsOf(id, next, local)),
+    ...runs.map(({ id, next, local }) =>
+      idsOf({ requestId: id, workflow: next }, local),
+    ),
     // Only the replaced database knows the checks since the copy.
     ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),
     ...runs.map((r) => blockLaunches(findRun(r.id) ?? r)),
-    ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
-    ...launches.map((l) => idsOf(l.requestId, l.workflow)),
+    ...plans.map(({ request }) => idsOf(request)),
+    ...launches.map((l) => idsOf(l)),
+    ...designs.map((d) => idsOfDesign(d, format)),
     takeTalks(db, theirs),
   ].flat();
   // Of the other launches, an older release may not know the use or the project.
@@ -494,7 +578,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     else unknown.push(value);
   }
   for (const { id, request, state } of plans) {
-    const started = !!proofOf(db, "assignments", id);
+    const started = !!proofOf(db, "assignments", firstOf(request).requestId);
     const since = started && request.workflow && findRun(id);
     if (
       since &&

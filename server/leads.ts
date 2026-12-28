@@ -23,7 +23,14 @@ import {
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../shared/schema/tasks.ts";
 import { inProject, listKey, ownsIssue } from "../shared/tasks.ts";
-import { answersItself, mergesItself, runLabel } from "../shared/workflows.ts";
+import {
+  approverOf,
+  answersItself,
+  designerAt,
+  mergesItself,
+  runLabel,
+  workflowOf,
+} from "../shared/workflows.ts";
 import { type Lead } from "./access.ts";
 import { historyOf, launchAt } from "./blocks.ts";
 import { type Context } from "./context.ts";
@@ -49,7 +56,7 @@ export function findLead(
     : undefined;
 }
 
-export const howToPropose = (automatic: boolean) => ({
+export const howToPropose = (automatic: boolean, designs = false) => ({
   send: 'JSON: {"steps":[…],"message":{…}}. The message is optional.',
   step: {
     key: "Your short name for the step, such as api. Lowercase letters, numbers and dashes.",
@@ -59,6 +66,10 @@ export const howToPropose = (automatic: boolean) => ({
     direction:
       "Optional. What the teammate must know that the task does not say.",
     reason: `Why this step, and why now, in one sentence of at most ${reasonLimit} characters.`,
+    ...(designs && {
+      without:
+        "Optional. Each task that writes code starts with a design here. For a small task that needs none, say why in one sentence, and it starts with the code. The owner sees it before the approval, and can change it.",
+    }),
     after:
       'What it waits for: [{"step":"<key>","until":"finished"}] for the end of the agent of that step, or "merged" for the merge of its pull request, which can come later. It starts once all of them are done. Without it, the step starts at once.',
   },
@@ -177,6 +188,10 @@ export function describe(
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const runs = data.workflows?.runs ?? [];
   const automatic = mergesItself(project.sourceId, data);
+  const designer = designerAt(
+    workflowOf(data.workflows?.saved, project.sourceId),
+    data.bots,
+  );
   const planOf = ({ createdAt, message, state, steps }: ShownRoadmap) => ({
     createdAt,
     state: state.kind,
@@ -184,6 +199,7 @@ export function describe(
     steps: steps.map((s) => ({
       ...{ key: s.key, taskId: s.taskId, title: s.title },
       ...{ teammate: nameOf(s.botId), ...workOf(s.use), after: s.after },
+      ...{ designedBy: nameOf(s.designerId), withoutADesign: s.without },
       state:
         state.kind === "proposed" || state.kind === "refused"
           ? undefined
@@ -249,6 +265,9 @@ export function describe(
       whoAnswersABlockedAgent: answersItself(project.sourceId, data)
         ? "The Chief of Staff, in a separate look at each one. Else the owner. You cannot answer an agent here."
         : "The owner",
+      whoDesignsATask:
+        designer &&
+        `${designer.name}, before the code. ${approverOf(project.sourceId, data).why}`,
     },
     tasks: tasks.map(taskOf),
     conflicts: (data.overlaps?.list ?? [])
@@ -312,7 +331,7 @@ export function describe(
     },
     plan: approved ? planOf(approved) : "There is no approved plan.",
     proposal: proposed ? planOf(proposed) : "No proposal waits for the owner.",
-    how: howToPropose(automatic),
+    how: howToPropose(automatic, !!designer),
   });
 }
 

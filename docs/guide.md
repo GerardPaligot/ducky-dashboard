@@ -145,11 +145,11 @@ This works from your Mac and from a paired device.
 
 Choose **Pause** beside **Tasks**, **Code**, or **Crashes** on the page of the project, and **Turn on** to end the pause. While a service is paused, Ducky does not read it for this project, shows the last data with its age, and sends no notification about it. What changed during the pause is new at the first read after it, so its notifications can come then. The last data also stays in the database of Ducky and in its [daily copies](#restore-the-database) until the pause ends.
 
-- **Tasks.** Plans and planned agents wait, and you cannot start an agent on a task. In a workflow, the agent at work goes on, but the next bot starts only after the pause. The task says why.
-- **Code.** Workflows, plans, planned agents, and merges of the project wait and say why.
+- **Tasks.** Plans, planned agents and designs wait, and you cannot start an agent on a task. In a workflow, the agent at work goes on, but the next bot starts only after the pause. The task says why.
+- **Code.** Workflows, plans, planned agents, designs, and merges of the project wait and say why.
 - **Crashes.** Nothing waits.
 
-What waits goes on by itself when you turn the service on again, except a merge that you asked for. The time of the pause does not count in the 14 days of a workflow or of a planned agent. These days start again after it.
+A design that waits gets no approval of the Chief of Staff and no message, and no bot starts to build it by itself. What waits goes on by itself when you turn the service on again, except a merge that you asked for. The time of the pause does not count in the 14 days of a workflow or of a planned agent. These days start again after it.
 
 When another project uses the same repository, list, or app and did not pause it, Ducky still reads it for that project.
 
@@ -278,7 +278,7 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | **Same files as another task** | The tasks that Ducky [compared](#see-which-tasks-conflict-with-each-other) with this one                                                                                                                                                                                                               |
 | **Linked tasks**               | The tasks that block it, those that wait for it, its parent, its subtasks, and the planned agents that start after it                                                                                                                                                                                  |
 | **Cost and results**           | What each agent [cost](#see-what-the-work-costs), then the [rounds and the findings](#see-what-each-bot-brings)                                                                                                                                                                                        |
-| **History**                    | The last change of each agent and of each pull request                                                                                                                                                                                                                                                 |
+| **History**                    | The last change of each agent and of each pull request. For a design, also who approved it, asked for changes or said that it cannot work, and why                                                                                                                                                     |
 
 - A link inside Ducky can open a line. For example, the number of agents that a row of the list leaves out opens **Agents**, and one of the most expensive tasks under [**Costs**](#see-what-the-work-costs) opens **Cost and results**.
 - Ducky reads the costs, the results and the images of **Screens** only when you open their line.
@@ -322,7 +322,7 @@ Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) f
 1. In a linked project, open a task and choose **Start**. If the card has no **Start**, choose **More**, then **New agent**. If an agent is planned, this button is **Start another agent**. The title of the form is the title of the task.
 2. Under **Who takes this task?**, choose the card of a [bot](#create-the-bots-of-a-project). Only the bots that can do this work have a card. If there is only one, it is already chosen. If there is none, choose **Create a bot**. The form keeps what you wrote.
 3. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, look at **Then the team continues**. It shows who does each step after this bot, and which steps are yours.
-4. For a task that needs thought, turn on [**Start with a design**](#start-a-task-with-a-design). You then approve a short design before the bot starts.
+4. For a task that needs thought, turn on [**Start with a design**](#start-a-task-with-a-design). A short design is then approved before the bot starts. It is already on if the workflow of the project [starts each task with one](#start-each-task-with-a-design).
 5. If the bot needs to know something else, such as a constraint, a file or a link, write it. You can leave it empty.
 6. To change something for this time only, open **Details**. It has the start, now or [later](#plan-an-agent-for-later), the orchestrator, the account, the model, the reasoning level, and the parent and subtask IDs. The bot does not change. The line of **Details** marks each choice that differs from the bot. If something there needs you, **Details** opens by itself.
 7. Choose **See the full prompts** to check what each agent will receive. There is one tab for each step. A prompt has the instructions of the bot, then yours. If it is too long, the form says by how much and does not start.
@@ -391,15 +391,15 @@ There are two ways to fill it:
 - Open **My team** and choose **New bot**. The bots and the workflow change there as [in a project](#create-the-bots-of-a-project).
 - Open a project that works well, choose **Team**, then **Use as my team**. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If My team already has bots, these ones replace them, also in the projects that follow, and Ducky shows you the changes first. The project itself does not change. If it follows My team and you took something out, its bot is then [its own](#make-an-exception-for-one-project). If it does not follow, it does not start to.
 
-| A project that follows gets                                                  | It keeps its own                                                                                                  |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| The bots, with their name, kind, setup and instructions                      | [Who merges](#let-ducky-merge), and [who answers a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) |
-| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                            |
-| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                              |
-| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                                           |
-| [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                                               |
+| A project that follows gets                                                  | It keeps its own                                                                                                                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The bots, with their name, kind, setup and instructions                      | [Who merges](#let-ducky-merge), [who answers a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) and [who approves a design](#choose-who-approves-a-design) |
+| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                                                                                   |
+| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                                                                                     |
+| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                                                                                                  |
+| [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                                                                                                      |
 
-A project that has no bot when it starts to follow is an exception. Who merges and who answers a blocked agent go back to **You**, also if you chose **Chief of Staff** before. The form says so. Otherwise, Ducky could merge there without a new choice from you.
+A project that has no bot when it starts to follow is an exception. Who merges and who answers a blocked agent go back to **You**, also if you chose **Chief of Staff** before. The form says so. Otherwise, Ducky could merge there without a new choice from you. Who approves a design starts with its default again.
 
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list. A project that needs another list can have its own workflow.
 
@@ -489,42 +489,90 @@ Agents that exist already keep their name. For the conversation of a teammate, y
 
 ### Start a task with a design
 
-For a task that needs thought, a bot first writes a short tech design. Nothing is built before you approve it, and the bot that builds the task follows exactly the version that you approved. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), with **Plan the meals of a week**.
+For a task that needs thought, a bot first writes a short tech design. Nothing is built before its approval, and the bot that builds the task follows exactly the version that was approved. You approve it, or the [Chief of Staff](#choose-who-approves-a-design) does. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), with **Plan the meals of a week**.
 
 To start:
 
 1. Open a task, choose **Start**, or **New agent** under **More**, and choose the bot that builds it. It must write code from a task, such as an **Implementer** that writes the code.
-2. Turn on **Start with a design**. It is off each time the form opens. Below, you see who writes the design, that you edit and approve it, and who builds from it. If the project has no **Architect**, choose **Create a bot**. The form keeps what you wrote. If it has several, choose one.
+2. Turn on **Start with a design**. It is already on if the workflow has a bot at [**A task starts**](#start-each-task-with-a-design), and you can turn it off for this task. Below, you see who writes the design, who approves it, and who builds from it. If the project has no **Architect**, choose **Create a bot**. The form keeps what you wrote. If it has several, choose one.
 3. Under **Which direction should Sage take?**, where Sage is the name of your bot, write the approach that you expect or one to avoid. You can leave it empty. The bot then compares two approaches and recommends one. If you turn the switch off, the form gives back what you wrote before.
-4. Choose **Start Sage**. The two bots work in the same worktree, one after the other, so they need the same tool. If they do not have it, the form says so, and **Details** changes one of them for this time. A start with a design cannot be planned for later.
+4. Choose **Start Sage**. The two bots work in the same worktree, one after the other, so they need the same tool. If they do not have it, the form says so, and **Details** changes one of them for this time. With **Start later** in **Details**, the start [waits](#plan-an-agent-for-later) like any other. Its card says who writes the design and who approves it.
 
-The task says **Writing the design**. When the design is ready, the task is in **Needs you** with **Design to review**, and you receive one notification. If the bot has a question, answer it in Paseo or Orca.
+The task says **Writing the design**. When the design is ready and you approve it, the task is in **Needs you** with **Design to review**, and you receive one notification. If the Chief of Staff approves it, the task says **Chief of Staff reads the design**, and you hear of it only if you have to decide. If the bot has a question, answer it in Paseo or Orca.
+
+A design has two parts:
+
+- **The first part is for the one who approves.** It is about one page, with the problem, the approach and the questions to decide.
+- **The second part is for the bot that writes the code.** It has the files to change, the shape of the data, the steps in order, the tests to write, how to check the result, and what not to change. Select **Read the steps for the builder** to see it.
 
 To review, open the task and choose **Read the design**. This opens the line **Design**:
 
-- It shows the latest text of the file and its path. If it has more than 500 words, it says how many. You can still approve it.
+- It shows the latest text of the file and its path. If the first part has more than 500 words, it says how many. You can still approve it.
+- **Ask for changes** sends your words to the bot that wrote the design. It changes the file, and the new version waits for an approval again.
 - To change the design, edit the file, or ask the bot in its conversation. With Orca, **Open the file in Orca** opens it on your Mac. With Paseo, open the bot, or choose **Copy the path**. While the bot works, you cannot approve.
 - **Copy the text** also works on a paired device. Share the design with your team as you like. Ducky never posts or sends it.
 - **Ask for a second opinion** lets [another bot look for problems](#ask-for-a-second-opinion) first. You never need it.
-- **Approve and start Cook** starts the builder with the text on screen. Only this click starts it. If the file changed since the page showed it, nothing starts and you see the new version.
+- **Approve and start Cook** starts the builder with the text on screen. You can choose it at any time, also while the Chief of Staff reads the design. The first decision counts, and the builder starts once. If the file changed since the page showed it, nothing starts and you see the new version.
 - **Stop here** ends the design, and the builder does not start.
 - If the bot ended without a file that Ducky can show, the task says **No design** and why. Open the bot, start the builder without a design, or stop. Without a design, the builder gets the direction that you wrote.
 - If the run of the bot failed, the task says **Designer failed**. Its design may not be complete.
 - If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that Git ignores in the worktree, except those that your main checkout has too.
 
-The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, then reads the design. In its pull request, it says where its work departs from the design. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
+The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, then reads the design. It follows the steps in their order, with its own model and its own instructions. It does not compare approaches again and starts no other agent. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
 
-After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the designer is done. The builder is not told about it. If you later stop a new design of the same task, you can still read the one that you approved.
+After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the designer is done. The builder is not told about it. The lines **Design** and **History** say who approved, when and why. If you later stop a new design of the same task, you can still read the one that you approved.
 
 The design is a Markdown file in the folder `specs` of the worktree. Its name comes from the task. Git ignores it, so it is not in the pull request. If your project does not ignore it yet, Ducky adds a rule to the local file `.git/info/exclude`, and never changes `.gitignore`. [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees) keeps the worktree while its design, or a later change of it, waits for you.
 
 To change the format of the designs of a project:
 
 1. Open the project, choose **Team**, then the **Architect**, then **Change**.
-2. Edit **Format of the design**. It starts with a format of about one page: the problem, the recommended approach, the questions to decide, the notes and the tests.
+2. Edit **Format of the design**. It starts with a format of two parts: one page for the one who approves, then the steps for the bot that writes the code. If you changed the format before Ducky had the second part, yours stays as it is. The form then says that it has no steps for the builder, and **Add the steps for the builder** adds them after your text.
 3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
 
 In a run without a project, a bot does not write a file. **Write the design** then answers in its conversation.
+
+### Start each task with a design
+
+You can choose once that every task of a project starts with a design. It does not matter who starts the task: you in the form, a planned agent, or a step of a plan of the Chief of Staff.
+
+1. Open the project, choose **Workflow**, and add an **Architect** to **A task starts**. This trigger takes one bot. It is empty at first, and nothing changes while it is empty.
+2. Turn **Use this workflow** on. While it is off, as it is at first, each task starts with the code.
+3. Under **Who approves the design?**, look at [who approves](#choose-who-approves-a-design).
+4. If the Architect and a bot that writes the code do not use the same tool, the trigger says so. Change the tool of one of them, because they work in the same worktree.
+
+- The steps of a task then show the design and its approval before the code, with the bot of each one. They are in the line **Design** until the code starts, and then in the line **Steps**.
+- In the form, turn **Start with a design** off for a task that does not need one. The task then says **Without a design** and why.
+- The Chief of Staff can leave out the design of a small task in [its plan](#read-change-and-approve-a-plan), with a reason.
+- A task that waits for this one waits for its code or its merge. The end of the design does not count.
+- The bot of the design and the one that reads it count in [the agents at the same time](#choose-how-many-agents-run-at-the-same-time) and wait for [an account that is almost used](#wait-for-an-account-that-is-almost-used), like other work.
+- The trigger is in [My team](#set-up-your-team-once) too.
+- A change applies to the next tasks. One that already started keeps its steps.
+
+**Use a strong model for the design, and a cheaper one for the code.** The second part of a design leaves few choices open, so the bot that follows it can have a weaker model. Give the **Architect** your best model and a high reasoning level, and give the **Implementer** a cheaper model. Each bot keeps its own model, and Ducky never changes it. Then look at [the costs with and without a design](#see-what-the-work-costs) to know if it helps in your project. Nobody can promise that it does.
+
+### Choose who approves a design
+
+In **Workflow**, the box **A task starts** has **Who approves the design?**. Until you choose, it is the **Chief of Staff** if the project has one, and **You** otherwise. The page says which one applies. It does not depend on [**Who merges?**](#let-ducky-merge). While the workflow is off, you approve.
+
+The Chief of Staff reads the task, the design and the code that the design is about. It answers the open questions of the design itself. Then it gives one answer with its reason:
+
+- **Approve** starts the builder.
+- **Ask for changes** sends its message to the bot that wrote the design. It can do this twice for one design. After that, it approves or asks you.
+- **Ask you** puts the design in **Needs you**, with its question and what it suggests. It asks only for [the reasons of a final check](#end-with-a-final-check).
+
+You stay in control:
+
+- An approval is for the exact version that it read. If the file changed since, it reads the new one.
+- You can open the design, approve it or stop it at any time.
+- If it fails or gives no answer, the design comes to you. Nothing is built without an approval.
+- If you delete it, you approve again, and the designs that wait come to you.
+
+### When a design cannot work
+
+The bot that writes the code can find that the design cannot work. It then stops and says why. Ducky sends this to the bot that wrote the design, which changes it. After a new approval, the same agent gets the new version and continues.
+
+This happens at most twice for a task. Then the task needs you, with **Design cannot work**. It also needs you at once if the bot that wrote the design cannot get the message. Answer the agent that writes the code yourself.
 
 ### Ask for a second opinion
 
@@ -542,7 +590,7 @@ Before you approve a design, another bot can challenge it. This is useful when a
 
 ### Review the architecture
 
-On a pull request, an **Architect** compares the change with the design that you approved and with the written rules of the project. Its method is in the prompt, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot**, then choose **Review architecture** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other).
+On a pull request, an **Architect** compares the change with the approved design and with the written rules of the project. Its method is in the prompt, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot**, then choose **Review architecture** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other).
 
 This review is useful after a design, or in a project that has written rules, for example in `AGENTS.md` or in its architecture documents. Without a design or a rule, it has almost nothing to compare, so choose another review.
 
@@ -557,7 +605,7 @@ Each finding names the rule or what was agreed, and one consequence. The agent d
 
 The design stays private:
 
-- The agent reads exactly the version that you approved last, also if the file changed since or its worktree is gone. Ducky puts this copy in the local Git data of the project, where no branch has it, so it is never pushed. No other reviewer receives the design.
+- The agent reads exactly the version that you or the Chief of Staff approved last, also if the file changed since or its worktree is gone. Ducky puts this copy in the local Git data of the project, where no branch has it, so it is never pushed. No other reviewer receives the design.
 - A comment on GitHub describes the problem in other words. It never quotes the design, names its file or says where it is.
 - If the agent cannot get the design, it checks the other points. **Design** in the task then says that the design was not checked.
 
@@ -731,7 +779,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
-To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other) and every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan). Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
+To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other), every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan) and every [design](#choose-who-approves-a-design) that Ducky continues without a click. Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
 Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer**, a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) and a [send of findings](#send-the-findings-of-a-review-to-the-author) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
@@ -809,6 +857,7 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/workflow).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
+   - **A task starts** takes an Architect, which [writes a design](#start-each-task-with-a-design) before the code. It is empty at first.
    - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request): a Reviewer, Tester, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can be of the same kind, because their instructions can differ. The same bot cannot be there twice. Each one can review always, or [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - **A review has findings** takes **The bot that wrote the code**, or an Implementer. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or an Implementer. It is not a step, because conflicts can come at any time. It is empty at first.
@@ -834,7 +883,7 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow**, under **More**, ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. A Guardian with [an older security problem](#what-is-never-public) still sends its own. **Dismiss**, in the same place, only takes a ready task out of **Needs you**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
-- When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. It also waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
+- When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. It also waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow, and every design that waits for the Chief of Staff, for a message or for its builder. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
 **Resume** continues a workflow that stopped. It is in the card of the task, in **Needs you** and on the [board](#open-the-board) of its project, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/board).
@@ -900,9 +949,9 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 
 ### Talk to the Chief of Staff about a task
 
-A task with a final check has one conversation with the Chief of Staff, from its start to its merge. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
+A task with a final check has one conversation with the Chief of Staff, from its start to its merge. So does a task whose [design the Chief of Staff approves](#choose-who-approves-a-design). It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
-It starts in the worktree of the task, after the agent that writes the code. If the tool of the Chief of Staff does not know this worktree, it gets a new one. It reads the task, says in a few lines what it will check at the end, and waits. While it reads the task, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
+It starts in the worktree of the task, after the agent that writes the code. When the Chief of Staff approves the design, it starts for that, in the worktree of the design and before any code. If the tool of the Chief of Staff does not know this worktree, it gets a new one. It reads the task, says in a few lines what it will check at the end, and waits. While it reads the task, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
 
 Open the task, then [**More**](#find-the-other-actions), and choose **Talk to the Chief of Staff**. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings and the last answer of each agent.
 
@@ -919,7 +968,7 @@ Ducky does each action once, after the same checks as the buttons of the page. I
 - It acts only in a turn that you started. In a turn that Ducky started, it can only give the answer that Ducky asked for. With Orca, wait a minute after such a turn before you ask for an action.
 - It never merges, approves a plan, gives a permission, changes a setting, or acts on another task. Its prompt tells it to write no file and to push nothing.
 - While you talk, the other agents go on: the author gets its messages, and the reviewers start. The end of its turn sends no notification. Only a question of a final check, a question about a blocked agent, or a permission that it waits for needs you.
-- A task without a final check has no conversation by itself, unless the Chief of Staff looks at a blocked agent there. If the project has a Chief of Staff, the same button starts one. If the task follows no workflow, it can only read and answer you. A task from before this update gets its conversation at its next final check, or with this button.
+- A task without a final check has no conversation by itself, unless the Chief of Staff approves its design or looks at a blocked agent there. If the project has a Chief of Staff, the same button starts one. If the task follows no workflow, or if its code did not start yet, it can only read and answer you. A task from before this update gets its conversation at its next final check, or with this button.
 - If the conversation is gone or cannot get a message, Ducky starts another one with the earlier answers and your texts, and the task says why. What you only said in the earlier conversation is lost. Its key then opens nothing. If the new one is lost too before it gets a message, Ducky asks you.
 - After the merge, or after you stop the workflow, it can do nothing more. You can read it until you remove the worktree. The [clean up](#find-forgotten-work-and-clean-up-worktrees) says before that it goes away too.
 
@@ -995,7 +1044,7 @@ Where **Who merges?** is **Chief of Staff**, Ducky starts an agent of a workflow
 
 ### Choose how many agents run at the same time
 
-This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents and the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan). An agent that waits for your input counts, and so does one whose tool does not answer. An agent that you start with a click never waits and never counts.
+This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, and the bot that builds it after the approval of the Chief of Staff. An agent that waits for your input counts, and so does one whose tool does not answer. An agent that you start with a click never waits and never counts.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
 - **For one project**, open the project, choose **Workflow**, then **Agents at the same time**. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
@@ -1008,7 +1057,7 @@ A task that waits says why, for example **2 of 2 agents are running in this proj
 
 ### Wait for an account that is almost used
 
-An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents and the steps of a plan. An agent that you start with a click never waits.
+An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents, the steps of a plan, and the work on a design that starts without a click. An agent that you start with a click never waits.
 
 - **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. If the numbers are older than five minutes, the page says from when they are. If Paseo or Orca does not answer, the page says why.
 - **To change the limit**, choose **Wait once an account has used**, from 50% to 100%, or **Never**. It is 90% until you change it. A higher limit lets what waits go on at the next check, at most a minute later.
@@ -1248,6 +1297,7 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 - The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - If a reviewer starts [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need), the step says so.
+- In a project where [each task starts with a design](#start-each-task-with-a-design), each step says who writes it, or **Without a design** and the reason. **Change** adds the design or leaves it out.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
 - A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
@@ -1405,7 +1455,8 @@ Ducky cannot tell what already started if the replaced database is missing or ca
 After every restore that brings back a copy, also when Ducky could compare it, Ducky merges nothing by itself in the workflows of that copy until you resume them:
 
 - **Who merges?** stays **Chief of Staff** only if the replaced database had exactly the same choice and list of files. Otherwise it is **You** again. Choose **Chief of Staff** again if you still want it.
-- **Who answers a blocked agent?** follows the same rule. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**.
+- **Who approves the design?** is **You** where the replaced database had **You**, and in every project if Ducky cannot read it. A design that was approved since the copy stays approved, and its builder does not start twice.
+- **Who answers a blocked agent?** follows the same rule as **Who merges?**. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**.
 - A workflow with a [final check](#end-with-a-final-check) stops before the next check, message or merge, because the answer can be from before the copy. The task says so. Choose **Resume** to continue.
 - A workflow with a [review in Ducky](#review-in-ducky-before-the-pull-request) stops before its next step, because its messages can be from before the copy. Look at its agents, then choose **Resume**.
 
@@ -1428,6 +1479,7 @@ Ducky shows what each agent used, as an amount in dollars and a number of tokens
 - **A task** has **Cost** in its line **Cost and results**: the total, then a line for each agent with its bot, what it did, its model, how many agents it started itself and what it cost. **See the four kinds of tokens** shows input, output, cache read and cache written for each agent, because their prices are very different.
 - **A project** has **Costs** in its **Results** tab, for the last 7 or 30 days: the total, the five most expensive tasks and the part of each bot. The [conversations of the project](#talk-about-a-project) belong to no task. They have their own amount, and they also count in the total and in the bots. The cost for a merged task is at the top of the tab, and the cost of each step is in [**The workflow**](#see-how-the-work-of-a-project-goes).
 - **A merged task** shows its cost in the list of the tasks of its project.
+- **With and without a design** compares two averages in the tab **Results** of a project, once a merged task had a design. Each one has the number of its tasks. The cost has everything: the design, its approval, the code, the reviews, the fixes and the final checks. With fewer than five tasks on one side, it is too early to compare. Small tasks often have no design, so the two groups are not the same.
 
 ### The amount is not a bill
 

@@ -162,6 +162,8 @@ const stages: {
   apart?: string;
   // Why the second one did not start.
   skipped?: string;
+  // Why it started without a design.
+  undesigned?: string;
   // The agent that solves its conflicts, or did.
   solving?: Agent["status"];
 }[] = [
@@ -251,6 +253,7 @@ const stages: {
     pull: 49,
     state: { kind: "waiting", step: "fix" },
     reviewed: ["done", "done"],
+    undesigned: "It is one text field, and the task says where it goes.",
   },
 ];
 
@@ -457,6 +460,7 @@ export const workflow: Workflow = {
   sourceId: source.id,
   on: true,
   openPR: true,
+  design: designer.id,
   review: reviewers.map((b) => b.id),
   fix: "author",
   conflicts: solver.id,
@@ -467,54 +471,57 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
   rules: [
     { sourceId: source.id, botId: reviewers[1].id, files: exceptDocumentation },
   ],
-  runs: stages.map(({ id, task, pull, state, result, skipped }) => ({
-    id,
-    projectId: project.id,
-    taskId: task.id,
-    title: task.title,
-    botId: writer.id,
-    createdAt: ago(105),
-    pull: { number: pull, url: link(pull) },
-    state,
-    result,
-    seen: skipped ? true : undefined,
-    conflicts: {
-      by: solver.id,
-      requestIds: workers
-        .filter((w) => w.run === id && w.step === "conflicts")
-        .map((w) => w.assignment.requestId),
-    },
-    steps: [
-      { id: "code", by: writer.id, requestId: id },
-      { id: "open", by: "author", requestId: crypto.randomUUID() },
-      ...reviewers.map((bot) => {
-        const worker = workers.find(
-          (w) => w.run === id && w.assignment.botId === bot.id,
-        );
-        return {
-          id: "review" as const,
-          by: bot.id,
-          use: "reviewer" as const,
-          requestId: worker?.assignment.requestId ?? crypto.randomUUID(),
-          reason: worker ? undefined : skipped,
-          review: !worker
-            ? skipped
-              ? ("skipped" as const)
-              : state.kind === "waiting"
-                ? ("waiting" as const)
-                : ("failed" as const)
-            : worker.agent.status === "running"
-              ? ("working" as const)
-              : ("done" as const),
-        };
-      }),
-      {
-        id: "fix",
-        by: "author",
-        requestId: id === fixer.run ? send.requestId : crypto.randomUUID(),
+  runs: stages.map(
+    ({ id, task, pull, state, result, skipped, undesigned }) => ({
+      id,
+      projectId: project.id,
+      taskId: task.id,
+      title: task.title,
+      botId: writer.id,
+      createdAt: ago(105),
+      pull: { number: pull, url: link(pull) },
+      state,
+      result,
+      undesigned,
+      seen: skipped ? true : undefined,
+      conflicts: {
+        by: solver.id,
+        requestIds: workers
+          .filter((w) => w.run === id && w.step === "conflicts")
+          .map((w) => w.assignment.requestId),
       },
-    ],
-  })),
+      steps: [
+        { id: "code", by: writer.id, requestId: id },
+        { id: "open", by: "author", requestId: crypto.randomUUID() },
+        ...reviewers.map((bot) => {
+          const worker = workers.find(
+            (w) => w.run === id && w.assignment.botId === bot.id,
+          );
+          return {
+            id: "review" as const,
+            by: bot.id,
+            use: "reviewer" as const,
+            requestId: worker?.assignment.requestId ?? crypto.randomUUID(),
+            reason: worker ? undefined : skipped,
+            review: !worker
+              ? skipped
+                ? ("skipped" as const)
+                : state.kind === "waiting"
+                  ? ("waiting" as const)
+                  : ("failed" as const)
+              : worker.agent.status === "running"
+                ? ("working" as const)
+                : ("done" as const),
+          };
+        }),
+        {
+          id: "fix",
+          by: "author",
+          requestId: id === fixer.run ? send.requestId : crypto.randomUUID(),
+        },
+      ],
+    }),
+  ),
 };
 
 const places = [

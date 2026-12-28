@@ -17,6 +17,7 @@ import {
   type StepState,
 } from "../../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { designerAt, workflowOf } from "../../../shared/workflows.ts";
 import { ago } from "../data/basics.ts";
 import { pullOf } from "../data/roadmaps.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -198,12 +199,20 @@ function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
   switch (request.type) {
     case "edit": {
       shown(roadmap, request.version);
+      const { sourceId } = data.projects!.find(
+        (p) => p.id === roadmap.projectId,
+      )!;
+      const designerId = designerAt(
+        workflowOf(data.workflows?.saved, sourceId),
+        data.bots,
+      )?.id;
       const next = request.steps.map((step): ShownStep => {
         const { problem: _, ...old } = steps.find((s) => s.key === step.key)!;
         const bot = data.bots?.find((b) => b.id === step.botId);
         return {
           ...{ ...old, ...step },
           use: bot && stepUse(bot.kind, step.use),
+          designerId: step.without ? undefined : designerId,
           ...((!bot || bot.deleted || !stepUses(bot.kind).length) && {
             problem: "This teammate cannot do this step. Choose another one.",
           }),

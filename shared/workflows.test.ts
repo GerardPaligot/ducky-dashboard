@@ -24,10 +24,13 @@ import {
   type Workflow,
 } from "./schema/workflows.ts";
 import {
+  apartFrom,
+  approverOf,
   botsAt,
   canFollow,
   canShare,
   conflictsNote,
+  designerAt,
   fillBlanks,
   firstWorkflow,
   followedAs,
@@ -210,6 +213,59 @@ test("An empty trigger starts nothing", () => {
     bot(2, "reviewer", { sourceId: "/other" }),
   ])
     assert.deepEqual(botsAt("review", saved(), [gone]), []);
+});
+
+test("Tasks start with the Architect of the workflow while it is on", () => {
+  const architect = bot(6, "architect");
+  const bots = [architect, reviewer];
+  const workflow = saved({ design: architect.id });
+  assert.equal(designerAt(workflow, bots)?.id, architect.id);
+  assert.equal(designerAt({ ...workflow, on: false }, bots), undefined);
+  assert.equal(designerAt(saved(), bots), undefined);
+  const gone = { ...architect, deleted: true as const };
+  assert.equal(designerAt(workflow, [gone, reviewer]), undefined);
+  assert.match(misfit("design", reviewer)!, /needs an Architect/);
+});
+
+test("The Architect and the bot that writes the code need the same tool", () => {
+  const architect = bot(6, "architect");
+  const writer = bot(7, "auto", {
+    settings: { ...settings, orchestrator: "orca" },
+  });
+  const workflow = saved({ design: architect.id });
+  assert.match(
+    apartFrom(workflow, [architect, writer])!,
+    /^Bot 6 uses Paseo and Bot 7 uses Orca\. .* both need the same tool\.$/,
+  );
+  assert.equal(apartFrom(workflow, [architect, bot(7, "auto")]), undefined);
+  // A reviewer works in its own worktree.
+  const other = { ...reviewer, settings: writer.settings };
+  assert.equal(apartFrom(workflow, [architect, other]), undefined);
+  assert.equal(apartFrom(saved(), [architect, writer]), undefined);
+});
+
+test("The Chief of Staff approves the designs, unless the owner chose or it is not there", () => {
+  const chief = bot(8, "final-checker");
+  const by = (
+    chosen?: "you" | "lead",
+    bots: Bot[] = [chief],
+    more: Partial<Workflow> = {},
+  ) =>
+    approverOf(sourceId, {
+      bots,
+      workflows: {
+        ...{ runs: [], saved: [saved(more)] },
+        approving: chosen && [{ sourceId, by: chosen }],
+      },
+    });
+  assert.equal(by().by, "lead");
+  assert.equal(by("you").by, "you");
+  for (const chosen of [undefined, "lead"] as const) {
+    assert.match(by(chosen, []).why, /no Chief of Staff/);
+    assert.equal(by(chosen, []).by, "you");
+    assert.equal(by(chosen, [{ ...chief, deleted: true }]).by, "you");
+    assert.equal(by(chosen, [chief], { on: false }).by, "you");
+  }
 });
 
 test("A reviewer that cannot post comments has nothing to send", () => {

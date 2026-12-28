@@ -14,7 +14,7 @@ import { read } from "../lib/connection.ts";
 import { counted } from "../lib/results.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
-import { StepBot } from "./TaskWorkflow.tsx";
+import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";
 
 type Change = ReturnType<typeof useWorkflowChange>;

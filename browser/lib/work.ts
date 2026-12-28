@@ -297,6 +297,11 @@ export function withWorkflow(
     const others = known.answering?.filter((a) => a.sourceId !== sourceId);
     return { ...known, answering: [...(others ?? []), { by, sourceId }] };
   }
+  if (request.type === "approving") {
+    const { by, sourceId } = request;
+    const others = known.approving?.filter((a) => a.sourceId !== sourceId);
+    return { ...known, approving: [...(others ?? []), { by, sourceId }] };
+  }
   return {
     ...known,
     runs: runs.map((run): ShownRun => {
@@ -412,7 +417,7 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const drawn =
     design &&
     (open || (design.state.kind === "approved" && design.state.changed))
-      ? designLabel(design.state, design.opinion)
+      ? designLabel(design)
       : undefined;
   const texts = [
     ...(state ? [stateLabel(state)] : []),
@@ -870,7 +875,7 @@ export function queue(page: Snapshot, overview = page) {
       reason: permissionLabel,
     });
   for (const design of reviews) {
-    const { tone, label } = designLabel(design.state, design.opinion);
+    const { tone, label } = designLabel(design);
     items.push({ entry: designEntry(design), tone, reason: label });
   }
   for (const run of urgent) {

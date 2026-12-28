@@ -36,7 +36,7 @@ import { alwaysReviews, ruleOf } from "../../shared/rules.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
-import { StepBot } from "./TaskWorkflow.tsx";
+import { StepBot } from "./Steps.tsx";
 
 // What continues the work of a launch, if the project has a workflow and the owner
 // wants it for this task.

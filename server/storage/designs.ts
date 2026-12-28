@@ -4,7 +4,6 @@ import {
   design,
   type Design,
   type DesignEnd,
-  type Opinion,
 } from "../../shared/schema/designs.ts";
 import { raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
@@ -46,6 +45,15 @@ export function openDesigns(path: string) {
         )
         .all()
         .map(parse),
+    // The one whose builder has this launch.
+    ofWork(requestId: string): Design | undefined {
+      const row = db
+        .prepare(
+          "SELECT record FROM designs WHERE json_extract(record, '$.build.requestId')=?",
+        )
+        .get(requestId);
+      return row && parse(row);
+    },
     // Takes the place of the open ones of the task. The answer undoes it, for a launch
     // that started nothing.
     add(value: Design, isOpen: (design: Design) => boolean) {
@@ -76,9 +84,13 @@ export function openDesigns(path: string) {
       const known = get(id);
       if (known) replace({ ...known, end });
     },
-    setOpinions(id: string, opinions?: Opinion[]) {
+    // The rest that can change: what others said about it, and what holds it back.
+    change(
+      id: string,
+      values: Partial<Pick<Design, "opinions" | "checks" | "returns" | "hold">>,
+    ) {
       const known = get(id);
-      if (known) replace({ ...known, opinions });
+      if (known) replace({ ...known, ...values });
     },
     close: () => db.close(),
   };

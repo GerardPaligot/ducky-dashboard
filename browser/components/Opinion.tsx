@@ -106,7 +106,9 @@ export function Opinion({
           {open ? (
             <Text>{text}</Text>
           ) : (
-            <Folded title="Read the second opinion" text={text} />
+            <Folded title="Read the second opinion">
+              <Text>{text}</Text>
+            </Folded>
           )}
           <div className="design-actions">
             <button className="secondary" onClick={() => copy(text)}>

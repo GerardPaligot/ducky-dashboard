@@ -33,6 +33,7 @@ import { AgentLink } from "./AgentLink.tsx";
 import { BlockedAgents } from "./BlockedAgents.tsx";
 import { BotPicture, BotTag, useBotOf } from "./BotTag.tsx";
 import { Conflicts } from "./Conflicts.tsx";
+import { DesignHistory } from "./DesignHistory.tsx";
 import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
 import { Findings } from "./Findings.tsx";
@@ -388,13 +389,19 @@ function TasksLine({ subject }: Props) {
 
 function HistoryLine({ subject }: Props) {
   const { open } = useDucky();
-  return historyOf(subject).map(({ entry, label, at }) => (
-    <button key={key(entry)} className="row" onClick={() => open(entry)}>
-      <code>{age(at)}</code>
-      <b>
-        {label} · {entry.value.title}
-      </b>
-      <ChevronRight />
-    </button>
-  ));
+  const { design } = subject;
+  return (
+    <>
+      {design && <DesignHistory design={design} />}
+      {historyOf(subject).map(({ entry, label, at }) => (
+        <button key={key(entry)} className="row" onClick={() => open(entry)}>
+          <code>{age(at)}</code>
+          <b>
+            {label} · {entry.value.title}
+          </b>
+          <ChevronRight />
+        </button>
+      ))}
+    </>
+  );
 }

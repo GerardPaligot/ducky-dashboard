@@ -14,7 +14,6 @@ import { answerOverview } from "./lib/server.mjs";
 import { useTheme, viewsOf } from "./lib/views.mjs";
 
 const start = "Start with a design";
-const planLater = "A start with a design cannot be planned for later.";
 
 // The form, and the design of a task until its builder works.
 await proveDemo(async (demo) => {
@@ -48,21 +47,22 @@ await proveDemo(async (demo) => {
   const panel = dialog.getByRole("region", { name: "Design" });
   const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
-  // It is off each time, and the designer is not one of those who take the task.
+  // The workflow has an Architect, so it is on, and the owner can turn it off for one task.
+  // The designer is not one of those who take the task.
   await recipe(31);
   await another();
   assert.equal(await mate("Sage").count(), 0);
   assert.equal(await toggle.count(), 0);
   await pickBot("Cook");
-  assert.equal(await toggle.isChecked(), false);
+  assert(await toggle.isChecked());
+  await toggle.uncheck();
   await views("off");
   // The two texts never mix.
   await known.fill("Use whole numbers.");
   await toggle.check();
-  await mate("Sage").check();
   assert.deepEqual(await people(), [
     "Sage writes the design",
-    "You edit and approve",
+    "Chief of Staff reads and approves it",
     "Cook builds from it",
   ]);
   assert.equal(await known.count(), 0);
@@ -83,10 +83,9 @@ await proveDemo(async (demo) => {
     "Round to what a kitchen can measure.",
   );
 
-  // Details has the setup of both, and no start for later.
+  // Details has the setup of both, and both can wait for later.
   await adjust();
-  await dialog.getByText(planLater).waitFor();
-  assert.equal(await dialog.getByLabel("Start later").count(), 0);
+  await dialog.getByLabel("Start later").waitFor();
   for (const name of ["Sage writes the design", "Cook builds from it"])
     await dialog
       .getByRole("group", { name })
@@ -136,10 +135,10 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Tab");
   assert(await focused(toggle));
   await page.keyboard.press("Space");
-  await page.keyboard.press("Tab");
+  await line.waitFor({ state: "detached" });
   await page.keyboard.press("Space");
   await line.waitFor();
-  assert(await mate("Sage").isChecked());
+  await mate("Sage").waitFor();
   await button("Start Sage").click({ trial: true });
   await button("Start Sage").focus();
   await page.keyboard.press("Enter");
@@ -150,8 +149,10 @@ await proveDemo(async (demo) => {
   await panel.getByText("You can approve the design once Sage").waitFor();
   assert.equal(await button("Approve and start Cook").count(), 0);
   await panel.getByRole("button", { name: "Stop here" }).waitFor();
-  await later(panel.getByText("Design to review", { exact: true }));
+  // The Chief of Staff reads it, and the owner need not wait.
+  await later(panel.getByText("Chief of Staff reads the design"));
   await panel.getByText("specs/scale-a-recipe-for-more-people.md").waitFor();
+  await panel.getByText("You need not wait for the Chief of").waitFor();
   await panel.getByText("Cook gets exactly this version.").waitFor();
   await button("Approve and start Cook").dblclick();
   await panel.getByText(/^Design approved/).waitFor();
@@ -160,9 +161,9 @@ await proveDemo(async (demo) => {
   // The form is as before for the next start.
   await another();
   await pickBot("Cook");
-  assert.equal(await toggle.isChecked(), false);
-  assert.equal(await known.inputValue(), "");
-  console.log("one designer starts, then one builder, only after a click");
+  assert(await toggle.isChecked());
+  assert.equal(await direction.inputValue(), "");
+  console.log("one designer starts, then one builder, after one decision");
 
   // The task that waits is there once, and leads to its design.
   await visit("projects/recipes/board");
@@ -227,13 +228,87 @@ await proveDemo(async (demo) => {
     "the design is on its task while it works, waits and is approved",
   );
 
+  // The Chief of Staff approves a design. The owner sees when and why, and the builder
+  // starts without them.
+  await recipe(31);
+  await another();
+  await pickBot("Cook");
+  await button("Start Sage").click();
+  await openLine("Design");
+  await later(panel.getByText("Chief of Staff reads the design"));
+  const steps = panel.getByRole("list", { name: "Steps until the code" });
+  assert.match(
+    (await steps.innerText()).replace(/\s+/g, " "),
+    /Write the design .*Sage.* Approve the design .*Chief of Staff.* Write the code .*Cook/,
+  );
+  await panel.getByText("Read the steps for the builder").click();
+  await panel.getByRole("heading", { name: "Files" }).waitFor();
+  await views("reads");
+  await later(panel.getByText(/^Design approved/), { within: 9000 });
+  await now.getByText("Writing the code").waitFor();
+  const events = await openLine("History");
+  await events.getByText("The Chief of Staff approved the design").waitFor();
+  await events.getByText("It solves the task, and each step").waitFor();
+  const done = await openLine("Steps");
+  assert.match(
+    (await done.innerText()).replace(/\s+/g, " "),
+    /Write the design .*Sage.* Approve the design .*Chief of Staff.* Write the code .*Cook/,
+  );
+  await done.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await views("steps");
+  // A task of the same workflow without a design says why.
+  await recipe(50);
+  const without = await openLine("Steps");
+  await without.getByText("Without a design").waitFor();
+  await without.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await views("without");
+  // The owner has the last question, and can ask for changes.
+  await recipe(38);
+  await openLine("Design");
+  await panel.getByText("Should a past week stay for eight").first().waitFor();
+  await panel.getByText("The Chief of Staff suggests this.").waitFor();
+  await panel.getByText("Ask for changes").click();
+  const wish = panel.getByRole("textbox", { name: /^What should Sage change/ });
+  assert(await button("Send to Sage").last().isDisabled());
+  await wish.fill("Keep a past week for a year.");
+  await wish.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await views("ask-changes");
+  await button("Send to Sage").last().dblclick();
+  await panel.getByText("Changing the design", { exact: true }).waitFor();
+  await later(panel.getByText("Keep a past week for a year."));
+  await panel.getByText("Chief of Staff reads the design").waitFor();
+  console.log("the Chief of Staff approves a design, or the owner decides");
+
+  // A start with a design can wait for a time. Its card says who does what.
+  await recipe(31);
+  await another();
+  await pickBot("Cook");
+  await direction.fill("Round to what a kitchen can measure.");
+  await adjust();
+  await dialog.getByLabel("Start later").check();
+  await field("Agent to wait for").selectOption({ index: 1 });
+  await button("Plan Sage").click();
+  const card = dialog.locator(".plan-card");
+  await card.getByText("Sage writes a design first.").waitFor();
+  await card.getByText("The Chief of Staff approves it.").waitFor();
+  await views("planned");
+  console.log("a start with a design can wait for a time");
+
   // The opinion of a teammate is below its design, and the owner can send it.
   const opinion = panel.getByRole("region", { name: "Second opinion" });
   const askFor = panel.getByRole("button", {
     name: "Ask for a second opinion",
   });
   const approve = button("Approve and start Cook");
-  await recipe(38);
+  // Here the owner chose to approve the designs.
+  await visit("projects/recipes");
+  await tabs.getByText("Workflow").click();
+  await map
+    .getByRole("combobox", { name: "Who approves the design?" })
+    .selectOption({ label: "You" });
+  await map.getByText("You approve each design.").waitFor();
+  await tabs.getByText("Tasks", { exact: false }).first().click();
+  await map.getByText("Plan the meals of a week").click();
   await openLine("Design");
   await opinion.getByText("Critic", { exact: true }).waitFor();
   await opinion.getByText("Two readers can lose a meal.").waitFor();
@@ -273,7 +348,7 @@ await proveDemo(async (demo) => {
   await confirm.getByRole("button", { name: "Send", exact: true }).dblclick();
   await opinion.getByText(/^Sent to Sage · /).waitFor();
   assert.equal(await sending.count(), 0);
-  await panel.getByText("Writing the design", { exact: true }).waitFor();
+  await panel.getByText("Changing the design", { exact: true }).waitFor();
   assert.equal(await approve.count(), 0);
   await later(panel.getByText("Design to review", { exact: true }));
   await panel.getByRole("heading", { name: "After the second" }).waitFor();
@@ -655,7 +730,7 @@ await prove(
       version: "5".repeat(64),
     };
     await open();
-    await panel.getByText(`${countWords(now.text)} words.`).waitFor();
+    await panel.getByText(`${countWords(now.text)} words in`).waitFor();
     assert.equal(await page.locator("#html, .design-text img").count(), 0);
     await text.getByText("[Image: Plan]").waitFor();
     await approve.click({ trial: true });

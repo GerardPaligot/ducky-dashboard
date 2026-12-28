@@ -534,13 +534,15 @@ export async function compare(
           ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
         });
     for (const { key, run } of asking)
-      if (!seen.asking?.includes(key))
+      if (!seen.asking?.includes(key)) {
+        // No Chief of Staff asks something then.
+        const alone = waitsHere(run) || !!askingBlock(run)?.block.design;
         found.push({
-          kind: waitsHere(run) ? "workflow-stopped" : "workflow-asks",
+          kind: alone ? "workflow-stopped" : "workflow-asks",
           ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
-          detail:
-            waitsHere(run) && "note" in run.state ? run.state.note : undefined,
+          detail: alone && "note" in run.state ? run.state.note : undefined,
         });
+      }
     for (const { detail, done, run } of merges)
       if (done && !seen.merged?.includes(run.id))
         found.push({
