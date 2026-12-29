@@ -1,6 +1,12 @@
 import { askingBlock } from "../../shared/blocked.ts";
 import { completionOf, completionState } from "../../shared/completions.ts";
-import { designLabel, isOpen, needsReview } from "../../shared/designs.ts";
+import {
+  asksOwner,
+  designLabel,
+  isOpen,
+  needsReview,
+} from "../../shared/designs.ts";
+import { justLaunched } from "../../shared/launch.ts";
 import { taskPRs } from "../../shared/links.ts";
 import { progressOf } from "../../shared/progress.ts";
 import {
@@ -20,7 +26,6 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
 import { runLabel } from "../../shared/workflows-words.ts";
-import { askedByDesigner } from "./blocked.ts";
 import { agentOfStep, afterSteps, type Names } from "./steps.ts";
 import {
   agentEntry,
@@ -111,7 +116,8 @@ export type StepAction =
   | { kind: "merge"; pr: PR }
   // Where the owner answers. Without an entry, it is the task.
   | { kind: "answer"; entry?: Entry }
-  | { kind: "design" }
+  // `missing` when there is none to read, so the owner decides how to go on.
+  | { kind: "design"; missing: boolean }
   | { kind: "retry" };
 
 // What the owner can do about a step now. One that needs nothing has no action.
@@ -131,8 +137,9 @@ export function actionOfStep(
   if (!needsOwner(state)) return;
   if (state.kind === "held") {
     const design = designOfStep(step, data);
-    if (design && askedByDesigner(design)) return { kind: "answer" };
-    if (design && needsReview(design)) return { kind: "design" };
+    if (design && asksOwner(design)) return { kind: "answer" };
+    if (design && needsReview(design))
+      return { kind: "design", missing: design.state.kind === "missing" };
     const run = runOfStep(step, data);
     const result = resultOfStep(step, data);
     if (
@@ -254,6 +261,9 @@ export function nextOfStep(
     return agents.length
       ? []
       : [{ ...builder, label: "Finished", planned: false }];
+  // A tool can list a new agent late.
+  if (record && !record.listed && justLaunched(record))
+    return [{ ...builder, label: "Starting", tone: "running", planned: false }];
   return [
     { ...builder, label: "Unavailable", tone: "waiting", planned: false },
   ];

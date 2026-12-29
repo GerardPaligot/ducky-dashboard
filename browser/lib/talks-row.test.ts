@@ -2,7 +2,9 @@ import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type Block } from "../../shared/schema/blocks.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
+import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownTalk } from "../../shared/schema/talks.ts";
@@ -501,23 +503,22 @@ test("the Chief of Staff is among the agents of a row only while it works or ask
   assert.equal(works?.agent?.id, "talker");
   assert.equal(works?.words.tone, "running");
   assert.equal(chiefOf({ kind: "open" }), undefined);
+  const passedOn: Block = {
+    ...{ id: uuid(5), step: "code", agentId: "writer", updatedAt: at(1) },
+    ...{ at: at(1), said: "", why: "", events: [] },
+    answer: {
+      at: at(1),
+      answers: [
+        {
+          ...{ answer: "ask", because: "loss", question: "Delete it?" },
+          ...{ message: "", reason: "" },
+        },
+      ],
+    },
+  };
   const question = run({
     state: { kind: "waiting", step: "code", you: true },
-    blocks: [
-      {
-        ...{ id: uuid(5), step: "code", agentId: "writer", updatedAt: at(1) },
-        ...{ at: at(1), said: "", why: "", events: [] },
-        answer: {
-          at: at(1),
-          answers: [
-            {
-              ...{ answer: "ask", because: "loss", question: "Delete it?" },
-              ...{ message: "", reason: "" },
-            },
-          ],
-        },
-      },
-    ],
+    blocks: [passedOn],
   });
   const asking = {
     workflows: { runs: [question] } as unknown as Snapshot["workflows"],
@@ -531,4 +532,40 @@ test("the Chief of Staff is among the agents of a row only while it works or ask
     undefined,
   );
   assert.equal(chiefAtWork("another", about(asking).overview), undefined);
+
+  const asksIn = (more: Partial<Snapshot>) =>
+    chiefOf({ kind: "open" }, more)?.words.label;
+  // The question of a designer that it passed on. One that it did not read is not its own.
+  const designs = (blocks: Block[]) => [
+    {
+      ...{
+        id: work,
+        taskId: task.id,
+        projectId: "one",
+        createdAt: at(1),
+        blocks,
+      },
+      ...{ builder: { requestId: uuid(3) }, designer: { agentId: "writer" } },
+      state: { kind: "missing", reason: "", asks: true },
+    } as unknown as ShownDesign,
+  ];
+  assert.equal(asksIn({ designs: designs([passedOn]) }), "Asks you");
+  const unread = { ...passedOn, answer: undefined };
+  assert.equal(asksIn({ designs: designs([unread]) }), undefined);
+  // Its check of a result. A question of Ducky or of the agent is not its own.
+  const ended = (event: object) => [
+    {
+      ...{ id: work, projectId: "one", taskId: task.id, title: "Task" },
+      ...{ createdAt: at(1), events: [{ at: at(2), ...event }] },
+    } as ShownCompletion,
+  ];
+  const judged = { kind: "judged", answer: "ask", reason: "Not said." };
+  const asked = { ...judged, question: "May it cost money?" };
+  assert.equal(asksIn({ completions: ended(asked) }), "Asks you");
+  for (const event of [
+    { kind: "asked", reason: "The repository is public." },
+    { kind: "question", question: "Which one?", recommend: "The first." },
+    { ...judged, answer: "keep" },
+  ])
+    assert.equal(asksIn({ completions: ended(event) }), undefined);
 });

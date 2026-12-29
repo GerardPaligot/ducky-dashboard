@@ -1,6 +1,11 @@
-import { ListChecks, RotateCcw, SkipForward } from "lucide-react";
+import { ChevronRight, ListChecks, RotateCcw, SkipForward } from "lucide-react";
 import { type ReactNode } from "react";
-import { hasStarted, isOver, needsOwner } from "../../shared/roadmaps.ts";
+import {
+  hasStarted,
+  isOver,
+  needsOwner,
+  stepLabel,
+} from "../../shared/roadmaps.ts";
 import { conditionOf } from "../../shared/rules.ts";
 import {
   type ShownRoadmap,
@@ -117,36 +122,38 @@ export function PlanStep({ subject }: { subject: Subject }) {
         Step {number} of {plan.steps.length}
       </p>
       <StepReasons step={step} />
-      {state.kind === "waiting" && <Said name="Waits for">{now.text}</Said>}
+      {state.kind === "waiting" && <p>{now.text}</p>}
       {now.why && <p className={now.tone}>{now.why}</p>}
       {next.length > 0 ? (
-        <>
-          <p id="after-step">
-            {next.length === 1
-              ? "1 step waits for it:"
-              : `${next.length} steps wait for it:`}
-          </p>
-          <ul aria-labelledby="after-step">
-            {next.map(({ key, taskId, title }) => {
-              const task = tasks.find((t) => t.id === taskId);
-              const text = `Step ${plan.steps.findIndex((s) => s.key === key) + 1} · ${title}`;
-              return (
-                <li key={key}>
-                  {task ? (
-                    <button
-                      className="textbtn"
-                      onClick={() => open(taskEntry(task))}
-                    >
-                      {text}
-                    </button>
-                  ) : (
-                    text
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
+        <section>
+          <h3>Waiting for this step</h3>
+          {next.map((other) => {
+            const task = tasks.find((t) => t.id === other.taskId);
+            const at = plan.steps.findIndex((s) => s.key === other.key) + 1;
+            const said = (
+              <>
+                <b>
+                  Step {at} · {other.title}
+                </b>
+                <span>{stepLabel(other, pulls).label}</span>
+              </>
+            );
+            return task ? (
+              <button
+                key={other.key}
+                className="row relation"
+                onClick={() => open(taskEntry(task))}
+              >
+                {said}
+                <ChevronRight />
+              </button>
+            ) : (
+              <div key={other.key} className="row relation">
+                {said}
+              </div>
+            );
+          })}
+        </section>
       ) : (
         !isOver(state) && <p>No step waits for it.</p>
       )}

@@ -209,7 +209,10 @@ await proveDemo(async (demo) => {
       await refused.getByText("Not started", { exact: true }).count(),
       2 * (await refused.count()),
     );
-    assert.equal(await card("Refused plan").locator(".phases").count(), 0);
+    assert.equal(
+      await card("Refused plan").locator(".plan-progress").count(),
+      0,
+    );
     await shot("refused-" + size);
     // It has no progress, so the first tab has no card of it.
     await overview();
@@ -343,7 +346,14 @@ await proveDemo(async (demo) => {
     await focused(last.locator(".task-title"));
     // The one that failed can be tried again there too.
     const failed = await lineOf(stuck);
-    await failed.getByText("1 step waits for it:").waitFor();
+    await failed
+      .getByRole("heading", { name: "Waiting for this step" })
+      .waitFor();
+    await failed
+      .getByRole("button", {
+        name: "Step 4 · Show the steps in large letters Waiting",
+      })
+      .waitFor();
     for (const label of ["Try again", "Leave out"])
       await failed.getByRole("button", { name: label }).waitFor();
     assert(await fits(dialog));

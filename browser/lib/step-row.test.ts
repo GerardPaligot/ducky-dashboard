@@ -236,9 +236,11 @@ test("a step with a question offers the answer, and not a new start", () => {
     kind: "answer",
   });
   const designer = { kind: "missing", reason: "", asks: true } as const;
-  assert.deepEqual(act(held, withDesign({ state: designer, blocks: [asks] })), {
-    kind: "answer",
-  });
+  // It can also ask inside its turn, so nobody looked at the question.
+  for (const blocks of [[asks], undefined])
+    assert.deepEqual(act(held, withDesign({ state: designer, blocks })), {
+      kind: "answer",
+    });
   const result = {
     ...{ id: "launch", taskId: "2" },
     events: [{ kind: "question", at, question, recommend: "No" }],
@@ -264,7 +266,13 @@ test("a step whose design waits for the owner offers to read it", () => {
   const data = withDesign({
     state: { kind: "review", version: "one", words: 40 },
   });
-  assert.deepEqual(act(held, data), { kind: "design" });
+  assert.deepEqual(act(held, data), { kind: "design", missing: false });
+  // Its designer left nothing to read, and the owner still decides.
+  for (const failed of [true, undefined] as const)
+    assert.deepEqual(
+      act(held, withDesign({ state: { kind: "missing", reason: "", failed } })),
+      { kind: "design", missing: true },
+    );
 });
 
 test("a step that did not start shows who does it, the designer first", () => {
@@ -316,6 +324,24 @@ test("a step has its own agent as soon as the overview has it", () => {
   assert.deepEqual(ids([agent("one")]), ["one"]);
   assert.deepEqual(next(own, data, [agent("one")]), []);
   assert.deepEqual(agentsOfStep(own, [other], view()), [other]);
+});
+
+test("a step whose agent just started is not one whose agent is gone", () => {
+  const own = step({ kind: "working" });
+  const says = (more: object) => {
+    const record = { requestId: "launch", agentId: "one", ...more };
+    return next(
+      own,
+      view({ assignments: [record] as Snapshot["assignments"] }),
+    );
+  };
+  const createdAt = new Date().toISOString();
+  assert.deepEqual(says({ createdAt }), [["Coder", "Starting"]]);
+  // A tool had it in its list already.
+  assert.deepEqual(says({ createdAt, listed: true }), [
+    ["Coder", "Unavailable"],
+  ]);
+  assert.deepEqual(says({ createdAt: at }), [["Coder", "Unavailable"]]);
 });
 
 test("a step whose agent is gone still names who did it", () => {

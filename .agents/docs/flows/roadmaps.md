@@ -39,4 +39,4 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 
 ## The page
 
-`TaskRow` in `browser/components/` is the row of a task in the list and of a step in a plan, so both have the same columns. `browser/lib/step-row.ts` says what the row of a step has: `nowOfStep` its one state, `actionOfStep` its button, `nextOfStep` the bots that have no agent yet, and `pullsOfStep` its pull requests. What the row leaves out is in `PlanStep`, the line **Plan** of the task. If no list has the task, the row keeps it.
+`TaskRow` in `browser/components/` is the row of a task in the list and of a step in a plan, so both have the same columns. `browser/lib/step-row.ts` says what the row of a step has: `nowOfStep` its one state, `actionOfStep` its button, `nextOfStep` the bots that no agent in the lists stands for, and `pullsOfStep` its pull requests. What the row leaves out is in `PlanStep`, the line **Plan** of the task. In a plan to approve, or if no list has the task, the plan also shows it under the row.

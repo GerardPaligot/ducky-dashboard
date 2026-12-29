@@ -213,7 +213,8 @@ function rank(mate: Teammate) {
     case "chief":
       return mate.chief.words.tone === "waiting" ? 0 : 1;
     case "next":
-      return mate.next.tone === "waiting" ? 0 : 2;
+      if (mate.next.tone === "waiting") return 0;
+      return mate.next.tone === "running" ? 1 : 2;
     case "agent":
       if (needsOwner(mate.agent)) return 0;
       return progressOf(mate.agent).kind === "working" ? 1 : 3;

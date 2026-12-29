@@ -1,5 +1,6 @@
 import { botsOf } from "../../shared/bots.ts";
 import { askingBlock, chiefOf } from "../../shared/blocked.ts";
+import { completionOf, completionState } from "../../shared/completions.ts";
 import { isOpen, needsReview, whyYou } from "../../shared/designs.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -15,6 +16,7 @@ import { requestsTo, talkOfTask, talkOfWork } from "../../shared/talks.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
+import { askedByDesigner, type Asking } from "./blocked.ts";
 import { counted, joined } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
 import { designOf, permissionLabel, runOf } from "./work.ts";
@@ -210,16 +212,23 @@ export type ChiefAtWork = {
 };
 
 // Whether the Chief of Staff asks the owner something about this task: about its design, about
-// its blocked agent, or at its final check.
+// its blocked agent, about its result, or at its final check.
 function asksOwner(taskId: string, data: Snapshot) {
+  const passedOn = (asking?: Asking) =>
+    !!asking?.block.answer?.answers.some((a) => a.answer === "ask");
   const design = designOf(taskId, data);
-  if (design && isOpen(design)) return needsReview(design) && !!whyYou(design);
+  if (design && isOpen(design))
+    return (
+      passedOn(askedByDesigner(design)) ||
+      (needsReview(design) && !!whyYou(design))
+    );
+  const result = completionOf(data.completions, taskId);
+  const state = result && completionState(result);
+  // Without a question, it is Ducky or the agent that asks.
+  if (state?.kind === "asks" && state.question) return true;
   const run = runOf(taskId, data);
   if (!run || run.dismissed) return false;
-  return (
-    !!askingBlock(run)?.block.answer?.answers.some((a) => a.answer === "ask") ||
-    finalAnswer(run)?.kind === "asks"
-  );
+  return passedOn(askingBlock(run)) || finalAnswer(run)?.kind === "asks";
 }
 
 // Only while it works on the task or asks the owner about it. It is no agent of the task

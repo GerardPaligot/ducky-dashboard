@@ -343,7 +343,11 @@ function StepAction({
     case "answer":
       return button("Answer", action.entry ?? entry);
     case "design":
-      return button("Read the design", entry, "design");
+      return button(
+        action.missing ? "Decide about the design" : "Read the design",
+        entry,
+        "design",
+      );
     case "retry":
       return <RetryOrLeave plan={roadmap} step={step} />;
   }
