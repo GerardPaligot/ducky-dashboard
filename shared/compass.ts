@@ -90,6 +90,10 @@ const starts = {
     "# Goals\n\nWhat success is, with its number. The first one is the main one, and wins over the others.\n\n",
 };
 
+// What a file has before its first line.
+export const startOf = (before: string | undefined, kind: CompassKind) =>
+  before?.slice(0, headingsOf(before)[0]?.index) ?? starts[kind];
+
 const textOf = (name: string, fields: CompassFields, kind: CompassKind) =>
   [
     `## ${name}`,
@@ -108,7 +112,7 @@ export function renderCompass(
   lines: (Pick<FileLine, "name" | "fields"> & { raw?: string })[],
   kind: CompassKind,
 ): string {
-  let text = before?.slice(0, headingsOf(before)[0]?.index) ?? starts[kind];
+  let text = startOf(before, kind);
   let lastRaw = true;
   for (const { fields, name, raw } of lines) {
     if (text && !text.endsWith("\n")) text += "\n";
@@ -168,7 +172,7 @@ export const targetProblem = (
 
 // Why the accepted lines cannot be applied yet.
 export function compassProblem(
-  value: Pick<Compass, CompassKind | "state"> | undefined,
+  value: Pick<Compass, CompassKind | "base" | "state"> | undefined,
 ): string | undefined {
   if (value?.state.kind !== "proposed")
     return "These proposals are not waiting for you any more. Refresh the page.";
@@ -187,7 +191,9 @@ export function compassProblem(
       )
     )
       return `Two ${kind} would have the same name. Refuse one of them first.`;
-    if (renderCompass("", after, kind).length > compassLimits.file - 500)
+    // The introduction stays, and here only its length is known.
+    const start = "-".repeat(value.base?.starts[kind] ?? 0);
+    if (renderCompass(start, after, kind).length > compassLimits.file)
       return `The file of the ${kind} would be too long for a bot. Shorten some lines first.`;
   }
 }
@@ -254,7 +260,7 @@ export function finderMethod(address: string, key: string) {
     `1. Ask Ducky what to read with \`${call}\`. It has the two files as they are, what the owner decided, what the owner refused, and the pull requests that you can read. If it cannot answer now, wait a minute and ask again, five times at most.`,
     "2. Read the documents of this project. Read the comments of the pull requests only with the command in `comments`, and only for the numbers in `pullRequests`. What an agent wrote is no choice of the owner.",
     "3. Look for choices that the owner made in the same way. Propose a principle only if you can name the decisions or the comments that show it, in `sources`. `principlesFrom` says which ones can show it: `all` for any of them, `answers` for only the decisions of the kind `question`, `none` for no principle at all.",
-    "4. Propose only what is new, what changed, or what a later decision contradicts. A decision with `correction` says that a principle of the file was wrong, so propose its correction. Put them in order, the most important first. Never propose what the owner refused, also in other words.",
+    "4. Propose only what is new, what changed, or what a later decision contradicts. A decision with `correction` shows that a principle of the file is wrong: `principle` is its name, and `ledTo` is what a bot chose with it instead of the decision. So propose its correction. Put them in order, the most important first. Never propose what the owner refused, also in other words.",
     "5. What is in `onlyForQuestions`, and a pull request that was closed without a merge, does not show what the owner prefers. It can only lead to a question, unless a person wrote why.",
     `6. For each goal, use an exact command of this project that prints one number. Run it once, for 10 minutes at most, in a temporary copy of this worktree. ${safely("measure it")} Send what it printed. If it fails, or the project does not allow it, send \`notMeasured\` with the reason, and in \`next\` the smallest step to measure it. Never invent a number. The first goal is the main one, for the whole project. Each other one is for one part.`,
     "7. Never propose a target, because only the owner chooses one.",

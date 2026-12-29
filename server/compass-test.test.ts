@@ -11,6 +11,7 @@ import {
   type Garden,
 } from "./compass.fixture.ts";
 import { ask, keyOf } from "./final.fixture.ts";
+import { openChoices } from "./storage/choices.ts";
 
 type Given = { id: string; asked: string; said: string };
 type Shown = { id: string; situation: string; options: string[] };
@@ -146,11 +147,21 @@ for (const wrong of ["principle", "answer"] as const)
     assert.equal(next.length, cases.length - 1);
     g.end(g.agent(last(g).requestId));
     await g.propose();
-    const given = (await g.askAs()).body.decisions as { correction?: true }[];
-    assert.equal(
-      given.filter((d) => d.correction).length,
-      wrong === "principle" ? 1 : 0,
+    const corrections = async () =>
+      ((await g.askAs()).body.decisions as { correction?: object }[]).flatMap(
+        (d) => d.correction ?? [],
+      );
+    assert.deepEqual(
+      await corrections(),
+      wrong === "principle"
+        ? [{ principle: "Offline first", ledTo: "Change it" }]
+        : [],
     );
+    // Once the file has other words for this principle, it is corrected.
+    g.files({
+      "docs/principles.md": principlesText.replace("a bigger app", "nothing"),
+    });
+    assert.deepEqual(await corrections(), []);
   });
 
 test("Nothing is tested with fewer than five situations", async (t) => {
@@ -173,6 +184,12 @@ test("A decision that nobody can ask is in no test", async (t) => {
   const { kept, test: result } = await g.view();
   assert.ok(result!.state.kind === "stopped" && result!.state.few);
   assert.equal(kept, 4);
+  // Only the owner says that a decision is wrong, so the next proposal has them.
+  const store = openChoices(g.dbPath);
+  const uses = store.of(g.projectId).map((c) => c.use);
+  store.close();
+  assert.ok(!uses.includes("void"));
+  assert.equal(uses.filter((u) => u === "given").length, 2);
 });
 
 test("Ducky checks the situations before anybody answers them", async (t) => {
@@ -218,8 +235,20 @@ test("Accepted lines can be tested before their merge, and the result stays afte
   assert.match(principles, /## One photo/);
   await g.askAs(choose(cases, () => options[0]));
   assert.equal((await g.view()).test!.old, false);
-  g.files({ "docs/principles.md": principles });
+  assert.equal((await g.view()).testable, true);
+  // The same while an agent writes them.
+  const { status } = await g.post("launch", await g.applying());
+  assert.equal(status, 200);
+  assert.equal((await g.view()).testable, true);
   assert.equal((await g.view()).test!.old, false);
+  g.files({ "docs/principles.md": principles });
+  const merged = await g.view();
+  assert.deepEqual([merged.test!.old, merged.testable], [false, false]);
+  // A later change is not what was tested.
+  g.files({
+    "docs/principles.md": principles.replace("a bigger app", "nothing"),
+  });
+  assert.equal((await g.view()).test!.old, true);
 });
 
 test("The page alone sees a test, and an agent without its key nothing", async (t) => {
@@ -236,4 +265,24 @@ test("The page alone sees a test, and an agent without its key nothing", async (
       .status,
     403,
   );
+});
+
+test("An agent of a test is finished once Ducky has its answer, also after a later test", async (t) => {
+  const g = await tested(t);
+  const kindOf = async (requestId: string) =>
+    (await g.read()).agents.find((a) => a.id === g.agent(requestId))!.progress!
+      .kind;
+  await start(g);
+  const writer = last(g).requestId;
+  const { cases } = await testing(g);
+  const tester = last(g).requestId;
+  g.end(g.agent(writer));
+  g.end(g.agent(tester));
+  assert.equal(await kindOf(writer), "finished");
+  assert.notEqual(await kindOf(tester), "finished");
+  await g.askAs(choose(cases, () => options[0]));
+  assert.equal(await kindOf(tester), "finished");
+  await start(g);
+  assert.equal(await kindOf(writer), "finished");
+  assert.equal(await kindOf(tester), "finished");
 });

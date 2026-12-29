@@ -70,9 +70,9 @@ export const snapshot = z.object({
   bots: z.array(bot).optional(),
   // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
-  // How each task without a pull request ended. Only the overview has them.
   // The principles and the goals of each project, without a text. Only the overview has them.
   compass: z.array(compassHead).optional(),
+  // How each task without a pull request ended. Only the overview has them.
   completions: z.array(shownCompletion).optional(),
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.

@@ -39,6 +39,10 @@ const isPull = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/;
 
 const pulls = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b/gi;
 
+// Who can write in the repository, as GitHub says for a comment. Everybody else can comment on
+// a public one.
+export const trustedRoles = ["OWNER", "MEMBER", "COLLABORATOR"];
+
 export const isRepository = (repository: string) =>
   /^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i.test(repository) &&
   !/\/\.{1,2}$/.test(repository);
@@ -98,7 +102,7 @@ export const github: Service = {
       ownComments: (repository, account) =>
         `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.login == "${account}" and (.body | test("🤖\\\\s*\\\\z"))) | {id, answerTo: .in_reply_to_id, path, line, body}'`,
       personComments: (repository, account) =>
-        `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.type != "Bot" and (.body | test("🤖\\\\s*\\\\z") | not)) | {comment: .id, pull: <number>, byTheOwner: (.user.login == "${account}"), path, line, body}'`,
+        `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user != null and .user.type != "Bot" and (.author_association | IN(${trustedRoles.map((r) => `"${r}"`).join(", ")})) and (.body | test("🤖\\\\s*\\\\z") | not)) | {comment: .id, pull: <number>, byTheOwner: (.user.login == "${account}"), path, line, body}'`,
       paginate: "Paginate gh api and GraphQL as needed.",
     },
   },

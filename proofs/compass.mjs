@@ -159,7 +159,13 @@ await proveDemo(async (demo) => {
   // One agent writes the accepted lines, and only the owner merges.
   await enter(inCard("Apply"));
   await demo.pickBot("Gardener");
-  await dialog.getByText("Only you merge").waitFor();
+  await dialog
+    .getByRole("group", { name: "Who writes the principles and goals?" })
+    .waitFor();
+  await dialog
+    .getByText("only the principles and goals that you accepted")
+    .waitFor();
+  await dialog.getByText("Only you merge the principles and goals").waitFor();
   await shot("form");
   await enter(button("Start Gardener"));
   await dialog.waitFor({ state: "hidden" });
@@ -167,5 +173,7 @@ await proveDemo(async (demo) => {
   await line.stateIs("An agent writes them");
   await openCard();
   await later(card.getByText(/^#96 has/));
+  // Until the merge, the accepted lines can still be tested.
+  await inCard("Test what you accepted").waitFor();
   await shot("written");
 });

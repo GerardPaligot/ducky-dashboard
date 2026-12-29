@@ -1,13 +1,15 @@
 import { z } from "zod";
+import { type PersonComment } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
-import { isRepository } from "./index.ts";
+import { isRepository, trustedRoles } from "./index.ts";
 
-// The review comments that a person wrote. What an agent writes ends with 🤖, also with the
-// account of the owner.
+// The review comments that a person of the project wrote. What an agent writes ends with 🤖,
+// also with the account of the owner. `personComments` in `index.ts` has the same conditions.
 
 const row = z.object({
   id: z.number(),
-  user: z.object({ type: z.string() }).nullable(),
+  user: z.object({ login: z.string(), type: z.string() }).nullable(),
+  author_association: z.string(),
   body: z.string(),
 });
 
@@ -16,14 +18,14 @@ const pageSize = 100;
 // Longer lists are rare. A comment after them only counts as one that nobody can check.
 const mostPages = 10;
 
-// The IDs of those of one pull request. The text never leaves this file.
+// Those of one pull request, with their author. The text never leaves this file.
 export async function readPersonComments(
   read: Read,
   repository: string,
   number: number,
-): Promise<number[]> {
+): Promise<PersonComment[]> {
   if (!isRepository(repository)) throw Error("Invalid GitHub repository");
-  const found: number[] = [];
+  const found: PersonComment[] = [];
   for (let page = 1; page <= mostPages; page++) {
     const rows = z
       .array(row)
@@ -33,9 +35,14 @@ export async function readPersonComments(
           `repos/${repository}/pulls/${number}/comments?per_page=${pageSize}&page=${page}`,
         ]),
       );
-    for (const { body, id, user } of rows)
-      if (user && user.type !== "Bot" && !body.trim().endsWith("🤖"))
-        found.push(id);
+    for (const { author_association: role, body, id, user } of rows)
+      if (
+        user &&
+        user.type !== "Bot" &&
+        trustedRoles.includes(role) &&
+        !body.trim().endsWith("🤖")
+      )
+        found.push({ id, login: user.login });
     if (rows.length < pageSize) break;
   }
   return found;

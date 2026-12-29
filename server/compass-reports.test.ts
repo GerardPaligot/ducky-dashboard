@@ -69,7 +69,10 @@ for (const fix of [undefined, uuid(3)])
     const request = await w.launch();
     await w.observe();
     // The author has the files, and nothing in the approved prompt says so.
-    assert.match(w.state.started[0].prompt, /git show \w{40}:docs\/goals\.md/);
+    assert.match(
+      w.state.started[0].prompt,
+      /git show '\w{40}:docs\/goals\.md'/,
+    );
     assert.doesNotMatch(request.prompt, /goals\.md/);
     w.write(request);
     w.openPull(request, mergeable);

@@ -60,12 +60,12 @@ export const views: Record<string, CompassView> = {
       ],
       none: 3,
     },
-    kept: 6,
+    ...{ kept: 6, testable: false },
     decisions: {},
     test: {
       id: crypto.randomUUID(),
       createdAt: days(6),
-      state: { kind: "done", at: days(6) },
+      state: { kind: "done", at: days(6), launch: crypto.randomUUID() },
       from: "file",
       old: false,
       ...{ like: 4, different: 1, none: 1 },
@@ -121,6 +121,7 @@ export function proposed(
         commit: commitId("c0"),
         principles: "a".repeat(64),
         goals: "b".repeat(64),
+        starts: { principles: 100, goals: 100 },
       },
       principles: [
         { ...line(), ...offline, change: "kept", place: 0 },

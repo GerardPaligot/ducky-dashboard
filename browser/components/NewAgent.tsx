@@ -140,8 +140,8 @@ export function NewAgent(props: AgentProps) {
   const source = draft?.source;
   const plan = draft?.plan;
   const challenge = draft?.challenge;
-  const broken = draft?.repair;
-  const learned = draft?.lessons;
+  const { lessons: learned, repair: broken } = draft ?? {};
+  const accepted = draft?.compass ? "principles and goals" : "rules";
   // What a repair or the rules of the project never ask for.
   const noTask = !!(broken || learned);
   const unread = "unread" in props && props.unread;
@@ -556,8 +556,8 @@ export function NewAgent(props: AgentProps) {
       )}
       {learned && (
         <p>
-          The agent writes only the rules that you accepted. It opens one pull
-          request, and nothing changes in the project before you merge it.
+          The agent writes only the {accepted} that you accepted. It opens one
+          pull request, and nothing changes in the project before you merge it.
         </p>
       )}
       <AlreadyPlanned task={target} view={data} except={plan} />
@@ -600,7 +600,7 @@ export function NewAgent(props: AgentProps) {
             onPR={!!number}
             onDesign={!!challenge}
             repairs={broken?.branch}
-            writesRules={!!learned}
+            writes={learned && accepted}
             uses={asksUse ? taskUses : uses}
             use={asksUse ? plainUse : use}
             setUse={setUse}
@@ -623,7 +623,7 @@ export function NewAgent(props: AgentProps) {
           />
         )}
         {next.offered ? (
-          <Team next={next} author={author} />
+          <Team {...{ accepted, author, next }} />
         ) : (
           next.on &&
           !picked &&

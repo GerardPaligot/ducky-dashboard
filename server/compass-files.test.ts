@@ -27,8 +27,8 @@ test("A bot reads the files of the default branch, whatever a branch has", async
   await g.launch(g.approved({ taskId: "example/app#2" }));
   const { prompt } = g.state.started.at(-1)!;
   const commit = memory.id(g.root, "origin/main");
-  assert.ok(prompt.includes(`git show ${commit}:docs/principles.md`));
-  assert.ok(prompt.includes(`git show ${commit}:docs/goals.md`));
+  assert.ok(prompt.includes(`git show '${commit}:docs/principles.md'`));
+  assert.ok(prompt.includes(`git show '${commit}:docs/goals.md'`));
 });
 
 test("A read that fails holds no agent back", async (t) => {
@@ -43,4 +43,19 @@ test("A read that fails holds no agent back", async (t) => {
   const { prompt } = g.state.started.at(-1)!;
   assert.doesNotMatch(prompt, /git show/);
   assert.equal((await g.view()).files.goals.state, "unreadable");
+});
+
+test("A start that names no file does not look for them", async (t) => {
+  const g = await garden(t);
+  g.files(files);
+  const { textAt } = g.services.git;
+  let reads = 0;
+  g.services.git.textAt = (...asked) => {
+    reads++;
+    return textAt(...asked);
+  };
+  t.after(() => (g.services.git.textAt = textAt));
+  // The proposal reads both, and the start of its agent nothing.
+  assert.equal((await g.propose()).status, 200);
+  assert.equal(reads, 2);
 });

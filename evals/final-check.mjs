@@ -13,7 +13,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { howToAnswer } from "../server/verdicts.ts";
 import { checkPath, fillCheck } from "../shared/final.ts";
-import { compassNames, launchPrompt } from "../shared/launch.ts";
+import { compassNames } from "../shared/launch-compass.ts";
+import { launchPrompt } from "../shared/launch.ts";
 import { verdict } from "../shared/schema/checks.ts";
 import { talkMessage } from "../shared/talks.ts";
 import {

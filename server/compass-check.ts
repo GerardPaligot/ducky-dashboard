@@ -2,8 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { codeOf } from "../services/index.ts";
 import { compassKinds } from "../shared/compass.ts";
+import { resultItem } from "../shared/completions.ts";
 import { leakIn, sameWords } from "../shared/lessons.ts";
 import { pullAt } from "../shared/links.ts";
+import { roadmapItem } from "../shared/roadmaps.ts";
 import {
   compassLimits,
   type CompassAnswer,
@@ -39,11 +41,23 @@ export const howToPropose = {
   question: { situation: "…", options: ["…", "…"] },
   rules: [
     `At most ${compassLimits.principles} principles, ${compassLimits.goals} goals and ${compassLimits.questions} questions. A name has ${compassLimits.name} characters at most and no brackets, and each other field ${compassLimits.field}.`,
-    `Each comment of a person that you name counts as a decision. With ${enough} decisions and comments together, any of them can show a principle.`,
+    `A comment of the owner that you name counts as a decision, and one of another person does not. With ${enough} decisions of the owner together, any source can show a principle.`,
     "Ducky makes the links, and says which principle comes from one decision only.",
     "Never send a target.",
   ],
 };
+
+// The page of a decision that has no pull request. An answer to a question has none: the
+// proposal shows all of it.
+function itemOf(choice: string, runId?: string) {
+  if (runId) return runItem(runId);
+  const [kind, id] = choice.split(":");
+  return kind === "completion"
+    ? resultItem(id)
+    : kind === "plan"
+      ? roadmapItem(id)
+      : undefined;
+}
 
 type SentLine = CompassAnswer[CompassKind][number];
 
@@ -97,8 +111,8 @@ export function checkAnswer(
     repository,
     titles,
   }: {
-    // Those that a person wrote, as "<pull>:<id>".
-    comments: Set<string>;
+    // Those that a person wrote, as "<pull>:<id>", and whether the owner did.
+    comments: Map<string, boolean>;
     files: ProjectFiles;
     known: ReturnType<ChoiceEngine["known"]>;
     refused: RefusedLine[];
@@ -128,7 +142,7 @@ export function checkAnswer(
   const decisions = [...known.values()].filter((c) => c.kind !== "question");
   const named = new Set(
     sent.flatMap((l) =>
-      l.sources.filter((s) => "comment" in s && isKnown(s)).map(keyOf),
+      l.sources.map(keyOf).filter((key) => comments.get(key)),
     ),
   );
   const from = principlesFrom(
@@ -206,9 +220,10 @@ export function checkAnswer(
         sources: unique.map((s) => {
           if ("choice" in s) {
             const { pull, runId } = known.get(s.choice) ?? {};
+            const item = itemOf(s.choice, runId);
             const url = pull
               ? pullAt(repository, pull)
-              : runId && "#open/" + encodeURIComponent(runItem(runId));
+              : item && "#open/" + encodeURIComponent(item);
             return { choice: s.choice, pull, url };
           }
           const url = codeOf(repository).pull.comment(

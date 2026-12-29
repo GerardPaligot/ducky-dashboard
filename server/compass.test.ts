@@ -12,7 +12,8 @@ import {
 } from "./compass.fixture.ts";
 import { principlesFrom } from "./compass-check.ts";
 import { memory } from "./repositories.fixture.ts";
-import { lead } from "./workflows.fixture.ts";
+import { ask, mergeable } from "./final.fixture.ts";
+import { automatic, lead, uuid } from "./workflows.fixture.ts";
 
 const files = {
   "docs/principles.md": principlesText,
@@ -217,7 +218,10 @@ test("A comment of a person counts as a decision, and one of a bot does not", as
   g.services.readEnded = async () => [
     { number: 3, state: "merged", createdAt: at, at, byYou: true },
   ];
-  g.services.readPersonComments = async () => [5];
+  g.services.readPersonComments = async () => [
+    { id: 5, login: "Sample-Owner" },
+    { id: 7, login: "colleague" },
+  ];
   assert.equal((await g.propose()).status, 200);
   const { body } = await g.askAs();
   assert.deepEqual(body.pullRequests, [{ number: 3, state: "merged" }]);
@@ -236,6 +240,160 @@ test("A comment of a person counts as a decision, and one of a bot does not", as
     return (await g.view()).proposal!;
   })();
   assert.match(principles[0].sources[0].url!, /pull\/3.*5/);
+});
+
+test("A comment of a colleague can be named, and does not count as a decision", async (t) => {
+  const g = await garden(t);
+  g.decided(many(4));
+  const at = new Date(Date.now() - 1000).toISOString();
+  g.services.readEnded = async () => [
+    { number: 3, state: "merged", createdAt: at, at, byYou: true },
+  ];
+  g.services.readPersonComments = async () => [{ id: 7, login: "colleague" }];
+  assert.equal((await g.propose()).status, 200);
+  const problems = await g.problems({
+    principles: [principle("One", [{ comment: 7, pull: 3 }])],
+  });
+  assert.match(problems.join(), /fewer than 5 decisions/);
+  assert.doesNotMatch(problems.join(), /did not give/);
+});
+
+test("A decision about a result or a plan has a link to it", async (t) => {
+  const g = await garden(t);
+  g.files(files);
+  g.decided([
+    ...many(5),
+    { id: "completion:one:x", kind: "completion", said: "Two." },
+    { id: "plan:two", kind: "plan", said: "No." },
+  ]);
+  await g.propose();
+  const { decisions } = (await g.askAs()).body as {
+    decisions: { id: string }[];
+  };
+  const sources = decisions
+    .filter(({ id }) => /^(completion|plan)/.test(id))
+    .map(({ id }) => ({ choice: id }));
+  assert.ok(sources.some((s) => s.choice === "plan:two"));
+  const sent = { principles: [principle("One", sources)] };
+  await g.askAs({ ...sent, goals: [], questions: [] });
+  const line = (await g.view()).proposal!.principles.at(-1)!;
+  for (const { choice, url } of line.sources)
+    assert.equal(
+      url,
+      choice === "plan:two" ? "#open/Roadmap%3Atwo" : "#open/Result%3Aone",
+    );
+});
+
+// The owner refused a line and answered a question, so Propose can go on.
+async function refusedAndAnswered(t: TestContext) {
+  const g = await begun(t, 6);
+  const [one] = await sourcesOf(g);
+  await g.askAs({
+    ...{ principles: [principle("Bad idea", [one])], goals: [] },
+    questions: [{ situation: "A plant dies.", options: ["Hide", "Say"] }],
+  });
+  g.end(g.agent(g.compassAgents()[0].requestId));
+  await g.decideAll("refused");
+  const { id, questions } = (await g.view()).proposal!;
+  const question = questions[0].id;
+  await g.sendCompass({ type: "answer", id, question, text: "Say it." });
+  return { g, id, one };
+}
+
+test("What the owner refused stays refused when they propose again with their answers", async (t) => {
+  const { g, one } = await refusedAndAnswered(t);
+  assert.equal((await g.propose()).status, 200);
+  assert.equal((await g.askAs()).body.refused[0].name, "Bad idea");
+  assert.match(
+    (await g.problems({ principles: [principle("Bad idea", [one])] })).join(),
+    /refused this/,
+  );
+});
+
+test("A start that fails after an answer gives the owner the proposals back", async (t) => {
+  const { g, id } = await refusedAndAnswered(t);
+  const before = (await g.view()).proposal;
+  g.state.accounts = false;
+  assert.equal((await g.propose()).status, 409);
+  assert.deepEqual((await g.view()).proposal, before);
+  g.state.accounts = true;
+  assert.equal((await g.propose()).status, 200);
+  assert.notEqual((await g.view()).proposal!.id, id);
+  assert.equal((await g.askAs()).body.refused.length, 1);
+});
+
+// One accepted principle, whose agent writes it now.
+async function applied(t: TestContext) {
+  const g = await garden(t, {
+    ...{ ...automatic, review: undefined, final: lead },
+  });
+  g.files(files);
+  g.decided(many(6));
+  await g.propose();
+  const [one] = await sourcesOf(g);
+  await g.askAs({
+    ...{ principles: [principle("One photo", [one])], goals: [] },
+    questions: [],
+  });
+  g.end(g.agent(g.compassAgents()[0].requestId));
+  await g.decideAll();
+  const request = await g.applying();
+  const { body, status } = await g.post("launch", request);
+  assert.equal(status, 200, JSON.stringify(body));
+  return { g, request };
+}
+
+test("The final check gets the exact files of Apply, also when the owner chose others since", async (t) => {
+  const { g, request } = await applied(t);
+  const { prompt } = g.state.started.at(-1)!;
+  assert.equal(
+    (
+      await g.sendCompass({
+        ...{ type: "paths", projectId: g.projectId },
+        ...{ principles: "rules/how.md", goals: "rules/goals.md" },
+      })
+    ).status,
+    200,
+  );
+  g.write(request);
+  g.openPull(request, mergeable);
+  // The conversation with the Chief of Staff starts first.
+  await g.observe();
+  await g.observe();
+  const said = JSON.stringify((await ask(g)).body);
+  const text = `${principlesText}
+## One photo
+- When: a plant needs a photo
+- Choose: one photo
+- Over: many photos
+- Cost: less detail One photo
+`;
+  assert.ok(prompt.includes(text), prompt);
+  assert.ok(
+    said.includes(JSON.stringify({ path: "docs/principles.md", text })),
+    said,
+  );
+  assert.doesNotMatch(said, /rules\/how/);
+});
+
+test("The owner sees applied proposals again once their agent stopped, and not before", async (t) => {
+  const { g, request } = await applied(t);
+  const { id, principles } = (await g.view()).proposal!;
+  const reopen = () => g.sendCompass({ type: "reopen", id });
+  assert.match((await reopen()).body.error, /still writes/);
+  g.end(g.agent(request.requestId), { status: "failed" });
+  for (let i = 0; i < 3; i++) {
+    g.pass(5);
+    await g.observe();
+  }
+  assert.equal((await reopen()).status, 200);
+  const { proposal } = await g.view();
+  assert.equal(proposal!.state.kind, "proposed");
+  assert.deepEqual(proposal!.principles, principles);
+  assert.equal(
+    (await g.post("launch", await g.applying({ requestId: uuid(77) }))).status,
+    200,
+  );
 });
 
 test("The agent reads no pull request of Ducky, and none of a decision that is kept aside", async (t) => {
@@ -393,6 +551,9 @@ test("The owner can choose other files, and a file that nobody can read stops a 
     g.sendCompass({ type: "paths", projectId: g.projectId, principles, goals });
   for (const path of ["../a.md", "/a.md", "a.txt", "goals.md"])
     assert.equal((await paths(path)).status, 400, path);
+  for (const path of ["a'b.md", "a;b.md", "$(id).md", "-a.md", "~/a.md"])
+    assert.equal((await paths(path)).status, 400, path);
+  assert.equal((await paths("rules/été my rules.md")).status, 200);
   assert.equal((await paths("rules/how.md")).status, 200);
   g.files({ "rules/how.md": "No heading.\n" });
   const { principles } = (await g.view()).files;

@@ -12,10 +12,8 @@ import {
   type CompassTest,
   type RefusedLine,
 } from "../../shared/schema/compass.ts";
+import { recordOf, recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
-
-const recordOf = (row: Record<string, unknown>): unknown =>
-  JSON.parse(z.string().parse(row.record));
 
 const pathsRow = z.object({ principles: z.string(), goals: z.string() });
 
@@ -40,48 +38,8 @@ export function openCompass(path: string) {
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL
     ) STRICT;
   `);
-  // The rows of one table, the latest first.
-  function table<T extends { id: string; projectId: string }>(
-    name: "compassProposals" | "compassTests",
-    schema: z.ZodType<T>,
-  ) {
-    const parse = (row: Record<string, unknown>) => schema.parse(recordOf(row));
-    const get = (id: string): T | undefined => {
-      const row = db.prepare(`SELECT record FROM ${name} WHERE id=?`).get(id);
-      return row && parse(row);
-    };
-    return {
-      get,
-      of: (projectId: string): T[] =>
-        db
-          .prepare(
-            `SELECT record FROM ${name} WHERE projectId=? ORDER BY rowid DESC`,
-          )
-          .all(projectId)
-          .map(parse),
-      // The latest one of each project.
-      list: (): T[] =>
-        db
-          .prepare(
-            `SELECT record FROM ${name} WHERE rowid IN (SELECT max(rowid) FROM ${name} GROUP BY projectId) ORDER BY rowid`,
-          )
-          .all()
-          .map(parse),
-      add: (value: T) =>
-        void db
-          .prepare(`INSERT INTO ${name} VALUES (?,?,?)`)
-          .run(value.id, value.projectId, JSON.stringify(value)),
-      // For one that started nothing.
-      remove: (id: string) =>
-        void db.prepare(`DELETE FROM ${name} WHERE id=?`).run(id),
-      save: (value: T) =>
-        void db
-          .prepare(`UPDATE ${name} SET record=? WHERE id=?`)
-          .run(JSON.stringify(value), value.id),
-    };
-  }
-  const proposals = table<Compass>("compassProposals", compass);
-  const tests = table<CompassTest>("compassTests", compassTest);
+  const proposals = recordsIn<Compass>(db, "compassProposals", compass);
+  const tests = recordsIn<CompassTest>(db, "compassTests", compassTest);
   return {
     proposals: {
       ...proposals,

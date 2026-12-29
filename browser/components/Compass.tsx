@@ -1,4 +1,4 @@
-import { Compass, Plus, Rocket, X } from "lucide-react";
+import { ArrowUpRight, Compass, Plus, Rocket, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   asLesson,
@@ -86,8 +86,14 @@ export function CompassFiles({
             )}
           </h3>
           {url ? (
-            <a href={url} target="_blank" rel="noreferrer">
+            <a
+              className="result-link"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+            >
               <code>{path}</code>
+              <ArrowUpRight />
             </a>
           ) : (
             <code>{path}</code>

@@ -9,7 +9,8 @@ import {
   noPlans,
   talkOf,
 } from "../shared/chat.ts";
-import { compassNames, justLaunched } from "../shared/launch.ts";
+import { compassNames } from "../shared/launch-compass.ts";
+import { justLaunched } from "../shared/launch.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
 import { hasList } from "../shared/tasks.ts";
 import { chatName, isNamed } from "../shared/names.ts";

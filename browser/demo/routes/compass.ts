@@ -1,6 +1,8 @@
 import {
+  changesFile,
   compassKinds,
   compassProblem,
+  linesAfter,
   targetProblem,
   toDecide,
 } from "../../../shared/compass.ts";
@@ -42,11 +44,21 @@ const viewOf = (projectId: string): CompassView =>
       goals: { path: compassPaths.goals, state: "missing", lines: [] },
     },
     counts: { principles: [], none: 0 },
-    ...{ kept: 0, decisions: {} },
+    ...{ kept: 0, decisions: {}, testable: false },
   };
 
 function save(projectId: string, more: Partial<CompassView>) {
-  views[projectId] = { ...viewOf(projectId), ...more };
+  const next = { ...viewOf(projectId), ...more };
+  const { proposal } = next;
+  const lines = proposal?.principles ?? [];
+  views[projectId] = {
+    ...next,
+    // The demo never merges its pull request.
+    testable:
+      ["proposed", "applied"].includes(proposal?.state.kind ?? "") &&
+      changesFile(lines) &&
+      linesAfter(lines).length > 0,
+  };
   changed();
 }
 
@@ -205,7 +217,7 @@ function test(projectId: string, proposal?: string) {
             ? { ...running, state: stopped() }
             : {
                 ...{ ...running, ...laterResult },
-                state: { kind: "done", at: ago(0) },
+                state: { kind: "done", at: ago(0), launch },
               },
         }),
       4000,

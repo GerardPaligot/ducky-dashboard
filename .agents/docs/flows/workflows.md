@@ -69,7 +69,7 @@ A workflow can end with a check by a teammate of the kind `chief`. Each check is
 
 ### The reports
 
-Each bot of a run sends one report: its commit, what it checked with the way and the result, and what it did not check. `shared/schema/reports.ts` has the shapes, `shared/reports.ts` the texts and the rows, and `server/reports.ts` says whose report it is. The table is `localReports`, on this Mac, wherever the review is.
+Each bot of a run sends one report: its commit, what it checked with the way and the result, and what it did not check. In a project with [principles or goals](compass.md), it can also have `principles` and `goals`, which Ducky checks like the other texts. `shared/schema/reports.ts` has the shapes, `shared/reports.ts` the texts and the rows, and `server/reports.ts` says whose report it is. The table is `localReports`, on this Mac, wherever the review is.
 
 - `reportersOf` lists the launches and the messages of a run that report. The author reports when it commits or opens the pull request, also after **Open PR**. The first launch reports only in a repair or for rules, because it opens the pull request itself. The Chief of Staff and the answer to a blocked agent never report. Their keys are in the same table, so `workOf` is asked at each request.
 - `giveReport` adds the key and the rules after the approved prompt, just before the start. So no record has them, and a prompt from before the update gets them too. For a review or a fix in Ducky, the key is the one that it has already, and the report goes in the same request.

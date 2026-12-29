@@ -7,6 +7,7 @@ import { checkState, isAlone, lastCheck } from "../shared/final.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Choice, type ChoiceKind } from "../shared/schema/choices.ts";
+import { compassLimits } from "../shared/schema/compass.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -19,8 +20,6 @@ type Found = Pick<Made, "id" | "at" | "kind" | "asked" | "said" | "click">;
 
 // Another prompt can already have the others, or the owner answered them for the proposals.
 const keepable: ChoiceKind[] = ["check", "block", "design", "completion"];
-
-const mostKept = 10;
 
 // How many decisions a proposal needs. Ducky keeps none aside below that.
 export const enough = 5;
@@ -296,7 +295,10 @@ export function createChoices(
         const free = own.filter(
           (c) => c.use === "new" && keepable.includes(c.kind),
         );
-        const wanted = Math.min(mostKept, Math.floor((free.length + kept) / 3));
+        const wanted = Math.min(
+          compassLimits.kept,
+          Math.floor((free.length + kept) / 3),
+        );
         const more = Math.max(0, wanted - kept);
         const left =
           own.filter((c) => isGiven(c) && c.kind !== "question").length - more;
@@ -352,6 +354,9 @@ export function createChoices(
     // The owner says what was wrong. Neither one is in a later test.
     judge: (id: string, wrong: "principle" | "answer") =>
       choices.mark([id], wrong === "principle" ? "correction" : "void"),
+    // A kept one that no test can ask. The proposals get it, because only the owner says that
+    // a decision is wrong.
+    release: (id: string) => choices.mark([id], "given"),
     // What the owner wrote in their own words, for a count and never for a prompt. `of` begins
     // like the ID of a decision, with the ID of the design for a change of one.
     written: (projectId: string) =>

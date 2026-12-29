@@ -17,6 +17,7 @@ import {
 } from "../shared/schema/compass.ts";
 import {
   linesAfter,
+  type CompassFile,
   readCompass,
   renderCompass,
   resultsOf,
@@ -133,6 +134,10 @@ function missingIn(ids: string[], sent: { id: string }[], at: string) {
       problems.push({ at, problem: `${id} is missing.` });
   return problems;
 }
+
+// Whether its lines are about the file as it is now, so they are not merged yet.
+export const isTestable = ({ base, state }: Compass, version: string | null) =>
+  ["proposed", "applied"].includes(state.kind) && base?.principles === version;
 
 // The principles of a proposal, as its file would have them now.
 const proposed = (value: Compass, text?: string) =>
@@ -370,7 +375,7 @@ export function createCompassTest(
     for (const sent of cases) {
       const { id: choiceId } = byNumber.get(sent.id)!;
       // No later test asks it again.
-      if ("unusable" in sent) choices.judge(choiceId, "answer");
+      if ("unusable" in sent) choices.release(choiceId);
       else
         compass.addCase(choiceId, projectId, {
           ...{ situation: sent.situation, options: sent.options },
@@ -417,7 +422,8 @@ export function createCompassTest(
     });
     if (problems.length) return wrong("these answers", problems, howToAnswer);
     return tests.change(test.id, ["testing"], {
-      ...{ cases, state: { kind: "done", at: now() } },
+      cases,
+      state: { kind: "done", at: now(), launch: launchOf(test) },
     })
       ? ok({ taken: true })
       : over();
@@ -467,6 +473,32 @@ export function createCompassTest(
     return ok();
   }
 
+  // The principle that the owner called wrong for each decision, with what it led to. Not
+  // once the file has other words for it.
+  function corrections(projectId: string, now: CompassFile) {
+    const known = compass.casesOf(projectId);
+    const rawIn = (file: CompassFile, name: string) =>
+      file.state === "ready"
+        ? file.lines.find((l) => sameWords(l.name, name))?.raw.trim()
+        : undefined;
+    return new Map(
+      tests.of(projectId).flatMap(({ cases, text }) => {
+        const then = readCompass(text, "principles");
+        return cases.flatMap(({ answer, choiceId, judged, principle = "" }) => {
+          const raw = rawIn(now, principle);
+          return judged === "principle" && raw && raw === rawIn(then, principle)
+            ? [
+                [
+                  choiceId,
+                  { principle, ledTo: known.get(choiceId)?.options[answer!] },
+                ] as const,
+              ]
+            : [];
+        });
+      }),
+    );
+  }
+
   function shown(
     projectId: string,
     { text, version }: Pick<ProjectFile, "text" | "version">,
@@ -476,10 +508,11 @@ export function createCompassTest(
     if (!test) return;
     const known = compass.casesOf(projectId);
     const { cases, createdAt, from, id, state } = test;
-    // A test of accepted lines counts until these lines change or are merged.
+    // A test of accepted lines counts until these lines change. Once they are merged, the
+    // file is another one than theirs, and only its version counts.
     const isOfProposal =
       proposal?.id === from &&
-      ["proposed", "applied"].includes(proposal.state.kind) &&
+      isTestable(proposal, version) &&
       versionOf(proposed(proposal, text)) === test.version;
     return {
       ...{ id, createdAt, state, from },
@@ -503,7 +536,7 @@ export function createCompassTest(
   }
 
   return {
-    ...{ begin, describe, judge, live, shown },
+    ...{ begin, corrections, describe, judge, live, shown },
     find(key: string): string | undefined {
       const id = checks.ownerOf(hashOf(key));
       return id && working(id) ? id : undefined;

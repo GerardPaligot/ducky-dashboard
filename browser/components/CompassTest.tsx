@@ -1,5 +1,5 @@
 import { FlaskConical } from "lucide-react";
-import { linesAfter, resultWords } from "../../shared/compass.ts";
+import { resultWords } from "../../shared/compass.ts";
 import { learnerOf } from "../../shared/lessons.ts";
 import {
   compassLimits,
@@ -19,7 +19,7 @@ import { type CompassChange } from "./useCompass.ts";
 export function TestPart({
   change,
   project,
-  view: { files, kept, projectId, proposal, test },
+  view: { files, kept, projectId, proposal, test, testable },
 }: {
   change: CompassChange;
   project: DuckyProject;
@@ -29,10 +29,6 @@ export function TestPart({
   const { act, busy, failed } = change;
   const isRunning =
     test?.state.kind === "writing" || test?.state.kind === "testing";
-  const hasAccepted =
-    proposal?.state.kind === "proposed" &&
-    proposal.principles.some((l) => l.answer === "accepted") &&
-    linesAfter(proposal.principles).length > 0;
   const isReady = files.principles.state === "ready";
   const problem = !learnerOf(data.bots, project.sourceId)
     ? "This project has no Assistant."
@@ -69,16 +65,15 @@ export function TestPart({
             ? `${counted(kept, "decision")} ${kept === 1 ? "is" : "are"} kept aside for a test. No proposal has them.`
             : `Nothing is kept aside yet. A test needs ${compassLimits.tested} decisions, and Ducky keeps some when it proposes.`}
         </p>
-        {isReady || hasAccepted ? (
+        {isReady || testable ? (
           <div className="lesson-actions">
-            {hasAccepted &&
-              button("Test what you accepted", false, proposal!.id)}
+            {testable && button("Test what you accepted", false, proposal!.id)}
             {isReady && button("Test the principles", false)}
           </div>
         ) : (
           <p>There are no principles to test yet.</p>
         )}
-        {(isReady || hasAccepted) && (
+        {(isReady || testable) && (
           <Reason projectId={projectId}>{problem}</Reason>
         )}
         <CompassFailed failed={failed} of={(r) => r.type === "test"} />

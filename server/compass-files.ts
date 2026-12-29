@@ -6,7 +6,7 @@ import {
   readCompass,
   type CompassFile,
 } from "../shared/compass.ts";
-import { type CompassNames } from "../shared/launch.ts";
+import { type CompassNames } from "../shared/launch-compass.ts";
 import { type CompassKind } from "../shared/schema/compass.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { hasCode } from "../shared/tasks.ts";

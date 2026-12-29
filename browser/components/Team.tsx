@@ -23,9 +23,12 @@ const namesOf = (bots: Bot[]) =>
 // Who continues after a launch, in the order of the work, until it comes back to the
 // owner.
 export function Team({
+  accepted,
   next,
   author,
 }: {
+  // What a launch of `onlyByYou` writes.
+  accepted: string;
   next: ReturnType<typeof useNextSteps>;
   // The bot of the launch.
   author: Mate;
@@ -152,7 +155,8 @@ export function Team({
           )}
           {onlyByYou && (
             <p>
-              Only you merge the rules, because every later agent reads them.
+              Only you merge the {accepted}, because every later agent reads
+              them.
             </p>
           )}
           {!team.review && (

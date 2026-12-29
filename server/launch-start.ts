@@ -1,8 +1,8 @@
+import { compassNames, readsCompass } from "../shared/launch-compass.ts";
 import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
-  compassNames,
   fillWorktree,
   launchBranch,
   launchName,
@@ -193,7 +193,9 @@ export async function startAgent(
       ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, filled)
       : filled;
     // Not in the prompt that the owner approved, which stays valid when a file changes.
-    const names = await services.compassNames?.(project);
+    const names = readsCompass(request)
+      ? await services.compassNames?.(project)
+      : undefined;
     const input = {
       ...request,
       prompt: [

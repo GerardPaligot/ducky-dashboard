@@ -192,6 +192,8 @@ const base = z.object({
   // The SHA-256 of each file. Null for one that was not there.
   principles: text.nullable(),
   goals: text.nullable(),
+  // How long the introduction of each file is, which Apply keeps.
+  starts: z.object({ principles: z.number(), goals: z.number() }),
 });
 
 export const compass = z.object({
@@ -201,6 +203,8 @@ export const compass = z.object({
   createdAt: at,
   // What it compares the files with. Absent until its agent works.
   base: base.optional(),
+  // The files that Apply gave to its agent. The owner can choose others meanwhile.
+  paths: z.object({ principles: text, goals: text }).optional(),
   principles: z.array(compassLine),
   goals: z.array(compassLine),
   questions: z.array(question),
@@ -283,7 +287,8 @@ export const testState = z.discriminatedUnion("kind", [
     ...{ kind: z.literal("stopped"), at, reason: text },
     few: z.literal(true).optional(),
   }),
-  z.object({ kind: z.literal("done"), at }),
+  // `launch` is its second agent.
+  z.object({ kind: z.literal("done"), at, launch: z.uuid() }),
 ]);
 
 export const compassTest = z.object({
@@ -304,8 +309,9 @@ export type CompassTest = z.infer<typeof compassTest>;
 
 const path = oneLineOf(compassLimits.path)
   .regex(
-    /^(?![/~\\])(?!.*(^|\/)\.\.?(\/|$))[^\\:<>"|?*`]+$/u,
-    "Give the path of a file inside the repository.",
+    // It becomes a part of a command, between single quotes.
+    /^(?!.*(^|\/)\.\.?(\/|$))[\p{L}\p{N}._][\p{L}\p{M}\p{N} ._/@+-]*$/u,
+    "Give the path of a file inside the repository, with only letters, numbers, spaces and . _ - + @ in its names.",
   )
   .regex(/\.md$/u, "The file has to end with .md.");
 
@@ -408,6 +414,8 @@ export const compassView = z.object({
     z.object({ ...{ asked: text, said: text }, at: text }),
   ),
   test: shownTest.optional(),
+  // The owner accepted principles that the file does not have yet, so a test can ask them.
+  testable: z.boolean(),
 });
 
 export type CompassView = z.infer<typeof compassView>;

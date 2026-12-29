@@ -10,6 +10,7 @@ import {
 } from "../../shared/schema/compass.ts";
 import { fieldsToSend } from "../lib/compass.ts";
 import { counted } from "../lib/results.ts";
+import { PullLink } from "./Results.tsx";
 import { Status } from "./ui.tsx";
 import { type CompassChange } from "./useCompass.ts";
 
@@ -165,11 +166,6 @@ export function CompassLine({
           <ul className="compass-sources">
             {sources.map(({ choice, comment, pull, url }) => {
               const known = choice ? decisions[choice] : undefined;
-              const title = comment
-                ? `A comment in #${pull}`
-                : pull
-                  ? `#${pull}`
-                  : "Its task";
               return (
                 <li key={choice ?? `${pull}:${comment}`}>
                   {known && (
@@ -178,16 +174,15 @@ export function CompassLine({
                       <span>{known.said}</span>
                     </>
                   )}
-                  {url && (
-                    <a
-                      href={url}
-                      {...(!url.startsWith("#") && {
-                        ...{ target: "_blank", rel: "noreferrer" },
-                      })}
-                    >
-                      {title}
-                    </a>
-                  )}
+                  {comment && <span>A comment</span>}
+                  {url &&
+                    (pull ? (
+                      <PullLink {...{ url }} number={pull} />
+                    ) : (
+                      <a href={url}>
+                        {choice?.startsWith("plan:") ? "Its plan" : "Its task"}
+                      </a>
+                    ))}
                 </li>
               );
             })}

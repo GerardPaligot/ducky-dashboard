@@ -207,6 +207,9 @@ export type Ended = {
   byYou: boolean;
 };
 
+// A review comment, without its text.
+export type PersonComment = { id: number; login: string };
+
 // What a merge depends on.
 export type MergeFacts = {
   url: string;
@@ -293,8 +296,11 @@ export interface CodeReads {
   readMergedTimes(repository: string): Promise<Merged[]>;
   // The latest 100 that ended, the latest first, without a text.
   readEnded(repository: string): Promise<Ended[]>;
-  // The IDs of the review comments of a pull request that a person wrote.
-  readPersonComments(repository: string, number: number): Promise<number[]>;
+  // The review comments of a pull request that a person of the project wrote.
+  readPersonComments(
+    repository: string,
+    number: number,
+  ): Promise<PersonComment[]>;
   // Never cached, because a planned agent starts on this answer. `base` is a branch name.
   // `commit` is what the merge added to it.
   readMerge(

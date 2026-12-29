@@ -10,6 +10,7 @@ import {
   fillFiles,
   finderMethod,
   linesAfter,
+  startOf,
   renderCompass,
   targetProblem,
   toDecide,
@@ -36,8 +37,12 @@ import { hasCode } from "../shared/tasks.ts";
 import { type ChoiceEngine } from "./choices.ts";
 import { countsOf } from "./compass-counts.ts";
 import { checkAnswer, howToPropose, principlesFrom } from "./compass-check.ts";
-import { filesOf, type ProjectFiles } from "./compass-files.ts";
-import { createCompassTest, expected } from "./compass-test.ts";
+import {
+  filesOf,
+  type ProjectFile,
+  type ProjectFiles,
+} from "./compass-files.ts";
+import { createCompassTest, expected, isTestable } from "./compass-test.ts";
 import { withoutAddresses } from "./leads.ts";
 import { createProposals, now, type Proposing } from "./proposals.ts";
 import { Refusal } from "./refusal.ts";
@@ -157,22 +162,43 @@ export function createCompass(
       });
     choices.collect(projectId, ended);
     choices.setAside(projectId);
-    if (isOpen)
-      store.change(last.id, ["proposed"], {
-        state: { kind: "closed", at: now() },
-      });
     const value: Compass = {
       ...{ id: randomUUID(), projectId, createdAt: now() },
       ...{ principles: [], goals: [], questions: [] },
       state: { kind: "waiting" },
     };
-    return engine.begin(value, project, catalog, bot, {
-      base: {
-        commit: files.commit,
-        principles: files.principles.version,
-        goals: files.goals.version,
-      },
-    });
+    const begin = () =>
+      engine.begin(value, project, catalog, bot, {
+        base: {
+          commit: files.commit!,
+          principles: files.principles.version,
+          goals: files.goals.version,
+          starts: {
+            principles: startOf(files.principles.text, "principles").length,
+            goals: startOf(files.goals.text, "goals").length,
+          },
+        },
+      });
+    if (!isOpen) return begin();
+    // As Close does. The new agent can ask what was refused before its start is over.
+    store.change(
+      last.id,
+      ["proposed"],
+      { state: { kind: "closed", at: now() } },
+      { refused: refusalsOf(last) },
+    );
+    try {
+      return await begin();
+    } finally {
+      // Nothing started, so the owner gets the questions back.
+      if (!store.get(value.id))
+        store.change(
+          last.id,
+          ["closed"],
+          { state: last.state },
+          { forget: refusalsOf(last).map((r) => r.id) },
+        );
+    }
   }
 
   // The pull requests whose comments the agent can read, and those that nobody merged.
@@ -210,6 +236,7 @@ export function createCompass(
     if (!commenter.shape.account.safeParse(account).success)
       throw Error("Unknown account");
     const decisions = choices.forPrompt(project.id);
+    const wrong = testing.corrections(project.id, files!.principles.found);
     const answered = decisions.filter((d) => d.kind === "question").length;
     const fileOf = (kind: CompassKind) => {
       const { found, path, text } = files![kind];
@@ -220,7 +247,10 @@ export function createCompass(
         readAt: now(),
         repository,
         files: { principles: fileOf("principles"), goals: fileOf("goals") },
-        decisions,
+        decisions: decisions.map(({ correction, ...decision }) => ({
+          ...decision,
+          correction: correction && wrong.get(decision.id),
+        })),
         principlesFrom: principlesFrom(decisions.length - answered, answered),
         refused: store.refusedOf(project.id).map(({ id: _, ...line }) => ({
           ...{ kind: line.kind, change: line.change },
@@ -247,7 +277,8 @@ export function createCompass(
     );
   }
 
-  // The comments that the agent names and that a person wrote, as "<pull>:<id>".
+  // The comments that the agent names and that a person wrote, as "<pull>:<id>", and whether
+  // the owner did.
   async function readNamed(
     project: DuckyProject,
     id: string,
@@ -256,17 +287,27 @@ export function createCompass(
     const pulls = [
       ...new Set(all.flatMap((s) => ("comment" in s ? [s.pull] : []))),
     ];
-    if (!pulls.length) return new Set<string>();
-    const ended = await services.readEnded(project.repository);
+    const found = new Map<string, boolean>();
+    if (!pulls.length) return found;
+    const [ended, { account }] = await Promise.all([
+      services.readEnded(project.repository),
+      services.readCommenter(project.repository),
+    ]);
     const allowed = new Set(
       readableIn(project, id, ended).map((p) => p.number),
     );
-    const found = new Set<string>();
     await inBatches(
       pulls.filter((p) => allowed.has(p)),
       async (pull) => {
-        const ids = await services.readPersonComments(project.repository, pull);
-        ids.forEach((comment) => found.add(`${pull}:${comment}`));
+        const list = await services.readPersonComments(
+          project.repository,
+          pull,
+        );
+        for (const { id: comment, login } of list)
+          found.set(
+            `${pull}:${comment}`,
+            login.toLowerCase() === account.toLowerCase(),
+          );
       },
     );
     return found;
@@ -459,16 +500,14 @@ export function createCompass(
   // The exact text of each file that an applied proposal writes.
   const textsOf = (
     value: Compass,
-    before: Record<CompassKind, string | undefined>,
-  ) => {
-    const paths = compass.pathsOf(value.projectId);
-    return compassKinds
+    before: Record<CompassKind, Pick<ProjectFile, "path" | "text">>,
+  ) =>
+    compassKinds
       .filter((kind) => changesFile(value[kind]))
       .map((kind) => ({
-        path: paths[kind],
-        text: renderCompass(before[kind], linesAfter(value[kind]), kind),
+        path: before[kind].path,
+        text: renderCompass(before[kind].text, linesAfter(value[kind]), kind),
       }));
-  };
 
   const isStale = ({ base }: Compass, files?: ProjectFiles) =>
     !files || compassKinds.some((k) => files[k].version !== base?.[k]);
@@ -480,12 +519,7 @@ export function createCompass(
     const { gate, lesson } = engine.applying(id, launchId);
     if (!value || !project || !gate || !lesson) return {};
     const files = await readFiles(project);
-    const texts =
-      files &&
-      textsOf(value, {
-        principles: files.principles.text,
-        goals: files.goals.text,
-      });
+    const texts = files && textsOf(value, files);
     return {
       gate: () =>
         gate() ??
@@ -495,6 +529,17 @@ export function createCompass(
       lesson: {
         ...lesson,
         fill: (prompt: string) => fillFiles(prompt, texts ?? []),
+        keep() {
+          const undo = lesson.keep();
+          // The final check compares with these files, whatever the owner chooses later.
+          store.change(id, ["applied"], {
+            paths: {
+              principles: files!.principles.path,
+              goals: files!.goals.path,
+            },
+          });
+          return undo;
+        },
       },
     };
   }
@@ -504,9 +549,15 @@ export function createCompass(
     const value = store.get(id);
     const project = projectOf(value?.projectId);
     if (!value?.base || !project) return;
-    const paths = compass.pathsOf(value.projectId);
-    const read = (kind: CompassKind) =>
-      services.git.textAt(project.sourceId, value.base!.commit, paths[kind]);
+    const paths = value.paths ?? compass.pathsOf(value.projectId);
+    const read = async (kind: CompassKind) => ({
+      path: paths[kind],
+      text: await services.git.textAt(
+        project.sourceId,
+        value.base!.commit,
+        paths[kind],
+      ),
+    });
     const [principles, goals] = await Promise.all(compassKinds.map(read));
     return {
       rules: asLesson(value, paths).rules,
@@ -554,6 +605,11 @@ export function createCompass(
         }),
       ),
       test: testing.shown(projectId, files.principles, proposal),
+      testable:
+        !!proposal &&
+        isTestable(proposal, files.principles.version) &&
+        changesFile(proposal.principles) &&
+        linesAfter(proposal.principles).length > 0,
     } satisfies CompassView);
   }
 

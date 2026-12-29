@@ -1,4 +1,4 @@
-import { type CompassNames } from "../shared/launch.ts";
+import { type CompassNames } from "../shared/launch-compass.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Git } from "./git.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";

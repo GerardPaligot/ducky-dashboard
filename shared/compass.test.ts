@@ -10,7 +10,7 @@ import {
   readCompass,
   renderCompass,
 } from "./compass.ts";
-import { compassNames } from "./launch.ts";
+import { compassNames } from "./launch-compass.ts";
 import { compassLimits, type CompassLine } from "./schema/compass.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
@@ -132,6 +132,18 @@ test("Only what the owner accepted is in the file", () => {
     line(i, { answer: "accepted" }),
   );
   assert.match(problem(nine)!, /9 principles, and 8/);
+  // The introduction of the file counts too.
+  const long = (principles: number) =>
+    compassProblem({
+      ...{ principles: [line(2, { answer: "accepted" })], goals: [] },
+      base: {
+        ...{ commit: "a".repeat(40), principles: null, goals: null },
+        starts: { principles, goals: 0 },
+      },
+      state: { kind: "proposed", at: "2026-01-01T00:00:00.000Z" },
+    });
+  assert.equal(long(5900), undefined);
+  assert.match(long(5990)!, /too long for a bot/);
   const gone = line(1, { change: "removed", answer: "accepted", place: 0 });
   assert.match(problem([gone])!, /no principle any more/);
 });
@@ -160,7 +172,10 @@ test("Each bot that chooses gets the files at a commit of the default branch, an
     ...(["final-checker", "design-checker", "block-checker"] as const),
   ]) {
     const said = names(profile);
-    assert.ok(said.includes(`git show ${both.commit}:${both.goals}`), profile);
+    assert.ok(
+      said.includes(`git show '${both.commit}:${both.goals}'`),
+      profile,
+    );
     const most = profile === "final-checker" ? 2800 : 1800;
     // The two longest paths are a part of it.
     assert.ok(said.length <= most, `${profile} ${said.length}`);
