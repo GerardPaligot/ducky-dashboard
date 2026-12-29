@@ -2,6 +2,7 @@
 export { addProject } from "./AddProject.tsx";
 export { asTeam } from "./AsTeam.tsx";
 export { bot } from "./BotPanel.tsx";
+export { repository } from "./ChangeRepository.tsx";
 export { chat } from "./Chat.tsx";
 export { compass } from "./Compass.tsx";
 export { answering } from "./ConfirmAnswering.tsx";

@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   agentServices,
   codeServices,
-  crashServices,
   taskServices,
 } from "../../services/index.ts";
 import { activity } from "./activity.ts";
@@ -16,7 +15,6 @@ import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
-import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
 import { compassHead } from "./compass.ts";
 import { shownLessons } from "./lessons.ts";
@@ -55,7 +53,6 @@ const errors: z.ZodType<Problems> = z.object(
       "findings",
       // The checks of a default branch, when Ducky never read them.
       "health",
-      ...crashServices().map((s) => s.errors),
       ...["screenshots", "backup"],
     ].map((place) => [place, text.optional()]),
   ),
@@ -89,7 +86,6 @@ export const snapshot = z.object({
   health: z.array(health).optional(),
   // One for each linked project. Only the overview has them.
   held: z.array(held).optional(),
-  issues: z.array(issue),
   // What was learned from the reviews. Only the overview has it.
   lessons: shownLessons.optional(),
   // Only the overview has them.

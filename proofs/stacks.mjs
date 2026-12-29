@@ -108,7 +108,8 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.equal(page.url(), address);
   const agents = await openLine("Agents");
-  await agents.locator(".session .row").first().click();
+  // The first one is the conversation with the Chief of Staff.
+  await agents.locator(".session:not(.task-talk *) .row").first().click();
   await button("New agent").click();
   await pickBot("Implementer");
   await button("Start Implementer").click();

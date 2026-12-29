@@ -99,8 +99,6 @@ function overview(): Snapshot {
     ...agents.flatMap((a) => taskIds(a, data)),
     ...prs.flatMap((p) => p.taskIds ?? p.taskId ?? []),
   ]);
-  const projectsWith = (app: string) =>
-    projects.some((p) => p.services.crashes?.app === app);
   // One that was merged or closed has nothing to compare any more.
   const inProgress = ({ item }: Side) =>
     prs.some((p) => p.url === item) || agents.some((a) => a.id === item);
@@ -135,7 +133,6 @@ function overview(): Snapshot {
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
-    issues: data.issues.filter((i) => projectsWith(i.app)),
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),
     ),

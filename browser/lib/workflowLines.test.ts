@@ -64,7 +64,7 @@ type Extra = {
 function linesOf(saved: Workflow, extra: Extra = {}) {
   const of = extra.of ?? project;
   const data = {
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     ...{ projects: [of], bots: extra.bots ?? bots },
     workflows: { saved: [saved], runs: [], ...extra.workflows },
     ...extra.more,
@@ -247,6 +247,19 @@ test("the findings need reviewers that post them, except in Ducky", () => {
     },
   });
   assert.equal(inDucky.line("fix").note, undefined);
+});
+
+test("the line of the findings says when the author does not correct everything", () => {
+  const only = (corrects?: "bugs", saved = full) =>
+    linesOf(saved, {
+      workflows: {
+        places: [{ sourceId: "songs", in: "ducky", summary: true, corrects }],
+      },
+    }).line("fix").only;
+  assert.equal(only("bugs"), "bugs and missing tests");
+  assert.equal(only(), undefined);
+  // Nobody corrects anything.
+  assert.equal(only("bugs", { ...full, fix: undefined }), undefined);
 });
 
 test("My team leaves some choices to each project", () => {

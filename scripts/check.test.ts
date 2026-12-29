@@ -5,7 +5,9 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const everything = ["build", "format", "lengths", "test", "types"];
+const everything = [
+  ...["build", "format", "lengths", "private", "test", "types"],
+];
 const tests = [
   "server/plans.test.ts",
   "server/plans-late.test.ts",
@@ -38,6 +40,7 @@ test("The short check runs the changed tests and those next to the changed code"
     "build",
     "format",
     "lengths",
+    "private",
     "test -- " + chosen.join(" "),
     "types",
   ]);
@@ -78,7 +81,9 @@ test("A change without a test next to it runs none", () => {
   const f = repository({ changed: ["docs/guide.md", "browser/App.tsx"] });
   const { status, stdout } = f.run("check.mjs", []);
   assert.equal(status, 0);
-  assert.deepEqual(f.ran(), ["build", "format", "lengths", "types"]);
+  assert.deepEqual(f.ran(), [
+    ...["build", "format", "lengths", "private", "types"],
+  ]);
   assert.match(stdout, /^0 of 5 test files/);
 });
 

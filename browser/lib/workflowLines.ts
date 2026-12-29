@@ -59,6 +59,8 @@ export type WorkflowLine = {
   // Who does it, or a few words.
   bots?: Bot[];
   says?: string;
+  // What it does, when that is not the usual.
+  only?: string;
   // Why the step does not work, or only in part, and what solves it: another line, the bots
   // of the project, or to remove what does not fit any more. An open line shows it.
   note?: { text: string; go?: "review" | "final" | "team"; remove?: true };
@@ -85,14 +87,15 @@ export function setupOf(
   const bots = botsOf(data.bots, sourceId);
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
+  const place = reviewPlaceOf(data.workflows?.places, sourceId);
   const only = (id: "fix" | "final" | "conflicts") =>
     saved[id] === author ? author : botsAt(id, saved, bots).at(0)?.id;
   // Without a code service, there is no pull request, and the work ends on this Mac.
   const stays = !inTeam && !hasCode(project);
   return {
     ...{ bots, inTeam, reviewers, saved, stays },
-    inDucky:
-      stays || reviewPlaceOf(data.workflows?.places, sourceId).in === "ducky",
+    inDucky: stays || place.in === "ducky",
+    corrects: place.corrects ?? "all",
     most: limitsOf(data.limits, sourceId).reviewers,
     // A bot that was deleted or got another kind leaves its step.
     workflow: {
@@ -208,6 +211,7 @@ export function workflowLines(
       });
     const quiet = quietNote(setup, project.repository);
     return step("fix", {
+      ...(setup.corrects === "bugs" && { only: "bugs and missing tests" }),
       ...(quiet && { note: { text: quiet.text, go: "review" } }),
       ...(quiet?.all && { mark: "you", bots: [], says: broken }),
     });

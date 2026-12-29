@@ -323,7 +323,7 @@ await prove(async (tools) => {
     },
   };
   const overview = () => ({
-    ...{ agents: [], prs: [], issues: [], errors: {}, csrf: "proof" },
+    ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
     ...{ tasks: [task], bots: [coder, ...team], limits: server.limits },
     projects: [project(id, "Backlog"), project(twin, "Twin")],
     plans: { paused: false, list: [planned] },

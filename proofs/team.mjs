@@ -76,14 +76,16 @@ await proveDemo(async (demo) => {
   // Two clicks start one agent.
   await button("Start Cook").dblclick();
   await openLine("Agents");
-  await dialog.locator(".session").first().waitFor();
-  assert.equal(await dialog.locator(".session").count(), 1);
+  // The row of the conversation with the Chief of Staff is no agent.
+  const started = dialog.locator(".session:not(.task-talk *)");
+  await started.first().waitFor();
+  assert.equal(await started.count(), 1);
   // Its picture has the same color as its card had.
   const colors = (area) =>
     area
       .locator(".bot-picture")
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).color));
-  const [cook] = await colors(dialog.locator(".session").first());
+  const [cook] = await colors(started.first());
   await page.keyboard.press("Escape");
   await open(recipe);
   assert.equal((await colors(dialog.locator(".cards")))[0], cook);

@@ -176,8 +176,8 @@ await proveDemo(async (demo) => {
   for (const name of ["notes", tablets, "plants"]) await unstar(name).click();
   await group.waitFor({ state: "detached" });
   assert.equal(await nav.getByText("Starred").count(), 0);
-  assert.equal(await nav.locator(":scope > div").count(), 12);
-  assert.equal(await nav.getByRole("button").count(), 12);
+  assert.equal(await nav.locator(":scope > div").count(), 10);
+  assert.equal(await nav.getByRole("button").count(), 10);
   assert.deepEqual(await names(), [
     ...["Browser", tablets, "notes", ...others, ...folders],
   ]);

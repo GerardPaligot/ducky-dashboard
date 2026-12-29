@@ -12,6 +12,7 @@ import {
   toTryOf,
 } from "../shared/final.ts";
 import { holdsMerges } from "../shared/health.ts";
+import { isImproving } from "../shared/improvements.ts";
 import { fillWorktree } from "../shared/launch.ts";
 import { countFindings, secretNote } from "../shared/local.ts";
 import { pausedNote } from "../shared/plans.ts";
@@ -333,6 +334,8 @@ export function createFinal(
       if (!merging(now, sourceId)) return "You merge this pull request.";
       const held = whyHeld(now);
       if (held) return held;
+      if (isImproving(now))
+        return "The author still corrects improvements, so Ducky checks the work again after that.";
       if (isNewer(stores.local.findings(run.id), check.at))
         return "A review in Ducky changed since the final check, so Ducky checks it again.";
       if (plans.paused()) return pausedNote;

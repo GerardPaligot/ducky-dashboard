@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { commitId, oneLineOf, text } from "./basics.ts";
+import { findingKind } from "./finding-kinds.ts";
 import { profiles } from "./profiles.ts";
+import { proof } from "./proofs.ts";
 
 // What a bot of a workflow says that it checked, and what it did not check. Ducky gets one for
 // each launch, whether the bot works on the code service or in Ducky.
@@ -44,7 +46,21 @@ const measured = z
     path: ["why"],
   });
 
-const lengthOf = (report: object) => JSON.stringify(report).length;
+// What a reviewer posts on the code service, by the number in its mark. The proof is only
+// here.
+const said = z.strictObject({
+  number: z.int().min(1).max(50),
+  kind: findingKind,
+  about: line,
+  proof: proof.optional(),
+  secret: z.boolean().optional(),
+});
+
+export type Said = z.infer<typeof said>;
+
+// The findings have a limit of their own.
+const lengthOf = ({ findings: _, ...report }: { findings?: unknown }) =>
+  JSON.stringify(report).length;
 
 export const sentReport = z
   .strictObject({
@@ -52,7 +68,10 @@ export const sentReport = z
     checked: z.array(checked).max(20),
     notChecked: z.array(notChecked).max(20),
     criteria: z.array(criterion).max(40).optional(),
-    findings: z.int().min(0).max(1000).optional(),
+    // Only an older prompt asks for the number alone.
+    findings: z
+      .union([z.int().min(0).max(1000), z.array(said).max(50)])
+      .optional(),
     // Only for a project with these files.
     principles: z.array(principle).max(12).optional(),
     goals: z.array(measured).max(6).optional(),
@@ -83,7 +102,7 @@ export const localReport = z.object({
   at: z.iso.datetime(),
   commit: commitId,
   state: reportState,
-  // Only for a reviewer.
+  // How many, only for a reviewer.
   findings: z.number().optional(),
   principles: z.array(text).optional(),
   // Only `why` is removed with the texts.
@@ -102,6 +121,8 @@ export const localReport = z.object({
     .array(z.object({ what: text, how: text, result: text }))
     .optional(),
   notChecked: z.array(z.object({ what: text, why: text })).optional(),
+  // What it posts on the code service.
+  said: z.array(z.object(said.shape)).optional(),
   criteria: z
     .array(
       z.object({
@@ -117,7 +138,7 @@ export type LocalReport = z.infer<typeof localReport>;
 
 // The same for a list, without a text.
 export const reportHead = localReport.omit({
-  ...{ checked: true, notChecked: true, criteria: true },
+  ...{ checked: true, notChecked: true, criteria: true, said: true },
   ...{ principles: true, goals: true },
 });
 

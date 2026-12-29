@@ -222,7 +222,7 @@ test("A review by hand of the same pull request writes in Ducky too", () => {
         ...{ prNumber: number, revision: sha("a") },
       },
       {
-        ...{ agents: [], errors: {}, issues: [], tasks: [] },
+        ...{ agents: [], errors: {}, tasks: [] },
         ...{ projects: [project], workflows: { saved: [], runs } },
         prs: [pr, { ...pr, number: 14, url: url.replace("13", "14") }],
       },
@@ -341,7 +341,8 @@ test("A text with a secret is refused, and the name of a file is not", () => {
 test("The owner lets the missing answers pass only for the findings that were there", () => {
   const all = [finding(0), finding(1, fixed), finding(2, refused)];
   assert.deepEqual(countFindings(all), {
-    ...{ found: 3, fixed: 1, refused: 1, open: 1, secrets: 0 },
+    ...{ found: 3, fixed: 1, refused: 1, open: 1, secrets: 0, toRead: 0 },
+    ...{ fixedBugs: 0, fixedTests: 0, fixedImprovements: 0 },
   });
   assert.deepEqual(unansweredIn(all), [all[0]]);
   assert.deepEqual(unansweredIn(all, { anyway: answered }), []);
@@ -527,4 +528,26 @@ test("In Ducky, a review of the app by hand says which part it did not see", () 
     'If criteria were not tested, also because the product does not start, add `"note"`: how many and why, in one sentence.',
   );
   assert.equal(said("interface-reviewer", false), undefined);
+});
+
+const held = finding(8, {
+  ...{ kind: "improvement", toRead: true, text: "The name is long." },
+  proof: { way: "code", how: "Read the name.", result: "It has 40 letters." },
+});
+
+test("An improvement that nobody asked for waits for no answer", () => {
+  const asked = { ...held, askedAt: answered };
+  assert.deepEqual(unansweredIn([held]), []);
+  assert.deepEqual(unansweredIn([asked]), [asked]);
+  // The owner went on before they asked for it.
+  assert.deepEqual(unansweredIn([asked], { anyway: finding(0).at }), [asked]);
+  const counts = countFindings([held, asked, finding(0, fixed)]);
+  assert.deepEqual([counts.open, counts.toRead, counts.fixed], [1, 1, 1]);
+});
+
+test("The summary names what is left to read, and has no proof", () => {
+  const text = reviewSummary([finding(0, { ...fixed, kind: "bug" }), held]);
+  assert.match(text, /1 improvement left to read/);
+  assert.match(text, /The name is long\. Improvement, not asked for\./);
+  assert.doesNotMatch(text, /Read the name|40 letters/);
 });

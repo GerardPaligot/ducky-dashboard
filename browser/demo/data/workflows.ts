@@ -15,6 +15,7 @@ import { type Task } from "../../../shared/schema/tasks.ts";
 import {
   type Result,
   type RunState,
+  type ShownRun,
   type StepId,
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
@@ -24,6 +25,7 @@ import { type MergedChanges } from "../../../shared/schema/rules.ts";
 import { type Limits } from "../../../shared/schema/limits.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
+import { withReports } from "./reports.ts";
 import { withServices } from "../../../shared/services.ts";
 
 // A project whose bots continue the work of each other. Three of them were made
@@ -148,6 +150,8 @@ export const task = (
 export const link = (number: number) =>
   "https://github.com/" + repository + "/pull/" + number;
 
+const improvedId = "10000000-0000-4000-8000-000000000010";
+
 // Where each task of the workflow is.
 const stages: {
   id: string;
@@ -247,6 +251,18 @@ const stages: {
     reviewed: ["done"],
     skipped: "only documentation changed",
   },
+  // The author corrected what is wrong, and the improvements wait for the owner.
+  {
+    id: improvedId,
+    task: task(43, "Hide the photos in a printed recipe"),
+    pull: 51,
+    state: { kind: "ready", at: ago(18), open: 0, fixed: true },
+    result: {
+      ...{ open: 0, fixed: true },
+      fixedKinds: { bug: 1, test: 1, improvement: 0 },
+    },
+    reviewed: ["done", "done"],
+  },
   {
     id: "10000000-0000-4000-8000-000000000008",
     task: task(50, "Add a note to a recipe"),
@@ -298,6 +314,9 @@ export const threads: Record<string, Thread[]> = {
     comments: 2,
     answered: true,
     robot: true,
+  })),
+  [link(51)]: [721, 722].map((id) => ({
+    ...{ id, resolved: true, comments: 2, answered: true, robot: true },
   })),
   [link(49)]: [711, 712].map((id) => ({
     id,
@@ -467,13 +486,71 @@ export const workflow: Workflow = {
   conflicts: solver.id,
 };
 
+// Its first reviewer says what its improvements are. The second one sent no report.
+function withImprovements(run: ShownRun): ShownRun {
+  if (run.id !== improvedId) return run;
+  const [first, second] = run.steps.filter((s) => s.id === "review");
+  return withReports(
+    {
+      ...{ ...run, seen: true },
+      result: {
+        ...run.result!,
+        toRead: [
+          `${first.requestId}.3`,
+          `${first.requestId}.4`,
+          `${second.requestId}.1`,
+        ],
+      },
+    },
+    [
+      [
+        "review",
+        {
+          ...{ at: ago(24), commit: commitId("c051"), findings: 4 },
+          checked: [
+            {
+              what: "The page of a printed recipe",
+              how: "Printed one with photos, and one without",
+              result: "The photos leave an empty place",
+            },
+          ],
+          said: [
+            {
+              ...{ number: 1, kind: "bug" },
+              about: "A hidden photo leaves an empty page",
+              proof: {
+                way: "steps",
+                how: "Open a recipe with four photos, then print it without them.",
+                result: "Page 2 is empty, and the steps start on page 3.",
+              },
+            },
+            {
+              ...{ number: 2, kind: "test" },
+              about: "No test prints a recipe without a photo",
+            },
+            {
+              ...{ number: 3, kind: "improvement" },
+              about: "The two styles for the print could be in one file",
+            },
+            {
+              ...{ number: 4, kind: "improvement" },
+              about: "The choice could be kept for the next recipe",
+            },
+          ],
+        },
+      ],
+      ["review"],
+    ],
+  );
+}
+
 export const workflows: NonNullable<Snapshot["workflows"]> = {
   saved: [workflow],
   rules: [
     { sourceId: source.id, botId: reviewers[1].id, files: exceptDocumentation },
   ],
-  runs: stages.map(
-    ({ id, task, pull, state, result, skipped, undesigned }) => ({
+  runs: stages.map(({ id, task, pull, state, result, skipped, undesigned }) =>
+    withImprovements({
       id,
       projectId: project.id,
       taskId: task.id,

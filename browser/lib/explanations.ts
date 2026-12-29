@@ -102,8 +102,13 @@ export const explanations = {
   },
   findings: {
     name: "the findings",
-    text: "When every reviewer has finished, this bot gets all the findings in one message. It fixes them, or says why not.",
+    text: "When every reviewer has finished, this bot gets the findings in one message: all of them, or only the bugs and the missing tests. It fixes them, or says why not.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  corrects: {
+    name: "what it corrects",
+    text: "A finding is a bug with a proof, a missing test or an improvement. With the second choice, you read the improvements on the task and send the ones that you want. It applies to the next tasks.",
+    chapter: "choose-what-the-author-corrects",
   },
   final: {
     name: "the final check",

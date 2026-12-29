@@ -22,6 +22,7 @@ import {
 } from "../../shared/schema/completions.ts";
 import { type ShownTalk } from "../../shared/schema/talks.ts";
 import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
+import { countFindings } from "../../shared/local.ts";
 import { withServices } from "../../shared/services.ts";
 import { pictures } from "../../shared/schema/pictures.ts";
 import { read } from "../demo/state.ts";
@@ -139,7 +140,7 @@ const judged = (
 type More = Partial<Snapshot> & { run?: ShownRun; unsent?: true };
 
 const everything = ({ run, unsent: _, ...more }: More): Snapshot => ({
-  ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [task] },
+  ...{ agents: [], errors: {}, prs: [], tasks: [task] },
   projects: [project],
   ...(run && { workflows: { saved: [], runs: [run] } }),
   ...more,
@@ -362,9 +363,7 @@ test("nobody guesses what became of a pull request that is not open", () => {
 });
 
 test("a review in Ducky that did not end well is not called clean", () => {
-  const local = {
-    ...{ found: 0, fixed: 0, refused: 0, open: 0, secrets: 0, sends: [] },
-  };
+  const local = { ...countFindings([]), sends: [] };
   const said = (review: "done" | "failed" | "working") =>
     line(
       shown({

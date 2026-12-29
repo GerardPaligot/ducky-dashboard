@@ -6,6 +6,8 @@ import { privateNames, tasksIn } from "../services/index.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { randomBytes } from "node:crypto";
 import { lastCheck } from "../shared/final.ts";
+import { problemsOfFinding } from "../shared/finding-kinds.ts";
+import { isHeld } from "../shared/improvements.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import {
   countFindings,
@@ -27,7 +29,9 @@ import {
   type SentFixes,
   type SentReview,
 } from "../shared/schema/local.ts";
+import { findingKind } from "../shared/schema/finding-kinds.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { proofWay } from "../shared/schema/proofs.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
@@ -265,6 +269,8 @@ export const describeFinding = (finding: LocalFinding) => ({
   ...{ type: finding.type, text: finding.text, secret: finding.secret },
   ...{ commit: finding.commit, became: outcomeOf(finding) },
   secretReplaced: finding.secret && !!finding.replacedAt,
+  ...{ kind: finding.kind, proof: finding.proof },
+  onlyToRead: isHeld(finding) || undefined,
 });
 
 const data =
@@ -276,6 +282,8 @@ export const howToReview = {
     {
       ...{ file: "path/in/the/repository", line: 12 },
       ...{ type: findingType.options.join(" or "), text: "…", secret: false },
+      kind: findingKind.options.join(" or "),
+      proof: { way: proofWay.options.join(" or "), how: "…", result: "…" },
     },
   ],
   note: "…",
@@ -283,6 +291,7 @@ export const howToReview = {
   rules: [
     `At most ${mostFound} findings, each with one problem. Without a finding, send an empty list.`,
     `A text and the note have one line and at most ${findingLimit} characters. The note, the line and secret are optional.`,
+    "A bug needs a proof, except a secret, which is always a bug. Without one, leave it out and name it in your answer.",
     `No value of a secret, no path of this computer, and nothing from a task in ${privateNames()} or from what the owner wrote in Ducky.`,
   ],
 };
@@ -404,18 +413,31 @@ export async function receiveReview(
   // The change has those that it removed.
   const files = [...(change?.files ?? []).map((f) => f.path), ...there];
   const problems = [
-    ...value.findings.flatMap(({ file, text }, i) => [
+    ...value.findings.flatMap(({ file, proof, text }, i) => [
       // The repository shows this name already.
       ...(files.includes(file)
         ? []
         : [{ at: `findings.${i}.file`, text: file }]),
       { at: `findings.${i}.text`, text },
+      ...(proof
+        ? [
+            { at: `findings.${i}.proof.how`, text: proof.how },
+            { at: `findings.${i}.proof.result`, text: proof.result },
+          ]
+        : []),
     ]),
     ...(value.note ? [{ at: "note", text: value.note }] : []),
   ].flatMap(({ at, text }): Problem[] => {
     const leak = leakOf(text, files, titles);
     return leak ? [{ at, problem: `It has ${leak}. Leave that out.` }] : [];
   });
+  problems.push(
+    ...value.findings.flatMap((finding, i) =>
+      problemsOfFinding(finding, !!first.launch.kinds).map(
+        ({ at, problem }) => ({ at: `findings.${i}.${at}`, problem }),
+      ),
+    ),
+  );
   if (work)
     problems.push(
       ...(await problemsIn(
@@ -443,7 +465,10 @@ export async function receiveReview(
     value.findings.map(({ secret, ...finding }, i) => ({
       ...of,
       ...{ ...finding, id: `${requestId}.${i + 1}`, reviewer: requestId },
-      ...(secret && { secret }),
+      ...(secret && { secret, kind: "bug" as const }),
+      ...(!secret &&
+        run.corrects === "bugs" &&
+        finding.kind === "improvement" && { toRead: true as const }),
     })),
     work && toReport(requestId, work, report, value.findings.length),
   );

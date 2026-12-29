@@ -4,6 +4,7 @@ import {
   type Plan,
   type PlanState,
 } from "../shared/schema/plans.ts";
+import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Stores } from "./storage/index.ts";
 
@@ -28,6 +29,7 @@ export type Start = Pick<
   asApproved?: true;
   // For a step: when its reviewers are needed, as the owner approved it.
   rules?: ReviewRule[];
+  corrects?: Corrects;
   // For a step: since when nothing of its plan ended. The 14 days count from here.
   idleSince?: string;
 };
@@ -43,7 +45,15 @@ export function createStarts({
       state.kind !== "running"
         ? []
         : steps.flatMap(
-            ({ again, key, launch, rules = [], since, state }): Start[] =>
+            ({
+              again,
+              corrects,
+              key,
+              launch,
+              rules = [],
+              since,
+              state,
+            }): Start[] =>
               hasStarted(state) || isOver(state)
                 ? []
                 : [
@@ -54,7 +64,7 @@ export function createStarts({
                       state: state as PlanState,
                       condition: { type: "steps", roadmap, step: key },
                       asApproved: again,
-                      rules,
+                      ...{ rules, corrects },
                       idleSince: movedAt > since ? movedAt : since,
                     },
                   ],

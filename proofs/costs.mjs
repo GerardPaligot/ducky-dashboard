@@ -153,13 +153,17 @@ await proveDemo(async (demo) => {
   // One that the page does not know has its ID, and each one opens its task.
   await top.getByText("example/plants#71", { exact: true }).waitFor();
   await views("project-30-days", map, costs);
-  const known = top.getByRole("link").filter({ hasText: "Remind me to water" });
+  const known = top
+    .getByRole("link")
+    .filter({ hasText: "Keep the plants after a new install" });
   await known.focus();
   await page.keyboard.press("Enter");
-  await dialog.getByRole("heading", { name: "Remind me to water" }).waitFor();
+  await dialog
+    .getByRole("heading", { name: "Keep the plants after a new install" })
+    .waitFor();
   assert.equal(
     hash(),
-    "#" + costsAt("plants", 81).replace("/tasks/", "/results/tasks/"),
+    "#" + costsAt("plants", 73).replace("/tasks/", "/results/tasks/"),
   );
   await cost.getByText("$", { exact: false }).first().waitFor();
   await page.keyboard.press("Escape");

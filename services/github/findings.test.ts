@@ -2,7 +2,7 @@ import "../../testing/setup.ts";
 import "../../server/fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markerOf } from "../../shared/marker.ts";
+import { findingMark, markerOf } from "../../shared/marker.ts";
 import { sourcesOf } from "../../server/sources/sources.fixture.ts";
 
 type Comment = [body: string, mine?: boolean];
@@ -211,4 +211,37 @@ test("an answer that is not complete is a failure", async () => {
   }
   const { readFindings } = sourcesOf(async () => page([]));
   await assert.rejects(readFindings("not a repository", 7, "", "fresh"));
+});
+
+test("reads the number, the kind and the commit of a finding, and no text", async () => {
+  const launch = "11111111-1111-4111-8111-111111111111";
+  const sha = "c".repeat(40);
+  const answer = page([
+    thread(false, [[`fix: close it ${findingMark(launch, 1, "bug")} 🤖`]]),
+  ]);
+  Object.assign(answer.data.repository.pullRequest, {
+    reviews: {
+      nodes: [
+        {
+          ...{ fullDatabaseId: "9", submittedAt: "2026-03-01T10:00:00Z" },
+          ...{ viewerDidAuthor: true, commit: { oid: sha } },
+          body: `style: rename it ${findingMark(launch, 2, "improvement")} 🤖\nfix: old ${markerOf(launch)} 🤖`,
+        },
+      ],
+    },
+  });
+  const { readFindings } = sourcesOf(async () => answer);
+  const found = await readFindings("example/app", 7, "", quiet);
+  assert.deepEqual(
+    found.threads.map((t) => [t.launch, t.number, t.kind]),
+    [[launch, 1, "bug"]],
+  );
+  assert.deepEqual(
+    found.texts!.map((t) => [t.id, t.launch, t.number, t.kind, t.commit]),
+    [
+      ["9.1", launch, 2, "improvement", sha],
+      ["9.2", launch, undefined, undefined, sha],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(found), /close it|rename it|old/);
 });

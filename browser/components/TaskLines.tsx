@@ -16,7 +16,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { type Planning } from "../lib/plans.ts";
-import { lastCommitOf } from "../lib/stage-line-comments.ts";
+import { kindsOf, lastCommitOf } from "../lib/stage-line-comments.ts";
 import { historyOf } from "../lib/stage-line-history.ts";
 import { workOf } from "../lib/stage-line-overlaps.ts";
 import { screensOf } from "../lib/stage-line-screens.ts";
@@ -40,19 +40,21 @@ import { Conflicts } from "./Conflicts.tsx";
 import { DesignHistory } from "./DesignHistory.tsx";
 import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
+import { PullImprovements } from "./Improvements.tsx";
 import { Findings } from "./Findings.tsx";
 import { Line } from "./Line.tsx";
 import { LocalFindings } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Overlaps } from "./Overlaps.tsx";
 import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
+import { PlanStep } from "./PlanStep.tsx";
 import { Publish } from "./Publish.tsx";
 import { ResultHistory } from "./ResultCard.tsx";
 import { Reports } from "./Reports.tsx";
 import { type CardProps, type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
-import { Deeds } from "./Talk.tsx";
+import { Deeds, Talk } from "./Talk.tsx";
 import { TaskCosts } from "./TaskCosts.tsx";
 import { PlannedAgent, StartsAfter } from "./TaskPlans.tsx";
 import { TaskRelations } from "./TaskState.tsx";
@@ -87,6 +89,7 @@ const lines: Record<LineId, Shown> = {
     Content: ({ subject }) => <Screenshots urls={screensOf(subject)} />,
   },
   steps: { title: "Steps", Content: StepsLine },
+  plan: { title: "Plan", Content: PlanStep },
   agents: { title: "Agents", Content: AgentsLine },
   pulls: { title: "Pull requests", Content: PullsLine },
   overlaps: {
@@ -174,11 +177,15 @@ function DecisionsLine({ drafts, see, stage, subject }: Props) {
 function CommentsLine({ change, project, source, subject }: Props) {
   const { prs, run, task, view } = subject;
   const from = source ?? (task && taskEntry(task));
+  const kinds = run && kindsOf(run);
   return (
     <>
+      {/* The closed line has no room for all of it on a phone. */}
+      {kinds && <p className="kinds-on-phone">{kinds}</p>}
       {run?.local && (
         <LocalFindings run={{ ...run, local: run.local }} change={change} />
       )}
+      {run && !run.local && <PullImprovements run={run} />}
       <Findings prs={prs} data={view} project={project} from={from} />
       {prs.map(
         (pr) =>
@@ -266,6 +273,7 @@ function AgentsLine({ planning, source, stage, subject }: Props) {
   };
   return (
     <>
+      <Talk subject={subject} />
       {left.map(row)}
       {missing.map((x) => {
         const bot = data.bots?.find((b) => b.id === x.botId);

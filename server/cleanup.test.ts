@@ -260,7 +260,7 @@ async function serve(
   dbPath = join(f.tmp, "db.sqlite"),
   more: Partial<Services> = {},
 ) {
-  const none = { tasks: [], prs: [], issues: [], errors: {} };
+  const none = { tasks: [], prs: [], errors: {} };
   // The check that follows a removal does not go on after the test.
   let isOver = false;
   const git = Object.fromEntries(
@@ -289,7 +289,6 @@ async function serve(
     readSources: async () => none,
     readPublished: sourcesOf((command, args) => f.github.run(command, args))
       .readPublished,
-    readTrace: async () => "",
     dbPath,
     ...more,
   }).local.listen(0, "127.0.0.1");

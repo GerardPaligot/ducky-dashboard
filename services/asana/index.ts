@@ -60,7 +60,6 @@ export const asana: Service = {
       ].includes(tasks.id),
     isParent: (source, taskId) =>
       isTask(source) && (taskId === undefined || source.id === taskId),
-    suits: (repository) => /^duckduckgo\//i.test(repository),
     private: {
       site: "app.asana.com",
       link: /\bapp\.asana\.com\b|\basana:\/\//i,
@@ -77,6 +76,7 @@ export const asana: Service = {
       unknown:
         "No match. Check the ID or link and your access to this Asana workspace.",
       kinds: { project: "Project", task: "Parent task" },
+      places: "Asana workspace",
     },
     taken: {
       chosen: "This Asana source is already linked in this project.",

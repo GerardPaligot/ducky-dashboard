@@ -19,7 +19,7 @@ import {
   sendsReport,
   setMerger,
 } from "./final.fixture.ts";
-import { found, inFix, inReview, local } from "./local.fixture.ts";
+import { found, inFix, inReview, local, proof } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import {
@@ -39,6 +39,11 @@ const reviewing = { ...automatic, review: [uuid(2)] };
 
 const rows = async (w: Pick<World, "run">, id?: string) =>
   ((await w.run(id)).reports ?? []).map(({ state, use }) => [use, state]);
+
+const said = {
+  ...{ number: 1, kind: "bug" as const, proof },
+  about: "The list is empty.",
+};
 
 const takes = async (
   w: Pick<World, "page" | "state">,
@@ -77,8 +82,8 @@ test("Each bot of a workflow on GitHub sends one report", async (t) => {
   await w.observe();
   const [{ requestId }] = request.workflow!.review!;
   const review = promptOf(w, requestId);
-  assert.match(review, /`findings` is how many you reported/);
-  await takes(w, review, reportOf(head, { findings: 1 }));
+  assert.match(review, /`findings` has each one that you want to post/);
+  await takes(w, review, reportOf(head, { findings: [said] }));
   assert.deepEqual(await rows(w), [
     ["auto", "checked"],
     ["reviewer", "checked"],
@@ -194,7 +199,7 @@ test("Who gets the work back reports too", async (t) => {
 test("Ducky refuses a report that it cannot keep, and says what to correct", async (t) => {
   const w = await onGitHub(t);
   const prompt = promptOf(w, w.reviewer);
-  const right = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  const right = reportOf(w.state.pull!.headRefOid, { findings: [] });
   const secret = "ghp_" + "a1B2".repeat(9);
   const [checked] = right.checked;
   const cases: [Partial<SentReport>, string | undefined][] = [
@@ -241,7 +246,7 @@ test("Only a file that Git has can look like a secret in a report", async (t) =>
   const [{ requestId }] = request.workflow!.review!;
   const about = (file: string) =>
     reportOf(w.state.pull!.headRefOid, {
-      ...{ findings: 0 },
+      ...{ findings: [] },
       checked: [{ what: "The table", how: `Read ${file}:12.`, result: "Good" }],
     });
   const prompt = promptOf(w, requestId);
@@ -258,7 +263,7 @@ test("A Tester gives one line for each criterion", async (t) => {
   const [{ requestId }] = request.workflow!.review!;
   const prompt = promptOf(w, requestId);
   assert.match(prompt, /`criteria` has one line for each success criterion/);
-  const report = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  const report = reportOf(w.state.pull!.headRefOid, { findings: [] });
   const { body, status } = await sendsReport(w, prompt, report);
   assert.equal(status, 400);
   assert.equal(body.problems[0].at, "report.criteria");
@@ -273,10 +278,13 @@ test("A Tester gives one line for each criterion", async (t) => {
 test("The same report again is a success, and another one is not", async (t) => {
   const w = await onGitHub(t);
   const prompt = promptOf(w, w.reviewer);
-  const report = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  const report = reportOf(w.state.pull!.headRefOid, { findings: [] });
   await takes(w, prompt, report);
   await takes(w, prompt, report);
-  const other = await sendsReport(w, prompt, { ...report, findings: 2 });
+  const other = await sendsReport(w, prompt, {
+    ...report,
+    findings: [said],
+  });
   assert.equal(other.status, 409);
   // It has nothing more to read, and the end of its agent changes nothing.
   const read = await ask(w, undefined, keyOf(prompt), reviewPath);
@@ -296,7 +304,7 @@ test("The key of a report ends with its agent", async (t) => {
   assert.ok(body.how.report && body.how.rules.length);
   w.end(w.agent(w.reviewer));
   w.pass(3);
-  const report = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  const report = reportOf(w.state.pull!.headRefOid, { findings: [] });
   assert.equal((await sendsReport(w, prompt, report)).status, 401);
   assert.equal((await read()).status, 401);
   await w.observe();
@@ -385,4 +393,49 @@ test("An agent that starts again has a new key, unless its report came before", 
     }
     t.mock.timers.reset();
   }
+});
+
+test("A list of findings needs a kind, a proof and a number of its own", async (t) => {
+  const w = await onGitHub(t);
+  const prompt = promptOf(w, w.reviewer);
+  const { proof: _, ...bare } = said;
+  const secret = { ...bare, number: 2, about: "A token.", secret: true };
+  const cases: [SentReport["findings"], string][] = [
+    [[bare], "report.findings.0.proof"],
+    [[said, { ...said, about: "Another." }], "report.findings.1.number"],
+    [[{ ...secret, kind: "improvement" }], "report.findings.0.kind"],
+    [[{ ...said, about: "In /Users/sample/a" }], "report.findings.0.about"],
+    [
+      [{ ...said, proof: { ...proof, how: "In /Users/sample/a" } }],
+      "report.findings.0.proof.how",
+    ],
+    // Its prompt asks for the list.
+    [3, "report.findings"],
+  ];
+  const head = w.state.pull!.headRefOid;
+  for (const [findings, at] of cases) {
+    const report = reportOf(head, { findings });
+    const { body, status } = await sendsReport(w, prompt, report);
+    assert.equal(status, 400, at);
+    assert.equal(body.problems[0].at, at);
+    assert.doesNotMatch(JSON.stringify(body.problems), /sample/);
+  }
+  await takes(w, prompt, reportOf(head, { findings: [said, secret] }));
+  const report = (await w.run()).reports!.at(-1)!;
+  assert.equal(report.findings, 2);
+  // Only the panel of the task has the words.
+  assert.ok(!("said" in report));
+  const { body } = await w.get(`workflows/${w.request.requestId}/findings`);
+  assert.equal(body.reports.at(-1).said[0].proof.how, proof.how);
+});
+
+test("A reviewer with an older prompt can still say only how many", async (t) => {
+  const w = await onGitHub(t);
+  w.sql(
+    "UPDATE assignments SET record=json_remove(record,'$.kinds') WHERE requestId=?",
+    w.reviewer,
+  );
+  const prompt = promptOf(w, w.reviewer);
+  await takes(w, prompt, reportOf(w.state.pull!.headRefOid, { findings: 3 }));
+  assert.equal((await w.run()).reports!.at(-1)!.findings, 3);
 });

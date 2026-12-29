@@ -51,10 +51,6 @@ export async function readOthers(
   const sources = catalog.sources.map((s) => s.project);
   return {
     ...{ rows, prs, tasks },
-    agents: connect(
-      { ...data, issues: [], agents: rows, sources },
-      refs,
-      started,
-    ),
+    agents: connect({ ...data, agents: rows, sources }, refs, started),
   };
 }

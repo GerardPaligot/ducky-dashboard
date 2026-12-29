@@ -16,7 +16,6 @@ import {
   branchEntry,
   busyTasks,
   designEntry,
-  issueEntry,
   key,
   planEntry,
   prEntry,
@@ -33,7 +32,6 @@ const empty: Snapshot = {
   agents: [],
   prs: [],
   tasks: [],
-  issues: [],
   errors: {},
 };
 
@@ -41,7 +39,6 @@ export const entriesOf = ({
   agents,
   tasks,
   prs,
-  issues,
   plans,
   workflows,
   designs,
@@ -54,7 +51,6 @@ export const entriesOf = ({
   ...agents.map(agentEntry),
   ...tasks.map(taskEntry),
   ...prs.map(prEntry),
-  ...issues.map(issueEntry),
   ...(plans?.list ?? []).map(planEntry),
   ...(workflows?.runs ?? []).map(runEntry),
   ...(designs ?? []).map(designEntry),

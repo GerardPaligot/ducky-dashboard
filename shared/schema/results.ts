@@ -2,6 +2,7 @@ import { z } from "zod";
 import { accountId } from "./accounts.ts";
 import { text } from "./basics.ts";
 import { cost } from "./costs.ts";
+import { findingKind } from "./finding-kinds.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { provider } from "./tools.ts";
@@ -106,6 +107,10 @@ export const resultFinding = z.object({
   problem: text.optional(),
   // The owner chose the importance or the group.
   byYou: z.literal(true).optional(),
+  // What its bot said that it is. Absent for one from before the kinds.
+  kind: findingKind.optional(),
+  // An improvement that nobody was asked to correct.
+  unasked: z.literal(true).optional(),
 });
 
 export type ResultFinding = z.infer<typeof resultFinding>;

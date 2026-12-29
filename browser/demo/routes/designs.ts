@@ -1,3 +1,4 @@
+import { chiefOfSteps } from "../../../shared/talks.ts";
 import { nextOf } from "../../../shared/approval.ts";
 import {
   changeMessage,
@@ -141,6 +142,7 @@ function shown(record: Record, data: Snapshot): ShownDesign {
     designer: { agentId, botId, orchestrator },
     opinion: opinionOf(record, data),
     builder: { requestId: build.requestId, botId: build.bot?.id },
+    chief: chiefOfSteps(build.workflow),
   };
 }
 

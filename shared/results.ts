@@ -42,12 +42,21 @@ export const importanceNames: Record<Importance, string> = {
 
 export const unjudged = "Not judged";
 
-export const fateNames: Record<Fate, string> = {
+// What became of a finding. One that nobody was asked to correct is not left open.
+export type Outcome = Fate | "unasked";
+
+export const outcomes: Outcome[] = [...fate.options, "unasked"];
+
+export const outcomeOf = ({ fate, unasked }: ResultFinding): Outcome =>
+  unasked ? "unasked" : fate;
+
+export const fateNames: Record<Outcome, string> = {
   fixed: "Fixed",
   refused: "Refused",
   open: "Left open",
   closed: "Closed without an answer",
   unknown: "Not known, because it has no thread",
+  unasked: "Nobody asked for its correction",
 };
 
 export const endNames: Record<StepEnd, string> = {
@@ -143,7 +152,10 @@ export type BotResults = {
   unjudged: ResultFinding[];
   // No other bot found the problem. Only among the findings that somebody judged.
   only: ResultFinding[];
-  fates: Record<Fate, ResultFinding[]>;
+  fates: Record<Outcome, ResultFinding[]>;
+  // Its bot said that it is a bug, and the judgment says less. Then the other way round.
+  saidBug: ResultFinding[];
+  missedBug: ResultFinding[];
   // How its steps ended, also those that did not start.
   ends: Record<StepEnd, number>;
   // Those that did not start.
@@ -172,8 +184,8 @@ export const stepsById = ({ steps }: Pick<Results, "steps">) =>
   new Map(steps.map((s) => [s.id, s]));
 
 function fatesOf(findings: ResultFinding[]) {
-  const fates = counts(fate.options);
-  for (const finding of findings) fates[finding.fate].push(finding);
+  const fates = counts(outcomes);
+  for (const finding of findings) fates[outcomeOf(finding)].push(finding);
   return fates;
 }
 
@@ -235,6 +247,14 @@ export function resultsOf(
   const started = steps.filter(hasStarted);
   const cost = addCosts(started.map((s) => s.cost?.known));
   const bugs = problems(byImportance.bug);
+  const misjudged = (said: boolean) =>
+    findings.filter(
+      ({ importance, kind }) =>
+        kind &&
+        importance &&
+        (kind === "bug") === said &&
+        (importance === "bug") !== said,
+    );
   return {
     ...{ pulls, fates, ends, cost, bugs },
     left: steps.filter((s) => s.end === "skipped" || s.end === "unstarted"),
@@ -242,6 +262,7 @@ export function resultsOf(
     unsure: quiet.filter((n) => !isKnown(n)),
     importance: byImportance,
     unjudged: findings.filter((f) => !f.importance),
+    ...{ saidBug: misjudged(true), missedBug: misjudged(false) },
     only: findings.filter((f) => isOnly(f, results, all)),
     worked: median(started.flatMap((s) => workedFor(s) ?? [])),
     waited: median(started.map((s) => sumOf(s.waited))),
@@ -383,7 +404,7 @@ export function broughtIn(
     reviewers: reviewersIn(results, projectId).flatMap((botId) => {
       const about = { days, now, projectId };
       const { fates, pulls } = resultsOf(results, botId, about);
-      const comments = fate.options.flatMap((id) => fates[id]);
+      const comments = outcomes.flatMap((id) => fates[id]);
       return pulls.length || comments.length
         ? [{ botId, comments, fates, pulls }]
         : [];
@@ -777,79 +798,3 @@ export const typeOf = (title: string): ChangeType =>
 export const repairsSomething = (title: string) =>
   ["fix", "revert"].includes(typeOf(title)) ||
   /\b(bugs?|crash(es)?|regressions?|broken|fix(es|ed)?)\b/i.test(title);
-
-const columns = [
-  ...["record", "id", "bot", "use", "task", "pull", "started", "ended"],
-  ...["end", "reason", "worked_ms", "waited_place_ms", "waited_ci_ms"],
-  ...["waited_you_ms", "asked_ms", "model", "reasoning", "account"],
-  ...["instructions", "findings", "input_tokens", "output_tokens"],
-  ...["cache_read_tokens", "cache_write_tokens", "cost_usd", "result"],
-  ...["commit", "lines", "files", "importance", "problem", "by_you", "type"],
-  ...["ci_failures", "sent_back", "conflicts", "questions", "changes"],
-  "caused_by",
-] as const;
-
-type Row = Partial<Record<(typeof columns)[number], string | number>>;
-
-// A sheet runs a cell that starts with one of these.
-const cell = (value: string | number = "") => {
-  const text = String(value);
-  const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
-
-// One line for each step, finding, pull request, task and problem. `nameOf` gives the name
-// of a bot.
-export function toCsv(
-  results: Results,
-  nameOf: (botId: string) => string | undefined,
-): string {
-  const steps = stepsById(results);
-  const bot = (id?: string) => (id ? (nameOf(id) ?? id) : "Unknown");
-  const waits = ({ place, ci, you }: Waits): Row => ({
-    ...{ waited_place_ms: place, waited_ci_ms: ci, waited_you_ms: you },
-  });
-  const rows: Row[] = [
-    ...results.steps.map((s): Row => {
-      const { amount, tokens } = s.cost?.known ?? {};
-      return {
-        ...{ record: "step", id: s.id, use: s.use, task: s.taskId },
-        ...{ bot: s.botId ? bot(s.botId) : "", pull: s.pull },
-        ...{ started: s.startedAt, ended: s.endedAt, end: s.end },
-        ...{ reason: s.reason, worked_ms: workedFor(s), asked_ms: s.asked },
-        ...waits(s.waited),
-        ...{ model: s.model, reasoning: s.reasoning, account: s.account },
-        ...{ instructions: s.instructions, findings: s.findings },
-        ...{ input_tokens: tokens?.input, output_tokens: tokens?.output },
-        cache_read_tokens: tokens?.cacheRead,
-        cache_write_tokens: tokens?.cacheWrite,
-        cost_usd: amount,
-      };
-    }),
-    ...results.findings.map((f): Row => ({
-      ...{ record: "finding", id: f.id, bot: bot(authorOf(f, steps)) },
-      ...{ pull: f.pull, started: f.at, result: f.fate, commit: f.commit },
-      ...{ lines: f.lines, importance: f.importance, problem: f.problem },
-      by_you: f.byYou && "yes",
-    })),
-    ...results.pulls.map((p): Row => ({
-      ...{ record: "pull", id: p.url, pull: p.number, ended: p.mergedAt },
-      ...{ end: p.state, type: p.type, lines: p.lines, files: p.files },
-      ci_failures: p.failures,
-    })),
-    ...results.works.map((w): Row => ({
-      ...{ record: "task", id: w.id, task: w.taskId, pull: w.pull },
-      ...{ started: w.startedAt, ...waits(w.waited) },
-      ...{ sent_back: w.sentBack, conflicts: w.conflicts },
-      ...{ questions: w.questions, asked_ms: w.asked, changes: w.changes },
-    })),
-    ...results.causes.map(({ at, cause, item }): Row => ({
-      ...{ record: "problem", started: at, caused_by: cause },
-      ...("taskId" in item ? { task: item.taskId } : { pull: item.pull }),
-    })),
-  ];
-  return [
-    columns.join(","),
-    ...rows.map((row) => columns.map((c) => cell(row[c])).join(",")),
-  ].join("\r\n");
-}

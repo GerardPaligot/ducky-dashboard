@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { type Git } from "./git.ts";
-import { join } from "node:path";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
@@ -61,9 +60,6 @@ import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { createWorkflows } from "./workflows.ts";
-
-// The app whose crashes every older version of Ducky read.
-const formerApp = "com.duckduckgo.mobile.android";
 
 // An agent of a tool that its project does not use any more is still there until it ended
 // and the owner read what it said.
@@ -289,17 +285,6 @@ export function createContext(
         without: without(),
       },
     );
-    if (memory.followed)
-      projects.adoptServices(
-        [...projects.enabled()].find(
-          (id) =>
-            join(id, ".git") === memory.followed ||
-            catalog.sources.some(
-              (s) => s.project.id === id && s.project.canStart,
-            ),
-        ) ?? "",
-        formerApp,
-      );
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
     trackProblems(projects, catalog, toolsOf, services.failures);

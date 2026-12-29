@@ -1,5 +1,7 @@
 import {
+  sameRepository,
   type Progress,
+  type RepositoryRequest,
   type UpdateRequest,
   type UpdateStatus,
 } from "../../../shared/schema/updates.ts";
@@ -7,7 +9,10 @@ import { ago, commitId, days, pullUrl } from "../data/basics.ts";
 import { type Call, type Route } from "../route.ts";
 import { changed } from "../state.ts";
 
+const own = "example/ducky";
+
 let status: UpdateStatus = {
+  repository: own,
   live: { commit: commitId("1a2b3c4"), date: days(3) },
   previous: { commit: commitId("9f8e7d6"), date: days(6) },
   offer: {
@@ -28,8 +33,15 @@ function show(next: UpdateStatus) {
   changed();
 }
 
+// The demo knows no other repository, so its offer stays the same.
+function follow(wanted: string | null) {
+  const repository = wanted ?? own;
+  const other = !sameRepository(repository, own) || undefined;
+  show({ ...status, repository, other });
+}
+
 function begin({ type, commit }: UpdateRequest) {
-  const { live, previous, offer } = status;
+  const { live, previous, offer, repository } = status;
   const run = (step: Progress["step"], active: boolean) => ({
     commit,
     step,
@@ -37,10 +49,11 @@ function begin({ type, commit }: UpdateRequest) {
     active,
   });
   // Both versions are complete, so only the restart is left.
-  show({ live, run: run("restart", true), sending: 0 });
+  show({ live, repository, run: run("restart", true), sending: 0 });
   setTimeout(
     () =>
       show({
+        repository,
         live: { commit, date: (type === "update" ? offer : previous)?.date },
         previous: live,
         offer: type === "update" ? undefined : offer,
@@ -57,5 +70,10 @@ export const updates: Route[] = [
     method: "POST",
     path: "/api/update",
     answer: ({ value }: Call<UpdateRequest>) => begin(value),
+  },
+  {
+    method: "POST",
+    path: "/api/update/repository",
+    answer: ({ value }: Call<RepositoryRequest>) => follow(value.repository),
   },
 ];

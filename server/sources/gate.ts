@@ -28,7 +28,7 @@ type RepositoryIn = (args: string[]) => string | undefined;
 type Services = Pick<DuckyProject, "services">[];
 
 const keysOf = ({ services }: Services[number]) => {
-  const { code, crashes, tasks } = services;
+  const { code, tasks } = services;
   const repository = code.repository.toLowerCase();
   return [
     { role: "code", key: repository, pausedAt: code.pausedAt },
@@ -37,20 +37,11 @@ const keysOf = ({ services }: Services[number]) => {
       key: listKey({ repository, tasks: tasks.source }),
       pausedAt: tasks.pausedAt,
     },
-    ...(crashes
-      ? [
-          {
-            role: "crashes",
-            key: crashes.app.toLowerCase(),
-            pausedAt: crashes.pausedAt,
-          } as const,
-        ]
-      : []),
   ] as const;
 };
 
 // Knows what the projects use, so that nothing else is read. Two projects can share a
-// repository, a list or an app, which is paused only once both paused it.
+// repository or a list, which is paused only once both paused it.
 export function createGate() {
   // Undefined until the projects are known, and then everything can be read.
   let known: Map<string, boolean> | undefined;

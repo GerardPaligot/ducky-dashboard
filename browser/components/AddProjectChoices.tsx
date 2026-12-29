@@ -8,8 +8,6 @@ import {
   AgentsChoice,
   chosenTasks,
   CodeChoice,
-  CrashesChoice,
-  crashesReady,
   listedWith,
   LostList,
   taskOptions,
@@ -18,7 +16,6 @@ import {
   toolsIn,
   withoutAgents,
   withoutTasks,
-  type Crashes,
   type Listed,
   type Tools,
 } from "./ServiceChoices.tsx";
@@ -118,7 +115,7 @@ export function AddProjectChoices({
     return {
       tracker:
         code || taken.some((tasks) => !hasList({ tasks }))
-          ? suggestedTracker(home, taken)
+          ? suggestedTracker(home, taken, data.projects ?? [])
           : tracker,
     };
   });
@@ -149,9 +146,6 @@ export function AddProjectChoices({
     .filter((t) => own.includes(t.id) && !t.problem)
     .map((t) => t.id);
   const linked = tasks && links.find((l) => sameSource(l.tasks, tasks));
-  // Until the owner chooses, tasks that are linked again keep their app.
-  const [reported, setReported] = useState<{ app: Crashes }>();
-  const crashes = reported ? reported.app : linked?.app;
   // Linking the same tasks again can use the place that they had.
   const mainFree = !links.some(
     (l) => l.workspaceId === folder.id && !(l === linked && l.gone),
@@ -172,7 +166,6 @@ export function AddProjectChoices({
     tools?: boolean;
     tasks?: boolean;
     code?: boolean;
-    crashes?: boolean;
     workspace?: boolean;
     bots?: boolean;
   }>(added && tracker !== "none" ? { tasks: true } : {});
@@ -180,7 +173,6 @@ export function AddProjectChoices({
     tools: !idle && !usable.length,
     tasks: !!unchosen,
     code: false,
-    crashes: !crashesReady(crashes),
     workspace: !mainFree,
     bots: false,
     ...opened,
@@ -208,7 +200,6 @@ export function AddProjectChoices({
     !conflict &&
     !silent.length &&
     (idle || !!usable.length) &&
-    (!tasks || crashesReady(crashes)) &&
     (tasks
       ? place === "main" ||
         (place === "new"
@@ -222,8 +213,8 @@ export function AddProjectChoices({
     onChange();
   }
   // What Ducky saves about a project beside its folder.
-  const linkOf = (tasks: TaskSource, app?: string) => ({
-    ...{ tasks, app, code: code ? undefined : ("none" as const) },
+  const linkOf = (tasks: TaskSource) => ({
+    ...{ tasks, code: code ? undefined : ("none" as const) },
     agents: idle ? ("none" as const) : undefined,
   });
   const submit = () => {
@@ -235,11 +226,11 @@ export function AddProjectChoices({
         sourceId: folder.id,
         orchestrators: tasks ? own : adding,
         ...(returning && {
-          ...linkOf(returning.tasks, returning.app),
+          ...linkOf(returning.tasks),
           workspaceId: returning.workspaceId,
         }),
         ...(tasks && {
-          ...linkOf(tasks, crashes?.trim()),
+          ...linkOf(tasks),
           ...(place === "new"
             ? { workspaceName: name.trim(), orchestrator: builder }
             : { workspaceId: place === "main" ? folder.id : workspace }),
@@ -474,19 +465,6 @@ export function AddProjectChoices({
               )
             }
           />
-          {tasks && (
-            <CrashesChoice
-              value={crashes}
-              open={open.crashes}
-              toggle={() => toggle("crashes")}
-              onChange={(value) => {
-                setReported({ app: value });
-                // It stays open once the ID is complete.
-                setOpened({ ...opened, crashes: true });
-                onChange();
-              }}
-            />
-          )}
         </section>
         {tasks && !alive && (
           <Choice

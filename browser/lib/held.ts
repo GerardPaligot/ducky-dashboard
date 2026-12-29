@@ -64,7 +64,6 @@ export function projectView(projectId: string, data: Snapshot): Snapshot {
       )
       // Reviews says it, and not the page of a project.
       .map((pr) => ({ ...pr, reviewRequestedFromMe: false })),
-    issues: [],
     errors: data.errors,
   };
 }

@@ -1,162 +1,23 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
-import { mainAnswer } from "./fixture.ts";
-import { enable } from "./prepared.fixture.ts";
-import { fakeServices } from "./services.fixture.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test, type TestContext } from "node:test";
-import { updateStatus } from "../shared/schema/updates.ts";
-import { createDucky } from "./server.ts";
-import { type Services } from "./services.ts";
-import { branch, refused, sha } from "../services/github/health.fixture.ts";
-import { readMain } from "../services/github/main.ts";
-import { type Level } from "./sources/pace.ts";
+import { test } from "node:test";
+import { refused, sha } from "../services/github/health.fixture.ts";
 import { backUp, releaseCopy } from "./storage/backups.ts";
-import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
+import { lockReleases, writeProgress } from "./storage/release.ts";
 import { openUpdates, startJob, startPreparation } from "./updates.ts";
 
-const id = (digit: string) => digit.repeat(40);
-const [live, older] = [id("a"), id("b")];
-
-// A live release in a scratch folder, a GitHub and a job that only records.
-async function world(t: TestContext, launch?: () => Promise<unknown>) {
-  const home = folder("updates");
-  const app = join(home, "releases", live);
-  for (const path of [
-    join(app, "deploy/gateway"),
-    join(home, "releases", older),
-  ])
-    mkdirSync(path, { recursive: true });
-  writeFileSync(join(app, "deploy/mac-services.mjs"), "services");
-  writeFileSync(join(app, "deploy/gateway/gateway.conf"), "gateway");
-  writeFileSync(join(app, "release.json"), '{"date":"2026-01-01T00:00:00Z"}');
-  symlinkSync(join("releases", live), join(home, "current"));
-  symlinkSync(join("releases", older), join(home, "previous"));
-  const dbPath = join(home, "projects.sqlite");
-  const same = {
-    services: gitId(join(app, "deploy/mac-services.mjs")),
-    gateway: gitId(join(app, "deploy/gateway")),
-  };
-  type Commit = Parameters<typeof mainAnswer>[0][number];
-  let main: Commit[] | undefined = [];
-  const started: string[][] = [];
-  const prepared: string[][] = [];
-  const stopped: string[] = [];
-  let end = (_worked: boolean) => {};
-  let duringRead = () => {};
-  let refuse = false;
-  let level: Level = "normal";
-  // What GitHub says about the checks of these commits.
-  let g: ReturnType<typeof branch> | undefined;
-  const options = {
-    folder: home,
-    app,
-    dbPath,
-    limits: { level: () => level },
-    readMain: () =>
-      readMain(async (command, args) => {
-        duringRead();
-        if (!main) throw Error("secret");
-        if (g && !args.at(-1)!.includes("gateway"))
-          return g.read(command, args);
-        return mainAnswer(main.map((c) => ({ ...same, ...c })));
-      }),
-    start: async (_: string, args: string[]) => {
-      if (refuse) throw Error("secret");
-      started.push(args);
-    },
-    prepare(_: string, args: string[]) {
-      prepared.push(args);
-      let ends = (_worked: boolean) => {};
-      const ended = new Promise<boolean>((resolve) => (ends = resolve));
-      end = ends;
-      const stop = () => {
-        stopped.push(args[2]);
-        ends(false);
-      };
-      return { ended, stop };
-    },
-  };
-  // Ducky asks a tool only when it has a project.
-  const projects = join(folder("updates-projects"), "projects.sqlite");
-  enable(projects, "/ducky-test/app");
-  const serve = async () => {
-    const services = {
-      ...fakeServices,
-      updates: openUpdates(options),
-      dbPath: projects,
-      orchestrators: [
-        {
-          id: "paseo",
-          inventory: async () => {
-            await launch?.();
-            throw Error("secret");
-          },
-        },
-      ],
-      readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
-    } as unknown as Services;
-    const server = createDucky(services).local.listen(0, "127.0.0.1");
-    t.after(() => server.close());
-    await once(server, "listening");
-    const origin =
-      "http://127.0.0.1:" + (server.address() as { port: number }).port;
-    const status = async () =>
-      updateStatus.parse(await (await fetch(origin + "/api/update")).json());
-    let token = "";
-    const post = async (path: string, body: unknown) => {
-      token ||= (await (await fetch(origin + "/api/snapshot")).json()).csrf;
-      const response = await fetch(origin + path, {
-        method: "POST",
-        headers: {
-          Origin: origin,
-          "Content-Type": "application/json",
-          "X-Ducky-Token": token,
-        },
-        body: JSON.stringify(body),
-      });
-      return { status: response.status, body: await response.json() };
-    };
-    return { status, post };
-  };
-  return {
-    ...(await serve()),
-    serve,
-    folder: home,
-    dbPath,
-    started,
-    prepared,
-    // The commits whose preparation Ducky asked for, or stopped.
-    commits: () => ({ prepared: prepared.map((args) => args[2]), stopped }),
-    // The last preparation ends. Without `made`, it had nothing to do.
-    end(worked: boolean, made = worked) {
-      if (made)
-        mkdirSync(join(home, "ready", prepared.at(-1)![2]), {
-          recursive: true,
-        });
-      end(worked);
-    },
-    duringRead: (step: () => void) => (duringRead = step),
-    options,
-    publish: (...commits: Commit[]) => (main = commits),
-    checks: (commits: Parameters<typeof branch>[0]) => (g = branch(commits)),
-    silence: () => (main = undefined),
-    level: (value: Level) => (level = value),
-    refuse: (value: boolean) => (refuse = value),
-  };
-}
+import { ask, id, live, older, own, world } from "./updates.fixture.ts";
 
 test("An update lists the pull requests between the live version and the offer", async (t) => {
   const f = await world(t);
@@ -178,6 +39,7 @@ test("An update lists the pull requests between the live version and the offer",
     ["Second", "First", "Pushed without a review"],
   );
   assert.equal(offer?.gateway, false);
+  assert.equal(offer?.gatewayCommands, undefined);
   assert.equal(offer?.commands, undefined);
   assert.deepEqual(held, { commit: id("5"), ci: "pending" });
 });
@@ -284,7 +146,7 @@ test("The page can only ask for the offer or the previous version, once", async 
   assert.equal(f.started.length, 1);
   assert.deepEqual(f.started[0], [
     join(f.folder, "releases", live, "deploy/release.mjs"),
-    ...["update", id("4"), "2026-01-03T10:00:00Z"],
+    ...["update", id("4"), "2026-01-03T10:00:00Z", own],
   ]);
   assert.equal((await f.status()).run?.step, "start");
 });
@@ -297,7 +159,14 @@ test("A change of the macOS services gives commands instead", async (t) => {
   );
   const { offer } = await f.status();
   assert.equal(offer?.gateway, true);
-  assert.match(offer!.commands!.join("\n"), /remote:setup[^]*npm run release/);
+  const refresh = "git switch main && git pull && npm ci";
+  // Without values, because the setup knows those of today.
+  assert.deepEqual(offer!.commands, [
+    ...[refresh, "npm run remote:setup", "npm run release"],
+  ]);
+  assert.deepEqual(offer!.gatewayCommands, [
+    ...[refresh, "npm run remote:setup -- gateway"],
+  ]);
   assert.deepEqual(f.prepared, []);
   const refused = await f.post("/api/update", {
     type: "update",
@@ -338,9 +207,6 @@ test("An update that macOS does not start is a failure, and can be tried again",
   assert.equal((await ask()).status, 200);
 });
 
-const ask = (type: string, commit: string) =>
-  ["/api/update", { type, commit }] as const;
-
 test("Ducky prepares the offer once, and then says that it is ready", async (t) => {
   const f = await world(t);
   f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
@@ -351,7 +217,7 @@ test("Ducky prepares the offer once, and then says that it is ready", async (t) 
   assert.deepEqual(f.prepared, [
     [
       join(f.folder, "releases", live, "deploy/release.mjs"),
-      ...["prepare", id("4"), "2026-01-03T10:00:00Z"],
+      ...["prepare", id("4"), "2026-01-03T10:00:00Z", own],
     ],
   ]);
   f.end(true);

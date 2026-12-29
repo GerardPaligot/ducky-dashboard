@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { checkState, lastCheck } from "../shared/final.ts";
+import { isImproving } from "../shared/improvements.ts";
 import { launchesOn } from "../shared/launches.ts";
 import { whySkipped } from "../shared/rules.ts";
 import {
@@ -20,7 +21,7 @@ import { type Worktrees } from "./git.ts";
 import { readFiles } from "./reviews.ts";
 import { heard, type Work } from "./local.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
-import { ok } from "./route.ts";
+import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import { silent } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
@@ -504,6 +505,11 @@ export function createReviews(
     const run = workflows.run(id)!;
     const { late, next, result, rules, skipped, state } = run;
     if (!skipped?.reasons[requestId] || !canReview(run)) return changed();
+    if (isImproving(run))
+      return refuse(
+        409,
+        "The author corrects improvements now. Start this reviewer after that.",
+      );
     const last = lastCheck(run);
     const check = last && checkState(last);
     const without = <T>({ [requestId]: _, ...others }: Record<string, T>) =>

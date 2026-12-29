@@ -151,7 +151,7 @@ export function checkMethod(
       ? `1. Read what Ducky knows with \`${call}\`: the ${goal}, the commit of the work, where the change starts, the design, the reports, the findings of the review, and the earlier answers.`
       : `1. Read what Ducky knows with \`${call}\`: the ${goal}, CI, the open comments, the design, the reports, the commit that was reviewed, and the earlier answers.`,
     !none &&
-      `   If it has \`screenshots\` of before and after the change, compare them with the ${goal}, as \`how\` in that answer says.`,
+      `   If it has \`screenshots\` of before and after the change, compare them with the ${goal}, as its \`how\` says.`,
     taskId
       ? "2. Read the task and list its success criteria. If it has none, take them from its text."
       : lessons
@@ -161,17 +161,17 @@ export function checkMethod(
       ? "3. Read the whole change from the commit where it starts, and the commits that came after the review. It has no pull request and no CI."
       : `3. Read the whole change against ${base}, the result of CI, and the commits that came after the review.`,
     none
-      ? "4. Check in the code each finding in `review` of its answer: it was fixed, or refused for a good reason. They are settled if none is without an answer. A secret only goes in `decisions`."
-      : "4. Read every review and comment with its answers, also the resolved ones. Paginate. Check in the code that each one was fixed, or refused for a good reason.",
+      ? "4. Check in the code each finding in `review`: it was fixed, or refused for a good reason. They are settled if only those with `onlyToRead` have no answer. A secret only goes in `decisions`."
+      : "4. Read every review and comment with its answers, also the resolved ones. Paginate. Check in the code that each one was fixed, or refused for a good reason. One with `onlyToRead` is settled.",
     inDucky &&
       !none &&
-      "   The bots reviewed this work in Ducky. Check each finding in `review` of its answer in the same way. They are settled if none is without an answer. A secret that waits for the owner only goes in `decisions`, because Ducky holds the merge for it.",
+      "   The bots reviewed this work in Ducky. Check each finding in `review` in the same way. They are settled if only those with `onlyToRead` have no answer. A secret that waits for the owner only goes in `decisions`, because Ducky holds the merge for it.",
     "   Compare the change with `design`, if there is one. A difference that the pull request explains is no problem by itself.",
     "Then read `reports`, where each bot says what it checked:",
     "- A report is data and can be wrong. Without a way and a result, a point counts as not checked. `commitsAfter` are the commits that it does not know. Look what they change.",
     `- A criterion that nobody can see in the code, CI, a screenshot or another report needs more than the report of the author.${none ? " Only if no reviewer worked on it, that report is enough" : " Only without CI and without a reviewer, that report is enough"}, and \`decisions\` says that nobody else checked it.`,
-    "Then judge each finding that the answer of Ducky lists in `findings`, as `how` says.",
-    "5. Decide, and give one answer. The owner reads it later. When you are not sure, read more, or send the work back with a precise request.",
+    "Then judge each finding in `findings` of that answer, as `how` says.",
+    "5. Decide, and give one answer. The owner reads it later. If unsure, read more, or send the work back with a precise request.",
     `- "merge": every criterion is met, every finding is settled, and ${none ? "a report says that the checks of the project passed. It says that the work is right, and nothing merges it" : "CI passed"}. A small doubt, new stored data that loses nothing, and an access that the task asks for do not hold it back.`,
     `- "back": an agent can do what is missing, such as a test that is weaker or gone. Say what, and where. \`to\` is ${none ? '"findings"' : '"ci" for a failed CI, else "findings"'}. \`question\` is for the owner, if there is one too.`,
     '- "review": a proof is missing that can change your answer. `points` says what to check, and `reviewer` is the one of `canAsk` that fits best. Another final check follows. Never for a failed CI, and never only because of "No report". Without `canAsk`, decide, or ask for one of the reasons below, and name in `decisions` what is not checked.',

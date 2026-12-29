@@ -21,8 +21,6 @@ export interface Service {
   runs(command: string): boolean;
   // It is an app on this computer, so its failures say nothing about the network.
   tool?: true;
-  // Where its command runs, below the home folder. Without it, in the checkout of Ducky.
-  runsIn?: string;
   // What its command finds in its environment.
   env?: Record<string, string>;
   // What to add to a command, so that the headers of the answer come before its body.
@@ -38,7 +36,6 @@ export interface Service {
   agents?: AgentsWords;
   tasks?: TasksWords;
   code?: CodeWords;
-  crashes?: CrashesWords;
 }
 
 // A project, for what depends on its list and on its repository.
@@ -139,20 +136,6 @@ export interface CodeWords {
   };
 }
 
-export interface CrashesWords {
-  id: string;
-  errors: string;
-  // Whether this is the ID of an app there.
-  isApp(app: string): boolean;
-  example: string;
-  // What its list has.
-  shows: string;
-  // Why the page has no details of a report.
-  unread: string;
-  // The start of the instructions of an agent about a report.
-  prompt(kind: string, id: string): string;
-}
-
 export interface TasksWords {
   // What the page calls the service of this role, and its ID there.
   id: string;
@@ -188,8 +171,6 @@ export interface TasksWords {
   agentLabel?: string;
   // Whether the list is what is below this task.
   isParent?(source: TaskSource, taskId?: string): boolean;
-  // Whether a new project of this repository starts with this service.
-  suits?(repository: string): boolean;
   // A merge closes the task that its pull request names.
   closedByMerge?: true;
   // Ducky can complete a task there, with a comment.
@@ -218,6 +199,8 @@ export interface TasksWords {
     invalid: string;
     unknown: string;
     kinds: Record<string, string>;
+    // The name of the choice between the places that an account has, when it has several.
+    places?: string;
   };
   // For a list that another project of the folder has already, in the form and at the end.
   taken: { chosen: string; linked: string };

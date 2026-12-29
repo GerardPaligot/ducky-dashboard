@@ -110,7 +110,7 @@ async function world(t: TestContext) {
     ...fakeServices,
     dbPath,
     orchestrators: [paseo, orca],
-    readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+    readSources: async () => ({ tasks: [], prs: [], errors: {} }),
   });
   local.listen(0, "127.0.0.1");
   t.after(() => local.close());

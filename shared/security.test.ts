@@ -17,7 +17,7 @@ const prompt = (profile: ProfileId, more: Partial<LaunchRequest> = {}) =>
       ...{ provider: "codex", instructions: "", ...more },
     },
     {
-      ...{ agents: [], errors: {}, issues: [], tasks: [] },
+      ...{ agents: [], errors: {}, tasks: [] },
       prs: [
         {
           ...{ number: 7, title: "Change", url, branch: "topic" },

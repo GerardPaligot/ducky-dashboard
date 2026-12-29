@@ -36,7 +36,7 @@ const decided = [
   { ...second, answer: "refused" as const },
 ];
 const data = (value: Lesson, more?: Partial<Snapshot>): Snapshot => ({
-  ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+  ...{ agents: [], tasks: [], prs: [], errors: {} },
   projects: [project],
   lessons: { list: [value], weekly: [] },
   ...more,

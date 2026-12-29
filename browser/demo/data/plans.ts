@@ -38,7 +38,6 @@ export const plans: Snapshot["plans"] = {
         prompt: launchPrompt(request, {
           agents: [],
           errors: {},
-          issues: [],
           projects,
           prs,
           tasks,

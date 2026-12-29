@@ -3,7 +3,10 @@ import { codeName, codeOf } from "../services/index.ts";
 // a finding can hold, and what the pull request says about it.
 import { answeredBefore } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
+import { correctsNames } from "./finding-kinds.ts";
+import { isHeld } from "./improvements.ts";
 import { leakIn, titleIn } from "./lessons.ts";
+import { type FindingKind } from "./schema/finding-kinds.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import {
   onPull,
@@ -27,6 +30,32 @@ export const fixesPath = "/api/fixes";
 export const placeNames: Record<ReviewPlace["in"], string> = {
   [onPull]: `On ${codeName()}`,
   ducky: "In Ducky first",
+};
+
+// What two projects say differently about their review. With `stays`, nothing goes to a pull
+// request.
+export const placeDifferences = (
+  a: ReviewPlace,
+  b: ReviewPlace,
+  stays: boolean,
+) => {
+  const says = ({ corrects, in: place, summary }: ReviewPlace) => [
+    !stays && ["Where the bots review", placeNames[place]],
+    !stays &&
+      a.in === "ducky" &&
+      b.in === "ducky" && [
+        "Add a summary to the pull request",
+        summary ? "Yes" : "No",
+      ],
+    ["What does it correct?", correctsNames[corrects ?? "all"]],
+  ];
+  const after = says(b);
+  return says(a).flatMap((row, i) => {
+    const now = after[i];
+    return row && now && row[1] !== now[1]
+      ? [{ what: row[0], before: row[1], after: now[1] }]
+      : [];
+  });
 };
 
 // How long the text of a finding stays after the end of its task.
@@ -207,11 +236,18 @@ export function fixRules(
 const isOpenSecret = ({ replacedAt, secret }: LocalFinding) =>
   !!secret && !replacedAt;
 
+const fixedAs = (findings: LocalFinding[], kind: FindingKind) =>
+  findings.filter((f) => f.answer?.kind === "fixed" && f.kind === kind).length;
+
 export const countFindings = (findings: LocalFinding[]): FindingCounts => ({
   found: findings.length,
   fixed: findings.filter((f) => f.answer?.kind === "fixed").length,
   refused: findings.filter((f) => f.answer?.kind === "refused").length,
-  open: findings.filter((f) => !f.answer).length,
+  open: findings.filter((f) => !f.answer && !isHeld(f)).length,
+  toRead: findings.filter(isHeld).length,
+  fixedBugs: fixedAs(findings, "bug"),
+  fixedTests: fixedAs(findings, "test"),
+  fixedImprovements: fixedAs(findings, "improvement"),
   secrets: findings.filter(isOpenSecret).length,
 });
 
@@ -221,7 +257,10 @@ export const unansweredIn = (
   { anyway }: Pick<LocalWork, "anyway"> = {},
 ) =>
   findings.filter(
-    (f) => !f.answer && !(anyway && Date.parse(f.at) <= Date.parse(anyway)),
+    (f) =>
+      !f.answer &&
+      !isHeld(f) &&
+      !(anyway && Date.parse(f.askedAt ?? f.at) <= Date.parse(anyway)),
   );
 
 // What keeps Ducky from opening or merging the pull request by itself.
@@ -271,10 +310,8 @@ const cut = (text: string, longest: number) => {
 };
 
 // One that was not fixed, and why.
-function lineOf(
-  { answer, file, line, secret, text, type }: LocalFinding,
-  longest: number,
-) {
+function lineOf(finding: LocalFinding, longest: number) {
+  const { answer, file, line, secret, text, type } = finding;
   // The history shows where it was, so the pull request does not help to find it. The
   // reason could.
   if (secret)
@@ -282,7 +319,9 @@ function lineOf(
   const became =
     answer?.kind === "refused"
       ? `Refused: ${cut(answer.reason ?? "no reason is left", longest)}`
-      : "Not answered.";
+      : isHeld(finding)
+        ? "Improvement, not asked for."
+        : "Not answered.";
   if (text === undefined) return `- ${type}. ${became}`;
   return `- ${type} in ${file}${line ? ":" + line : ""}. ${cut(text, longest)} ${became}`;
 }
@@ -290,11 +329,13 @@ function lineOf(
 // What the pull request says about the review. Inside a fence, the page makes no link of a
 // name, a number or an address, and nobody gets a message.
 export function reviewSummary(findings: LocalFinding[]): string {
-  const { fixed, found, open, refused } = countFindings(findings);
+  const { fixed, found, open, refused, toRead } = countFindings(findings);
   const parts = [
     fixed && `${fixed} fixed`,
     refused && `${refused} refused`,
     open && `${open} not answered`,
+    toRead &&
+      `${toRead} ${toRead === 1 ? "improvement" : "improvements"} left to read`,
   ].filter(Boolean);
   const title =
     "Reviewed before this pull request. " +

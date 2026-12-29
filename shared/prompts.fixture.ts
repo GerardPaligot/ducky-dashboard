@@ -48,7 +48,7 @@ export function messages({ taskId, tasks } = lists[0]) {
     tasks,
   });
   const data: Snapshot = {
-    ...{ agents: [], errors: {}, issues: [], tasks: [], projects: [project] },
+    ...{ agents: [], errors: {}, tasks: [], projects: [project] },
     findings: [{ url, open: [5], requestId: uuid }],
     prs: [
       {
@@ -138,7 +138,7 @@ export function rareMessages({ taskId, tasks } = lists[0]) {
     ...{ file: "AGENTS.md", comments: [{ id: 1, pull: 9 }] },
   };
   const data: Snapshot = {
-    ...{ agents: [], errors: {}, issues: [], projects: [project], prs: [] },
+    ...{ agents: [], errors: {}, projects: [project], prs: [] },
     tasks: [
       task(taskId, childOf(0)),
       ...Array.from({ length: 13 }, (_, n) => task(childOf(n + 1), taskId)),

@@ -221,7 +221,6 @@ export async function checkFolder(
         workspaceId: p.workspaceId,
         workspaceName: p.workspaceName,
         gone: !catalog.errors.length && isGone(p, repository, workspaces),
-        app: p.services.crashes?.app,
       })),
   };
 }

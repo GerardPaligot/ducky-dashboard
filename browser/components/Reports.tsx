@@ -9,6 +9,7 @@ import {
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { counted } from "../lib/results.ts";
+import { Kind, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";
 
@@ -17,18 +18,9 @@ export const reportTones: Record<ShownReport["state"], string> = {
   missing: "idle",
 };
 
-// What each bot of a task says that it checked. An agent wrote each text, so it is never
-// more than text.
-export function Reports({
-  run,
-  last,
-}: {
-  run: ShownRun;
-  // The last commit of the work, if the page knows it.
-  last?: string;
-}) {
-  const { id, reports = [] } = run;
-  const { data, error, isFetching, refetch } = useQuery<TaskReview>({
+// The reports of a task with their texts.
+export const useReports = ({ id, reports = [] }: ShownRun) =>
+  useQuery<TaskReview>({
     // The snapshot has only the states, which say when there is something new to read.
     queryKey: ["task-reports", id, reports],
     placeholderData: (old) => old,
@@ -41,6 +33,19 @@ export function Reports({
         failure: "Ducky could not read the reports.",
       }),
   });
+
+// What each bot of a task says that it checked. An agent wrote each text, so it is never
+// more than text.
+export function Reports({
+  run,
+  last,
+}: {
+  run: ShownRun;
+  // The last commit of the work, if the page knows it.
+  last?: string;
+}) {
+  const { reports = [] } = run;
+  const { data, error, isFetching, refetch } = useReports(run);
   return (
     <>
       {error && (
@@ -92,7 +97,7 @@ function Report({
     </>
   );
   if (!report) return <li className="report-head">{head}</li>;
-  const { checked, criteria, notChecked } = report;
+  const { checked, criteria, notChecked, said } = report;
   return (
     <li>
       <details>
@@ -115,6 +120,19 @@ function Report({
               {criteria.map(({ about, number, state }) => (
                 <li key={number}>
                   {number}. {about}: <b>{state}</b>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!!said?.length && (
+          <>
+            <h5>Findings</h5>
+            <ul>
+              {said.map(({ about, kind, number, proof, secret }) => (
+                <li key={number}>
+                  <Kind kind={kind} /> {about}
+                  <Proof {...{ kind, proof, secret }} />
                 </li>
               ))}
             </ul>

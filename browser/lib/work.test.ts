@@ -58,6 +58,7 @@ import {
 } from "./work.ts";
 import { lessonNeed } from "./lessonsWork.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
+import { countFindings } from "../../shared/local.ts";
 import { withProgress } from "../../shared/progress.ts";
 import { withServices } from "../../shared/services.ts";
 
@@ -91,7 +92,6 @@ const data: Snapshot = {
   tasks: [task("99"), task("42")],
   // Checkout first is the order that used to win a number-only match.
   prs: [checkout, tools],
-  issues: [],
   errors: {},
 };
 
@@ -726,7 +726,7 @@ test("A workflow needs attention once, and its agents again only for later work"
   const id = "00000000-0000-4000-8000-000000000001";
   const at = "2026-01-01T12:00:00.000Z";
   const view = (state: RunState, updatedAt = at): Snapshot => ({
-    ...{ prs: [], issues: [], errors: {}, tasks: [task("42")] },
+    ...{ prs: [], errors: {}, tasks: [task("42")] },
     agents: [{ ...agent, status: "failed", taskId: "42", updatedAt }],
     assignments: [
       {
@@ -790,7 +790,7 @@ test("An older security problem needs the owner, although a workflow speaks for 
   }));
   const items = (more: Partial<ShownRun>) =>
     queue({
-      ...{ agents, prs: [], issues: [], errors: {}, tasks: [task("42")] },
+      ...{ agents, prs: [], errors: {}, tasks: [task("42")] },
       assignments: reviews,
       workflows: { saved: [], runs: [{ ...run, ...more }] },
     }).map(({ entry, reason, tone }) => [key(entry), reason, tone]);
@@ -824,10 +824,9 @@ test("A resumed workflow has no step left to ask about", () => {
 test("A review in Ducky that waits for the owner needs attention once", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const at = "2026-01-01T12:00:00.000Z";
-  const counts = { found: 1, fixed: 0, refused: 0, open: 1, secrets: 0 };
   const keys = (more: Partial<ShownRun>) =>
     queue({
-      ...{ prs: [], issues: [], errors: {}, tasks: [task("42")] },
+      ...{ prs: [], errors: {}, tasks: [task("42")] },
       agents: [{ ...agent, status: "failed", taskId: "42" }],
       assignments: [
         {
@@ -851,7 +850,7 @@ test("A review in Ducky that waits for the owner needs attention once", () => {
         ],
       },
     }).map(({ entry }) => key(entry));
-  const local = { ...counts, sends: [], unanswered: true as const };
+  const local = { ...countFindings([]), sends: [], unanswered: true as const };
   assert.deepEqual(keys({ local }), ["Workflow:" + id]);
   assert.ok(!keys({ local, dismissed: true }).includes("Workflow:" + id));
   // On GitHub, the agent that did not answer says it.
@@ -875,7 +874,7 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
     } = {},
   ) => {
     const view: Snapshot = {
-      ...{ agents: [], issues: [], errors: {}, tasks: [task("42")] },
+      ...{ agents: [], errors: {}, tasks: [task("42")] },
       prs: [pull],
       plans: { paused, list: [] },
       projects: [{ id: "p", sourceId: "/app" } as DuckyProject],
@@ -940,7 +939,7 @@ test("the conversation of a project is no work, and belongs to its project", () 
     chat: "b",
   };
   const shown = (agent: Agent): Snapshot => ({
-    ...{ agents: [agent], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [agent], tasks: [], prs: [], errors: {} },
     projects: [project("a", "/app"), project("b", "other")],
   });
   assert.deepEqual(queue(shown(chat)), []);
@@ -986,7 +985,7 @@ test("A design needs attention once, and its designer again only for other work"
     more: Partial<Agent> = {},
     runs: ShownRun[] = [],
   ): Snapshot => ({
-    ...{ prs: [], issues: [], errors: {}, tasks: [task("42")] },
+    ...{ prs: [], errors: {}, tasks: [task("42")] },
     agents: [
       {
         ...agent,
@@ -1103,7 +1102,7 @@ test("a plan needs the owner before its approval, and when a step of it does", (
     state: ShownRoadmap["state"],
     ...states: StepState[]
   ): Snapshot => ({
-    ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+    ...{ agents: [], errors: {}, prs: [], tasks: [] },
     roadmaps: [
       {
         ...{ id: "plan", projectId: "p", createdAt: "", version: "one", state },
@@ -1153,7 +1152,7 @@ const checked = (
   answer: Check["answer"],
   { state, ...more }: Partial<ShownRun> = {},
 ): Snapshot => ({
-  ...{ agents: [], issues: [], errors: {} },
+  ...{ agents: [], errors: {} },
   ...{ prs: [own], tasks: [task("42")] },
   workflows: {
     saved: [],
@@ -1187,7 +1186,7 @@ test("The rules from the reviews need the owner until each one is decided and ap
     state: Lesson["state"],
     rules: Lesson["rules"] = [],
   ): Snapshot => ({
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     projects: [
       withServices({
         ...{ id: "p", name: "Tools", repository: "example/tools" },
@@ -1305,10 +1304,10 @@ test("The place of the reviews and the answers of the owner about them show at o
   const changed = withWorkflow(chosen, { type: "place", ...github });
   assert.deepEqual(changed.places, [github]);
 
-  const counts = { found: 2, fixed: 1, refused: 0, open: 1, secrets: 1 };
+  const all = { ...countFindings([]), found: 2, fixed: 1, open: 1, secrets: 1 };
   const run: ShownRun = {
     ...{ id, projectId: "one", taskId: "1", title: "", createdAt: "" },
-    ...{ steps: [], local: { ...counts, sends: [], unanswered: true } },
+    ...{ steps: [], local: { ...all, sends: [], unanswered: true } },
     state: { kind: "waiting", step: "fix", note: "No answer.", you: true },
   };
   const after = (request: WorkflowRequest) =>
@@ -1454,7 +1453,7 @@ test("A broken default branch needs the owner until something repairs it, in eve
     project("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a12"),
   ];
   const red: Snapshot = {
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     projects: [first, second],
     health: [broken],
   };
@@ -1500,7 +1499,7 @@ test("The workflow of a repair has no task, and still needs the owner when it st
     },
   };
   const view: Snapshot = {
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     workflows: { saved: [], runs: [stopped] },
   };
   assert.deepEqual(
@@ -1559,7 +1558,7 @@ test("A task with a result is not free, and needs attention once when the owner 
       ...{ prNumber: undefined, prRepository: undefined },
     };
     return {
-      ...{ prs: [], issues: [], errors: {}, assignments, completions },
+      ...{ prs: [], errors: {}, assignments, completions },
       tasks: [{ ...task("42"), relations }],
       agents: [
         withProgress(writer, {

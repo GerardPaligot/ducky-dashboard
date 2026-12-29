@@ -12,6 +12,7 @@ import { type Publication } from "../shared/schema/publish.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { reviewAsks, timesAsked } from "../shared/final.ts";
+import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
 import {
   reportFormat,
@@ -67,7 +68,7 @@ const openedByHand = (
 // Each launch and message of a workflow that started and whose bot sends a report, in the
 // order of the work. Never one of the Chief of Staff, or an answer to a blocked agent.
 export function reportersOf({ projects }: Known, run: Run): Reporter[] {
-  const { botId, checks = [], local, next } = run;
+  const { botId, checks = [], improved = [], local, next } = run;
   const code = projects.assignment(run.id);
   const launched = (step: StepId, requestId?: string): Reporter[] => {
     const record = requestId && projects.assignment(requestId);
@@ -98,7 +99,7 @@ export function reportersOf({ projects }: Known, run: Run): Reporter[] {
     ...(next.review ?? []).flatMap((r) => launched("review", r.requestId)),
     ...(next.local
       ? (local?.sends ?? []).flatMap((s) => launched("fix", s.requestId))
-      : launched("fix", next.fix?.requestId)),
+      : [next.fix, ...improved].flatMap((s) => launched("fix", s?.requestId))),
     ...(next.local ? opening : []),
     ...(next.conflicts?.requestIds ?? []).flatMap((id) =>
       launched("conflicts", id),
@@ -228,13 +229,13 @@ export async function describeReports(
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
       const { checked, commit, criteria, findings, goals } = found;
-      const { notChecked, principles } = found;
+      const { notChecked, principles, said } = found;
       return {
         ...who,
         report: {
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
-          ...{ checked, notChecked, criteria, findings },
+          ...{ checked, notChecked, criteria, findings, said },
           ...{ principles, goals },
         },
       };
@@ -306,6 +307,7 @@ export async function problemsIn(
   const reviews = canPost(profile);
   const { checked, commit, criteria = [], findings, notChecked } = report;
   const { goals = [], principles = [] } = report;
+  const said = Array.isArray(findings) ? findings : [];
   const texts = [
     ...checked.flatMap(({ how, result, what }, i) =>
       Object.entries({ what, how, result }).map(([name, text]) => ({
@@ -326,6 +328,14 @@ export async function problemsIn(
         ...{ at: `report.goals.${i}.${name}`, text },
       })),
     ),
+    ...said.flatMap(({ about, proof }, i) =>
+      Object.entries({
+        about,
+        ...(proof && { "proof.how": proof.how, "proof.result": proof.result }),
+      }).map(([name, text]) => ({
+        ...{ at: `report.findings.${i}.${name}`, text },
+      })),
+    ),
   ];
   const files = await filesAt(
     ...([ducky, project, commit] as const),
@@ -344,10 +354,33 @@ export async function problemsIn(
       ? [
           {
             at: "report.findings",
-            problem: "Say how many findings you reported, also 0.",
+            problem:
+              "Give each finding that you want to post, or an empty list.",
           },
         ]
       : []),
+    ...(typeof findings === "number" && way === "alone" && record.kinds
+      ? [
+          {
+            at: "report.findings",
+            problem:
+              "Give a list with each finding, and not only their number.",
+          },
+        ]
+      : []),
+    ...said.flatMap((finding, i) => [
+      ...(said.findIndex((s) => s.number === finding.number) < i
+        ? [
+            {
+              at: `report.findings.${i}.number`,
+              problem: "Another finding has this number.",
+            },
+          ]
+        : []),
+      ...problemsOfFinding(finding, true).map(({ at, problem }) => ({
+        ...{ at: `report.findings.${i}.${at}`, problem },
+      })),
+    ]),
     ...(testsProduct(profile) && !criteria.length
       ? [
           {
@@ -368,13 +401,17 @@ export function toReport(
   id: string,
   { botId, profile, run }: Work,
   { criteria, findings, ...report }: SentReport,
-  found = findings,
+  found?: number,
 ): LocalReport {
+  const said = Array.isArray(findings) ? findings : undefined;
   return {
     ...{ id, runId: run.id, botId, profile, at: new Date().toISOString() },
     ...{ ...report, criteria },
     state: reportState({ ...report, criteria }),
-    ...(canPost(profile) && { findings: found }),
+    ...(canPost(profile) && {
+      findings: found ?? said?.length ?? (findings as number | undefined),
+      said,
+    }),
   };
 }
 

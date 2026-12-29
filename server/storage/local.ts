@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { type FindingKind } from "../../shared/schema/finding-kinds.ts";
 import {
   findingCounts,
   localFinding,
@@ -19,6 +20,14 @@ import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
+
+// The same as `isHeld` in `shared/improvements.ts`, for one without an answer.
+const held =
+  "(record ->> '$.toRead' IS NOT NULL AND record ->> '$.askedAt' IS NULL)";
+
+const fixedAs = (kind: FindingKind) =>
+  `count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed'
+                AND record ->> '$.kind' = '${kind}')`;
 
 const toFinding = (row: Record<string, unknown>) =>
   localFinding.parse(recordOf(row));
@@ -87,7 +96,7 @@ export function openLocal(path: string) {
     reportHeads(): Map<string, ReportHead[]> {
       const heads = db
         .prepare(
-          `SELECT json_remove(record, '$.checked', '$.notChecked', '$.criteria')
+          `SELECT json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said')
             AS record FROM localReports ORDER BY rowid`,
         )
         .all()
@@ -145,6 +154,16 @@ export function openLocal(path: string) {
       });
       return true;
     },
+    // The owner wants these corrected too. All of them, or none.
+    ask(ids: string[]) {
+      const askedAt = new Date().toISOString();
+      transaction(db, () => {
+        for (const id of ids) {
+          const known = finding(id);
+          if (known) save({ ...known, askedAt });
+        }
+      });
+    },
     // The owner replaced the secret.
     replaced(id: string) {
       const known = finding(id);
@@ -172,7 +191,11 @@ export function openLocal(path: string) {
             `SELECT runId, count(*) AS found,
               count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed') AS fixed,
               count(*) FILTER (WHERE record ->> '$.answer.kind' = 'refused') AS refused,
-              count(*) FILTER (WHERE record -> '$.answer' IS NULL) AS open,
+              count(*) FILTER (WHERE record -> '$.answer' IS NULL AND NOT ${held}) AS open,
+              count(*) FILTER (WHERE record -> '$.answer' IS NULL AND ${held}) AS toRead,
+              ${fixedAs("bug")} AS fixedBugs,
+              ${fixedAs("test")} AS fixedTests,
+              ${fixedAs("improvement")} AS fixedImprovements,
               count(*) FILTER (WHERE record ->> '$.secret'
                 AND record ->> '$.replacedAt' IS NULL) AS secrets
             FROM localFindings GROUP BY runId`,
@@ -197,13 +220,13 @@ export function openLocal(path: string) {
     forget(runId: string) {
       transaction(db, () => {
         db.prepare(
-          "UPDATE localFindings SET record=json_remove(record, '$.file', '$.line', '$.text', '$.answer.reason') WHERE runId=?",
+          "UPDATE localFindings SET record=json_remove(record, '$.file', '$.line', '$.text', '$.proof', '$.answer.reason') WHERE runId=?",
         ).run(runId);
         db.prepare(
           "UPDATE localReviews SET record=json_remove(record, '$.note') WHERE runId=?",
         ).run(runId);
         db.prepare(
-          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.goals[0].why', '$.goals[1].why', '$.goals[2].why', '$.goals[3].why', '$.goals[4].why', '$.goals[5].why') WHERE runId=?",
+          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.goals[0].why', '$.goals[1].why', '$.goals[2].why', '$.goals[3].why', '$.goals[4].why', '$.goals[5].why') WHERE runId=?",
         ).run(runId);
       });
     },

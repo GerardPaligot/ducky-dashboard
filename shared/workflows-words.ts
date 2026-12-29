@@ -1,5 +1,7 @@
 import { askingBlock, isLooked, restarting } from "./blocked.ts";
 import { askOf, checkState, lastCheck } from "./final.ts";
+import { toReadLine } from "./finding-kinds.ts";
+import { toReadOf } from "./improvements.ts";
 import { lookingNote, type BlockedStep } from "./schema/blocks.ts";
 import { type Check } from "./schema/checks.ts";
 import { type ShownRun, type StepId } from "./schema/workflows.ts";
@@ -32,6 +34,19 @@ export const runItem = (id: string) => "Workflow:" + id;
 
 // Why a workflow is over. The page also reads it.
 export const pullMerged = "The pull request was merged.";
+
+// Why nobody corrects the findings of a review that has only improvements to read.
+export function uncorrected(run: ShownRun) {
+  const count = toReadOf(run);
+  const state = stepState(run, "fix");
+  const { local } = run;
+  // In Ducky, the work can still wait for its pull request.
+  const past =
+    state === "done" && !!local && !local.sends.length && !local.open;
+  return count && (state === "skipped" || past)
+    ? { label: "Nothing to correct", detail: toReadLine(count) }
+    : undefined;
+}
 
 const findings = (count: number) =>
   `${count} ${count === 1 ? "finding stays" : "findings stay"} open`;
@@ -66,6 +81,8 @@ export function runLabel(run: ShownRun): {
   const { state, steps, pull, checks } = run;
   const by = mergerOf(run);
   const { done, stays } = run.local ?? {};
+  const toRead = toReadOf(run);
+  const reading = !!toRead && toReadLine(toRead) + ".";
   if (done) return { tone: "passed", label: "Done", detail: endedAs[done.by] };
   // It is over, and not stopped.
   if (by)
@@ -84,6 +101,7 @@ export function runLabel(run: ShownRun): {
           detail: [
             answer?.reason,
             state.open && findings(state.open) + ".",
+            reading,
             state.note,
             "No CI.",
           ]
@@ -112,6 +130,7 @@ export function runLabel(run: ShownRun): {
               : state.open
                 ? findings(state.open) + "."
                 : "No finding is open.",
+            reading,
             state.note,
             state.solved &&
               (steps.some((s) => s.id === "review")

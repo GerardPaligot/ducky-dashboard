@@ -79,8 +79,8 @@ await proveDemo(async (demo) => {
     ["plants", "Rules from the reviews", "#projects/plants"],
     [
       "plants",
-      "Remove a plant with its photos",
-      "#projects/plants/tasks/example%2Fplants%2387",
+      "Compare the services for the weather",
+      "#projects/plants/tasks/example%2Fplants%23112",
     ],
     ["recipes", "Search by ingredient", "#projects/recipes"],
   ]) {

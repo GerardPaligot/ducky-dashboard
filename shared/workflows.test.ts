@@ -95,7 +95,7 @@ test("Each step has the prompt of its launch, with only the unknown left blank",
     ...{ headRefOid: "a".repeat(40), review: "unknown" as const },
   };
   const data = {
-    ...{ agents: [], errors: {}, issues: [], projects: [project], tasks: [] },
+    ...{ agents: [], errors: {}, projects: [project], tasks: [] },
     findings: [{ url: pr.url, open: [5, 6], requestId: ids.fix }],
     prs: [pr],
   };
@@ -163,7 +163,7 @@ test("A fix of conflicts has one prompt for each time that it can start", () => 
     ...{ branch: launchBranch(request.requestId), headRefOid: "a".repeat(40) },
   };
   const data = {
-    ...{ agents: [], errors: {}, issues: [], projects: [project], tasks: [] },
+    ...{ agents: [], errors: {}, projects: [project], tasks: [] },
     prs: [pr],
   };
   const known = { prNumber: 13, revision: pr.headRefOid };
@@ -669,7 +669,7 @@ test("A task says who solves the conflicts that come during its review or its fi
   ) => {
     const mine = { ...run, ...more };
     const all: Snapshot = {
-      ...{ agents: [], errors: {}, issues: [], tasks: [], projects: [project] },
+      ...{ agents: [], errors: {}, tasks: [], projects: [project] },
       prs: [{ ...pr, ...pull }],
       workflows: { saved: [saved()], runs: [mine] },
       ...data,

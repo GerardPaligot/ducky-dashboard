@@ -87,7 +87,15 @@ test("a new version keeps the steps that are over", async () => {
     steps.map((s) => s.key),
     [
       ...["water", "find", "backup", "calendar", "units", "photo", "weather"],
-      ...["note", "space", "fresh"],
+      // The last one did not start, so the new version leaves it out.
+      ...["note", "space", "garden", "fresh"],
     ],
   );
+});
+
+test("the work of a plan goes on until every step is over", async () => {
+  const { id } = await planOf("plants");
+  for (let i = 0; i < 60 && (await planOf("plants")).state.kind !== "done"; i++)
+    advance(id);
+  assert.equal((await planOf("plants")).state.kind, "done");
 });

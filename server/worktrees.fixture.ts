@@ -311,7 +311,6 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         completed: f.state.completed.includes(t.id),
       })),
       prs: [f.pr, ...f.state.otherPRs],
-      issues: [],
       errors: { github: f.state.listError },
     });
   const { local, remote, observe } = createDucky(
@@ -373,7 +372,6 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         return f.state.commenter;
       },
       readBranch: sourcesOf(f.github.run).readBranch,
-      readTrace: async () => "",
     },
     publicOrigin,
   );

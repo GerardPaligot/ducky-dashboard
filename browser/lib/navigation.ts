@@ -17,6 +17,7 @@ const lineIds = [
   "comments",
   "screens",
   "steps",
+  "plan",
   "agents",
   "pulls",
   "overlaps",
@@ -50,7 +51,6 @@ const projectTabs = [
   "workflow",
   "results",
   "code",
-  "crashes",
   "board",
 ] as const;
 
@@ -69,10 +69,10 @@ export function projectRoute(): {
   tab: ProjectTab;
 } {
   // The tab Code can have only the worktrees of a task or a pull request.
-  const address = location.hash.replace(
-    /^(#projects\/[^/]+\/code)\/worktrees\/.+$/,
-    "$1",
-  );
+  const address = location.hash
+    .replace(/^(#projects\/[^/]+\/code)\/worktrees\/.+$/, "$1")
+    // A tab that is gone. Old links still use it.
+    .replace(/^(#projects\/[^/]+)\/crashes(?=\/|$)/, "$1");
   const [, projectId, tab, task, name] = address.match(projectAddress) ?? [];
   const taskId = task ? taskFromPath(task) : undefined;
   return task && !taskId

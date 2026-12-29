@@ -34,7 +34,6 @@ const blocked: Partial<Task> = {
 };
 const view = (tasks: Task[], more: Partial<Snapshot> = {}): Snapshot => ({
   agents: [],
-  issues: [],
   prs: [],
   errors: {},
   tasks,
@@ -143,7 +142,7 @@ test("The list says when Ducky could not check everything", () => {
   const failed = ["asana", "githubTasks", "paseo", "orca", "github"] as const;
   for (const source of failed)
     assert.equal(incomplete([], { errors: { [source]: "Failed" } }), true);
-  assert.equal(incomplete([], { errors: { vitals: "Failed" } }), false);
+  assert.equal(incomplete([], { errors: { findings: "Failed" } }), false);
 });
 
 test("A day starts at midnight here, also when the clocks change", () => {

@@ -397,7 +397,7 @@ for (const first of ["reviewer", "owner"])
       ...{ revision: pull.headRefOid, worktreeId: tree },
     };
     const prompt = launchPrompt(form, {
-      ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+      ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
       projects: [w.project],
     });
     const byOwner = () => w.post("launch", { ...form, prompt });

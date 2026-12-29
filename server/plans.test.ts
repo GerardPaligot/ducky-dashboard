@@ -1,5 +1,5 @@
 import "../testing/setup.ts";
-import { unfilled } from "./workflows.fixture.ts";
+import { approvedPart, unfilled } from "./workflows.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
@@ -214,11 +214,9 @@ async function world(
       return {
         tasks: structuredClone(state.tasks),
         prs: [],
-        issues: [],
         errors: {},
       };
     },
-    readTrace: async () => "",
     async sendPush(_, message) {
       state.sent.push(message);
       return true;
@@ -299,7 +297,6 @@ async function world(
     };
     const data = {
       agents: [],
-      issues: [],
       errors: {},
       tasks: state.tasks,
       prs: state.openPR ? [state.openPR] : [],
@@ -1238,7 +1235,7 @@ test("A planned review posts comments only from the account that was approved", 
   assert.equal((await w.post("/api/plans", again)).status, 409);
   w.state.commenter = comments;
   assert.equal((await w.post("/api/plans", again)).status, 200);
-  assert.equal(unfilled(w.state.started[0].prompt), request.prompt);
+  assert.equal(approvedPart(w.state.started[0].prompt), request.prompt);
 });
 
 const botOf = (w: World, more: Partial<Bot> = {}): Bot => ({

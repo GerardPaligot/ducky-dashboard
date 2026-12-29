@@ -35,7 +35,7 @@ export const complete = {
 };
 
 // GitHub with one issue, and what Ducky writes there.
-function issueOf(w: World) {
+export function issueOf(w: Pick<World, "services" | "state">) {
   const { state } = w;
   const hub = {
     // The lists of Ducky have it while it is open.
@@ -109,7 +109,7 @@ function issueOf(w: World) {
 }
 
 // The prompts of the checks of a result, in their order.
-export const judges = (w: World) =>
+export const judges = (w: Pick<World, "state">) =>
   w.state.asked.filter((s) => s.prompt.includes(judgePath));
 
 // An agent at work on a task that needs no pull request, in a project where the Chief of

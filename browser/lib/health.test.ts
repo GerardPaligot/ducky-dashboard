@@ -55,7 +55,7 @@ const agent: Agent = {
   updatedAt: "2026-07-01T10:40:00Z",
 };
 const data = (health: Health[], more?: Partial<Snapshot>): Snapshot => ({
-  ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+  ...{ agents: [], tasks: [], prs: [], errors: {} },
   projects: [project],
   health,
   ...more,

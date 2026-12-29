@@ -6,6 +6,7 @@ import { decisionsLine } from "./stage-line-decisions.ts";
 import { designLine } from "./stage-line-design.ts";
 import { historyLine } from "./stage-line-history.ts";
 import { overlapsLine } from "./stage-line-overlaps.ts";
+import { planLine } from "./stage-line-plan.ts";
 import { pullsLine } from "./stage-line-pulls.ts";
 import { reportsLine } from "./stage-line-reports.ts";
 import { screensLine } from "./stage-line-screens.ts";
@@ -28,6 +29,7 @@ const order: Record<
       "design",
       "agents",
       "steps",
+      "plan",
       "tasks",
     ] as const),
     ...(["overlaps", "pulls", "comments", "screens"] as const),
@@ -42,7 +44,7 @@ const order: Record<
       "comments",
       "agents",
     ] as const),
-    ...(["steps", "screens", "design", "tasks"] as const),
+    ...(["steps", "plan", "screens", "design", "tasks"] as const),
     ...(["costs", "history"] as const),
   ],
   review: [
@@ -54,7 +56,7 @@ const order: Record<
       "steps",
       "agents",
     ] as const),
-    ...(["screens", "overlaps", "design", "tasks"] as const),
+    ...(["plan", "screens", "overlaps", "design", "tasks"] as const),
     ...(["costs", "history"] as const),
   ],
   final: [
@@ -66,7 +68,7 @@ const order: Record<
       "pulls",
       "overlaps",
     ] as const),
-    ...(["steps", "agents", "tasks", "design"] as const),
+    ...(["steps", "agents", "plan", "tasks", "design"] as const),
     ...(["costs", "history"] as const),
   ],
   merged: [
@@ -78,7 +80,7 @@ const order: Record<
       "tasks",
       "comments",
     ] as const),
-    ...(["pulls", "steps", "agents", "overlaps"] as const),
+    ...(["pulls", "steps", "agents", "plan", "overlaps"] as const),
     ...(["design", "history"] as const),
   ],
 };
@@ -101,6 +103,7 @@ export function linesOf(
     comments: commentsLine(subject),
     screens: screensLine(subject),
     steps: stepsLine(subject),
+    plan: planLine(subject),
     agents: agentsLine({ ...subject, plans }),
     pulls: pullsLine(subject),
     overlaps: overlapsLine(subject),

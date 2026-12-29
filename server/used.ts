@@ -5,7 +5,7 @@ import {
   type ServiceStatus,
 } from "../shared/schema/services.ts";
 import { orchestratorId, type OrchestratorId } from "../shared/schema/tools.ts";
-import { codeOf, crashesOf, tasksIn } from "../services/index.ts";
+import { codeOf, tasksIn } from "../services/index.ts";
 import { hasCode, hasList, listKey } from "../shared/tasks.ts";
 import { hiddenBy } from "./linked.ts";
 import { toolErrors } from "./messages.ts";
@@ -21,7 +21,7 @@ export function servicesOf(
   catalog: Catalog,
   states?: States,
 ): ServiceStatus[] {
-  const { agents, code, crashes, tasks } = project.services;
+  const { agents, code, tasks } = project.services;
   const { errors, known, reasons, sources } = catalog;
   const source = sources.find((s) => s.project.id === project.sourceId);
   const has = (id: OrchestratorId) => !!source?.handles[id];
@@ -74,16 +74,6 @@ export function servicesOf(
           read(
             ...(["code", codeOf(code.repository).id] as const),
             ...([code.repository, code.pausedAt] as const),
-          ),
-        ]
-      : []),
-    ...(crashes
-      ? [
-          read(
-            "crashes",
-            crashesOf(crashes.app).id,
-            crashes.app,
-            crashes.pausedAt,
           ),
         ]
       : []),
