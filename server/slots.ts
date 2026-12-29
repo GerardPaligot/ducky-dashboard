@@ -241,6 +241,7 @@ export const heldUntil = (
 export function createSlots({
   bots,
   bugTests,
+  compass,
   completions,
   designs,
   lessons,
@@ -254,6 +255,7 @@ export function createSlots({
   Stores,
   | "bots"
   | "bugTests"
+  | "compass"
   | "completions"
   | "designs"
   | "lessons"
@@ -288,6 +290,14 @@ export function createSlots({
       (!!workflow && isUndecided(workflow)) ||
       (!!workflow && isEnding(workflow)) ||
       lessons.get(requestId)?.state.kind === "working" ||
+      compass.proposals.get(requestId)?.state.kind === "working" ||
+      compass.tests
+        .list()
+        .some(({ id, state }) =>
+          state.kind === "testing"
+            ? state.launch === requestId
+            : state.kind === "writing" && id === requestId,
+        ) ||
       (bugTestUses.includes(profile) && isTesting(requestId))
     );
   };

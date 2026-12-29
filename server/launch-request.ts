@@ -25,7 +25,8 @@ export function jobOf(request: ApprovedLaunch, planning: Planning) {
   const tells = checks || looks || approves;
   // Its agent says itself how the task ended.
   const ends = !!taskId && prompt.includes(endBlanks.key);
-  const learns = profile === "lesson-finder";
+  // Only Ducky starts these, from the Workflow tab of a project.
+  const learns = profile === "lesson-finder" || profile.startsWith("compass-");
   const tests = bugTestUses.includes(profile);
   // The final check of this work names it too.
   const applied = lessons && !planning.workflow ? planning.lesson : undefined;
@@ -125,7 +126,9 @@ export function refuseRequest(
   )
     return error(
       400,
-      "Learn from the reviews in the Workflow tab of a project.",
+      profile === "lesson-finder"
+        ? "Learn from the reviews in the Workflow tab of a project."
+        : "Start this in the Workflow tab of a project.",
     );
   // The cost and the results would take it for work on that task or pull request.
   if (tests && (!planning.tests || [...targets, repair, lessons].some(Boolean)))

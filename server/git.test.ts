@@ -20,7 +20,7 @@ import {
   type Programs,
   type Store,
 } from "./git.ts";
-import { realAuthor, run } from "./real-git.fixture.ts";
+import { ignoreSettings, realAuthor, run } from "./real-git.fixture.ts";
 import { landingOf, writersOf } from "./suspects.ts";
 import {
   createRepositories,
@@ -576,6 +576,7 @@ both(
       "Specs/a b.md": "1\n",
       "Specs/in/c": "2",
     });
+    const long = side.save(root, { "long.md": "é".repeat(33_000) });
     const id = git.keepText(root, "A plan with é\n");
     return {
       top: await git.entries(root, commit),
@@ -593,11 +594,20 @@ both(
       noCommit: await outcome(() => git.entries(root, "gone")),
       id,
       text: side.textOf(root, id),
+      whole: await git.textAt(root, commit, "Specs/a b.md"),
+      noText: await git.textAt(root, commit, "gone.md"),
+      ofFolder: await git.textAt(root, commit, "Specs"),
+      tooLong: await outcome(() => git.textAt(root, long, "long.md")),
     };
   },
   (answers) => {
     assert.deepEqual(answers.files, ["Specs/a b.md", "Specs/in/c", "one.txt"]);
     assert.deepEqual(answers.before, ["one.txt"]);
+    assert.deepEqual(
+      [answers.whole, answers.noText, answers.ofFolder],
+      ["1\n", undefined, undefined],
+    );
+    assert.match(JSON.stringify(answers.tooLong), /failed/);
   },
 );
 
@@ -675,23 +685,6 @@ both("Git never removes a worktree that has work", async (side) => {
   }
   return { tried };
 });
-
-// Ducky compares tasks without the variables above, so this Git sets them again. Until the
-// answer of this is called.
-function ignoreSettings() {
-  const { PATH } = process.env;
-  const bin = folder("plain-git");
-  writeFileSync(
-    join(bin, "git"),
-    `#!/bin/sh
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="${PATH}"
-exec git "$@"
-`,
-    { mode: 0o755 },
-  );
-  process.env.PATH = bin + ":" + PATH;
-  return () => void (process.env.PATH = PATH);
-}
 
 const watchStore = (store: Store): Store => ({
   ...watch(store, "store."),
@@ -814,6 +807,7 @@ const calls: {
   entries: (git, cwd) => git.entries(cwd, "HEAD"),
   entryNames: (git, cwd) => git.entryNames(cwd, "HEAD"),
   filesAt: (git, cwd) => git.filesAt(cwd, "HEAD", ["one.txt"]),
+  textAt: (git, cwd, head) => git.textAt(cwd, head, "one.txt"),
   isIgnored: (git, cwd) => git.isIgnored(cwd, "one.txt"),
   excludeFile: (git, cwd) => git.excludeFile(cwd),
   ignoredIn: (git, cwd) => git.ignoredIn(cwd, "specs"),

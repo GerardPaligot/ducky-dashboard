@@ -9,6 +9,7 @@ import {
   noPlans,
   talkOf,
 } from "../shared/chat.ts";
+import { compassNames } from "../shared/launch-compass.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
 import { hasList } from "../shared/tasks.ts";
@@ -385,13 +386,18 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const key = leads ? randomBytes(32).toString("base64url") : undefined;
   if (key) roadmaps.saveKey(id, hashOf(key));
   const name = chatName(teammate);
+  const names = await services.compassNames?.(project);
+  const complete = [
+    key ? fillLead(prompt, ducky.address(), key) : prompt,
+    ...(names ? [compassNames(names, { profile })] : []),
+  ];
   starting.add(id);
   try {
     const { agentId, account: used } = await orchestrator.launchIn(
       handle,
       {
         ...{ requestId: id, provider, account, model, reasoning },
-        prompt: key ? fillLead(prompt, ducky.address(), key) : prompt,
+        prompt: complete.filter(Boolean).join("\n"),
         name,
       },
       async () => {

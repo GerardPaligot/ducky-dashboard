@@ -16,13 +16,9 @@ import {
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
-import {
-  designEntry,
-  lessonEntry,
-  projectFor,
-  taskEntry,
-  toolsOf,
-} from "../lib/work.ts";
+import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import { compassEntry, withAccepted } from "../lib/compass.ts";
+import { lessonEntry } from "../lib/lessonsWork.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { inProject } from "../../shared/tasks.ts";
@@ -90,7 +86,9 @@ function Launch(draft: Draft) {
                 : request.repair
                   ? "Repair started"
                   : request.lessons
-                    ? "An agent writes the rules"
+                    ? draft.compass
+                      ? "An agent writes the files"
+                      : "An agent writes the rules"
                     : undefined,
         ),
       );
@@ -183,14 +181,33 @@ function Change(draft: Draft & { plan: Plan }) {
   );
 }
 
+// The form of the accepted principles and goals is the one of the accepted rules.
+function Accepted(draft: Draft) {
+  const ducky = useDucky();
+  const data = withAccepted(ducky.data, draft.lessons!);
+  return (
+    <DuckyContext.Provider value={{ ...ducky, data }}>
+      <Launch {...draft} />
+    </DuckyContext.Provider>
+  );
+}
+
 export const launch: Popup<Draft> = {
   className: "project-form launch-form",
-  origin: ({ challenge, from, lessons, source }) =>
+  origin: ({ challenge, compass, from, lessons, source }) =>
     challenge
       ? designEntry(challenge.design)
       : lessons
-        ? lessonEntry(lessons)
+        ? compass
+          ? compassEntry({ projectId: lessons.projectId, waits: 0 })
+          : lessonEntry(lessons)
         : (from ?? source),
   Content: ({ plan, ...draft }) =>
-    plan ? <Change {...draft} plan={plan} /> : <Launch {...draft} />,
+    plan ? (
+      <Change {...draft} plan={plan} />
+    ) : draft.compass ? (
+      <Accepted {...draft} />
+    ) : (
+      <Launch {...draft} />
+    ),
 };

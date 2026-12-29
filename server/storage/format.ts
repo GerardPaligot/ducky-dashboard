@@ -74,8 +74,11 @@ export const onThisMac = 25;
 // Until this format, no bot looked at the interface.
 const screens = 26;
 
+// Until this format, no agent proposed or tested the principles of a project.
+export const compass = 27;
+
 // Until this format, nobody tested a reviewer on known bugs.
-const bugTests = 27;
+const bugTests = 28;
 
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
@@ -104,6 +107,9 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "design-checker": designs,
   "result-checker": endings,
   "interface-reviewer": screens,
+  "compass-finder": compass,
+  "compass-writer": compass,
+  "compass-tester": compass,
   "commit-reviewer": bugTests,
   "finding-matcher": bugTests,
 };

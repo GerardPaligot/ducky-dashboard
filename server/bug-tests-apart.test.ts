@@ -120,7 +120,7 @@ test("Nobody can start an agent of a test without one", async (t) => {
 
 test("Opening the page changes no format, and the first launch does", async (t) => {
   const b = await tested(t);
-  b.w.sql("PRAGMA user_version = 26");
+  b.w.sql("PRAGMA user_version = 27");
   const read = () => {
     const db = new DatabaseSync(b.w.dbPath);
     const format = formatOf(db);
@@ -128,11 +128,11 @@ test("Opening the page changes no format, and the first launch does", async (t) 
     return format;
   };
   await b.show();
-  assert.equal(read(), 26);
-  await b.begin({ pulls: 1 });
-  assert.equal(read(), 26);
-  await b.next();
   assert.equal(read(), 27);
+  await b.begin({ pulls: 1 });
+  assert.equal(read(), 27);
+  await b.next();
+  assert.equal(read(), 28);
 });
 
 test("An agent that answered is no work for the owner", async (t) => {

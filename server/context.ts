@@ -18,10 +18,13 @@ import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees } from "./cleanup-list.ts";
 import { removeWorktree } from "./cleanup-remove.ts";
 import { findEnd, findJudge, giveEnd } from "./completions.ts";
+import { namesOf } from "./compass-files.ts";
 import { createCosts } from "./costs.ts";
 import { undecided } from "./decisions.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
+import { createChoices } from "./choices.ts";
+import { createCompass } from "./compass.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -83,7 +86,7 @@ export function createContext(
       ?.services.code.base;
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
-  const services = Object.create(given, {
+  const services: Services = Object.create(given, {
     git: {
       get: () => {
         const { git } = given;
@@ -91,6 +94,9 @@ export function createContext(
         gits.set(git, known);
         return known;
       },
+    },
+    compassNames: {
+      value: (project: DuckyProject) => namesOf({ services, stores }, project),
     },
   }) as Services;
   const without = () => {
@@ -183,6 +189,19 @@ export function createContext(
       .list()
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
+    const guides = [
+      ...stores.compass.proposals.list(),
+      ...stores.compass.tests.list(),
+    ]
+      .filter((c) => c.projectId === projectId)
+      .flatMap(({ id, state }) =>
+        state.kind === "working" || state.kind === "writing"
+          ? [id]
+          : state.kind === "testing"
+            ? [state.launch]
+            : [],
+      )
+      .map((id) => projects.assignment(id));
     const testers = stores.bugTests
       .running()
       .filter((test) => test.projectId === projectId)
@@ -201,7 +220,12 @@ export function createContext(
       .map((id) => projects.assignment(id));
     return new Set(
       [
-        ...[...steps, ...launches, ...designers, ...enders, ...learners],
+        ...steps,
+        ...launches,
+        ...designers,
+        ...enders,
+        ...learners,
+        ...guides,
         ...testers,
       ].flatMap((step) => step?.orchestrator ?? []),
     );
@@ -334,7 +358,10 @@ export function createContext(
     overlaps.show,
     images.shown,
     (visible) => roadmapEngine.shown(visible),
-    (visible) => lessonEngine.shown(visible),
+    (visible) => ({
+      lessons: lessonEngine.shown(visible),
+      compass: compassEngine.shown(visible),
+    }),
     talks,
     csrf,
     (agent) => workflowEngine.asksInTask(agent),
@@ -375,11 +402,15 @@ export function createContext(
     designEngine,
     directory,
   );
-  const lessonEngine = createLessons(
-    ...([services, stores, slots, workflowEngine.turnOf, directory] as const),
-    (project, catalog) => snapshots.projectSnapshot(project, catalog),
-    () => overview.recent(),
-    address,
+  const proposing = {
+    ...{ services, stores, turnOf: workflowEngine.turnOf, directory, address },
+    projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
+      snapshots.projectSnapshot(project, catalog),
+  };
+  const lessonEngine = createLessons(proposing, slots, () => overview.recent());
+  const choiceEngine = createChoices(stores);
+  const compassEngine = createCompass(proposing, choiceEngine, () =>
+    overview.recent(),
   );
   const bugTestEngine = createBugTests({
     ...{ services, stores, slots, directory, address },
@@ -484,8 +515,7 @@ export function createContext(
     workflowEngine,
     resultEngine,
     roadmapEngine,
-    lessonEngine,
-    bugTestEngine,
+    ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     quotaReader,
     slots,
     address,
@@ -500,6 +530,7 @@ export function createContext(
     findComparison: bugTestEngine.findComparison,
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
+    findCompass: compassEngine.find,
     findTalk: (key: string) => findTalk(stores, key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {

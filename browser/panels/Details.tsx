@@ -257,6 +257,7 @@ function Inspect({ entry: asked, linked }: Props) {
     !entry ||
     entry.kind === "Roadmap" ||
     entry.kind === "Lesson" ||
+    entry.kind === "Compass" ||
     entry.kind === "Branch"
   )
     return (

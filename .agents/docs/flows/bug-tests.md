@@ -37,4 +37,4 @@ A review uses the access of a [review in Ducky](reviews.md), with `only: "test"`
 
 ## An older release
 
-The two uses raise the format of the database to 27, with the first launch of a test. The tables do not, because an older release ignores them.
+The two uses raise the format of the database to 28, with the first launch of a test. The tables do not, because an older release ignores them.

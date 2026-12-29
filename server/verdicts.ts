@@ -321,6 +321,10 @@ export async function describeCheck(
   const stays = run?.next.local?.stays;
   if (!run || !(run.pull || stays) || !check || !project) return over();
   const { pull } = run;
+  // Undefined for the rules of the reviews.
+  const accepted = run.lessons
+    ? await ducky.compassEngine.writtenBy(run.lessons)
+    : undefined;
   const pr = await pullOf(ducky, run);
   const work = {
     ...{ agents: catalog.agents, errors: {} },
@@ -394,8 +398,11 @@ export async function describeCheck(
         : run.lessons
           ? {
               goal: lessonsGoal,
-              rules: acceptedIn(
-                ducky.lessons.get(run.lessons) ?? { rules: [] },
+              // The exact text that each file about principles or goals has to have.
+              files: accepted?.files,
+              rules: (
+                accepted?.rules ??
+                acceptedIn(ducky.lessons.get(run.lessons) ?? { rules: [] })
               ).map(({ file, text, type, ...rule }) => ({
                 ...{ type, text, file },
                 how: "how" in rule ? rule.how : undefined,

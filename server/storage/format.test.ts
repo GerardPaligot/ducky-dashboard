@@ -126,10 +126,10 @@ test("A test on known bugs needs a newer release", () => {
     const launch = { profile, prompt: "" } as ApprovedLaunch;
     const db = new DatabaseSync(":memory:");
     raiseForLaunch(db, launch);
-    assert.equal(formatOf(db), 27);
+    assert.equal(formatOf(db), 28);
     db.close();
-    assert.equal(knowsLaunch(26, launch), false);
-    assert.equal(knowsLaunch(27, launch), true);
+    assert.equal(knowsLaunch(27, launch), false);
+    assert.equal(knowsLaunch(28, launch), true);
   }
 });
 

@@ -406,6 +406,44 @@ export const profiles = [
     shares: false,
   },
   {
+    // Only Ducky starts these three, for the principles and the goals of a project. Each one
+    // works in a worktree of its own, and can only send its answer to Ducky.
+    id: "compass-finder",
+    label: "Propose principles and goals",
+    use: "Propose principles and goals",
+    description:
+      "Find how the owner of this project chooses between two good options, and propose principles and measured goals. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "compass-writer",
+    label: "Prepare the test of the principles",
+    use: "Prepare the test of the principles",
+    description:
+      "Turn earlier decisions into neutral situations with options. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "compass-tester",
+    label: "Test the principles",
+    use: "Test the principles",
+    description:
+      "Choose an option in each situation, only from the principles that you get. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     // Only the page of a bot starts it. It works on an old commit, whose review stays in
     // Ducky. Its agent can see this name, so it does not say why somebody asked for it.
     id: "commit-reviewer",

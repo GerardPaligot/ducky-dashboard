@@ -6,6 +6,7 @@ import { createDucky } from "../../server/server.ts";
 import { approvePath } from "../../shared/approval.ts";
 import { blockPath } from "../../shared/blocked.ts";
 import { comparisonPath } from "../../shared/bug-tests.ts";
+import { compassAgentPath } from "../../shared/compass.ts";
 import { endPath, judgePath } from "../../shared/completions.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
@@ -42,7 +43,7 @@ test("the demo answers the same requests as the server", () => {
           fixesPath,
           judgePath,
         ],
-        ...[leadPath, lessonPath, reviewPath],
+        ...[compassAgentPath, leadPath, lessonPath, reviewPath],
       ].includes(r.path) &&
       !r.path.startsWith(checkPath) &&
       !/^\/api\/talk(\/|$)/.test(r.path) &&
