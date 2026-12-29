@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { messages, work } from "./prompts.fixture.ts";
 import { afterPush, publishLabel, publishPrompt } from "./publish.ts";
 import { type Unsent } from "./schema/publish.ts";
-import { asanaReferences } from "./tasks.ts";
+import { taskReferences } from "./tasks.ts";
 
 const lines = (extra: Partial<Unsent> = {}, draft = false) =>
   publishPrompt({ ...work, ...extra }, draft).split("\n");
@@ -21,7 +21,7 @@ test("A new pull request has the line that links its task", () => {
   );
   const asana = lines({ taskId: "42" }).find((l) => l.startsWith("Asana:"));
   // Ducky reads this line in the description to link the pull request.
-  assert.deepEqual(asanaReferences(asana!), ["42"]);
+  assert.deepEqual(taskReferences(asana!), ["42"]);
   for (const text of [lines(), lines({ taskId: "42", prNumber: 13 })])
     assert.doesNotMatch(text.join("\n"), /Fixes|Asana|alone/);
 });

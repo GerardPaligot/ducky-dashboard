@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { graphql } from "./github.ts";
+import { graphql } from "./api.ts";
 import { readHealth } from "./health.ts";
-import { type Read } from "./run.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 // The repository that Ducky itself comes from, not the one it follows.
 export const ownRepository = z

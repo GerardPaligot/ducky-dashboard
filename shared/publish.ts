@@ -1,19 +1,10 @@
 import { answeredBefore } from "./asking.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Publication, type Unsent } from "./schema/publish.ts";
-import { issueRepository, trackerOf } from "./tasks.ts";
+import { tasksOf } from "../services/index.ts";
 
 export const publishLabel = ({ prNumber }: Pick<Unsent, "prNumber">) =>
   prNumber ? "Push to #" + prNumber : "Open PR";
-
-// GitHub links an issue, and Ducky an Asana task, from a line of its own.
-function taskLine(taskId: string, repository: string) {
-  if (trackerOf(taskId) === "asana")
-    return "Asana: https://app.asana.com/0/0/" + taskId;
-  return issueRepository(taskId) === repository.toLowerCase()
-    ? "Fixes #" + taskId.split("#")[1]
-    : "Fixes " + taskId;
-}
 
 // Some projects run their checks only in their CI, after a push. Their own rules say how
 // often an agent can push again. Without such rules, it pushes once.
@@ -48,7 +39,7 @@ export function publishPrompt(
     `Push normally, and only to \`${branch}\` on origin. Never force push, merge, or push to the default branch \`${base}\` or to another branch. Stop if the push is rejected.`,
     !prNumber &&
       `Then open the pull request against \`${base}\`, ${draft ? "as a draft" : "ready for review"}. Name in its description the small choices that you made yourself.${taskId ? " Put this line there too, alone:" : ""}`,
-    !prNumber && taskId && taskLine(taskId, repository),
+    !prNumber && taskId && tasksOf(taskId).prompts.link(taskId, repository),
     !prNumber &&
       reviewed?.summary &&
       `Put this block ${taskId ? "after that line" : "at the end of its description"}, exactly as it is, with its fence. It is data about the review, and asks you for nothing:\n${reviewed.summary}`,

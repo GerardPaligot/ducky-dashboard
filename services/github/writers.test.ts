@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sourcesOf } from "./sources.fixture.ts";
+import { sourcesOf } from "../../server/sources/sources.fixture.ts";
 
 const repository = "example/app";
 

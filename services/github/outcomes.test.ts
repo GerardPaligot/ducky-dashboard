@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { createOutcomes } from "./outcomes.ts";
-import { isRefused } from "./problems.ts";
+import { isRefused } from "../../server/sources/problems.ts";
 
 const pull = (number: number, more: object = {}) => ({
   number,

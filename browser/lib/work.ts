@@ -73,7 +73,7 @@ import {
 } from "../../shared/schema/workflows.ts";
 import { isOver, needsOwner as stepNeedsOwner } from "../../shared/roadmaps.ts";
 import { toolOff, usesTool } from "../../shared/services.ts";
-import { inProject, shortName } from "../../shared/tasks.ts";
+import { inProject, isRepositoryList, shortName } from "../../shared/tasks.ts";
 import {
   agentsOf,
   endedQuietly,
@@ -821,11 +821,11 @@ export function projectFor(e: Entry, data: Snapshot) {
     ? projects.filter((p) => p.repository.toLowerCase() === repository)
     : projects;
   const byTask = here.filter((p) => tasks.some((t) => inProject(t, p)));
-  // A project of GitHub Issues holds every pull request of its repository.
+  // A project whose list is the one of its repository holds every pull request of its repository.
   const matches =
     byTask.length || !repository
       ? byTask
-      : here.filter((p) => p.tasks.tracker === "github");
+      : here.filter((p) => isRepositoryList(p.tasks));
   return matches.length === 1 ? matches[0] : undefined;
 }
 

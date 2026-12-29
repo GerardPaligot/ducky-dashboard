@@ -1,3 +1,4 @@
+import { NotThere } from "./sources/roles.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -62,10 +63,7 @@ export async function leadWorld(
   services.readTaskDetail = async (id) => {
     if (more.tasksDown) throw Error("private");
     const found = tasks.get(id);
-    if (!found) {
-      const { IssueProblem } = await import("./sources/github-issues.ts");
-      throw new IssueProblem(404, "This issue is not on GitHub.");
-    }
+    if (!found) throw new NotThere("This issue is not on GitHub.");
     return structuredClone(found);
   };
   const { readOutcomes } = services;

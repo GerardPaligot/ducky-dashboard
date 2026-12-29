@@ -32,7 +32,7 @@ import {
   toolOff,
   usesTool,
 } from "../shared/services.ts";
-import { trackerNames, trackerOf } from "../shared/tasks.ts";
+import { tasksIn, tasksOf } from "../services/index.ts";
 import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
@@ -51,9 +51,8 @@ import { readOthers, type Seen as Others } from "./others.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
-import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
+import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
-import { IssueProblem } from "./sources/github-issues.ts";
 import { createStarts, type Start, type StepCondition } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Completions } from "./storage/completions.ts";
@@ -213,13 +212,10 @@ export function createPlanner(
         services.readTaskDetail(id, repository),
       );
     } catch (error) {
-      if (error instanceof RestrictedTask) return stop(error.message);
-      if (
-        error instanceof UnknownAsanaSource ||
-        (error instanceof IssueProblem && error.status === 404)
-      )
-        return stop(`A task is no longer in ${trackerNames[trackerOf(id)]}.`);
-      return unchecked(trackerNames[trackerOf(id)]);
+      if (error instanceof Withheld) return stop(error.message);
+      if (error instanceof NotThere)
+        return stop(`A task is no longer in ${tasksOf(id).name}.`);
+      return unchecked(tasksOf(id).name);
     }
   }
 
@@ -666,7 +662,7 @@ export function createPlanner(
         return services.readProjectSources(tasks, repository);
       });
     } catch {
-      return unchecked(trackerNames[tasks.tracker]);
+      return unchecked(tasksIn(tasks).name);
     }
     // Only what is true after these waits counts.
     const checkedAt = Date.now();

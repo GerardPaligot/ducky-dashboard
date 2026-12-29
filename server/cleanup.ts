@@ -39,7 +39,7 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 import { readSpec } from "./specs.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Published, type Push } from "./sources/github.ts";
+import { type Published, type Push } from "../services/github/api.ts";
 import { explain, isRefused } from "./sources/problems.ts";
 import { alone, busy } from "./worktrees.ts";
 

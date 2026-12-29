@@ -6,7 +6,7 @@ import {
   type MergeRequest,
 } from "../../../shared/schema/merges.ts";
 import { pausedReason } from "../../../shared/services.ts";
-import { trackerOf } from "../../../shared/tasks.ts";
+import { tasksOf } from "../../../services/index.ts";
 import { below } from "../../../shared/stacks.ts";
 import { notes } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -40,7 +40,7 @@ function offerOf(url: string | null): MergeOffer {
     files: 5,
     closes: tasks
       .filter(
-        (t) => !t.completed && trackerOf(t.id) === "github" && linksTask(pr, t),
+        (t) => !t.completed && tasksOf(t.id).closedByMerge && linksTask(pr, t),
       )
       .map(({ id, title }) => ({ id, title })),
     unresolved: pr.unresolved,

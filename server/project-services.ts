@@ -7,7 +7,7 @@ import {
 } from "../shared/schema/services.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { usesTool } from "../shared/services.ts";
-import { sameSource, shortName } from "../shared/tasks.ts";
+import { isRepositoryList, sameSource, shortName } from "../shared/tasks.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import { type Context } from "./context.ts";
 import { undecided } from "./decisions.ts";
@@ -49,7 +49,7 @@ export function chosenFor(
             source: tasks,
             hadIssues:
               list?.hadIssues ??
-              (list?.source.tracker === "github" || undefined),
+              ((list && isRepositoryList(list.source)) || undefined),
           },
     code: { ...code, repository },
     crashes: app ? { ...(crashes?.app === app && crashes), app } : undefined,
@@ -160,13 +160,9 @@ export async function changeServices(
       409,
       `Only the tool that you remove has the workspace ${project.workspaceName} of this project. Keep that tool.${unchanged}`,
     );
-  let { name } = project;
-  if (!isSame) {
-    name = shortName(repository);
-    if (tasks.tracker === "asana")
-      ({ name } = await services.getAsanaProject(tasks.id, tasks.kind));
-    else await services.checkIssues(repository);
-  }
+  const { name = shortName(repository) } = isSame
+    ? project
+    : await services.checkTasks({ repository, tasks });
   if (app && app !== project.services.crashes?.app)
     await services.checkApp(app);
   const { catalog: listed, source } = missing.length

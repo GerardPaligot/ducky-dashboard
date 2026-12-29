@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { taskServices } from "../../services/index.ts";
 import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
@@ -31,6 +32,28 @@ import { screenshots } from "./screenshots.ts";
 import { shownTalk } from "./talks.ts";
 import { shownWorkflows } from "./workflows.ts";
 
+// Why something could not be read, by what it is about.
+type Problems = Partial<Record<string, string>>;
+
+// The page shows them in this order.
+const errors: z.ZodType<Problems> = z.object(
+  Object.fromEntries(
+    [
+      ...["paseo", "orca"],
+      ...taskServices().map((s) => s.errors),
+      // The pull requests.
+      "github",
+      // The lists were read, but not whose pull requests they hold.
+      "githubAccount",
+      // The robot comments. The lists of pull requests are complete without them.
+      "findings",
+      // The checks of a default branch, when Ducky never read them.
+      "health",
+      ...["vitals", "screenshots", "backup"],
+    ].map((place) => [place, text.optional()]),
+  ),
+);
+
 // One line for each field, in alphabetical order.
 export const snapshot = z.object({
   activity: z.array(activity).optional(),
@@ -45,25 +68,7 @@ export const snapshot = z.object({
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
   designs: z.array(shownDesign).optional(),
-  // The page shows them in this order.
-  errors: z.object({
-    paseo: text.optional(),
-    orca: text.optional(),
-    asana: text.optional(),
-    // GitHub Issues. "github" is for pull requests.
-    githubTasks: text.optional(),
-    github: text.optional(),
-    // The lists were read, but not whose pull requests they hold.
-    githubAccount: text.optional(),
-    // The robot comments. The lists of pull requests are complete without them.
-    findings: text.optional(),
-    // The checks of a default branch, when Ducky never read them.
-    health: text.optional(),
-    vitals: text.optional(),
-    // The images of tests.
-    screenshots: text.optional(),
-    backup: text.optional(),
-  }),
+  errors,
   // Only the overview has them. One at most for each pull request.
   findings: z.array(finding).optional(),
   // One at most for each pull request.

@@ -9,7 +9,7 @@ import {
 import { type Agent } from "../shared/schema/agents.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { asanaReferences, issueReferences } from "../shared/tasks.ts";
+import { taskServices } from "../services/index.ts";
 import { openTimeline } from "./orchestrators/timeline.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
@@ -17,6 +17,18 @@ type Reference = { taskId: string } | { prUrl: string };
 type References = Map<string, Reference>;
 
 type TaskVia = NonNullable<Agent["taskLinks"]>[number]["via"];
+
+const escaped = (text: string) => text.replace(/[^\w\s]/g, "\\$&");
+
+// A line that names the task of a request, such as "Task: https://...".
+function headingOf(all: ReturnType<typeof taskServices>) {
+  const names = all.flatMap((s) => (s.repositoryOf ? [] : escaped(s.label)));
+  const sites = all.map((s) => escaped(s.home));
+  return RegExp(
+    `^[-* ]*(?:(?:${names.join("|")})(?: task)?|task|issue)\\s*:\\s*(?:${sites.join("|")})`,
+    "i",
+  );
+}
 
 export function requestLinks(
   db: DatabaseSync,
@@ -32,6 +44,12 @@ export function requestLinks(
       AND retired_by IS NULL AND item_type = 'user_message'
     ORDER BY seq_start LIMIT 1`);
   const refs: References = new Map();
+  // Those whose tasks are not in the repository first, because nobody mentions one of them
+  // without a reason.
+  const named = taskServices().sort(
+    (a, b) => Number(!!a.repositoryOf) - Number(!!b.repositoryOf),
+  );
+  const heading = headingOf(named);
   for (const a of agents) {
     if (!a.branch || a.taskId || a.prNumber) continue;
     const prefix = first.get(a.id)?.prefix;
@@ -47,21 +65,20 @@ export function requestLinks(
       const request = lines.find(
         (l, i) =>
           l.length <= 512 &&
-          (i === 0 ||
-            /^[-* ]*(?:asana(?: task)?|task|issue)\s*:\s*https:\/\/(?:app\.asana|github)\.com\//i.test(
-              l,
-            )) &&
+          (i === 0 || heading.test(l)) &&
           references(l).length,
       );
       return request && { request, tasks: references(prefix) };
     };
-    // Each tracker is read alone, so mentioning an issue does not make an Asana
-    // request ambiguous. A pull request on the first line wins over an issue.
-    const found =
-      find(asanaReferences) ??
-      (pull.test(line)
-        ? undefined
-        : find((text) => issueReferences(text).filter(isTask)));
+    // Each service is read alone, so mentioning a task of one does not make the request for
+    // another ambiguous. A pull request on the first line wins over a task that a mention
+    // does not mean.
+    let found: ReturnType<typeof find>;
+    for (const service of named)
+      found ??=
+        service.repositoryOf && pull.test(line)
+          ? undefined
+          : find((text) => service.references(text).filter(isTask));
     if (found) {
       if (found.tasks.length === 1 && !pull.test(found.request))
         refs.set(a.id, { taskId: found.tasks[0] });

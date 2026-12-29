@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { type MergeOffer } from "../shared/schema/merges.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createDucky } from "./server.ts";
-import { createMerges } from "./sources/merges.ts";
-import { githubAnswer, questionOf } from "./sources/github.fixture.ts";
+import { createMerges } from "../services/github/merges.ts";
+import { githubAnswer, questionOf } from "../services/github/github.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 // The repository that Ducky follows.

@@ -16,6 +16,7 @@
     "deploy",
     "scripts",
     "server",
+    "services",
     "shared",
     "testing",
     "vite.config.ts"

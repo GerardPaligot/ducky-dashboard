@@ -21,8 +21,8 @@ import {
   githubAnswer,
   questionOf,
   repositoryOf,
-} from "./sources/github.fixture.ts";
-import { withoutCommit } from "./sources/health.fixture.ts";
+} from "../services/github/github.fixture.ts";
+import { withoutCommit } from "../services/github/health.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");

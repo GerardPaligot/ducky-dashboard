@@ -1,5 +1,5 @@
 import { githubAnswer, questionOf } from "./github.fixture.ts";
-import { type Read } from "./run.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 export const minute = 60_000;
 

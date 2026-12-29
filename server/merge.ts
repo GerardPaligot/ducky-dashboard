@@ -8,7 +8,7 @@ import {
 import { type PR } from "../shared/schema/pulls.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
-import { mergeRefused } from "./sources/merges.ts";
+import { mergeRefused } from "../services/github/merges.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";

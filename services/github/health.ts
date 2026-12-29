@@ -2,11 +2,11 @@ import { z } from "zod";
 import { startsWithin } from "../../shared/health.ts";
 import { commitId } from "../../shared/schema/basics.ts";
 import { type Health, type HealthState } from "../../shared/schema/health.ts";
-import { Refusal } from "../refusal.ts";
-import { byKey, quietly, type Late } from "./cache.ts";
-import { graphql, validRepository, wrote } from "./github.ts";
-import { explain } from "./problems.ts";
-import { type Read } from "./run.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { byKey, quietly, type Late } from "../../server/sources/cache.ts";
+import { graphql, validRepository, wrote } from "./api.ts";
+import { explain } from "../../server/sources/problems.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 const time = z.iso.datetime();
 

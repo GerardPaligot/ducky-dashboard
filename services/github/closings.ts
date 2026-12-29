@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { issueReferences } from "../../shared/tasks.ts";
-import { validRepository } from "./github.ts";
-import { type Read } from "./run.ts";
+import { validRepository } from "./api.ts";
+import { type Read } from "../../server/sources/run.ts";
+import { issueReferences, partsOf } from "./index.ts";
 
 // What Ducky reads and writes to complete an issue whose work needed no pull request.
 
@@ -32,8 +32,8 @@ export const issueDigest = (title: string, body?: string | null) =>
     .update(JSON.stringify([title, body]))
     .digest("hex");
 
-const partsOf = (id: string) => {
-  const [repository, number] = id.split("#");
+const checked = (id: string) => {
+  const { number, repository } = partsOf(id);
   if (!validRepository(repository) || !/^\d+$/.test(number ?? ""))
     throw Error("Invalid issue");
   return { repository, number };
@@ -42,8 +42,8 @@ const partsOf = (id: string) => {
 export function createClosings(read: Read) {
   return {
     // Never cached, because Ducky closes the issue on this answer.
-    async readIssueState(id: string) {
-      const { repository, number } = partsOf(id);
+    async read(id: string) {
+      const { repository, number } = checked(id);
       const row = issue.parse(
         await read("gh", [
           ...["issue", "view", number, "--repo", repository],
@@ -60,8 +60,8 @@ export function createClosings(read: Read) {
       };
     },
     // The comments since a time, the oldest first.
-    async readIssueComments(id: string, since: string) {
-      const { repository, number } = partsOf(id);
+    async comments(id: string, since: string) {
+      const { repository, number } = checked(id);
       const found: { url: string; body: string; at: string; by?: string }[] =
         [];
       for (let page = 1; page <= mostPages; page++) {
@@ -83,8 +83,8 @@ export function createClosings(read: Read) {
     },
     // With the closing below, the merge and a new run of the checks, all that Ducky writes
     // to GitHub.
-    async commentIssue(id: string, body: string) {
-      const { repository, number } = partsOf(id);
+    async comment(id: string, body: string) {
+      const { repository, number } = checked(id);
       const { html_url } = z.object({ html_url: z.string() }).parse(
         await read("gh", [
           ...["api", "--method", "POST"],
@@ -95,8 +95,8 @@ export function createClosings(read: Read) {
       );
       return html_url;
     },
-    async closeIssue(id: string) {
-      const { repository, number } = partsOf(id);
+    async close(id: string) {
+      const { repository, number } = checked(id);
       await read("gh", [
         ...["api", "--method", "PATCH"],
         `repos/${repository}/issues/${number}`,

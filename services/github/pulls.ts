@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { longLived } from "../../shared/links.ts";
 import { pr, type CI, type PR } from "../../shared/schema/pulls.ts";
-import { gathered } from "./cache.ts";
+import { gathered } from "../../server/sources/cache.ts";
 import {
   graphql,
   matchesRepo,
@@ -9,8 +9,8 @@ import {
   notFoundAnswer,
   prTaskIds,
   validRepository,
-} from "./github.ts";
-import { type Read } from "./run.ts";
+} from "./api.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 const page = z.object({
   hasNextPage: z.boolean(),

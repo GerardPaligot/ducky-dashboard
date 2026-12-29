@@ -1,23 +1,24 @@
 import { z } from "zod";
 import { commenter, type Commenter } from "../../shared/schema/comments.ts";
-import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
-import { repository as followed } from "../config.ts";
-import { type Git } from "../git.ts";
-import { Refusal } from "../refusal.ts";
-import { type Read } from "./run.ts";
+import { repository as followed } from "../../server/config.ts";
+import { type Git } from "../../server/git.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { type Read } from "../../server/sources/run.ts";
+import { taskServices } from "../index.ts";
 
-// An issue that the description only mentions is not a link.
+// The first line of a service that names itself says which tasks are meant. An issue that
+// the description only mentions is not a link.
 export function prTaskIds(row: {
   body?: string | null;
   closingIssuesReferences?: { url: string }[] | null;
 }) {
   const body = row.body ?? "";
-  const headers = body.match(/^[ \t]*[*_]*asana[*_]*[ \t]*:.*$/gim);
   const closing = row.closingIssuesReferences?.map((issue) => issue.url) ?? [];
-  return [
-    ...asanaReferences(headers?.join("\n") ?? body),
-    ...issueReferences(closing.join("\n")),
-  ];
+  return taskServices().flatMap(({ closedByMerge, label, references }) => {
+    if (closedByMerge) return references(closing.join("\n"));
+    const header = `^[ \\t]*[*_]*${label}[*_]*[ \\t]*:.*$`;
+    return references(body.match(RegExp(header, "gim"))?.join("\n") ?? body);
+  });
 }
 
 // GitHub names ignore case.

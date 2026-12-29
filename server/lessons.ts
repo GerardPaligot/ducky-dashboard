@@ -46,7 +46,7 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type Held, type Slots } from "./slots.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Merged } from "./sources/merged.ts";
+import { type Merged } from "../services/github/merged.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";

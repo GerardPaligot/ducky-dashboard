@@ -154,7 +154,7 @@ async function world(
       dbPath,
       home: tmp,
       orchestrators: [paseo, orca],
-      checkIssues: async () => {},
+      checkTasks: async () => ({}),
       async checkApp(app) {
         if (app === "com.example.private") throw new Refusal(409, noApp);
       },

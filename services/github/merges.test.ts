@@ -1,8 +1,8 @@
 import "../../testing/setup.ts";
-import "../fixture.ts";
+import "../../server/fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sourcesOf } from "./sources.fixture.ts";
+import { sourcesOf } from "../../server/sources/sources.fixture.ts";
 
 const commit = "c".repeat(40);
 

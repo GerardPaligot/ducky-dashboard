@@ -3,7 +3,7 @@ import { plain } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { issueRepository, ownsIssue } from "../shared/tasks.ts";
+import { ownsTask, taskRepository } from "../shared/tasks.ts";
 import { type Chats } from "./chats.ts";
 import { localReferences } from "./connections.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
@@ -23,14 +23,14 @@ export function createAgents(
 ) {
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
-    !issueRepository(id) ||
+    !taskRepository(id) ||
     projects
       .list()
       .some(
         (p) =>
-          ownsIssue(p, id) ||
+          ownsTask(p, id) ||
           (p.services.tasks.hadIssues &&
-            issueRepository(id) === p.repository.toLowerCase()),
+            taskRepository(id) === p.repository.toLowerCase()),
       );
   // The agents that Ducky started. Read it after `assignedAgents`, which finds those of the
   // launches that nobody confirmed.

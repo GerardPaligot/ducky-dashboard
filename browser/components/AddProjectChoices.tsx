@@ -19,15 +19,14 @@ import { useAsk } from "../lib/team.ts";
 import { type Adding } from "../panels/AddProject.tsx";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { workspaceTitle } from "../../shared/schema/projects.ts";
-import {
-  type AsanaSource,
-  type TaskSource,
-} from "../../shared/schema/tasks.ts";
+import { type FoundList, type TaskSource } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
+import { tasksIn } from "../../services/index.ts";
 import {
+  listServices,
   sameSource,
   shortName,
   sourceLink,
@@ -95,18 +94,20 @@ export function AddProjectChoices({
     // The links of a removed project come back. Without a tool, the project needs
     // one, not more tasks.
     if (added ? !known.length : kept.length) return "none";
-    return kept.some((l) => l.tasks.tracker === "github")
-      ? "asana"
-      : suggestedTracker(repository);
+    return suggestedTracker(
+      repository,
+      kept.map((l) => l.tasks),
+    );
   });
-  const [chosen, setChosen] = useState<AsanaSource>();
+  const [chosen, setChosen] = useState<FoundList>();
   const [name, setName] = useState(shortName(repository));
+  const service = tracker === "none" ? undefined : tasksIn({ tracker });
+  // The owner must still choose a list of the service.
+  const unchosen = chosen ? undefined : service?.lists;
   const tasks: TaskSource | undefined =
-    tracker === "github"
-      ? { tracker }
-      : tracker === "asana" && chosen
-        ? { tracker, kind: chosen.asanaKind, id: chosen.id }
-        : undefined;
+    service && !unchosen
+      ? { tracker, ...(chosen && { kind: chosen.kind, id: chosen.id }) }
+      : undefined;
   // A folder without tasks has every tool that knows it.
   const own = tracker === "none" ? [...new Set([...known, ...wanted])] : wanted;
   const usable = tools
@@ -141,7 +142,7 @@ export function AddProjectChoices({
   }>(added && tracker !== "none" ? { tasks: true } : {});
   const open = {
     tools: !usable.length,
-    tasks: tracker === "asana" && !chosen,
+    tasks: !!unchosen,
     crashes: !crashesReady(crashes),
     workspace: !mainFree,
     bots: false,
@@ -153,9 +154,7 @@ export function AddProjectChoices({
 
   const alive = !!linked && !linked.gone;
   const conflict = alive
-    ? tracker === "github"
-      ? "The GitHub Issues of this project are already linked."
-      : "This Asana source is already linked in this project."
+    ? service?.taken.chosen
     : !tasks || place !== "new"
       ? undefined
       : workspaces.some((w) => w.name === name.trim())
@@ -337,8 +336,7 @@ export function AddProjectChoices({
               onChange();
             }}
             options={[
-              ["github", "GitHub Issues"],
-              ["asana", "Asana"],
+              ...listServices().map((s) => [s.tracker, s.label] as const),
               ["none", noTasks],
             ]}
             text={
@@ -361,18 +359,16 @@ export function AddProjectChoices({
                   </ul>
                 )}
                 {!tasks ? (
-                  <b className={tracker === "asana" ? "waiting" : ""}>
-                    {tracker === "asana"
-                      ? "Choose an Asana project or parent task"
-                      : noTasks}
+                  <b className={unchosen ? "waiting" : ""}>
+                    {unchosen ? "Choose " + unchosen.what : noTasks}
                   </b>
                 ) : (
                   <>
-                    <b>{chosen?.name ?? "GitHub Issues"}</b>
+                    <b>{chosen?.name ?? service?.label}</b>
                     <small>
                       {chosen
                         ? sourceName(tasks) + (links.length ? " · New" : "")
-                        : "Everyone who can see the repository can read them."}
+                        : service?.words.readers}
                     </small>
                   </>
                 )}

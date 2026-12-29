@@ -21,7 +21,7 @@ import {
   type MergeRequest,
 } from "../../shared/schema/merges.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
-import { trackerOf } from "../../shared/tasks.ts";
+import { tasksOf } from "../../services/index.ts";
 
 const unconfirmed =
   "Ducky did not answer, so the merge is not confirmed. Check it again.";
@@ -194,8 +194,8 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
     ["running", "waiting"].includes(a.status),
   );
   const repository = repositoryOf(pr.url) + "#";
-  const inAsana = [pr.taskId, ...(pr.taskIds ?? [])].some(
-    (id) => id && trackerOf(id) === "asana",
+  const stays = [pr.taskId, ...(pr.taskIds ?? [])].find(
+    (id) => id && !tasksOf(id).closedByMerge,
   );
   return (
     <>
@@ -236,7 +236,7 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
           The merge leaves out what is not pushed yet.
         </p>
       )}
-      {inAsana && <p>Its Asana task stays open.</p>}
+      {stays && <p>Its {tasksOf(stays).words.untitled} stays open.</p>}
     </>
   );
 }

@@ -37,7 +37,7 @@ import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
-import { type Pool } from "./sources/points.ts";
+import { type Pool } from "../services/github/points.ts";
 
 export const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -484,7 +484,7 @@ export async function world(
     readTaskDetail: async (id) => online(tasks.find((task) => task.id === id)!),
     readTaskPRs: async () => ({ prs: [], partial: false }),
     readOpenPRs: async () => online(structuredClone(state.openPulls)),
-    checkIssues: async () => {},
+    checkTasks: async () => ({}),
     readProjectSources: sources,
     readSources: async () => ({
       ...(await sources()),

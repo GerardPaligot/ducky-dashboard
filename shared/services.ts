@@ -1,3 +1,4 @@
+import { taskServices } from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import {
   type ProjectServices,
@@ -6,7 +7,6 @@ import {
   type ServiceStatus,
 } from "./schema/services.ts";
 import { orchestratorNames, type OrchestratorId } from "./schema/tools.ts";
-import { type TaskSource } from "./schema/tasks.ts";
 
 export const roleNames: Record<Role, string> = {
   agents: "Agents",
@@ -17,8 +17,7 @@ export const roleNames: Record<Role, string> = {
 
 export const serviceNames: Record<ServiceId, string> = {
   ...orchestratorNames,
-  asana: "Asana",
-  githubIssues: "GitHub Issues",
+  ...Object.fromEntries(taskServices().map((s) => [s.id, s.label])),
   github: "GitHub",
   playConsole: "Play Console",
 };
@@ -50,9 +49,6 @@ export const concerns = (project: With, tool: OrchestratorId) =>
 // Why no new agent of a project can be in this tool.
 export const toolOff = (tool: OrchestratorId) =>
   `This project does not use ${orchestratorNames[tool]} any more. Choose another agent tool, or turn it on in the services of the project.`;
-
-export const taskService = ({ tracker }: TaskSource): ServiceId =>
-  tracker === "asana" ? "asana" : "githubIssues";
 
 // Its reports have the names of the classes of the app, which often start with less than
 // the ID, such as "com.example" for "com.example.browser".

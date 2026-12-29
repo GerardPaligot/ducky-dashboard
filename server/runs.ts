@@ -12,7 +12,8 @@ import {
 } from "../shared/schema/tools.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
-import { issueRepository, trackerOf } from "../shared/tasks.ts";
+import { taskRepository } from "../shared/tasks.ts";
+import { tasksOf } from "../services/index.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
 import {
@@ -53,7 +54,7 @@ export async function placeRun(
       502,
       "Could not check which project this task belongs to. Retry, or start it from its project.",
     );
-  if (taskId && issueRepository(taskId) && !bound.length)
+  if (taskId && taskRepository(taskId) && !bound.length)
     return refuse(409, "Link this repository as a project first.");
   if (new Set(bound.map((p) => p.sourceId)).size > 1)
     return refuse(
@@ -139,7 +140,7 @@ export async function startRun(
   if (changedBot) return refuse(409, changedBot);
   // Beside the checks below, because only the name of the agent needs it.
   const title =
-    run.taskId && trackerOf(run.taskId) === "asana"
+    run.taskId && !tasksOf(run.taskId).words.short
       ? services.readTaskDetail(run.taskId).then(
           (task) => task.title,
           () => undefined,

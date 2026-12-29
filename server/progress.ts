@@ -22,7 +22,7 @@ import { real, type Catalog } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { type Outcome } from "../services/github/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 
 // `state` changes when the work in the worktree does.

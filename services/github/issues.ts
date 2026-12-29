@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
-import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
-import { Refusal } from "../refusal.ts";
-import { graphql, nodesOf, validRepository } from "./github.ts";
-import { explain } from "./problems.ts";
-import { type Read } from "./run.ts";
+import { shortName } from "../../shared/tasks.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { graphql, nodesOf, validRepository } from "./api.ts";
+import { issueId, issueReferences } from "./index.ts";
+import { explain } from "../../server/sources/problems.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 export const openLimit = 200;
 
@@ -55,7 +56,7 @@ export const issueAnswer = z.object({
 
 const fields = Object.keys(issue.shape).join(",");
 
-export class IssueProblem extends Refusal {}
+class IssueProblem extends Refusal {}
 
 class IssuesOff extends IssueProblem {
   constructor(repository: string) {

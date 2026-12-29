@@ -10,7 +10,7 @@ import {
   provider as knownProvider,
   type Provider,
 } from "../../shared/schema/tools.ts";
-import { trackerOf } from "../../shared/tasks.ts";
+import { taskServices, tasksOf } from "../../services/index.ts";
 import { removeTimeout } from "../git.ts";
 import { byKey } from "../sources/cache.ts";
 import { Refusal } from "../refusal.ts";
@@ -76,11 +76,9 @@ const row = z.object({
   background: z.boolean().optional(),
   backgroundWork: z.object({ count: z.number() }).nullish(),
   labels: z
-    .object({
-      asana: z.string().optional(),
-      ducky: z.string().optional(),
-      factory: z.string().optional(),
-    })
+    .object({ ducky: z.string().optional(), factory: z.string().optional() })
+    // Those of the task services.
+    .catchall(z.unknown())
     .nullish(),
 });
 
@@ -580,6 +578,8 @@ export function createPaseo(
   }
 
   async function launchIn(workspace: string, request: LaunchInput) {
+    const { taskId } = request;
+    const label = taskId && tasksOf(taskId).agentLabel;
     const result = await run([
       "run",
       "--json",
@@ -592,10 +592,8 @@ export function createPaseo(
       workspace,
       "--label",
       "ducky=" + request.requestId,
-      // The ducky label already links the launch to a GitHub issue.
-      ...(request.taskId && trackerOf(request.taskId) === "asana"
-        ? ["--label", "asana=" + request.taskId]
-        : []),
+      // For the others, the ducky label already links the launch to its task.
+      ...(label ? ["--label", label + "=" + taskId] : []),
       "--title",
       request.name,
       "--",
@@ -672,7 +670,12 @@ export function createPaseo(
           const title = agent.name || "Untitled agent";
           const reason = await localAttention(info?.home, id, expandHome(cwd));
           const status = statusOf(agent, reason);
-          const label = agent.labels?.asana;
+          const taskId = taskServices()
+            .map(({ agentLabel, isId }) => {
+              const id = agentLabel && agent.labels?.[agentLabel];
+              return typeof id === "string" && isId(id) ? id : undefined;
+            })
+            .find((id) => id);
           // One that failed takes a message too. Its status keeps it from a new task.
           const atRest = !agent.background && resting.includes(agent.status);
           const crowded = live.some(
@@ -701,7 +704,7 @@ export function createPaseo(
               ? `paseo://h/${encodeURIComponent(info.serverId)}/agent/${encodeURIComponent(id)}`
               : undefined,
             launchId: agent.labels?.ducky ?? agent.labels?.factory,
-            taskId: label && /^\d+$/.test(label) ? label : undefined,
+            taskId,
             reusable: atRest && !crowded,
             ...(atRest && crowded && { crowded }),
           };

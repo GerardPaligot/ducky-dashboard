@@ -1,4 +1,4 @@
-import { type Level, type Points } from "./points.ts";
+import { type Level, type Points } from "../../services/github/points.ts";
 
 // A page asks more often than this while it is open.
 const pageOpen = 40_000;

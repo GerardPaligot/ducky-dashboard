@@ -14,7 +14,7 @@ import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { olderProblem, reviewsSecurity } from "../../../shared/security.ts";
-import { issueRepository } from "../../../shared/tasks.ts";
+import { taskRepository } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
@@ -83,7 +83,7 @@ function overview(): Snapshot {
       const project = data.projects!.find(
         (p) => workspace && [p.workspaceId, p.sourceId].includes(workspace.id),
       );
-      const name = prRepository ?? issueRepository(taskId ?? "") ?? repository;
+      const name = prRepository ?? taskRepository(taskId ?? "") ?? repository;
       return project
         ? inDucky(project.sourceId)
         : data.sources!.some((s) => s.repository === name);
@@ -109,7 +109,7 @@ function overview(): Snapshot {
     data.tasks.filter(
       (t) =>
         !(t.author || t.completed) &&
-        shown(issueRepository(t.id)) &&
+        shown(taskRepository(t.id)) &&
         (own.has(t.id) || linked.has(t.id)),
     ),
     data.tasks,

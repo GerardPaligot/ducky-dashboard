@@ -215,13 +215,8 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     async readTaskPRs() {
       return { prs: [], partial: false };
     },
-    async checkIssues() {},
-    async getAsanaProject(id, asanaKind) {
-      return { id, name: "Input", asanaKind };
-    },
-    async searchAsanaProjects() {
-      return [];
-    },
+    checkTasks: async ({ tasks }) => (tasks.id ? { name: "Input" } : {}),
+    searchTasks: async () => [],
     async readProjectSources() {
       return structuredClone(data);
     },

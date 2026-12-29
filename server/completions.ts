@@ -58,7 +58,8 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
-import { taskName, trackerOf } from "../shared/tasks.ts";
+import { taskName } from "../shared/tasks.ts";
+import { tasksIn, tasksOf } from "../services/index.ts";
 import { workflowOf } from "../shared/workflows.ts";
 import { type JudgeKey } from "./access.ts";
 import { type Context } from "./context.ts";
@@ -892,8 +893,11 @@ export function createCompletions(
     const found = (why: string) => ({
       asks: `The check says that the result is complete: ${judged.reason} ${why}`,
     });
-    if (trackerOf(value.taskId) !== "github")
-      return found("Ducky never writes in Asana, so complete the task there.");
+    const { completes, name } = tasksOf(value.taskId);
+    if (!completes)
+      return found(
+        `Ducky never writes in ${name}, so complete the task there.`,
+      );
     if (!mergesFor(sourceId, judged.at))
       return found("You complete the tasks of this project.");
     const { result } = resultOf(value)!;
@@ -901,7 +905,7 @@ export function createCompletions(
     try {
       titles = await readTitles(services, stores, recent, project);
     } catch {
-      return { wait: "Ducky cannot check Asana." };
+      return { wait: `Ducky cannot check ${tasksIn(project.tasks).name}.` };
     }
     const leak = leakOf(result, [], titles);
     if (leak)
@@ -938,11 +942,11 @@ export function createCompletions(
         note: pausedNote,
         queue: { since: value.hold?.queue?.since ?? now(), by: "switch" },
       });
-    const issue = await services.readIssueState(taskId).catch(() => undefined);
+    const issue = await services.readTaskToClose(taskId).catch(() => undefined);
     if (!issue) return hold(value, { note: github });
     const by = approved ? "you" : "ducky";
     const found = await services
-      .readIssueComments(taskId, value.createdAt)
+      .readTaskComments(taskId, value.createdAt)
       .catch(() => undefined);
     if (!found) return hold(value, { note: github });
     const own = found.filter((c) => c.body.includes(markerOf(id)));
@@ -954,7 +958,7 @@ export function createCompletions(
     if (issue.reopened && (tried || (!approved && !checked?.reopened)))
       return void ask(
         value,
-        "Somebody opened this issue again, so Ducky does not close it.",
+        `Somebody opened this ${tasksOf(taskId).words.noun} again, so Ducky does not close it.`,
       );
     if (!approved && checked?.digest !== issue.digest)
       return void judge(value, issue);
@@ -971,7 +975,7 @@ export function createCompletions(
     if (tried && Date.now() - Date.parse(tried.at) > triesFor)
       return void ask(
         value,
-        "GitHub did not let Ducky complete this issue in an hour. Complete it there, or try again.",
+        `${tasksOf(taskId).name} did not let Ducky complete this ${tasksOf(taskId).words.noun} in an hour. Complete it there, or try again.`,
       );
     const result = resultOf(value);
     const text = (approved ? approved.comment : (result?.result ?? "")).trim();
@@ -1011,12 +1015,12 @@ export function createCompletions(
       if (!tried && !note(value, { kind: "closing", at: now() })) return;
       const goesOn = () => !plans.paused() && isCurrent(completions.get(id)!);
       if (!written && text)
-        written = await services.commentIssue(
+        written = await services.commentTask(
           taskId,
           signedComment(id, version, text),
         );
       if (!goesOn()) return;
-      await services.closeIssue(taskId);
+      await services.closeTask(taskId);
       if (complete(completions.get(id)!, by, written)) {
         services.settleClosing(taskId, true);
         if (by === "ducky") completed();
@@ -1230,7 +1234,7 @@ export function createCompletions(
   }
 
   async function readDigest({ taskId }: Completion) {
-    if (trackerOf(taskId) === "github") return services.readIssueState(taskId);
+    if (tasksOf(taskId).completes) return services.readTaskToClose(taskId);
     const { digest } = await services.readTaskDetail(taskId);
     return digest ? { digest } : undefined;
   }
@@ -1300,7 +1304,10 @@ export function createCompletions(
           try {
             titles = await readTitles(services, stores, recent, project);
           } catch {
-            return refuse(502, "Ducky cannot check Asana. Try again later.");
+            return refuse(
+              502,
+              `Ducky cannot check ${tasksIn(project.tasks).name}. Try again later.`,
+            );
           }
           const leak = leakOf(request.comment, [], titles);
           if (leak)

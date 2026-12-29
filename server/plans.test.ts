@@ -199,9 +199,8 @@ async function world(
     async readTaskPRs() {
       return { prs: state.openPR ? [state.openPR] : [], partial: false };
     },
-    async checkIssues() {},
-    getAsanaProject: () => Promise.reject(Error()),
-    searchAsanaProjects: async () => [],
+    checkTasks: () => Promise.reject(Error()),
+    searchTasks: async () => [],
     async readProjectSources() {
       state.reading?.();
       return {

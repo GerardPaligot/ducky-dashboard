@@ -14,7 +14,7 @@ import {
   sha,
   type Commit,
 } from "./health.fixture.ts";
-import { sourcesOf } from "./sources.fixture.ts";
+import { sourcesOf } from "../../server/sources/sources.fixture.ts";
 
 const app = "example/app";
 const green = [job("Tests")];

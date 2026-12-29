@@ -1,15 +1,20 @@
 import { z } from "zod";
-import { byKey, gathered, quietly, type Late } from "./cache.ts";
+import {
+  byKey,
+  gathered,
+  quietly,
+  type Late,
+} from "../../server/sources/cache.ts";
 import {
   graphql,
   matchesRepo,
   notFoundAnswer,
   prTaskIds,
   validRepository,
-} from "./github.ts";
-import { RepositoryRenamed } from "./problems.ts";
-import { type Pace } from "./pace.ts";
-import { type Read } from "./run.ts";
+} from "./api.ts";
+import { RepositoryRenamed } from "../../server/sources/problems.ts";
+import { type Pace } from "../../server/sources/pace.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 const pull = z
   .object({

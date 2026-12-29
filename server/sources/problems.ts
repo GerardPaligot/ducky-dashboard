@@ -1,32 +1,42 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { z } from "zod";
+import { type Service as Source } from "../../services/contract.ts";
+import { services } from "../../services/index.ts";
 import { repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
-import { createPoints, type Limit, type Points, type Pool } from "./points.ts";
+import {
+  createPoints,
+  type Limit,
+  type Points,
+  type Pool,
+} from "../../services/github/points.ts";
 import { type Headers, type Read } from "./run.ts";
 
+type Known = Pick<Source, "access" | "command" | "name" | "tool">;
+
 // Everything that Ducky reads from, with the name that the page gives it.
-const services = {
-  GitHub: { command: "gh", access: "Check gh auth status." },
-  Asana: {
-    command: "asana-cli",
-    access: "Check asana-cli and its Keychain access.",
-  },
-  "Play Console": { command: "uv", access: "Check Play ADC access." },
-  Paseo: {
+const all = (): Known[] => [
+  ...services,
+  { name: "Play Console", command: "uv", access: "Check Play ADC access." },
+  {
+    name: "Paseo",
     command: "paseo",
     access: "Check the local Paseo daemon and CLI.",
     tool: true,
   },
-  Orca: {
+  {
+    name: "Orca",
     command: "orca",
     access: "Check the local Orca app and CLI.",
     tool: true,
   },
-} satisfies Record<string, { command: string; access: string; tool?: true }>;
+];
 
-export type Service = keyof typeof services;
+// The name of a service.
+export type Service = string;
+
+const known = (name: Service) => all().find((s) => s.name === name)!;
 
 // What the log calls each reason.
 const reasons = {
@@ -74,7 +84,7 @@ function reasonOf(error: unknown, service: Service): Reason {
   const text = said(error);
   if (/rate limit|HTTP 429/i.test(text)) return "limit";
   // What a local tool says about a connection is not about the network.
-  if ("tool" in services[service]) return "failed";
+  if (known(service).tool) return "failed";
   if (
     /gh auth login|HTTP 401|bad credentials|not logged in|sign in with|ADC unavailable|keychain/i.test(
       text,
@@ -133,10 +143,10 @@ const folderMissing =
 
 // What to check when a service does not answer.
 export const help = (service: Service) =>
-  existsSync(repository) ? services[service].access : folderMissing;
+  existsSync(repository) ? known(service).access : folderMissing;
 
 function sentence(service: Service, error: unknown, what?: string) {
-  const { command, access, ...rest } = services[service];
+  const { access, command, tool } = known(service);
   switch (reasonOf(error, service)) {
     case "slow":
       return `${service} did not answer in time.`;
@@ -155,7 +165,7 @@ function sentence(service: Service, error: unknown, what?: string) {
         ? `The command ${command} was not found.`
         : folderMissing;
     case "failed":
-      return "tool" in rest
+      return tool
         ? `${service} answered with an error. ${access}`
         : `${service} answered with an error.`;
   }
@@ -199,12 +209,12 @@ export function createFailureLog(
         written.add(error);
       }
       const reason = reasonOf(error, service);
-      const known = outages.get(service) ?? new Map<Reason, Outage>();
-      outages.set(service, known);
-      let outage = known.get(reason);
+      const reasonsNow = outages.get(service) ?? new Map<Reason, Outage>();
+      outages.set(service, reasonsNow);
+      let outage = reasonsNow.get(reason);
       if (!outage) {
         outage = { since: Date.now(), count: 0, reads: new Map() };
-        known.set(reason, outage);
+        reasonsNow.set(reason, outage);
         line(service, `${reasons[reason]} · ${(ms / 1000).toFixed(1)} s`);
       }
       outage.count++;
@@ -233,13 +243,9 @@ export function createFailureLog(
 export type FailureLog = ReturnType<typeof createFailureLog>;
 
 const serviceOf = (command: string): Service | undefined =>
-  command === "gh"
-    ? "GitHub"
-    : command === "uv"
-      ? "Play Console"
-      : command.endsWith("/asana-agent")
-        ? "Asana"
-        : undefined;
+  command === "uv"
+    ? "Play Console"
+    : services.find((s) => s.runs(command))?.name;
 
 const poolOf = ([first, second]: string[]): Pool =>
   first === "api" && second !== "graphql" ? "core" : "graphql";

@@ -58,11 +58,11 @@ import {
 import { talkJob } from "../shared/talks.ts";
 import {
   inProject,
-  ownsIssue,
-  taskErrors,
+  ownsTask,
   taskLabel,
-  trackerOf,
+  isRepositoryList,
 } from "../shared/tasks.ts";
+import { tasksIn, tasksOf } from "../services/index.ts";
 import { pausedReason, toolOff, usesTool } from "../shared/services.ts";
 import { screenshotFolder } from "../shared/screenshots.ts";
 import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
@@ -120,8 +120,6 @@ import {
   findWorktree,
 } from "./worktrees.ts";
 
-const trackerServices = { asana: "Asana", github: "GitHub" } as const;
-
 export async function context(
   services: Services,
   project: DuckyProject,
@@ -131,7 +129,7 @@ export async function context(
   older = false,
 ) {
   const missing = { status: 404, error: "This task is not in this project." };
-  const tracker = project.tasks.tracker;
+  const { errors, name } = tasksIn(project.tasks);
   const data = {
     ...(await services.readProjectSources(
       project.tasks,
@@ -142,17 +140,17 @@ export async function context(
     )),
   };
   const listed = data.tasks.some((t) => t.id === taskId && !t.linkedOnly);
-  const unread = data.errors.asana;
+  const unread = data.errors[errors];
   // Its ID can already say that it is in another place, without a read.
+  const inRepository = isRepositoryList(project.tasks);
   if (
     !listed &&
-    (trackerOf(taskId) !== tracker ||
-      (tracker === "github" && !ownsIssue(project, taskId)))
+    (tasksOf(taskId).tracker !== project.tasks.tracker ||
+      (inRepository && !ownsTask(project, taskId)))
   )
     return missing;
   // A restricted task hides the whole list, so this one must not show alone.
-  if (!listed && tracker === "asana" && unread)
-    return { status: 502, error: unread };
+  if (!listed && !inRepository && unread) return { status: 502, error: unread };
   const isHeld = !!project.services.tasks.pausedAt;
   const known = data.tasks.find((t) => t.id === taskId);
   if (isHeld && !known) throw new Paused("tasks");
@@ -170,8 +168,7 @@ export async function context(
               ? error
               : new Refusal(
                   502,
-                  "Ducky could not read this task. " +
-                    explain(trackerServices[tracker], error),
+                  "Ducky could not read this task. " + explain(name, error),
                 );
           });
   if (task.id !== taskId) return missing;
@@ -845,12 +842,12 @@ export async function launch(
       !data.prs.some((p) => p.number === prNumber) &&
       !(
         found &&
-        (project.tasks.tracker === "github" ||
+        (isRepositoryList(project.tasks) ||
           data.tasks.some((t) => linksTask(found, t)))
       )
     ) {
       // The task that links it can be in the part that is missing.
-      const unread = data.errors[taskErrors[project.tasks.tracker]];
+      const unread = data.errors[tasksIn(project.tasks).errors];
       return planning.planned && unread
         ? error(502, unread)
         : error(404, "Pull request unavailable in this project.");
@@ -903,7 +900,7 @@ export async function launch(
     );
   if (pr && refusesFork(profile, pr)) return error(409, forkRefused);
   // A child that Ducky could not read would be missing from the prompt.
-  const partial = data.errors[taskErrors[project.tasks.tracker]];
+  const partial = data.errors[tasksIn(project.tasks).errors];
   if (
     (planning.check || planning.planned) &&
     taskId &&

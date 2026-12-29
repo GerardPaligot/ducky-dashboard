@@ -6,7 +6,7 @@ import { type ProjectServices } from "../../shared/schema/services.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { withServices } from "../../shared/services.ts";
 import { repositoryIn } from "./gate.ts";
-import { hub } from "./hub.fixture.ts";
+import { hub } from "../../services/github/hub.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 
 const app = "com.example.app";

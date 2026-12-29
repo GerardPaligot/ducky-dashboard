@@ -8,7 +8,7 @@ import {
   type Rows,
 } from "./github.fixture.ts";
 import { branch, sha } from "./health.fixture.ts";
-import { type Read } from "./run.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 type Pull = {
   number: number;

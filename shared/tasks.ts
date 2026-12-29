@@ -1,68 +1,35 @@
+import { tasksIn, tasksOf, taskServices } from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { taskId, type Task, type TaskSource } from "./schema/tasks.ts";
 
-// Everything the pages, prompts and links say differently for each tracker.
+// What the pages, prompts and links ask about a task or a list, whatever its service.
+
+type Home = Pick<DuckyProject, "repository" | "tasks">;
+
+// The name of a service in a project.
 export type Tracker = TaskSource["tracker"];
 
-export const trackerNames: Record<Tracker, string> = {
-  asana: "Asana",
-  github: "GitHub",
-};
+// Only for a task whose ID names its repository.
+export const taskRepository = (id: string) => tasksOf(id).repositoryOf?.(id);
 
-// The key of a failed read in the snapshot. "github" is for pull requests.
-export const taskErrors = { asana: "asana", github: "githubTasks" } as const;
+// The tasks that a text links, by their addresses.
+export const taskReferences = (text: string) =>
+  taskServices().flatMap((s) => s.references(text));
 
-export const trackerOf = (id: string): Tracker =>
-  id.includes("#") ? "github" : "asana";
-
-export const issueId = (repository: string, number: number) =>
-  repository.toLowerCase() + "#" + number;
-
-export const issueRepository = (id: string) =>
-  trackerOf(id) === "github" ? id.split("#")[0] : undefined;
-
-export const issueUrl = (id: string) =>
-  "https://github.com/" + id.replace("#", "/issues/");
-
-export function asanaReferences(text: string): string[] {
-  const urls =
-    /https:\/\/app\.asana\.com\/(?:\d+\/\d+\/(?:project\/\d+\/)?task\/|0\/\d+\/)(\d+)\b/gi;
-  return [...new Set(Array.from(text.matchAll(urls), (match) => match[1]))];
-}
-
-export function issueReferences(text: string): string[] {
-  const urls =
-    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)\b/gi;
-  const ids = Array.from(text.matchAll(urls), ([, repository, number]) =>
-    issueId(repository, Number(number)),
-  );
-  return [...new Set(ids)].filter((id) => taskId.safeParse(id).success);
-}
-
-export const taskReferences = (text: string) => [
-  ...asanaReferences(text),
-  ...issueReferences(text),
-];
-
-export const readTask = (id: string) =>
-  trackerOf(id) === "asana"
-    ? "Read Asana task " + id + " with asana-cli."
-    : `Read GitHub issue ${issueUrl(id)} with gh.`;
+export const readTask = (id: string) => tasksOf(id).prompts.read(id);
 
 export const taskInstruction = (id: string) =>
-  trackerOf(id) === "asana"
-    ? readTask(id)
-    : `${readTask(id)}
-If you open a pull request, put \`Fixes #${id.split("#")[1]}\` in its description.`;
+  tasksOf(id).prompts.instruction(id);
 
-export const taskLabel = (id: string) =>
-  trackerOf(id) === "asana" ? "Asana " + id : id;
+export const taskLabel = (id: string) => tasksOf(id).words.label(id);
 
 // For a task whose title is not known.
-export const taskName = (id: string) =>
-  trackerOf(id) === "asana" ? "Asana task #" + id : id;
+export const taskName = (id: string) => tasksOf(id).words.name(id);
 
-// A task id holds a slash and a number sign when it is an issue.
+// Only for a task whose ID says it.
+export const taskUrl = (id: string) => tasksOf(id).words.url?.(id);
+
+// A task id can hold a slash and a number sign.
 export function taskFromPath(segment: string) {
   try {
     return taskId.safeParse(decodeURIComponent(segment)).data;
@@ -73,59 +40,46 @@ export function taskFromPath(segment: string) {
 
 export const shortName = (repository: string) => repository.split("/")[1];
 
-export const suggestedTracker = (repository: string): Tracker =>
-  /^duckduckgo\//i.test(repository) ? "asana" : "github";
+// The services that a project can choose, the one of its repository first.
+export const listServices = () =>
+  taskServices().sort(
+    (a, b) => Number(!!b.repositoryOf) - Number(!!a.repositoryOf),
+  );
+
+// Without the list of the repository, when the folder has that one already.
+export const suggestedTracker = (
+  repository: string,
+  taken: TaskSource[],
+): Tracker => {
+  const all = listServices().filter(
+    (s) => !s.repositoryOf || !taken.some(isRepositoryList),
+  );
+  return (all.find((s) => s.suits?.(repository)) ?? all[0]).tracker;
+};
 
 export const isParentTask = (source: TaskSource) =>
-  source.tracker === "asana" && source.kind === "task";
+  !!tasksIn(source).isParent?.(source);
+
+const sourceText = (source: TaskSource) => tasksIn(source).toText(source);
 
 export const sameSource = (a: TaskSource, b: TaskSource) =>
-  a.tracker === "asana"
-    ? b.tracker === "asana" && a.id === b.id && a.kind === b.kind
-    : b.tracker === "github";
+  sourceText(a) === sourceText(b);
 
-// Whether an issue is in the project's repository. An Asana id never is.
-export const ownsIssue = (
-  { tasks, repository }: Pick<DuckyProject, "tasks" | "repository">,
-  id: string,
-) =>
-  tasks.tracker === "github" &&
-  issueRepository(id) === repository.toLowerCase();
+// Whether the list is the one of the repository. The project then has every pull request
+// of it too.
+export const isRepositoryList = (source: TaskSource) =>
+  !!tasksIn(source).repositoryOf;
+
+// Whether a task is in the project's repository. Only an ID that names one can say it.
+export const ownsTask = ({ tasks, repository }: Home, id: string) =>
+  tasksOf(id).tracker === tasks.tracker &&
+  taskRepository(id) === repository.toLowerCase();
 
 export const inProject = (task: Task, project: DuckyProject) =>
-  project.tasks.tracker === "asana"
-    ? [
-        task.id,
-        task.parentId,
-        ...(task.projects ?? []).map((p) => p.id),
-      ].includes(project.tasks.id)
-    : ownsIssue(project, task.id);
+  tasksOf(task.id).tracker === project.tasks.tracker &&
+  tasksIn(project.tasks).holds(task, project);
 
 // Projects that share their tasks have the same one.
-export const listKey = ({
-  tasks,
-  repository,
-}: Pick<DuckyProject, "tasks" | "repository">) =>
-  tasks.tracker === "asana"
-    ? tasks.kind + ":" + tasks.id
-    : repository.toLowerCase();
+export const listKey = (home: Home) => tasksIn(home.tasks).keyOf(home);
 
-export function sourceLink({
-  tasks,
-  repository,
-}: Pick<DuckyProject, "tasks" | "repository">) {
-  if (tasks.tracker === "github")
-    return {
-      label: "GitHub Issues",
-      url: "https://github.com/" + repository + "/issues",
-    };
-  return tasks.kind === "task"
-    ? {
-        label: "Asana parent task",
-        url: "https://app.asana.com/0/0/" + tasks.id,
-      }
-    : {
-        label: "Asana project",
-        url: "https://app.asana.com/0/" + tasks.id + "/list",
-      };
-}
+export const sourceLink = (home: Home) => tasksIn(home.tasks).words.link(home);

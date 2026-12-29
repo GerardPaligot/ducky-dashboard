@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { taskServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
@@ -45,19 +46,19 @@ export const projectServices = z.object({
 
 export type ProjectServices = z.infer<typeof projectServices>;
 
-export const serviceId = z.enum([
+// What the page calls each service of a role, in its order. The entries of a service in two
+// roles have two IDs.
+export const serviceIds = [
   ...orchestratorId.options,
-  "asana",
-  "githubIssues",
-  "github",
-  "playConsole",
-]);
+  ...taskServices().map((s) => s.id),
+  ...["github", "playConsole"],
+];
 
-export type ServiceId = z.infer<typeof serviceId>;
+export type ServiceId = string;
 
 // One service of a project as its page shows it.
 export const serviceStatus = z.object({
-  id: serviceId,
+  id: text.refine((id) => serviceIds.includes(id)),
   role,
   // When its last good answer was read. Absent when nothing was read since Ducky started.
   readAt: z.iso.datetime().optional(),

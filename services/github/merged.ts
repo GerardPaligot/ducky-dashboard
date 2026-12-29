@@ -3,10 +3,10 @@ import {
   type ChangedFile,
   type MergedChanges,
 } from "../../shared/schema/rules.ts";
-import { atMost } from "./cache.ts";
-import { graphql, validRepository } from "./github.ts";
+import { atMost } from "../../server/sources/cache.ts";
+import { graphql, validRepository } from "./api.ts";
 import { type createMerges } from "./merges.ts";
-import { type Read } from "./run.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 const shown = 50;
 

@@ -1,3 +1,4 @@
+import { type z } from "zod";
 import { Refusal } from "../refusal.ts";
 import { Paused } from "./gate.ts";
 
@@ -174,6 +175,20 @@ export function byKey<T>(
     },
   });
 }
+
+// A cache whose answers can stay after a restart. One from a version of Ducky that kept
+// something else does not fit any more, and is read again after the pause.
+export const keeps = <T>(
+  cache: Pick<ReturnType<typeof byKey<T>>, "peek" | "readAt" | "restore">,
+  answer: z.ZodType<T>,
+) => ({
+  peek: (key: string): unknown => cache.peek(key),
+  readAt: cache.readAt,
+  restore(key: string, value: unknown, readAt: number) {
+    const { data, success } = answer.safeParse(value);
+    if (success) cache.restore(key, data, readAt);
+  },
+});
 
 // Gathers the items that are wanted in the same moment for a key, so that they share a
 // call. That one gives what finds each item in its answer.

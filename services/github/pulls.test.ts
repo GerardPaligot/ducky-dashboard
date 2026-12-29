@@ -1,10 +1,10 @@
 import "../../testing/setup.ts";
-import "../fixture.ts";
+import "../../server/fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { queryOf, questionOf } from "./github.fixture.ts";
 import { hub } from "./hub.fixture.ts";
-import { sourcesOf } from "./sources.fixture.ts";
+import { sourcesOf } from "../../server/sources/sources.fixture.ts";
 
 const app = "example/app";
 

@@ -1,14 +1,12 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import {
-  type AsanaKind,
-  type Relation,
-  type Task,
-} from "../../shared/schema/tasks.ts";
-import { Refusal } from "../refusal.ts";
-import { inBatches } from "./cache.ts";
-import { type Read } from "./run.ts";
+import { type Relation, type Task } from "../../shared/schema/tasks.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { inBatches } from "../../server/sources/cache.ts";
+import { NotThere, Withheld, type Listed } from "../../server/sources/roles.ts";
+import { type Read } from "../../server/sources/run.ts";
+import { type AsanaKind } from "./index.ts";
 
 export const asana = join(
   homedir(),
@@ -69,23 +67,17 @@ export function isMissing(error: unknown) {
   );
 }
 
-export class RestrictedTask extends Refusal {
-  constructor(message: string) {
-    super(403, message);
-  }
-}
-
 export class InvalidAsanaQuery extends Refusal {
   constructor() {
     super(400, "Enter a project name or a valid Asana project or task link.");
   }
 }
 
-export class UnknownAsanaSource extends Refusal {
+export class UnknownAsanaSource extends NotThere {
   constructor() {
     super(
-      404,
       "This Asana project or task could not be found in your workspace.",
+      "This task is not in Asana.",
     );
   }
 }
@@ -159,7 +151,7 @@ export function checkSensitivity(names: string[], notes = "") {
     const categories = [
       ...new Set(triggers.map((t) => (t === "M&A" ? "Finance" : "Legal"))),
     ];
-    throw new RestrictedTask(
+    throw new Withheld(
       `⚠️  SENSITIVE DATA: ${categories.join(", ")} - may be privileged/confidential. ${triggers.join(", ")}. Asana tasks withheld.`,
     );
   }
@@ -214,19 +206,18 @@ export type AsanaRow = z.infer<typeof taskSchema>;
 
 export type Related = Relation["tasks"][number];
 
-// A task with the IDs of the related ones, which is all that Asana gives.
-export type Listed = {
-  task: Task;
-  row?: Pick<AsanaRow, "assignee" | "dependencies" | "dependents">;
-};
+const idsOf = (rows: { gid: string }[]) => rows.map(({ gid }) => gid);
 
 export const toListed = (row: AsanaRow, repo?: string): Listed => ({
   task: toTask(row, repo),
-  row,
+  related:
+    row.dependencies && row.dependents
+      ? {
+          blockedBy: idsOf(row.dependencies),
+          blocking: idsOf(row.dependents),
+        }
+      : undefined,
 });
-
-export const isMine = ({ task, row }: Listed, me: string) =>
-  !task.completed && row?.assignee?.gid === me;
 
 const relatedLimit = 64;
 
@@ -254,15 +245,15 @@ export async function readRelated(
   try {
     checkTask(data);
   } catch (error) {
-    if (!(error instanceof RestrictedTask)) throw error;
+    if (!(error instanceof Withheld)) throw error;
     title = "Sensitive task · Title withheld";
   }
   return { id, title, url: data.permalink_url, completed: data.completed };
 }
 
-// `related` reads a task that is not among these ones.
+// `read` is for a task that is not among these ones.
 export async function withRelations(
-  related: (id: string) => Promise<Related | undefined>,
+  read: (id: string) => Promise<Related | undefined>,
   listed: Listed[],
   others: Task[] = [],
 ): Promise<Task[]> {
@@ -275,33 +266,33 @@ export async function withRelations(
     ),
   );
   // What decides the state of an open task comes first, in case of the limit.
-  const wanted = new Set(
-    [
-      ...listed.flatMap(({ task, row }) =>
-        task.completed ? [] : (row?.dependencies ?? []),
-      ),
-      ...listed.flatMap(({ row }) => [
-        ...(row?.dependencies ?? []),
-        ...(row?.dependents ?? []),
-      ]),
-    ].map((r) => r.gid),
-  );
-  const ids = [...wanted].filter((id) => !known.has(id)).slice(0, relatedLimit);
-  await inBatches(ids, async (id) => {
-    const found = await related(id).catch(() => undefined);
+  const wanted = new Set([
+    ...listed.flatMap(({ task, related }) =>
+      task.completed ? [] : (related?.blockedBy ?? []),
+    ),
+    ...listed.flatMap(({ related }) => [
+      ...(related?.blockedBy ?? []),
+      ...(related?.blocking ?? []),
+    ]),
+  ]);
+  const missing = [...wanted]
+    .filter((id) => !known.has(id))
+    .slice(0, relatedLimit);
+  await inBatches(missing, async (id) => {
+    const found = await read(id).catch(() => undefined);
     if (found) known.set(id, found);
   });
-  const relation = (references: { gid: string }[]): Relation => {
-    const found = references.flatMap((r) => known.get(r.gid) ?? []);
-    return { tasks: found, unchecked: references.length - found.length };
+  const relation = (ids: string[]): Relation => {
+    const found = ids.flatMap((id) => known.get(id) ?? []);
+    return { tasks: found, unchecked: ids.length - found.length };
   };
-  return listed.map(({ task, row }) =>
-    row?.dependencies && row.dependents
+  return listed.map(({ task, related }) =>
+    related
       ? {
           ...task,
           relations: {
-            blockedBy: relation(row.dependencies),
-            blocking: relation(row.dependents),
+            blockedBy: relation(related.blockedBy),
+            blocking: relation(related.blocking),
           },
         }
       : task,

@@ -4,19 +4,20 @@ import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { appId } from "../../shared/schema/services.ts";
-import { asanaSource, type AsanaSource } from "../../shared/schema/tasks.ts";
+import { tasksIn } from "../../services/index.ts";
+import { foundList, type FoundList } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
-import { type Tracker } from "../../shared/tasks.ts";
+import { isParentTask, type Tracker } from "../../shared/tasks.ts";
 import { read, Refused } from "../lib/connection.ts";
 import { useSettled } from "../lib/settled.ts";
 import { Choice } from "./Choice.tsx";
 
 // The lines of the part Services, for a new project and for one that is in Ducky.
 
-const projectsFound = z.object({ projects: z.array(asanaSource) });
+const listsFound = z.object({ lists: z.array(foundList) });
 
 export const toolList = (ids: OrchestratorId[]) =>
   ids.map((id) => orchestratorNames[id]).join(" and ");
@@ -108,20 +109,23 @@ export function TasksChoice<T extends Tracker | "none">({
   options: readonly (readonly [T, string])[];
   tracker: T;
   onTracker: (tracker: T) => void;
-  onChosen: (source: AsanaSource) => void;
+  onChosen: (list: FoundList) => void;
 }) {
   const [query, setQuery] = useState("");
   const term = useSettled(query.trim());
   const change = useRef<HTMLButtonElement>(null);
-  const search = useQuery<AsanaSource[] | null>({
-    queryKey: ["asana-projects", term],
-    enabled: tracker === "asana" && open,
+  const lists = tracker === "none" ? undefined : tasksIn({ tracker }).lists;
+  const search = useQuery<FoundList[] | null>({
+    queryKey: ["task-lists", tracker, term],
+    enabled: !!lists && open,
     retry: false,
     queryFn: ({ signal }) =>
-      read("/api/asana-projects?q=" + encodeURIComponent(term), projectsFound, {
-        signal,
-      }).then(
-        ({ projects }) => projects,
+      read(
+        "/api/task-lists?" + new URLSearchParams({ tracker, q: term }),
+        listsFound,
+        { signal },
+      ).then(
+        ({ lists }) => lists,
         (error) => {
           // Ducky did not understand the text.
           if (error instanceof Refused && error.status === 400) return null;
@@ -153,18 +157,16 @@ export function TasksChoice<T extends Tracker | "none">({
           </label>
         ))}
       </div>
-      {tracker === "asana" && (
+      {lists && (
         <>
           <input
             type="search"
-            aria-label="Asana project or parent task"
-            placeholder="Project name, Asana URL or ID…"
+            aria-label={lists.label}
+            placeholder={lists.placeholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <small>
-            Search projects by name or paste a project or task URL or ID.
-          </small>
+          <small>{lists.hint}</small>
           <div className="catalog" aria-live="polite">
             {term !== query.trim() || search.isPending ? (
               <p>Searching…</p>
@@ -174,15 +176,9 @@ export function TasksChoice<T extends Tracker | "none">({
                 <button onClick={() => search.refetch()}>Retry</button>
               </>
             ) : search.data === null ? (
-              <p>
-                Check the link. Paste an Asana project or task URL or a numeric
-                ID.
-              </p>
+              <p>{lists.invalid}</p>
             ) : !search.data.length ? (
-              <p>
-                No match. Check the ID or link and your access to this Asana
-                workspace.
-              </p>
+              <p>{lists.unknown}</p>
             ) : (
               search.data.map((p) => (
                 <button
@@ -194,12 +190,14 @@ export function TasksChoice<T extends Tracker | "none">({
                     onChosen(p);
                   }}
                 >
-                  {p.asanaKind === "task" ? <CircleCheck /> : <ListChecks />}
+                  {isParentTask({ tracker, ...p }) ? (
+                    <CircleCheck />
+                  ) : (
+                    <ListChecks />
+                  )}
                   <span>
                     <b title={p.name}>{p.name}</b>
-                    <small>
-                      {p.asanaKind === "task" ? "Parent task" : "Project"}
-                    </small>
+                    <small>{lists.kinds[p.kind]}</small>
                   </span>
                   <code>{p.id}</code>
                 </button>

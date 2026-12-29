@@ -115,6 +115,9 @@ test("Only a task id is read from an address", () => {
 });
 
 test("DuckDuckGo repositories start with Asana, others with GitHub", () => {
-  assert.equal(suggestedTracker("DuckDuckGo/example"), "asana");
-  assert.equal(suggestedTracker("example/duckduckgo"), "github");
+  assert.equal(suggestedTracker("DuckDuckGo/example", []), "asana");
+  assert.equal(suggestedTracker("example/duckduckgo", []), "github");
+  // The folder can have the issues of its repository only once.
+  const taken = [{ tracker: "github" }];
+  assert.equal(suggestedTracker("example/duckduckgo", taken), "asana");
 });

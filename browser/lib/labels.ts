@@ -1,11 +1,12 @@
+import { taskServices } from "../../services/index.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-export const sources = {
+// The name of each notice, by its place in the errors.
+export const sources: Record<string, string> = {
   ...orchestratorNames,
-  asana: "Asana",
-  githubTasks: "GitHub Issues",
+  ...Object.fromEntries(taskServices().map((s) => [s.errors, s.label])),
   github: "GitHub",
   githubAccount: "GitHub account",
   findings: "Robot comments",
@@ -13,14 +14,14 @@ export const sources = {
   vitals: "Play Console",
   screenshots: "Images of tests",
   backup: "Database backup",
-} as const;
+};
 
 // An empty list is no proof that nothing exists when its source has a notice. The
 // notice can also be about a part of the source, or a list that was cut.
 export function emptyLabel(
   text: string,
   { errors }: Snapshot,
-  ...from: (keyof typeof sources)[]
+  ...from: string[]
 ) {
   const unread = from.filter((id) => errors[id]).map((id) => sources[id]);
   return unread.length

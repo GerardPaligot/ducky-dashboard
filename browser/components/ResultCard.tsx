@@ -17,7 +17,7 @@ import {
   type CompletionEvent,
   type ShownCompletion,
 } from "../../shared/schema/completions.ts";
-import { trackerNames, trackerOf } from "../../shared/tasks.ts";
+import { tasksOf } from "../../services/index.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { read } from "../lib/connection.ts";
 import { type ResultField, resultFields } from "../lib/drafts.ts";
@@ -203,7 +203,7 @@ export function ResultCard({
         )}
         {can.completeThere && url?.startsWith("https://") && (
           <a href={url} target="_blank" rel="noreferrer">
-            Complete it in {trackerNames[trackerOf(taskId)]} <ArrowUpRight />
+            Complete it in {tasksOf(taskId).name} <ArrowUpRight />
           </a>
         )}
         {toRead && (

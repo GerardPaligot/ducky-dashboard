@@ -3,9 +3,9 @@ import { longLived } from "../../shared/links.ts";
 import { commitId } from "../../shared/schema/basics.ts";
 import { mergeMethod, type MergeMethod } from "../../shared/schema/merges.ts";
 import { type ChangedFile } from "../../shared/schema/rules.ts";
-import { issueReferences } from "../../shared/tasks.ts";
-import { graphql, matchesRepo, validRepository } from "./github.ts";
-import { type Read } from "./run.ts";
+import { issueReferences } from "./index.ts";
+import { graphql, matchesRepo, validRepository } from "./api.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 const state = z.enum(["MERGED", "CLOSED", "OPEN"]);
 

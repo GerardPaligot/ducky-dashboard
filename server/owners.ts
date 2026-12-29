@@ -3,7 +3,7 @@ import { longLived, repositoryOf } from "../shared/links.ts";
 import { type WorktreeReason } from "../shared/schema/worktrees.ts";
 import { type Context } from "./context.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { type Outcome } from "../services/github/outcomes.ts";
 import { isRefused } from "./sources/problems.ts";
 
 type Ducky = Pick<Context, "progress" | "projects" | "services">;

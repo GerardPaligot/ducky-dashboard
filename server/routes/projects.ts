@@ -2,7 +2,7 @@ import {
   projectRemoval,
   projectRequest,
 } from "../../shared/schema/projects.ts";
-import { trackerNames } from "../../shared/tasks.ts";
+import { taskServices, tasksIn } from "../../services/index.ts";
 import { pauseRequest, servicesRequest } from "../../shared/schema/services.ts";
 import { bindProject } from "../bindings.ts";
 import { changeServices, pauseService } from "../project-services.ts";
@@ -30,19 +30,23 @@ export const projects: Routes = (ducky) => {
   return [
     {
       method: "GET",
-      path: "/api/asana-projects",
+      path: "/api/task-lists",
       async answer({ query }) {
+        const service = taskServices().find(
+          (s) => s.lists && s.tracker === query.get("tracker"),
+        );
+        if (!service?.lists) return refuse(400, "Choose a service.");
         const q = query.get("q")?.trim() ?? "";
         if (q.length > 512 || q.includes("\0"))
-          return refuse(400, "Enter a project name, Asana URL or ID.");
+          return refuse(400, service.lists.invalidQuery);
         const found = await services
-          .searchAsanaProjects(q)
+          .searchTasks(service.tracker, q)
           .catch((error: unknown) => {
             throw error instanceof Refusal
               ? error
-              : new Refusal(502, explain("Asana", error));
+              : new Refusal(502, explain(service.name, error));
           });
-        return ok({ projects: found });
+        return ok({ lists: found });
       },
     },
     {
@@ -67,7 +71,7 @@ export const projects: Routes = (ducky) => {
           return refuse(400, "Choose a folder, its tasks and a workspace.");
         call.failure =
           "tasks" in parsed.data
-            ? `Could not bind the project. Check ${trackerNames[parsed.data.tasks.tracker]} and the workspace list in the agent tool before retrying.`
+            ? `Could not bind the project. Check ${tasksIn(parsed.data.tasks).name} and the workspace list in the agent tool before retrying.`
             : "Could not add the project. Check the list of projects in the agent tool before retrying.";
         return bindProject(
           services,
@@ -113,7 +117,7 @@ export const projects: Routes = (ducky) => {
             400,
             "Choose an agent tool and the tasks. The ID of an app looks like com.example.app.",
           );
-        call.failure = `Could not change the services. Check ${trackerNames[data.tasks.tracker]} and the agent tools, then try again.`;
+        call.failure = `Could not change the services. Check ${tasksIn(data.tasks).name} and the agent tools, then try again.`;
         return changeServices(ducky, data, !!call.device);
       }),
     },

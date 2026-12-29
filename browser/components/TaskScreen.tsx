@@ -9,7 +9,7 @@ import {
 } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { trackerNames, trackerOf } from "../../shared/tasks.ts";
+import { tasksOf } from "../../services/index.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useResultChange } from "../lib/completions.ts";
 import { useDrafts } from "../lib/drafts.ts";
@@ -268,7 +268,7 @@ export const TaskHead = ({ label, task }: { label: string; task: Task }) => (
       </span>
       {!demoMode && task.url.startsWith("https://") && (
         <a href={task.url} target="_blank" rel="noreferrer">
-          Open {trackerNames[trackerOf(task.id)]} <ArrowUpRight />
+          Open {tasksOf(task.id).name} <ArrowUpRight />
         </a>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { type Work } from "../shared/occupied.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { taskErrors, trackerNames } from "../shared/tasks.ts";
+import { tasksIn } from "../services/index.ts";
 import { type Agents } from "./agents.ts";
 import { connect } from "./connections.ts";
 import { uncheckedGitHub } from "./messages.ts";
@@ -38,12 +38,12 @@ export async function readOthers(
       branches: rows.flatMap((a) => a.branch ?? []),
     })
     .catch(() => undefined);
-  if (!data) return unchecked(trackerNames[source.tracker]);
+  if (!data) return unchecked(tasksIn(source).name);
   const { errors, prs, tasks } = data;
   // An agent can be linked to the task only by its pull request.
   if (errors.github) return { unread: uncheckedGitHub(services) };
   // A long list always has an error, but it holds the tasks that Ducky asks for by ID.
-  const unread = errors[taskErrors[source.tracker]];
+  const unread = errors[tasksIn(source).errors];
   const listed = needed ? tasks.some((t) => t.id === needed) : tasks.length;
   if (unread && !listed) return { unread };
   const sources = catalog.sources.map((s) => s.project);

@@ -9,7 +9,7 @@ import {
 import { useRef, useState } from "react";
 import { type Outage } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { trackerNames } from "../../shared/tasks.ts";
+import { tasksIn } from "../../services/index.ts";
 import { BranchHealth } from "../components/BranchHealth.tsx";
 import { ProjectIcon } from "../components/ProjectIcon.tsx";
 import { StarButton } from "../components/StarButton.tsx";
@@ -53,7 +53,7 @@ function Projects() {
         )
         .map(([source, reason]) => (
           <div key={source} className="warning">
-            {sources[source as keyof typeof sources]} · {reason}
+            {sources[source]} · {reason}
           </div>
         ))}
       <BranchHealth project={project} />
@@ -187,7 +187,7 @@ function Card({ card }: { card: ProjectCard }) {
         ) : tracker ? (
           <small>
             <TrackerLogo tracker={tracker} />
-            {trackerNames[tracker]}
+            {tasksIn({ tracker }).name}
           </small>
         ) : (
           <small className="choose">

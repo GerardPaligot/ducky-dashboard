@@ -2,9 +2,9 @@ import "../../testing/setup.ts";
 import "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { hub } from "./hub.fixture.ts";
+import { hub } from "../../services/github/hub.fixture.ts";
 import { createSources } from "./index.ts";
-import { createPoints } from "./points.ts";
+import { createPoints } from "../../services/github/points.ts";
 import { createFailureLog, guard } from "./problems.ts";
 
 const app = "example/app";

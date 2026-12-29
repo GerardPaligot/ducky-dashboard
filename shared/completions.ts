@@ -1,5 +1,6 @@
 // The end of a task that needs no pull request: what its agent and its check are told, where
 // the task is, and what Ducky writes on the issue.
+import { tasksOf } from "../services/index.ts";
 import { askRules, howToAsk } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines } from "./final.ts";
@@ -15,7 +16,6 @@ import {
 } from "./schema/completions.ts";
 import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
 import { profileOf } from "./schema/profiles.ts";
-import { trackerOf } from "./tasks.ts";
 
 // After this many, the next "Send back" asks the owner instead.
 export const backLimit = 2;
@@ -280,16 +280,9 @@ export const signedComment = (id: string, version: string, comment: string) =>
 export const callsOut = (text: string) =>
   /(^|\W)@[a-z\d]|^\s*\/[a-z]/im.test(text);
 
-// Whether this is the address of a comment on this issue.
-export function isCommentOf(taskId: string, url: string) {
-  const [repository, number] = taskId.split("#");
-  const start = `https://github.com/${repository}/issues/${number}#issuecomment-`;
-  return (
-    trackerOf(taskId) === "github" &&
-    url.toLowerCase().startsWith(start.toLowerCase()) &&
-    /^\d+$/.test(url.slice(start.length))
-  );
-}
+// Whether this is the address of a comment on this task.
+export const isCommentOf = (taskId: string, url: string) =>
+  !!tasksOf(taskId).completes?.isComment(taskId, url);
 
 export const versionMark = (version: string) => `<!-- text:${version} -->`;
 
@@ -421,11 +414,11 @@ export function choicesFor(
     !!value.restored ||
     ["asks", "kept", "question", "silent", "stopped"].includes(state.kind) ||
     (isHeld && ["complete", "finished"].includes(state.kind));
-  const onGitHub = trackerOf(value.taskId) === "github";
+  const canComplete = !!tasksOf(value.taskId).completes;
   return {
-    complete: decides && onGitHub && !isHeld && state.kind !== "question",
-    // Ducky never writes to Asana.
-    completeThere: decides && !onGitHub,
+    complete: decides && canComplete && !isHeld && state.kind !== "question",
+    // Ducky writes only to some services.
+    completeThere: decides && !canComplete,
     send: decides && !value.unread && !value.restored,
     stop: !value.restored && goesOn.includes(state.kind),
     resume: state.kind === "stopped" || !!value.restored,

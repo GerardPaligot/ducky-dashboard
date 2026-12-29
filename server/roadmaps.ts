@@ -42,7 +42,7 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames, provider } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
-import { trackerNames, trackerOf } from "../shared/tasks.ts";
+import { tasksOf } from "../services/index.ts";
 import {
   botsAt,
   canFollow,
@@ -70,7 +70,7 @@ import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
 import { errorIn, ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
-import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
+import { NotThere, Withheld } from "./sources/roles.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createWorkflows } from "./workflows.ts";
@@ -249,8 +249,8 @@ function misshaped(
           key,
           `“${other.key}” is for the same task, so one of the two must wait for the other.`,
         );
-      // GitHub closes an issue with its pull request, and no step starts on a closed one.
-      else if (trackerOf(taskId) === "github")
+      // Some services close a task with its pull request, and no step starts on a closed one.
+      else if (tasksOf(taskId).closedByMerge)
         for (const [late, early] of [
           [key, other.key],
           [other.key, key],
@@ -258,7 +258,7 @@ function misshaped(
           if (comesAfterMerge(waiting, late, early))
             add(
               late,
-              `The merge of “${early}” closes this issue, so this step could not start. Wait for the end of its agent instead.`,
+              `The merge of “${early}” closes this ${tasksOf(taskId).words.noun}, so this step could not start. Wait for the end of its agent instead.`,
             );
     }
   });
@@ -316,15 +316,13 @@ export function createRoadmaps(
         problem: task.completed ? "Its task is already done." : undefined,
       };
     } catch (error) {
-      const tracker = trackerNames[trackerOf(taskId)];
-      if (error instanceof UnknownAsanaSource)
-        return { problem: `This task is not in ${tracker}.` };
+      if (error instanceof NotThere) return { problem: error.task };
       if (
-        error instanceof RestrictedTask ||
+        error instanceof Withheld ||
         (error instanceof Refusal && error.status !== 502)
       )
         return { problem: error.message };
-      throw new Unread(`Ducky cannot check ${tracker}.`);
+      throw new Unread(`Ducky cannot check ${tasksOf(taskId).name}.`);
     }
   }
 

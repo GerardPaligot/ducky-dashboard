@@ -11,7 +11,7 @@ import { keepInventories, type Inventory } from "./orchestrators/index.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createChanges, share } from "./refresh.ts";
 import { createDucky } from "./server.ts";
-import { githubAnswer } from "./sources/github.fixture.ts";
+import { githubAnswer } from "../services/github/github.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { type Read } from "./sources/run.ts";

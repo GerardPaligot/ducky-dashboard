@@ -1,3 +1,4 @@
+import { tasksIn } from "../../services/index.ts";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
@@ -243,7 +244,7 @@ export function BotForm({
             {posting && !inTeam && <CommenterNote {...commenting} />}
           </>
         )}
-        {creates && project.tasks.tracker === "github" && (
+        {creates && tasksIn(project.tasks).prompts.create && (
           <>
             <label className="related-option">
               <input

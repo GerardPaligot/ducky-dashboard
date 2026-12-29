@@ -56,9 +56,8 @@ async function world(t: TestContext) {
       readOpenPR: async () => undefined,
       readTaskDetail: async () => task,
       readTaskPRs: async () => ({ prs: [github.project], partial: false }),
-      checkIssues: async () => {},
-      getAsanaProject: () => Promise.reject(),
-      searchAsanaProjects: async () => [],
+      checkTasks: async () => ({}),
+      searchTasks: async () => [],
       readProjectSources: async () => ({
         tasks: [task],
         prs: [github.project],

@@ -65,13 +65,8 @@ async function start(
       async readTaskPRs() {
         return { prs: [], partial: false };
       },
-      async checkIssues() {},
-      async getAsanaProject(id, asanaKind) {
-        return { id, name: "Input", asanaKind };
-      },
-      async searchAsanaProjects() {
-        return [];
-      },
+      checkTasks: async ({ tasks }) => (tasks.id ? { name: "Input" } : {}),
+      searchTasks: async () => [],
       async readProjectSources() {
         return { tasks: [], prs: [], errors: {} };
       },

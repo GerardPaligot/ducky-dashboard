@@ -12,7 +12,7 @@ import {
   type LessonState,
 } from "../../../shared/schema/lessons.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
-import { trackerOf } from "../../../shared/tasks.ts";
+import { tasksOf } from "../../../services/index.ts";
 import { unwritten, withLesson } from "../../lib/lessons.ts";
 import { ago, commitId } from "../data/basics.ts";
 import { mergedSince } from "../data/lessons.ts";
@@ -129,7 +129,7 @@ function check(request: LessonRequest) {
     case "decide": {
       const { rules, state } = known(request.id);
       const titles = read().tasks.flatMap((t) =>
-        trackerOf(t.id) === "asana" ? [t.title] : [],
+        tasksOf(t.id).private ? [t.title] : [],
       );
       const leak = leakIn(request.text ?? "", titles);
       if (leak)

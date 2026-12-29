@@ -12,7 +12,7 @@ import { accessTo } from "./linked.ts";
 import { silence } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { type Outcome } from "../services/github/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 import { workAt } from "./works.ts";
 

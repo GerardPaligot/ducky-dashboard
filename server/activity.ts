@@ -28,7 +28,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
-import { issueUrl, listKey, taskName } from "../shared/tasks.ts";
+import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
 import {
   finalAnswer,
   followedAs,
@@ -554,7 +554,6 @@ export async function compare(
     if (c.unread || !last) return [];
     const byDucky = last.kind === "completed" && last.by === "ducky";
     if (!byDucky && (!needsYou || last.kind === "stopped")) return [];
-    const [number] = c.taskId.split("#").slice(1);
     return [
       {
         key: `${c.id}:${c.events.length}:${needsYou}`,
@@ -564,9 +563,7 @@ export async function compare(
         url:
           last.kind === "completed" && last.comment
             ? last.comment
-            : number
-              ? issueUrl(c.taskId)
-              : undefined,
+            : taskUrl(c.taskId),
       },
     ];
   });

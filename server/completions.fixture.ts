@@ -76,16 +76,16 @@ function issueOf(w: World) {
       online();
       return { account: "sample-owner", audience: hub.audience };
     },
-    async readIssueState() {
+    async readTaskToClose() {
       online();
       const { digest, open, reopened } = hub;
       return { digest, open, reopened };
     },
-    async readIssueComments() {
+    async readTaskComments() {
       online();
       return structuredClone(hub.comments);
     },
-    async commentIssue(id: string, body: string) {
+    async commentTask(id: string, body: string) {
       online();
       const url = `https://github.com/example/app/issues/1#issuecomment-${hub.comments.length + 1}`;
       hub.comments.push({
@@ -95,7 +95,7 @@ function issueOf(w: World) {
       hub.lost?.();
       return url;
     },
-    async closeIssue(id: string) {
+    async closeTask(id: string) {
       online();
       await hub.closing?.();
       hub.open = false;

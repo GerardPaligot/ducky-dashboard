@@ -1,4 +1,4 @@
-import { type Headers } from "./run.ts";
+import { type Headers } from "../../server/sources/run.ts";
 
 // GitHub counts the requests of its two interfaces apart.
 export type Pool = "core" | "graphql";

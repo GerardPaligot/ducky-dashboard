@@ -12,8 +12,8 @@ import {
   type UpdateStatus,
 } from "../shared/schema/updates.ts";
 import { cached } from "./sources/cache.ts";
-import { type MainCommit } from "./sources/main.ts";
-import { type Points } from "./sources/points.ts";
+import { type MainCommit } from "../services/github/main.ts";
+import { type Points } from "../services/github/points.ts";
 import { copyNeeded } from "./storage/backups.ts";
 import {
   gitId,

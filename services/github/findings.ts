@@ -2,10 +2,10 @@ import { z } from "zod";
 import { type Findings, type Thread } from "../../shared/findings.ts";
 import { launchesIn } from "../../shared/marker.ts";
 import { typeOf } from "../../shared/results.ts";
-import { byKey, type Late } from "./cache.ts";
-import { graphql, validRepository } from "./github.ts";
-import { type Pace } from "./pace.ts";
-import { type Read } from "./run.ts";
+import { byKey, type Late } from "../../server/sources/cache.ts";
+import { graphql, validRepository } from "./api.ts";
+import { type Pace } from "../../server/sources/pace.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 const at = z.iso.datetime();
 

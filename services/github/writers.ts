@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { trackerOf } from "../../shared/tasks.ts";
-import { asana, gid } from "./asana.ts";
-import { graphql, nodesOf, validRepository, wrote } from "./github.ts";
-import { type Read } from "./run.ts";
+import { graphql, nodesOf, validRepository, wrote } from "./api.ts";
+import { partsOf } from "./index.ts";
+import { type Read } from "../../server/sources/run.ts";
 
 // Whether the owner wrote everything that an agent reads there. A bot is somebody else too.
 
@@ -95,46 +94,13 @@ async function wroteAll(
   return true;
 }
 
-const creator = z.object({ created_by: z.object({ gid }).nullish() });
-
-// The history of a task has its comments, and each change of its text.
-async function wroteAsanaTask(read: Read, id: string, me: string) {
-  const isOwn = (row: z.infer<typeof creator>) => row.created_by?.gid === me;
-  const task = z
-    .object({ data: creator.extend({ gid }) })
-    .parse(
-      await read(asana, [
-        ...["tasks", "get", "--task", gid.parse(id)],
-        ...["--opt-fields", "created_by.gid"],
-      ]),
-    ).data;
-  if (task.gid !== id) throw Error("Another task answered");
-  if (!isOwn(task)) return false;
-  const history = z
-    .object({ data: z.array(creator) })
-    .parse(
-      await read(asana, [
-        ...["stories", "list", "--task", id, "--limit", "100"],
-        ...["--opt-fields", "created_by.gid"],
-      ]),
-    ).data;
-  return history.every(isOwn);
-}
-
 // Never cached, because a merge without a click can follow. Each one throws when it cannot
 // tell.
-export const createWriters = (reads: {
-  code: Read;
-  issues: Read;
-  asana: Read;
-  asanaMe: () => Promise<string>;
-}) => ({
+export const createWriters = (reads: { code: Read; issues: Read }) => ({
   wrotePull: (repository: string, number: number) =>
     wroteAll(reads.code, repository, "pullRequest", number),
-  async wroteTask(id: string) {
-    if (trackerOf(id) === "asana")
-      return wroteAsanaTask(reads.asana, id, await reads.asanaMe());
-    const [repository, number] = id.split("#");
+  async wroteIssue(id: string) {
+    const { number, repository } = partsOf(id);
     return wroteAll(reads.issues, repository, "issue", Number(number));
   },
 });
