@@ -118,7 +118,7 @@ export function AddProjectChoices({
     return {
       tracker:
         code || taken.some((tasks) => !hasList({ tasks }))
-          ? suggestedTracker(home, taken)
+          ? suggestedTracker(home, taken, data.projects ?? [])
           : tracker,
     };
   });

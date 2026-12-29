@@ -22,10 +22,10 @@
 
 ## What to run, and when
 
-CI runs every test, every proof, the types, the build, the format and the lengths on each pull request. It skips the tests that need macOS, such as those in `deploy/release.test.ts`, and a release does not run them either. So run that file on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
+CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/release.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
-2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
+2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
    ```sh
@@ -65,7 +65,7 @@ CI runs on an Ubuntu computer of the owner, with three runners that have the lab
 
 - **The computer must be on.** A job waits for it, and fails after 24 hours. To see the runners: `gh api "repos/{owner}/{repo}/actions/runners" --jq '.runners[] | .name + " " + .status'`.
 - **To use the machines of GitHub**, which count minutes, the owner runs `gh variable set CI_RUNNER --body ubuntu-24.04`. To return: `gh variable delete CI_RUNNER`. A run that already waits keeps its place: cancel it, then run it again.
-- **To install the runners again**, copy `deploy/ci-runner.sh` to the computer and run it there with `sudo` and a token. This gives a token for one hour: `gh api -X POST "repos/{owner}/{repo}/actions/runners/registration-token" --jq .token`.
+- **To install the runners again**, copy `deploy/ci-runner.sh` to the computer and run `sudo bash ci-runner.sh <owner/name> <token>` there. This gives a token for one hour: `gh api -X POST "repos/{owner}/{repo}/actions/runners/registration-token" --jq .token`.
 - **Keep this repository private.** CI runs the code of a pull request on that computer. Its account has no admin rights and cannot read the home folder of the owner.
 
 ### The short check
@@ -83,12 +83,20 @@ A code file has at most 800 lines, also a test or a proof, so that an agent can 
 - **The files that were already longer** are in `scripts/long-files.json`, with their number of lines. Such a file can get shorter, but not longer. Put a new test in a file of its own, as `costs-contexts.test.ts` beside `costs.test.ts`. A file that is short again leaves the list.
 - **A new file in this list** needs its reason in `why`. Write one only when the file has a single subject.
 
+### Nothing personal in the project
+
+`npm run private` reads every file that Git can have, and refuses a home folder, an address of a private network, and a domain that is not in the list of `scripts/private.mjs`. It knows only the usual endings of a domain that stands alone, so your own belongs in the private words. It gives the file and the line, never the value, because the output of CI can be read by others.
+
+- **In an example**, use `ducky.example.com`, an address that begins with `192.0.2.`, and the home folder of `someone`.
+- **For a new public domain**, add it to the list with its reason.
+- **For words that only the owner knows**, such as a name of a server, the owner writes one on each line of `~/.ducky/private-words`. A line that begins with `#` is a comment. CI does not have this file, so only the Mac checks these words. Never copy one into the project or a pull request.
+
 ### Full runs on one Mac
 
 `npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. All the worktrees of this repository share what follows, in `~/.cache/ducky-checks/`. CI and a release use none of it.
 
 - **The queue.** One full run of the tests or of the proofs works at a time, in the order of arrival. The others print what they wait for. The place of a run that was killed is free again. After 15 minutes, a run starts anyway. `--now` does not wait. Named files and the short check never wait.
-- **The reuse.** A full run that passed is remembered for 7 days, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. The page in `dist/` is not built again either: use `npm run build` if you need it.
+- **The reuse.** A full run that passed is remembered for 7 days, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. Only `private` runs again, because the private words are not in these files. The page in `dist/` is not built again either: use `npm run build` if you need it.
 
 To count the full runs of each day, for the last 30 days:
 

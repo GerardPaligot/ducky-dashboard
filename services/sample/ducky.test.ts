@@ -102,9 +102,18 @@ test("The form offers the tasks of the service that has the repository", () => {
   const offered = (name: string) => listServices(name).map((s) => s.tracker);
   assert.deepEqual(offered(repository), ["sample", "asana"]);
   assert.deepEqual(offered("example/app"), ["github", "asana"]);
-  assert.equal(suggestedTracker(repository, []), "sample");
-  assert.equal(suggestedTracker(repository, [{ tracker: "sample" }]), "asana");
-  assert.equal(suggestedTracker("example/app", []), "github");
+  assert.equal(suggestedTracker(repository, [], []), "sample");
+  assert.equal(
+    suggestedTracker(repository, [{ tracker: "sample" }], []),
+    "asana",
+  );
+  // The same owner at another service of the code is somebody else.
+  const elsewhere = {
+    repository: "example/web",
+    tasks: { tracker: "asana", kind: "project", id: "7" },
+  };
+  assert.equal(suggestedTracker(repository, [], [elsewhere]), "sample");
+  assert.equal(suggestedTracker("example/app", [], []), "github");
 });
 
 test("A service that does not answer is a notice, and never an empty list", async (t) => {

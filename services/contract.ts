@@ -185,8 +185,6 @@ export interface TasksWords {
   agentLabel?: string;
   // Whether the list is what is below this task.
   isParent?(source: TaskSource, taskId?: string): boolean;
-  // Whether a new project of this repository starts with this service.
-  suits?(repository: string): boolean;
   // A merge closes the task that its pull request names.
   closedByMerge?: true;
   // Ducky can complete a task there, with a comment.
@@ -215,6 +213,8 @@ export interface TasksWords {
     invalid: string;
     unknown: string;
     kinds: Record<string, string>;
+    // The name of the choice between the places that an account has, when it has several.
+    places?: string;
   };
   // For a list that another project of the folder has already, in the form and at the end.
   taken: { chosen: string; linked: string };

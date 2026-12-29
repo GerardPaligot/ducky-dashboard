@@ -27,7 +27,6 @@ import {
   UnknownAsanaSource,
   asana,
   asanaReference,
-  asanaWorkspace,
   checkSensitivity,
   checkTask,
   gid,
@@ -47,6 +46,7 @@ import {
   type AsanaRow,
 } from "./api.ts";
 import { asanaTasks, listKey, type AsanaKind } from "./index.ts";
+import { openWorkspace } from "./workspace.ts";
 import { wroteTask } from "./writers.ts";
 
 const missing = {
@@ -62,9 +62,13 @@ function createTasks({
   watched,
   linked,
   followed,
+  workspace: saved,
 }: Tools): TasksReads {
+  const { choose, find, list } = openWorkspace({
+    ...{ gate, read, workspace: saved },
+  });
   const workspace = cached(
-    watched("workspace", () => asanaWorkspace(read)),
+    watched("workspace", () => find()),
     300,
   );
   const keyOf = ({ tasks }: Home) => listKey(tasks);
@@ -333,6 +337,19 @@ function createTasks({
         );
       checkSensitivity(data.map((p) => p.name));
       return data.map((p) => ({ id: p.gid, name: p.name, kind: "project" }));
+    },
+    places: {
+      async list() {
+        const found = await list();
+        // It replaces one that the account lost.
+        if (found.chosen && found.chosen !== workspace.peek())
+          workspace.forget();
+        return found;
+      },
+      async choose(id) {
+        await choose(id);
+        workspace.forget();
+      },
     },
     async detail(id, home): Promise<Task> {
       const row = await fetchTask(id, await workspace());

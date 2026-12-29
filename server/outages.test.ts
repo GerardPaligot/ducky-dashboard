@@ -877,8 +877,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
   const key = bearer(keyOf(prompt));
   // The key of the conversation comes first in its messages.
   const talk = bearer(/Bearer ([\w-]{43})"/.exec(prompt)![1]);
-  const task = encodeURIComponent(taskId!);
-  const root = encodeURIComponent(w.root);
+  const [task, root] = [taskId!, w.root].map(encodeURIComponent);
   const [mine, theirs] = [w.project, other].map((p) => "/api/projects/" + p.id);
   const about = "project=" + w.project.id;
   const tool = "orchestrator=paseo&provider=codex";
@@ -890,6 +889,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/accounts", `/api/accounts?${tool}&run=${task}`],
       ["/api/answer", "/api/answer?id=" + agent],
       ["/api/task-lists", "/api/task-lists?tracker=asana&q=Tasks"],
+      ["/api/task-places", "/api/task-places?tracker=asana"],
       ["/api/changes", "/api/changes?id=" + agent],
       ["/api/check", "/api/check", key],
       ["/api/check/screenshots/:id", "/api/check/screenshots/" + image, key],

@@ -21,7 +21,11 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
-import { ownRepository, readMain } from "../services/github/main.ts";
+import {
+  ownRepository,
+  readMain,
+  repositoryUrl,
+} from "../services/github/main.ts";
 import { run as read } from "../server/sources/run.ts";
 import {
   backUp,
@@ -39,11 +43,19 @@ import {
   lockReleases,
   otherServices,
   readProgress,
+  releaseRepository,
   servicePlist,
+  gatewayCommands,
   servicesCommands,
   updateLabel,
   writeProgress,
 } from "../server/storage/release.ts";
+import { openSettings, settingsFile } from "../server/storage/settings.ts";
+import {
+  gatewayNote,
+  repositoryName,
+  sameRepository,
+} from "../shared/schema/updates.ts";
 
 const label = "local.ducky.server";
 const domain = "gui/" + process.getuid();
@@ -58,7 +70,7 @@ const waitSeconds = Number(process.env.DUCKY_RELEASE_WAIT_SECONDS || 600);
 const prepareSeconds = Number(process.env.DUCKY_PREPARE_SECONDS || 600);
 
 const usage =
-  "Usage: npm run release [-- local | -- rollback | -- restore <copy>]";
+  "Usage: npm run release [-- latest <owner/name> | -- local | -- rollback | -- restore <copy>]";
 
 // `facts` is what update.log and the progress keep of it.
 class Problem extends Error {
@@ -147,11 +159,25 @@ function localCommit() {
   return { commit, date, files, checks: true };
 }
 
-const fromGitHub = (commit, date) => ({
+// Where the updates come from.
+function source() {
+  try {
+    const { updates } = openSettings(
+      settingsFile(database(readService())),
+    ).read();
+    return updates?.repository ?? ownRepository;
+  } catch (error) {
+    if (error instanceof Problem) throw error;
+    throw new Problem(`${error.message} Nothing changed.`);
+  }
+}
+
+const fromGitHub = (commit, date, repository = source()) => ({
   commit,
   date,
+  repository,
   files: () =>
-    run("gh", ["api", `repos/${ownRepository}/tarball/${commit}`], {
+    run("gh", ["api", `repos/${repository}/tarball/${commit}`], {
       ...binary,
       // Nothing else runs meanwhile, so the timer of `prepare` cannot stop it.
       timeout: background ? prepareSeconds * 1000 : undefined,
@@ -165,9 +191,9 @@ const fromGitHub = (commit, date) => ({
 const remove = (folder) =>
   rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 
-async function readGitHub() {
+async function readGitHub(repository) {
   try {
-    return await readMain(read);
+    return await readMain(read, repository);
   } catch {
     throw new Problem(
       "GitHub does not answer. Check your connection and gh auth status. Nothing changed.",
@@ -175,8 +201,18 @@ async function readGitHub() {
   }
 }
 
-async function latestPassed() {
-  const main = await readGitHub();
+async function latestPassed(named) {
+  if (named && !repositoryName.safeParse(named).success)
+    throw new Problem(usage);
+  const repository = named ?? source();
+  const current = linked("current");
+  const from = current && releaseRepository(live, current);
+  const other = !!from && !sameRepository(from, repository);
+  if (other && !named)
+    throw new Problem(
+      `This is the first version from ${repository}. It can run any code on this Mac. Nothing changed. To install it: npm run release -- latest ${repository}`,
+    );
+  const main = await readGitHub(repository);
   const found = main.find((c) => c.ci === "passed");
   if (!found)
     throw new Problem(
@@ -186,26 +222,38 @@ async function latestPassed() {
     console.log(
       `${short(main[0].commit)} is newer, but its CI ${{ pending: "is running", failed: "failed", none: "has no result" }[main[0].ci]}.`,
     );
+  const elsewhere =
+    other || !sameRepository(repository, ownRepository)
+      ? { repository, url: repositoryUrl(repository) }
+      : undefined;
   const services = installedServices(live);
   if (services && services !== found.services)
     throw new Problem(
       [
-        `${short(found.commit)} changes the macOS services. Nothing changed. Run these commands in the Ducky folder, with the address of your server:`,
-        ...servicesCommands(
-          readService().EnvironmentVariables?.DUCKY_PUBLIC_ORIGIN,
-        ),
+        `${short(found.commit)} changes the macOS services. Nothing changed. Run these commands in the Ducky folder:`,
+        ...servicesCommands(elsewhere),
       ].join("\n"),
     );
   const gateway = join(live, "current/deploy/gateway");
   if (existsSync(gateway) && gitId(gateway) !== found.gateway)
-    console.log(
-      "This release changes deploy/gateway. The VPS needs its own release.",
-    );
-  return fromGitHub(found.commit, found.date);
+    console.log([gatewayNote, ...gatewayCommands(elsewhere)].join("\n"));
+  return fromGitHub(found.commit, found.date, repository);
+}
+
+// Says when a version was made and where it comes from. What is not given stays.
+function describe(folder, facts) {
+  const file = join(folder, "release.json");
+  const known = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  const given = Object.entries(facts).filter(([, value]) => value);
+  writeFileSync(
+    file + ".new",
+    JSON.stringify({ ...known, ...Object.fromEntries(given) }),
+  );
+  renameSync(file + ".new", file);
 }
 
 // A folder of `ready` or `releases` gets its commit as a name only when it is complete.
-async function build({ date, files, unpack = ["-x"], checks }) {
+async function build({ date, repository, files, unpack = ["-x"], checks }) {
   if (existsSync(join(releases, commit))) return;
   enter("start");
   // This can wait for a preparation, and then use it. The lock lasts until this process
@@ -252,7 +300,7 @@ async function build({ date, files, unpack = ["-x"], checks }) {
       // runs every test.
       await npm(draft, "run", checks ? "check" : "build");
       await npm(draft, "prune", "--omit=dev", "--no-audit", "--no-fund");
-      writeFileSync(join(draft, "release.json"), JSON.stringify({ date }));
+      describe(draft, { date, repository });
       renameSync(draft, join(ready, commit));
     });
   } finally {
@@ -262,7 +310,7 @@ async function build({ date, files, unpack = ["-x"], checks }) {
 
 // The server asks for it, so that an update has only the restart left. Another release
 // can start meanwhile, and waits for it only to build.
-async function prepare(wanted, date) {
+async function prepare(wanted, date, repository) {
   const free = lockReleases(live);
   free?.close();
   if (!free) return;
@@ -271,7 +319,7 @@ async function prepare(wanted, date) {
   // process its own group, so this also stops npm and what it started.
   setTimeout(() => process.kill(0, "SIGKILL"), prepareSeconds * 1000).unref();
   commit = wanted;
-  await build(fromGitHub(wanted, date));
+  await build(fromGitHub(wanted, date, repository));
 }
 
 // What launchd says of the service. Undefined when it is not loaded.
@@ -560,6 +608,12 @@ try {
     const target = await commands[command](...rest);
     commit = target.commit;
     if (target.files) await build(target);
+    // The same commit can have been prepared from the other repository.
+    if (target.repository)
+      describe(
+        join(existsSync(join(releases, commit)) ? releases : ready, commit),
+        { date: target.date, repository: target.repository },
+      );
     const note = await (command === "restore"
       ? useCopy(rest[0], commit, service)
       : activate(commit, service, command === "rollback"));
