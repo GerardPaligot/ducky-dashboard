@@ -38,6 +38,7 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 - **A checkout can be in several projects.** Give `projectId` for the numbers of one project.
 - **A final check** is a row of `results.checks`, and not an agent, because one conversation can have several. `checksIn` counts them. `isAlone` in `shared/final.ts` says which ones were decided without the owner, here and in the last answers below them. The checks can be from before `resultSince`.
 - **`step`** is the step of the workflow. What a final check sends back is a `fix`, whatever agent gets it. The answer to a blocked agent has none.
+- **The table of the reviewers** in **Team** reads `compareReviewers`. It has the order, who has enough pull requests, and what each row counts. Its link to the guide opens **Compare the reviewers of a project** (`guideAt` in `browser/lib/guide.ts`), so a new title of that section needs the new anchor there.
 - **A comparison** of the cost for each result, or of the numbers of a project, needs `enoughPulls` in both periods, and `resultSince` before the first one. The whole cost of a bot only needs a complete cost in both periods.
 
 ## The findings, for another feature

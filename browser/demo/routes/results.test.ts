@@ -31,8 +31,9 @@ test("the demo has reviewers to compare, and some with too few pull requests", a
   const pulls = reviewersIn(results).map(
     (id) => resultsOf(results, id, { days: 30 }).pulls.length,
   );
-  assert.equal(pulls.length, 5);
-  assert.equal(pulls.filter((n) => n >= 20).length, 2);
+  assert.equal(pulls.length, 7);
+  assert.equal(pulls.filter((n) => n >= 20).length, 3);
+  assert.ok(pulls.includes(20) && pulls.includes(19));
   const { now, before } = projectResults(results, projectId);
   assert.ok(now.pulls >= 20 && before!.pulls >= 20);
   assert.deepEqual((await read("notes")).steps, []);

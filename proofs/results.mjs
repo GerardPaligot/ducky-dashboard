@@ -24,6 +24,50 @@ const parts = ({ page, map, dialog }) => ({
   },
 });
 
+// The rows of the reviewers of a project, by the name of the bot.
+const rowsOf = (page, table) => ({
+  row: (name) =>
+    table.locator("tr.reviewer").filter({
+      has: page.getByRole("button", { name, exact: true }),
+    }),
+  // The rows under it, until the next reviewer.
+  under: (name) =>
+    table.locator("tr.reviewer").evaluateAll((rows, name) => {
+      let at = rows.find((r) => r.querySelector("button").innerText === name);
+      const found = [];
+      while ((at = at.nextElementSibling)?.matches(":not(.reviewer, .few)"))
+        found.push(at.querySelector("ul")?.ariaLabel ?? at.innerText);
+      return found;
+    }, name),
+});
+
+// No number is cut, and nothing moves sideways.
+const whole = async (page, table) => {
+  assert.deepEqual(
+    await table.locator("table").evaluate((el) => {
+      const inside = (part, area) =>
+        part.right <= area.right + 0.5 && part.left >= area.left - 0.5;
+      const cells = [...el.querySelectorAll("tbody :is(th, td)")];
+      return [document.documentElement, el, ...cells]
+        .filter(
+          (at) =>
+            at.scrollWidth > at.clientWidth ||
+            [...at.querySelectorAll("tbody button, small, b, td > div")].some(
+              (part) =>
+                part.scrollWidth > part.clientWidth + 1 ||
+                !inside(
+                  part.getBoundingClientRect(),
+                  at.getBoundingClientRect(),
+                ),
+            ),
+        )
+        .map((at) => at.innerText);
+    }),
+    [],
+    `at ${page.viewportSize().width}`,
+  );
+};
+
 // What each bot costs and brings: its line, its details and the project say the same.
 await proveDemo(async (demo) => {
   const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
@@ -194,65 +238,219 @@ await proveDemo(async (demo) => {
 
   await goTo("projects/plants");
   await tabs.getByRole("button", { name: "Team" }).click();
-  const row = (name) =>
-    table
-      .getByRole("row")
-      .filter({ has: page.getByText(name, { exact: true }) });
-  const few = table.getByText("Not enough data");
+  const { row, under } = rowsOf(page, table);
+  const names = () => table.locator("tr.reviewer th button").allInnerTexts();
+  const cell = (name, at) => row(name).getByRole("cell").nth(at);
+  const [finds, alone, cost] = [0, 1, 2];
+  const count = (text, name) =>
+    table.getByRole("button", { name: `${text}, ${name}`, exact: true });
   await row("Beetle").waitFor();
-  assert.equal(await few.count(), 3);
-  assert.doesNotMatch(await row("Robin").innerText(), /Not enough data/);
-  assert.match(await row("Turtle").innerText(), /Not enough data\s+\d+\s/);
-  // Nobody could read what one of its reviews used.
-  assert.match(await row("Robin").innerText(), /At least \$/);
-  assert.match(await row("Beetle").innerText(), /\$[\d.]+\s+\$[\d.]+\s+1$/);
-  assert.doesNotMatch(await table.innerText(), /%|NaN|Invalid/);
-  await views("table", map, table);
+  await table.getByText("Reading…").first().waitFor({ state: "detached" });
 
-  // The table moves in its own box on a phone, with the keyboard, and keeps the names.
-  const box = table.getByRole("region", { name: "Table of the reviewers" });
-  await narrow();
-  assert.equal(await fits(box), false);
-  await box.focus();
-  await page.keyboard.press("End");
-  await page.keyboard.down("ArrowRight");
-  await page.clock.runFor(500);
-  await page.keyboard.up("ArrowRight");
-  await page.waitForFunction(
-    (el) => el.scrollLeft > 0,
-    await box.elementHandle(),
+  // The most real bugs first. Those that cannot be compared are after one title.
+  assert.deepEqual(await names(), [
+    ...["Beetle", "Robin", "Squirrel"],
+    ...["Greenhouse panda", "Turtle", "Mole", "Rabbit"],
+  ]);
+  const title = table.getByRole("rowheader", { name: "Not enough data" });
+  assert.equal(await table.getByText("Not enough data").count(), 1);
+  assert.equal(
+    await title.evaluate(
+      (el) =>
+        el.closest("tr").nextElementSibling.querySelector("button").innerText,
+    ),
+    "Greenhouse panda",
   );
-  const edge = await box.boundingBox();
-  const name = await row("Beetle").getByRole("button").first().boundingBox();
-  assert(name.x >= edge.x && name.x < edge.x + 20);
-  assert(await fits(map));
-  await shot("table-moved-phone");
+  assert.deepEqual(await table.getByRole("columnheader").allInnerTexts(), [
+    ...["Reviewer", "What it found", "Only this bot", "Cost"],
+  ]);
+  assert.deepEqual(
+    await table
+      .getByRole("list", { name: "Colors of the bars" })
+      .getByRole("listitem")
+      .allInnerTexts(),
+    [
+      ...["Real bug", "Missing test", "Small improvement", "No value"],
+      "Not judged",
+    ],
+  );
+
+  // Each part of a row, without what is zero.
+  const buttons = (area) =>
+    area
+      .getByRole("button")
+      .evaluateAll((all) => all.map((el) => el.ariaLabel ?? el.innerText));
+  assert.match(
+    await row("Robin").getByRole("rowheader").innerText(),
+    /^Robin\s+26 pull requests$/,
+  );
+  assert.deepEqual(await buttons(cell("Robin", finds)), [
+    ...["4 real bugs, Robin", "7 missing tests, Robin"],
+    ...["4 small improvements, Robin", "4 of no value, Robin"],
+  ]);
+  assert.deepEqual(await buttons(cell("Rabbit", finds)), [
+    ...["1 missing test, Rabbit", "2 small improvements, Rabbit"],
+    "1 of no value, Rabbit",
+  ]);
+  assert.deepEqual(await buttons(cell("Robin", alone)), [
+    "16 of 19, only this bot, Robin",
+  ]);
+  // Nobody could read what one of its reviews used.
+  assert.match(
+    await cell("Robin", cost).innerText(),
+    /^At least \$[\d.]+\s+At least \$[\d.]+ for each real bug$/,
+  );
+  assert.match(
+    await cell("Rabbit", cost).innerText(),
+    /^\$[\d.]+\s+No real bug$/,
+  );
+  assert.match(
+    await cell("Greenhouse panda", cost).innerText(),
+    /^Unknown\s+Unknown for each real bug$/,
+  );
+  assert.equal(await cell("Squirrel", finds).innerText(), "Nothing found");
+  assert.equal(await cell("Squirrel", alone).innerText(), "–");
+  assert.equal(await row("Squirrel").locator(".found-bar").count(), 0);
+  assert.doesNotMatch(
+    await table.innerText(),
+    /%|NaN|Invalid|Not known|Unknown bot|(^|\s)0 /,
+  );
+
+  // What needs attention, only where there is something.
+  const attention = (name) =>
+    row(name).locator("xpath=following-sibling::tr[1]").getByRole("cell");
+  assert.deepEqual(await buttons(attention("Robin")), [
+    ...["2 refused, Robin", "1 left open, Robin"],
+    ...["1 closed without an answer, Robin", "5 not judged, Robin"],
+  ]);
+  assert.match(
+    await attention("Squirrel").innerText(),
+    /^1 problem found after a merge/,
+  );
+  for (const [name, lines] of Object.entries({ Robin: 1, Mole: 0, Rabbit: 0 }))
+    assert.equal((await under(name)).length, lines, name);
+
+  // One scale for all the bars, which have a part for each number.
+  const scales = await table.locator("tr.reviewer").evaluateAll((rows) =>
+    rows.flatMap((row) => {
+      const parts = [...row.querySelectorAll(".found-bar > *")];
+      if (!parts.length) return [];
+      const numbers = [
+        ...row.querySelectorAll("td:nth-child(2) button"),
+        ...(row.nextElementSibling?.matches(".remarks")
+          ? row.nextElementSibling.querySelectorAll("button")
+          : []),
+      ]
+        .map((el) => el.innerText)
+        .filter((text) => !/refused|open|closed/.test(text))
+        .map(parseFloat);
+      if (numbers.length !== parts.length) throw new Error(row.innerText);
+      const { width } = row.querySelector(".found-bar").getBoundingClientRect();
+      return parts.map(
+        (el, i) => el.getBoundingClientRect().width / width / numbers[i],
+      );
+    }),
+  );
+  // Robin found the most, and its 24 findings fill the bar.
+  assert(scales.length > 20);
+  for (const scale of scales) assert(Math.abs(scale - 1 / 24) < 0.001, scale);
+  await views("table", map, table.getByRole("table"));
+
+  // The whole table is there on each screen. A phone shows the names of the parts once.
+  for (const width of [1440, 1024, 800, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await whole(page, table);
+    if (width === 1024) {
+      await table.evaluate((el) => el.scrollIntoView());
+      await shot("table-1024");
+    }
+  }
+  // A finger has the same room for a name as for a number.
+  const name = row("Beetle").getByRole("rowheader").getByRole("button");
+  assert((await name.boundingBox()).height >= 34);
+  await cell("Beetle", cost).getByText("Cost", { exact: true }).waitFor();
+  assert.equal(
+    await table.getByRole("columnheader", { name: "Cost" }).count(),
+    1,
+  );
+  assert.equal(
+    await table.getByRole("cell", { name: /What it found/ }).count(),
+    0,
+  );
   await wide();
+
+  // A number opens its findings under its row, with the keyboard. One list at a time.
+  const lists = table.locator(".finding-list > ul");
+  const toggle = async (button) => {
+    await button.focus();
+    await page.keyboard.press("Enter");
+  };
+  const opens = async (button, name, kind, size) => {
+    await toggle(button);
+    assert.equal(await button.getAttribute("aria-expanded"), "true");
+    assert.equal(await lists.count(), 1);
+    assert.equal((await under(name)).at(-1), kind);
+    assert.equal(await lists.getByRole("listitem").count(), size);
+  };
+  await opens(count("7 missing tests", "Robin"), "Robin", "Missing test", 7);
+  await whole(page, table);
+  await views("table-open", map, table.getByRole("table"), lists);
+  await narrow();
+  await whole(page, table);
+  await wide();
+  await opens(
+    count("16 of 19, only this bot", "Robin"),
+    "Robin",
+    "Only this bot",
+    16,
+  );
+  assert.equal(
+    await count("7 missing tests", "Robin").getAttribute("aria-expanded"),
+    "false",
+  );
+  await opens(count("5 not judged", "Robin"), "Robin", "Not judged", 5);
+  await opens(count("2 refused", "Turtle"), "Turtle", "Refused", 2);
+  // One without a line for the attention.
+  await opens(count("2 real bugs", "Mole"), "Mole", "Real bug", 2);
+  await toggle(count("2 real bugs", "Mole"));
+  assert.equal(await lists.count(), 0);
+
+  // A part of the bar does the same as its number.
+  const part = row("Beetle").locator(".found-bar .bug");
+  await part.click();
+  assert.deepEqual((await under("Beetle")).at(-1), "Real bug");
+  assert.equal(await lists.getByRole("listitem").count(), 6);
+  await part.click();
+  assert.equal(await lists.count(), 0);
+
+  // The findings that nobody signed are in a sentence, and open under it.
+  const orphans = table.getByRole("button", { name: "4 findings" });
+  await table.getByText("4 findings have no known bot.").waitFor();
+  await toggle(orphans);
+  assert.equal(await orphans.getAttribute("aria-expanded"), "true");
+  const list = table.getByRole("list", { name: "No known bot" });
+  assert.equal(await list.getByRole("listitem").count(), 4);
+  await views("table-findings", map, list);
+  await toggle(orphans);
+  assert.equal(await list.count(), 0);
+  assert.equal(
+    await table
+      .getByRole("link", { name: "What these numbers mean" })
+      .getAttribute("href"),
+    "https://github.com/GerardPaligot/ducky-dashboard/blob/HEAD/docs/guide.md#compare-the-reviewers-of-a-project",
+  );
 
   // A bot that was deleted keeps its results, and a longer period has enough of them.
   await period(table, "Last 90 days").focus();
   await page.keyboard.press("Enter");
-  await few.nth(1).waitFor({ state: "detached" });
-  assert.doesNotMatch(await row("Mole").innerText(), /Not enough data/);
-  await row("Mole").getByRole("button", { name: "Mole" }).click();
+  await row("Mole").getByText("32 pull requests").waitFor();
+  assert.deepEqual((await names()).slice(-2), ["Greenhouse panda", "Rabbit"]);
+  await row("Mole").getByRole("button", { name: "Mole", exact: true }).click();
   await dialog.getByText("This bot was deleted. Its results stay.").waitFor();
   await period(dialog, "Everything").click();
   await dialog.getByText("32 reviewed pull requests").waitFor();
   await views("deleted-bot", dialog);
   await close();
-
-  // The findings that nobody signed open under the table.
-  const orphans = table
-    .getByRole("row")
-    .filter({ hasText: "Unknown bot" })
-    .getByRole("button", { name: /Refused/ });
-  await orphans.focus();
-  await page.keyboard.press("Enter");
-  const list = table.getByRole("list", { name: "Refused" });
-  const count = Number(await orphans.innerText());
-  assert.equal(await list.getByRole("listitem").count(), count);
-  assert.equal(await orphans.getAttribute("aria-expanded"), "true");
-  await views("table-findings", map, list);
 
   // The file has a line for each record, and no text of a finding.
   const wanted = page.waitForEvent("download");
@@ -269,7 +467,9 @@ await proveDemo(async (demo) => {
   assert(lines.some((l) => l.startsWith("finding,") && l.includes(",Mole,")));
 
   // The panel of a bot, with the keyboard.
-  await row("Beetle").getByRole("button", { name: "Beetle" }).focus();
+  await row("Beetle")
+    .getByRole("button", { name: "Beetle", exact: true })
+    .focus();
   await page.keyboard.press("Enter");
   const tab = (name) => dialog.getByRole("tab", { name });
   const reviewed = dialog.getByText(/^\d+ reviewed pull requests/);
@@ -316,7 +516,9 @@ await proveDemo(async (demo) => {
 
   // Below 20, the numbers can still be read. It says why some reviews did not start.
   await period(table, "Last 30 days").click();
-  await row("Rabbit").getByRole("button", { name: "Rabbit" }).click();
+  await row("Rabbit")
+    .getByRole("button", { name: "Rabbit", exact: true })
+    .click();
   await dialog.getByText("Not enough data").waitFor();
   const ends = dialog.locator("section").filter({ hasText: "How its steps" });
   assert.match(
@@ -477,11 +679,11 @@ await proveDemo(async (demo) => {
 
 // Outside the demo: what loads, what fails, and what the page sends.
 await prove(async (demo) => {
-  const { page, map, dialog, base, button, fits, narrow, shot } = demo;
+  const { page, map, dialog, base, button, narrow, shot } = demo;
   const { openLine } = demo;
   const { work, results, caused, goTo, close } = parts(demo);
   const { projectId, synthetic, scoped } = await answerProject(page);
-  const [builder] = synthetic.bots;
+  const [builder, fixer] = synthetic.bots;
   const at = new Date().toISOString();
   const step = crypto.randomUUID();
   const waited = { place: 0, ci: 0, you: 0 };
@@ -527,11 +729,12 @@ await prove(async (demo) => {
   });
   let costs;
   let costReads = 0;
-  await page.route("**/api/costs/project*", (route) => {
+  await page.route("**/api/costs/project*", async (route) => {
     costReads++;
+    const json = await costs;
     return route.fulfill(
-      costs
-        ? { json: costs }
+      json
+        ? { json }
         : { status: 500, json: { error: "The costs did not answer." } },
     );
   });
@@ -606,14 +809,93 @@ await prove(async (demo) => {
     .locator(".project-tabs")
     .getByRole("button", { name: "Team" })
     .click();
-  const row = map.getByRole("row").filter({ hasText: "Builder" });
-  await row.getByText("Not enough data").waitFor();
-  await row.getByText("Unknown").nth(1).waitFor();
-  assert.match(await row.innerText(), /Unknown\s+Unknown\s+0$/);
-  assert.doesNotMatch(await row.innerText(), /\$/);
+  const { table } = parts(demo);
+  const { row } = rowsOf(page, table);
+  const [found, alone, cost] = [0, 1, 2].map((at) =>
+    row("Builder").getByRole("cell").nth(at),
+  );
+  await table.getByRole("rowheader", { name: "Not enough data" }).waitFor();
+  // The costs cannot be read, and the rest of the row is there.
+  await cost.getByText("Unknown", { exact: true }).waitFor();
+  assert.match(await cost.innerText(), /^Unknown\s+Unknown for each real bug$/);
+  assert.equal(await found.innerText(), "1 real bug");
+  // Its findings were not compared with others.
+  assert.equal(await alone.innerText(), "–");
   await narrow();
-  assert(await fits(map));
+  await whole(page, table);
+  const showTable = () => table.evaluate((el) => el.scrollIntoView());
+  await showTable();
   await shot("live-table-phone");
+  // While they are being read, too.
+  const { promise: slow, resolve: send } = Promise.withResolvers();
+  costs = slow;
+  recorded.findings[0].importance = undefined;
+  await page.reload();
+  await cost.getByText("Reading…").waitFor();
+  assert.match(await cost.innerText(), /Reading…\s+No real bug$/);
+  assert.match(await found.innerText(), /None judged yet$/);
+  assert.equal(await row("Builder").locator(".found-bar .unjudged").count(), 1);
+  await table
+    .getByRole("button", { name: "1 not judged, Builder", exact: true })
+    .waitFor();
+  await whole(page, table);
+  await showTable();
+  await shot("live-table-reading-phone");
+  recorded.findings[0].importance = "bug";
+  send({ merged: [], periods: [] });
+  await cost.getByText("Unknown").waitFor();
+
+  // One whose only review was skipped has no cost for a bug, and nobody signed the finding.
+  const [reviewed] = recorded.steps;
+  const { stepId: _, ...unsigned } = recorded.findings[0];
+  const read = async (more) => {
+    answer = { ...recorded, ...more };
+    await page.reload();
+  };
+  await read({
+    steps: [{ ...reviewed, end: "skipped", startedAt: undefined, readyAt: at }],
+    findings: [unsigned],
+  });
+  await row("Builder").getByText("No finished review").waitFor();
+  assert.equal(await cost.locator("div").innerText(), "Not used");
+  assert.equal(await table.getByRole("list").count(), 0);
+  // With enough pull requests for all, there is no title.
+  const many = Array.from({ length: 20 }, (_, i) => ({
+    ...{ ...reviewed, pull: 42 + i, id: i ? crypto.randomUUID() : step },
+  }));
+  await read({ steps: many });
+  await row("Builder").getByText("20 pull requests").waitFor();
+  assert.equal(await table.getByText("Not enough data").count(), 0);
+  // The scale is also the one of a reviewer below the title.
+  const other = { ...reviewed, id: crypto.randomUUID(), botId: fixer.id };
+  // All three are about one bug.
+  const one = { ...recorded.findings[0], problem: "7" };
+  await read({
+    steps: [...many, other],
+    findings: [
+      one,
+      ...["8", "9"].map((id) => ({ ...one, id, stepId: other.id })),
+    ],
+  });
+  await row("Fixer").waitFor();
+  assert.deepEqual(
+    await table
+      .locator(".found-bar > *")
+      .evaluateAll((all) => all.map((el) => el.style.width)),
+    ["50%", "100%"],
+  );
+  await row("Fixer").getByText("None of 2").waitFor();
+  await row("Fixer").getByText("2 findings about 1 bug").waitFor();
+  assert.doesNotMatch(await row("Builder").innerText(), /about/);
+  // Without a reviewer, there is no empty table.
+  await read({ steps: [], findings: [unsigned] });
+  await table.getByText("1 finding has no known bot.").waitFor();
+  assert.equal(await table.getByRole("table").count(), 0);
+  const old = new Date(Date.parse(at) - 40 * 86_400_000).toISOString();
+  await read({ steps: [], findings: [{ ...unsigned, at: old }] });
+  await table.getByText("Nothing is recorded for this choice.").waitFor();
+  answer = recorded;
+  costs = undefined;
 
   // The page of the project asks nothing about it before its tab opens.
   await goTo("projects/" + projectId);

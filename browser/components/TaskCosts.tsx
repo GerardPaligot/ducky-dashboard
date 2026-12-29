@@ -26,11 +26,13 @@ export const incomplete =
 // Common for old work, because its records are gone.
 export const unread = "Ducky could not read what these agents used.";
 
+export const deleted = "A bot that was deleted";
+
 export function CostBot({ botId }: { botId?: string }) {
   const { data } = useDucky();
   if (!botId) return "No bot";
   const bot = data.bots?.find((b) => b.id === botId);
-  return bot ? <BotTag bot={bot} /> : "A bot that was deleted";
+  return bot ? <BotTag bot={bot} /> : deleted;
 }
 
 // What the page says while it has no cost to show.

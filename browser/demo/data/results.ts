@@ -35,9 +35,13 @@ const rabbit = bot("Rabbit", { picture: "rabbit", kind: "documenter" });
 // Nothing used this one.
 const heron = bot("Heron", { picture: "fish", kind: "tester" });
 const mole = bot("Mole", { picture: "rat", deleted: true });
+// It found nothing, in just enough pull requests to be compared.
+const squirrel = bot("Squirrel", { picture: "squirrel" });
+// It lacks one pull request to be compared, and nobody could read what it used.
+const panda = bot("Greenhouse panda", { picture: "panda" });
 const botanist = named.find((b) => b.name === "Botanist")!;
 
-export const bots = [robin, turtle, rabbit, heron, mole];
+export const bots = [robin, turtle, rabbit, heron, mole, squirrel, panda];
 
 const minute = 60_000;
 const later = (at: string, minutes: number) =>
@@ -101,6 +105,9 @@ const isRabbit = (step?: ResultStep) => step?.botId === rabbit.id;
 const worth = (step: ResultStep, value: Importance) =>
   isRabbit(step) && value === "bug" ? "improvement" : value;
 
+const countOf = (step: ResultStep, place: number) =>
+  step.botId === squirrel.id ? 0 : [1, 0, 2, 0, 1][place % 5];
+
 type Work = {
   steps: ResultStep[];
   checks: ResultCheck[];
@@ -140,6 +147,9 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
       [i % 3 === 0, launch(turtle, "architecture-reviewer", 21 + (i % 5)), {}],
       [i % 4 === 1, launch(rabbit, "docs-reviewer", 6 + (i % 3)), {}],
       [i > 19 && i < 52, launch(mole, "reviewer", 26 + (i % 6)), {}],
+      [i < 20, launch(squirrel, "reviewer", 4 + (i % 3)), {}],
+      // Not in the last 7 days, so that the costs of a week are complete.
+      [i > 5 && i < 25, launch(panda, "reviewer", 12 + (i % 5)), { cost: {} }],
     ] as [boolean, Launch, Partial<ResultStep>][]
   )
     .filter(([works]) => works)
@@ -164,7 +174,7 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
   );
   const fixedBy = commitId("f" + number);
   const findings = reviewed.flatMap((step, by) =>
-    Array.from({ length: [1, 0, 2, 0, 1][(i + by) % 5] }, (_, j) => {
+    Array.from({ length: countOf(step, i + by) }, (_, j) => {
       const fate: Fate =
         step.botId === turtle.id && i % 2
           ? "unknown"

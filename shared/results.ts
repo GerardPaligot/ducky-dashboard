@@ -255,13 +255,13 @@ export function resultsOf(
 }
 
 // Whether no other bot reported the problem of this finding. Nobody knows it before the
-// findings are compared.
+// findings are compared, and only one that somebody judged counts.
 function isOnly(
   finding: ResultFinding,
   { findings }: Results,
   steps: Map<string, ResultStep>,
 ) {
-  if (!finding.problem) return false;
+  if (!finding.problem || !finding.importance) return false;
   const bot = authorOf(finding, steps);
   return findings
     .filter((f) => f.pull === finding.pull && f.problem === finding.problem)
@@ -389,6 +389,52 @@ export function broughtIn(
         : [];
     }),
     unknown: { comments: unknown, fates: fatesOf(unknown) },
+  };
+}
+
+export type Reviewer = {
+  botId: string;
+  own: BotResults;
+  total: number;
+  judged: ResultFinding[];
+  // The judged ones that somebody compared with those of the other bots. The owner can judge
+  // one that no final check compared.
+  matched: ResultFinding[];
+  // At least one of its reviews started in these days, and ended.
+  worked: boolean;
+};
+
+// The reviewers to compare, and those with too few pull requests. The one that found the
+// most real bugs is first, then missing tests decide, then all its findings.
+export function compareReviewers(
+  results: Results,
+  {
+    days,
+    now = Date.now(),
+    projectId,
+  }: { days?: ResultDays; now?: number; projectId?: string } = {},
+) {
+  const all = reviewersIn(results, projectId)
+    .map((botId): Reviewer => {
+      const own = resultsOf(results, botId, { days, now, projectId });
+      const { ends, unjudged } = own;
+      const judged = importance.options.flatMap((id) => own.importance[id]);
+      return {
+        ...{ botId, own, judged, total: judged.length + unjudged.length },
+        matched: judged.filter((f) => f.problem),
+        worked: ends.finished + ends.failed + ends.stopped + ends.unsure > 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.own.importance.bug.length - a.own.importance.bug.length ||
+        b.own.importance.test.length - a.own.importance.test.length ||
+        b.total - a.total,
+    );
+  const isCompared = ({ own }: Reviewer) => isEnough(own.pulls.length);
+  return {
+    enough: all.filter(isCompared),
+    few: all.filter((r) => !isCompared(r)),
   };
 }
 
