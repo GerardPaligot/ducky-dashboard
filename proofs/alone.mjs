@@ -3,6 +3,7 @@ import { proveDemo } from "./lib/demo.mjs";
 import { later, openLine } from "./lib/page.mjs";
 import { press } from "./lib/team.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // A project with only a Git folder and an agent tool. Its work ends on this Mac. And one
 // without an agent tool.
@@ -54,18 +55,24 @@ const finished = proveDemo(async (demo) => {
       await map.getByText("Worked 1 time").first().waitFor();
       // What My team changes here.
       await button("Follow My team").click();
-      await dialog.getByText("The work is committed").waitFor();
+      await dialog
+        .getByText(/^Review: /)
+        .first()
+        .waitFor();
       assert.doesNotMatch(await dialog.innerText(), /GitHub|pull request/i);
       await button("Cancel").click();
     }
     if (name === "Results") await map.getByText("Clockmaker").first().waitFor();
     if (name === "Workflow") {
-      await map.getByText("This is the only choice").waitFor();
-      await map.getByText("After a squash, choose Done").waitFor();
+      const { line } = workflowIn(page);
+      await line("Review").open();
+      await line("Review").says("This is the only choice");
+      await line("Merge").open();
+      await line("Merge").says("You merge it yourself");
     }
     // Two sentences say what is missing.
     const text = (await map.innerText())
-      .replace("because this project has no pull requests", "")
+      .replaceAll("because this project has no pull requests", "")
       .replace("without a pull request or CI", "");
     assert.doesNotMatch(text, never, name);
     await narrow();
@@ -274,9 +281,10 @@ const designed = proveDemo(async (demo) => {
   await button("Create bot").click();
   await dialog.waitFor({ state: "detached" });
   await tab("Workflow").click();
-  await map
-    .getByRole("combobox", { name: "Bot for “A task starts”" })
-    .selectOption({ label: "Planner" });
+  const design = workflowIn(page).line("Design");
+  await design.open();
+  await design.bot("Planner").click();
+  await design.stateIs("Planner");
   await tab("Overview").click();
   await button("New work").click();
   const title = "Show the seconds";

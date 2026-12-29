@@ -6,25 +6,9 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerTask } from "./lib/server.mjs";
 import { areaViewsOf as viewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
-const parts = (map) => ({
-  toggle: map.getByRole("switch", { name: /^Use this workflow/ }),
-  opening: map.getByLabel("Open the pull request without asking me"),
-  trigger: (name) => map.getByRole("listitem", { name, exact: true }),
-  menu: (name) =>
-    map.getByRole("combobox", { name: `Bot for “${name}”`, exact: true }),
-  adding: map.getByRole("combobox", { name: "Add a bot to “A pull request" }),
-  chip: (name) =>
-    map
-      .locator(".workflow-bot")
-      .filter({ has: map.page().getByText(name, { exact: true }) }),
-});
-
-const begins = "A task starts";
-const opens = "A pull request opens";
-const found = "A review has findings";
 const followed = "Then the team continues";
-const conflicts = "A pull request has conflicts";
 
 // The project of the demo with a workflow, and one without.
 await proveDemo(async (demo) => {
@@ -33,7 +17,9 @@ await proveDemo(async (demo) => {
   const { withoutDesign } = demo;
   const { now, newAgent, openLine, openMore } = demo;
   const views = viewsOf(demo);
-  const { toggle, opening, trigger, menu, adding, chip } = parts(map);
+  const { choice, line, onOff, toggle } = workflowIn(page);
+  const [design, pull, review] = ["Design", "Pull request", "Review"].map(line);
+  const [findings, conflicts] = ["Findings", "Conflicts"].map(line);
   const visit = async (hash) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#" + hash);
@@ -42,71 +28,64 @@ await proveDemo(async (demo) => {
     await visit("projects/" + project);
     await tabs.getByText("Workflow").click();
   };
-  const approver = map.getByRole("combobox", {
-    name: "Who approves the design?",
-  });
-  const chosen = (name) =>
-    menu(name).evaluate((el) => el.selectedOptions[0].textContent);
+  const approver = choice("Who approves the design?");
   // The bots that review, once there are as many as expected.
   const reviewers = async (...names) => {
-    const slot = trigger(opens).locator(".chosen-bot");
+    const slot = review.chosen();
     await slot.nth(names.length).waitFor({ state: "detached" });
     if (names.length) await slot.nth(names.length - 1).waitFor();
-    assert.deepEqual(
-      (await slot.allInnerTexts()).map((text) => text.split(" · ")[0]),
-      names,
-    );
+    assert.deepEqual(await slot.allInnerTexts(), names);
   };
-  const remove = (name) =>
-    trigger(opens).getByRole("button", { name: "Remove " + name, exact: true });
-
-  // Both ends are on screen first. A page that moves meanwhile gives another bot.
-  const drag = async (name, id) => {
-    await trigger(id).evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await chip(name).first().dragTo(trigger(id));
+  // A click adds a reviewer or takes it away. The page takes no other change of the
+  // workflow until this one is saved.
+  const saved = async () => {
+    await page.getByText("Workflow saved").waitFor();
+    await later(page.locator(".toast"), { state: "hidden" });
+  };
+  const pick = async (name) => {
+    await review.bot(name).click();
+    await saved();
   };
 
   // A new project starts nothing by itself.
   await tab("browser");
+  await onOff("Off");
   assert.equal(await toggle.isChecked(), false);
-  assert.equal(await opening.isChecked(), false);
+  await pull.stateIs("You");
+  await review.stateIs("Nobody");
+  await review.open();
   await reviewers();
-  assert.equal(await chosen(found), "The bot that wrote the code");
-  assert.equal(await chosen(conflicts), "No bot");
-  // Before the code, one Architect can write a design. Nothing changes while it is empty.
-  await trigger(begins)
-    .getByText("Empty. Each task starts with the code.")
-    .waitFor();
-  await map.getByText("You start a bot that writes the code").waitFor();
-  assert.equal(await approver.count(), 0);
-  await trigger(opens).getByText("Empty. It starts nothing.").waitFor();
-  await trigger(found).getByText("No bot reviews the pull request").waitFor();
-  await map.getByText("A change applies to the next tasks.").waitFor();
+  await findings.stateIs("Nobody reviews");
+  await conflicts.stateIs("Nobody");
+  // Before the code, one Architect can write a design.
+  await design.open();
+  await design.chosen().getByText("Nobody").waitFor();
+  assert.equal(await approver.group.count(), 0);
+  // What starts nothing says why, and leads to what solves it.
+  await findings.open();
+  await findings.chosen().getByText("The bot that wrote the code").waitFor();
+  await findings.says("No bot reviews, so this starts nothing.");
+  await button("Choose a reviewer").focus();
+  await page.keyboard.press("Enter");
+  await review.summary.and(page.locator(":focus")).waitFor();
   await shot("off-dark");
   // Every kind that can post its findings can start there.
-  assert.deepEqual(await adding.locator("option").allTextContents(), [
-    "Choose a bot",
-    "Reviewer",
+  assert.deepEqual((await review.offered()).sort(), [
     "Architect",
-    "Optimizer",
+    "Designer",
     "Documenter",
     "Guardian",
+    "Optimizer",
+    "Reviewer",
     "Simplifier",
     "Tester",
-    "Designer",
   ]);
-  await drag("Optimizer", opens);
-  await reviewers("Optimizer");
-  // Reviews of different kinds start together.
-  await drag("Reviewer", opens);
-  await reviewers("Optimizer", "Reviewer");
-  await drag("Tester", opens);
-  await reviewers("Optimizer", "Reviewer", "Tester");
-  // Six fit at first.
-  await drag("Simplifier", opens);
-  await reviewers("Optimizer", "Reviewer", "Tester", "Simplifier");
-  assert.equal(await trigger(opens).getByRole("alert").count(), 0);
-  await views("review-kinds", map, trigger(opens));
+  // Reviews of different kinds start together. Six fit at first.
+  for (const name of ["Optimizer", "Reviewer", "Tester", "Simplifier"])
+    await pick(name);
+  await reviewers("Reviewer", "Optimizer", "Simplifier", "Tester");
+  assert.equal(await review.area.getByRole("alert").count(), 0);
+  await views("review-kinds", map, review.at);
 
   // One without bots says how to make them.
   await tab("notes");
@@ -117,96 +96,63 @@ await proveDemo(async (demo) => {
 
   await tab("recipes");
   assert(await toggle.isChecked());
-  assert.equal(await chosen(begins), "Sage");
-  await trigger(begins).getByText("Chief of Staff approves each").waitFor();
-  await approver.selectOption({ label: "You" });
-  await trigger(begins).getByText("You approve each design.").waitFor();
-  await views("design-by-you", map, trigger(begins));
-  await approver.selectOption({ label: "Chief of Staff" });
-  await trigger(begins).getByText("Chief of Staff approves each").waitFor();
-  await views("design", map, trigger(begins));
+  await design.stateIs("Sage");
+  await design.open();
+  await approver.is("Chief of Staff");
+  await approver.value("You").click();
+  await approver.is("You");
+  await views("design-by-you", map, design.at);
+  await approver.value("Chief of Staff").click();
+  await approver.is("Chief of Staff");
+  await views("design", map, design.at);
+  await review.stateIs("Taster");
+  await review.open();
   await reviewers("Taster", "Stopwatch");
   await views("tab", map);
 
-  // A bot that fits takes the place of the other one. The rest get a reason.
-  await drag("Mender", found);
-  await trigger(found).locator(".slot").getByText("Mender").waitFor();
-  await drag("Cook", opens);
-  await trigger(opens)
-    .getByText(
-      "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Designer, Documenter or Guardian. Cook is an Implementer.",
-    )
-    .waitFor();
-  await reviewers("Taster", "Stopwatch");
-  await views("refused", map, trigger(opens));
-  await drag("Swift", conflicts);
-  await trigger(conflicts)
-    .getByText(
-      "“A pull request has conflicts” needs an Implementer. Swift is an Optimizer.",
-    )
-    .waitFor();
-  assert.deepEqual(await menu(conflicts).locator("option").allTextContents(), [
-    "No bot",
-    "The bot that wrote the code",
-    "Cook",
-    "Mender",
-    "Untangler",
+  // Only the bots that fit are there, and one takes the place of the other one.
+  await findings.open();
+  await findings.bot("Mender").click();
+  await saved();
+  await findings.stateIs("Mender");
+  assert.equal(await findings.chosen().count(), 1);
+  assert.equal(await review.bot("Cook").count(), 0);
+  await conflicts.open();
+  assert.deepEqual(await conflicts.offered(), [
+    ...["The bot that wrote the code", "Cook", "Mender", "Untangler"],
+    "Nobody",
   ]);
-  assert.equal(await chosen(conflicts), "Untangler");
-  await views("conflicts", map, trigger(conflicts));
-  // The same bot is refused, and a third one is added to the two others.
-  await drag("Taster", opens);
-  await trigger(opens).getByText("Taster is already in").waitFor();
-  await reviewers("Taster", "Stopwatch");
-  await drag("Quiet taster", opens);
+  await conflicts.chosen().getByText("Untangler").waitFor();
+  await views("conflicts", map, conflicts.at);
+  await pick("Quiet taster");
   await reviewers("Taster", "Stopwatch", "Quiet taster");
-  assert.equal(await trigger(opens).getByRole("alert").count(), 0);
-  await trigger(found)
-    .getByText("Quiet taster does not post comments on GitHub")
-    .waitFor();
-  assert.deepEqual(await adding.locator("option").allTextContents(), [
-    "Choose a bot",
-    "Swift",
-    "Sage",
-    "Inspector",
-  ]);
-  await views("three-reviewers", map, trigger(opens));
+  await review.stateIs("3 bots");
+  await findings.says("Quiet taster does not post comments on GitHub");
+  await views("three-reviewers", map, review.at);
 
-  // Each one is removed alone. With the keyboard, the focus stays in the trigger.
-  const focused = (at) => at.evaluate((el) => el === document.activeElement);
-  await remove("Taster").focus();
+  // Each one is removed alone. With the keyboard, the focus stays on its button.
+  await review.bot("Taster").focus();
   await page.keyboard.press("Enter");
+  await saved();
   await reviewers("Stopwatch", "Quiet taster");
-  assert(await focused(adding));
-  await remove("Stopwatch").focus();
-  await page.keyboard.press("Enter");
+  await review.bot("Taster").and(page.locator(":focus")).waitFor();
+  await review.bot("Stopwatch").focus();
+  await page.keyboard.press("Space");
+  await saved();
   await reviewers("Quiet taster");
-  await trigger(found).getByText("so this trigger cannot work").waitFor();
-  await views("no-comments", map, trigger(found));
-  assert.deepEqual(await adding.locator("option").allTextContents(), [
-    "Choose a bot",
-    "Taster",
-    "Stopwatch",
-    "Swift",
-    "Sage",
-    "Inspector",
-  ]);
-  await adding.focus();
-  await page.keyboard.press("T");
-  await reviewers("Quiet taster", "Taster");
-  // The page takes no other change of the workflow until then.
-  await page.getByText("Workflow saved").waitFor();
-  assert(await focused(adding));
-  await adding.selectOption({ label: "Stopwatch" });
-  await reviewers("Quiet taster", "Taster", "Stopwatch");
+  await findings.stateIs("Cannot work");
+  await findings.says("so nothing arrives here");
+  await views("no-comments", map, findings.at);
   await narrow();
-  await remove("Quiet taster").click();
+  await pick("Taster");
+  await pick("Stopwatch");
+  await pick("Quiet taster");
   await reviewers("Taster", "Stopwatch");
   await wide();
   // It is still there when the owner returns.
   await tabs.getByText("Team").click();
   await tabs.getByText("Workflow").click();
-  assert.equal(await chosen(found), "Mender");
+  await findings.stateIs("Mender");
 
   const another = async () => {
     await openMore();
@@ -246,7 +192,7 @@ await proveDemo(async (demo) => {
     return prompt;
   };
   await toggle.click();
-  await map.locator("h2 code").getByText("Off").waitFor();
+  await onOff("Off");
   await start();
   await button("Start Cook").click({ trial: true });
   assert.equal(await follow.count(), 0);
@@ -254,7 +200,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await tabs.getByText("Workflow").click();
   await toggle.click();
-  await map.locator("h2 code").getByText("On").waitFor();
+  await onOff("On");
 
   // It is on for a new task, with each step and its prompt.
   await start();
@@ -618,12 +564,21 @@ await proveDemo(async (demo) => {
 
   // One that compares the code with a design starts only with one.
   await tab("recipes");
-  await adding.selectOption({ label: "Inspector" });
+  await review.open();
+  await pick("Inspector");
   await reviewers("Taster", "Stopwatch", "Inspector");
-  await trigger(opens)
-    .getByText("Inspector starts only for a task with a design")
-    .waitFor();
-  await views("architecture", map, trigger(opens));
+  await review.says("Only for a task with a design.");
+  await views("architecture", map, review.at);
+  // Alone, it does not review every task.
+  await pick("Taster");
+  await pick("Stopwatch");
+  await review.area.getByText("With a design", { exact: true }).waitFor();
+  await review.says(
+    "Only for a task with a design. Another task gets no review.",
+  );
+  await views("architecture-only", map, review.at);
+  await pick("Taster");
+  await pick("Stopwatch");
   await start();
   const inspector = wanted.getByLabel("Inspector");
   const designing = dialog.getByRole("switch", { name: "Start with a design" });
@@ -700,8 +655,9 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   // Alone, it leaves a task without a design without a review.
   await tabs.getByText("Workflow").click();
-  await remove("Taster").click();
-  await remove("Stopwatch").click();
+  await review.open();
+  await pick("Taster");
+  await pick("Stopwatch");
   await reviewers("Inspector");
   await start();
   await dialog.getByText("Nobody reviews.").waitFor();
@@ -727,11 +683,12 @@ await proveDemo(async (demo) => {
     .click();
   await button("Delete").click();
   await dialog
-    .getByText(/“A pull request opens” of the workflow keeps only its other/)
+    .getByText(/“Review” of the workflow keeps only its other/)
     .waitFor();
   await views("delete", dialog);
   await button("Delete bot").click();
   await tabs.getByText("Workflow").click();
+  await review.open();
   await reviewers("Stopwatch");
   await tabs.getByText("Tasks").click();
   await map.getByText("Print a shopping list").first().click();
@@ -874,11 +831,17 @@ await prove(async (tools) => {
   await page.goto("about:blank");
   await page.goto(base + "/#projects/" + id);
   await tabs.getByText("Workflow").click();
-  const { opening } = parts(map);
+  const { line, toggle } = workflowIn(page);
+  const opens = line("Pull request");
+  await opens.open();
+  const opening = opens.choice("How does it open?");
   server.refused = "Enable this project first.";
-  await opening.click();
-  await map.getByText(server.refused).waitFor();
-  assert.equal(await opening.isChecked(), false);
+  await opening.value("By itself").click();
+  // The reason is in its line.
+  await opens.area.getByRole("alert").getByText(server.refused).waitFor();
+  await opening.is("You open it");
+  await opens.stateIs("You");
+  assert.equal(await map.getByRole("alert").count(), 1);
 
   // Without bots, a workflow that is on can still be turned off.
   server.refused = undefined;
@@ -886,7 +849,6 @@ await prove(async (tools) => {
   await page.goto("about:blank");
   await page.goto(base + "/#projects/" + id);
   await tabs.getByText("Workflow").click();
-  const { toggle } = parts(map);
   assert(await toggle.isChecked());
   await toggle.click();
   await page.getByText("Workflow saved").waitFor();

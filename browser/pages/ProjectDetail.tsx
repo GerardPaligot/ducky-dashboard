@@ -2,12 +2,12 @@ import { agentsOff, hasAgents } from "../../shared/services.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { codeOf, firstTool, tasksIn } from "../../services/index.ts";
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectResults } from "../components/ProjectResults.tsx";
-import { Learning } from "../components/Learning.tsx";
 import { ProjectServices } from "../components/ProjectServices.tsx";
 import { ProjectTabs } from "../components/ProjectTabs.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
@@ -48,12 +48,17 @@ export function ProjectDetail({
   const crashes = app
     ? overview.issues.filter((i) => crashProject(i, { projects: [project] }))
     : undefined;
+  // The workflow asked for the last answers of the final check, until another tab opens.
+  const [toAnswers, setToAnswers] = useState(false);
   const listed = hasList(project);
   const coded = hasCode(project);
   // An old link can name a tab that the project does not have any more.
   const gone =
     (asked === "crashes" && !crashes) || (asked === "tasks" && !listed);
   const tab = gone ? "overview" : asked;
+  useEffect(() => {
+    if (tab !== "results") setToAnswers(false);
+  }, [tab]);
   const link = sourceLink(project);
   const tasks = data.tasks.filter((t) => !t.linkedOnly);
   const bots = botsOf(overview.bots, project.sourceId);
@@ -147,16 +152,21 @@ export function ProjectDetail({
               </>
             )}
             {tab === "workflow" && (
-              <>
-                <ProjectWorkflow
-                  project={project}
-                  showBots={() => showTab("team")}
-                />
-                {coded && <Learning project={project} />}
-              </>
+              <ProjectWorkflow
+                project={project}
+                showBots={() => showTab("team")}
+                seeAnswers={() => {
+                  setToAnswers(true);
+                  showTab("results");
+                }}
+              />
             )}
             {tab === "results" && (
-              <ProjectResults project={project} hasBots={bots.length > 0} />
+              <ProjectResults
+                project={project}
+                hasBots={bots.length > 0}
+                toAnswers={toAnswers}
+              />
             )}
             {tab === "code" && <ProjectCode project={project} data={data} />}
             {tab === "crashes" && crashes && (

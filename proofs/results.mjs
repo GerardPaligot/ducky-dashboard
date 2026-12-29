@@ -437,7 +437,7 @@ await proveDemo(async (demo) => {
     await table
       .getByRole("link", { name: "What these numbers mean" })
       .getAttribute("href"),
-    "https://github.com/GerardPaligot/ducky-dashboard/blob/main/docs/guide.md#compare-the-reviewers-of-a-project",
+    "https://github.com/GerardPaligot/ducky-dashboard/blob/HEAD/docs/guide.md#compare-the-reviewers-of-a-project",
   );
 
   // A bot that was deleted keeps its results, and a longer period has enough of them.

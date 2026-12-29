@@ -3,6 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // The demo plays the server, so nothing here starts an agent or opens a pull request.
 const reviewing = 61;
@@ -37,46 +38,52 @@ await proveDemo(async (demo) => {
   };
 
   // The setting of a project. It changes nothing before the owner chooses.
-  const setting = map.getByRole("region", { name: "Where the bots review" });
-  const where = setting.getByRole("combobox", { name: placeName });
-  const summary = setting.getByRole("switch", {
-    name: "Add a summary to the pull request",
-  });
-  const trigger = (name) => map.getByRole("listitem", { name, exact: true });
+  const { line } = workflowIn(page);
+  const [review, pull, findings] = ["Review", "Pull request", "Findings"].map(
+    line,
+  );
+  const where = review.choice(placeName);
+  const summary = pull.choice("Add a summary to the pull request");
+  const order = async () =>
+    (await map.locator(".task-line > summary > h3").allInnerTexts()).slice(
+      0,
+      5,
+    );
   await tab("recipes");
-  assert.equal(await where.inputValue(), "github");
-  assert.deepEqual(await where.locator("option").allTextContents(), [
-    "On GitHub",
-    "In Ducky first",
+  await review.open();
+  await pull.open();
+  await where.is("On GitHub");
+  assert.deepEqual(await where.group.getByRole("button").allInnerTexts(), [
+    ...["", "On GitHub", "In Ducky first"],
   ]);
-  await setting.getByText("your team sees each comment").waitFor();
   // The summary does nothing there.
-  assert.equal(await summary.count(), 0);
-  await trigger("A pull request opens").waitFor();
-  await views("setting-github", setting);
-  await where.focus();
-  await keyboard.press("I");
+  assert.equal(await summary.group.count(), 0);
+  assert.deepEqual(await order(), [
+    ...["Design", "Code", "Pull request", "Review", "Findings"],
+  ]);
+  await views("setting-github", map, where.group);
+  await where.value("In Ducky first").focus();
+  await keyboard.press("Enter");
   await said("Choice saved");
-  assert.equal(await where.inputValue(), "ducky");
-  assert(await focused(where));
-  await setting.getByText("and CI starts later").waitFor();
-  await trigger("The work is committed").waitFor();
-  assert.equal(await trigger("A pull request opens").count(), 0);
-  await map.getByText("When every finding has an answer").waitFor();
-  assert(await summary.isChecked());
-  await keyboard.press("Tab");
-  assert(await focused(summary));
-  await keyboard.press("Space");
-  await setting.getByText("does not say that bots reviewed it").waitFor();
-  assert.equal(await summary.isChecked(), false);
-  assert(await focused(summary));
+  await where.is("In Ducky first");
+  // The lines changed places, and the focus did not move.
+  assert(await focused(where.value("In Ducky first")));
+  assert.deepEqual(await order(), [
+    ...["Design", "Code", "Review", "Findings", "Pull request"],
+  ]);
   await later(page.locator(".toast"), { state: "hidden" });
-  await views("setting-ducky", setting);
+  await summary.is("Yes");
+  await summary.value("No").focus();
+  await keyboard.press("Space");
+  await said("Choice saved");
+  await summary.is("No");
+  assert(await focused(summary.value("No")));
+  await later(page.locator(".toast"), { state: "hidden" });
+  await views("setting-ducky", map, where.group);
   // Nobody has to post on GitHub, so nothing warns about a quiet bot.
-  await map
-    .getByRole("combobox", { name: /^Add a bot to/ })
-    .selectOption({ label: "Quiet taster" });
+  await review.bot("Quiet taster").click();
   await said("Workflow saved");
+  await findings.open();
   assert.equal(await map.getByText("does not post comments").count(), 0);
 
   // The choice of one task starts at the setting, and does not change it.

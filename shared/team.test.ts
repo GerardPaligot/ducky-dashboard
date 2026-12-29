@@ -143,26 +143,26 @@ test("Without a code service, the line says that the work stays on this Mac", ()
 test("Each step says which bot it loses", () => {
   const lost = (...left: string[]) => lostSteps(teamAt(root, places()), left);
   const here = (...left: string[]) =>
-    lostSteps(teamAt(root, places()), left, { stays: true });
+    lostSteps(teamAt(root, places()), left, true);
   assert.deepEqual(lost(), []);
   assert.deepEqual(lost("Cat", "Dog"), [
-    "“A pull request opens” loses Cat and Dog and keeps its other bots.",
+    "“Review” loses Cat and Dog and keeps its other bots.",
   ]);
   assert.deepEqual(lost("Cat", "Dog", "Rat", "Bird"), [
-    "“A pull request opens” loses Cat, Dog, and Rat, becomes empty and starts nothing.",
-    "“A review has findings” loses Bird, becomes empty and starts nothing.",
+    "“Review” loses Cat, Dog, and Rat, becomes empty and starts nothing.",
+    "“Findings” loses Bird, becomes empty and starts nothing.",
   ]);
   assert.deepEqual(lost("Hen"), [
     "When CI failed, the bot that wrote the code gets the work back, and not Hen.",
   ]);
   // Without a code service, there is no pull request and no CI.
   assert.deepEqual(here("Cat", "Dog"), [
-    "“The work is committed” loses Cat and Dog and keeps its other bots.",
+    "“Review” loses Cat and Dog and keeps its other bots.",
   ]);
   assert.deepEqual(here("Hen"), []);
   // Without a final check, nobody asks for it.
   assert.deepEqual(lost("Hen", "Duck"), [
-    "“Everything else ended” loses Duck, becomes empty and starts nothing.",
+    "“Final check” loses Duck, becomes empty and starts nothing.",
   ]);
 });
 

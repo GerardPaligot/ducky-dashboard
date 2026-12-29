@@ -1,146 +1,250 @@
-.workflow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
-  align-items: start;
-  gap: 24px;
-  margin-top: 16px;
-}
-/* The triggers can be much longer, and a bot is dragged to each of them. */
-.workflow > :last-child {
-  position: sticky;
-  top: 0;
-}
-.workflow h3,
-h4.any-time {
-  font-weight: 600;
-}
-.workflow small {
-  display: block;
-  color: var(--dim);
-  font-size: 12px;
-}
-.workflow li {
-  padding: 14px 16px;
-  overflow-wrap: anywhere;
-}
-.workflow li > b {
-  font-weight: 560;
-}
-.workflow p:not(.muted) {
-  margin-top: 8px;
-  font-size: 12px;
-}
-.workflow .any-time {
-  margin-top: 24px;
-}
-.workflow .any-time ul {
-  margin-top: 8px;
-}
-/* A line joins each step to the next one. */
-.workflow ol > li {
-  position: relative;
-  overflow: visible;
-}
-.workflow ol > li + li {
-  margin-top: 20px;
-}
-.workflow ol > li + li::before {
-  content: "";
-  position: absolute;
-  left: 24px;
-  top: -21px;
-  height: 20px;
-  border-left: 2px solid var(--stroke);
-}
-.workflow-option {
+.workflow-head,
+.workflow-switch,
+.workflow-standing,
+.name-about,
+.line-setting,
+.line-setting label,
+.line-bots {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 10px 0 4px;
-  cursor: pointer;
+  gap: 4px 8px;
 }
-.workflow-option input {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  accent-color: var(--primary);
+.workflow-head {
+  gap: 4px 20px;
+  margin-bottom: 8px;
 }
-.trigger .slot {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  margin-block: 10px;
-  padding: 8px 12px;
-  border: 1px dashed var(--stroke);
-  border-radius: 6px;
-  background: var(--bg);
-}
-.trigger .slot .muted {
+.name-about h2 {
   margin: 0;
 }
-.trigger .slot:has(.chosen-bot) {
-  flex-wrap: wrap;
-  gap: 8px;
+.name-about {
+  gap: 2px;
 }
-.chosen-bot {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding-left: 10px;
-  border: 1px solid var(--stroke);
-  border-radius: 6px;
+/* A title over its panel. */
+section > .name-about:has(h2) {
+  margin-bottom: 8px;
 }
-.chosen-bot button {
-  flex: none;
-  min-width: 36px;
-  min-height: 36px;
-  padding: 0;
-  justify-content: center;
-  border: 0;
-  background: none;
+.workflow-switch {
+  cursor: pointer;
 }
-.trigger.fit .slot {
-  border-color: var(--accent);
+.workflow-head .line-setting {
+  margin-left: auto;
 }
-.trigger.fit.over .slot {
-  border-style: solid;
-  background: var(--select);
-}
-.trigger.misfit {
-  opacity: 0.7;
-}
-.trigger label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.trigger label:has(> select) {
-  flex-wrap: wrap;
-}
-.trigger select {
-  flex: 1 1 150px;
-  min-width: 0;
-  padding: 8px;
+.line-setting select {
+  padding: 5px 8px;
   border: 1px solid var(--stroke);
   border-radius: 5px;
   background: var(--bg);
   color: var(--text);
 }
-.trigger small + label {
-  margin-top: 12px;
+.line-setting label {
+  flex-wrap: nowrap;
 }
-.trigger label + small {
-  margin-top: 8px;
+.line-setting > small {
+  flex-basis: 100%;
 }
-.where-review,
-.review-rule {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--stroke);
+.line-setting small a {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
 }
-.where-review .review-place {
-  margin-bottom: 8px;
+.workflow-standing {
+  margin-block: 0 12px;
+}
+.workflow-standing b {
+  font-weight: 560;
+}
+.workflow-standing > .secondary,
+.workflow-standing .over-place > .secondary {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.project-workflow > .missing-bot {
+  margin-bottom: 12px;
+}
+.project-workflow > h3 {
+  margin-block: 16px 8px;
+  font-weight: 600;
+}
+.workflow-lines {
+  padding: 0 10px;
+}
+.workflow-lines > .task-line:first-child {
+  border-top: 0;
+}
+.workflow-lines .task-line > summary {
+  min-height: 40px;
+}
+.workflow-lines .task-line > summary > h3 {
+  flex: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 560;
+}
+.workflow-lines .line-mark {
+  color: var(--green);
+}
+[data-mark="you"] > summary > .line-mark {
+  color: var(--orange);
+}
+[data-mark="off"] > summary > .line-mark,
+.workflow-lines [data-mark="off"] > summary > h3 {
+  color: var(--dim);
+}
+.line-bots {
+  flex-wrap: nowrap;
+}
+.line-bots.many {
+  gap: 3px;
+}
+.line-bots .bot-tag {
+  min-width: 0;
+}
+.line-bots .bot-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.line-bots > .bot-picture {
+  width: 15px;
+  height: 15px;
+}
+/* What the owner can change in an open line. */
+.line-content,
+.line-content .learning,
+.line-part {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.line-content.alone {
+  padding: 14px 16px;
+}
+.line-content :is(section, .scope) {
+  margin: 0;
+}
+.line-content :is(p, small) {
+  font-size: 12px;
+}
+.line-content small {
+  color: var(--dim);
+}
+.line-content :is(h4, .choose-line b) {
+  font-weight: 560;
+}
+.project-workflow .missing-bot,
+.line-content p:has(> button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.project-workflow .missing-bot > button,
+.line-content p > button {
+  margin: 0;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.line-content .inline-action {
+  justify-self: start;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+.choose-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.choose-line > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.choose-line .scope {
+  flex-wrap: wrap;
+}
+.bot-list {
+  display: grid;
+  gap: 4px;
+}
+.bot-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.bot-option {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px 6px 8px;
+  border: 1px solid transparent;
+}
+.bot-option > svg:first-child {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.bot-option:not([aria-pressed="true"]) > svg:first-child {
+  visibility: hidden;
+}
+.bot-option[aria-pressed="true"] {
+  border-color: var(--stroke);
+  background: var(--select);
+}
+.bot-option b {
+  color: var(--text);
+  font-weight: 500;
+}
+.rule-state {
+  color: var(--mid);
+  font-size: 12px;
+}
+button.rule-state {
+  padding: 4px 9px;
+}
+.rule-state > svg {
+  width: 12px;
+  height: 12px;
+}
+.explain {
+  flex: none;
+  padding: 5px;
+  color: var(--dim);
+}
+.explain svg {
+  width: 14px;
+  height: 14px;
+}
+.over-place {
+  display: inline-flex;
+  flex: none;
+}
+/* It also opens over a dialog. */
+.over-page {
+  z-index: 1100;
+}
+.over-text {
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: var(--available-height);
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.28);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.over-text:focus {
+  outline: none;
+}
+.over-text > a {
+  display: inline-flex;
+  margin-top: 6px;
+  padding: 0;
+  color: var(--accent);
 }
 .team .review-place {
   display: flex;
@@ -152,28 +256,24 @@ h4.any-time {
 .team .review-place select {
   width: auto;
 }
-.review-rule h4 {
-  margin-bottom: 6px;
-  font-weight: 560;
+.review-rule {
+  display: grid;
+  gap: 10px;
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
 }
-.review-rule > .secondary,
 .review-rule form {
-  margin-top: 10px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
 }
 .review-rule button {
   font-size: 12px;
 }
-.review-rule :is(label, form > small) {
-  margin-bottom: 8px;
-}
-.review-rule form > small {
-  margin-top: 8px;
-}
-.review-rule .review-files {
-  display: block;
-}
 .review-rule textarea {
-  margin-block: 8px 0;
+  margin: 0;
   font-family: "Geist Mono Variable", monospace;
   font-size: 12px;
 }
@@ -181,32 +281,18 @@ h4.any-time {
   width: 90px;
   color: var(--text);
 }
+.rule-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
 .review-rule .inline-action {
   display: inline;
-  padding: 0;
-  color: var(--accent);
   text-decoration: underline;
 }
-.review-rule dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 8px 16px;
-  margin-top: 8px;
-  font-size: 12px;
-}
-.review-rule dt {
-  color: var(--dim);
-}
-.review-rule .run-actions {
-  margin-top: 14px;
-}
-.workflow ul {
-  display: grid;
-  gap: 8px;
-}
-.workflow .workflow-bot {
-  padding: 9px 12px;
-  cursor: grab;
+h4.any-time {
+  font-weight: 600;
 }
 .run-steps ul {
   margin-top: 6px;
@@ -275,16 +361,39 @@ h4.any-time {
   background: var(--select);
   color: var(--accent);
 }
-@media (max-width: 900px) {
-  .workflow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .workflow > :last-child {
-    position: static;
-  }
-}
 @media (max-width: 670px) {
   .session .run-actions {
     margin: 0 10px 10px;
+  }
+  .workflow-head .line-setting {
+    margin-left: 0;
+  }
+  /* The icon stays beside the choice. */
+  .line-setting label {
+    max-width: calc(100% - 50px);
+  }
+  .workflow-head .explain,
+  .line-setting select,
+  .workflow-switch,
+  .workflow-standing :is(a, button),
+  .line-content :is(button, select, summary, input:not([type="checkbox"])) {
+    min-height: 42px;
+  }
+  .workflow-lines .task-line > summary {
+    min-height: 44px;
+    padding-block: 1px;
+  }
+  .workflow-lines .task-line > summary > span:last-child {
+    white-space: normal;
+    text-align: right;
+  }
+  /* The state of a line keeps the room of its empty sides. */
+  .workflow-lines summary .over-place {
+    margin-inline: -10px;
+  }
+  .explain {
+    min-width: 42px;
+    min-height: 42px;
+    justify-content: center;
   }
 }

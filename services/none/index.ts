@@ -81,6 +81,7 @@ export const none: Service = {
     ownerOf: () => "",
     url: () => "",
     commitUrl: () => "",
+    fileUrl: () => "",
     pull: {
       url: () => "",
       isUrl: () => false,

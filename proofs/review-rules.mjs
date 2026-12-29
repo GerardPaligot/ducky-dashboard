@@ -4,20 +4,30 @@ import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const parts = (page) => {
-  const rule = (name) =>
-    page.getByRole("region", { name: `When ${name} reviews`, exact: true });
-  const at = (name) => ({
-    area: rule(name),
-    choice: rule(name).getByLabel("When does it review?"),
-    list: rule(name).getByLabel("A changed file is in this list"),
-    lines: rule(name).getByLabel("At least this many lines changed"),
-    says: (text) => rule(name).getByText(text).waitFor(),
-    press: (text) =>
-      rule(name).getByRole("button", { name: text, exact: true }),
-  });
-  return { taster: at("Taster"), stopwatch: at("Stopwatch"), at };
+  const { line } = workflowIn(page);
+  const review = line("Review");
+  const at = (name) => {
+    const area = page.getByRole("region", {
+      name: `When ${name} reviews`,
+      exact: true,
+    });
+    const { value } = workflowIn(page).choice("When does it review?", area);
+    return {
+      area,
+      value,
+      // The state, whose click shows the form.
+      state: review.rule(name),
+      stateIs: (text) => review.rule(name).getByText(text).waitFor(),
+      list: area.getByLabel("A changed file is in this list"),
+      lines: area.getByLabel("At least this many lines changed"),
+      says: (text) => area.getByText(text).waitFor(),
+      press: (text) => area.getByRole("button", { name: text, exact: true }),
+    };
+  };
+  return { review, taster: at("Taster"), stopwatch: at("Stopwatch"), at };
 };
 
 const everythingElse = "!docs/\n!*.md\n!*.mdx\n!*.rst\n!*.adoc";
@@ -27,26 +37,27 @@ await proveDemo(async (demo) => {
   const { page, map, dialog, button, tabs, base } = demo;
   const { pickBot, adjust, field, narrow, wide, fits } = demo;
   const { newAgent, openMore } = demo;
-  const { taster, stopwatch } = parts(page);
+  const { review, taster, stopwatch } = parts(page);
+  const { keyboard } = page;
   const views = areaViewsOf(demo);
   const tab = async () => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/recipes/workflow");
-    await stopwatch.area.waitFor();
+    await review.open();
+    await stopwatch.state.waitFor();
   };
 
   // One of them always reviews, and says why.
   await tab();
-  assert(await taster.choice.isDisabled());
-  assert.equal(await taster.choice.inputValue(), "always");
-  await taster.says(
+  assert.equal(await taster.state.count(), 0);
+  await review.says(
     "Taster always reviews, so that no work goes without a review.",
   );
-  await stopwatch.says("It reviews only when more than documentation changed.");
-  await views("saved", map, stopwatch.area);
+  await stopwatch.stateIs("Not for documentation");
+  await views("saved", map, stopwatch.state);
 
   // The form starts from what is saved, and tries it on what was merged.
-  await stopwatch.press("Change when it reviews").click();
+  await stopwatch.state.click();
   assert.equal(await stopwatch.list.inputValue(), everythingElse);
   const skipped = (count) =>
     stopwatch.says(
@@ -87,38 +98,41 @@ await proveDemo(async (demo) => {
 
   // Cancel keeps what was saved.
   await stopwatch.press("Cancel").click();
-  await stopwatch.says("It reviews only when more than documentation changed.");
+  await stopwatch.area.waitFor({ state: "detached" });
+  await stopwatch.stateIs("Not for documentation");
 
   // Always needs no form. The choice comes back empty.
-  await stopwatch.choice.selectOption("Always");
+  await stopwatch.state.focus();
+  await keyboard.press("Enter");
+  await stopwatch.value("Always").focus();
+  await keyboard.press("Enter");
   await page.getByText("Choice saved").waitFor();
-  await stopwatch.press("Change when it reviews").waitFor({
-    state: "detached",
-  });
+  await stopwatch.stateIs("Always");
+  // The form is gone, and the focus is on the state that opened it.
+  await stopwatch.area.waitFor({ state: "detached" });
+  await stopwatch.state.and(page.locator(":focus")).waitFor();
   await later(page.locator(".toast"), { state: "hidden" });
   await narrow();
-  await stopwatch.choice.selectOption("Only when");
+  await stopwatch.state.click();
+  await stopwatch.value("Only when").click();
   assert.equal(await stopwatch.list.inputValue(), "");
   await stopwatch.press("Everything except documentation").click();
   assert.equal(await stopwatch.list.inputValue(), everythingElse);
   await stopwatch.lines.fill("5");
   await stopwatch.press("Save").click();
   await page.getByText("Choice saved").waitFor();
-  await stopwatch.says(
-    "It reviews only when more than documentation changed and at least 5 lines changed.",
-  );
+  await stopwatch.stateIs("Not for documentation, 5 lines or more");
   assert(await fits(map));
   await wide();
   // Without the first one, another one always reviews.
-  await button("Remove Taster").click();
-  await stopwatch.says("Stopwatch always reviews");
-  assert(await stopwatch.choice.isDisabled());
-  await map
-    .getByRole("combobox", { name: "Add a bot to “A pull request opens”" })
-    .selectOption("Taster");
-  await taster.choice.waitFor();
-  // The order does not matter for the choice, only who comes first.
-  assert(await stopwatch.choice.isDisabled());
+  await review.bot("Taster").click();
+  await review.says("Stopwatch always reviews");
+  assert.equal(await stopwatch.state.count(), 0);
+  await page.getByText("Workflow saved").waitFor();
+  await review.bot("Taster").click();
+  await taster.stateIs("Always");
+  // The order in the list does not matter, only who came first.
+  assert.equal(await stopwatch.state.count(), 0);
 
   // One task can want every review.
   await tab();
@@ -195,7 +209,7 @@ await proveDemo(async (demo) => {
 
 // What Ducky could not read. The owner can save without the number.
 await prove(async (tools) => {
-  const { page, base, shot } = tools;
+  const { page, base, shot, wide } = tools;
   const { at } = parts(page);
   const root = "/work/app";
   const id = "11111111-1111-4111-8111-111111111111";
@@ -248,8 +262,11 @@ await prove(async (tools) => {
   let answer;
   server.wait = new Promise((resolve) => (answer = resolve));
   await page.goto(base + "/#projects/" + id + "/workflow");
-  const { choice, list, says, press } = at("Second");
-  await choice.selectOption("Only when");
+  const { list, press, says, state, stateIs, value } = at("Second");
+  const { review } = parts(page);
+  await review.open();
+  await state.click();
+  await value("Only when").click();
   await says("Reading the last merged pull requests…");
   answer();
   await says("GitHub is away. You can still save.");
@@ -265,8 +282,20 @@ await prove(async (tools) => {
       { number: 1, files: [file("docs/a.md"), file("page/b.ts")] },
     ],
   };
+  // The answer takes the button away, and the page does not jump back to the line.
+  const main = page.locator("main");
+  const scrolled = () => main.evaluate((el) => el.scrollTop);
+  // So low that the name of the line is out of view.
+  await page.setViewportSize({ width: 1500, height: 500 });
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const before = await scrolled();
+  assert(before > 0);
   await press("Retry").click();
   await says("It would have skipped 1 of the last 3 merged pull requests.");
+  await review.summary.and(page.locator(":focus")).waitFor();
+  // The example can push it down.
+  assert((await scrolled()) >= before);
+  await wide();
   await says("Ducky could not read every file of 1 of them");
   await says("page/b.ts");
   // A refused change keeps what was written.
@@ -276,13 +305,14 @@ await prove(async (tools) => {
   assert.equal(await list.inputValue(), "server/");
   server.refused = undefined;
   await press("Save").click();
-  await says("It reviews only when a changed file is in its list.");
+  await stateIs("Files in its list");
   assert.deepEqual(overview.workflows.rules, [
     { sourceId: root, botId: second.id, files: ["server/"] },
   ]);
 
   server.merged = { pulls: [] };
   await page.reload();
-  await press("Change when it reviews").click();
+  await review.open();
+  await state.click();
   await says("This project has no merged pull request yet");
 });

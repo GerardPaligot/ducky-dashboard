@@ -5,11 +5,10 @@ import {
   type Limits,
   type Queue,
 } from "../../shared/schema/limits.ts";
-import { titleOf, triggers } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type useLimitChange } from "../lib/limits.ts";
+import { useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
-import { isTeam } from "../lib/team.ts";
+import { Explain } from "./Explain.tsx";
 
 const upTo = (most: number) => Array.from({ length: most }, (_, i) => i + 1);
 
@@ -63,92 +62,78 @@ export function MacLimit({ change }: { change: Change }) {
   );
 }
 
-export function ProjectLimits({
-  sourceId,
-  reviewing,
-  inDucky = false,
-  change: { act, error, limits },
-}: {
-  sourceId: string;
-  // How many bots review now. Absent when the project has no bots.
-  reviewing?: number;
-  // Whether they review before there is a pull request.
-  inDucky?: boolean;
-  change: Change;
-}) {
-  const { running, reviewers } = limitsOf(limits, sourceId);
-  const inTeam = isTeam({ sourceId });
+// How many agents Ducky starts by itself in a project, also when its workflow is off.
+export function RunningLimit({ sourceId }: { sourceId: string }) {
+  const { act, error, limits } = useLimitChange();
+  const { running } = limitsOf(limits, sourceId);
   const above =
     running && limits.running !== "none" && running > limits.running;
   return (
-    <>
-      <div className="panel settings">
-        {!inTeam && (
-          <div className="setting">
-            <label>
-              {runningName}
-              <select
-                value={running ?? "same"}
-                onChange={({ target: { value } }) =>
-                  act({
-                    ...{ type: "project", sourceId },
-                    running: value === "same" ? value : Number(value),
-                  })
-                }
-              >
-                <option value="same">{sameAsMac}</option>
-                {upTo(mostRunning).map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-            <small>
-              It is for the workflows and the planned agents of this project,
-              also when its workflow is off. A new value applies within a
-              minute.
-            </small>
-            {above && (
-              <small className="waiting">
-                The limit of the Mac applies, because it is lower:{" "}
-                {limitName(limits.running)}.{" "}
-                <a href={pageHash("Settings")}>Open Settings</a>
-              </small>
-            )}
-          </div>
-        )}
-        {reviewing !== undefined && (
-          <div className="setting">
-            <label>
-              {reviewersName}
-              <select
-                value={reviewers}
-                onChange={(e) =>
-                  act({
-                    ...{ type: "reviewers", sourceId },
-                    reviewers: Number(e.target.value),
-                  })
-                }
-              >
-                {upTo(mostReviewers).map((n) => (
-                  <option key={n} value={n} disabled={n < reviewing}>
-                    {n < reviewing ? `${n} · Remove ${reviewing - n} first` : n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <small>
-              How many bots “
-              {titleOf(
-                triggers.find((t) => t.several)!,
-                inDucky,
-              )}
-              ” takes. A new number applies to the next tasks.
-            </small>
-          </div>
-        )}
-      </div>
+    <div className="line-setting">
+      <label>
+        {runningName}
+        <select
+          value={running ?? "same"}
+          onChange={({ target: { value } }) =>
+            act({
+              ...{ type: "project", sourceId },
+              running: value === "same" ? value : Number(value),
+            })
+          }
+        >
+          <option value="same">{sameAsMac}</option>
+          {upTo(mostRunning).map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <Explain of="running" />
+      {above && (
+        <small className="waiting">
+          The limit of the Mac applies, because it is lower:{" "}
+          {limitName(limits.running)}.{" "}
+          <a href={pageHash("Settings")}>Open Settings</a>
+        </small>
+      )}
       <Refused error={error} />
-    </>
+    </div>
+  );
+}
+
+// How many bots can review one task.
+export function ReviewerLimit({
+  sourceId,
+  reviewing,
+}: {
+  sourceId: string;
+  // How many review now.
+  reviewing: number;
+}) {
+  const { act, error, limits } = useLimitChange();
+  const { reviewers } = limitsOf(limits, sourceId);
+  return (
+    <div className="line-setting">
+      <label>
+        {reviewersName}
+        <select
+          value={reviewers}
+          onChange={(e) =>
+            act({
+              ...{ type: "reviewers", sourceId },
+              reviewers: Number(e.target.value),
+            })
+          }
+        >
+          {upTo(mostReviewers).map((n) => (
+            <option key={n} value={n} disabled={n < reviewing}>
+              {n < reviewing ? `${n} · Remove ${reviewing - n} first` : n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Explain of="reviewers" />
+      <Refused error={error} />
+    </div>
   );
 }
 

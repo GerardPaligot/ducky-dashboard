@@ -71,6 +71,7 @@ export const github: Service = {
     ownerOf: (repository) => repository.split("/")[0],
     url: (repository) => site + repository,
     commitUrl: (repository, commit) => `${site}${repository}/commit/${commit}`,
+    fileUrl: (repository, path) => `${site}${repository}/blob/HEAD/${path}`,
     pull: {
       url: pullUrl,
       isUrl: (url) => isPull.test(url),

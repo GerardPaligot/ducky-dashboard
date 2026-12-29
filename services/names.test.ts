@@ -28,10 +28,6 @@ const allowed: Record<string, { why: string; says: string[] }> = {
     why: "The logos of the tasks, with their licence.",
     says: ["asana", "github"],
   },
-  "browser/lib/guide.ts": {
-    why: "The guide of Ducky itself is on GitHub, whatever its projects use.",
-    says: ["github"],
-  },
   "server/index.ts": {
     why: "Ducky itself comes from GitHub, whatever its projects use.",
     says: ["github"],

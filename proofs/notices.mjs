@@ -4,6 +4,7 @@ import { prove } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 import { teamId } from "../shared/schema/team.ts";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // A message can arrive just as the timer of the one before ends, when React has not
 // shown it yet. It must stay.
@@ -55,7 +56,7 @@ await prove(async ({ page, base, map }) => {
   await page.goto(base + "/#my-team");
   const toast = page.locator(".toast");
   const reviewers = map.getByLabel("Reviewers for one task");
-  await reviewers.waitFor();
+  await workflowIn(page).line("Review").open();
   // From here, only this proof moves the time.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await reviewers.selectOption("2");

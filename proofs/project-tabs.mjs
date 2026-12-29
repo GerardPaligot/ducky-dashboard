@@ -11,7 +11,7 @@ await proveDemo(async (demo) => {
   const has = {
     Tasks: map.getByRole("heading", { name: /^Not in the plan/ }),
     Team: map.getByRole("heading", { name: /^Bots/ }),
-    Workflow: area("Learn from the reviews"),
+    Workflow: map.getByRole("heading", { name: "Rules from the reviews" }),
     Results: area("Costs"),
     Code: map.getByRole("heading", { name: /^Pull requests/ }),
     Overview: map.getByRole("heading", { name: /^Needs you/ }),
