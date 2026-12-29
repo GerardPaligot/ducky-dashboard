@@ -61,7 +61,7 @@ export function ProjectTasks({
 
   return (
     <section>
-      <h2>
+      <h2 className="flex-wrap">
         {planned.size
           ? "Not in the plan"
           : subtasks

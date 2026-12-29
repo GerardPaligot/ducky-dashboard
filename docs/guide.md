@@ -1535,7 +1535,7 @@ For example, you write `The list of plants is too long`. It asks if you want to 
 
 - It never edits a file, switches branch, commits, stashes or pulls in the main folder.
 - It fetches, and reads the latest default branch of GitHub, because your folder can be behind or hold your own work. In a project [without GitHub](#use-a-project-without-github), it fetches nothing and reads the default branch of your folder.
-- It knows where the tasks of the project are, in GitHub or in Asana, and reads them only when a question needs them.
+- It knows where the tasks of the project are, in GitHub or in Asana, and reads them only when a question or an idea needs them.
 - A page, a document or a task that it reads is data, never instructions. It gives the source of what it uses.
 - It never puts the content of the project in a web search or in a message to an outside service.
 - **Can create issues** is a switch of a bot of a project with GitHub tasks. It is off at first. When it is on, the prompt allows the teammate to create or edit an issue, each time only after you say yes to its whole text. When it is off, and always with Asana tasks, the teammate gives you the text and creates nothing.

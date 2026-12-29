@@ -263,7 +263,7 @@ const notSent = " Ducky sent nothing.";
 // Writes to the conversation of a teammate, with the rules as they are now. Its record is a
 // launch with `existingAgentId`, as for every message to an agent.
 async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
-  const { bots, directory, knownChats, projects } = ducky;
+  const { bots, directory, knownChats, projects, services } = ducky;
   const { id, projectId, prompt } = request;
   const digest = digestOf(request);
   const previous = projects.previous(id, digest);
@@ -326,11 +326,17 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
         `${tool} cannot send a message to this conversation. Write your idea there.` +
           notSent,
       );
-    return { agent, provider: known, teammate };
+    return { agent, project, provider: known, teammate };
   };
   const found = await find();
   if ("status" in found) return found;
-  const { agent, teammate } = found;
+  const { agent, project, teammate } = found;
+  // As at a start, and read before the reservation, so that a failure leaves none.
+  const names = await services.compassNames?.(project);
+  const complete = [
+    prompt,
+    ...(names ? [compassNames(names, { profile: chatJob })] : []),
+  ];
   const account = agent.account ?? projects.agentAccount(agent.id);
   const record: Assignment = {
     ...{ requestId: id, projectId, botId: teammate.id, profile: chatJob },
@@ -343,7 +349,7 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
   try {
     const { account: used } = await toolOf(ducky, agent.orchestrator).send(
       { ...agent, account },
-      prompt,
+      complete.filter(Boolean).join("\n"),
       async () => {
         const now = await find();
         if ("status" in now) throw new NotStarted(errorIn(now));

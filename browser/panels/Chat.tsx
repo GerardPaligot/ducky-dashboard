@@ -338,7 +338,6 @@ export function Start({
           )}
           {earlier && <p>{leftBehind(earlier)}</p>}
           <fieldset disabled={busy || !!lost}>
-            {idea && <IdeaField {...idea} />}
             {idea?.teammates || (
               <Cards legend="Teammate" cards={botCards(chosen, offered)}>
                 {!offered.length && !only && (
@@ -347,7 +346,9 @@ export function Start({
               </Cards>
             )}
             <BotAlert choice={chosen} offered={offered} />
-            {!idea && (
+            {idea ? (
+              <IdeaField {...idea} />
+            ) : (
               <>
                 <label>
                   First question (optional)

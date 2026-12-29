@@ -44,6 +44,10 @@ function useWords({ id }: DuckyProject) {
   };
 }
 
+// Another Assistant can have another form, so the keyboard stays on its card.
+const focusChosen = (group: HTMLElement | null) =>
+  group?.querySelector<HTMLElement>("input:checked")?.focus();
+
 const chatOf = (
   data: Parameters<typeof conversationsOf>[0],
   project: DuckyProject,
@@ -62,18 +66,24 @@ function NewIdea({ project }: Props) {
     bot,
     chat: bot && chatOf(data, project, bot),
   });
-  const [{ bot, chat }, setChosen] = useState(() =>
-    choose(team.find((b) => chatOf(data, project, b)) ?? team[0]),
-  );
+  const isOpen = (b: Bot) =>
+    (chatOf(data, project, b)?.state.kind ?? "gone") !== "gone";
+  const [{ bot, chat, moved }, setChosen] = useState<
+    ReturnType<typeof choose> & { moved?: true }
+  >(() => choose(team.find(isOpen) ?? team[0]));
   const idea: Idea = {
     ...draft,
     teammates: bot && team.length > 1 && (
-      <Cards
-        legend="Teammate"
-        cards={team.map((b) =>
-          botCard(b, b.id === bot.id, () => setChosen(choose(b))),
-        )}
-      />
+      <div ref={moved && focusChosen}>
+        <Cards
+          legend="Teammate"
+          cards={team.map((b) =>
+            botCard(b, b.id === bot.id, () =>
+              setChosen({ ...choose(b), moved: true }),
+            ),
+          )}
+        />
+      </div>
     ),
   };
   return bot && chat && chat.state.kind !== "gone" ? (

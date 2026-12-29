@@ -57,7 +57,14 @@ await proveDemo(async (demo) => {
   await says("This teammate works now. Wait until it finishes in Orca");
   assert(await send.isDisabled());
   await views("busy");
-  await mate("Release planner").check();
+  // The keyboard stays on the choice, although each teammate has a form of its own.
+  await mate("Assistant").focus();
+  await key("ArrowRight");
+  await mate("Release planner").and(page.locator(":focus")).waitFor();
+  await key("ArrowLeft");
+  await mate("Assistant").and(page.locator(":focus")).waitFor();
+  await key("ArrowRight");
+  await mate("Release planner").and(page.locator(":checked")).waitFor();
   assert.equal(await field.inputValue(), "Another idea");
   assert(await send.isEnabled());
   await key("Escape");
@@ -66,6 +73,7 @@ await proveDemo(async (demo) => {
   await narrow();
   await tasks("notes");
   assert(await fits(map));
+  await shot("tab-phone");
   await opens.click();
   await field.fill("Sort the notes by date");
   await says("This needs an Assistant, and this project has none.");
@@ -198,4 +206,31 @@ await prove(async (tools) => {
   assert.equal(last.instructions, askIdea("Kept"));
   assert.equal(last.prompt, chatPrompt(project, last, false));
   assert.equal(await map.getByRole("dialog").count(), 0);
+
+  // With a second one, the form chooses the conversation that is still there. The choice
+  // comes before the idea in both forms.
+  const other = bot("p1", "Mentor", {
+    kind: "assistant",
+    instructions: "Only answer questions.",
+  });
+  synthetic.bots.push(other);
+  now({ kind: "gone" }, [agent]);
+  synthetic.chats.push({
+    ...{ ...synthetic.chats[0], id: crypto.randomUUID(), botId: other.id },
+    state: { kind: "open" },
+  });
+  const mate = (name) => dialog.getByRole("radio", { name });
+  const choiceFirst = async () =>
+    assert(
+      (await mate("Guide").boundingBox()).y < (await field.boundingBox()).y,
+    );
+  await visit();
+  assert(await mate("Mentor").isChecked());
+  await send.waitFor();
+  await choiceFirst();
+  await mate("Mentor").focus();
+  await key("ArrowLeft");
+  await mate("Guide").and(page.locator(":focus")).waitFor();
+  await start.waitFor();
+  await choiceFirst();
 });

@@ -1,12 +1,16 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { canCreateIssues, chatMessage, leadJob } from "../shared/chat.ts";
 import { askIdea, ideaLimit, ideaMethod } from "../shared/ideas.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { talks, world, type World } from "./chats.fixture.ts";
+import { inMain, talks, world, type World } from "./chats.fixture.ts";
+import { principlesText } from "./compass.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { fixture, type Fixture } from "./worktrees.fixture.ts";
 
 const idea = "Show the price in the list.";
@@ -135,6 +139,29 @@ test("An agent that works or waits gets nothing, and the page can send again", a
   assert.deepEqual(f.state.writes, []);
   change({ status: "idle" });
   assert.equal((await w.send(ask)).status, 200);
+  assert.equal(f.state.writes.length, 1);
+});
+
+test("An idea comes with the principles of today, as a start does", async (t) => {
+  const { w, f, chat } = await open(t);
+  const path = "docs/principles.md";
+  mkdirSync(join(f.root, "docs"), { recursive: true });
+  writeFileSync(join(f.root, path), principlesText);
+  memory.add(f.root, path);
+  const commit = memory.commit(f.root, "Principles");
+  memory.setRef(f.root, "refs/remotes/origin/main", commit);
+  const ask = askOf(w, chat);
+  assert.equal((await w.send(ask)).status, 200);
+  const sent = f.state.writes[0].at(-1)!;
+  assert(sent.startsWith(ask.prompt + "\n"));
+  assert(sent.includes(`git show '${commit}:${path}'`));
+});
+
+test("An idea goes to its conversation while another agent works in the main folder", async (t) => {
+  const { w, f, chat } = await open(t);
+  f.paseo.agents.push(inMain(f, "writer", { status: "running" }));
+  assert.equal((await w.agent("mine"))?.reusable, false);
+  assert.equal((await w.send(askOf(w, chat))).status, 200);
   assert.equal(f.state.writes.length, 1);
 });
 
