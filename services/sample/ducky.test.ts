@@ -3,7 +3,7 @@ import "../sample.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { upNext } from "../../browser/lib/next.ts";
-import { createSources } from "../../server/sources/index.ts";
+import { createSources } from "../../server/sources/sources.ts";
 import {
   answer,
   checkers,

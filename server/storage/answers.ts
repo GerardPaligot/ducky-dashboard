@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type KeptAnswer } from "../sources/index.ts";
+import { type KeptAnswer } from "../sources/sources.ts";
 import { transaction } from "./transaction.ts";
 
 const answer = z.object({

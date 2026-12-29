@@ -17,7 +17,7 @@ import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
 import { memory } from "./repositories.fixture.ts";
 import { questionOf } from "../services/github/github.fixture.ts";
 import { hub } from "../services/github/hub.fixture.ts";
-import { createSources } from "./sources/index.ts";
+import { createSources } from "./sources/sources.ts";
 import { guard } from "./sources/guard.ts";
 import { createLimits } from "./sources/limits.ts";
 import { createFailureLog } from "./sources/problems.ts";

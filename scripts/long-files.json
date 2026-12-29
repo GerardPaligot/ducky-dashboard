@@ -35,7 +35,6 @@
   "server/roadmaps.test.ts": { "lines": 803, "why": "Longer than the limit when it came." },
   "server/roadmaps.ts": { "lines": 1557, "why": "Longer than the limit when it came." },
   "server/server.test.ts": { "lines": 2084, "why": "Longer than the limit when it came." },
-  "server/sources/index.ts": { "lines": 996, "why": "Longer than the limit when it came." },
   "server/sources/sources.test.ts": { "lines": 2186, "why": "Longer than the limit when it came." },
   "server/storage/starts.test.ts": { "lines": 812, "why": "Longer than the limit when it came." },
   "server/talks.test.ts": { "lines": 1398, "why": "Longer than the limit when it came." },

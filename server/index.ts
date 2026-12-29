@@ -16,7 +16,7 @@ import { readMain } from "../services/github/main.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
 import { openUpdates } from "./updates.ts";
-import { createSources } from "./sources/index.ts";
+import { createSources } from "./sources/sources.ts";
 
 if (!process.env.DUCKY_REPOSITORY || !existsSync(join(repository, ".git"))) {
   process.stderr.write(
