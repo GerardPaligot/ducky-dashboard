@@ -71,8 +71,8 @@ export function openCosts(path: string) {
       agentId TEXT NOT NULL, projectId TEXT, botId TEXT,
       since TEXT NOT NULL, PRIMARY KEY (agentId, since)
     ) STRICT;
-    -- The tasks of each pull request while it was open, because GitHub lists it no more
-    -- once it is merged.
+    -- The tasks of each pull request while it was open, because the code service lists it
+    -- no more once it is merged.
     CREATE TABLE IF NOT EXISTS costPulls (
       url TEXT NOT NULL, taskId TEXT NOT NULL, PRIMARY KEY (url, taskId)
     ) STRICT;

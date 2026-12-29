@@ -12,8 +12,7 @@ import {
   type UpdateStatus,
 } from "../shared/schema/updates.ts";
 import { cached } from "./sources/cache.ts";
-import { type MainCommit } from "./sources/main.ts";
-import { type Points } from "./sources/points.ts";
+import { type AllLimits } from "./sources/limits.ts";
 import { copyNeeded } from "./storage/backups.ts";
 import {
   gitId,
@@ -31,6 +30,17 @@ import {
   updateLabel,
   writeProgress,
 } from "./storage/release.ts";
+
+// One commit of the main branch of Ducky itself, with the state of its checks.
+export interface MainCommit {
+  commit: string;
+  date: string;
+  title: string;
+  url?: string;
+  ci: "passed" | "failed" | "pending" | "none";
+  services?: string;
+  gateway?: string;
+}
 
 const short = (commit: string) => commit.slice(0, 7);
 const finished = (step: Progress["step"]) =>
@@ -113,7 +123,7 @@ export type Updates = NonNullable<ReturnType<typeof openUpdates>>;
 // Only the live release can be updated. A server started from a workspace has none.
 export function openUpdates({
   readMain,
-  points,
+  limits,
   start = startJob,
   prepare = startPreparation,
   dbPath,
@@ -122,7 +132,7 @@ export function openUpdates({
   app = fileURLToPath(new URL("..", import.meta.url)),
 }: {
   readMain: () => Promise<MainCommit[]>;
-  points?: Pick<Points, "level">;
+  limits?: Pick<AllLimits, "level">;
   start?: (folder: string, args: string[]) => Promise<unknown>;
   prepare?: (folder: string, args: string[]) => Preparation;
   dbPath: string;
@@ -165,7 +175,7 @@ export function openUpdates({
     if (preparation?.commit === commit || preparationFailed(folder, commit))
       return;
     if (run?.step === "failed" && run.commit === commit) return;
-    if (points && points.level() !== "normal") return;
+    if (limits && limits.level() !== "normal") return;
     stopPreparation();
     const { ended, stop } = prepare(folder, script("prepare", commit, date));
     const own = { commit, stop };
@@ -242,7 +252,7 @@ export function openUpdates({
   // With few points left, a page shows the last answer.
   function readCommits(needed: boolean) {
     const known = main.peek();
-    return known && !needed && points?.level() === "reserve" ? known : main();
+    return known && !needed && limits?.level() === "reserve" ? known : main();
   }
 
   async function status(needed = false): Promise<UpdateStatus> {
@@ -252,8 +262,8 @@ export function openUpdates({
       run,
       sending,
     };
-    // The release script and the page ask often during a run, so do not wait for GitHub.
-    // Only an update of the same version waits for the preparation.
+    // The release script and the page ask often during a run, so do not wait for the code
+    // service. Only an update of the same version waits for the preparation.
     if (run?.active)
       return {
         ...base,

@@ -9,8 +9,8 @@ import { once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "../services/orca/server.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { createDucky } from "./server.ts";
 
 type Entry = Record<string, unknown>;

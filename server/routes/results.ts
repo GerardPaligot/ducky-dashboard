@@ -3,7 +3,7 @@ import { resultsRequest } from "../../shared/schema/results.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-// What each bot brought. None of these asks GitHub.
+// What each bot brought. None of these asks the code service.
 export const results: Routes = ({ projects, resultEngine }) => {
   const linked = (id: string | null) =>
     projects.list().find((p) => p.id === id);

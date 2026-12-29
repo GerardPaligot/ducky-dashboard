@@ -58,11 +58,11 @@ import {
 import { talkJob } from "../shared/talks.ts";
 import {
   inProject,
-  ownsIssue,
-  taskErrors,
+  ownsTask,
   taskLabel,
-  trackerOf,
+  isRepositoryList,
 } from "../shared/tasks.ts";
+import { codeName, tasksIn, tasksOf } from "../services/index.ts";
 import { pausedReason, toolOff, usesTool } from "../shared/services.ts";
 import { screenshotFolder } from "../shared/screenshots.ts";
 import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
@@ -120,8 +120,6 @@ import {
   findWorktree,
 } from "./worktrees.ts";
 
-const trackerServices = { asana: "Asana", github: "GitHub" } as const;
-
 export async function context(
   services: Services,
   project: DuckyProject,
@@ -131,7 +129,7 @@ export async function context(
   older = false,
 ) {
   const missing = { status: 404, error: "This task is not in this project." };
-  const tracker = project.tasks.tracker;
+  const { errors, name } = tasksIn(project.tasks);
   const data = {
     ...(await services.readProjectSources(
       project.tasks,
@@ -142,17 +140,17 @@ export async function context(
     )),
   };
   const listed = data.tasks.some((t) => t.id === taskId && !t.linkedOnly);
-  const unread = data.errors.asana;
+  const unread = data.errors[errors];
   // Its ID can already say that it is in another place, without a read.
+  const inRepository = isRepositoryList(project.tasks);
   if (
     !listed &&
-    (trackerOf(taskId) !== tracker ||
-      (tracker === "github" && !ownsIssue(project, taskId)))
+    (tasksOf(taskId).tracker !== project.tasks.tracker ||
+      (inRepository && !ownsTask(project, taskId)))
   )
     return missing;
   // A restricted task hides the whole list, so this one must not show alone.
-  if (!listed && tracker === "asana" && unread)
-    return { status: 502, error: unread };
+  if (!listed && !inRepository && unread) return { status: 502, error: unread };
   const isHeld = !!project.services.tasks.pausedAt;
   const known = data.tasks.find((t) => t.id === taskId);
   if (isHeld && !known) throw new Paused("tasks");
@@ -170,8 +168,7 @@ export async function context(
               ? error
               : new Refusal(
                   502,
-                  "Ducky could not read this task. " +
-                    explain(trackerServices[tracker], error),
+                  "Ducky could not read this task. " + explain(name, error),
                 );
           });
   if (task.id !== taskId) return missing;
@@ -200,8 +197,8 @@ export async function context(
 
 export const noDefaultBranch = "Set origin/HEAD before launching a worktree.";
 
-const unreadPull = (problem = "") =>
-  `Ducky could not read the pull request on GitHub. ${problem}`.trim();
+const unreadPull = (repository: string, problem = "") =>
+  `Ducky could not read the pull request on ${codeName(repository)}. ${problem}`.trim();
 
 type Failure = { status: number; body: { error: string } };
 
@@ -528,7 +525,12 @@ async function checkSteps(
     try {
       comments = await services.readCommenter(project.repository);
     } catch (error) {
-      return refuse(502, unreadCommenter + " " + explain("GitHub", error));
+      return refuse(
+        502,
+        unreadCommenter(project.repository) +
+          " " +
+          explain(codeName(project.repository), error),
+      );
     }
   const workflow = workflowOf(workflows.list(), project.sourceId);
   const expected = stepsAfter(request, {
@@ -789,7 +791,13 @@ export async function launch(
     try {
       pr = await services.readOpenPR(project.repository, prNumber!);
     } catch (problem) {
-      return error(502, unreadPull(explain("GitHub", problem)));
+      return error(
+        502,
+        unreadPull(
+          project.repository,
+          explain(codeName(project.repository), problem),
+        ),
+      );
     }
   } else if (talk) {
     // Its work knows the task, which can be completed since.
@@ -820,13 +828,19 @@ export async function launch(
     data = result.data;
     title = result.detail.task.title;
     if (prNumber && !result.detail.prs.length && result.detail.partial)
-      return error(502, unreadPull(result.problem));
+      return error(502, unreadPull(project.repository, result.problem));
     pr = result.detail.prs.find((p) => p.number === prNumber);
     if (branch)
       try {
         pr = await services.readOpenPR(project.repository, prNumber!);
       } catch (problem) {
-        return error(502, unreadPull(explain("GitHub", problem)));
+        return error(
+          502,
+          unreadPull(
+            project.repository,
+            explain(codeName(project.repository), problem),
+          ),
+        );
       }
   } else {
     if (!prNumber || !revision || (!findings && !startsOnPull(profile)))
@@ -836,21 +850,21 @@ export async function launch(
     const found = await services
       .readOpenPR(project.repository, prNumber)
       .catch((error: unknown) => {
-        problem = explain("GitHub", error);
+        problem = explain(codeName(project.repository), error);
       });
     // An older list must not decide what a change does.
-    if (problem) return error(502, unreadPull(problem));
+    if (problem) return error(502, unreadPull(project.repository, problem));
     if (
       !(branch && isOurs(found ?? undefined)) &&
       !data.prs.some((p) => p.number === prNumber) &&
       !(
         found &&
-        (project.tasks.tracker === "github" ||
+        (isRepositoryList(project.tasks) ||
           data.tasks.some((t) => linksTask(found, t)))
       )
     ) {
       // The task that links it can be in the part that is missing.
-      const unread = data.errors[taskErrors[project.tasks.tracker]];
+      const unread = data.errors[tasksIn(project.tasks).errors];
       return planning.planned && unread
         ? error(502, unread)
         : error(404, "Pull request unavailable in this project.");
@@ -903,7 +917,7 @@ export async function launch(
     );
   if (pr && refusesFork(profile, pr)) return error(409, forkRefused);
   // A child that Ducky could not read would be missing from the prompt.
-  const partial = data.errors[taskErrors[project.tasks.tracker]];
+  const partial = data.errors[tasksIn(project.tasks).errors];
   if (
     (planning.check || planning.planned) &&
     taskId &&
@@ -939,7 +953,7 @@ export async function launch(
   if (here && (comments || !planning.fillReview))
     return error(
       409,
-      "The review of this task is in Ducky, so this one cannot write on GitHub. Refresh the page and start it again.",
+      `The review of this task is in Ducky, so this one cannot write on ${codeName(project.repository)}. Refresh the page and start it again.`,
     );
   // Without a commit there is no change to compare, so its findings would have no place.
   if (here && !here.local?.commit)
@@ -989,16 +1003,17 @@ export async function launch(
     const current = await services
       .readCommenter(project.repository)
       .catch((error: unknown) => {
-        problem = explain("GitHub", error);
+        problem = explain(codeName(project.repository), error);
       });
-    if (!current) return error(502, unreadCommenter + " " + problem);
+    if (!current)
+      return error(502, unreadCommenter(project.repository) + " " + problem);
     if (
       current.account !== comments.account ||
       current.audience !== comments.audience
     )
       return error(
         409,
-        "Your GitHub account or the visibility of the repository changed. Check who can read the comments, then launch again.",
+        `Your ${codeName(project.repository)} account or the visibility of the repository changed. Check who can read the comments, then launch again.`,
       );
   }
   const orchestrator = services.orchestrators.find(
@@ -1042,18 +1057,18 @@ export async function launch(
     const now = await services
       .readOpenPR(project.repository, prNumber!)
       .catch((error: unknown) => {
-        unread = explain("GitHub", error);
+        unread = explain(codeName(project.repository), error);
       });
     const problem = unread
       ? "Ducky could not check the pull request. " + unread
       : now?.headRefOid !== revision || now?.baseRefName !== pr!.baseRefName
         ? "The pull request changed."
         : conflicts && now?.conflicts === false
-          ? "GitHub reports no conflict any more."
+          ? `${codeName(project.repository)} reports no conflict any more.`
           : conflicts &&
             solving &&
             !now?.conflicts &&
-            "GitHub has not decided if it has conflicts.";
+            `${codeName(project.repository)} has not decided if it has conflicts.`;
     if (problem)
       throw new NotStarted(
         `Nothing was ${findings ? "sent" : "started"}. ${problem} ${solving ? "Ducky checks it again." : "Refresh the project and check the pull request."}`,

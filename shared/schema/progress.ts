@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { id, text } from "./basics.ts";
 
-// What the worktree of an agent has and GitHub does not.
+// What the worktree of an agent has and the code service does not.
 export const unpushed = z.object({
   // Files that are not committed.
   files: z.number(),

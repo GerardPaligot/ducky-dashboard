@@ -1,8 +1,9 @@
+import { toolNames, toolOf } from "../../services/index.ts";
 import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";
 import { forkRefused } from "../../shared/testing.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
-import { OrcaNote } from "./Accounts.tsx";
+import { ActiveAccountNote, mayUseActive } from "./Accounts.tsx";
 import { feedback } from "./AgentActions.tsx";
 import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
 
@@ -56,13 +57,16 @@ export function LaunchNotes({
           )}
         </p>
       )}
-      {agent?.orchestrator === "orca" &&
+      {agent &&
+        toolOf(agent.orchestrator).activeAccount &&
         (agent.account ? (
-          <OrcaNote provider={agent.provider} />
+          <ActiveAccountNote
+            {...{ orchestrator: agent.orchestrator, provider: agent.provider }}
+          />
         ) : (
           <small>
-            Ducky does not know the account of this agent. Orca may use its
-            active account.
+            Ducky does not know the account of this agent.{" "}
+            {mayUseActive(agent.orchestrator)}
           </small>
         ))}
       <QuotaWarnings accounts={accounts} later={later} />
@@ -70,7 +74,7 @@ export function LaunchNotes({
       {shared && (
         <p>
           Until this agent finishes, do not message the other agents of this
-          worktree in Paseo or Orca. Ducky cannot prevent it.
+          worktree in {toolNames("or")}. Ducky cannot prevent it.
         </p>
       )}
       {profile === "review-fixer" && <p>{feedback}</p>}

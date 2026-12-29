@@ -1,7 +1,12 @@
 import "../../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { branch, job, refused, sha } from "../sources/health.fixture.ts";
+import {
+  branch,
+  job,
+  refused,
+  sha,
+} from "../../services/github/health.fixture.ts";
 import { sourcesOf } from "../sources/sources.fixture.ts";
 import { world } from "../workflows.fixture.ts";
 

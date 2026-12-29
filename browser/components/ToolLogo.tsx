@@ -1,4 +1,8 @@
-import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../../shared/schema/tools.ts";
+import { Letter } from "./Letter.tsx";
 
 // The logos that the tools publish, with shorter numbers and the color of the text.
 // Paseo: github.com/getpaseo/paseo, Apache License 2.0, (c) Mohamed Boudra.
@@ -15,7 +19,7 @@ export const ToolLogo = ({ tool }: { tool: OrchestratorId }) =>
         strokeLinejoin="round"
       />
     </svg>
-  ) : (
+  ) : tool === "orca" ? (
     <svg viewBox="0 0 319 203" aria-hidden>
       <path
         d="m 177.8,248.3 c 23.8,-41.3 40.5,-66.8 49.5,-75.7 6.8,-6.7 10.1,-8.7 20.1,-12.5 34.6,-13.2 61,-26.8 72.4,-37.2 9.6,-8.9 9.3,-9 -23.4,-10 -35.7,-1 -43.7,0.4 -62.2,11.3 -16.7,9.9 -34.2,30.1 -42.7,49.5 -2.6,5.8 -14.8,44.3 -28,87.9 -2.9,9.5 -3,11.7 -0.9,11.7 0.4,0 7.3,-11.2 15.2,-25 z m -65.1,-8.3 C 120,239.3 130.5,237.5 136,236 c 5.5,-1.5 12.2,-3.1 15,-3.5 2.8,-0.4 5,-1 5,-1.3 0,-0.3 2.2,-7.6 4.8,-16.2 8.5,-27.8 12.2,-40.4 21.1,-71.7 4.8,-16.9 11.2,-39.2 14.3,-49.6 5.1,-17.7 5.7,-23.1 2.6,-23.1 -1.8,0 -4.1,6.9 -16.7,52 -21.8,77.7 -20.8,74.7 -26.8,79.7 -7.6,6.3 -25,14.8 -36.1,17.7 -17.1,4.5 -33.4,3.9 -53.1,-2 -18.6,-5.5 -23.1,-5.8 -33.6,-1.9 -5.9,2.2 -9.9,5 -16.7,12 -5,5 -9,10 -9,11.1 0,1.8 5.9,2 46.3,2 25.5,-0 52.3,-0.6 59.7,-1.3 z M 252.7,104.6 c 12.2,-3.5 15.8,-7.9 9.6,-11.8 -10.2,-6.5 -36.2,-1.8 -41.2,7.6 -1.3,2.3 -1,3.2 1.7,5.4 2.7,2.2 4.6,2.5 12.5,1.9 5.1,-0.4 12.9,-1.7 17.3,-3 z"
@@ -23,4 +27,6 @@ export const ToolLogo = ({ tool }: { tool: OrchestratorId }) =>
         transform="translate(-6.7 -70.7)"
       />
     </svg>
+  ) : (
+    <Letter of={orchestratorNames[tool]} />
   );

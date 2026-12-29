@@ -7,7 +7,10 @@ import { subjectOf } from "../lib/talks.ts";
 import { agentEntry } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { orchestratorNames } from "../../shared/schema/tools.ts";
+import {
+  orchestratorId,
+  orchestratorNames,
+} from "../../shared/schema/tools.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentBot } from "./BotTag.tsx";
@@ -92,7 +95,11 @@ export function Agents({
       <Empty>
         {data.agents.length
           ? "No agents to display."
-          : emptyLabel("No agents to display.", data, "paseo", "orca")}
+          : emptyLabel(
+              "No agents to display.",
+              data,
+              ...orchestratorId.options,
+            )}
       </Empty>
     );
   return (

@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { unreadCommenter } from "../../shared/launch.ts";
 import { ok, refuse, type Answer, type Routes } from "../route.ts";
 import { type Services } from "../services.ts";
@@ -8,7 +9,10 @@ export const showCommenter = (
   repository: string,
 ): Promise<Answer> =>
   readCommenter(repository).then(ok, (error) =>
-    refuse(502, unreadCommenter + " " + explain("GitHub", error)),
+    refuse(
+      502,
+      unreadCommenter(repository) + " " + explain(codeName(repository), error),
+    ),
   );
 
 export const comments: Routes = ({ findProject, services }) => [

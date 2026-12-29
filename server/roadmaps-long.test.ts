@@ -13,7 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { launchBranch } from "../shared/launch.ts";
 import { memory } from "./repositories.fixture.ts";
-import { createOutcomes } from "./sources/outcomes.ts";
+import { createOutcomes } from "../services/github/outcomes.ts";
 
 const day = 24 * 60;
 

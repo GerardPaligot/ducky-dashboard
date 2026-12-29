@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { git, isWorktree, root } from "./git.mjs";
 
 export const testFiles =
-  "{browser,deploy,scripts,server,shared,testing}/**/*.test.ts";
+  "{browser,deploy,scripts,server,services,shared,testing}/**/*.test.ts";
 
 const neededByAll =
   /^(package\.json|package-lock\.json|\.nvmrc|tsconfig\.json|(scripts|testing)\/.*(?<!\.test\.ts))$/;
@@ -59,7 +59,9 @@ export function nearChanges() {
     return { why: "Git cannot compare this branch with origin/HEAD" };
   }
   const all = globSync(testFiles, { cwd: root });
-  const fixtures = globSync("server/**/{*.,}fixture.ts", { cwd: root });
+  const fixtures = globSync("{server,services}/**/{*.,}fixture.ts", {
+    cwd: root,
+  });
   const read = (file) => readFileSync(join(root, file), "utf8");
   return { base: found.base, all, ...choose(found.files, all, fixtures, read) };
 }

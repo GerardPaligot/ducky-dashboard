@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { progressOf, unpushedText } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -27,7 +28,7 @@ function ConfirmFinished({ agent: asked, source }: Props) {
       <p className="wrap-anywhere">{agent.title}</p>
       {agent.unpushed && (
         <p className="waiting wrap-anywhere">
-          Not on GitHub: {unpushedText(agent.unpushed)}.
+          Not on {codeName()}: {unpushedText(agent.unpushed)}.
         </p>
       )}
       {note && <p className="waiting">{note}</p>}

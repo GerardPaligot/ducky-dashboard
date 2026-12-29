@@ -6,7 +6,7 @@ export const mergeMethod = z.enum(["merge", "squash", "rebase"]);
 
 export type MergeMethod = z.infer<typeof mergeMethod>;
 
-// What the confirmation shows before a merge, read from GitHub at that moment.
+// What the confirmation shows before a merge, read from the code service at that moment.
 export const mergeOffer = z.object({
   url: pullUrl,
   number: z.number(),
@@ -15,14 +15,14 @@ export const mergeOffer = z.object({
   base: text,
   commits: z.number(),
   files: z.number(),
-  // The open issues that GitHub closes with the merge.
+  // The open issues that the code service closes with the merge.
   closes: z.array(z.object({ id: text, title: text })),
   // Absent when Ducky could not read them.
   unresolved: z.number().optional(),
   // Only those that the repository allows.
   methods: z.array(mergeMethod).nonempty(),
   preferred: mergeMethod,
-  // The repository asks GitHub to delete the branch after a merge.
+  // The repository asks the code service to delete the branch after a merge.
   deletesBranch: z.boolean(),
 });
 

@@ -1,13 +1,12 @@
 import { z } from "zod";
+import { agentServices } from "../../services/index.ts";
 
-export const orchestratorId = z.enum(["paseo", "orca"]);
+export const orchestratorId = z.enum(agentServices().map((s) => s.id));
 
 export type OrchestratorId = z.infer<typeof orchestratorId>;
 
-export const orchestratorNames = {
-  paseo: "Paseo",
-  orca: "Orca",
-} as const satisfies Record<OrchestratorId, string>;
+export const orchestratorNames: Record<OrchestratorId, string> =
+  Object.fromEntries(agentServices().map((s) => [s.id, s.name]));
 
 export const provider = z.enum(["claude", "codex"]);
 

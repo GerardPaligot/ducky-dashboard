@@ -1,12 +1,17 @@
+import { toolOf } from "../services/index.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { plain } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { issueRepository, ownsIssue } from "../shared/tasks.ts";
+import { ownsTask, taskRepository } from "../shared/tasks.ts";
 import { type Chats } from "./chats.ts";
 import { localReferences } from "./connections.ts";
-import { describeAgents, type Catalog } from "./orchestrators/index.ts";
+import {
+  describeAgents,
+  type Catalog,
+  type Orchestrator,
+} from "./orchestrators/index.ts";
 import { hashOf } from "./leads.ts";
 import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
@@ -18,19 +23,20 @@ export type Starts = ReturnType<Projects["starts"]>;
 // Finds the task and the launch of each agent.
 export function createAgents(
   projects: Projects,
+  orchestrators: Orchestrator[],
   markChats: Chats["mark"],
   reviewedIn: ReviewedIn,
 ) {
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
-    !issueRepository(id) ||
+    !taskRepository(id) ||
     projects
       .list()
       .some(
         (p) =>
-          ownsIssue(p, id) ||
+          ownsTask(p, id) ||
           (p.services.tasks.hadIssues &&
-            issueRepository(id) === p.repository.toLowerCase()),
+            taskRepository(id) === p.repository.toLowerCase()),
       );
   // The agents that Ducky started. Read it after `assignedAgents`, which finds those of the
   // launches that nobody confirmed.
@@ -82,8 +88,8 @@ export function createAgents(
       agent.workspace?.id === a.worktreeId &&
       agent.orchestrator === a.orchestrator &&
       agent.provider.split("/")[0] === a.provider;
-    // The branch of a shared Orca worktree has the launch id of another agent, or
-    // none. The agent of this launch is the one that appeared there since.
+    // With `launchFromBranch`, the branch of a shared worktree has the launch ID of
+    // another agent, or none. The agent of this launch is the one that appeared there since.
     const appeared = (agent: Agent, a: Assignment) =>
       isIn(agent, a) && justLaunched(a) && !a.agentsBefore?.includes(agent.id);
     // It can be the agent of another launch that waits for its own too.
@@ -98,13 +104,13 @@ export function createAgents(
     const joined = (a: Assignment) =>
       only(
         (agent) =>
-          (a.orchestrator === "orca"
+          (toolOf(a.orchestrator).launchFromBranch
             ? appeared(agent, a) && !isDoubtful(agent, a)
             : isIn(agent, a) && agent.launchId === a.requestId) &&
           !isTaken(agent),
       );
-    // Every chat in an Orca workspace has its launch id. With several, Ducky
-    // cannot tell which one it started, so the launch stays unconfirmed.
+    // Several agents of one worktree can have its launch ID. Ducky then cannot tell which
+    // one it started, so the launch stays unconfirmed.
     const launched = (
       requestId: string,
       matches: (agent: Agent) => boolean = () => true,
@@ -124,10 +130,11 @@ export function createAgents(
             ? joined(a)
             : launched(
                 // The worktree of a designer has the branch of its builder.
-                (a.orchestrator === "orca" && a.branchOf) || a.requestId,
+                (toolOf(a.orchestrator).launchFromBranch && a.branchOf) ||
+                  a.requestId,
                 (agent) =>
                   !(a.branchOf && isTaken(agent)) &&
-                  // An Orca launch id comes from the branch, which a Paseo launch also names.
+                  // Another tool can read the same launch ID in the branch.
                   a.orchestrator === agent.orchestrator &&
                   (!agent.taskId || agent.taskId === a.taskId) &&
                   agent.provider.split("/")[0] === a.provider,
@@ -216,6 +223,7 @@ export function createAgents(
     ].flatMap((p) => projects.assignments(p.id));
     const rows = assignedAgents(found, assignments, catalog);
     const refs = localReferences(
+      orchestrators,
       rows.filter((a) => !a.launchId),
       isTask,
     );
@@ -233,6 +241,7 @@ export function createAgents(
       catalog,
     ).filter((a) => reused.has(a.id));
     const firstRefs = localReferences(
+      orchestrators,
       first.filter((a) => !a.launchId),
       isTask,
     );

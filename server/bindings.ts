@@ -1,14 +1,16 @@
+import { chooseTools } from "../shared/services.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   type DuckyProject,
   type ProjectRequest,
 } from "../shared/schema/projects.ts";
 import {
-  issueRepository,
-  ownsIssue,
+  ownsTask,
+  taskRepository,
   sameSource,
   shortName,
 } from "../shared/tasks.ts";
+import { tasksIn, tasksOf } from "../services/index.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import {
   examine,
@@ -34,19 +36,19 @@ export async function boundProjects<P extends DuckyProject>(
   candidates: P[],
   taskId: string,
 ): Promise<P[] | undefined> {
-  // An issue names its repository, so nothing has to be read.
-  if (issueRepository(taskId))
-    return candidates.filter((p) => ownsIssue(p, taskId));
+  // Nothing has to be read for an ID that names its repository.
+  if (taskRepository(taskId))
+    return candidates.filter((p) => ownsTask(p, taskId));
+  const { errors, isParent, tracker } = tasksOf(taskId);
   let unread = false;
   const matches = await Promise.all(
     candidates.map(async (p) => {
-      if (p.tasks.tracker !== "asana") return;
+      if (p.tasks.tracker !== tracker) return;
       // The tree of a parent task holds only its subtasks.
-      if (sameSource(p.tasks, { tracker: "asana", kind: "task", id: taskId }))
-        return p;
+      if (isParent?.(p.tasks, taskId)) return p;
       const data = await services.readProjectSources(p.tasks, p.repository);
       if (data.tasks.some((t) => t.id === taskId && !t.linkedOnly)) return p;
-      if (data.errors.asana) unread = true;
+      if (data.errors[errors]) unread = true;
     }),
   );
   return unread ? undefined : matches.filter((p) => !!p);
@@ -77,7 +79,7 @@ export async function bindProject(
   const problem = missing.find((t) => t.problem)?.problem;
   if (problem) return refuse(409, problem + " Nothing was changed.");
   if (!missing.length && !tools.some((t) => t.known))
-    return notListed(catalog, "Choose Paseo, Orca or both.", 400);
+    return notListed(catalog, chooseTools(), 400);
   const add = async () => {
     if (!missing.length) return folder.source!;
     const added = await register(
@@ -126,13 +128,7 @@ export async function bindProject(
       "workspaceId" in data
         ? existing.workspaceId === data.workspaceId
         : existing.workspaceName === data.workspaceName;
-    if (!same)
-      return refuse(
-        409,
-        tasks.tracker === "asana"
-          ? "This Asana project or task already has a workspace binding."
-          : "The GitHub Issues of this repository already have a workspace.",
-      );
+    if (!same) return refuse(409, tasksIn(tasks).taken.linked);
     if (app && app !== existing.services.crashes?.app)
       await services.checkApp(app);
     await add();
@@ -180,10 +176,9 @@ export async function bindProject(
     "workspaceId" in data ? undefined : await defaultBranch(services.git, root);
   if (base === null)
     return refuse(400, "Set origin/HEAD or use the main checkout.");
-  let name = shortName(repository);
-  if (tasks.tracker === "asana")
-    ({ name } = await services.getAsanaProject(tasks.id, tasks.kind));
-  else await services.checkIssues(repository);
+  const { name = shortName(repository) } = await services.checkTasks({
+    ...{ repository, tasks },
+  });
   if (app) await services.checkApp(app);
 
   const source = await add();
@@ -198,13 +193,9 @@ export async function bindProject(
       ));
   else {
     const slug = createHash("sha256")
-      // Paseo starts from an existing branch of the same name instead of the base.
+      // A tool can start from an existing branch of the same name instead of the base.
       .update(
-        [
-          root,
-          tasks.tracker === "asana" ? tasks.id : tasks.tracker,
-          stale?.workspaceId ?? "",
-        ].join("\0"),
+        [root, tasks.id ?? tasks.tracker, stale?.workspaceId ?? ""].join("\0"),
       )
       .digest("hex")
       .slice(0, 20);

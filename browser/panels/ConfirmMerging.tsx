@@ -1,3 +1,4 @@
+import { closedNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
@@ -23,8 +24,8 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
       <Dialog.Title>Let Ducky merge in {name}?</Dialog.Title>
       <p>
         The Chief of Staff decides if the work is finished. Then Ducky merges
-        the pull request, and you get one notification with its decisions. A
-        GitHub issue that needs no pull request is completed in the same way,
+        the pull request, and you get one notification with its decisions. A{" "}
+        {closedNames()} that needs no pull request is completed in the same way,
         with its result as a comment.
       </p>
       <p>

@@ -42,10 +42,11 @@ const fields = z.strictObject({
   kind: z.enum(kinds.map((k) => k.id)),
   settings,
   instructions: instructions.max(instructionLimit.project),
-  // Whether its agents post their review on GitHub. It changes nothing in another use.
+  // Whether its agents post their review on the code service. It changes nothing in
+  // another use.
   comments: z.boolean(),
-  // Whether it can create and edit issues on GitHub, each after a yes of the owner.
-  // Only for an Assistant. Absent means no.
+  // Whether it can create and edit issues on the code service, each after a yes of the
+  // owner. Only for an Assistant. Absent means no.
   createsIssues: z.boolean().optional(),
   // How it writes a design. Only for an Architect. Absent means the default one.
   format: format.optional(),

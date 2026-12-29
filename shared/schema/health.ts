@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { codeServices } from "../../services/index.ts";
 import { commitId, text } from "./basics.ts";
 
-const link = text.max(2048).regex(/^https:\/\/github\.com\//);
+const link = text
+  .max(2048)
+  .refine((url) => codeServices().some(({ home }) => url.startsWith(home)));
 
 // What came into the default branch: the merge of a pull request, or a commit without
 // one.
@@ -42,9 +45,9 @@ export const healthState = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("untested"),
     since: change,
-    // The words of GitHub, or what Ducky saw.
+    // The words of the code service, or what Ducky saw.
     reason: text.optional(),
-    // GitHub allows to run the checks of the latest commit again.
+    // The code service allows to run the checks of the latest commit again.
     rerun: z.literal(true).optional(),
   }),
 ]);
@@ -57,11 +60,11 @@ export const health = z.object({
   branch: text,
   // The latest one, or the one before it when CI skipped every check of it.
   commit: commitId,
-  // Its checks on GitHub.
+  // Its checks.
   url: link,
-  // When GitHub said it.
+  // When the code service said it.
   readAt: z.iso.datetime(),
-  // GitHub did not answer since.
+  // The code service did not answer since.
   late: z.literal(true).optional(),
   state: healthState,
 });

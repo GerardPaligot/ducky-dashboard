@@ -34,7 +34,7 @@ export const agent = z.object({
   asksInTask: z.literal(true).optional(),
   taskId: text.optional(),
   branch: text.optional(),
-  // The GitHub repository of `branch`. Absent when Ducky does not know it, and
+  // The repository of `branch`. Absent when Ducky does not know it, and
   // on the default branch, which links nothing.
   branchRepository: text.optional(),
   // The URLs of the open pull requests from `branch`.

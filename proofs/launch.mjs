@@ -114,11 +114,11 @@ try {
           links: [{ ...project, gone: false }],
         },
       });
-    if (url.pathname === "/api/asana-projects") {
+    if (url.pathname === "/api/task-lists") {
       searches++;
       return route.fulfill({
         json: {
-          projects: [{ id: "8", name: "Roadmap", asanaKind: "project" }],
+          lists: [{ id: "8", name: "Roadmap", kind: "project" }],
         },
       });
     }

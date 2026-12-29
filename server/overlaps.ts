@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { join } from "node:path";
 import {
   assignedTaskIds,
@@ -48,8 +49,8 @@ interface Side {
   branch: string;
   base: string;
   pull: boolean;
-  // The commits that GitHub has.
-  github?: string;
+  // The last commit that the service of the code has.
+  published?: string;
   baseCommit?: string;
   // The pull requests of one stack have the same number.
   stack?: number;
@@ -61,7 +62,7 @@ interface Base {
   name: string;
   // The commit of origin on this Mac.
   tip?: string;
-  // The commits that GitHub gave with the pull requests.
+  // The commits that the code service gave with the pull requests.
   commits: string[];
 }
 
@@ -152,7 +153,7 @@ function sidesOf(
           {
             ...{ item: pr.url, taskIds, branch: pr.branch, base, stack },
             pull: true,
-            github: pr.headRefOid,
+            published: pr.headRefOid,
             baseCommit: pr.baseRefOid,
             tree: path ? treeAt(path) : undefined,
             updated: Math.max(
@@ -252,12 +253,12 @@ async function readBases(git: Git, root: string, pairs: Omit<Pair, "base">[]) {
 async function readTree(
   trials: Trials,
   reads: Map<string, Read>,
-  { branch, github, tree }: Side,
+  { branch, published, tree }: Side,
 ) {
   if (!tree) return;
   const { path, head, running, activity } = tree;
   const last = reads.get(path);
-  const state = JSON.stringify([head, github, activity]);
+  const state = JSON.stringify([head, published, activity]);
   const age = last ? Date.now() - last.at : Infinity;
   if (running ? age < workingPause : age < minute && last!.state === state)
     return;
@@ -278,43 +279,43 @@ async function readTree(
   }
 }
 
-// Chooses between the commit of GitHub and the worktree.
+// Chooses between the published commit and the worktree.
 async function prepare(
   trials: Trials,
-  { branch, github, pull, tree }: Side,
+  { branch, published, pull, tree }: Side,
   read?: Read,
 ): Promise<Prepared> {
-  const published = async (): Promise<Prepared> =>
-    github && (await trials.obtain(github))
-      ? { work: { commit: github, unread: [] }, local: false }
+  const latest = async (): Promise<Prepared> =>
+    published && (await trials.obtain(published))
+      ? { work: { commit: published, unread: [] }, local: false }
       : {
-          problem: `Ducky could not get the latest commit of ${branch} from GitHub.`,
+          problem: `Ducky could not get the latest commit of ${branch} from ${codeName()}.`,
         };
-  if (!tree || !read) return published();
+  if (!tree || !read) return latest();
   const { found } = read;
   if ("problem" in found) return found;
   const own = { work: found, local: pull };
-  if (!github) return own;
+  if (!published) return own;
   // The agent can have committed since, and what was read then says nothing now.
   const uncommitted =
     read.head === tree.head &&
     (found.commit !== found.head || found.unread.length > 0);
-  if (github === tree.head) return uncommitted ? own : published();
-  const isLocal = await trials.isLocal(github);
-  if (!isLocal && !(await trials.obtain(github))) return published();
-  const behind = await trials.contains(github, tree.head);
+  if (published === tree.head) return uncommitted ? own : latest();
+  const isLocal = await trials.isLocal(published);
+  if (!isLocal && !(await trials.obtain(published))) return latest();
+  const behind = await trials.contains(published, tree.head);
   if (isLocal && !behind) return own;
   const more = !behind
     ? "commits that are not pushed"
     : uncommitted && "work that is not committed";
   return more
     ? {
-        problem: `GitHub has newer commits of ${branch}, and its worktree has ${more}.`,
+        problem: `${codeName()} has newer commits of ${branch}, and its worktree has ${more}.`,
       }
-    : published();
+    : latest();
 }
 
-// GitHub can have a newer base than this Mac.
+// The code service can have a newer base than this Mac.
 async function findBase(trials: Trials, { tip, commits }: Base) {
   let base = tip;
   for (const commit of commits)
@@ -447,7 +448,7 @@ export function createOverlaps({ git }: { git: Git }) {
       sides.map((side) => {
         const read = readOf(root, side);
         const stopped = !!read?.running && !side.tree?.running;
-        return [side.github, side.tree?.head, seenIn(read), stopped];
+        return [side.published, side.tree?.head, seenIn(read), stopped];
       }),
     ]);
 
@@ -473,7 +474,7 @@ export function createOverlaps({ git }: { git: Git }) {
           side,
           {
             work: store && prepare(store.trials, side, read),
-            seen: [side.github, read?.head, seenIn(read), false],
+            seen: [side.published, read?.head, seenIn(read), false],
           },
         ];
       }),

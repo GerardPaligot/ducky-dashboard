@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { crashServices, shownServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
@@ -13,10 +14,10 @@ export const pausable = role.exclude(["agents"]);
 
 export type Pausable = z.infer<typeof pausable>;
 
-// The ID of an Android app, such as "com.example.app".
-export const appId = text
-  .max(255)
-  .regex(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/);
+// The ID of an app, in the form of the service that has its crashes.
+export const appId = text.refine((id) =>
+  crashServices().some((s) => s.isApp(id)),
+);
 
 // `resumedAt` keeps a wait from counting the time of the last pause.
 const pause = {
@@ -39,25 +40,21 @@ export const projectServices = z.object({
     ...pause,
   }),
   code: z.object({ repository: text, ...pause }),
-  // Absent when the project does not use Play Console.
+  // Absent when the project shows no crashes.
   crashes: z.object({ app: appId, ...pause }).optional(),
 });
 
 export type ProjectServices = z.infer<typeof projectServices>;
 
-export const serviceId = z.enum([
-  ...orchestratorId.options,
-  "asana",
-  "githubIssues",
-  "github",
-  "playConsole",
-]);
+// What the page calls each service of a role, in its order. The entries of a service in two
+// roles have two IDs.
+export const serviceIds = shownServices().map((s) => s.id);
 
-export type ServiceId = z.infer<typeof serviceId>;
+export type ServiceId = string;
 
 // One service of a project as its page shows it.
 export const serviceStatus = z.object({
-  id: serviceId,
+  id: text.refine((id) => serviceIds.includes(id)),
   role,
   // When its last good answer was read. Absent when nothing was read since Ducky started.
   readAt: z.iso.datetime().optional(),
@@ -73,7 +70,7 @@ export type ServiceStatus = z.infer<typeof serviceStatus>;
 
 // What the form of a project sends. Its code always comes from the origin of the folder.
 export const chosenServices = z.strictObject({
-  tools: z.array(orchestratorId).min(1).max(2),
+  tools: z.array(orchestratorId).min(1).max(orchestratorId.options.length),
   tasks: taskSource,
   app: appId.optional(),
 });

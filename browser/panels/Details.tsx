@@ -1,3 +1,4 @@
+import { crashesOf } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -65,7 +66,7 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
-import { linksTask, repositoryOf } from "../../shared/links.ts";
+import { codeNameAt, linksTask, repositoryOf } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -373,7 +374,10 @@ function Details({
         v.url &&
         /^https:\/\//.test(v.url) && (
           <a href={v.url} rel="noreferrer" target="_blank">
-            Open {entry.kind === "PR" ? "GitHub" : "Play Console"}{" "}
+            Open{" "}
+            {entry.kind === "PR"
+              ? codeNameAt(entry.value.url)
+              : crashesOf(entry.value.app).name}{" "}
             <ArrowUpRight />
           </a>
         )}

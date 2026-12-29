@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  agentServices,
+  codeServices,
+  crashServices,
+  taskServices,
+} from "../../services/index.ts";
 import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
@@ -8,7 +14,6 @@ import { shownCompletion } from "./completions.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
-import { githubUse } from "./github.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
 import { issue } from "./issues.ts";
@@ -22,6 +27,7 @@ import {
   sourceProject,
   unavailableProject,
 } from "./projects.ts";
+import { pointsLeft } from "./points.ts";
 import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
@@ -30,6 +36,29 @@ import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { shownTalk } from "./talks.ts";
 import { shownWorkflows } from "./workflows.ts";
+
+// Why something could not be read, by what it is about.
+type Problems = Partial<Record<string, string>>;
+
+// The page shows them in this order.
+const errors: z.ZodType<Problems> = z.object(
+  Object.fromEntries(
+    [
+      ...agentServices().map((s) => s.id),
+      ...taskServices().map((s) => s.errors),
+      // The pull requests.
+      ...codeServices().map((s) => s.errors),
+      // The lists were read, but not whose pull requests they hold.
+      ...codeServices().map((s) => s.account),
+      // The robot comments. The lists of pull requests are complete without them.
+      "findings",
+      // The checks of a default branch, when Ducky never read them.
+      "health",
+      ...crashServices().map((s) => s.errors),
+      ...["screenshots", "backup"],
+    ].map((place) => [place, text.optional()]),
+  ),
+);
 
 // One line for each field, in alphabetical order.
 export const snapshot = z.object({
@@ -45,35 +74,15 @@ export const snapshot = z.object({
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
   designs: z.array(shownDesign).optional(),
-  // The page shows them in this order.
-  errors: z.object({
-    paseo: text.optional(),
-    orca: text.optional(),
-    asana: text.optional(),
-    // GitHub Issues. "github" is for pull requests.
-    githubTasks: text.optional(),
-    github: text.optional(),
-    // The lists were read, but not whose pull requests they hold.
-    githubAccount: text.optional(),
-    // The robot comments. The lists of pull requests are complete without them.
-    findings: text.optional(),
-    // The checks of a default branch, when Ducky never read them.
-    health: text.optional(),
-    vitals: text.optional(),
-    // The images of tests.
-    screenshots: text.optional(),
-    backup: text.optional(),
-  }),
+  errors,
   // Only the overview has them. One at most for each pull request.
   findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
   // The checkouts that follow My team. Only the overview has them.
   follows: z.array(following).optional(),
-  // Only the overview has it.
-  github: githubUse.optional(),
-  // One for each repository of a linked project that GitHub answered about. Only the
-  // overview has them.
+  // One for each repository of a linked project that the code service answered about.
+  // Only the overview has them.
   health: z.array(health).optional(),
   // One for each linked project. Only the overview has them.
   held: z.array(held).optional(),
@@ -108,6 +117,8 @@ export const snapshot = z.object({
   starred: z.array(text).optional(),
   // What a new bot starts with. Only the overview has them.
   suggestions: z.array(suggestion).optional(),
+  // What the owner has left at each service that counts it. Only the overview has them.
+  points: z.array(pointsLeft).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.
   refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
   // The last one of each task. Only the overview has them.

@@ -1,5 +1,6 @@
 // The end of a workflow: what comes next after each final check, and the merge that
 // Ducky does by itself.
+import { codeName } from "../services/index.ts";
 import {
   checkLimit,
   checksInRow,
@@ -10,7 +11,7 @@ import {
   sendBacks,
   timesSent,
 } from "../shared/final.ts";
-import { repositoryOf } from "../shared/links.ts";
+import { codeNameAt, numberOf, repositoryOf } from "../shared/links.ts";
 import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -24,24 +25,27 @@ import { canGoOn } from "./turns.ts";
 import { alone } from "./worktrees.ts";
 import { type Turn } from "./workflows.ts";
 
-// GitHub starts the CI of a new commit after some seconds. Without any after this time,
-// the pull request has none.
+// The code service starts the CI of a new commit after some seconds. Without any after
+// this time, the pull request has none.
 const ciStarts = 2 * 60_000;
 
-// After a merge, GitHub still gives its old answer about the conflicts of the others.
+// After a merge, the code service still gives its old answer about the conflicts of the
+// others.
 const settles = 60_000;
 
-// GitHub has decided long before, so nothing comes any more.
+// The code service has decided long before, so nothing comes any more.
 const decidesWithin = 30 * 60_000;
 
 // What passes by itself takes less. A computer that runs CI can be off for a night.
 export const waitsFor = 24 * 60 * 60_000;
 
-// An answer of GitHub can get lost several times.
+// An answer of the code service can get lost several times.
 const attempts = 3;
 
-export const undecided =
-  "GitHub has not decided if the pull request has conflicts. Ducky waits.";
+export const undecided = `${codeName()} has not decided if the pull request has conflicts. Ducky waits.`;
+
+// The service that has the pull request of a workflow.
+const serviceOf = ({ pull }: Run) => codeNameAt(pull?.url ?? "");
 
 export type FinalFacts = {
   now: number;
@@ -71,7 +75,8 @@ export type FinalFacts = {
   merges: boolean;
   // When Ducky last asked for a merge in this repository.
   mergedAt?: string;
-  // When the default branch last held back this merge, or the limit of GitHub all of it.
+  // When the default branch last held back this merge, or the limit of the code service
+  // all of it.
   heldAt?: number;
 };
 
@@ -115,7 +120,10 @@ function notYet(run: Run, facts: FinalFacts): FinalStep | undefined {
   const long = now - Math.max(heldAt, seenAt, heldUntil(run, now)) > waitsFor;
   if (pull.conflicts === undefined)
     return long
-      ? { kind: "stop", reason: "GitHub does not say if it has conflicts." }
+      ? {
+          kind: "stop",
+          reason: `${serviceOf(run)} does not say if it has conflicts.`,
+        }
       : wait(undecided);
   if (pull.ci === "pending")
     return long
@@ -192,7 +200,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (turn.kind === "lost" && turn.hidden && (acts || moved))
     return { kind: "wait", hidden: turn.hidden, agent: true };
   if (moved) return note({ kind: "outdated", at: new Date(now).toISOString() });
-  // GitHub can show a push late.
+  // The code service can show a push late.
   if (acts && "rested" in turn && !turn.rested)
     if (state.kind === "sent" || turn.kind === "unsure")
       return { kind: "wait", agent: true };
@@ -234,11 +242,11 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
     case "merging":
       if (!merges)
         return ask(
-          "Ducky asked GitHub to merge this pull request, and it is still open.",
+          `Ducky asked ${serviceOf(run)} to merge this pull request, and it is still open.`,
         );
       if (last.events.filter((e) => e.kind === "merging").length >= attempts)
         return ask(
-          `Ducky asked GitHub ${attempts} times to merge this pull request, and it is still open.`,
+          `Ducky asked ${serviceOf(run)} ${attempts} times to merge this pull request, and it is still open.`,
         );
       break;
     case "merge":
@@ -258,14 +266,14 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (now - mergedAt < settles)
     return wait(
       state.kind === "merging"
-        ? "GitHub did not confirm the merge yet. Ducky checks it again."
-        : "Ducky just merged another pull request. It waits until GitHub knows if this one has conflicts.",
+        ? `${serviceOf(run)} did not confirm the merge yet. Ducky checks it again.`
+        : `Ducky just merged another pull request. It waits until ${serviceOf(run)} knows if this one has conflicts.`,
     );
   if (pull.conflicts === undefined)
     return now -
       Math.max(mergedAt, facts.heldAt ?? 0, Date.parse(last.answer!.at)) >
       decidesWithin
-      ? ask("GitHub does not say if the pull request has conflicts.")
+      ? ask(`${serviceOf(run)} does not say if the pull request has conflicts.`)
       : wait(undecided);
   return whileCoding(facts) ?? { kind: "merge" };
 }
@@ -320,10 +328,10 @@ export const mergeChecked = (
         passes: false,
       };
     try {
-      // Before the rest, because GitHub protects only the commit. The comments, CI and the
-      // base branch have to be the last things that Ducky reads.
+      // Before the rest, because the code service protects only the commit. The comments,
+      // CI and the base branch have to be the last things that Ducky reads.
       const files = await services
-        .readChangedFiles(repository, Number(url.split("/").at(-1)))
+        .readChangedFiles(repository, numberOf(url))
         .catch(() => {
           throw new NotYet(502, "Ducky could not read the changed files.");
         });
@@ -346,7 +354,7 @@ export const mergeChecked = (
           if (files.length !== facts.files)
             throw new Refusal(
               409,
-              `GitHub lists ${files.length} of its ${facts.files} changed files, so Ducky cannot check them all.`,
+              `${codeName(repository)} lists ${files.length} of its ${facts.files} changed files, so Ducky cannot check them all.`,
             );
           const guardedFile = filesToAsk(files, guarded());
           if (guardedFile) throw new Refusal(409, guardedFile);

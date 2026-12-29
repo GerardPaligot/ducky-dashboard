@@ -54,7 +54,7 @@ const end = z.object({
   requestId: z.string(),
   at,
   outcome: z.enum(["finished", "failed", "stopped", "unsure"]),
-  // GitHub was read since, so what is not there was not written.
+  // The code service was read since, so what is not there was not written.
   known: z.number().transform((value) => !!value),
 });
 
@@ -148,8 +148,9 @@ export function openResults(path: string) {
         pull,
         db.prepare("SELECT record FROM resultPulls WHERE url=?").all(url),
       ).at(0),
-    // What one answer of GitHub says, all of it or nothing. A thread that is gone goes. A
-    // finding in a text stays, because GitHub gives only the last reviews.
+    // What one answer of the code service says, all of it or nothing. A thread that is
+    // gone goes. A finding in a text stays, because the code service gives only the last
+    // reviews.
     savePull(url: string, value: SavedPull, findings: SavedFinding[]) {
       transaction(db, () => {
         db.prepare("INSERT OR REPLACE INTO resultPulls VALUES (?,?)").run(

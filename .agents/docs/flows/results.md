@@ -10,7 +10,7 @@ All the reviewers write with the GitHub account of the owner. So `commentRules` 
 
 - The mark comes before the 🤖, because a robot comment is known by its end.
 - It names the launch, not the bot. So it also gives the model, the instructions and the commit.
-- `readThreads` in `server/sources/findings.ts` reads it. The text of a comment never leaves that file. What leaves is the ID of the launch.
+- `readThreads` in `services/github/findings.ts` reads it. The text of a comment never leaves that file. What leaves is the ID of the launch.
 - A mark counts only if its launch is a review of the same pull request. Anybody can copy one.
 - A finding without a mark that fits has no `stepId`. The page says **Unknown**.
 - `marked` in a launch says that its prompt asked for the mark. A workflow that was approved before the update does not have it, so its reviews are `unsure`.

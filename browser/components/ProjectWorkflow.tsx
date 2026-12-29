@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -182,15 +183,16 @@ export function ProjectWorkflow({
       if (quiet.length === reviewers.length)
         return (
           <p className="waiting">
-            {names} {post} comments on GitHub, so this trigger cannot work.
-            Change the bot, or choose another reviewer.
+            {names} {post} comments on {codeName(project.repository)}, so this
+            trigger cannot work. Change the bot, or choose another reviewer.
           </p>
         );
       if (quiet.length)
         return (
           <p className="waiting">
-            {names} {post} comments on GitHub, so this trigger does not send
-            those findings. They stay in the answer of the agent.
+            {names} {post} comments on {codeName(project.repository)}, so this
+            trigger does not send those findings. They stay in the answer of the
+            agent.
           </p>
         );
     }

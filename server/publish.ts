@@ -1,3 +1,4 @@
+import { codeName, toolOf } from "../services/index.ts";
 import { createHash } from "node:crypto";
 import { publishPrompt } from "../shared/publish.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -20,7 +21,7 @@ import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import { type Git } from "./git.ts";
 import { NotStarted, real, type Catalog } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
-import { byKey, inBatches, type Late } from "./sources/cache.ts";
+import { byKey, inBatches, type LateIn } from "./sources/cache.ts";
 import { type ReviewedIn } from "./reviews.ts";
 import { alone, busy } from "./worktrees.ts";
 
@@ -79,8 +80,8 @@ function whyBlocked(
   const crowded =
     readers && catalog.agents.find((a) => a.id === agent.id)?.crowded;
   if ((!agent.reusable && !crowded) || !id.safeParse(agent.id).success)
-    return agent.orchestrator === "orca"
-      ? "Orca sends messages to chat agents only."
+    return toolOf(agent.orchestrator).onlyChats
+      ? `${tool} sends messages to chat agents only.`
       : `${tool} cannot send a message to this agent.`;
 }
 
@@ -145,7 +146,7 @@ export function examinerOf(git: Git) {
   return examiner;
 }
 
-// Finds the work that GitHub does not have, and the agent that can send it.
+// Finds the work that the code service does not have, and the agent that can send it.
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
 // not be read is in neither.
 export async function readWork(
@@ -159,7 +160,7 @@ export async function readWork(
     late,
     sending,
   }: {
-    late?: Late;
+    late?: LateIn;
     // For a request that is about to be sent. It must not block itself.
     sending?: { requestId: string };
   },
@@ -221,7 +222,12 @@ export async function readWork(
       const remote =
         changes || ahead
           ? await services
-              .readBranch(repository, branch, head, sending ? "fresh" : late)
+              .readBranch(
+                repository,
+                branch,
+                head,
+                sending ? "fresh" : late?.(repository),
+              )
               .catch(() => undefined)
           : { pushed: true };
       if (!changes && remote?.pushed) {
@@ -250,7 +256,7 @@ export async function readWork(
         blocked: seen.errors.length
           ? uncheckedTools(seen)
           : !remote
-            ? unreadBranch
+            ? unreadBranch(repository)
             : (whyBlocked(
                 ...([agent, path, catalog, assignments, publications] as const),
                 // The push changes nothing of what they read.
@@ -268,7 +274,8 @@ const nothing = " Ducky sent nothing.";
 
 export const nothingToSend = "This agent has no work to send." + nothing;
 
-const unreadBranch = "Ducky could not check the branch on GitHub.";
+const unreadBranch = (repository: string) =>
+  `Ducky could not check the branch on ${codeName(repository)}.`;
 
 const occupied = "Another agent is working in this worktree.";
 
@@ -366,7 +373,9 @@ export async function publish(
     if (unsent.blocked)
       throw new NotStarted(
         unsent.blocked + nothing,
-        [unreadBranch, occupied, unread].includes(unsent.blocked),
+        [unreadBranch(unsent.repository), occupied, unread].includes(
+          unsent.blocked,
+        ),
       );
     if (
       workflow

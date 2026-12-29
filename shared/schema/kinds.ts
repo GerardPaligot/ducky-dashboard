@@ -117,7 +117,7 @@ export const kindFor = (use: ProfileId): KindId =>
 export const startsOnPull = (use: ProfileId) =>
   kinds.some(({ id }) => usesAt(id, "pull").includes(use));
 
-// Whether one of its uses can post its findings on GitHub.
+// Whether one of its uses can post its findings on the code service.
 export const canReview = (id: KindId) => usesOf(id).some(canPost);
 
 const listed = (names: string[]) => {

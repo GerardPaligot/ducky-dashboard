@@ -1,3 +1,4 @@
+import { codeName, codeOf, crashesOf } from "../../services/index.ts";
 import { Clock, Rocket, Send } from "lucide-react";
 import { useId, useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
@@ -104,10 +105,10 @@ type AgentProps = {
 
 function initialInstructions(entry?: Entry) {
   if (entry?.kind === "Issue")
-    return `Investigate Play Console ${entry.value.kind} ${entry.value.id} using android-vitals.`;
+    return crashesOf(entry.value.app).prompt(entry.value.kind, entry.value.id);
   if (entry?.kind === "PR") {
     const { url, headRefOid } = entry.value;
-    return `Review ${url}${headRefOid ? " at " + headRefOid : ""} using gh.`;
+    return `Review ${url}${headRefOid ? " at " + headRefOid : ""} using ${codeOf(repositoryOf(url)).command}.`;
   }
   return "";
 }
@@ -639,7 +640,7 @@ export function NewAgent(props: AgentProps) {
         {inDucky && (
           <p>
             The bots of this task review in Ducky. This review also writes
-            there, and nothing on GitHub.
+            there, and nothing on {codeName()}.
           </p>
         )}
         <label className="notes">

@@ -5,7 +5,7 @@ import {
   type ServiceStatus,
 } from "../shared/schema/services.ts";
 import { orchestratorId, type OrchestratorId } from "../shared/schema/tools.ts";
-import { taskService } from "../shared/services.ts";
+import { codeOf, crashesOf, tasksIn } from "../services/index.ts";
 import { listKey } from "../shared/tasks.ts";
 import { hiddenBy } from "./linked.ts";
 import { toolErrors } from "./messages.ts";
@@ -61,10 +61,17 @@ export function servicesOf(
   };
   return [
     ...tools,
-    read("tasks", taskService(tasks.source), listKey(project), tasks.pausedAt),
-    read("code", "github", code.repository, code.pausedAt),
+    read("tasks", tasksIn(tasks.source).id, listKey(project), tasks.pausedAt),
+    read("code", codeOf(code.repository).id, code.repository, code.pausedAt),
     ...(crashes
-      ? [read("crashes", "playConsole", crashes.app, crashes.pausedAt)]
+      ? [
+          read(
+            "crashes",
+            crashesOf(crashes.app).id,
+            crashes.app,
+            crashes.pausedAt,
+          ),
+        ]
       : []),
   ];
 }

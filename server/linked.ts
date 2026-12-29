@@ -1,3 +1,4 @@
+import { codeName, toolOf } from "../services/index.ts";
 import { basename, join } from "node:path";
 import { type Assignment } from "../shared/schema/launch.ts";
 import {
@@ -175,9 +176,8 @@ export function hiddenBy(
       fact: `${orchestratorNames[tool]} does not list this project.`,
       help: "Add its folder there again.",
     };
-  // Only Paseo finds the project of a workspace by its name.
   if (
-    tool === "paseo" &&
+    toolOf(tool).uniqueNames &&
     ambiguous.size &&
     sources.filter((source) => nameIn(source) === name).length > 1
   )
@@ -279,7 +279,7 @@ const answers: Record<Exclude<Reason, "removed">, string> = {
 };
 
 const addresses: Record<Address["kind"], string> = {
-  github: "an address on GitHub",
+  known: `an address on ${codeName()}`,
   other: "another address",
   none: "no address",
 };

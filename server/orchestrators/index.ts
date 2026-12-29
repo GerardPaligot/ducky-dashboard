@@ -1,3 +1,5 @@
+import { codeName, firstTool } from "../../services/index.ts";
+import { repositoryAt } from "../../shared/links.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -143,8 +145,6 @@ export interface Orchestrator {
   // Registers a main checkout, given as a real path. The tool can do it and still
   // reject, so read its list after a failure. Absent when it runs on another host.
   addProject?(root: string): Promise<void>;
-  // Two projects with the same name hide the workspaces of both.
-  uniqueNames?: boolean;
   // Opens the main checkout as a workspace. Each call opens another one. Absent when
   // the tool always lists it.
   openCheckout?(source: SourceRef): Promise<{ id: string; name: string }>;
@@ -180,6 +180,9 @@ export interface Orchestrator {
   rename(agentId: string, name: string): Promise<void>;
   // The start already gives the agent its name.
   namesAtStart?: true;
+  // The first `requestStart` characters of the request that began each of these agents.
+  // Throws when nothing keeps them. Absent when the title says enough.
+  firstRequests?(agentIds: string[]): Map<string, string>;
   // Whether the last turn of an agent at rest ended by itself, not by a stop.
   // Rejects when the tool cannot tell.
   completed(agentId: string): Promise<boolean>;
@@ -214,6 +217,9 @@ export interface Orchestrator {
   // Shows a file of the workspace with this handle, on this Mac. Its path is relative.
   openFile?(workspace: string, file: string): Promise<void>;
 }
+
+// One character more than what is read, so that a request that was cut shows it.
+export const requestStart = 1025;
 
 // Node reports the same code when the folder the command runs in is missing.
 export const notInstalled = (error: unknown) =>
@@ -272,12 +278,10 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
     ),
     git.sharedFolder(root),
   ]);
-  const repository = remote.match(
-    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
-  )?.[1];
+  const repository = repositoryAt(remote);
   return {
     address: repository
-      ? { kind: "github", repository }
+      ? { kind: "known", repository }
       : { kind: remote ? "other" : "none" },
     code,
     folder,
@@ -285,7 +289,7 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
 }
 
 export const repositoryIn = (origin?: Origin) =>
-  origin?.address.kind === "github" ? origin.address.repository : undefined;
+  origin?.address.kind === "known" ? origin.address.repository : undefined;
 
 const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
 
@@ -401,9 +405,10 @@ export async function discover(
       }
     }),
   ).then((v) => v.flat());
-  // Older databases hold Paseo ids. Rewrite them before reading the selection.
+  // Older databases hold the IDs of the first tool. Rewrite them before reading the
+  // selection.
   for (const answer of answers)
-    if (answer.tool.id === "paseo" && !answer.older)
+    if (answer.tool.id === firstTool() && !answer.older)
       adopt?.(
         new Map(answer.projects.map((p) => [p.handle, p.root])),
         new Map(answer.workspaces.map((w) => [w.handle, w.path])),
@@ -528,7 +533,7 @@ export async function discover(
         other.workspace.id === agent.workspace.id &&
         ["running", "waiting"].includes(other.status),
     );
-  // Agents of projects that are not in Ducky count too, and a Paseo agent can work
+  // Agents of projects that are not in Ducky count too, and an agent can work
   // outside its workspace.
   const working: Busy[] = await Promise.all(
     answers.flatMap(({ agents, busy }) => [
@@ -629,7 +634,7 @@ export async function describeAgents(
     const { sourceId: _, crowded: __, parsableTitle, reusable, ...agent } = row;
     const path = paths[i];
     const local = refs.has(path);
-    // A Paseo agent can work outside its workspace, so only its folder counts.
+    // An agent can work outside its workspace, so only its folder counts.
     const checkout = checkouts.find((c) => c.refs.has(path));
     // The conversation of a task only reads there, so it is on no branch.
     const branch =
@@ -668,8 +673,8 @@ export const defaultBranch = (git: Git, cwd: string) =>
     );
   });
 
-// Brings the default branch up to date with GitHub, so that a new worktree has
-// the latest merge. Rejects when GitHub does not answer.
+// Brings the default branch up to date with the code service, so that a new worktree has
+// the latest merge. Rejects when the code service does not answer.
 export async function fetchDefault(
   git: Git,
   cwd: string,
@@ -677,10 +682,10 @@ export async function fetchDefault(
   const base = await defaultBranch(git, cwd);
   if (!base) return { reason: "Set origin/HEAD before launching a worktree." };
   const current = await git.remoteDefault(cwd);
-  if (!current) throw Error("GitHub named no default branch");
+  if (!current) throw Error(codeName() + " named no default branch");
   if ("origin/" + current !== base)
     return {
-      reason: `The default branch is ${current} on GitHub, but origin/HEAD is ${base} on this Mac. Run git remote set-head origin --auto in the project.`,
+      reason: `The default branch is ${current} on ${codeName()}, but origin/HEAD is ${base} on this Mac. Run git remote set-head origin --auto in the project.`,
     };
   await git.fetchBranch(cwd, current);
   return { base };

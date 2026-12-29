@@ -32,14 +32,14 @@ import {
 } from "../shared/schema/worktrees.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "../services/orca/server.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { realGit, type Git } from "./git.ts";
 import { realAuthor, run } from "./real-git.fixture.ts";
 import { memory, type Author } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
-import { createOutcomes, type Outcome } from "./sources/outcomes.ts";
+import { createOutcomes, type Outcome } from "../services/github/outcomes.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openKept } from "./storage/kept.ts";
 import { openProgress } from "./storage/progress.ts";
@@ -283,9 +283,8 @@ async function serve(
     readOpenPR: async () => undefined,
     readTaskDetail: async (id) => ({ id, title: "Task", url: "" }),
     readTaskPRs: async () => ({ prs: [], partial: false }),
-    checkIssues: async () => {},
-    getAsanaProject: async (id, asanaKind) => ({ id, name: "In", asanaKind }),
-    searchAsanaProjects: async () => [],
+    checkTasks: async ({ tasks }) => (tasks.id ? { name: "In" } : {}),
+    searchTasks: async () => [],
     readProjectSources: async () => none,
     readSources: async () => none,
     readPublished: sourcesOf((command, args) => f.github.run(command, args))

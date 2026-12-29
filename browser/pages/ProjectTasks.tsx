@@ -17,7 +17,8 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Cost } from "../../shared/schema/costs.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { isParentTask, taskErrors, trackerNames } from "../../shared/tasks.ts";
+import { tasksIn } from "../../services/index.ts";
+import { isParentTask } from "../../shared/tasks.ts";
 
 function mergedText(cost: Cost) {
   const { main, more } = costText(cost);
@@ -69,11 +70,7 @@ export function ProjectTasks({
             : "Tasks and subtasks"}
         <code>{listed.length}</code>
       </h2>
-      <p className="muted">
-        {source.tracker === "github"
-          ? "The 200 latest open and 50 latest closed · Everyone who can see the repository can read them"
-          : "Section headings and Meta work hidden · Links among the 50 latest open repository PRs"}
-      </p>
+      <p className="muted">{tasksIn(source).words.shows}</p>
       <div className="scope flex-wrap" role="group" aria-label="Task status">
         {(["All", "Open", "Completed"] as const).map((name) => (
           <button
@@ -168,8 +165,8 @@ export function ProjectTasks({
         })}
         {!counts[filter] && (
           <div className="empty">
-            {!data.tasks.length && data.errors[taskErrors[source.tracker]]
-              ? `Could not load ${trackerNames[source.tracker]} tasks.`
+            {!data.tasks.length && data.errors[tasksIn(source).errors]
+              ? `Could not load ${tasksIn(source).name} tasks.`
               : !listed.length && data.tasks.length
                 ? "Every task is in the plan."
                 : listed.length

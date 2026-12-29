@@ -4,7 +4,8 @@ import { type KeptAnswer } from "../sources/index.ts";
 import { transaction } from "./transaction.ts";
 
 const answer = z.object({
-  name: z.enum(["issues", "pulls", "reports", "tree"]),
+  // The one that the service gave it.
+  name: z.string(),
   key: z.string(),
   readAt: z.number(),
   value: z.string().transform((text): unknown => JSON.parse(text)),

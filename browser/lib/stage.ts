@@ -7,7 +7,7 @@ import {
 } from "../../shared/completions.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";
 import { checkState, lastCheck } from "../../shared/final.ts";
-import { taskIds, taskPRs } from "../../shared/links.ts";
+import { pullsProblem, taskIds, taskPRs } from "../../shared/links.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import {
@@ -46,7 +46,12 @@ import {
 import { answersOf, askedByDesigner, askedText, blocksOf } from "./blocked.ts";
 import { designEvents } from "./designs.ts";
 import { type Asker } from "./drafts.ts";
-import { emptyLabel, reviewLabel, unresolvedLabel } from "./labels.ts";
+import {
+  codePlaces,
+  emptyLabel,
+  reviewLabel,
+  unresolvedLabel,
+} from "./labels.ts";
 import { type LineId } from "./navigation.ts";
 import { overlapLabel, overlapsOf } from "./overlaps.ts";
 import {
@@ -83,10 +88,11 @@ import {
   taskEntry,
   taskState,
   toolProblem,
+  toolsProblem,
   unhandled,
   unhandledLabel,
-  type Entry,
   worksBeside,
+  type Entry,
   type QueueItem,
   type TaskState,
 } from "./work.ts";
@@ -451,9 +457,8 @@ function restOf(subject: Subject): Now {
     if (subject.completion)
       return { kind: "result", completion: subject.completion };
   }
-  const { paseo, orca, github } = view.errors;
   const state = task && taskState(task, view, busy);
-  const reason = paseo ?? orca ?? github;
+  const reason = toolsProblem(view.errors) ?? pullsProblem(view.errors);
   return !state && reason
     ? { kind: "unread", reason }
     : { kind: "start", state };
@@ -1056,9 +1061,9 @@ function agentsLine({ agents, missing, overview, plans }: Subject): Said {
 }
 
 function pullsLine({ overview, prs, run, view }: Subject): Said {
-  const { github } = view.errors;
+  const unread = pullsProblem(view.errors);
   const { pull } = run ?? {};
-  if (!prs.length && !pull && !github) return;
+  if (!prs.length && !pull && !unread) return;
   const stuck = prs.filter((p) => p.conflicts);
   const states = stuck.map((p) =>
     fixOf(p, overview)?.state === "fixing"
@@ -1088,10 +1093,10 @@ function pullsLine({ overview, prs, run, view }: Subject): Said {
               prs.some((p) => p.ci === "failed") && "CI failed",
             ]
           : [ended]),
-      github && emptyLabel("", view, "github").replace(/\.$/, ""),
+      unread && emptyLabel("", view, ...codePlaces()).replace(/\.$/, ""),
     ]),
     tone:
-      github || prs.some((p) => p.ci === "failed")
+      unread || prs.some((p) => p.ci === "failed")
         ? "failed"
         : states.includes("Conflicts")
           ? "waiting"

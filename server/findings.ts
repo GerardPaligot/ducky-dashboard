@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { createHash } from "node:crypto";
 import {
   findingOf,
@@ -83,8 +84,8 @@ export const newCommit =
 
 export const changed = "The robot comments changed. Nothing was sent." + look;
 
-// What GitHub has now, or why it cannot be sent. `expected` holds the comments that
-// the message names.
+// What the code service has now, or why it cannot be sent. `expected` holds the comments
+// that the message names.
 export async function checkFindings(
   services: Pick<Services, "readFindings">,
   repository: string,
@@ -100,7 +101,7 @@ export async function checkFindings(
       status: 502,
       error:
         "Ducky could not read the comments of the pull request. Nothing was sent. " +
-        explain("GitHub", error),
+        explain(codeName(repository), error),
     };
   }
   const refuse = (error: string) => ({ status: 409, error });

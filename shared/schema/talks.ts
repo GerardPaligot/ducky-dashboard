@@ -68,7 +68,8 @@ export const talk = z.object({
   at,
   // Why it took the place of an earlier one.
   after: text.optional(),
-  // Without a workflow, only GitHub says that the work was merged. Ducky saw it.
+  // Without a workflow, only the code service says that the work was merged. Ducky saw
+  // it.
   merged: z.literal(true).optional(),
   // Why its agent did not start. Ducky tries again when it needs the conversation.
   failed: text.optional(),

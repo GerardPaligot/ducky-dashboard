@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { codeServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 
 const ci = z.enum(["pending", "passed", "failed", "unknown"]);
@@ -26,11 +27,11 @@ export const pr = z.object({
   updatedAt: text.optional(),
   // The owner wrote it. Absent when Ducky could not read who the owner is.
   mine: z.boolean().optional(),
-  // Absent when GitHub has never said.
+  // Absent when the code service has never said.
   conflicts: z.boolean().optional(),
-  // GitHub has not decided, so `conflicts` is its last known answer.
+  // The code service has not decided, so `conflicts` is its last known answer.
   conflictsUnsure: z.boolean().optional(),
-  // Whether GitHub allows a merge now. "queue" when the base branch has a merge
+  // Whether the code service allows a merge now. "queue" when the base branch has a merge
   // queue, "leftover" when it was only made for a change that is merged. Absent when
   // Ducky never read it.
   mergeState: z
@@ -52,7 +53,7 @@ export const pr = z.object({
 
 export const pullUrl = text
   .max(2048)
-  .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/);
+  .refine((url) => codeServices().some(({ pull }) => pull.isUrl(url)));
 
 export const quietRequest = z.strictObject({
   url: pullUrl,

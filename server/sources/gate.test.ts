@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { type ProjectServices } from "../../shared/schema/services.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { withServices } from "../../shared/services.ts";
-import { repositoryIn } from "./gate.ts";
-import { hub } from "./hub.fixture.ts";
+import { repositoryIn } from "../../services/github/api.ts";
+import { hub } from "../../services/github/hub.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 
 const app = "com.example.app";
@@ -207,6 +207,30 @@ test("A pause keeps the last answers for the next start of Ducky", async (t) => 
   assert.deepEqual(
     after!.issues.map((i) => i.id),
     before.issues.map((i) => i.id),
+  );
+});
+
+test("Paused tasks stay after a restart, also with an uppercase letter in the repository", async (t) => {
+  const w = world(t);
+  const uses = (pause: { pausedAt?: string }) =>
+    project("Example/App", github, { tasks: { source: github, ...pause } });
+  const before = await w.read([uses({})]);
+  assert.equal(before.tasks.length, 2);
+  const kept = JSON.parse(
+    JSON.stringify(w.sources.pausedAnswers([uses({ pausedAt })])),
+  );
+  // An earlier version of Ducky finds it with this key.
+  assert.deepEqual(
+    kept.map(({ key, name }: { key: string; name: string }) => [name, key]),
+    [["issues", "Example/App"]],
+  );
+  t.mock.timers.reset();
+  const next = world(t);
+  next.sources.restoreAnswers(kept);
+  const after = await next.read([uses({ pausedAt })]);
+  assert.deepEqual(
+    after.tasks.map((task) => task.id),
+    before.tasks.map((task) => task.id),
   );
 });
 

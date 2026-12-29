@@ -1,3 +1,4 @@
+import { codeOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -198,7 +199,8 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       ? {
           ...known,
           errors: {
-            github: "Some linked pull requests could not be checked.",
+            [codeOf(project?.repository).errors]:
+              "Some linked pull requests could not be checked.",
             ...known.errors,
           },
         }

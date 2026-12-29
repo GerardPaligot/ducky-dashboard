@@ -1,8 +1,8 @@
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
-import { trackerOf } from "./tasks.ts";
+import { tasksOf } from "../services/index.ts";
 
-// Orca puts one space in place of these characters. Without this, a name that has them
-// would never be equal to the one that Orca gives back.
+// A tool can put one space in place of these characters. Without this, a name that has
+// them would never be equal to the one that it gives back.
 export const plain = (name: string) =>
   name.replace(/(?:[\s\p{Cc}]|(?![\u200C\u200D])\p{Cf})+/gu, " ").trim();
 
@@ -45,16 +45,15 @@ export function agentName({
   repair?: string;
   // The proposals whose accepted rules it writes.
   lessons?: string;
-  // The title of the task. Only a task in Asana needs it.
+  // The title of the task. Only some services need it.
   title?: string;
   prNumber?: number;
   bot?: { name: string };
   profile: ProfileId;
 }) {
   const work = taskId
-    ? trackerOf(taskId) === "github"
-      ? "#" + taskId.split("#")[1]
-      : start(plain(title)) || "Asana task"
+    ? (tasksOf(taskId).words.short?.(taskId) ??
+      (start(plain(title)) || tasksOf(taskId).words.untitled))
     : repair
       ? repairName
       : lessons || profile === "lesson-finder"

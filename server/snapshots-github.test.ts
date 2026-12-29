@@ -15,11 +15,12 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type RunState } from "../shared/schema/workflows.ts";
 import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
 import { memory } from "./repositories.fixture.ts";
-import { questionOf } from "./sources/github.fixture.ts";
-import { hub } from "./sources/hub.fixture.ts";
+import { questionOf } from "../services/github/github.fixture.ts";
+import { hub } from "../services/github/hub.fixture.ts";
 import { createSources } from "./sources/index.ts";
-import { createPoints } from "./sources/points.ts";
-import { createFailureLog, guard } from "./sources/problems.ts";
+import { guard } from "./sources/guard.ts";
+import { createLimits } from "./sources/limits.ts";
+import { createFailureLog } from "./sources/problems.ts";
 import { type Read } from "./sources/run.ts";
 import { uuid, world, type World } from "./workflows.fixture.ts";
 
@@ -31,15 +32,15 @@ const short = (state: RunState) =>
 // The real sources, from these answers. Ducky starts again, so nothing was read yet.
 async function useSources(w: World, read: Read) {
   const lines: string[] = [];
-  const points = createPoints();
+  const limits = createLimits();
   const log = createFailureLog((line) => void lines.push(line));
   Object.assign(
     w.services,
     createSources(
-      guard(read, log, points),
+      guard(read, log, limits),
       { originUrl: async () => `https://github.com/${names[0]}.git` },
       log,
-      points,
+      limits,
     ),
     { failures: log, shared: true },
   );
@@ -170,9 +171,9 @@ test("One hour with three projects and three workflows costs at most 1,000 point
   // Fewer would mean that the page did not read.
   assert.ok(points >= 200, `It cost only ${points} points.`);
   assert.deepEqual((await b.states()).map(short), states);
-  const { github } = await b.read();
-  assert.equal(github!.level, "normal");
-  assert.equal(github!.left, b.github.hour.left);
+  const { points: left } = await b.read();
+  assert.equal(left![0].level, "normal");
+  assert.equal(left![0].left, b.github.hour.left);
   const hours = b.lines.filter((line) => line.includes("points left"));
   assert.equal(hours.length, 1, hours.join(""));
   assert.match(
@@ -188,7 +189,7 @@ test("A limit in the middle of a workflow makes it wait, and it goes on by itsel
   hour.left = 0;
   await b.observe(2);
   const refused = uses.length;
-  assert.equal((await b.read()).github!.level, "reached");
+  assert.equal((await b.read()).points![0].level, "reached");
   // The review ends while GitHub refuses everything.
   b.end("agent-" + b.requests[1].workflow!.review![0].requestId);
   const end = hour.until;
@@ -216,7 +217,7 @@ test("A limit in the middle of a workflow makes it wait, and it goes on by itsel
     "ready",
   ]);
   assert.deepEqual((await b.read()).errors, {});
-  assert.equal((await b.read()).github!.level, "normal");
+  assert.equal((await b.read()).points![0].level, "normal");
 });
 
 test("The page of a quiet project says how old its pull requests are, then reads them", async (t) => {

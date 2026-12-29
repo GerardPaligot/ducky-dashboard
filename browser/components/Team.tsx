@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Check, User, X } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { conditionOf } from "../../shared/rules.ts";
@@ -173,8 +174,8 @@ export function Team({
           )}
           {quiet.length > 0 && (
             <p>
-              {namesOf(quiet)} {quiet.length > 1 ? "do" : "does"} not post on
-              GitHub.
+              {namesOf(quiet)} {quiet.length > 1 ? "do" : "does"} not post on{" "}
+              {codeName()}.
             </p>
           )}
           {posting && <CommenterNote {...commenting} short />}

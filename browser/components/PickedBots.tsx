@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { type ReactNode } from "react";
 import { reviewersName } from "../../shared/limits.ts";
 import { conditionOf } from "../../shared/rules.ts";
@@ -52,7 +53,7 @@ export const PickedBots = ({
                 <small key={kind}>{kind}</small>
               ))}
               {children(bot)}
-              {bot.comments && <small>Posts its reviews on GitHub</small>}
+              {bot.comments && <small>Posts its reviews on {codeName()}</small>}
               {bot.createsIssues && <small>Can create issues</small>}
             </>
           )}

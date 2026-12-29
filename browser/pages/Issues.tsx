@@ -1,3 +1,4 @@
+import { crashServices } from "../../services/index.ts";
 import { MonitorPause, TriangleAlert } from "lucide-react";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
@@ -35,15 +36,18 @@ export function Issues({
   );
   const paused = (project ? [project] : (data.projects ?? [])).flatMap(
     ({ id, name, uses }) => {
-      const service = uses?.find((s) => s.id === "playConsole" && s.pausedAt);
+      const service = uses?.find((s) => s.role === "crashes" && s.pausedAt);
       return service ? { id, name, readAt: service.readAt } : [];
     },
   );
+  const places = crashServices().map((s) => s.errors);
   return (
     <section>
       {overview && <h2>Stability</h2>}
       <p className="muted">
-        Top 10 per type and app · Last 24 complete UTC hours
+        {crashServices()
+          .map((s) => s.shows)
+          .join(" · ")}
       </p>
       {paused.map(({ id, name, readAt }) => (
         <p key={id} className="muted">
@@ -76,7 +80,7 @@ export function Issues({
           <Empty>
             {data.issues.length
               ? "No issues to display."
-              : emptyLabel("No issues to display.", data, "vitals")}
+              : emptyLabel("No issues to display.", data, ...places)}
           </Empty>
         )}
       </div>
@@ -87,7 +91,9 @@ export function Issues({
 export const crashes: View<"Crashes"> = {
   name: "Crashes",
   icon: TriangleAlert,
-  group: "Play Console",
+  group: crashServices()
+    .map((s) => s.name)
+    .join(" · "),
   count: (data) => only(data, "crash").length,
   hidden: (data) => !usesCrashes(data),
   filter: true,

@@ -15,14 +15,14 @@ Each feature declares its routes in `server/routes/<feature>.ts`, with one line 
 
 1. Leave `access` out to get the strict rules: this Mac or a paired device, and for a change also the Origin, `X-Ducky-Token`, JSON and size checks. `server/access.ts` applies them before the route runs. Set `access` only when the route is about devices, and explain why.
 2. Parse the body with a strict schema from `shared/schema/`.
-3. Return `{ error }` with a sentence the user can act on. Never include command output, tokens or task text. The only exception is the sentence that GitHub gives for a merge that it refused, which `mergeRefused` takes out of the output of `gh`.
+3. Return `{ error }` with a sentence the user can act on. Never include command output, tokens or task text. The only exception is the sentence that GitHub gives for a merge that it refused, which `whyRefused` in `services/github/merges.ts` takes out of the output of `gh`.
 4. Give the demo the same address in `browser/demo/routes/<feature>.ts`. A test compares both lists.
 
 Never return 503. The page reads it as "the Mac is offline".
 
 ## Launch profile or prompt
 
-A profile is one use of a [bot](../../docs/flows/bots.md), such as "Review performance". `shared/schema/kinds.ts` says which kinds of bots have it, so add a new one there too. Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only the shared function.
+A profile is one use of a [bot](../../docs/flows/bots.md), such as "Review performance". `shared/schema/kinds.ts` says which kinds of bots have it, so add a new one there too. Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. What a prompt says about one service, such as a command, goes in `services/<folder>/index.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only these shared files.
 
 Launches must stay safe to retry. The request ID is reserved in SQLite before the tool is called and confirmed after. Without an answer, the launch stays `uncertain` and is not repeated.
 

@@ -1,3 +1,4 @@
+import { toolNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Copy, Link, MessagesSquare, Unlink2, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -14,7 +15,10 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { orchestratorNames } from "../../shared/schema/tools.ts";
+import {
+  orchestratorId,
+  orchestratorNames,
+} from "../../shared/schema/tools.ts";
 import {
   BotAlert,
   botCards,
@@ -102,8 +106,8 @@ function Chat({ project, botId, step: asked }: Props) {
             // The owner is here for the name.
             (misnamed ? null : "Ducky can open this conversation again."))
           : bot
-            ? "This teammate has no conversation in this project. Once it has one, one click opens it in Paseo or Orca."
-            : "One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in Paseo or Orca, and this button opens it."}
+            ? `This teammate has no conversation in this project. Once it has one, one click opens it in ${toolNames("or")}.`
+            : `One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in ${toolNames("or")}, and this button opens it.`}
       </p>
       <ChatName conversation={conversation} />
       {left && <p>{leftNote[left]}</p>}
@@ -413,10 +417,9 @@ function LinkOne({ project, bot, earlier }: StepProps) {
           {!agents.length && (
             <Empty>
               {emptyLabel(
-                "Paseo and Orca list no conversation there.",
+                toolNames("and") + " list no conversation there.",
                 data,
-                "paseo",
-                "orca",
+                ...orchestratorId.options,
               )}
             </Empty>
           )}

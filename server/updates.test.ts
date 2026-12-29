@@ -20,9 +20,9 @@ import { test, type TestContext } from "node:test";
 import { updateStatus } from "../shared/schema/updates.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
-import { branch, refused, sha } from "./sources/health.fixture.ts";
-import { readMain } from "./sources/main.ts";
-import { type Level } from "./sources/points.ts";
+import { branch, refused, sha } from "../services/github/health.fixture.ts";
+import { readMain } from "../services/github/main.ts";
+import { type Level } from "./sources/pace.ts";
 import { backUp, releaseCopy } from "./storage/backups.ts";
 import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
 import { openUpdates, startJob, startPreparation } from "./updates.ts";
@@ -64,7 +64,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     folder: home,
     app,
     dbPath,
-    points: { level: () => level },
+    limits: { level: () => level },
     readMain: () =>
       readMain(async (command, args) => {
         duringRead();

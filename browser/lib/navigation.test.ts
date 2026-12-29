@@ -121,4 +121,7 @@ test("the page Worktrees keeps its addresses", () => {
   assert.deepEqual(worktreeRoute(), { taskId: "12" });
   assert.equal(worktreeHash({ taskId: "12" }), page.hash);
   assert.equal(worktreeHash({}), "#worktrees");
+  // No service has such a repository, so it has all of them.
+  page.hash = "#worktrees/pull/a:b/c/1";
+  assert.deepEqual(worktreeRoute(), {});
 });

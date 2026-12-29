@@ -1,3 +1,4 @@
+import { pullAt } from "../../shared/links.ts";
 import {
   costOfBot,
   enoughPulls,
@@ -126,7 +127,7 @@ export const causeOf = ({ causes }: Results, items: CausedItem[]) =>
   causes.find((c) => items.some((item) => isSame(item, c.item)));
 
 export const pullLink = ({ repository }: Results, number: number) =>
-  `https://github.com/${repository}/pull/${number}`;
+  pullAt(repository, number);
 
 // What one of its results is.
 export const resultNames: Record<MainResult["kind"], string> = {

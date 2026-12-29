@@ -56,9 +56,7 @@ function count(w: World, id: OrchestratorId) {
 
 test("The task list changes, and the rest of the project stays", async (t) => {
   const w = await world(t);
-  w.services.getAsanaProject = async () => ({
-    ...{ id: asana.id, asanaKind: asana.kind, name: "Plans" },
-  });
+  w.services.checkTasks = async () => ({ name: "Plans" });
   const old = await w.launch({ ...w.approved(), workflow: undefined });
   await w.observe();
   const before = await w.read();
@@ -365,13 +363,13 @@ test("An agent in a tool that the project does not use holds the message to its 
 
 test("The search of Asana says why it does not work", async (t) => {
   const w = await world(t);
-  w.services.searchAsanaProjects = async () => {
+  w.services.searchTasks = async () => {
     throw Object.assign(Error("private"), {
       stderr: "Asana API returned HTTP 401",
     });
   };
   await w.restart();
-  const { status, body } = await w.get("asana-projects?q=app");
+  const { status, body } = await w.get("task-lists?tracker=asana&q=app");
   assert.equal(status, 502);
   assert.match(body.error, /Asana/);
   assert.doesNotMatch(body.error, /Internal|private/);

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { designLabel, needsReview } from "../shared/designs.ts";
-import { firstOf, launchPrompt } from "../shared/launch.ts";
+import { firstOf, launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
 import {
   circle,
@@ -42,7 +42,7 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames, provider } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
-import { trackerNames, trackerOf } from "../shared/tasks.ts";
+import { codeOf, tasksOf } from "../services/index.ts";
 import {
   botsAt,
   canFollow,
@@ -60,7 +60,7 @@ import { decisionOn, waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { noDefaultBranch, readyAgents } from "./launch.ts";
 import { accessTo, findLinked, seenBy } from "./linked.ts";
-import { uncheckedGitHub, uncheckedTools } from "./messages.ts";
+import { unanswered, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
   type Catalog,
@@ -70,7 +70,7 @@ import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
 import { errorIn, ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
-import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
+import { NotThere, Withheld } from "./sources/roles.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createWorkflows } from "./workflows.ts";
@@ -249,8 +249,8 @@ function misshaped(
           key,
           `“${other.key}” is for the same task, so one of the two must wait for the other.`,
         );
-      // GitHub closes an issue with its pull request, and no step starts on a closed one.
-      else if (trackerOf(taskId) === "github")
+      // Some services close a task with its pull request, and no step starts on a closed one.
+      else if (tasksOf(taskId).closedByMerge)
         for (const [late, early] of [
           [key, other.key],
           [other.key, key],
@@ -258,7 +258,7 @@ function misshaped(
           if (comesAfterMerge(waiting, late, early))
             add(
               late,
-              `The merge of “${early}” closes this issue, so this step could not start. Wait for the end of its agent instead.`,
+              `The merge of “${early}” closes this ${tasksOf(taskId).words.noun}, so this step could not start. Wait for the end of its agent instead.`,
             );
     }
   });
@@ -316,15 +316,13 @@ export function createRoadmaps(
         problem: task.completed ? "Its task is already done." : undefined,
       };
     } catch (error) {
-      const tracker = trackerNames[trackerOf(taskId)];
-      if (error instanceof UnknownAsanaSource)
-        return { problem: `This task is not in ${tracker}.` };
+      if (error instanceof NotThere) return { problem: error.task };
       if (
-        error instanceof RestrictedTask ||
+        error instanceof Withheld ||
         (error instanceof Refusal && error.status !== 502)
       )
         return { problem: error.message };
-      throw new Unread(`Ducky cannot check ${tracker}.`);
+      throw new Unread(`Ducky cannot check ${tasksOf(taskId).name}.`);
     }
   }
 
@@ -355,7 +353,7 @@ export function createRoadmaps(
     const comments =
       !inDucky && reviewers.some((b) => b.comments)
         ? await services.readCommenter(project.repository).catch(() => {
-            throw new Unread("Ducky could not read your GitHub account.");
+            throw new Unread(unreadCommenter(project.repository));
           })
         : undefined;
     // The same facts as just before the start, or a step could stop for what the owner
@@ -1045,7 +1043,8 @@ export function createRoadmaps(
     return ok();
   }
 
-  // The pull request from the branch of a step. Throws when GitHub does not answer.
+  // The pull request from the branch of a step. Throws when the code service does not
+  // answer.
   async function pullOf(step: Step, repository: string, fresh?: "fresh") {
     const { requestId } = step.launch;
     const known = step.pull ?? workflows.run(requestId)?.pull;
@@ -1170,14 +1169,17 @@ export function createRoadmaps(
           isAwaited("merged") ? "fresh" : undefined,
         );
       } catch {
-        // The end of its agent is certain, also without GitHub.
+        // The end of its agent is certain, also without the code service.
         const { state } = step;
         return {
           ...{ finished, pull: step.pull },
           state:
-            services.points.held() &&
+            services.limits.held(codeOf(access.project.repository)) &&
             (state.kind === "working" || state.kind === "review")
-              ? { ...state, note: uncheckedGitHub(services) }
+              ? {
+                  ...state,
+                  note: unanswered(services, codeOf(access.project.repository)),
+                }
               : state,
         };
       }
@@ -1220,7 +1222,7 @@ export function createRoadmaps(
       if (outcome && (finished || !isAwaited("finished")))
         return { kind: "ready" };
       if (turn.kind === "lost") return held(turn.reason);
-      // GitHub can show a new pull request late.
+      // The code service can show a new pull request late.
       if (!turn.rested) return { kind: "working" };
       if (turn.kind === "unsure") return held(turn.note);
       if (isAwaited("merged"))

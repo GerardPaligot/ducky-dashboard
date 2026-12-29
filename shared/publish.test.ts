@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { messages, work } from "./prompts.fixture.ts";
 import { afterPush, publishLabel, publishPrompt } from "./publish.ts";
 import { type Unsent } from "./schema/publish.ts";
-import { asanaReferences } from "./tasks.ts";
+import { taskReferences } from "./tasks.ts";
 
 const lines = (extra: Partial<Unsent> = {}, draft = false) =>
   publishPrompt({ ...work, ...extra }, draft).split("\n");
@@ -21,7 +21,7 @@ test("A new pull request has the line that links its task", () => {
   );
   const asana = lines({ taskId: "42" }).find((l) => l.startsWith("Asana:"));
   // Ducky reads this line in the description to link the pull request.
-  assert.deepEqual(asanaReferences(asana!), ["42"]);
+  assert.deepEqual(taskReferences(asana!), ["42"]);
   for (const text of [lines(), lines({ taskId: "42", prNumber: 13 })])
     assert.doesNotMatch(text.join("\n"), /Fixes|Asana|alone/);
 });
@@ -78,7 +78,7 @@ test("Every message that permits a push says not to wait for CI with conflicts",
   const names = (has: (text: string) => boolean) =>
     [...all].filter(([, text]) => has(text)).map(([name]) => name);
   // The rule speaks of a push too, so it is not a proof of the permission.
-  const permitted = names((text) => permitsPush(text.replace(afterPush, "")));
+  const permitted = names((text) => permitsPush(text.replace(afterPush(), "")));
   assert.deepEqual(permitted, [
     ...["publish, new", "publish, draft", "publish, open"],
     ...["new", "reused", "shared"].map((place) => "docs-updater, " + place),
@@ -88,13 +88,13 @@ test("Every message that permits a push says not to wait for CI with conflicts",
     ...["new", "reused", "shared"].map((place) => "final-fixer, " + place),
   ]);
   assert.deepEqual(
-    names((text) => text.includes(afterPush)),
+    names((text) => text.includes(afterPush())),
     permitted,
   );
 });
 
 test("The rule after a push ends every wait that has no run", () => {
-  const [, rule] = afterPush.split("\n");
+  const [, rule] = afterPush().split("\n");
   for (const part of [
     /gh pr view NUMBER --json headRefOid,mergeable/,
     /UNKNOWN, or is about another head .* one minute at most/,

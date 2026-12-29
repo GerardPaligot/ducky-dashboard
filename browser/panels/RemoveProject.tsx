@@ -1,3 +1,4 @@
+import { agentServices, codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { holding } from "../lib/client.ts";
@@ -54,7 +55,13 @@ function RemoveProject({ source: { id, name } }: Props) {
         Its running agents continue, but Ducky does not show them any more. Its
         planned agents and workflows do not start any more.
       </p>
-      <p>The folder, Paseo, Orca and GitHub do not change.</p>
+      <p>
+        The folder,{" "}
+        {agentServices()
+          .map((s) => s.name)
+          .join(", ")}{" "}
+        and {codeName()} do not change.
+      </p>
       <p>
         Add the folder again to get its links, bots, workflow and history back,
         but not its stars.

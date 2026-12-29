@@ -23,7 +23,12 @@ import {
 } from "../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../shared/schema/tasks.ts";
-import { inProject, listKey, ownsIssue } from "../shared/tasks.ts";
+import {
+  agentServices,
+  codeServices,
+  taskServices,
+} from "../services/index.ts";
+import { inProject, listKey, ownsTask } from "../shared/tasks.ts";
 import {
   approverOf,
   answersItself,
@@ -91,17 +96,27 @@ export const howToPropose = (automatic: boolean, designs = false) => ({
 });
 
 // Nothing that Ducky read about another project, and no name of an account.
-const sources: Partial<Record<keyof Snapshot["errors"], string>> = {
-  paseo: "Paseo did not answer, so its agents can be missing or old.",
-  orca: "Orca did not answer, so its agents can be missing or old.",
-  asana: "Asana was not read completely, so tasks can be missing or old.",
-  githubTasks:
-    "The GitHub issues were not read completely, so tasks can be missing or old.",
-  github:
-    "The pull requests were not read completely, so some can be missing or old.",
-  githubAccount: "Ducky does not know which pull requests are of the owner.",
+const sources = (): Record<string, string> => ({
+  ...Object.fromEntries(
+    agentServices().map(({ id, name }) => [
+      id,
+      `${name} did not answer, so its agents can be missing or old.`,
+    ]),
+  ),
+  ...Object.fromEntries(
+    taskServices().map(({ errors, prompts }) => [errors, prompts.partial]),
+  ),
+  ...Object.fromEntries(
+    codeServices().flatMap(({ account, errors }) => [
+      [
+        errors,
+        "The pull requests were not read completely, so some can be missing or old.",
+      ],
+      [account, "Ducky does not know which pull requests are of the owner."],
+    ]),
+  ),
   findings: "The review comments were not read completely.",
-};
+});
 
 const address = /[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+/g;
 
@@ -173,13 +188,13 @@ export function describe(
     condition.type === "agent"
       ? agents.some((a) => a.id === condition.id)
       : condition.type === "task"
-        ? own.has(condition.id) || ownsIssue(project, condition.id)
+        ? own.has(condition.id) || ownsTask(project, condition.id)
         : alone("repository") ||
           pulls.some((p) => p.number === condition.number);
   // A task of another project can block one of this project.
   const related = (relation: Relation) => ({
     tasks: relation.tasks.map(({ id, title, completed }) =>
-      own.has(id) || ownsIssue(project, id)
+      own.has(id) || ownsTask(project, id)
         ? { id: own.has(id) ? id : undefined, title, completed }
         : { title: "A task outside of this project", completed },
     ),
@@ -248,7 +263,7 @@ export function describe(
       ? approved.steps.filter((s) => !isOver(s.state))
       : [];
   const notRead = [
-    ...Object.entries(sources).flatMap(([key, text]) =>
+    ...Object.entries(sources()).flatMap(([key, text]) =>
       data.errors[key as keyof Snapshot["errors"]] ? [text] : [],
     ),
     project.outage && `About this project: ${project.outage.reason}`,

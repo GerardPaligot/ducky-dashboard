@@ -1,9 +1,10 @@
+import { codeName } from "../services/index.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import { longLived, repositoryOf } from "../shared/links.ts";
 import { type WorktreeReason } from "../shared/schema/worktrees.ts";
 import { type Context } from "./context.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { type Outcome } from "./sources/roles.ts";
 import { isRefused } from "./sources/problems.ts";
 
 type Ducky = Pick<Context, "progress" | "projects" | "services">;
@@ -17,7 +18,7 @@ interface Place {
   repository: string;
   // Its local branch. Empty when none is checked out.
   branch: string;
-  // The names that its branch has on GitHub.
+  // The names that its branch has on the code service.
   names: string[];
   agents: string[];
   // When its commit was made, in milliseconds. Absent when Git did not say.
@@ -38,7 +39,7 @@ export interface Owners {
   pulls: string[];
   // Also the ones that ended before its last commit. They decide nothing.
   allPulls: string[];
-  // GitHub did not answer about one of them.
+  // The code service did not answer about one of them.
   silent: boolean;
   standing: Standing;
   // Of its first task and its first pull request that could be read.
@@ -190,7 +191,7 @@ export async function readOwners(
             .get(item)!
             .catch((error: unknown) => {
               unread = true;
-              silent ||= !isRefused("GitHub", error);
+              silent ||= !isRefused(codeName(repository), error);
               return [];
             }),
         ),

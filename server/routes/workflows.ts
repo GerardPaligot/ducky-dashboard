@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { type TaskReview } from "../../shared/schema/local.ts";
 import {
   workflowRequest,
@@ -39,7 +40,7 @@ export const workflows: Routes = (ducky) => [
         return refuse(
           502,
           "Ducky could not read the merged pull requests. " +
-            explain("GitHub", error),
+            explain(codeName(found.project.repository), error),
         );
       }
     },

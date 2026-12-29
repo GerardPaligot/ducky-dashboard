@@ -10,7 +10,7 @@ import {
 } from "../../../shared/schema/services.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
-import { type AsanaSource, type Task } from "../../../shared/schema/tasks.ts";
+import { type FoundList, type Task } from "../../../shared/schema/tasks.ts";
 import {
   inProject,
   isParentTask,
@@ -24,17 +24,21 @@ import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { withTalks } from "./talks.ts";
-import { usesTool, withServices } from "../../../shared/services.ts";
+import {
+  crashesOff,
+  usesTool,
+  withServices,
+} from "../../../shared/services.ts";
 
-function search(term: string): AsanaSource[] {
+function search(term: string): FoundList[] {
   const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;
   const parent = parentTasks.find((p) => p.id === id);
-  if (parent) return [{ id, name: parent.name, asanaKind: "task" }];
+  if (parent) return [{ id, name: parent.name, kind: "task" }];
   return asanaProjects
     .filter(
       (p) => p.name.toLowerCase().includes(term.toLowerCase()) || p.id === id,
     )
-    .map((p) => ({ ...p, asanaKind: "project" }));
+    .map((p) => ({ ...p, kind: "project" }));
 }
 
 export function projectOf(id: string) {
@@ -213,10 +217,7 @@ function link(
       workspaceId: workspace.id,
       workspaceName: workspace.name,
       tasks,
-      name:
-        tasks.tracker === "asana"
-          ? search(tasks.id)[0].name
-          : shortName(source.repository!),
+      name: tasks.id ? search(tasks.id)[0].name : shortName(source.repository!),
       repository: source.repository!,
     },
     {
@@ -295,7 +296,7 @@ function changeServices({ app, projectId, tasks, tools }: ServicesRequest) {
     tasks,
     name: sameSource(project.tasks, tasks)
       ? project.name
-      : tasks.tracker === "asana"
+      : tasks.id
         ? search(tasks.id)[0].name
         : shortName(project.repository),
     services: {
@@ -310,8 +311,8 @@ function changeServices({ app, projectId, tasks, tools }: ServicesRequest) {
 export const projects: Route[] = [
   {
     method: "GET",
-    path: "/api/asana-projects",
-    answer: ({ query }) => ({ projects: search(query.get("q")!) }),
+    path: "/api/task-lists",
+    answer: ({ query }) => ({ lists: search(query.get("q")!) }),
   },
   {
     method: "GET",
@@ -336,11 +337,7 @@ export const projects: Route[] = [
     answer({ value: { paused, projectId, role } }: Call<PauseRequest>) {
       const project = projectOf(projectId);
       const service = project.services[role];
-      if (!service)
-        throw new Refusal(
-          409,
-          "This project does not use Play Console any more.",
-        );
+      if (!service) throw new Refusal(409, crashesOff());
       const pausedAt = paused ? new Date().toISOString() : undefined;
       save({
         ...project,

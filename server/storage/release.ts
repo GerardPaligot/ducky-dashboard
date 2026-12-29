@@ -102,7 +102,7 @@ export function releaseDate(folder: string, commit: string) {
     .parse(JSON.parse(readFileSync(file, "utf8"))).date;
 }
 
-// The ID that Git gives to a file or a folder, to compare it with GitHub's.
+// The ID that Git gives to a file or a folder, to compare it with the code service's.
 export function gitId(path: string): string {
   const folder = statSync(path).isDirectory();
   const content = folder

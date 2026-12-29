@@ -1,3 +1,4 @@
+import { toolOf } from "../../services/index.ts";
 import { withEdit } from "../../shared/edits.ts";
 import { prReasons, readyLabel } from "../../shared/attention.ts";
 import {
@@ -33,6 +34,7 @@ import {
   linksTask,
   onBranch,
   prAgents,
+  pullsProblem,
   repositoryOf,
   taskIds,
   taskPRs,
@@ -73,7 +75,7 @@ import {
 } from "../../shared/schema/workflows.ts";
 import { isOver, needsOwner as stepNeedsOwner } from "../../shared/roadmaps.ts";
 import { toolOff, usesTool } from "../../shared/services.ts";
-import { inProject, shortName } from "../../shared/tasks.ts";
+import { inProject, isRepositoryList, shortName } from "../../shared/tasks.ts";
 import {
   agentsOf,
   endedQuietly,
@@ -195,8 +197,7 @@ export function taskState(
   const blocked = blockers(task);
   if (blocked) return { kind: "blocked", count: blocked.count };
   // Without its agents and pull requests, a task may have started.
-  const { paseo, orca, github } = data.errors;
-  if (paseo || orca || github) return;
+  if (toolsProblem(data.errors) || pullsProblem(data.errors)) return;
   if (busy.has(task.id) || taskPRs(task.id, data).length) return;
   // A linked pull request that is not in the list may be open.
   if (task.prUrls?.length) return;
@@ -783,13 +784,19 @@ export function projectProblem(
   return outage?.blocked ? outage.reason : undefined;
 }
 
+// Why some agents can be missing in a list.
+export const toolsProblem = (errors: Snapshot["errors"]) =>
+  orchestratorId.options.flatMap((tool) => errors[tool] ?? [])[0];
+
 // Why nothing can be asked to an agent of this tool now.
 export const toolProblem = (tool: OrchestratorId, overview: Snapshot) =>
   overview.errors[tool] && `${orchestratorNames[tool]} does not answer now.`;
 
-// The address that opens an agent in Paseo, from any device.
-export const appLink = ({ url }: Agent) =>
-  url?.startsWith("paseo://h/") ? url : undefined;
+// The address that opens an agent in its tool, from any device.
+export const appLink = ({ orchestrator, url }: Agent) => {
+  const { link } = toolOf(orchestrator);
+  return link && url?.startsWith(link) ? url : undefined;
+};
 
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {
@@ -821,11 +828,11 @@ export function projectFor(e: Entry, data: Snapshot) {
     ? projects.filter((p) => p.repository.toLowerCase() === repository)
     : projects;
   const byTask = here.filter((p) => tasks.some((t) => inProject(t, p)));
-  // A project of GitHub Issues holds every pull request of its repository.
+  // A project whose list is the one of its repository holds every pull request of its repository.
   const matches =
     byTask.length || !repository
       ? byTask
-      : here.filter((p) => p.tasks.tracker === "github");
+      : here.filter((p) => isRepositoryList(p.tasks));
   return matches.length === 1 ? matches[0] : undefined;
 }
 

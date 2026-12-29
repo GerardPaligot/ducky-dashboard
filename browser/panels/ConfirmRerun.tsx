@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { type Health, type RerunRequest } from "../../shared/schema/health.ts";
@@ -9,15 +10,14 @@ import { useGone } from "../lib/gone.ts";
 import { canRerun, withRerun } from "../lib/health.ts";
 import { type Popup } from "../lib/popup.ts";
 
-const unconfirmed =
-  "Ducky did not answer, so it is not confirmed that the checks run. Look on GitHub.";
-
 // The branch when the form opened.
 type Props = { health: Health; projectId: string };
 
 function ConfirmRerun({ health, projectId }: Props) {
   const { close, data, finish, notify, refresh, report } = useDucky();
   const { branch, commit, repository } = health;
+  const name = codeName(repository);
+  const unconfirmed = `Ducky did not answer, so it is not confirmed that the checks run. Look on ${name}.`;
   const gone = useGone();
   const asking = useMutation({
     mutationKey: holding("rerun"),
@@ -57,8 +57,8 @@ function ConfirmRerun({ health, projectId }: Props) {
         <code>{commit.slice(0, 7)}</code>
       </div>
       <p>
-        Ducky then writes to GitHub: it asks to run the checks of this commit
-        again, with your GitHub account. It changes no code.
+        Ducky then writes to {name}: it asks to run the checks of this commit
+        again, with your {name} account. It changes no code.
       </p>
       {!ready && !busy && (
         <p role="alert">
@@ -82,7 +82,7 @@ function ConfirmRerun({ health, projectId }: Props) {
             if (!isHeld("rerun")) asking.mutate({ projectId, commit });
           }}
         >
-          {busy ? "Asking GitHub…" : "Run them again"}
+          {busy ? `Asking ${name}…` : "Run them again"}
         </button>
       </div>
     </>

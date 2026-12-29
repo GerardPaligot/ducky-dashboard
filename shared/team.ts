@@ -1,3 +1,4 @@
+import { codeOf } from "../services/index.ts";
 // The usual bots and workflow of the owner, and how a project becomes them. The page, the
 // server and the demo share this. `follow.ts` says what the projects take from it.
 import { botsOf } from "./bots.ts";
@@ -254,7 +255,7 @@ export function whatStarts(
     ...(review.length
       ? [`starts ${review.length} ${review.length > 1 ? "reviews" : "review"}`]
       : []),
-    // Without a review on GitHub, there is nothing to fix.
+    // Without a review on the code service, there is nothing to fix.
     ...(fix && bots.some((b) => b.comments && review.includes(b.id))
       ? ["asks for the fix of the findings"]
       : []),
@@ -295,12 +296,16 @@ export function firstChoice(
       start: false,
       reason: "Ducky could not check whose repository this is.",
     };
-  const [owner] = repository.split("/");
+  const { name, ownerOf } = codeOf(repository);
+  const owner = ownerOf(repository);
   // An organization never has the name of an account.
   return owner.toLowerCase() === commenter.account.toLowerCase()
-    ? { start: true, reason: "This repository belongs to your GitHub account." }
+    ? {
+        start: true,
+        reason: `This repository belongs to your ${name} account.`,
+      }
     : {
         start: false,
-        reason: `This repository belongs to ${owner}, and not to your GitHub account.`,
+        reason: `This repository belongs to ${owner}, and not to your ${name} account.`,
       };
 }

@@ -1,3 +1,4 @@
+import { firstTool } from "../../services/index.ts";
 import { suggestedFor } from "../../shared/bots.ts";
 import { type BotSettings } from "../../shared/schema/bots.ts";
 import { launchSettings } from "../../shared/schema/launch.ts";
@@ -19,7 +20,7 @@ export const sameSettings = (a: Settings, b: Settings) =>
   a.reasoning === b.reasoning;
 
 const keyOf = (use: ProfileId, tool: OrchestratorId) =>
-  stored(`defaults.${tool === "paseo" ? "" : tool + "."}${use}`);
+  stored(`defaults.${tool === firstTool() ? "" : tool + "."}${use}`);
 
 function readDefaults(key: string): Settings | undefined {
   try {

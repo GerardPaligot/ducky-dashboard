@@ -1,0 +1,431 @@
+import "../testing/setup.ts";
+import "./sample.fixture.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { adapters } from "../server/adapters.ts";
+import { createGate } from "../server/sources/gate.ts";
+import { createPace } from "../server/sources/pace.ts";
+import {
+  type CodeReads,
+  type CrashesReads,
+  type TasksReads,
+} from "../server/sources/roles.ts";
+import { type Read } from "../server/sources/run.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { issue } from "../shared/schema/issues.ts";
+import { pr } from "../shared/schema/pulls.ts";
+import { task, taskId, taskSource } from "../shared/schema/tasks.ts";
+import { type Cases } from "./cases.fixture.ts";
+import {
+  agentServices,
+  codeOf,
+  codeServices,
+  crashServices,
+  crashesOf,
+  services,
+  tasksIn,
+  tasksOf,
+  taskServices,
+  toolOf,
+} from "./index.ts";
+
+// Every service of a role passes the same tests, with false commands. A new one needs its
+// `cases.fixture.ts` only.
+
+const cases = new Map<string, Cases>(
+  await Promise.all(
+    services.map(async ({ folder }): Promise<[string, Cases]> => {
+      const file: { cases: Cases } = await import(
+        `./${folder}/cases.fixture.ts`
+      );
+      return [folder, file.cases];
+    }),
+  ),
+);
+
+const silent = () =>
+  Object.assign(Error("private"), { stderr: "error connecting to it" });
+
+// One service whose command answers, says nothing, or counts.
+function reading(folder: string, answers: Read) {
+  const state = { down: false, asked: [] as string[][] };
+  const read: Read = async (command, args, ...more) => {
+    state.asked.push([command, ...args]);
+    if (state.down) throw silent();
+    return answers(command, args, ...more);
+  };
+  const reads = adapters.get(folder)!.create!({
+    read,
+    gate: createGate(),
+    pace: createPace({ level: () => "normal" }),
+    watched: (_, load) => load,
+    linked: (load) => load,
+    followed: async () => undefined,
+  });
+  return { state, reads };
+}
+
+const seconds = (t: TestContext, count: number) =>
+  t.mock.timers.tick(count * 1000);
+
+// A test cannot pass without its case.
+const required = <T>(found: T | undefined, what: string): T => {
+  assert.ok(found, what + " has no case");
+  return found;
+};
+
+test("Each service has a case for each of its roles", () => {
+  for (const service of services)
+    assert.deepEqual(
+      Object.keys(cases.get(service.folder)!).sort(),
+      (["agents", "code", "crashes", "tasks"] as const).filter(
+        (role) => service[role],
+      ),
+      service.folder,
+    );
+});
+
+test("No two services have the same ID, name of a notice or folder", () => {
+  const errors = [
+    ...agentServices().map((s) => s.id),
+    ...taskServices().map((s) => s.errors),
+    ...codeServices().flatMap((s) => [s.errors, s.account]),
+    ...crashServices().map((s) => s.errors),
+  ];
+  const ids = [
+    ...agentServices().map((s) => s.id),
+    ...taskServices().map((s) => s.id),
+    ...codeServices().map((s) => s.id),
+    ...crashServices().map((s) => s.id),
+  ];
+  for (const all of [errors, ids, services.map((s) => s.folder)])
+    assert.equal(new Set(all).size, all.length, all.join());
+});
+
+for (const words of taskServices()) {
+  const { folder, name } = words;
+  const given = () => required(cases.get(folder)!.tasks, folder);
+  const readsOf = () => {
+    const { read } = given();
+    const { reads, state } = reading(folder, read);
+    return { state, tasks: reads.tasks as TasksReads };
+  };
+
+  test(`${name} reads the forms of its tasks and lists`, () => {
+    const { home, id, missing, url } = given();
+    assert.deepEqual(
+      taskServices()
+        .filter((s) => s.owns(id))
+        .map((s) => s.folder),
+      [folder],
+    );
+    assert.equal(tasksOf(id).folder, folder);
+    assert.equal(tasksIn(home.tasks).folder, folder);
+    for (const known of [id, missing])
+      assert.ok(taskId.safeParse(known).success, known);
+    for (const wrong of ["", " " + id, id + " ", id + "\n", id + ";"])
+      assert.ok(!words.isId(wrong), JSON.stringify(wrong));
+    const [tracker, ...parts] = words.toText(home.tasks).split(":");
+    assert.equal(tracker, words.tracker);
+    assert.deepEqual(taskSource.parse(words.fromText(parts)), home.tasks);
+    assert.deepEqual(words.references(`See ${url}, and ${url}.`), [id]);
+    assert.deepEqual(words.references("No link"), []);
+    assert.ok(url.startsWith(words.home));
+    assert.ok(words.words.link(home).url.startsWith(words.home));
+    assert.ok(words.prompts.instruction(id).startsWith(words.prompts.read(id)));
+    const listed = { id, title: "", url, projects: [] };
+    const inList = home.tasks.id && [{ id: home.tasks.id, name: "" }];
+    assert.ok(
+      words.holds({ ...listed, ...(inList && { projects: inList }) }, home),
+    );
+  });
+
+  test(`${name} gives its list, and what is of the owner`, async () => {
+    const { home, id, url } = given();
+    const { tasks } = readsOf();
+    assert.equal(tasks.last(home), undefined);
+    assert.equal(tasks.readAt(home), undefined);
+    await tasks.check(home);
+    const { listed } = await tasks.list(home);
+    const found = task.parse(listed.find((l) => l.task.id === id)?.task);
+    assert.equal(found.url, url);
+    assert.ok(!found.completed);
+    // Without them, the page says that Ducky could not read them.
+    assert.ok(found.relations ?? listed.find((l) => l.task.id === id)?.related);
+    assert.equal(typeof found.openSubtasks, "number");
+    const own = await tasks.own(home, () => assert.fail("Nothing failed"));
+    assert.ok(own.mine.has(id) && own.whole);
+    assert.ok(tasks.last(home)!.some((t) => t.id === id));
+    assert.ok(tasks.readAt(home));
+  });
+
+  test(`${name} tells a task that is not there from one it cannot read`, async () => {
+    const { home, id, missing } = given();
+    const { state, tasks } = readsOf();
+    const first = await tasks.detail(id, home);
+    assert.ok(first.digest);
+    assert.equal((await tasks.detail(id, home)).digest, first.digest);
+    assert.equal((await tasks.state(id))?.state, "open");
+    assert.equal(await tasks.wrote(id), true);
+    assert.equal(await tasks.state(missing), undefined);
+    state.down = true;
+    await assert.rejects(tasks.state(missing));
+    await assert.rejects(tasks.state(id));
+    await assert.rejects(tasks.detail(id, home));
+    await assert.rejects(tasks.wrote(id));
+    await assert.rejects(tasks.check(home));
+  });
+
+  test(`${name} never gives an empty list instead of a failure`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const { home, id } = given();
+    const silence = readsOf();
+    silence.state.down = true;
+    await assert.rejects(silence.tasks.list(home));
+    await assert.rejects(silence.tasks.own(home, () => {}));
+
+    // A page keeps the last answer and hears why. A change gets the failure.
+    const { state, tasks } = readsOf();
+    await tasks.list(home);
+    state.down = true;
+    const heard: unknown[] = [];
+    for (let i = 0; i < 3; i++) {
+      seconds(t, 1000);
+      const { listed } = await tasks.list(home, (error) => heard.push(error));
+      assert.ok(listed.some((l) => l.task.id === id));
+      await new Promise(setImmediate);
+    }
+    assert.ok(heard.length);
+    await assert.rejects(tasks.list(home));
+    const said = tasks.explain(silent(), undefined, Date.now());
+    assert.match(said, new RegExp(words.name));
+    assert.doesNotMatch(said, /private|error connecting/);
+  });
+}
+
+for (const words of codeServices()) {
+  const { folder, name } = words;
+  const given = () => required(cases.get(folder)!.code, folder);
+  const readsOf = () => {
+    const { read } = given();
+    const { reads, state } = reading(folder, read);
+    return { state, code: reads.code as CodeReads };
+  };
+
+  test(`${name} reads the forms of its repositories and pull requests`, () => {
+    const { number, remote, repository } = given();
+    assert.equal(words.atRemote(remote), repository);
+    assert.equal(
+      words.atRemote("git@elsewhere.test:example/app.git"),
+      undefined,
+    );
+    assert.deepEqual(
+      codeServices()
+        .filter((s) => s.owns(repository))
+        .map((s) => s.folder),
+      [folder],
+    );
+    assert.equal(codeOf(repository).folder, folder);
+    assert.ok(words.isRepository(repository));
+    for (const wrong of ["", "app", repository + "/..", repository + " x"])
+      assert.ok(!words.isRepository(wrong), wrong);
+    const url = words.pull.url(repository, number);
+    assert.ok(url.startsWith(words.home) && url.endsWith("/" + number));
+    assert.ok(words.url(repository).startsWith(words.home));
+    assert.ok(words.commitUrl(repository, "a").startsWith(words.home));
+    assert.ok(words.pull.isUrl(url) && !words.pull.isUrl(url + "/files"));
+    assert.equal(words.pull.repositoryOf(url), repository);
+    assert.deepEqual(words.pull.references(`Look at ${url}.`), [url]);
+    assert.ok(words.pull.isIn(`Look at ${url}.`));
+    assert.ok(!words.pull.isIn("Look at nothing."));
+  });
+
+  test(`${name} gives the pull requests of a repository`, async () => {
+    const { branch, head, number, repository } = given();
+    const { code } = readsOf();
+    assert.equal(code.lastPulls(repository), undefined);
+    const open = (await code.listPulls(repository)).find(
+      (o) => o.pr.number === number,
+    )!;
+    pr.parse(open.pr);
+    assert.ok(open.authored);
+    assert.ok(code.lastPulls(repository)?.length);
+    assert.ok(code.pullsReadAt(repository));
+
+    // What each step of a workflow needs.
+    const found = (await code.readOpenPR(repository, number))!;
+    pr.parse(found);
+    assert.deepEqual(
+      {
+        ...{ branch: found.branch, head: found.headRefOid },
+        ...{ base: found.baseRefName, mine: found.mine },
+        fork: found.isCrossRepository,
+      },
+      { branch, head, base: "main", mine: true, fork: false },
+    );
+    assert.ok(found.baseRefOid);
+
+    const url = words.pull.url(repository, number);
+    assert.equal(found.url, url);
+    assert.equal(await code.readPRState(url), "OPEN");
+    const outcomes = code.readOutcomes(repository, [number, branch]);
+    for (const wanted of [number, branch])
+      assert.deepEqual(
+        (await outcomes.get(wanted)!).map((o) => [o.number, o.state]),
+        [[number, "OPEN"]],
+      );
+    assert.deepEqual(await code.readBranch(repository, branch, head), {
+      ...{ prNumber: number, pushed: true },
+    });
+    assert.equal(
+      (await code.readFindings(repository, number, "", "fresh")).head,
+      head,
+    );
+    assert.ok((await code.readCommenter(repository)).account);
+    assert.ok(await code.readHealth(repository));
+  });
+
+  test(`${name} merges only the commit that Ducky saw, from an answer of now`, async () => {
+    const { head, number, repository } = given();
+    const { code, state } = readsOf();
+    const facts = await code.readMergeFacts(repository, number);
+    assert.equal(facts.head, head);
+    assert.ok(facts.methods.length);
+    // Neither is kept, because a merge follows them.
+    for (const read of [
+      () => code.readMergeFacts(repository, number),
+      () => code.readOpenPR(repository, number),
+    ]) {
+      await read();
+      const before = state.asked.length;
+      await read();
+      assert.ok(state.asked.length > before);
+    }
+    const url = words.pull.url(repository, number);
+    state.asked.length = 0;
+    await code.mergePull(repository, number, facts.methods[0], head);
+    assert.equal(state.asked.length, 1);
+    assert.ok(state.asked[0].includes(head));
+    assert.ok(!code.isMerged(url));
+    code.settleMerge(repository, url);
+    assert.ok(code.isMerged(url));
+    // What it says beside a refusal stays private.
+    assert.equal(code.whyRefused(silent()), undefined);
+  });
+
+  test(`${name} rejects each question that it cannot answer`, async () => {
+    const { branch, head, number, repository } = given();
+    const { code, state } = readsOf();
+    state.down = true;
+    const url = words.pull.url(repository, number);
+    const questions: Record<string, () => unknown> = {
+      listPulls: () => code.listPulls(repository),
+      readOpenPR: () => code.readOpenPR(repository, number),
+      readAssignedPR: () => code.readAssignedPR(repository, number, () => {}),
+      readOutcomes: () =>
+        code.readOutcomes(repository, [branch], "fresh").get(branch),
+      readPRState: () => code.readPRState(url),
+      readBranchPRs: () => code.readBranchPRs(repository, branch),
+      readBranch: () => code.readBranch(repository, branch, head, "fresh"),
+      readPublished: () =>
+        code.readPublished(repository, {
+          ...{ heads: [head], branches: [branch], pushes: [] },
+        }),
+      me: () => code.me(),
+      readCommenter: () => code.readCommenter(repository),
+      wrotePull: () => code.wrotePull(repository, number),
+      readFindings: () => code.readFindings(repository, number, "", "fresh"),
+      readHealth: () => code.readHealth(repository, "fresh"),
+      readMerge: () => code.readMerge(repository, number),
+      readMergeFacts: () => code.readMergeFacts(repository, number),
+      readChangedFiles: () => code.readChangedFiles(repository, number),
+      mergePull: () => code.mergePull(repository, number, "squash", head),
+    };
+    for (const [name, ask] of Object.entries(questions))
+      await assert.rejects(async () => ask(), name);
+  });
+}
+
+for (const words of crashServices()) {
+  const { folder, name } = words;
+
+  test(`${name} gives the reports of an app, or rejects`, async () => {
+    const { app, read } = required(cases.get(folder)!.crashes, folder);
+    assert.equal(crashesOf(app).folder, folder);
+    assert.ok(words.isApp(words.example) && !words.isApp("no app"));
+    const { reads, state } = reading(folder, read);
+    const crashes = reads.crashes as CrashesReads;
+    await crashes.check(app);
+    const [report] = await crashes.reports(app, "crash");
+    assert.deepEqual([issue.parse(report).app, report.kind], [app, "crash"]);
+    assert.ok(await crashes.trace(report));
+    state.down = true;
+    await assert.rejects(crashes.check(app));
+    await assert.rejects(crashes.reports(app, "crash"));
+    await assert.rejects(crashes.trace(report));
+    const said = crashes.explain(silent());
+    assert.match(said, new RegExp(name));
+    assert.doesNotMatch(said, /private|error connecting/);
+  });
+}
+
+for (const { folder, id, name } of agentServices()) {
+  const given = () => required(cases.get(folder)!.agents, folder);
+
+  test(`${name} lists its projects, worktrees and agents`, async () => {
+    const { agentId, create, root, run } = given();
+    assert.equal(toolOf(id).folder, folder);
+    const tool = create(run);
+    assert.equal(tool.id, id);
+    const { agents, projects, workspaces } = (await tool.inventory())!;
+    assert.deepEqual(
+      projects.map((p) => p.root),
+      [root],
+    );
+    assert.deepEqual(
+      workspaces.map((w) => [w.path, w.root]),
+      [[root, root]],
+    );
+    const [agent] = agents;
+    assert.deepEqual([agent.id, agent.path], [agentId, root]);
+    assert.ok(["done", "idle"].includes(agent.status));
+  });
+
+  test(`${name} is absent without its command, and never empty when it is silent`, async () => {
+    const { agentId, create } = given();
+    const absent = create(async () => {
+      throw Object.assign(Error("private"), { code: "ENOENT" });
+    });
+    assert.equal(await absent.inventory(), null);
+    assert.deepEqual(await absent.worktrees("/ducky-test/app"), []);
+
+    const tool = create(async () => {
+      throw silent();
+    });
+    await assert.rejects(tool.inventory());
+    await assert.rejects(tool.accounts("codex"));
+    await assert.rejects(tool.models("codex", "codex"));
+    await assert.rejects(tool.worktrees("/ducky-test/app"));
+    await assert.rejects(tool.removeWorktree("/ducky-test/app"));
+    await assert.rejects(tool.rename(agentId, "Name"));
+  });
+
+  test(`${name} confirms what Ducky asks for, or the change fails`, async () => {
+    const { agentId, create } = given();
+    const vague = create(async () => ({}));
+    await assert.rejects(vague.rename(agentId, "Name"));
+    const agent: Agent = {
+      ...{ id: agentId, title: "Agent", provider: "codex", canStop: false },
+      status: "idle",
+      ...{ updatedAt: "2026-01-01", cwd: "/ducky-test/app" },
+      ...{ orchestrator: id, reusable: true, unread: false, canOpen: false },
+    };
+    await assert.rejects(vague.send(agent, "Go on", async () => {}));
+    // The owner can change their mind while a message waits.
+    await assert.rejects(
+      create(async () => {
+        throw silent();
+      }).send(agent, "Go on", async () => {}),
+    );
+  });
+}

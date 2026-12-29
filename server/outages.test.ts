@@ -32,8 +32,8 @@ import { openRecords } from "./records.ts";
 import { type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
-import { questionOf } from "./sources/github.fixture.ts";
-import { hub } from "./sources/hub.fixture.ts";
+import { questionOf } from "../services/github/github.fixture.ts";
+import { hub } from "../services/github/hub.fixture.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { withServices } from "../shared/services.ts";
 import { type Read } from "./sources/run.ts";
@@ -95,7 +95,7 @@ async function world(
     acted: [] as string[],
     sent: [] as Message[],
   };
-  const tool = (id: OrchestratorId): Orchestrator => ({
+  const tool = (id: "orca" | "paseo"): Orchestrator => ({
     id,
     async inventory() {
       if (state[id] === "fails") throw Error("private");
@@ -173,11 +173,8 @@ async function world(
     }),
     readTaskPRs: async () => ({ prs: [], partial: false }),
     readOpenPR: async () => undefined,
-    getAsanaProject: async (id, asanaKind) => ({
-      id,
-      name: "Tasks " + id,
-      asanaKind,
-    }),
+    checkTasks: async ({ tasks }) =>
+      tasks.id ? { name: "Tasks " + tasks.id } : {},
     async sendPush(_to, message) {
       state.sent.push(message);
       return true;
@@ -892,7 +889,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/results", "/api/results?" + about],
       ["/api/accounts", `/api/accounts?${tool}&run=${task}`],
       ["/api/answer", "/api/answer?id=" + agent],
-      ["/api/asana-projects", "/api/asana-projects?q=Tasks"],
+      ["/api/task-lists", "/api/task-lists?tracker=asana&q=Tasks"],
       ["/api/changes", "/api/changes?id=" + agent],
       ["/api/check", "/api/check", key],
       ["/api/check/screenshots/:id", "/api/check/screenshots/" + image, key],

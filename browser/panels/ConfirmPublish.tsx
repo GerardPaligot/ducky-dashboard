@@ -1,3 +1,5 @@
+import { toolOf } from "../../services/index.ts";
+import { mayUseActive } from "../components/Accounts.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -96,8 +98,8 @@ function ConfirmPublish({ agent: asked, source }: Props) {
         </p>
       )}
       <p>The agent receives this message. Ducky itself changes nothing.</p>
-      {asked.orchestrator === "orca" && !asked.account && (
-        <p>Orca may use its active account.</p>
+      {toolOf(asked.orchestrator).activeAccount && !asked.account && (
+        <p>{mayUseActive(asked.orchestrator)}</p>
       )}
       <pre className="whole">{prompt}</pre>
       {!ready && !busy && (

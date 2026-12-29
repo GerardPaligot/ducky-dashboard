@@ -21,7 +21,7 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
-import { ownRepository, readMain } from "../server/sources/main.ts";
+import { ownRepository, readMain } from "../services/github/main.ts";
 import { run as read } from "../server/sources/run.ts";
 import {
   backUp,

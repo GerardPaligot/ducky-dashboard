@@ -16,12 +16,12 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "../services/orca/server.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { createDucky } from "./server.ts";
-import { createFindings } from "./sources/findings.ts";
+import { createFindings } from "../services/github/findings.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { type Outcome } from "../services/github/outcomes.ts";
 import { withServices } from "../shared/services.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
@@ -332,13 +332,8 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         prs: [structuredClone(f.pr)],
         partial: false,
       }),
-      checkIssues: async () => {},
-      getAsanaProject: async (id, asanaKind) => ({
-        id,
-        name: "Input",
-        asanaKind,
-      }),
-      searchAsanaProjects: async () => [],
+      checkTasks: async ({ tasks }) => (tasks.id ? { name: "Input" } : {}),
+      searchTasks: async () => [],
       readProjectSources: async (_source, _repository, _ids, hints) => {
         f.state.asked.project = hints?.branches ?? [];
         return sources();

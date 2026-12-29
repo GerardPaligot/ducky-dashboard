@@ -20,7 +20,7 @@ export type Pull = Pick<PR, "url" | "number">;
 // A tool can list a new agent as idle before it starts.
 const startsWithin = 60_000;
 
-// The lists of GitHub are cached for a minute, so a younger answer can be about
+// The lists of the code service are cached for a minute, so a younger answer can be about
 // the commit before the push.
 export const settledAfter = 2 * 60_000;
 
@@ -80,7 +80,8 @@ export function launchesOn(
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
-// Whether the agent of a launch stopped long enough ago for GitHub to show its work.
+// Whether the agent of a launch stopped long enough ago for the code service to show its
+// work.
 export const hasRested = (end?: number) =>
   end !== undefined && since(end) > settledAfter;
 

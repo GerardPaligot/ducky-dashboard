@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { repositoryOf } from "../../shared/links.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
@@ -49,7 +50,7 @@ function ConfirmResume({ run, source }: Props) {
           that already review{" "}
           {run.local
             ? "this task"
-            : `${request}, and for their comments on GitHub`}
+            : `${request}, and for their comments on ${codeName()}`}
           .
         </p>
       )}

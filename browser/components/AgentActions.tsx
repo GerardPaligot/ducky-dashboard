@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
@@ -43,8 +44,7 @@ export type Draft = {
   challenge?: { design: ShownDesign; version: string };
 };
 
-export const feedback =
-  "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
+export const feedback = `The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your ${codeName()} account. It never answers a person.`;
 
 // The reviews of a pull request. One that is not always there needs a bot that
 // does it.

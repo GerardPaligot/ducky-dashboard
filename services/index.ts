@@ -1,0 +1,115 @@
+import { asana } from "./asana/index.ts";
+import type { Service } from "./contract.ts";
+import { github } from "./github/index.ts";
+import { orca } from "./orca/index.ts";
+import { paseo } from "./paseo/index.ts";
+import { playConsole } from "./play-console/index.ts";
+
+// Every service. To add one: its folder, and one line here. The page shows them in this
+// order.
+export const services: Service[] = [
+  asana, //
+  github,
+  playConsole,
+  paseo,
+  orca,
+];
+
+type Named = Pick<Service, "command" | "folder" | "name">;
+
+// The services of a role, made once because every task and pull request asks. The first call
+// makes the list, so a test can add a service before.
+const doing = <T extends object>(
+  words: (service: Service) => T | undefined,
+) => {
+  let all: readonly (T & Named)[] | undefined;
+  return () =>
+    (all ??= services.flatMap((service) => {
+      const { command, folder, name } = service;
+      const own = words(service);
+      return own ? [{ ...own, command, folder, name }] : [];
+    }));
+};
+
+export const agentServices = doing((s) => s.agents);
+export const taskServices = doing((s) => s.tasks);
+export const codeServices = doing((s) => s.code);
+export const crashServices = doing((s) => s.crashes);
+
+export type Code = ReturnType<typeof codeServices>[number];
+
+// What the page shows of each service, in the order of the roles. A service with two roles has
+// two entries. `errors` is the key of its failed reads.
+export const shownServices = () => [
+  ...agentServices().map(({ id, name }) => ({ id, errors: id, label: name })),
+  ...taskServices().map(({ errors, id, label }) => ({ id, errors, label })),
+  ...[...codeServices(), ...crashServices()].map(({ errors, id, name }) => ({
+    ...{ id, errors, label: name },
+  })),
+];
+
+const known = <T>(found: T | undefined, what: string): T => {
+  if (!found) throw Error("No service has " + what);
+  return found;
+};
+
+export const toolOf = (id: string) =>
+  known(
+    agentServices().find((s) => s.id === id),
+    "these agents",
+  );
+
+// The tool that everything is from that Ducky stored before it knew a second one.
+export const firstTool = () => agentServices().find((s) => s.first)!.id;
+
+// Every agent tool in a sentence, such as "Paseo or Orca".
+export const toolNames = (word: "and" | "or") =>
+  agentServices()
+    .map((s) => s.name)
+    .join(` ${word} `);
+
+// The service of a task, by the form of its ID.
+export const tasksOf = (id: string) =>
+  known(
+    taskServices().find((s) => s.owns(id)),
+    "this task",
+  );
+
+// The service of the list of a project.
+export const tasksIn = ({ tracker }: { tracker: string }) =>
+  known(
+    taskServices().find((s) => s.tracker === tracker),
+    "this list",
+  );
+
+// The service that has a repository, by the form of its name.
+export const codeOf = (repository = "") =>
+  known(
+    codeServices().find((s) => s.owns(repository)),
+    "this repository",
+  );
+
+const joined = (all: readonly { name: string }[]) =>
+  all.map((s) => s.name).join(" or ");
+
+// Names a service in a sentence: the one of a repository, or every one, such as "GitHub".
+export const codeName = (repository?: string) =>
+  repository === undefined ? joined(codeServices()) : codeOf(repository).name;
+
+// What Ducky can complete itself, such as "GitHub issue".
+export const closedNames = () =>
+  taskServices()
+    .filter((s) => s.completes)
+    .map((s) => `${s.name} ${s.words.noun}`)
+    .join(" or ");
+
+// The services whose tasks nothing outside may show, such as "Asana".
+export const privateNames = () =>
+  joined(taskServices().filter((s) => s.private));
+
+// The service that has the crashes of an app, by the form of its ID.
+export const crashesOf = (app: string) =>
+  known(
+    crashServices().find((s) => s.isApp(app)),
+    "this app",
+  );

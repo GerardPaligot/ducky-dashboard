@@ -1,3 +1,4 @@
+import { closedNames, codeServices } from "../../services/index.ts";
 import { ArrowUpRight, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
@@ -59,7 +60,7 @@ export function WhoMerges({
           ? "Ducky merges nothing without a final check. Choose its bot first."
           : by === "you"
             ? "The Chief of Staff decides if the work is finished. Then the task is ready to merge, and you choose Merge. Ducky merges nothing by itself."
-            : "The Chief of Staff decides if the work is finished, and Ducky merges it. Choose You to stop this. No merge starts after that, also when the answer was already given. Ducky also completes a GitHub issue whose result needs no pull request."}
+            : `The Chief of Staff decides if the work is finished, and Ducky merges it. Choose You to stop this. No merge starts after that, also when the answer was already given. Ducky also completes a ${closedNames()} whose result needs no pull request.`}
       </small>
       {checked && (
         <small>
@@ -171,8 +172,13 @@ function Guard({ sourceId }: { sourceId: string }) {
     <section className="guard" aria-label="Ducky always asks you">
       <h4>Ducky always asks you before it merges</h4>
       <p>
-        A change in <code>.github/</code>, a deleted test, and a change of these
-        files:
+        A change in{" "}
+        <code>
+          {codeServices()
+            .map((s) => s.guarded)
+            .join(" or ")}
+        </code>
+        , a deleted test, and a change of these files:
       </p>
       {paths.length > 0 && (
         <ul>

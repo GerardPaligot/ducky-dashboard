@@ -1,5 +1,7 @@
 // What the agents of a review in Ducky read, and what they send: a reviewer its findings,
 // and who fixes them one answer for each.
+import { pullAt } from "../shared/links.ts";
+import { privateNames, tasksIn } from "../services/index.ts";
 import { randomBytes } from "node:crypto";
 import { isLaunchBranch } from "../shared/launch.ts";
 import {
@@ -46,11 +48,7 @@ function runOf({ projects, workflows }: Omit<Keys, "checks">, id: string) {
   if (!launch || launch.workflow || !canPost(launch.profile)) return;
   const project = projects.list().find((p) => p.id === launch.projectId);
   const run =
-    project &&
-    runOfPull(
-      `https://github.com/${project.repository}/pull/${launch.prNumber}`,
-      runs,
-    );
+    project && runOfPull(pullAt(project.repository, launch.prNumber!), runs);
   return run && { run, isStep: false };
 }
 
@@ -96,7 +94,7 @@ export function reviewedIn({
   projects,
   workflows,
 }: Pick<Stores, "local" | "projects" | "workflows">) {
-  // Only once some work is not on GitHub, because this reads every workflow.
+  // Only once some work is not on the code service, because this reads every workflow.
   let runs: Run[] | undefined;
   return (sourceId: string, branch: string) => {
     runs ??= workflows.runs().filter((r) => r.next.local);
@@ -195,7 +193,7 @@ const states: Record<string, ChangedFile["status"]> = {
   ...{ A: "added", D: "removed" },
 };
 
-// What a change has, without GitHub.
+// What a change has, without the code service.
 export async function readFiles(
   git: Git,
   sourceId: string,
@@ -264,7 +262,7 @@ export const howToReview = {
   rules: [
     `At most ${mostFound} findings, each with one problem. Without a finding, send an empty list.`,
     `A text and the note have one line and at most ${findingLimit} characters. The note, the line and secret are optional.`,
-    "No value of a secret, no path of this computer, and nothing from a task in Asana.",
+    `No value of a secret, no path of this computer, and nothing from a task in ${privateNames()}.`,
   ],
 };
 
@@ -314,16 +312,17 @@ const incorrect = (error: string, problems: Problem[], how: object) => ({
   body: { error, problems, how },
 });
 
-// The titles of tasks in Asana, which a pull request must not show.
+// The titles of private tasks, which a pull request must not show.
 const titlesFor = async (ducky: Context, project: DuckyProject) =>
-  project.tasks.tracker === "asana"
+  tasksIn(project.tasks).private
     ? readTitles(
         ...([ducky.services, ducky, () => ducky.overview.recent()] as const),
         project,
       )
     : titlesOfRuns(ducky);
 
-const uncheckedTitles = () => unchecked("the titles of the tasks in Asana");
+const uncheckedTitles = () =>
+  unchecked(`the titles of the tasks in ${privateNames()}`);
 
 // The files that this commit has. Without an answer of Git, a name can only look more like
 // a secret.

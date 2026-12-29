@@ -1,3 +1,4 @@
+import { toolNames } from "../../services/index.ts";
 import { Check, Trash2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
@@ -37,7 +38,7 @@ function explain(selected: Worktree[], hidden: number, sizes: Sizes) {
     folders.length > 0 &&
       `Everything in ${folders.length === 1 ? "this folder" : "these folders"} is deleted, with the files that Git ignores, such as local settings.`,
     folders.some((w) => w.manager) &&
-      "Paseo and Orca close the agents and terminals there.",
+      toolNames("and") + " close the agents and terminals there.",
     talks > 0 &&
       `${talks === 1 ? "A conversation" : `${talks} conversations`} with the Chief of Staff ${talks === 1 ? "goes" : "go"} away with ${folders.length === 1 ? "it" : "them"}, and nobody can read ${talks === 1 ? "it" : "them"} any more.`,
     missing > 0 &&

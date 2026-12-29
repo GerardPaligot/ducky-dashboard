@@ -1,3 +1,5 @@
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { codeOf, firstTool, tasksIn } from "../../services/index.ts";
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
 import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
@@ -42,7 +44,6 @@ export function ProjectDetail({
     : undefined;
   // An old link can name a tab that the project does not have any more.
   const tab = asked === "crashes" && !crashes ? "overview" : asked;
-  const github = project.tasks.tracker === "github";
   const link = sourceLink(project);
   const tasks = data.tasks.filter((t) => !t.linkedOnly);
   const bots = botsOf(overview.bots, project.sourceId);
@@ -73,8 +74,8 @@ export function ProjectDetail({
             <span>{project.repository}</span>
             <button className="textbtn" onClick={toggleOutage}>
               {project.outage
-                ? "Simulate: Paseo answers again"
-                : "Simulate: Paseo does not answer"}
+                ? `Simulate: ${orchestratorNames[firstTool()]} answers again`
+                : `Simulate: ${orchestratorNames[firstTool()]} does not answer`}
             </button>
           </>
         ) : (
@@ -82,15 +83,15 @@ export function ProjectDetail({
             <a target="_blank" rel="noreferrer" href={link.url}>
               {link.label} <ArrowUpRight />
             </a>
-            {github && (
-              <a target="_blank" rel="noreferrer" href={link.url + "/new"}>
-                New issue <ArrowUpRight />
+            {link.create && (
+              <a target="_blank" rel="noreferrer" href={link.create}>
+                New {tasksIn(project.tasks).words.noun} <ArrowUpRight />
               </a>
             )}
             <a
               target="_blank"
               rel="noreferrer"
-              href={"https://github.com/" + project.repository}
+              href={codeOf(project.repository).url(project.repository)}
             >
               {project.repository}
               <ArrowUpRight />

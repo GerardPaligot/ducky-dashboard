@@ -1,3 +1,4 @@
+import { orchestratorId } from "../shared/schema/tools.ts";
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import {
   asksOwner,
@@ -14,7 +15,7 @@ import {
 } from "../shared/completions.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { healthItem } from "../shared/health.ts";
-import { repositoryOf } from "../shared/links.ts";
+import { pullsProblem, repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
@@ -28,7 +29,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
-import { issueUrl, listKey, taskName } from "../shared/tasks.ts";
+import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
 import {
   finalAnswer,
   followedAs,
@@ -62,8 +63,8 @@ export type Seen = {
     }
   >;
   tasks: string[];
-  // The task lists that were read before. Older versions stored none, or "asana"
-  // for all of Asana.
+  // The task lists that were read before. Older versions stored none, or the name of a
+  // service for all of its lists.
   lists?: string[];
   // The plans that needed the owner, and those that Ducky started.
   plans?: { attention: string[]; started: string[] };
@@ -217,7 +218,8 @@ export async function compare(
   const repositories = new Set(doubted.map((p) => p.repository.toLowerCase()));
   // A project that is not found hides its agents too.
   const silent =
-    !!data.errors.paseo || !!data.errors.orca || doubted.length > 0;
+    orchestratorId.options.some((tool) => data.errors[tool]) ||
+    doubted.length > 0;
   const next: Seen = {
     agents: silent ? Object.fromEntries(missing.slice(-agentLimit)) : {},
     prs: {},
@@ -251,8 +253,8 @@ export async function compare(
       )
       .map((run) => run.pull?.url.toLowerCase()),
   );
-  // The pull requests that Ducky merged, or asked GitHub to merge. The news of a merge
-  // is then the one of its workflow, which says why.
+  // The pull requests that Ducky merged, or asked the code service to merge. The news of
+  // a merge is then the one of its workflow, which says why.
   const merges = (data.workflows?.runs ?? []).flatMap((run) => {
     const last = lastCheck(run);
     const at = last && checkState(last);
@@ -386,7 +388,7 @@ export async function compare(
       read.set(key, !!read.get(key) || (!code.problem && !code.pausedAt));
   }
   const isUnread = (url: string) =>
-    !(read.get(repositoryOf(url) ?? "") ?? !data.errors.github);
+    !(read.get(repositoryOf(url) ?? "") ?? !pullsProblem(data.errors));
   for (const [item, pr] of Object.entries(seen?.prs ?? {})) {
     if (next.prs[item]) continue;
     const state = isUnread(pr.url)
@@ -554,7 +556,6 @@ export async function compare(
     if (c.unread || !last) return [];
     const byDucky = last.kind === "completed" && last.by === "ducky";
     if (!byDucky && (!needsYou || last.kind === "stopped")) return [];
-    const [number] = c.taskId.split("#").slice(1);
     return [
       {
         key: `${c.id}:${c.events.length}:${needsYou}`,
@@ -564,9 +565,7 @@ export async function compare(
         url:
           last.kind === "completed" && last.comment
             ? last.comment
-            : number
-              ? issueUrl(c.taskId)
-              : undefined,
+            : taskUrl(c.taskId),
       },
     ];
   });

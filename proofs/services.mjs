@@ -255,9 +255,9 @@ const relink = prove(async (tools) => {
       sent.push(request.postDataJSON());
       return answer({ error: "Proof" }, 409);
     }
-    if (pathname === "/api/asana-projects")
+    if (pathname === "/api/task-lists")
       return works
-        ? answer({ projects: [{ id: "7", name: "App", asanaKind: "project" }] })
+        ? answer({ lists: [{ id: "7", name: "App", kind: "project" }] })
         : answer({ error: reason }, 502);
     if (pathname === "/api/folders")
       return answer({

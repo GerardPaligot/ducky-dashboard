@@ -298,7 +298,7 @@ export function createSlots({
         (agent.updatedAt === record.previousUpdate && justLaunched(record))
       );
     }
-    // Every chat in the same Orca worktree has the same launch ID.
+    // The agents of one worktree can have the same launch ID.
     const agents = catalog.agents.filter(
       (a) => a.id === agentId || (a.launchId === requestId && !isOther(a.id)),
     );

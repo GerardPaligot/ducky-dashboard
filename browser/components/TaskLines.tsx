@@ -1,6 +1,11 @@
 import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
 import { Fragment, type ComponentType, type ReactNode } from "react";
-import { assignedTaskIds } from "../../shared/links.ts";
+import {
+  assignedTaskIds,
+  codeNameAt,
+  pullsProblem,
+  repositoryOf,
+} from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { botUse } from "../../shared/schema/kinds.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -29,7 +34,6 @@ import {
   pullLabel,
   taskEntry,
 } from "../lib/work.ts";
-import { repositoryOf } from "../../shared/links.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { BlockedAgents } from "./BlockedAgents.tsx";
 import { BotPicture, BotTag, useBotOf } from "./BotTag.tsx";
@@ -182,7 +186,7 @@ function CommentsLine({ change, project, source, subject }: Props) {
               {pullLabel(pr.number, repositoryOf(pr.url), view)}:{" "}
               {unresolvedLabel(pr)}.{" "}
               <a href={pr.url} target="_blank" rel="noreferrer">
-                Read them on GitHub <ArrowUpRight />
+                Read them on {codeNameAt(pr.url)} <ArrowUpRight />
               </a>
             </p>
           ),
@@ -311,7 +315,7 @@ function AgentsLine({ planning, source, stage, subject }: Props) {
 function PullsLine(props: Props) {
   const { project, source, subject } = props;
   const { prs, run, task, view } = subject;
-  const { github } = view.errors;
+  const unread = pullsProblem(view.errors);
   const { pull } = run ?? {};
   return (
     <>
@@ -331,7 +335,7 @@ function PullsLine(props: Props) {
           </a>
         </p>
       )}
-      {github && <p role="alert">{github}</p>}
+      {unread && <p role="alert">{unread}</p>}
     </>
   );
 }

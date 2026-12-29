@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { messages } from "./prompts.fixture.ts";
+import { lists, messages, rareMessages } from "./prompts.fixture.ts";
 
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.
@@ -81,4 +81,27 @@ test("The prompt of each use stays as the owner knows it", () => {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving },
   });
+});
+
+const digest = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+
+// Everything that an agent reads, by the list of the project, as it was before each
+// service had its own folder.
+const everything = {
+  "GitHub Issues": "09886e374fcd1ede",
+  "Asana project": "a4442ed228b6c033",
+  "Asana parent task": "23265351a707480c",
+};
+
+test("Every message stays the same for each kind of task list", () => {
+  assert.deepEqual(
+    Object.fromEntries(
+      lists.map((list) => [
+        list.name,
+        digest([...messages(list), ...rareMessages(list)]),
+      ]),
+    ),
+    everything,
+  );
 });

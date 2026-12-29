@@ -1,4 +1,5 @@
 // The repair of a default branch, before it starts.
+import { codeName } from "../services/index.ts";
 import { repairOf, repairsSince } from "../shared/health.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { type Health } from "../shared/schema/health.ts";
@@ -9,7 +10,8 @@ import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Workflows } from "./storage/workflows.ts";
 
-// The default branch as GitHub has it now, if it is still broken at this commit.
+// The default branch as the code service has it now, if it is still broken at this
+// commit.
 export async function readBroken(
   { readHealth }: Pick<Services, "readHealth">,
   repository: string,
@@ -20,7 +22,7 @@ export async function readBroken(
       throw new Refusal(
         502,
         "Ducky could not read the checks of the default branch. " +
-          explain("GitHub", error),
+          explain(codeName(repository), error),
       );
     },
   );
@@ -32,8 +34,8 @@ export async function readBroken(
   return health;
 }
 
-// Why no other repair can start. Only a pull request that GitHub says is closed or merged
-// counts as gone.
+// Why no other repair can start. Only a pull request that the code service says is closed
+// or merged counts as gone.
 export async function whyRepaired(
   { git, readOutcomes }: Pick<Services, "git" | "readOutcomes">,
   projects: Projects,

@@ -4,11 +4,16 @@ import assert from "node:assert/strict";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { type AgentHints } from "./index.ts";
-import { githubAnswer, questionOf, type Rows } from "./github.fixture.ts";
-import { withoutCommit } from "./health.fixture.ts";
+import {
+  githubAnswer,
+  questionOf,
+  type Rows,
+} from "../../services/github/github.fixture.ts";
+import { withoutCommit } from "../../services/github/health.fixture.ts";
+import { Withheld } from "./roles.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
-import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
+import { UnknownAsanaSource } from "../../services/asana/api.ts";
 
 const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
 const app = "com.example.app";
@@ -584,7 +589,7 @@ test("refuses sensitive, foreign, mismatched and hidden task details", async () 
     );
     await assert.rejects(
       sources.readTaskDetail("42"),
-      "notes" in data ? RestrictedTask : UnknownAsanaSource,
+      "notes" in data ? Withheld : UnknownAsanaSource,
     );
   }
 });
@@ -670,17 +675,29 @@ test("searches the workspace and resolves project links by ID without disclosing
       return { data: { ...project, notes: "private" } };
     return fixture(command, args);
   });
-  const expected = [{ id: "7", name: "Android", asanaKind: "project" }];
-  assert.deepEqual(await sources.searchAsanaProjects("Android"), expected);
+  const expected = [{ id: "7", name: "Android", kind: "project" }];
+  assert.deepEqual(await sources.searchTasks("asana", "Android"), expected);
   assert.deepEqual(
-    await sources.searchAsanaProjects(
+    await sources.searchTasks(
+      "asana",
       "https://app.asana.com/1/1/project/7/list",
     ),
     expected,
   );
-  assert.deepEqual(await sources.getAsanaProject("7", "project"), expected[0]);
-  await assert.rejects(sources.getAsanaProject("99", "project"));
-  await assert.rejects(sources.searchAsanaProjects("--help"));
+  assert.deepEqual(
+    await sources.checkTasks({
+      repository: "example/app",
+      tasks: { tracker: "asana", kind: "project", id: "7" },
+    }),
+    expected[0],
+  );
+  await assert.rejects(
+    sources.checkTasks({
+      repository: "example/app",
+      tasks: { tracker: "asana", kind: "project", id: "99" },
+    }),
+  );
+  await assert.rejects(sources.searchTasks("asana", "--help"));
 });
 
 test("project reads include unassigned tasks and only linked open PRs for the selected repository", async () => {
@@ -838,8 +855,19 @@ test("rejects foreign and sensitive project IDs and refuses malformed GitHub rem
     if (args[0] === "tasks" || command === "gh") requested = true;
     return fixture(command, args);
   });
-  await assert.rejects(sources.getAsanaProject("7", "project"));
-  await assert.rejects(sources.getAsanaProject("8", "project"), /Legal.*SILO/);
+  await assert.rejects(
+    sources.checkTasks({
+      repository: "example/app",
+      tasks: { tracker: "asana", kind: "project", id: "7" },
+    }),
+  );
+  await assert.rejects(
+    sources.checkTasks({
+      repository: "example/app",
+      tasks: { tracker: "asana", kind: "project", id: "8" },
+    }),
+    /Legal.*SILO/,
+  );
   const data = await sources.readProjectSources(android, "../other");
   assert.equal(requested, false);
   assert.deepEqual(data.tasks, []);
@@ -908,15 +936,18 @@ test("parent IDs and task permalinks select the task even when the link includes
     "https://app.asana.com/1/1/task/91",
     "https://app.asana.com/0/7/91/f",
   ]) {
-    assert.deepEqual(await sources.searchAsanaProjects(q), [
-      { id: "91", name: "Android", asanaKind: "task" },
+    assert.deepEqual(await sources.searchTasks("asana", q), [
+      { id: "91", name: "Android", kind: "task" },
     ]);
   }
   await assert.rejects(
-    sources.searchAsanaProjects("https://app.asana.com/1/1/project/7/task/bad"),
+    sources.searchTasks(
+      "asana",
+      "https://app.asana.com/1/1/project/7/task/bad",
+    ),
   );
   await assert.rejects(
-    sources.searchAsanaProjects("https://other.invalid/1/1/task/91"),
+    sources.searchTasks("asana", "https://other.invalid/1/1/task/91"),
   );
 });
 
@@ -926,11 +957,11 @@ test("inaccessible resources give no match, while network errors remain errors",
       stderr: "Asana API returned HTTP 404: task",
     });
   });
-  assert.deepEqual(await missing.searchAsanaProjects("91"), []);
+  assert.deepEqual(await missing.searchTasks("asana", "91"), []);
   const offline = sourcesOf(async () => {
     throw new Error("offline");
   });
-  await assert.rejects(offline.searchAsanaProjects("91"), /offline/);
+  await assert.rejects(offline.searchTasks("asana", "91"), /offline/);
 });
 
 test("parent details show open and completed children and related PRs, even for an unassigned child with no project", async () => {
@@ -1319,12 +1350,12 @@ test("one Asana project that fails leaves the others, and a restricted one hides
     ["42", "81"],
   );
   assert.deepEqual(failed.taskLists, { "project:7": ["42"] });
-  assert.equal(failed.withheld, false);
+  assert.deepEqual(failed.withheld, []);
   const restricted = await load(() => [
     { ...task, ...workspace, name: "SILO private", parent: { gid: "91" } },
   ]);
   assert.deepEqual([restricted.tasks, restricted.taskLists], [[], {}]);
-  assert.equal(restricted.withheld, true);
+  assert.deepEqual(restricted.withheld, ["asana"]);
   assert.match(restricted.errors.asana ?? "", /Legal.*SILO/);
   assert.doesNotMatch(JSON.stringify([failed, restricted]), /private/);
 });
@@ -1440,10 +1471,16 @@ test("a confidential parent task cannot be found or bound by ID", async () => {
       ),
     };
   });
-  await assert.rejects(sources.getAsanaProject("70", "task"), RestrictedTask);
   await assert.rejects(
-    sources.searchAsanaProjects("https://app.asana.com/1/1/task/70"),
-    RestrictedTask,
+    sources.checkTasks({
+      repository: "example/app",
+      tasks: { tracker: "asana", kind: "task", id: "70" },
+    }),
+    Withheld,
+  );
+  await assert.rejects(
+    sources.searchTasks("asana", "https://app.asana.com/1/1/task/70"),
+    Withheld,
   );
 });
 

@@ -1,7 +1,7 @@
 import { isLaunchBranch } from "../../shared/launch.ts";
 import { agentOf, endOf } from "../../shared/launches.ts";
 import { applyProblem, stillWritten } from "../../shared/lessons.ts";
-import { repositoryOf } from "../../shared/links.ts";
+import { pullsProblem, repositoryOf } from "../../shared/links.ts";
 import {
   type Lesson,
   type LessonRequest,
@@ -49,7 +49,7 @@ export function writerOf({ projectId, state }: Lesson, data: Snapshot) {
   return {
     ...{ launch, run, open, pull },
     kind:
-      open || (pull && (!ended || isMerged || errors.github))
+      open || (pull && (!ended || isMerged || pullsProblem(errors)))
         ? ("written" as const)
         : works && !pull
           ? ("works" as const)

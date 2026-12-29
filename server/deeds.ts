@@ -1,5 +1,6 @@
 // What the conversation of a task reads from Ducky, and what it does there when the owner
 // asks.
+import { codeName } from "../services/index.ts";
 import {
   askingBlock,
   blockState,
@@ -213,7 +214,9 @@ export async function describeTalk(
   };
   const notRead = [
     data === null && "Ducky could not read the lists of the project.",
-    pull && !pr && "Ducky could not read the pull request on GitHub.",
+    pull &&
+      !pr &&
+      `Ducky could not read the pull request on ${codeName(project.repository)}.`,
     pr?.ci === "unknown" && "Ducky could not read the result of CI.",
     pr &&
       pr.unresolved === undefined &&

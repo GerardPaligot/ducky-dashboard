@@ -18,12 +18,12 @@ import { agentPR } from "../shared/links.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
-import { type AsanaKind, type TaskSource } from "../shared/schema/tasks.ts";
+import { type TaskSource } from "../shared/schema/tasks.ts";
 import { DatabaseSync } from "node:sqlite";
 import { openProjects } from "./storage/projects.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "../services/orca/server.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { createDucky } from "./server.ts";
 import { agentEntry, linked } from "../browser/lib/work.ts";
 
@@ -52,12 +52,10 @@ const catalog = {
   async readTaskPRs() {
     return { prs: [], partial: false };
   },
-  async checkIssues() {},
-  async getAsanaProject(id: string, asanaKind: AsanaKind) {
-    return { id, name: "Input", asanaKind };
-  },
-  async searchAsanaProjects() {
-    return [{ id: "12", name: "Input", asanaKind: "project" as const }];
+  checkTasks: async ({ tasks }: { tasks: TaskSource }) =>
+    tasks.id ? { name: "Input" } : {},
+  async searchTasks() {
+    return [{ id: "12", name: "Input", kind: "project" }];
   },
   async readProjectSources() {
     return {
@@ -1126,13 +1124,9 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
       }),
       ...tools,
     ],
-    async checkIssues() {},
-    async getAsanaProject(id: string, asanaKind: AsanaKind) {
-      return { id, name: "Tools backlog", asanaKind };
-    },
-    async searchAsanaProjects() {
-      return [];
-    },
+    checkTasks: async ({ tasks }: { tasks: TaskSource }) =>
+      tasks.id ? { name: "Tools backlog" } : {},
+    searchTasks: async () => [],
     async readSources() {
       return {
         tasks: [task, other],

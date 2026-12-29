@@ -6,7 +6,7 @@ import { mergeRefusal } from "../../shared/merge.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { below } from "../../shared/stacks.ts";
-import { inProject, issueRepository } from "../../shared/tasks.ts";
+import { inProject, taskRepository } from "../../shared/tasks.ts";
 import { askedByDesigner } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
@@ -376,7 +376,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps) {
   if (projectId)
     return { reason: "Open the task in its project to start an agent." };
   const entry = taskEntry(task);
-  if (issueRepository(task.id) && !projectFor(entry, view))
+  if (taskRepository(task.id) && !projectFor(entry, view))
     return {
       reason: view.projects?.some((p) => inProject(task, p))
         ? "Several projects hold this task. Start an agent from one of them."

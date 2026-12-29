@@ -1,3 +1,4 @@
+import { isRepositoryList } from "../../shared/tasks.ts";
 import { useEffect, useRef } from "react";
 import { useDucky } from "../lib/ducky.ts";
 import { useFilter } from "../components/useFilter.tsx";
@@ -35,7 +36,7 @@ export function ProjectCode({
           <code>{data.prs.length}</code>
         </h2>
         <p className="muted">
-          {project.tasks.tracker === "github"
+          {isRepositoryList(project.tasks)
             ? "The 50 latest open PRs of the repository"
             : "Linked PRs among the 50 latest open repository PRs"}
         </p>

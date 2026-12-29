@@ -1,22 +1,15 @@
+import { shownServices } from "../../services/index.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
-import { serviceId, type ServiceId } from "../../shared/schema/services.ts";
+import { serviceIds, type ServiceId } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../shared/schema/tools.ts";
 import { serviceNames } from "../../shared/services.ts";
-import { type sources } from "./labels.ts";
-
-type Source = keyof typeof sources;
 
 // The notice that a page has for each service.
-export const noticeOf = {
-  paseo: "paseo",
-  orca: "orca",
-  asana: "asana",
-  githubIssues: "githubTasks",
-  github: "github",
-  playConsole: "vitals",
-} as const satisfies Record<ServiceId, Source>;
+export const noticeOf: Record<ServiceId, string> = Object.fromEntries(
+  shownServices().map((s) => [s.id, s.errors]),
+);
 
 const isTool = (id: ServiceId) => orchestratorId.safeParse(id).success;
 
@@ -40,7 +33,7 @@ export function usedServices({
   const bare = sources.filter(
     (s) => !projects.some((p) => p.sourceId === s.id),
   );
-  return serviceId.options.flatMap((id) => {
+  return serviceIds.flatMap((id) => {
     const rows = projects.flatMap(({ name, uses = [] }) =>
       uses.filter((s) => s.id === id).map((status) => ({ name, status })),
     );
@@ -69,11 +62,11 @@ export function usedServices({
 export function noticesFor(
   data: Snapshot,
   project?: LinkedProject,
-): [Source, string][] {
+): [string, string][] {
   const used = usedServices(data);
-  return (Object.entries(data.errors) as [Source, string][]).flatMap(
+  return (Object.entries(data.errors) as [string, string][]).flatMap(
     ([source, reason]) => {
-      const id = serviceId.options.find((id) => noticeOf[id] === source);
+      const id = serviceIds.find((id) => noticeOf[id] === source);
       if (!id) return [[source, reason]];
       if (project) return [];
       const names = used.find((s) => s.id === id)?.projects ?? [];

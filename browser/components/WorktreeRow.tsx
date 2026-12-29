@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { ArrowUpRight } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { progressTone } from "../../shared/progress.ts";
@@ -106,7 +107,10 @@ function Details({
     ["Branch", branch ?? "None"],
     ["Commit", head.slice(0, 7)],
     ["Not committed", files !== undefined && plural(files, "file")],
-    ["Not on GitHub", commits !== undefined && plural(commits, "commit")],
+    [
+      "Not on " + codeName(),
+      commits !== undefined && plural(commits, "commit"),
+    ],
     [
       "Agents",
       here.length > 0 &&

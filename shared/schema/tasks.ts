@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { taskServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { pr } from "./pulls.ts";
 
@@ -31,13 +32,13 @@ export const task = z.object({
   // Ducky could not read a linked pull request, and knows no open one.
   prsUnchecked: z.boolean().optional(),
   linkedOnly: z.boolean().optional(),
-  // The GitHub login of whoever wrote the issue, unless it is the owner.
+  // The account of whoever wrote it, unless it is the owner.
   author: text.optional(),
   due: text.optional(),
   completed: z.boolean().optional(),
   // Changes with its title and its description. Only a read of this task alone has it.
   digest: text.optional(),
-  // An issue that was closed for another reason, such as "not planned".
+  // One that was closed for another reason, such as "not planned".
   abandoned: z.boolean().optional(),
 });
 
@@ -49,29 +50,29 @@ export const taskContext = z.object({
 
 export type TaskContext = z.infer<typeof taskContext>;
 
-export const asanaKind = z.enum(["project", "task"]);
+// A list that the owner can choose, as a search finds it. The service says what its kinds are.
+export const foundList = z.object({ id: text, name: text, kind: text });
 
-export type AsanaKind = z.infer<typeof asanaKind>;
+export type FoundList = z.infer<typeof foundList>;
 
-export const asanaSource = z.object({ id: text, name: text, asanaKind });
+// Where a project's tasks come from. The service checks what its lists need.
+export interface TaskSource {
+  tracker: string;
+  kind?: string;
+  id?: string;
+}
 
-export type AsanaSource = z.infer<typeof asanaSource>;
+export const taskSource: z.ZodType<TaskSource> = z
+  .strictObject({ tracker: text, kind: text.optional(), id: text.optional() })
+  .refine((source) =>
+    taskServices().some(
+      (s) => s.tracker === source.tracker && s.source.safeParse(source).success,
+    ),
+  );
 
-// Where a project's tasks come from. GitHub means the issues of its repository.
-export const taskSource = z.discriminatedUnion("tracker", [
-  z.strictObject({
-    tracker: z.literal("asana"),
-    kind: asanaKind,
-    id: text.regex(/^\d{1,32}$/),
-  }),
-  z.strictObject({ tracker: z.literal("github") }),
-]);
-
-export type TaskSource = z.infer<typeof taskSource>;
-
-// An Asana number, or "owner/repo#12" in lowercase for a GitHub issue.
-export const taskId = text.regex(
-  /^(?:\d{1,32}|[a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}#)[a-z0-9._-]{1,100}#[1-9]\d{0,9})$/,
+// The ID of a task in one of the services.
+export const taskId = text.refine((id) =>
+  taskServices().some((s) => s.owns(id) && s.isId(id)),
 );
 
 export type Task = z.infer<typeof task>;

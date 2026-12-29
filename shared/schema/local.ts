@@ -3,11 +3,17 @@ import { commitId, resourceId, text } from "./basics.ts";
 
 // The review of a task in Ducky, before its pull request. Its findings stay on this Mac.
 
+// "github" is from before the services and is stored. It means the pull request, in whatever
+// service has it.
+export const onPull = "github";
+
+const reviewPlaces = [onPull, "ducky"] as const;
+
 // Where the bots review in a checkout. Not a part of its workflow, because an older
 // release refuses one with another field.
 export const reviewPlace = z.object({
   sourceId: resourceId,
-  in: z.enum(["github", "ducky"]),
+  in: z.enum(reviewPlaces),
   // Whether the pull request says what a review in Ducky found.
   summary: z.boolean(),
 });

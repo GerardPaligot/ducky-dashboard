@@ -15,8 +15,8 @@ import { type Bot } from "../shared/schema/bots.ts";
 import { type FolderCheck, type FolderList } from "../shared/schema/folders.ts";
 import { type SourceProject } from "../shared/schema/projects.ts";
 import { teamId } from "../shared/schema/team.ts";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "../services/orca/server.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { Refusal } from "./refusal.ts";
 import { createDucky } from "./server.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -154,7 +154,7 @@ async function world(
       dbPath,
       home: tmp,
       orchestrators: [paseo, orca],
-      checkIssues: async () => {},
+      checkTasks: async () => ({}),
       async checkApp(app) {
         if (app === "com.example.private") throw new Refusal(409, noApp);
       },

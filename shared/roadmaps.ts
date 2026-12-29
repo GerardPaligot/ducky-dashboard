@@ -112,7 +112,7 @@ export const mergesFirst = (steps: Pick<ShownStep, "key" | "after">[]) =>
   );
 
 // The pull request of a step, and why Ducky does not merge it now. Nothing when the lists
-// of GitHub do not hold it.
+// of the code service do not hold it.
 export function mergeOf({ pull }: Pick<ShownStep, "pull">, prs: PR[]) {
   const pr = pull && prs.find((p) => p.url === pull.url);
   return pr && { pr, refusal: mergeRefusal(pr, below(pr, prs)) };

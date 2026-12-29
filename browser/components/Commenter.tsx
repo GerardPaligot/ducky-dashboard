@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { unreadCommenter } from "../../shared/launch.ts";
 import { commenter, type Commenter } from "../../shared/schema/comments.ts";
@@ -18,7 +19,7 @@ const readersInShort: Record<Commenter["audience"], string> = {
   private: "only people with access to this repository can read them",
 };
 
-// The GitHub account that would post the comments, and who can read them.
+// The account that would post the comments, and who can read them.
 export const useCommenter = (projectId: string | undefined, enabled: boolean) =>
   useCommenterAt(
     `/api/projects/${projectId}/commenter`,
@@ -62,14 +63,14 @@ export const CommenterNote = ({
     </p>
   ) : comments ? (
     <p>
-      {comments.account} will post the comments on GitHub.{" "}
+      {comments.account} will post the comments on {codeName()}.{" "}
       {readers[comments.audience]}
     </p>
   ) : poster.isFetching ? (
-    <small role="status">Checking your GitHub account…</small>
+    <small role="status">Checking your {codeName()} account…</small>
   ) : (
     <p role="alert">
-      {poster.error?.message ?? unreadCommenter}{" "}
+      {poster.error?.message ?? unreadCommenter()}{" "}
       <button className="inline-action" onClick={() => poster.refetch()}>
         Retry
       </button>
@@ -89,6 +90,6 @@ export const CommentsOption = ({
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
     />
-    Post the review on GitHub
+    Post the review on {codeName()}
   </label>
 );

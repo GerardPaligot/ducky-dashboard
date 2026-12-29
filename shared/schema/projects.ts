@@ -85,7 +85,10 @@ const added = {
   sourceId: resourceId,
   // The agent tools of the project. One that lacks the folder gets it first. Without any,
   // the project has every tool that has the folder.
-  orchestrators: z.array(orchestratorId).max(2).default([]),
+  orchestrators: z
+    .array(orchestratorId)
+    .max(orchestratorId.options.length)
+    .default([]),
 };
 
 // The app whose crashes it shows.

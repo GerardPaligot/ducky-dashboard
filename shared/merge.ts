@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { type PR } from "./schema/pulls.ts";
 
 const ciReasons = {
@@ -10,10 +11,9 @@ const stateReasons = {
   approval: "Needs an approval",
   blocked: "A rule of the repository blocks it",
   behind: "Its branch is behind its base branch",
-  leftover:
-    "Its base branch was already merged. Change the base branch on GitHub",
-  queue: "Its base branch uses a merge queue. Merge it on GitHub",
-  unknown: "GitHub is still checking it",
+  leftover: `Its base branch was already merged. Change the base branch on ${codeName()}`,
+  queue: `Its base branch uses a merge queue. Merge it on ${codeName()}`,
+  unknown: `${codeName()} is still checking it`,
 };
 
 // Whether this reason can end without anybody, or Ducky could not read enough.

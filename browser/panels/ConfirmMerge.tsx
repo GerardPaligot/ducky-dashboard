@@ -13,7 +13,7 @@ import { useGone } from "../lib/gone.ts";
 import { unresolvedLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
 import { label, prEntry, type Entry } from "../lib/work.ts";
-import { prAgents, repositoryOf } from "../../shared/links.ts";
+import { codeNameAt, prAgents, repositoryOf } from "../../shared/links.ts";
 import {
   mergeOffer,
   type MergeMethod,
@@ -21,7 +21,7 @@ import {
   type MergeRequest,
 } from "../../shared/schema/merges.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
-import { trackerOf } from "../../shared/tasks.ts";
+import { tasksOf } from "../../services/index.ts";
 
 const unconfirmed =
   "Ducky did not answer, so the merge is not confirmed. Check it again.";
@@ -134,14 +134,16 @@ function ConfirmMerge({ pr, source }: Props) {
           )}
           <p>
             {offer.deletesBranch
-              ? "GitHub deletes the branch."
+              ? `${codeNameAt(pr.url)} deletes the branch.`
               : "The branch stays."}{" "}
             Its worktrees stay until you remove them. After the merge, Ducky
             offers to do it when it is safe.
           </p>
         </>
       )}
-      {!offer && checking && <p className="muted">Reading GitHub…</p>}
+      {!offer && checking && (
+        <p className="muted">Reading {codeNameAt(pr.url)}…</p>
+      )}
       {error && !checking && (
         <p role="alert" className="failed">
           {error.message}
@@ -185,7 +187,7 @@ function ConfirmMerge({ pr, source }: Props) {
   );
 }
 
-// What GitHub said about it, and which agents are not done with it.
+// What the code service said about it, and which agents are not done with it.
 function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
   const { data } = useDucky();
   const { base, closes, commits, files, unresolved } = offer;
@@ -194,8 +196,8 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
     ["running", "waiting"].includes(a.status),
   );
   const repository = repositoryOf(pr.url) + "#";
-  const inAsana = [pr.taskId, ...(pr.taskIds ?? [])].some(
-    (id) => id && trackerOf(id) === "asana",
+  const stays = [pr.taskId, ...(pr.taskIds ?? [])].find(
+    (id) => id && !tasksOf(id).closedByMerge,
   );
   return (
     <>
@@ -236,7 +238,7 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
           The merge leaves out what is not pushed yet.
         </p>
       )}
-      {inAsana && <p>Its Asana task stays open.</p>}
+      {stays && <p>Its {tasksOf(stays).words.untitled} stays open.</p>}
     </>
   );
 }

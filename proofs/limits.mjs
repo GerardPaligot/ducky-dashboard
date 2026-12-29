@@ -303,7 +303,8 @@ await prove(async (tools) => {
   const coder = bot(root, "Coder");
   // Long names take the most room.
   const team = upTo(10).map((n) =>
-    bot(root, `Careful reviewer ${n}`, { kind: "reviewer", comments: true }),
+    // The last one writes no comment.
+    bot(root, `Careful reviewer ${n}`, { kind: "reviewer", comments: n < 10 }),
   );
   const task = {
     ...{ id: "42", title: "Sample task", url: "" },
@@ -476,6 +477,9 @@ await prove(async (tools) => {
   // The author opens the pull request and fixes the findings, and the owner merges.
   const steps = dialog.getByRole("list", { name: "Next steps" });
   assert.equal(await steps.locator(".member").count(), 13);
+  await dialog
+    .getByText("Careful reviewer 10 does not post on GitHub.")
+    .waitFor();
   for (const [resize, size] of [
     [wide, "computer"],
     [narrow, "phone"],

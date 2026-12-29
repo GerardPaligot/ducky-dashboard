@@ -584,7 +584,7 @@ test("A design that cannot work goes back, and the same builder gets the new ver
 
 test("A builder can say that nothing has to change, also after a new version of its design", async (t) => {
   const s = await building(t);
-  s.services.readIssueState = async () => ({
+  s.services.readTaskToClose = async () => ({
     ...{ digest: "", open: true, reopened: false },
   });
   const [{ prompt }] = s.builds();

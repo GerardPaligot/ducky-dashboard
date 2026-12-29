@@ -1,3 +1,4 @@
+import { type z } from "zod";
 import { Refusal } from "../refusal.ts";
 import { Paused } from "./gate.ts";
 
@@ -10,6 +11,9 @@ const lackingSeconds = 60;
 
 // Told why the last reads failed, when an older answer stands for them.
 export type Late = (error: unknown, readAt: number) => void;
+
+// The same for the service of a repository.
+export type LateIn = (repository: string) => Late;
 
 // For a caller that shows an older answer without saying so.
 export const quietly: Late = () => {};
@@ -159,7 +163,7 @@ export function byKey<T>(
     replace: (key: string, value: T) => entry(key).replace(value),
     restore: (key: string, value: T, readAt: number) =>
       entry(key).restore(value, readAt),
-    // GitHub names ignore case.
+    // The names of repositories ignore case.
     last(key: string) {
       for (const [known, get] of entries)
         if (known.toLowerCase() === key.toLowerCase() && get.peek())
@@ -174,6 +178,20 @@ export function byKey<T>(
     },
   });
 }
+
+// A cache whose answers can stay after a restart. One from a version of Ducky that kept
+// something else does not fit any more, and is read again after the pause.
+export const keeps = <T>(
+  cache: Pick<ReturnType<typeof byKey<T>>, "peek" | "readAt" | "restore">,
+  answer: z.ZodType<T>,
+) => ({
+  peek: (key: string): unknown => cache.peek(key),
+  readAt: cache.readAt,
+  restore(key: string, value: unknown, readAt: number) {
+    const { data, success } = answer.safeParse(value);
+    if (success) cache.restore(key, data, readAt);
+  },
+});
 
 // Gathers the items that are wanted in the same moment for a key, so that they share a
 // call. That one gives what finds each item in its answer.

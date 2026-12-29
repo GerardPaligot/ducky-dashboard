@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { queue } from "../browser/lib/work.ts";
 import { progressLabel } from "../shared/progress.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { type Outcome } from "../services/github/outcomes.ts";
 import { openProgress } from "./storage/progress.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 import { memory } from "./repositories.fixture.ts";

@@ -1,3 +1,4 @@
+import { codeServices } from "../services/index.ts";
 // The final check of a workflow: what its agent is told, where a check is, and what
 // Ducky never merges by itself.
 import { askRules } from "./asking.ts";
@@ -275,7 +276,7 @@ export const isTest = (path: string) =>
 // `*` stands for a part of a name, and `**` for any folders. A folder covers everything in
 // it, and a name without a `/` is one of any folder.
 export function matchesPath(pattern: string, path: string) {
-  // GitHub never writes the `./` that some paths begin with.
+  // The code service never writes the `./` that some paths begin with.
   const plain = pattern.replace(/^(\.(\/|$))+/u, "");
   const deep = plain.includes("/") ? plain : "**/" + plain;
   const parts = deep.replace(/\/$/u, "").split(/(\*\*\/|\*\*|\*)/u);
@@ -295,9 +296,11 @@ export function filesToAsk(
   guarded: string[],
 ): string | undefined {
   const paths = files.flatMap((f) => [f.path, f.previous ?? []].flat());
-  const workflow = paths.find((path) => matchesPath(".github/", path));
-  if (workflow)
-    return `It changes ${workflow}, and only you merge a change in .github/.`;
+  for (const { guarded: folder } of codeServices()) {
+    const path = paths.find((p) => matchesPath(folder, p));
+    if (path)
+      return `It changes ${path}, and only you merge a change in ${folder}.`;
+  }
   const gone = files.find(
     ({ path, previous, status }) =>
       (status === "removed" && isTest(path)) ||

@@ -1,5 +1,7 @@
 // What each bot brought. `follow` records what no other table keeps, and `show` puts it
 // together with the launches and the workflows. It decides nothing about a bot.
+import { pullAt, pullsProblem, repositoryOf } from "../shared/links.ts";
+import { codeName, codeOf } from "../services/index.ts";
 import { chatJobs } from "../shared/chat.ts";
 import { type Findings, type Thread } from "../shared/findings.ts";
 import { launchBranch } from "../shared/launch.ts";
@@ -48,27 +50,30 @@ import { type Move } from "./storage/workflows.ts";
 // Conversations are no step of the work.
 const noWork: ProfileId[] = [...chatJobs, talkJob];
 
-// GitHub is asked again after a failure, each time later.
+// The code service is asked again after a failure, each time later.
 const retryAfter = 10 * 60_000;
 
 const day = 24 * 60 * 60_000;
 
-// A review can still show on GitHub this long after its agent ended.
+// A review can still show on the code service this long after its agent ended.
 const showsWithin = 2 * 60_000;
 
 const urlOf = (repository: string, number: number) =>
-  `https://github.com/${repository}/pull/${number}`.toLowerCase();
+  pullAt(repository, number).toLowerCase();
 
-// Where to read a finding. One of Ducky has no place on GitHub but its pull request.
+// Where to read a finding. One of Ducky has no place on the code service but its pull
+// request.
+const pullsOf = (url: string) => codeOf(repositoryOf(url)).pull;
+
 const linkTo = (
   url: string,
   { id, review }: Pick<SavedFinding, "id" | "review">,
 ) =>
   review
-    ? `${url}#pullrequestreview-${review}`
+    ? pullsOf(url).review(url, review)
     : findingId.safeParse(id).success
       ? url
-      : `${url}#discussion_r${id}`;
+      : pullsOf(url).comment(url, id);
 
 const timesOf = (...dates: (string | null | undefined)[]) =>
   dates.flatMap((date) => (date ? [Date.parse(date)] : []));
@@ -90,7 +95,7 @@ const toSaved = (finding: LocalFinding): SavedFinding => ({
   commit: finding.answer?.kind === "fixed" ? finding.answer.commit : undefined,
 });
 
-// What Ducky keeps of the findings that GitHub has now.
+// What Ducky keeps of the findings that the code service has now.
 function toSave({ texts = [], threads }: Findings) {
   const threaded = threads.flatMap((thread): SavedFinding[] => {
     const { at, fix, id, launch } = thread;
@@ -393,12 +398,16 @@ export function createResults(
             if (!found || closed) return;
             await see(url, root, found, stamp);
           }
-          if (!data.errors.github) settle(url);
+          if (!pullsProblem(data.errors, repository)) settle(url);
           return;
         }
         // It was merged or closed, so this is the last time, unless a review ended since.
         const isOver = before && before.state !== "open";
-        if (data.errors.github || (isOver && !ended.has(url)) || isLater(url))
+        if (
+          pullsProblem(data.errors, repository) ||
+          (isOver && !ended.has(url)) ||
+          isLater(url)
+        )
           return;
         // The merge can have come just after an answer that is kept.
         const found = await services
@@ -659,7 +668,7 @@ export function createResults(
     const here = inDucky();
     for (const number of [...numbers].sort((a, b) => a - b)) {
       const key = urlOf(repository, number);
-      const url = `https://github.com/${repository}/pull/${number}`;
+      const url = pullAt(repository, number);
       const saved = results.pull(key);
       if (!saved || (isAsked && !isAsked({ pull: number }))) continue;
       const { files, lines, mergedAt, state, type } = saved;
@@ -786,12 +795,16 @@ export function createResults(
   }
 
   const gone = () =>
-    refuse(409, "This finding is no longer on GitHub. Refresh the page.");
+    refuse(
+      409,
+      `This finding is no longer on ${codeName()}. Refresh the page.`,
+    );
 
   return {
     judge,
-    // What the final check has to judge. It reads GitHub, so that nothing is missing, unless
-    // `stamp` says that the pull request did not change since the last time.
+    // What the final check has to judge. It reads the code service, so that nothing is
+    // missing, unless `stamp` says that the pull request did not change since the last
+    // time.
     async toJudge(
       run: Run,
       { repository, sourceId }: DuckyProject,

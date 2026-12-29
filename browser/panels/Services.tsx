@@ -19,9 +19,15 @@ import { useSaved } from "../lib/saved.ts";
 import { folderCheck, type FolderCheck } from "../../shared/schema/folders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ServicesRequest } from "../../shared/schema/services.ts";
-import { type AsanaSource } from "../../shared/schema/tasks.ts";
+import { type FoundList, type TaskSource } from "../../shared/schema/tasks.ts";
 import { usesTool } from "../../shared/services.ts";
-import { sameSource, sourceLink, type Tracker } from "../../shared/tasks.ts";
+import { tasksIn } from "../../services/index.ts";
+import {
+  listServices,
+  sameSource,
+  sourceLink,
+  type Tracker,
+} from "../../shared/tasks.ts";
 
 type Props = { projectId: string };
 
@@ -90,19 +96,24 @@ function Form({
   );
   const [chosen, setChosen] = useState(used);
   const [tracker, setTracker] = useState<Tracker>(before.tracker);
-  const [list, setList] = useState<AsanaSource | undefined>(() =>
-    before.tracker === "asana"
-      ? { id: before.id, asanaKind: before.kind, name: project.name }
-      : undefined,
+  const [found, setFound] = useState<Partial<Record<Tracker, FoundList>>>(() =>
+    before.kind && before.id
+      ? {
+          [before.tracker]: {
+            ...{ id: before.id, kind: before.kind, name: project.name },
+          },
+        }
+      : {},
   );
+  const list = found[tracker];
   const [crashes, setCrashes] = useState<Crashes>(services.crashes?.app);
   const [opened, setOpened] = useState<
     Partial<Record<"tools" | "tasks" | "crashes", boolean>>
   >({});
-  const tasks =
-    tracker === "github"
-      ? { tracker }
-      : list && { tracker, kind: list.asanaKind, id: list.id };
+  const { label, lists, words } = tasksIn({ tracker });
+  const tasks: TaskSource | undefined = !lists
+    ? { tracker }
+    : list && { tracker, kind: list.kind, id: list.id };
   const usable = chosen.some((id) => !tools.find((t) => t.id === id)?.problem);
   const open = {
     tools: !chosen.length,
@@ -166,32 +177,28 @@ function Form({
           open={open.tasks}
           toggle={toggle("tasks")}
           tracker={tracker}
-          options={[
-            ["github", "GitHub Issues"],
-            ["asana", "Asana"],
-          ]}
+          options={listServices(project.repository).map((s) => [
+            s.tracker,
+            s.label,
+          ])}
           onTracker={(next) => {
             setTracker(next);
             setOpened({ ...opened, tasks: true });
             saving.reset();
           }}
           onChosen={(source) => {
-            setList(source);
+            setFound({ ...found, [tracker]: source });
             setOpened({ ...opened, tasks: false });
             saving.reset();
           }}
           text={
             <>
               <b className={tasks ? "" : "waiting"}>
-                {tracker === "github"
-                  ? "GitHub Issues"
-                  : (list?.name ?? "Choose an Asana project or parent task")}
+                {lists ? (list?.name ?? "Choose " + lists.what) : label}
               </b>
               {tasks && (
                 <small>
-                  {tracker === "github"
-                    ? "Everyone who can see the repository can read them."
-                    : sourceLink({ ...project, tasks }).label}
+                  {words.readers ?? sourceLink({ ...project, tasks }).label}
                 </small>
               )}
               {moved && (

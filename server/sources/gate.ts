@@ -2,6 +2,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Pausable } from "../../shared/schema/services.ts";
 import { roleNames } from "../../shared/services.ts";
 import { listKey } from "../../shared/tasks.ts";
+import { codeOf, tasksIn } from "../../services/index.ts";
 import { Refusal } from "../refusal.ts";
 import { type Read } from "./run.ts";
 
@@ -15,6 +16,14 @@ export class Paused extends Refusal {
     );
   }
 }
+
+// For something that can stay unknown while its service is paused.
+export function unlessPaused(error: unknown) {
+  if (!(error instanceof Paused)) throw error;
+  return undefined;
+}
+
+type RepositoryIn = (args: string[]) => string | undefined;
 
 type Services = Pick<DuckyProject, "services">[];
 
@@ -40,31 +49,15 @@ const keysOf = ({ services }: Services[number]) => {
   ] as const;
 };
 
-// The repository that a command of gh is about.
-export function repositoryIn(args: string[]) {
-  const variable = (name: string) =>
-    args.find((arg) => arg.startsWith(name + "="))?.slice(name.length + 1);
-  const owner = variable("owner");
-  if (owner) return `${owner}/${variable("name")}`.toLowerCase();
-  const flag = args.indexOf("--repo");
-  if (flag >= 0) return args[flag + 1].toLowerCase();
-  for (const arg of args) {
-    const found = arg.match(
-      /^(?:repos\/|https:\/\/github\.com\/)([\w.-]+\/[\w.-]+)/,
-    );
-    if (found) return found[1].toLowerCase();
-  }
-}
-
 // Knows what the projects use, so that nothing else is read. Two projects can share a
 // repository, a list or an app, which is paused only once both paused it.
 export function createGate() {
   // Undefined until the projects are known, and then everything can be read.
   let known: Map<string, boolean> | undefined;
-  // The lists of Asana, and whether each one is read.
-  let asanaLists: [string, boolean][] = [];
-  let readsAsana = true;
-  let readsGitHub = true;
+  // The key of each list, the folder of its service, and whether it is read.
+  let lists: { folder: string; key: string; isRead: boolean }[] = [];
+  // The folders of the services whose code is read.
+  let codes = new Set<string>();
   const nameOf = (role: Pausable, key: string) =>
     `${role} ${key.toLowerCase()}`;
   const isPaused = (role: Pausable, key: string) =>
@@ -79,10 +72,11 @@ export function createGate() {
     (
       read: Read,
       role: Pausable,
+      repositoryIn: RepositoryIn,
       holds: (repository: string) => boolean,
     ): Read =>
     async (command, args, ...more) => {
-      const repository = command === "gh" && repositoryIn(args);
+      const repository = repositoryIn(args);
       if (repository && holds(repository)) throw new Paused(role);
       return read(command, args, ...more);
     };
@@ -95,35 +89,41 @@ export function createGate() {
           const name = nameOf(role, key);
           known.set(name, known.get(name) || !pausedAt);
         }
-      asanaLists = projects.flatMap(({ services: { code, tasks } }) => {
-        const { source } = tasks;
-        if (source.tracker !== "asana") return [];
-        const key = listKey({ repository: code.repository, tasks: source });
-        return [[key, !isPaused("tasks", key)]];
+      lists = projects.flatMap(({ services: { code, tasks } }) => {
+        const home = { repository: code.repository, tasks: tasks.source };
+        const key = listKey(home);
+        const { folder } = tasksIn(tasks.source);
+        return { folder, key, isRead: !isPaused("tasks", key) };
       });
-      readsAsana = asanaLists.some(([, isRead]) => isRead);
-      readsGitHub = projects.some(
-        ({ services: { code, tasks } }) =>
-          !code.pausedAt ||
-          (tasks.source.tracker === "github" && !tasks.pausedAt),
+      codes = new Set(
+        projects.flatMap(({ services: { code } }) =>
+          code.pausedAt ? [] : codeOf(code.repository).folder,
+        ),
       );
     },
     isPaused,
     holdsIssue,
-    // The keys of the lists of Asana that are paused, or of the others.
-    asanaLists: (paused: boolean) =>
-      asanaLists.flatMap(([key, isRead]) => (isRead === paused ? [] : [key])),
-    // Whether Asana can be asked for anything.
-    readsAsana: () => readsAsana,
-    // Whether GitHub can be asked who the owner is.
-    readsGitHub: () => readsGitHub,
+    // The keys of the lists of a service that are paused, or of the others.
+    lists: (folder: string, paused: boolean) =>
+      lists.flatMap((list) =>
+        list.folder === folder && list.isRead !== paused ? list.key : [],
+      ),
+    // Whether a service can be asked for anything, such as who the owner is.
+    reads: (folder: string) =>
+      !known ||
+      codes.has(folder) ||
+      lists.some((list) => list.folder === folder && list.isRead),
     check(role: Pausable, key: string) {
       if (!uses(role, key) || isPaused(role, key)) throw new Paused(role);
     },
-    // The commands about the code of a repository, and about its issues.
-    forCode: (read: Read) =>
-      gated(read, "code", (repository) => isPaused("code", repository)),
-    forIssues: (read: Read) => gated(read, "tasks", holdsIssue),
+    // The commands about the code of a repository, and about its issues. `repositoryIn`
+    // says which repository a command is about.
+    forCode: (read: Read, repositoryIn: RepositoryIn) =>
+      gated(read, "code", repositoryIn, (repository) =>
+        isPaused("code", repository),
+      ),
+    forIssues: (read: Read, repositoryIn: RepositoryIn) =>
+      gated(read, "tasks", repositoryIn, holdsIssue),
   };
 }
 
