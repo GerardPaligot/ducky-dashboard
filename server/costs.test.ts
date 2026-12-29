@@ -21,7 +21,9 @@ import { answer, checkers, checking, merge } from "./final.fixture.ts";
 import { claudeLine } from "./records.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { type Records } from "./records.ts";
+import { createCosts } from "./costs.ts";
 import { openCosts } from "./storage/costs.ts";
+import { openStores } from "./storage/index.ts";
 import {
   byHand,
   lead,
@@ -134,6 +136,30 @@ test("An agent whose record cannot be read is unknown, never 0", async (t) => {
   assert.deepEqual([total.amount, total.partial], [1, true]);
   const { periods } = await c.project();
   assert.deepEqual([amount(periods[0]), periods[0].total.partial], [1, true]);
+});
+
+test("The cost of an agent of another tool is unknown, never 0, and nothing waits for it", async (t) => {
+  const { w, c } = await start(t);
+  const known = w.agent((await alone(w)).requestId);
+  const launch = await alone(w);
+  const other = w.agent(launch.requestId);
+  c.spend(known, 1);
+  const stores = openStores(w.dbPath);
+  t.after(() => stores.close());
+  const costs = createCosts(w.services, stores, () => true);
+  for (const sessions of [[other], []]) {
+    c.state.known.set(other, { provider: "sample", sessions });
+    const { agents, total } = await c.task();
+    assert.deepEqual(
+      new Map(agents.map((a) => [a.agentId, a.cost?.amount])),
+      new Map([
+        [known, 1],
+        [other, undefined],
+      ]),
+    );
+    assert.deepEqual([total.amount, total.partial], [1, true]);
+    assert.equal(await costs.readLaunches([launch.requestId]), true);
+  }
 });
 
 test("A tool that does not answer leaves what was known, which is not complete", async (t) => {

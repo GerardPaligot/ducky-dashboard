@@ -434,8 +434,9 @@ export function createCosts(
           lost ||
           unread.has(agentId) ||
           places.some(
-            ({ files, missing, unlisted }) =>
+            ({ files, missing, unknown, unlisted }) =>
               unlisted ||
+              unknown ||
               // One that was read before it was removed is complete.
               missing.some((id) => !stateOf(id)) ||
               files.some(({ key }) => stateOf(key)?.failed),
@@ -446,15 +447,17 @@ export function createCosts(
         partly.push(agentId);
         continue;
       }
-      const isKnown = places
-        .flatMap(({ files, missing }) => [
-          ...files.flatMap((file) => (file.inside ? [] : file.key)),
-          ...missing,
-        ])
-        .every((key) => {
-          const state = stateOf(key);
-          return state?.compactions && !state.failed;
-        });
+      const isKnown =
+        !places.some((p) => p.unknown) &&
+        places
+          .flatMap(({ files, missing }) => [
+            ...files.flatMap((file) => (file.inside ? [] : file.key)),
+            ...missing,
+          ])
+          .every((key) => {
+            const state = stateOf(key);
+            return state?.compactions && !state.failed;
+          });
       if (isKnown === counted.has(agentId)) continue;
       costs.setContext(agentId, isKnown);
       sums.delete(agentId);

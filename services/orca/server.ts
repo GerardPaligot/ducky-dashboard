@@ -11,6 +11,7 @@ import {
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { removeTimeout } from "../../server/git.ts";
+import { hasFormat } from "../../server/records.ts";
 import { Refusal } from "../../server/refusal.ts";
 import { type Adapter } from "../../server/sources/roles.ts";
 import {
@@ -228,7 +229,7 @@ function readRecords(folder: string, agentIds: string[]): FoundRecord[] {
         const sessions = [
           ...new Set(data?.sessions.filter((id) => id !== null)),
         ];
-        return data && sessions.length
+        return data && (sessions.length || !hasFormat(data.provider))
           ? { ...data, home: data.home ?? undefined, sessions }
           : { agentId: String(row.agentId), unread: true };
       });
