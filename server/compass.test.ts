@@ -12,6 +12,7 @@ import {
 } from "./compass.fixture.ts";
 import { principlesFrom } from "./compass-check.ts";
 import { memory } from "./repositories.fixture.ts";
+import { openCompass } from "./storage/compass.ts";
 import { ask, mergeable } from "./final.fixture.ts";
 import { automatic, lead, uuid } from "./workflows.fixture.ts";
 
@@ -251,6 +252,8 @@ test("A comment of a colleague can be named, and does not count as a decision", 
   ];
   g.services.readPersonComments = async () => [{ id: 7, login: "colleague" }];
   assert.equal((await g.propose()).status, 200);
+  // Only what the agent read counts.
+  assert.equal((await g.askAs()).body.decisions.length, 4);
   const problems = await g.problems({
     principles: [principle("One", [{ comment: 7, pull: 3 }])],
   });
@@ -316,10 +319,36 @@ test("A start that fails after an answer gives the owner the proposals back", as
   g.state.accounts = false;
   assert.equal((await g.propose()).status, 409);
   assert.deepEqual((await g.view()).proposal, before);
+  // The owner can still change their mind about the line.
+  const store = openCompass(g.dbPath);
+  assert.deepEqual(store.proposals.refusedOf(g.projectId), []);
+  store.close();
   g.state.accounts = true;
   assert.equal((await g.propose()).status, 200);
   assert.notEqual((await g.view()).proposal!.id, id);
   assert.equal((await g.askAs()).body.refused.length, 1);
+});
+
+test("Only accepted principles that leave something in the file can be tested", async (t) => {
+  const g = await begun(t, 6);
+  const [one] = await sourcesOf(g);
+  const removed = { change: "removed", name: "Offline first", sources: [one] };
+  await g.askAs({
+    principles: [removed, principle("One photo", [one])],
+    ...{ goals: [], questions: [] },
+  });
+  g.end(g.agent(g.compassAgents()[0].requestId));
+  const testable = async () => (await g.view()).testable;
+  const { id, principles } = (await g.view()).proposal!;
+  const decide = (line: string, answer: "accepted" | "refused") =>
+    g.sendCompass({ type: "decide", id, line, answer });
+  assert.equal(await testable(), false);
+  await decide(principles[0].id, "accepted");
+  assert.equal(await testable(), false);
+  await decide(principles[1].id, "accepted");
+  assert.equal(await testable(), true);
+  await g.sendCompass({ type: "close", id });
+  assert.equal(await testable(), false);
 });
 
 // One accepted principle, whose agent writes it now.

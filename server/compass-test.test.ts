@@ -184,6 +184,10 @@ test("A decision that nobody can ask is in no test", async (t) => {
   const { kept, test: result } = await g.view();
   assert.ok(result!.state.kind === "stopped" && result!.state.few);
   assert.equal(kept, 4);
+  const writer = g.agent(last(g).requestId);
+  g.end(writer);
+  const { agents } = await g.read();
+  assert.equal(agents.find((a) => a.id === writer)!.progress!.kind, "finished");
   // Only the owner says that a decision is wrong, so the next proposal has them.
   const store = openChoices(g.dbPath);
   const uses = store.of(g.projectId).map((c) => c.use);
@@ -285,4 +289,33 @@ test("An agent of a test is finished once Ducky has its answer, also after a lat
   await start(g);
   assert.equal(await kindOf(writer), "finished");
   assert.equal(await kindOf(tester), "finished");
+  // The next one has not answered.
+  const next = last(g).requestId;
+  g.end(g.agent(next));
+  assert.notEqual(await kindOf(next), "finished");
+});
+
+test("A correction says what the test led to that the owner judged, not an earlier one", async (t) => {
+  const g = await tested(t);
+  await start(g);
+  const { cases } = await testing(g);
+  await g.askAs(choose(cases, () => options[0]));
+  g.end(g.agent(last(g).requestId));
+  await start(g);
+  const again = (await g.askAs()).body.cases as Shown[];
+  await g.askAs(choose(again, (i) => options[i === 0 ? 1 : 0]));
+  g.end(g.agent(last(g).requestId));
+  const { test: result } = await g.view();
+  await g.sendCompass({
+    ...{ type: "judge", test: result!.id, case: result!.cases[0].id },
+    wrong: "principle",
+  });
+  await g.propose();
+  const { decisions } = (await g.askAs()).body as {
+    decisions: { correction?: { ledTo: string } }[];
+  };
+  assert.deepEqual(
+    decisions.flatMap((d) => d.correction?.ledTo ?? []),
+    ["Change it"],
+  );
 });

@@ -247,9 +247,9 @@ export function createCompass(
         readAt: now(),
         repository,
         files: { principles: fileOf("principles"), goals: fileOf("goals") },
-        decisions: decisions.map(({ correction, ...decision }) => ({
+        decisions: decisions.map((decision) => ({
           ...decision,
-          correction: correction && wrong.get(decision.id),
+          correction: wrong.get(decision.id),
         })),
         principlesFrom: principlesFrom(decisions.length - answered, answered),
         refused: store.refusedOf(project.id).map(({ id: _, ...line }) => ({
