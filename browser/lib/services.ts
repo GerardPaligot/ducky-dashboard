@@ -1,6 +1,5 @@
 import { hasCode } from "../../shared/tasks.ts";
 import { shownServices } from "../../services/index.ts";
-import { type Issue } from "../../shared/schema/issues.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { serviceIds, type ServiceId } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -77,29 +76,6 @@ export function noticesFor(
     },
   );
 }
-
-// The projects that have the app of a crash or an ANR.
-export const projectsOf = (
-  { app }: Pick<Issue, "app">,
-  { projects = [] }: Pick<Snapshot, "projects">,
-) =>
-  projects.filter(
-    ({ services: { crashes } }) =>
-      crashes?.app.toLowerCase() === app.toLowerCase(),
-  );
-
-// The project of a crash. Several can have the same app, and then the one on screen wins.
-export const crashProject = (
-  issue: Pick<Issue, "app">,
-  data: Pick<Snapshot, "projects">,
-  projectId?: string,
-) => {
-  const own = projectsOf(issue, data);
-  return own.find((p) => p.id === projectId) ?? own[0];
-};
-
-export const usesCrashes = ({ projects = [] }: Snapshot) =>
-  projects.some((p) => p.services.crashes);
 
 // Not once every project ends its work on this Mac.
 export const usesCode = ({ projects = [] }: Snapshot) =>

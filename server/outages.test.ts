@@ -163,7 +163,7 @@ async function world(
     failures: createFailureLog((line) => lines.push(line)),
     dbPath: join(folder("outages"), "projects.sqlite"),
     orchestrators: [tool("orca"), tool("paseo")],
-    readSources: async () => ({ ...sources, issues: [] }),
+    readSources: async () => ({ ...sources }),
     readProjectSources: async () => sources,
     readTaskDetail: async (id) => ({
       id,
@@ -244,7 +244,6 @@ async function world(
       prompt: launchPrompt(request, {
         ...sources,
         agents: [],
-        issues: [],
         projects: [
           withServices({
             id: ids[name],
@@ -744,7 +743,7 @@ describe("Outages", { concurrency: 5 }, () => {
 
 type Commented = { pullRequest: { reviewThreads: { nodes: object[] } } };
 
-// What Asana, GitHub and Play Console answer about a task at work.
+// What Asana and GitHub answer about a task at work.
 function outside({ state }: Pick<Work, "state">): Read {
   const github = hub();
   github.add("example/app", 3, 6);
@@ -781,13 +780,6 @@ function outside({ state }: Pick<Work, "state">): Read {
       }
       return answer;
     }
-    if (command === "uv") {
-      const type = args.includes("ANR") ? "ANR" : "CRASH";
-      const issue = args.find((arg) => arg.startsWith("--issue="))?.slice(8);
-      return issue
-        ? { type, issue, reports: [{ frames: ["Main"] }] }
-        : { type, issues: [{ id: type }] };
-    }
     const [what, how] = args;
     if (what === "workspaces") return { data: [workspace] };
     if (what === "users") return { data: { gid: "9" } };
@@ -801,9 +793,7 @@ function outside({ state }: Pick<Work, "state">): Read {
 const commandName = (command: string, args: string[]) =>
   [
     command.split("/").at(-1),
-    ...(command === "uv"
-      ? [args[args.indexOf("--type") + 1], args.at(-1)!.split("=")[0]]
-      : [questionOf(args) ?? args.slice(0, 2)].flat()),
+    ...[questionOf(args) ?? args.slice(0, 2)].flat(),
   ].join(" ");
 
 // What each route is asked. The key is the one of an agent, or the cookie of a device.
@@ -815,7 +805,7 @@ const bearer = (key: string) => ({ authorization: "Bearer " + key });
 
 const everything: Asked = ["/api/snapshot", "/api/snapshot"];
 
-// A task in its final check, in a repository that also has tasks in Asana and an app.
+// A task in its final check, in a repository that also has tasks in Asana.
 async function inFinalCheck(t: TestContext): Promise<Scene> {
   const w = await checking(t);
   const at = new Date().toISOString();
@@ -835,16 +825,12 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
     new Map([[image, { type: "image/png", content: png() }]]),
   );
   images.close();
-  const app = "com.example.app";
   const [other] = link(w.dbPath, [
-    withServices(
-      {
-        ...{ name: "Tasks", repository: "example/app", sourceId: w.root },
-        ...{ workspaceId: join(w.trees, requestId), workspaceName: "New" },
-        tasks: { tracker: "asana", kind: "project", id: "70" },
-      },
-      { crashes: { app } },
-    ),
+    withServices({
+      ...{ name: "Tasks", repository: "example/app", sourceId: w.root },
+      ...{ workspaceId: join(w.trees, requestId), workspaceName: "New" },
+      tasks: { tracker: "asana", kind: "project", id: "70" },
+    }),
   ]);
   const devices = openDevices(w.dbPath);
   const token = devices.pair(devices.offer().key, "Phone");
@@ -925,7 +911,6 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       everything,
       ["/api/talk", "/api/talk", talk],
       ["/api/talk/answers/:agent", "/api/talk/answers/" + agent, talk],
-      ["/api/trace", "/api/trace?id=CRASH&app=" + app],
       ["/api/update", "/api/update"],
       ["/api/worktrees", "/api/worktrees"],
       ["/api/worktrees/check", "/api/worktrees/check"],

@@ -35,7 +35,7 @@ function promptOf(profile: ProfileId, instructions = "", lesson?: Lesson) {
       ...{ provider: "codex", orchestrator: "paseo", lessons: lesson?.id },
     },
     {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, prs: [], tasks: [] },
       lessons: lesson && { list: [lesson], weekly: [] },
       projects: [
         withServices({

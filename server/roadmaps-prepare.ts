@@ -163,7 +163,7 @@ export function createPreparing(
 
   const promptFor = (request: LaunchRequest, project: DuckyProject) =>
     launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, prs: [], tasks: [] },
       projects: [project],
     });
 

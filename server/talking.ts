@@ -160,7 +160,7 @@ export function createTalking(
     };
     const project = projects.list().find((p) => p.id === projectId)!;
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      ...{ agents: [], errors: {}, prs: [] },
       tasks: services.writtenTasks(taskId),
       projects: [projectOf(work, project)],
     });

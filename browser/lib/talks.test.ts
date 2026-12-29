@@ -29,7 +29,7 @@ const run = (more: Partial<ShownRun> = {}): ShownRun => ({
   ...more,
 });
 const data = (more: Partial<Snapshot> = {}): Snapshot => ({
-  ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+  ...{ agents: [], tasks: [], prs: [], errors: {} },
   bots: [chief],
   projects: [
     withServices({

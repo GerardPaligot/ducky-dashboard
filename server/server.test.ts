@@ -119,10 +119,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
       }),
     ],
     async readSources() {
-      return { tasks: [], prs: [], issues: [], errors: {} };
-    },
-    async readTrace() {
-      return "summary";
+      return { tasks: [], prs: [], errors: {} };
     },
   }).local;
   server.listen(0, "127.0.0.1");
@@ -312,10 +309,7 @@ test("Only workspaces of projects in Ducky can be linked or accessed, including 
       }),
     ],
     async readSources() {
-      return { tasks: [], prs: [], errors: {}, issues: [] };
-    },
-    async readTrace() {
-      return "";
+      return { tasks: [], prs: [], errors: {} };
     },
   };
   async function start() {
@@ -542,11 +536,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
         })),
         prs: [],
         errors: {},
-        issues: [],
       };
-    },
-    async readTrace() {
-      throw Error();
     },
     orchestrators: [
       createPaseo(async (args: string[]) => {
@@ -880,10 +870,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
       return { tasks: [], prs: [pr], errors: {} };
     },
     async readSources() {
-      return { tasks: [], prs: [], issues: [], errors: {} };
-    },
-    async readTrace() {
-      throw Error();
+      return { tasks: [], prs: [], errors: {} };
     },
   }).local.listen(0, "127.0.0.1");
   t.after(() => server.close());
@@ -1131,7 +1118,6 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
       return {
         tasks: [task, other],
         prs: personal,
-        issues: [],
         errors: {},
       };
     },
@@ -1159,9 +1145,6 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     },
     async readTaskPRs() {
       return { prs: [toolsPR], partial: false };
-    },
-    async readTrace() {
-      return "";
     },
   }).local;
   server.listen(0, "127.0.0.1");

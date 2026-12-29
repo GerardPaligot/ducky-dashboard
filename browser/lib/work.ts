@@ -51,7 +51,6 @@ import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
-import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
@@ -99,7 +98,6 @@ import { runLabel, endedAs } from "../../shared/workflows-words.ts";
 import { below } from "../../shared/stacks.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
-import { crashProject } from "./services.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -549,7 +547,6 @@ export type Entry =
   | { kind: "Agent"; value: Agent }
   | { kind: "PR"; value: PR }
   | { kind: "Task"; value: Task }
-  | { kind: "Issue"; value: Issue }
   | { kind: "Plan"; value: Plan }
   | { kind: "Workflow"; value: ShownRun }
   | { kind: "Design"; value: ShownDesign }
@@ -565,8 +562,6 @@ export const agentEntry = (value: Agent): Entry => ({ kind: "Agent", value });
 export const prEntry = (value: PR): Entry => ({ kind: "PR", value });
 
 export const taskEntry = (value: Task): Entry => ({ kind: "Task", value });
-
-export const issueEntry = (value: Issue): Entry => ({ kind: "Issue", value });
 
 export const planEntry = (value: Plan): Entry => ({ kind: "Plan", value });
 
@@ -832,7 +827,6 @@ export const appLink = ({ orchestrator, url }: Agent) => {
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {
   const projects = data.projects ?? [];
-  if (e.kind === "Issue") return crashProject(e.value, data);
   if (e.kind === "Plan")
     return projects.find((p) => p.id === e.value.request.projectId);
   // The page of each one says it.
@@ -869,7 +863,6 @@ export function projectFor(e: Entry, data: Snapshot) {
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
   if (
-    e.kind === "Issue" ||
     e.kind === "Plan" ||
     e.kind === "Workflow" ||
     e.kind === "Design" ||

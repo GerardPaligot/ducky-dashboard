@@ -113,7 +113,7 @@ export async function bindProject(
     projects.enable(root);
     return ok();
   }
-  const { app, tasks } = data;
+  const { tasks } = data;
   const isAlone = data.code === "none";
   if (!isAlone && !folder.repository) return refuse(400, noOrigin());
   const repository =
@@ -124,7 +124,7 @@ export async function bindProject(
     isIdle || data.orchestrators.length ? data.orchestrators : undefined;
   const base = isAlone ? await services.git.localDefault(root) : undefined;
   const chosen = (known?: DuckyProject) =>
-    chosenFor(known, { base, repository }, { app, tasks, tools: wanted });
+    chosenFor(known, { base, repository }, { tasks, tools: wanted });
   const usable = tools
     .filter(
       (t) =>
@@ -168,8 +168,6 @@ export async function bindProject(
         ? isIdle || existing.workspaceId === data.workspaceId
         : existing.workspaceName === data.workspaceName;
     if (!same) return refuse(409, tasksIn(tasks).taken.linked);
-    if (app && app !== existing.services.crashes?.app)
-      await services.checkApp(app);
     const source = await add();
     // It can have had no agent tool, and a tool does not list each main checkout.
     if (
@@ -242,7 +240,6 @@ export async function bindProject(
   const { name = shortName(repository) } = await services.checkTasks({
     ...{ repository, tasks },
   });
-  if (app) await services.checkApp(app);
 
   let workspace;
   if (isIdle) workspace = { id: root, name: basename(root) };

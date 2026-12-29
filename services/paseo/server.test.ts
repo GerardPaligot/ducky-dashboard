@@ -283,7 +283,6 @@ test("Reading a failure in Paseo does not hide that the agent needs an answer", 
         agents: list,
         prs: [],
         tasks: [],
-        issues: [],
         errors: {},
       }).length,
     };

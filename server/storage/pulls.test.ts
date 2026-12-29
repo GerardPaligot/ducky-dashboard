@@ -66,10 +66,8 @@ async function world(t: TestContext) {
       readSources: async () => ({
         tasks: [],
         prs: [github.overview],
-        issues: [],
         errors: {},
       }),
-      readTrace: async () => "",
     });
     t.after(() => local.close());
     local.listen(0, "127.0.0.1");

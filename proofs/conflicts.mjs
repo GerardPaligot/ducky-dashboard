@@ -312,7 +312,6 @@ async function live() {
         ],
         prs,
         fixes,
-        issues: [],
         projects: [project],
         sources: [
           {

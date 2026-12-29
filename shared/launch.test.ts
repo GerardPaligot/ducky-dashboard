@@ -19,7 +19,6 @@ const data: Snapshot = {
   agents: [],
   tasks: [],
   prs: [],
-  issues: [],
   errors: {},
   projects: [
     withServices({

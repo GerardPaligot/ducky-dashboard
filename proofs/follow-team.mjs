@@ -315,7 +315,7 @@ async function serve(page) {
   const second = bot(teamId, "Second", { instructions: "Write little." });
   const server = { sent: [], first, second, changes: 0 };
   const overview = {
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     ...{ csrf: "proof", bots: [first, second], sources: [], projects: [] },
     follows: [],
     limits: { running: 3, projects: [{ sourceId: teamId, reviewers: 5 }] },

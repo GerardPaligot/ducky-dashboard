@@ -49,7 +49,7 @@ const prompt = (more: Partial<LaunchRequest>, taskId = "example/app#1") =>
       ...more,
     },
     {
-      ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+      ...{ agents: [], tasks: [], prs: [], errors: {} },
       projects: [
         withServices({
           ...{ id: projectId, name: "App", repository: "example/app" },

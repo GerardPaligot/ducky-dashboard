@@ -141,7 +141,6 @@ try {
           }),
         ],
         prs: [],
-        issues: [],
         bots,
         tasks: [task, other],
         projects: [project],

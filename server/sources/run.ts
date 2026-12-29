@@ -1,6 +1,4 @@
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { promisify } from "node:util";
 import { services } from "../../services/index.ts";
 import { repository } from "../config.ts";
@@ -33,7 +31,7 @@ function split(text: string) {
 }
 
 export const run: Read = async (command, args, heard) => {
-  const { env, headers, runsIn } = services.find((s) => s.runs(command)) ?? {};
+  const { env, headers } = services.find((s) => s.runs(command)) ?? {};
   const included = headers?.(args);
   const bodyOf = (text: string) => {
     if (!included) return text;
@@ -45,7 +43,7 @@ export const run: Read = async (command, args, heard) => {
     command,
     included ? [...args, ...included] : args,
     {
-      cwd: runsIn ? join(homedir(), runsIn) : repository,
+      cwd: repository,
       timeout: 18000,
       maxBuffer: 8388608,
       encoding: "utf8",

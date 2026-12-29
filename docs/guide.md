@@ -24,7 +24,6 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win. How man
 - **Both**. Configure Codex or Claude Code with the dstack skills on your approved account. In the followed checkout, verify that `git rev-parse --verify origin/develop` succeeds before starting a global run.
 - **Asana**. Set up the `asana-cli` skill at `~/.agents/skills/asana-cli`. Run its `scripts/doctor` check. The approved `scripts/asana-agent` launcher uses your macOS Keychain. Set `DUCKY_ASANA_WORKSPACE` to a numeric workspace GID if discovery is ambiguous.
 - **GitHub**. In the followed checkout, check `git remote get-url origin` and `gh auth status`. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
-- **Play Console**. Install the `android-vitals` skill at `~/.agents/skills/android-vitals` and follow its `references/setup.md`. Install `uv` and configure Application Default Credentials with read access to Android vitals for each app that [a project uses](#choose-the-services-of-a-project).
 
 ## Choose orchestrators
 
@@ -46,7 +45,7 @@ Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky
 
 ## Choose an account
 
-When the chosen tool has several accounts for the chosen provider, the forms of **New agent**, **Run with dstack** and **Investigate with dstack** show an **Account** field under **Details**. It lists the accounts of Claude Code or Codex with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
+When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Run with dstack** show an **Account** field under **Details**. It lists the accounts of Claude Code or Codex with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
 
 - **Set as project default** keeps the account for this checkout, tool and provider. It is stored on the Mac, so every device starts with it. Links to the same checkout share it.
 - Without a default, choose an account before you launch. If the default account was removed or signed out, **Details** opens by itself, says so and waits for your choice.
@@ -77,7 +76,6 @@ A project is in Ducky because you added its folder. Paseo and Orca keep their ow
      - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
      - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
    - **Code**. It is GitHub, with the repository of the origin of the folder, or **None**. Without a GitHub origin, **None** is the only choice, and the form says what this changes.
-   - **Crashes**. It is **None** until you choose **Play Console** and enter the ID of the app, such as `com.example.app`. Ducky checks that it can read this app before it adds the project. If it cannot, the form gives the reason.
    - **Workspace**. It is the main checkout. Ducky asks for another one only when the main checkout already has other tasks. Under **Change**, you can also use an existing workspace. **Create worktree** creates a visible worktree from `origin/HEAD` with the chosen tool, which may run the setup commands of the repository. Check them first.
    - **Bots**. This line is there when [My team](#set-up-your-team-once) has bots. With **Follow My team**, the project gets them and each later change of them. **No bots for now** gives it none. Ducky first checks whose repository it is, and [chooses one of the two](#add-a-project-with-your-team).
 4. Choose **Add**. Ducky starts no agent, and edits no file of the project, Asana or GitHub. If one tool fails, the form says which one and keeps your choices. **Try again** asks only for what is missing.
@@ -115,12 +113,11 @@ To take a project out of Ducky, choose **⋯** on its card, then **Remove from D
 
 A project says which services it uses, and Ducky reads only those. Each one is optional. Only a Git folder is needed. Two projects with the same repository, task list, or app share one read.
 
-| Service     | What it can be                            | Can be paused |
-| ----------- | ----------------------------------------- | ------------- |
-| **Agents**  | Paseo, Orca, both, or none                | No            |
-| **Tasks**   | GitHub Issues, Asana, or none             | Yes           |
-| **Code**    | GitHub, from the folder's origin, or none | Yes           |
-| **Crashes** | Play Console or none                      | Yes           |
+| Service    | What it can be                            | Can be paused |
+| ---------- | ----------------------------------------- | ------------- |
+| **Agents** | Paseo, Orca, both, or none                | No            |
+| **Tasks**  | GitHub Issues, Asana, or none             | Yes           |
+| **Code**   | GitHub, from the folder's origin, or none | Yes           |
 
 ### See how the services are
 
@@ -140,7 +137,6 @@ This works from your Mac and from a paired device.
 - **An agent tool that you add.** Ducky adds the folder to this tool.
 - **An agent tool that you remove.** Its agents stay on the page until they end, and nothing new starts there. A bot or a planned agent that uses this tool says so and waits until you choose another one. If the project works in the main checkout, Ducky opens it in the tool that stays. If it works in a worktree, a tool cannot leave while it is the only one that has this worktree.
 - **Code.** The work in progress ends in the way that it started, and only the next work changes. You cannot choose **None** while a plan, a planned agent, a design or a workflow of the project still needs its pull request. The form names what must end first. An agent without a workflow keeps its commits in its worktree. To open its pull request, choose **GitHub** again. **Code** is one choice for the whole folder, so its other projects change too.
-- **An app.** Ducky checks that it can read the app. The project then has the tab **Crashes**, with the ANRs too.
 
 ### Use a project without GitHub
 
@@ -183,29 +179,22 @@ Without a task list, **New work** in the **Overview** tab takes the place of a t
 
 ### Without an agent tool
 
-You can read the tasks, the pull requests and the crashes of the project. Everything that starts an agent is off, and says why. **Open Services** beside the reason leads to the choice of an agent tool.
+You can read the tasks and the pull requests of the project. Everything that starts an agent is off, and says why. **Open Services** beside the reason leads to the choice of an agent tool.
 
 ### Pause a service
 
-Choose **Pause** beside **Tasks**, **Code**, or **Crashes** on the page of the project, and **Turn on** to end the pause. While a service is paused, Ducky does not read it for this project, shows the last data with its age, and sends no notification about it. What changed during the pause is new at the first read after it, so its notifications can come then. The last data also stays in the database of Ducky and in its [daily copies](#restore-the-database) until the pause ends.
+Choose **Pause** beside **Tasks** or **Code** on the page of the project, and **Turn on** to end the pause. While a service is paused, Ducky does not read it for this project, shows the last data with its age, and sends no notification about it. What changed during the pause is new at the first read after it, so its notifications can come then. The last data also stays in the database of Ducky and in its [daily copies](#restore-the-database) until the pause ends.
 
 - **Tasks.** Plans, planned agents and designs wait, and you cannot start an agent on a task. The check of a [result](#complete-a-task-that-needs-no-pull-request), the messages to its agent and the end of the task wait too. In a workflow, the agent at work goes on, but the next bot starts only after the pause. The task says why.
 - **Code.** Workflows, plans, planned agents, designs, merges and the end of a task without a pull request wait and say why.
-- **Crashes.** Nothing waits.
 
 A design that waits gets no approval of the Chief of Staff and no message, and no bot starts to build it by itself. What waits goes on by itself when you turn the service on again, except a merge that you asked for. The time of the pause does not count in the 14 days of a workflow or of a planned agent. These days start again after it.
 
-When another project uses the same repository, list, or app and did not pause it, Ducky still reads it for that project.
-
-### See the crashes and the ANRs
-
-The crashes and the ANRs of an app are in the tab **Crashes** of its project. **Crashes** and **ANRs** in the sidebar have the reports of all projects that use Play Console, with the name of the project. They are not in the menu when no project uses it.
-
-Choose **Investigate with dstack** on a report to start an agent in the project of this app. When several projects have the same app, it starts in the one on screen, or else in the first one.
+When another project uses the same repository or list and did not pause it, Ducky still reads it for that project.
 
 ### After the update that brought the services
 
-Each project keeps its agent tools, tasks, and repository. The app that Ducky read before goes to the project of `DUCKY_REPOSITORY`, if it is in Ducky. When this folder has several projects, the first one gets it. Pull requests of a repository that no project uses are not in Ducky any more.
+Each project keeps its agent tools, tasks, and repository. Pull requests of a repository that no project uses are not in Ducky any more.
 
 ## See what needs you
 
@@ -251,7 +240,7 @@ The page of a project has six tabs. Try them in the [sample project](http://127.
 | **Results**  | [How the work goes, what each step and the Chief of Staff did](#see-how-the-work-of-a-project-goes), the [costs](#see-what-the-work-costs) and [**What the reviewers bring**](#what-the-reviewers-bring) |
 | **Code**     | The pull requests, then the [worktrees](#clean-up-one-project)                                                                                                                                           |
 
-A project that uses Play Console also has the tab [**Crashes**](#see-the-crashes-and-the-anrs). A project without a task list does not have the tab **Tasks**, and one without a code service shows no pull requests.
+A project without a task list does not have the tab **Tasks**, and one without a code service shows no pull requests.
 
 - **The plan** has a small card in **Overview**. It says how many steps are done. Its bar has one part for each step, and the words below say how many work, need you, wait or are ready to merge. **Open the plan** opens the full plan in **Tasks**. Without a plan, or when you refused it, there is no card.
 - **Ready to start** has at most five tasks that are **Ready**, in the same order as [**Up next**](#choose-projects). The tasks that a plan still has to do are not there, nor those whose step is done. A task that you left out, or that a stopped plan did not finish, can be there again. **All tasks** opens the tab **Tasks**.
@@ -2118,7 +2107,7 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
 - Start an agent from the work it is for. In a linked project, open a task and choose **Start**, or open the panel of a pull request or an agent and choose **New agent**. For a question or an idea without a task, use a [conversation of the project](#talk-about-a-project). In a project without a task list, choose [**New work**](#write-the-work-yourself). For other work without a task, start in Paseo or Orca, or create a task first. Ducky still shows the agent.
-- You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request of the followed repository that belongs to no linked project has **Run with dstack** for this. Work that belongs to no linked project starts an independent agent in the project of `DUCKY_REPOSITORY`, in a fresh worktree based on `origin/develop`. Add this project to Ducky first. Until then, the button is disabled and says so. **Investigate with dstack** on a crash or an ANR starts in [the project of its app](#see-the-crashes-and-the-anrs), from `origin/HEAD`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Work that needs a linked PR is available in projects only. Agent instructions can change files.
+- You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request of the followed repository that belongs to no linked project has **Run with dstack** for this. Work that belongs to no linked project starts an independent agent in the project of `DUCKY_REPOSITORY`, in a fresh worktree based on `origin/develop`. Add this project to Ducky first. Until then, the button is disabled and says so. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues while the page of their project is open. On the home page, a change that GitHub does not report with the issue, such as a link between two issues, can take five minutes, and so can any change of an issue [in a quiet project](#when-few-github-requests-are-left). Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky changes a task only to [complete a GitHub issue](#complete-a-task-that-needs-no-pull-request). Starting a run sends work to the orchestrator.
 - Allow one minute for changes of pull requests, also in a project where nothing happens. It can be longer when [few requests are left](#when-few-github-requests-are-left). Ducky lists up to 100 open PRs you authored and 100 that request your review, in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues of each app in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.

@@ -8,7 +8,6 @@ export interface Cases {
   agents?: AgentsCase;
   tasks?: TasksCase;
   code?: CodeCase;
-  crashes?: CrashesCase;
 }
 
 // An open task that the owner wrote, in the list of a project.
@@ -29,12 +28,6 @@ export interface CodeCase {
   number: number;
   branch: string;
   head: string;
-  read: Read;
-}
-
-// An app with one crash.
-export interface CrashesCase {
-  app: string;
   read: Read;
 }
 

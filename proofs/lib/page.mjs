@@ -177,11 +177,11 @@ export function tools(page) {
     openMore: () => openMore(dialog),
     openTask: (title) => openTask(page, title),
     feedback,
-    // Opens the form of a run, from a crash.
-    async investigate(crash = "WebView.onTouchEvent") {
-      await button("Crashes").click();
-      await map.getByText(crash).click();
-      await button("Investigate with dstack").click();
+    // Opens the form of a run that belongs to no project, from a pull request.
+    async runOutside() {
+      await button("Pull requests").click();
+      await map.locator(".pull").filter({ hasText: "#8421" }).click();
+      await button("Run with dstack").click();
     },
     // The form that starts an agent.
     field,

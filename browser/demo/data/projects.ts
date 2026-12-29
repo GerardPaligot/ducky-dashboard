@@ -4,7 +4,6 @@ import {
 } from "../../../shared/schema/projects.ts";
 import { notes, owner, repository } from "./basics.ts";
 import { work } from "./folders.ts";
-import { app } from "./issues.ts";
 import { withServices } from "../../../shared/services.ts";
 
 export const asanaProjects = [
@@ -92,19 +91,15 @@ export const sources: SourceProject[] = [
 ];
 
 export const projects: DuckyProject[] = [
-  // The only one with every service.
-  withServices(
-    {
-      id: "browser",
-      sourceId: android,
-      workspaceId: "ws-0",
-      workspaceName: "Browser UI",
-      tasks: { tracker: "asana", kind: "project", id: "200" },
-      name: "Browser",
-      repository,
-    },
-    { crashes: { app } },
-  ),
+  withServices({
+    id: "browser",
+    sourceId: android,
+    workspaceId: "ws-0",
+    workspaceName: "Browser UI",
+    tasks: { tracker: "asana", kind: "project", id: "200" },
+    name: "Browser",
+    repository,
+  }),
   withServices({
     id: "tablets",
     sourceId: android,

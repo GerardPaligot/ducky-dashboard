@@ -228,8 +228,6 @@ async function world(
   const run: Read = async (command, args) => {
     const text = args.join(" ");
     commands.push(command + " " + text);
-    if (command === "uv")
-      return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (command !== "gh")
       return {
         data: args.includes("workspaces")

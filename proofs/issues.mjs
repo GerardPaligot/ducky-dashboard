@@ -75,7 +75,6 @@ const theirs = issue("example/notes", {
 const snapshot = {
   agents: [],
   bots: [bot("/work/notes", "Builder")],
-  issues: [],
   prs: [pull("example/app"), pull("example/notes")],
   tasks: [
     issue("example/app"),

@@ -221,7 +221,7 @@ test("The owner completes an Asana task, because Ducky never writes there", asyn
       Object.assign(services, {
         getAsanaProject: async () => ({ id: "345", name: "Tasks" }),
         readProjectSources: async () => ({
-          ...{ issues: [], prs: [], errors: {} },
+          ...{ prs: [], errors: {} },
           tasks: [{ id: "42", title: "A private title", url: "" }],
         }),
       });

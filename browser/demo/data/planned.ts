@@ -156,7 +156,7 @@ function plan(
     instructions: "",
   };
   const prompt = launchPrompt(request, {
-    ...{ agents: [], errors: {}, issues: [] },
+    ...{ agents: [], errors: {} },
     ...{ prs, projects: [project], tasks },
   });
   const steps: ApprovedLaunch["workflow"] = on

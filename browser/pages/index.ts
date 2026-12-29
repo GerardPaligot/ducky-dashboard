@@ -1,6 +1,5 @@
 import { agents } from "./Agents.tsx";
 import { devices } from "./Devices.tsx";
-import { anrs, crashes } from "./Issues.tsx";
 import { overview } from "./Overview.tsx";
 import { projects } from "./Projects.tsx";
 import { pullRequests, reviews } from "./PullRequests.tsx";
@@ -16,8 +15,6 @@ export const pages = [
   pullRequests,
   reviews,
   worktrees,
-  crashes,
-  anrs,
   agents,
   team,
   devices,

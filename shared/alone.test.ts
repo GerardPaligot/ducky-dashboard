@@ -25,7 +25,7 @@ const project = withServices({
 });
 const id = workId(uuid(2));
 const data = {
-  ...{ agents: [], issues: [], errors: {}, prs: [], projects: [project] },
+  ...{ agents: [], errors: {}, prs: [], projects: [project] },
   tasks: [{ id, title: "Count the words", text: "On one page.", url: "" }],
 } as unknown as Snapshot;
 const asks = (profile: ProfileId): LaunchRequest => ({

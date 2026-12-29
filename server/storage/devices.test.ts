@@ -71,10 +71,7 @@ async function start(
         return { tasks: [], prs: [], errors: {} };
       },
       async readSources() {
-        return { tasks: [], prs: [], issues: [], errors: {} };
-      },
-      async readTrace() {
-        return "";
+        return { tasks: [], prs: [], errors: {} };
       },
       ...more,
     },
@@ -247,7 +244,6 @@ test("Only a paired device can hide that a pull request is quiet", async (t) => 
     readSources: async () => ({
       tasks: [],
       prs: [pr],
-      issues: [],
       errors: {},
     }),
   });
@@ -354,7 +350,7 @@ async function watched(t: TestContext) {
         ci,
         review: "pending",
       };
-      return { tasks: [], prs: [pr], issues: [], errors: {} };
+      return { tasks: [], prs: [pr], errors: {} };
     },
   });
   const pair = async () => {

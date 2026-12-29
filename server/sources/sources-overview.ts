@@ -1,24 +1,20 @@
 import {
   codeOf,
   codeServices,
-  crashesOf,
   everyTasks,
   tasksIn,
 } from "../../services/index.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { type Health } from "../../shared/schema/health.ts";
-import { issue } from "../../shared/schema/issues.ts";
 import { type Pausable } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { listKey } from "../../shared/tasks.ts";
-import { byKey } from "./cache.ts";
 import { Paused } from "./gate.ts";
 import { Withheld, type Home, type Linked, type Listed } from "./roles.ts";
 import {
   type AgentHints,
   distinct,
   distinctBy,
-  kinds,
   listOf,
   type Reading,
   type Reads,
@@ -29,45 +25,10 @@ import {
 import { type TaskReads } from "./sources-tasks.ts";
 
 export function createOverview(reads: Reads, tasks: TaskReads) {
-  const {
-    codeFor,
-    crashesFor,
-    failed,
-    gate,
-    lateIn,
-    latePulls,
-    lateTasks,
-    notMerged,
-    readsOf,
-    watchedBy,
-  } = reads;
+  const { codeFor, failed, latePulls, lateTasks, notMerged, readsOf } = reads;
   const { relate, withLinked, withoutClosedPRs } = tasks;
 
-  // The key is the app, a space and the kind of its reports.
-  const crashReports = byKey((key: string) => {
-    const [app, kind] = key.split(" ");
-    const load = async () => {
-      gate.check("crashes", app);
-      return crashesFor(app).reports(app, issue.shape.kind.parse(kind));
-    };
-    return watchedBy(crashesOf(app).name)("reports " + key, load)();
-  }, 900);
-  // One sample of each report, by its app and its ID.
-  const samples = byKey(
-    async (key: string) => {
-      const [app, id] = key.split(" ");
-      gate.check("crashes", app);
-      const found = kinds
-        .flatMap((kind) => crashReports.peek(app + " " + kind) ?? [])
-        .find((report) => report.id === id);
-      if (!found) throw Error("Unknown issue");
-      return crashesFor(app).trace(found);
-    },
-    300,
-    undefined,
-    64,
-  );
-  // Reads one repository, list or app of a role. What does not work goes in `errors`, and
+  // Reads one repository or list of a role. What does not work goes in `errors`, and
   // in the state that its projects show.
   async function follow<T>(
     { errors, states }: Reading,
@@ -188,36 +149,6 @@ export function createOverview(reads: Reads, tasks: TaskReads) {
       } else if (list) found.push(list);
     return found;
   }
-  const readApp = (app: string, reading: Reading) => {
-    const { errors: place } = crashesOf(app);
-    const { explain } = crashesFor(app);
-    return follow(
-      ...([reading, "crashes", app] as const),
-      () => {
-        const times = kinds.flatMap(
-          (kind) => crashReports.readAt(app + " " + kind) ?? [],
-        );
-        return times.length ? Math.min(...times) : undefined;
-      },
-      async (own) =>
-        (
-          await Promise.all(
-            kinds.map((kind) =>
-              crashReports(
-                app + " " + kind,
-                lateIn(own, place, (error, readAt) =>
-                  explain(error, app, readAt),
-                ),
-              ).catch((error: unknown) => {
-                if (!(error instanceof Paused))
-                  own[place] ??= explain(error, app);
-                return [];
-              }),
-            ),
-          )
-        ).flat(),
-    );
-  };
   async function readSources(
     agentTaskIds: string[] = [],
     hints?: AgentHints,
@@ -230,11 +161,11 @@ export function createOverview(reads: Reads, tasks: TaskReads) {
   > {
     const errors: Snapshot["errors"] = {};
     const states: States = {
-      ...{ tasks: new Map(), code: new Map(), crashes: new Map() },
+      ...{ tasks: new Map(), code: new Map() },
     };
     const reading = { errors, states };
     const repositories = distinct(projects.map((p) => p.repository));
-    const [lists, healthRows, prs, issues] = await Promise.all([
+    const [lists, healthRows, prs] = await Promise.all([
       Promise.all(
         everyTasks().map(async (service) => ({
           service,
@@ -243,11 +174,6 @@ export function createOverview(reads: Reads, tasks: TaskReads) {
       ),
       readHealths(repositories, errors),
       readPersonalPRs(repositories, reading),
-      Promise.all(
-        distinct(projects.flatMap((p) => p.services?.crashes?.app ?? [])).map(
-          (app) => readApp(app, reading),
-        ),
-      ).then((lists) => lists.flat()),
     ]);
     // The code does not answer at all, which one notice says.
     if (codeServices().some((s) => errors[s.errors])) delete errors.health;
@@ -335,7 +261,6 @@ export function createOverview(reads: Reads, tasks: TaskReads) {
     return {
       tasks: await withoutClosedPRs(tasks, prs),
       prs,
-      issues,
       health: healthRows,
       errors,
       taskLists: Object.fromEntries(
@@ -348,5 +273,5 @@ export function createOverview(reads: Reads, tasks: TaskReads) {
       ],
     };
   }
-  return { crashReports, readSources, samples };
+  return { readSources };
 }

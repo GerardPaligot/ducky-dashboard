@@ -17,7 +17,7 @@ import { busyTasks, projectFor, projectProblem, withWorkflow } from "./work.ts";
 // The work of a project without a code service, which stays on this Mac.
 
 const everything = (more: Partial<Snapshot> = {}): Snapshot => ({
-  ...{ agents: [], issues: [], prs: [], tasks: [task], projects: [project] },
+  ...{ agents: [], prs: [], tasks: [task], projects: [project] },
   // Nobody waits for the pull requests of other projects.
   errors: { prs: "GitHub did not answer." },
   workflows: { saved: [workflow], runs: [] },

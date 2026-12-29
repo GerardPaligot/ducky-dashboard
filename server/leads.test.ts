@@ -233,7 +233,6 @@ test("The state holds nothing of another project, and no account, address or key
     projects,
     csrf: "KEY",
     errors: { asana: "ACCOUNT cannot read this" },
-    issues: [],
     tasks: [
       {
         ...issue("example/app", 1, "Ask person@example.com about it"),

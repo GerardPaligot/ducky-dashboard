@@ -171,7 +171,6 @@ export function start(
           title: "Task",
           url: "",
         })),
-        issues: [],
         errors: {},
         projects: [project(f.root)],
         csrf: "",

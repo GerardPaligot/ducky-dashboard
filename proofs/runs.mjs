@@ -1,21 +1,17 @@
 import assert from "node:assert/strict";
-import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
 // A run outside any project: its form, its defaults, its start and its panel.
 await proveDemo(async (demo) => {
-  const { page, map, dialog, button, shot, investigate } = demo;
+  const { page, map, dialog, button, shot, runOutside } = demo;
   const { provider, model, reasoning, adjust } = demo;
   const use = (name) =>
     dialog
       .getByRole("group", { name: "What does the agent do?" })
       .getByRole("radio", { name: new RegExp("^" + name) });
-  await investigate();
-  assert.match(
-    await dialog.getByRole("textbox").inputValue(),
-    /android-vitals/,
-  );
+  await runOutside();
+  assert.match(await dialog.getByRole("textbox").inputValue(), /\/pull\/8421/);
   await use("Write the design").check();
   await adjust();
   await model.selectOption("demo-codex");
@@ -30,7 +26,7 @@ await proveDemo(async (demo) => {
   await button("Save defaults").click();
   await shot("global-launch");
   await page.reload();
-  await investigate();
+  await runOutside();
   assert(await use("Write the code").isChecked());
   await adjust();
   assert.equal(await provider.inputValue(), "codex");
@@ -70,29 +66,17 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 });
 
-// Outside the demo: no answer at first, then a report, a stop and a run.
+// Outside the demo: no answer at first, then a stop and a run.
 await prove(async (tools) => {
   const { page, base, requests, map, dialog, button } = tools;
   const { model, reasoning, adjust, readPrompt } = tools;
   await page.goto(base);
   await page.getByRole("alert").waitFor();
   assert(requests.some((r) => r.endsWith("/api/snapshot")));
-  const synthetic = await answerOverview(page);
-  synthetic.projects = [
-    withServices(
-      {
-        ...{ id: "crashing", name: "Example", repository: "example/app" },
-        ...{ sourceId: "p1", workspaceId: "p1", workspaceName: "Base" },
-        tasks: { tracker: "github" },
-      },
-      { crashes: { app: "com.example.app" } },
-    ),
-  ];
+  await answerOverview(page);
   const mutations = [];
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (req.url().includes("/api/trace?"))
-      return route.fulfill({ json: { trace: "Sample text" } });
     if (req.url().endsWith("/api/action") && req.method() === "POST") {
       mutations.push([req.headers()["x-ducky-token"], req.postDataJSON()]);
       return route.fulfill({ json: { id: "example" } });
@@ -101,18 +85,6 @@ await prove(async (tools) => {
   });
   await page.reload();
   await map.getByText(/Source notices/).waitFor();
-  await map.getByText("Crash sample").click();
-  await button("Sample report").click();
-  await dialog.getByText("Sample text").waitFor();
-  // The agent starts in the project that has this app.
-  await dialog.getByText(/^Example · CRASH/).waitFor();
-  await button("Investigate with dstack").click();
-  await dialog.getByText("Example · Play Console").waitFor();
-  await button("Start run").click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-  const [[, crash]] = mutations.splice(0);
-  assert.equal(crash.projectId, "crashing");
-  assert.equal(crash.taskId, undefined);
   await map.getByText("Test session").click();
   assert.equal(await dialog.getByRole("textbox").count(), 0);
   assert.equal(

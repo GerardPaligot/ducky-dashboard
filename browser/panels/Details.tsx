@@ -1,7 +1,6 @@
 import { isWritten } from "../../shared/tasks.ts";
-import { crashesOf } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -10,9 +9,8 @@ import {
   Square,
   Zap,
 } from "lucide-react";
-import { z } from "zod";
 import { client } from "../lib/client.ts";
-import { demoMode, read, send } from "../lib/connection.ts";
+import { demoMode, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
@@ -44,7 +42,6 @@ import { taskHash } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { type Linked } from "../lib/screen.ts";
-import { crashProject } from "../lib/services.ts";
 import { subjectOf } from "../lib/stage-subject.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
@@ -288,7 +285,7 @@ function Details({
   data,
   project,
 }: {
-  entry: Extract<Entry, { kind: "Agent" | "PR" | "Issue" }>;
+  entry: Extract<Entry, { kind: "Agent" | "PR" }>;
   data: Snapshot;
   // The project on screen, when it has this item.
   project?: DuckyProject;
@@ -297,28 +294,11 @@ function Details({
   const botOf = useBotOf();
   // Every agent, because another project can share the worktree.
   const { agents } = overview;
-  // Where a run starts. A project page starts its agents in another way, but not the one
-  // that investigates a crash.
+  // Where a run starts. A project page starts its agents in another way.
   const checkout = checkoutOf(overview)?.repository;
-  const readOnly = !!projectId && !["Agent", "Issue"].includes(entry.kind);
+  const readOnly = !!projectId && entry.kind !== "Agent";
   const related = linked(entry, data);
-  const bound =
-    entry.kind === "PR" || entry.kind === "Agent"
-      ? (project ?? projectFor(entry, data))
-      : undefined;
-  const issue = entry.kind === "Issue" ? entry.value : undefined;
-  const crashed = issue && crashProject(issue, overview, project?.id);
-  const trace = useQuery({
-    queryKey: ["trace", key(entry)],
-    enabled: false,
-    retry: false,
-    queryFn: () =>
-      read(
-        "/api/trace?" +
-          new URLSearchParams({ app: issue?.app ?? "", id: issue?.id ?? "" }),
-        z.object({ trace: z.string() }),
-      ),
-  });
+  const bound = project ?? projectFor(entry, data);
   const { value: v } = entry;
   // The conversation of a project or of a task does no work to read, send or finish here.
   const chat = entry.kind === "Agent" && !!entry.value.chat;
@@ -331,9 +311,7 @@ function Details({
   const problem =
     entry.kind === "Agent"
       ? toolProblem(entry.value.orchestrator, overview)
-      : crashed
-        ? projectProblem(crashed, overview)
-        : followedProblem(overview);
+      : followedProblem(overview);
   const neighbours =
     entry.kind === "Agent" && entry.value.workspace
       ? agents.filter(
@@ -357,7 +335,7 @@ function Details({
     </button>
   );
   // Global runs start in this checkout, so they cannot work on another
-  // repository's PR or issue.
+  // repository's PR.
   const foreign =
     entry.kind === "PR" &&
     !bound &&
@@ -376,11 +354,7 @@ function Details({
         v.url &&
         /^https:\/\//.test(v.url) && (
           <a href={v.url} rel="noreferrer" target="_blank">
-            Open{" "}
-            {entry.kind === "PR"
-              ? codeNameAt(entry.value.url)
-              : crashesOf(entry.value.app).name}{" "}
-            <ArrowUpRight />
+            Open {codeNameAt(entry.value.url)} <ArrowUpRight />
           </a>
         )}
       {entry.kind === "Agent" && (
@@ -473,33 +447,6 @@ function Details({
           )}
         </>
       )}
-      {entry.kind === "Issue" && (
-        <>
-          <p>
-            {crashed && crashed.name + " · "}
-            {entry.value.kind.toUpperCase()} · {entry.value.users ?? "—"} users
-            · {entry.value.events ?? "—"} events
-          </p>
-          <code>{entry.value.version}</code>
-          {entry.value.details && <pre>{entry.value.details}</pre>}
-          {!demoMode && (
-            <>
-              <button
-                className="secondary"
-                disabled={trace.isFetching}
-                onClick={() => trace.refetch()}
-              >
-                Sample report
-              </button>
-              {trace.isError ? (
-                <p role="alert">Sample unavailable</p>
-              ) : (
-                trace.data?.trace && <pre>{trace.data.trace}</pre>
-              )}
-            </>
-          )}
-        </>
-      )}
       {entry.kind === "Agent" && <Overlaps entry={entry} data={data} />}
       {entry.kind === "Agent" && (
         <Publish agent={entry.value} data={data} source={entry} />
@@ -519,7 +466,7 @@ function Details({
           />
         </div>
       )}
-      {bound && !chat && (entry.kind === "PR" || entry.kind === "Agent") && (
+      {bound && !chat && (
         <AgentActions project={bound} data={data} source={entry} />
       )}
       {entry.kind === "PR" &&
@@ -563,9 +510,9 @@ function Details({
             onClick={() => show({ kind: "start", entry })}
           >
             <Zap />
-            {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
+            Run with dstack
           </button>
-          <Reason projectId={crashed?.id}>{problem}</Reason>
+          <Reason>{problem}</Reason>
         </>
       )}
     </>

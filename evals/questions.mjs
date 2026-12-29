@@ -85,7 +85,6 @@ const promptOf = (profile, instructions) =>
     {
       agents: [],
       errors: {},
-      issues: [],
       prs: [],
       tasks: [],
       projects: [project],

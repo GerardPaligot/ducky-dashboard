@@ -33,12 +33,12 @@ const servicesOf = ({ map, dialog, page, button }) => ({
 
 // The column, a pause, and what the menu shows.
 const column = proveDemo(async (demo) => {
-  const { page, map, nav, dialog, button, shot } = demo;
-  const { wide, narrow, fits, tabs } = demo;
+  const { page, map, dialog, button, shot } = demo;
+  const { wide, narrow, fits, tabs, rows } = demo;
   const { part, openProject } = servicesOf(demo);
   const row = (name) => part.getByRole("listitem").filter({ hasText: name });
   await openProject("Browser");
-  for (const name of ["Paseo", "Orca", "Asana", "GitHub", "Play Console"])
+  for (const name of ["Paseo", "Orca", "Asana", "GitHub"])
     await row(name).waitFor();
   assert.equal(await part.getByRole("button", { name: /service/ }).count(), 1);
   const [content, box] = await Promise.all([
@@ -48,15 +48,12 @@ const column = proveDemo(async (demo) => {
   assert(box.x >= content.x + content.width, "The column is at the right.");
   assert(await fits(map));
   await shot("column-dark");
-  await tabs.getByText("Crashes").click();
-  await map.getByText("WebView.onTouchEvent").waitFor();
-  await shot("crashes-dark");
+  await tabs.getByText("Tasks").click();
 
-  // A pause shows since when, and the reports stay.
-  await part.getByRole("button", { name: "Pause crashes" }).click();
-  await row("Play Console").getByText("No crash is read.").waitFor();
-  await map.getByText("WebView.onTouchEvent").waitFor();
-  await map.getByText(/^The crashes of Browser are paused\./).waitFor();
+  // A pause shows since when, and the tasks stay.
+  await part.getByRole("button", { name: "Pause tasks" }).click();
+  await row("Asana").getByText("No task is read").waitFor();
+  await rows.getByText("Fix native input").waitFor();
   await part.getByRole("button", { name: "Pause code" }).click();
   await row("Code").getByText("Workflows, planned agents").waitFor();
   await shot("paused-dark");
@@ -69,22 +66,12 @@ const column = proveDemo(async (demo) => {
     .waitFor();
   await shot("merge-paused-dark");
   await button("Cancel").click();
-  await tabs.getByText("Crashes").click();
   await part.getByRole("button", { name: "Turn on code" }).click();
   await part.getByRole("button", { name: "Pause code" }).waitFor();
 
-  // An agent starts on a crash from here too.
-  await map.getByText("WebView.onTouchEvent").click();
-  await button("Investigate with dstack").click();
-  await dialog.getByText("Browser · Play Console").waitFor();
-  await shot("investigate-dark");
-  await button("Cancel").click();
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-
   // One line on a phone, above the tabs.
   await narrow();
-  const line = part.getByRole("button", { name: "5 services, 1 paused" });
+  const line = part.getByRole("button", { name: "4 services, 1 paused" });
   await line.waitFor();
   assert.equal(await row("Asana").isVisible(), false);
   const [top, below] = await Promise.all([
@@ -102,21 +89,11 @@ const column = proveDemo(async (demo) => {
   await wide();
   await button("Light mode").click();
   await shot("column-light");
-
-  // A project without crashes has no tab for them.
-  await openProject("notes");
-  await row("GitHub Issues").waitFor();
-  assert.equal(await row("Play Console").count(), 0);
-  assert.equal(await tabs.getByText("Crashes").count(), 0);
-  await nav.getByRole("button", { name: "Crashes" }).click();
-  await map.getByText("Browser", { exact: true }).first().waitFor();
-  await shot("all-crashes-light");
 });
 
 // The form of a project that is in Ducky, with the keyboard too.
 const form = proveDemo(async (demo) => {
-  const { page, map, nav, dialog, button, shot, narrow, wide, fits, tabs } =
-    demo;
+  const { page, map, dialog, button, shot, narrow, wide, fits } = demo;
   const { part, line, openForm } = servicesOf(demo);
   const save = button("Save");
   await openForm("Browser");
@@ -125,7 +102,6 @@ const form = proveDemo(async (demo) => {
   await line("Code")
     .getByText(/from the origin of the folder/)
     .waitFor();
-  await line("Crashes").getByText("com.example.browser").waitFor();
   await shot("form-dark");
 
   // Its list has work, so another one is refused, and nothing changes.
@@ -139,58 +115,29 @@ const form = proveDemo(async (demo) => {
   await shot("refused-dark");
   await button("Cancel").click();
 
-  // The app is checked before anything is saved.
+  // The keyboard reaches a choice of the form.
   await openForm("notes");
-  await line("Crashes").getByText("None").waitFor();
   async function reach(target) {
     for (let i = 0; i < 40 && !(await focused(target)); i++)
       await page.keyboard.press("Tab");
     assert(await focused(target));
   }
-  await reach(button("Change crashes"));
+  await reach(button("Change agents"));
   await page.keyboard.press("Enter");
-  await reach(dialog.getByLabel("None"));
-  await page.keyboard.press("ArrowDown");
-  const app = dialog.getByLabel("ID of the app");
-  await reach(app);
-  await page.keyboard.type("notes");
-  await dialog.getByText("This is not the ID of an app.").waitFor();
-  assert(await save.isDisabled());
-  await app.fill("com.example.private");
-  await reach(save);
-  await page.keyboard.press("Enter");
-  await dialog.getByText("does not show this app to your account").waitFor();
-  await narrow();
-  assert(await fits(dialog));
-  await shot("app-phone-dark");
-  await wide();
-  await app.fill("com.example.notes");
-  await button("Change agents").click();
   await dialog.getByLabel(/^Orca/).check();
   await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
   await dialog.getByLabel(/^Paseo/).uncheck();
   await dialog.getByText(/^Agents at work in Paseo stay/).waitFor();
   await shot("changed-dark");
-  await save.click();
+  await narrow();
+  assert(await fits(dialog));
+  await wide();
+  await reach(save);
+  await page.keyboard.press("Enter");
   await dialog.waitFor({ state: "hidden" });
   await map.getByText("notes", { exact: true }).click();
   await part.getByText("Orca").waitFor();
   assert.equal(await part.getByText("Paseo", { exact: true }).count(), 0);
-  await tabs.getByText("Crashes").waitFor();
-
-  // Without an app in any project, the menu has no crash.
-  for (const name of ["Browser", "notes"]) {
-    await openForm(name);
-    await button("Change crashes").click();
-    await dialog.getByLabel("None").check();
-    await save.click();
-    await dialog.waitFor({ state: "hidden" });
-  }
-  assert.equal(await nav.getByRole("button", { name: "Crashes" }).count(), 0);
-  assert.equal(
-    await page.locator(".sources").getByText("Play Console").count(),
-    0,
-  );
 });
 
 // A project loses its services one by one with the keyboard, and gets its code back.
@@ -225,7 +172,7 @@ const none = proveDemo(async (demo) => {
   await shot("none-code-dark");
   await press(button("Change agents"));
   await press(line("Agents").getByLabel("None"), { use: "Space" });
-  await line("Agents").getByText("You can still read the crashes.").waitFor();
+  await line("Agents").getByText("Nothing starts an agent.").waitFor();
   await line("Agents")
     .getByText(/^Agents at work in .* stay/)
     .waitFor();
@@ -345,11 +292,10 @@ const problem = prove(async (tools) => {
   await button("Projects").click();
 });
 
-// The tasks of a project whose workspace is gone keep their app, and the search of Asana
-// says why it fails.
+// The tasks of a project whose workspace is gone can be linked again, and the search of
+// Asana says why it fails.
 const relink = prove(async (tools) => {
   const { page, base, dialog, button, shot } = tools;
-  const line = (name) => dialog.getByRole("group", { name, exact: true });
   const root = "/work/app";
   const sent = [];
   let works = false;
@@ -380,12 +326,12 @@ const relink = prove(async (tools) => {
           {
             ...{ name: "App", workspaceId: "/work/gone", workspaceName: "Old" },
             tasks: { tracker: "asana", kind: "project", id: "7" },
-            ...{ gone: true, app: "com.example.app" },
+            gone: true,
           },
         ],
       });
     return answer({
-      ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+      ...{ agents: [], prs: [], tasks: [], projects: [] },
       ...{ sources: [], errors: {}, csrf: "proof" },
     });
   });
@@ -398,17 +344,10 @@ const relink = prove(async (tools) => {
   works = true;
   await button("Retry").click();
   await dialog.getByRole("button", { name: /^App Project/ }).click();
-  await line("Crashes").getByText("com.example.app").waitFor();
   await shot("relink-dark");
   await button("Add").click();
   await dialog.getByText("Proof").waitFor();
-  assert.equal(sent[0].app, "com.example.app");
-  // The owner can still choose no app.
-  await button("Change crashes").click();
-  await line("Crashes").getByLabel("None").check();
-  await button("Add").click();
-  await page.waitForTimeout(300);
-  assert.equal(sent[1].app, undefined);
+  assert.equal(sent[0].tasks.id, "7");
 });
 
 await Promise.all([column, form, none, problem, relink]);

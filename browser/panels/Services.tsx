@@ -5,8 +5,6 @@ import {
   AgentsChoice,
   chosenTasks,
   CodeChoice,
-  CrashesChoice,
-  crashesReady,
   listedWith,
   LostList,
   taskOptions,
@@ -15,7 +13,6 @@ import {
   toolsIn,
   withoutAgents,
   withoutTasks,
-  type Crashes,
   type Listed,
   type Tools,
 } from "../components/ServiceChoices.tsx";
@@ -128,9 +125,8 @@ function Form({
       : {},
   );
   const list = found[tracker];
-  const [crashes, setCrashes] = useState<Crashes>(services.crashes?.app);
   const [opened, setOpened] = useState<
-    Partial<Record<"tools" | "tasks" | "code" | "crashes", boolean>>
+    Partial<Record<"tools" | "tasks" | "code", boolean>>
   >({});
   const { label, lists, words } = tasksIn({ tracker });
   const tasks = chosenTasks(tracker, list, project.sourceId);
@@ -139,7 +135,6 @@ function Form({
     tools: wanted !== "none" && !chosen.length,
     tasks: !tasks,
     code: false,
-    crashes: !crashesReady(crashes),
     ...opened,
   };
   const saving = useMutation({
@@ -165,10 +160,7 @@ function Form({
     .map((t) => t.id);
   const removed = used.filter((id) => !chosen.includes(id));
   const moved = tasks && !sameSource(tasks, before);
-  const ready =
-    (wanted === "none" || chosen.length > 0) &&
-    !!tasks &&
-    crashesReady(crashes);
+  const ready = (wanted === "none" || chosen.length > 0) && !!tasks;
   return (
     <>
       <fieldset disabled={busy}>
@@ -270,16 +262,6 @@ function Form({
             </>
           }
         />
-        <CrashesChoice
-          value={crashes}
-          open={open.crashes}
-          toggle={toggle("crashes")}
-          onChange={(value) => {
-            setCrashes(value);
-            setOpened({ ...opened, crashes: true });
-            saving.reset();
-          }}
-        />
         {chosen.length > 0 && !usable && (
           <p role="alert" className="waiting">
             {toolList(chosen)} does not answer now, so nothing can start in this
@@ -302,7 +284,7 @@ function Form({
           onClick={() =>
             saving.mutate({
               ...{ projectId: project.id, tools: chosen, tasks: tasks! },
-              ...{ code: code ? undefined : "none", app: crashes?.trim() },
+              code: code ? undefined : "none",
             })
           }
         >

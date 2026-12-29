@@ -4,8 +4,7 @@ import { CircleCheck, ListChecks } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
-import { appId } from "../../shared/schema/services.ts";
-import { codeName, crashServices, tasksIn } from "../../services/index.ts";
+import { codeName, tasksIn } from "../../services/index.ts";
 import {
   foundList,
   type FoundList,
@@ -38,11 +37,13 @@ const listed = (names: (string | false)[]) =>
 
 // What a project without a service of a role still does.
 export const withoutAgents = (has: { list: boolean; code: boolean }) =>
-  `Nothing starts an agent. You can still read the ${listed([
-    has.list && "tasks",
-    has.code && "pull requests",
-    "crashes",
-  ])}.`;
+  "Nothing starts an agent." +
+  (has.list || has.code
+    ? ` You can still read the ${listed([
+        has.list && "tasks",
+        has.code && "pull requests",
+      ])}.`
+    : "");
 
 export const withoutTasks = (agents: boolean) =>
   agents
@@ -354,81 +355,3 @@ export const CodeChoice = ({
     </div>
   </Choice>
 );
-
-// The app that the owner typed, or undefined for a project without crashes.
-export type Crashes = string | undefined;
-
-export const crashesReady = (crashes: Crashes) =>
-  crashes === undefined || appId.safeParse(crashes.trim()).success;
-
-export function CrashesChoice({
-  value,
-  open,
-  toggle,
-  onChange,
-}: Line & { value: Crashes; onChange: (value: Crashes) => void }) {
-  const app = value?.trim();
-  const [{ example, name }] = crashServices();
-  const wrong = !!app && !crashesReady(app);
-  return (
-    <Choice
-      name="Crashes"
-      open={open}
-      change={toggle}
-      text={
-        value === undefined ? (
-          <b>None</b>
-        ) : (
-          <>
-            <b>{name}</b>
-            <small className={app && !wrong ? "" : "waiting"}>
-              {app && !wrong ? app : "Enter the ID of the app."}
-            </small>
-          </>
-        )
-      }
-    >
-      <div className="flex flex-wrap gap-3">
-        {(
-          [
-            ["None", undefined],
-            [name, value ?? ""],
-          ] as const
-        ).map(([label, next]) => (
-          <label key={label}>
-            <input
-              type="radio"
-              name="crashes"
-              checked={(value === undefined) === (next === undefined)}
-              onChange={() => onChange(next)}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-      {value !== undefined && (
-        <>
-          <input
-            aria-label="ID of the app"
-            aria-invalid={wrong}
-            placeholder={example}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-          />
-          {wrong ? (
-            <small role="alert">
-              This is not the ID of an app. It looks like {example}.
-            </small>
-          ) : (
-            <small>
-              Ducky checks that it can read this app before it saves.
-            </small>
-          )}
-        </>
-      )}
-    </Choice>
-  );
-}

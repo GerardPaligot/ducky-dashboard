@@ -308,7 +308,6 @@ export function createSnapshots(
       },
       assignments,
       agents: rows,
-      issues: [],
       projects: [project],
       csrf,
     };

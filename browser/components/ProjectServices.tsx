@@ -34,7 +34,6 @@ const stateOf = ({ pausedAt, problem, readAt }: ServiceStatus) =>
 const effects = {
   tasks: "No task is read, and no planned agent starts.",
   code: "Workflows, planned agents and merges wait.",
-  crashes: "No crash is read.",
 };
 
 function Service({

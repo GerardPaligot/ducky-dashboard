@@ -169,7 +169,7 @@ export function formatExcess(
       includeRelated: false,
     },
     {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, prs: [], tasks: [] },
       projects: [
         withServices({
           ...{ id: projectId, sourceId: "", workspaceId: "", name: "" },

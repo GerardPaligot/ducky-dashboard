@@ -21,7 +21,6 @@ async function start(t: TestContext) {
           url: "",
         })),
         prs: [],
-        issues: [],
         errors: {},
       }),
     },

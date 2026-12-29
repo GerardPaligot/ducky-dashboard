@@ -53,7 +53,7 @@ async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
       instructions: "",
       ...more,
     };
-    const data = { agents: [], tasks: [], issues: [], errors: {} };
+    const data = { agents: [], tasks: [], errors: {} };
     const prompt = launchPrompt(value, { ...data, findings, prs, projects });
     return { ...value, prompt };
   };
