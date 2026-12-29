@@ -47,7 +47,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 4. `keepCommit` holds that commit with a reference below `refs/ducky/early/`, so Git cannot remove it. `finish` drops it. `dropStarts` drops those of the tasks that are over, after the removal of a worktree and before each early start.
 5. `fillEarly` changes the prompt just before the start. It says which code the worktree has. With a design, the builder gets the start of the designer.
 6. `run.early` has the start, the depth and `from`, the launches below it. [The review](reviews.md#a-start-from-code-that-is-not-merged-yet) and the step `update` read it. A **Try again** of the earlier step gives it new IDs, and `moveEarly` puts them there.
-7. The first plan with such a wait raises the format of the database to 29, because an older release cannot read it.
+7. The first plan with such a wait raises the format of the database to 30, because an older release cannot read it.
 
 ## The page
 

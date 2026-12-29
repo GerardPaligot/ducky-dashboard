@@ -182,7 +182,7 @@ test("Each bot that chooses gets the files at a commit of the default branch, an
   }
   for (const profile of [
     ...(["compass-tester", "compass-writer", "compass-finder"] as const),
-    ...(["block-fixer", "lesson-finder"] as const),
+    ...(["block-fixer", "lesson-finder", "test-checker"] as const),
   ])
     assert.equal(names(profile), "", profile);
   assert.equal(names("custom", { existingAgentId: "a" }), "");

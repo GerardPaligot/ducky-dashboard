@@ -80,8 +80,12 @@ export const compass = 27;
 // Until this format, nobody tested a reviewer on known bugs.
 const bugTests = 28;
 
+// Until this format, a reviewer of a workflow did the only review of its kind, and no bot
+// checked the tests of a change.
+const testChecks = 29;
+
 // Until this format, no step of a plan started from code that was not merged yet.
-export const early = 29;
+export const early = 30;
 
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
@@ -117,6 +121,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "compass-tester": compass,
   "commit-reviewer": bugTests,
   "finding-matcher": bugTests,
+  "test-checker": testChecks,
 };
 
 // The same for each kind, without those that came with the kinds.
@@ -154,6 +159,8 @@ export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
 type Steps = {
   design?: unknown;
   review?: (string | { profile: ProfileId })[];
+  // What the reviewers of a saved workflow do, when that is not the usual.
+  uses?: Record<string, ProfileId>;
   final?: unknown;
   local?: { stays?: true };
   update?: unknown;
@@ -162,7 +169,7 @@ type Steps = {
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
 const stepsSince = (steps: Steps = {}) => {
-  const { design, review = [], final, local: inDucky, update } = steps;
+  const { design, review = [], uses, final, local: inDucky, update } = steps;
   return Math.max(
     design ? designs : 0,
     update ? early : 0,
@@ -170,6 +177,7 @@ const stepsSince = (steps: Steps = {}) => {
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
     promptsSince(steps),
+    uses ? testChecks : 0,
     // The bots of a workflow raised it themselves.
     ...review.map((step) =>
       typeof step === "string" ? 0 : (usesSince[step.profile] ?? 0),

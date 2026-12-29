@@ -48,6 +48,9 @@ export const workflow = z.strictObject({
   review: reviewersOf(z.uuid()).refine(
     (ids = []) => new Set(ids).size === ids.length,
   ),
+  // What a reviewer does, by the ID of its bot. Only when that is not the first review of its
+  // kind, so a workflow without this choice stays as it was.
+  uses: z.record(z.uuid(), z.enum(profiles.map((p) => p.id))).optional(),
   fix: worker.optional(),
   // The teammate that checks the finished work.
   final: z.uuid().optional(),

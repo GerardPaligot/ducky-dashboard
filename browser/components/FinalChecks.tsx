@@ -11,7 +11,7 @@ import {
 } from "../../shared/schema/checks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { askOf, lastCheck, toTryOf } from "../../shared/final.ts";
-import { reportNames } from "../../shared/reports.ts";
+import { reportLabel } from "../../shared/reports.ts";
 import { type ShownReport } from "../../shared/schema/reports.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
@@ -27,7 +27,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { ago, type Entry, offIn } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { MergeButton, MergeNote } from "./Merge.tsx";
-import { reportTones } from "./Reports.tsx";
+import { reportTone } from "./Reports.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { StepBot } from "./Steps.tsx";
 
@@ -111,9 +111,7 @@ function Asked({
           />{" "}
           {report ? (
             <>
-              <span className={reportTones[report.state]}>
-                {reportNames[report.state]}
-              </span>{" "}
+              <span className={reportTone(report)}>{reportLabel(report)}</span>{" "}
               {seeReports && (
                 <button className="inline-action" onClick={seeReports}>
                   See the reports

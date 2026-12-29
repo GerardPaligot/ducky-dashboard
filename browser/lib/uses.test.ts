@@ -51,6 +51,10 @@ test("A pull request from a fork offers nothing that changes or runs its code", 
   // It only reads there.
   assert.deepEqual(usesHere("guardian", "pull", fork), ["security-reviewer"]);
   assert.deepEqual(usesHere("tester", "pull", fork), []);
+  // Its first use stays the one that the form selects.
+  const testing = usesHere("tester", "pull", pull());
+  assert.deepEqual(testing, ["tester", "test-checker"]);
+  assert.equal(mostUseful(testing, pull()), "tester");
   assert.deepEqual(usesHere("designer", "pull", fork), []);
   assert.deepEqual(usesHere("designer", "pull", pull()), [
     "interface-reviewer",

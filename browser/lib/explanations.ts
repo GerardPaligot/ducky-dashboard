@@ -96,6 +96,11 @@ export const explanations = {
     name: "the changed lines",
     text: "Added and removed lines count together. With a list and a number, both must be true.",
   },
+  reviewUse: {
+    name: "what this bot reviews",
+    text: "Each reviewer does one of them. To have both, add a second bot of this kind.",
+    chapter: "check-the-tests-of-a-pull-request",
+  },
   reviewers: {
     name: "the number of reviewers",
     text: "How many bots can review one task. A new number applies to the next tasks.",
