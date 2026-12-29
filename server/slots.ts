@@ -90,7 +90,10 @@ export function committingOf(
 // What says the account of a new agent. Undefined for a message to the agent that wrote the
 // code, which keeps its own.
 export type Launcher =
-  | (Pick<LaunchRequest, "account" | "bot" | "orchestrator" | "provider"> & {
+  | (Pick<
+      LaunchRequest,
+      "account" | "bot" | "model" | "orchestrator" | "provider"
+    > & {
       // The owner asked for it, so no account holds it back.
       byOwner?: true;
     })
@@ -113,12 +116,12 @@ export function answeredBy(
   { launch, step }: Pick<Block, "launch" | "step">,
   projects: Projects,
 ): Launcher {
-  const { agentId, existingAgentId, account, orchestrator, provider } =
+  const { agentId, existingAgentId, account, model, orchestrator, provider } =
     launchAt(run, step, projects, launch) ?? {};
   if (!agentId || existingAgentId || ["code", "commit", "open"].includes(step))
     return;
   return {
-    ...{ orchestrator: orchestrator!, provider: provider! },
+    ...{ orchestrator: orchestrator!, provider: provider!, model },
     account: projects.agentAccount(agentId) ?? account,
   };
 }
@@ -129,6 +132,7 @@ export const heardBy = (
   projects: Projects,
 ): Launcher => ({
   ...{ orchestrator: launch.orchestrator, provider: launch.provider! },
+  model: launch.model,
   account: projects.agentAccount(agentId) ?? launch.account,
 });
 
@@ -407,37 +411,37 @@ export function createSlots({
     );
   }
 
-  // The account that can hold back a start of this plan or run. Undefined when nobody
-  // knows it.
+  // The account that can hold back a start of this plan or run, with its model. Undefined
+  // when nobody knows it.
   function accountOf(
     owner: string,
     sourceId: string | undefined,
     launcher: Launcher,
     catalog: Catalog,
-  ): AccountRef | undefined {
+  ): (AccountRef & { model?: string }) | undefined {
     if (launcher?.byOwner) return;
     if (launcher) {
-      const { orchestrator, provider } = launcher;
+      const { model, orchestrator, provider } = launcher;
       const account =
         launcher.account ??
         (sourceId && projects.preferredAccount(sourceId, launcher));
-      return account ? { orchestrator, provider, account } : undefined;
+      return account ? { orchestrator, provider, account, model } : undefined;
     }
-    const { agentId, orchestrator, provider } =
+    const { agentId, model, orchestrator, provider } =
       projects.assignment(owner) ?? {};
     if (!agentId || !orchestrator || !provider) return;
     const account =
       catalog.agents.find((a) => a.id === agentId)?.account ??
       projects.agentAccount(agentId);
-    return account ? { orchestrator, provider, account } : undefined;
+    return account ? { orchestrator, provider, account, model } : undefined;
   }
 
   // The window that holds back every start with an account now.
   function createOver() {
     const known = quotas.get();
     const { account } = limits.get();
-    return (ref: AccountRef | undefined) =>
-      ref && overQuota(quotaOf(known, ref), account);
+    return (ref: (AccountRef & { model?: string }) | undefined) =>
+      ref && overQuota(quotaOf(known, ref), account, undefined, ref.model);
   }
 
   // What a design still has to start: its builder once it is approved, else a message about

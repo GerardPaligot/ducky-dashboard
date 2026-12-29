@@ -20,7 +20,7 @@ type Ready = {
   projectId: string;
   queue: Queue;
   // The one of its launch.
-  uses: Partial<AccountRef>;
+  uses: Partial<AccountRef> & { model?: string };
 };
 
 const readyPlans = ({ plans }: Snapshot) =>
@@ -48,14 +48,19 @@ const readyReviews = ({ bots, workflows }: Snapshot) =>
 // The account that holds back a start, and why.
 function heldByAccount(
   { limits }: Snapshot,
-  { orchestrator, provider, account }: Ready["uses"],
+  { orchestrator, provider, account, model }: Ready["uses"],
 ) {
   if (!orchestrator || !provider || !account) return;
   const ref = { orchestrator, provider, account };
-  const over = overQuota(quotaOf(quotas, ref), limits!.account);
+  const over = overQuota(
+    quotaOf(quotas, ref),
+    limits!.account,
+    undefined,
+    model,
+  );
   return (
     over && {
-      account: { ...ref, until: over.resetsAt },
+      account: { ...ref, model, until: over.resetsAt },
       note: quotaNote(ref, over),
     }
   );

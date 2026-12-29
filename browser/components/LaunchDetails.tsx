@@ -145,6 +145,7 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
 export function ChosenAccount({
   choice: {
     accounts: { account, orchestrator, provider, query },
+    value,
   },
 }: {
   choice: AgentChoice;
@@ -156,7 +157,10 @@ export function ChosenAccount({
       {query.data?.accounts.length === 1 && (
         <small className="wrap-anywhere">Account · {account.name}</small>
       )}
-      <AccountUse account={{ orchestrator, provider, account: account.id }} />
+      <AccountUse
+        account={{ orchestrator, provider, account: account.id }}
+        model={value.model}
+      />
     </>
   );
 }

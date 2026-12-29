@@ -25,6 +25,11 @@
   color: var(--mid);
   font-size: 12px;
 }
+.quota-windows .quota-group {
+  display: block;
+  margin-top: 4px;
+  color: var(--dim);
+}
 .quota-windows b {
   font-weight: 500;
 }

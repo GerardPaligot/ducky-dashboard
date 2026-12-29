@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resourceId } from "./basics.ts";
+import { resourceId, text } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
 import { accountRef, quotaLimit } from "./quotas.ts";
 
@@ -61,7 +61,13 @@ export const queue = z.object({
   by: z.enum(["switch", "mac", "project"]).optional(),
   // The account that is almost used, when that held it back. Then `by` is absent, because
   // the starts with another account go on. An older release drops this field.
-  account: accountRef.extend({ until: z.iso.datetime().optional() }).optional(),
+  account: accountRef
+    .extend({
+      until: z.iso.datetime().optional(),
+      // The model of the start that waits, because a limit can be about some models only.
+      model: text.optional(),
+    })
+    .optional(),
 });
 
 export type Queue = z.infer<typeof queue>;
