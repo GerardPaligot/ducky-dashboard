@@ -34,7 +34,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { canFollow, settledSteps, shownBlocks } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
-import { isGone } from "./cleanup.ts";
+import { isGone } from "./cleanup-git.ts";
 import { approverIn, decisionOn, returning } from "./decisions.ts";
 import { launch, readyAgents, stepIds, type Planning } from "./launch.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";

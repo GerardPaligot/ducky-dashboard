@@ -25,7 +25,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { pausedReason } from "../shared/services.ts";
 import { type Agents } from "./agents.ts";
 import { chiefFor } from "./blocks.ts";
-import { isGone } from "./cleanup.ts";
+import { isGone } from "./cleanup-git.ts";
 import { approverIn, decisionOn } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { hashOf } from "./leads.ts";

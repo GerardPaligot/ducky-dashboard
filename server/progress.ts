@@ -18,7 +18,7 @@ import { type ShownRun } from "../shared/schema/workflows.ts";
 import { olderProblem, reviewsSecurity } from "../shared/security.ts";
 import { endedAgents } from "../shared/completions.ts";
 import { followedAs } from "../shared/workflows.ts";
-import { isGone } from "./cleanup.ts";
+import { isGone } from "./cleanup-git.ts";
 import { expandHome } from "./config.ts";
 import { unsureTools } from "./messages.ts";
 import { real, type Catalog, type Source } from "./orchestrators/index.ts";
