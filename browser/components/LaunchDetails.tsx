@@ -154,7 +154,7 @@ export function ChosenAccount({
   return (
     <>
       {/* With only one, there is no field that names it. */}
-      {query.data?.accounts.length === 1 && (
+      {query.data?.accounts.length === 1 && !account.unlisted && (
         <small className="wrap-anywhere">Account · {account.name}</small>
       )}
       <AccountUse

@@ -28,7 +28,8 @@ import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
-import { waitingForAccount } from "../shared/waiting.ts";
+import { toolItem, toolName } from "../shared/tool-names.ts";
+import { waitingForAccount, waitingForTool } from "../shared/waiting.ts";
 import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import {
   finalAnswer,
@@ -92,6 +93,9 @@ export type Seen = {
   // The accounts that work waits for, once the owner was told, and the time in milliseconds
   // when the next wait is news again. Absent in what older versions stored.
   quotas?: Record<string, number>;
+  // The tools that work waits for, once the owner was told. Absent in what older versions
+  // stored.
+  tools?: string[];
   // When the last update that went back to the previous version failed, once the owner
   // was told. `observe` keeps it.
   update?: string;
@@ -546,6 +550,21 @@ export async function compare(
     // It can go on for a longer window, and the owner knows it already.
     next.quotas[key] = Math.max(known ?? 0, until);
   }
+  // Once for each tool, until nothing waits for it any more.
+  const tools = new Map(
+    waitingForTool(data)
+      .map(({ detail, tool }) => ({
+        ...{ detail, title: toolName(tool) },
+        item: toolItem(tool),
+      }))
+      .reverse()
+      .map((news) => [news.item, news]),
+  );
+  next.tools = [...tools.keys()];
+  if (seen)
+    for (const news of tools.values())
+      if (!seen.tools?.includes(news.item))
+        found.push({ kind: "tool-missing", ...news });
   if (seen) {
     for (const run of ended.filter(needsLook))
       if (!told(run.id))

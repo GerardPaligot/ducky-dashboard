@@ -67,6 +67,7 @@ import { createSlots } from "./slots.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { createToolReader } from "./tools.ts";
 import { createWorkflows } from "./workflows.ts";
 
 // An agent of a tool that its project does not use any more is still there until it ended
@@ -125,7 +126,7 @@ export function createContext(
     tools,
     workflows,
   } = stores;
-  const slots = createSlots(stores);
+  const slots = createSlots(stores, (ref) => services.tools?.missing(ref));
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
     const linked = projects.list();
@@ -157,6 +158,7 @@ export function createContext(
         projects.assignments(p.id).some((a) => a.orchestrator === tool),
       );
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
+  services.tools = createToolReader(services, stores.toolList, isUsed);
   const costEngine = createCosts(services, stores, wasUsed);
   const resultEngine = createResults(services, stores, costEngine);
   const chats = createChats(stores);

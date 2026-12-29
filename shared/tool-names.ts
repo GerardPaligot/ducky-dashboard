@@ -1,5 +1,10 @@
 import { type Agent } from "./schema/agents.ts";
-import { provider, type Provider, type ToolRef } from "./schema/tools.ts";
+import {
+  orchestratorNames,
+  provider,
+  type Provider,
+  type ToolRef,
+} from "./schema/tools.ts";
 
 export type ToolNames = Record<string, Record<string, string>>;
 
@@ -19,6 +24,14 @@ export function toolName({ orchestrator, provider }: ToolRef): string {
     ? known[provider]
     : provider.charAt(0).toUpperCase() + provider.slice(1);
 }
+
+// The item of its notification, and the key of its card.
+export const toolItem = ({ orchestrator, provider }: ToolRef) =>
+  `Tool:${orchestrator}/${provider}`;
+
+// Why nothing can start with a tool that its orchestrator does not list.
+export const goneTool = (ref: ToolRef) =>
+  `${orchestratorNames[ref.orchestrator]} does not have ${toolName(ref)} now. Install it or turn it on there, or choose another tool.`;
 
 // The tool of an agent, whose `provider` can also name its model. Undefined when nobody
 // knows it, because an account must never pass for a tool.

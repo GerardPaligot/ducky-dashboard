@@ -45,7 +45,7 @@ import {
   type Directory,
 } from "./orchestrators/index.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
-import { heldOf, queue, ranked, withHold } from "./plans-hold.ts";
+import { heldOf, queue, ranked, unconfirmed, withHold } from "./plans-hold.ts";
 import { createStepCheck, stop, type Verdict, wait } from "./plans-steps.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -396,12 +396,8 @@ export function createPlanner(
   function settle({ id, request }: Start) {
     const record = projects.assignment(firstOf(request).requestId);
     if (!record) return false;
-    if (record.status === "started") starts.started(id);
-    else
-      starts.setState(id, {
-        kind: "unconfirmed",
-        reason: `The start was not confirmed, so Ducky does not try again. Check ${orchestratorNames[request.orchestrator]}.`,
-      });
+    if (record.status === "started" && !record.terminal) starts.started(id);
+    else starts.setState(id, unconfirmed(record, request.orchestrator));
     return true;
   }
 

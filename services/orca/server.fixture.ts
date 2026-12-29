@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { paseoProviders } from "../../server/fixture.ts";
 import { memory } from "../../server/repositories.fixture.ts";
+import { usualTools } from "../../server/services.fixture.ts";
 import { folder } from "../../testing/folder.ts";
 
 // One checkout with false commands of Paseo and Orca.
@@ -79,6 +80,7 @@ export function fixture() {
     creating: undefined as Promise<void> | undefined,
     async run(args: string[]) {
       if (state.down) throw state.down;
+      if (args[1] === "installed") return { agents: await usualTools() };
       if (args[0] === "account") {
         if (args[1] === "select" && state.selects) {
           const wanted = args[args.indexOf("--account") + 1];

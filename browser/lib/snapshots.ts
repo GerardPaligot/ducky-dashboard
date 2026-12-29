@@ -27,6 +27,7 @@ import {
 } from "./work.ts";
 import { compassEntry, compassNeed } from "./compass.ts";
 import { lessonEntry } from "./lessonsWork.ts";
+import { toolEntries } from "./missingTools.ts";
 
 const empty: Snapshot = {
   agents: [],
@@ -35,7 +36,12 @@ const empty: Snapshot = {
   errors: {},
 };
 
-export const entriesOf = ({
+export const entriesOf = (data: Snapshot) => [
+  ...toolEntries(data),
+  ...ownEntries(data),
+];
+
+const ownEntries = ({
   agents,
   tasks,
   prs,

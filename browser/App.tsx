@@ -199,6 +199,8 @@ export function App() {
       setSpot(asked.value.id);
       return;
     }
+    if (asked.kind === "Tool")
+      return place({ kind: "missingTool", asked: asked.value });
     // Every page of its projects says it, so the one on screen stays.
     if (asked.kind === "Branch") {
       const { id } = asked.value;
@@ -231,7 +233,8 @@ export function App() {
   // Goes to a project from the panel, and Back returns to where the owner was. Without an
   // item, it shows everything that needs the owner there.
   function visit(id?: string, asked?: Entry) {
-    if (!id || id === projectId) {
+    // Its dialog has the work of every project.
+    if (!id || id === projectId || asked?.kind === "Tool") {
       if (asked) return open(asked);
       setOver(false);
       return showTab("board");

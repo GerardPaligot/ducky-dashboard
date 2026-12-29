@@ -1,3 +1,5 @@
+import { resultItem } from "./completions.ts";
+import { designItem } from "./designs.ts";
 import { lessonItem } from "./lessons.ts";
 import { planItem } from "./plans.ts";
 import { roadmapItem } from "./roadmaps.ts";
@@ -6,42 +8,90 @@ import { profileOf } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { runItem } from "./workflows-words.ts";
 
-// The starts that wait for an account that is almost used, the longest first.
-export function waitingForAccount({
-  lessons,
-  plans,
-  roadmaps = [],
-  workflows,
-}: Snapshot) {
+// Something that can last much longer than a limit of Ducky holds it back: its account is
+// almost used, or its tool is missing. It then keeps nobody else waiting.
+export const isHeldBack = (queue?: Queue) => !!(queue?.account || queue?.tool);
+
+// Every start that waits, with the item of its notification. `of` has its project.
+function starts({ lessons, plans, roadmaps = [], workflows }: Snapshot) {
   const waits = (
     state: { kind: string; note?: string; queue?: Queue },
-    item: string,
-    title: string,
+    more: { item: string; of: { projectId: string }; title: string },
   ) =>
-    state.kind === "waiting" && state.queue?.account
-      ? [
-          {
-            ...{ account: state.queue.account, since: state.queue.since },
-            ...{ item, title, detail: state.note },
-          },
-        ]
+    state.kind === "waiting" && state.queue
+      ? [{ ...more, detail: state.note, queue: state.queue }]
       : [];
   return [
-    ...(plans?.list ?? []).flatMap(({ id, state, title }) =>
-      waits(state, planItem(id), title),
+    ...(plans?.list ?? []).flatMap(({ id, request, state, title }) =>
+      waits(state, { item: planItem(id), of: request, title }),
     ),
-    ...(workflows?.runs ?? []).flatMap(({ id, state, title }) =>
-      waits(state, runItem(id), title),
+    ...(workflows?.runs ?? []).flatMap((run) =>
+      waits(run.state, { item: runItem(run.id), of: run, title: run.title }),
     ),
-    ...(lessons?.list ?? []).flatMap(({ projectId, state }) =>
-      waits(state, lessonItem(projectId), profileOf("lesson-finder").use),
+    ...(lessons?.list ?? []).flatMap((lesson) =>
+      waits(lesson.state, {
+        ...{ item: lessonItem(lesson.projectId), of: lesson },
+        title: profileOf("lesson-finder").use,
+      }),
     ),
     ...roadmaps
       .filter((r) => r.state.kind === "running")
-      .flatMap(({ id, steps }) =>
-        steps.flatMap(({ state, title }) =>
-          waits(state, roadmapItem(id), title),
+      .flatMap((roadmap) =>
+        roadmap.steps.flatMap(({ state, title }) =>
+          waits(state, { item: roadmapItem(roadmap.id), of: roadmap, title }),
         ),
       ),
-  ].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+  ];
 }
+
+const longestFirst = <T extends { since: string }>(list: T[]) =>
+  list.sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+
+// The starts that wait for an account that is almost used, the longest first.
+export const waitingForAccount = (data: Snapshot) =>
+  longestFirst(
+    starts(data).flatMap(({ of: _, queue, ...start }) =>
+      queue.account
+        ? [{ ...start, account: queue.account, since: queue.since }]
+        : [],
+    ),
+  );
+
+// What waits for a tool that is missing, the longest first.
+export const waitingForTool = (data: Snapshot) =>
+  longestFirst(
+    [
+      ...starts(data),
+      ...(data.designs ?? []).flatMap((design) =>
+        design.queue
+          ? [
+              {
+                ...{ item: designItem(design.id), of: design },
+                ...{ title: design.title, detail: design.note },
+                queue: design.queue,
+              },
+            ]
+          : [],
+      ),
+      ...(data.completions ?? []).flatMap((result) =>
+        result.hold?.queue
+          ? [
+              {
+                ...{ item: resultItem(result.id), of: result },
+                ...{ title: result.title, detail: result.hold.note },
+                queue: result.hold.queue,
+              },
+            ]
+          : [],
+      ),
+    ].flatMap(({ of, queue, ...start }) =>
+      queue.tool
+        ? [
+            {
+              ...{ ...start, projectId: of.projectId },
+              ...{ tool: queue.tool, since: queue.since },
+            },
+          ]
+        : [],
+    ),
+  );

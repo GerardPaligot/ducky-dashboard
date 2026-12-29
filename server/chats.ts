@@ -33,9 +33,11 @@ import { hashOf } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
+import { explained } from "./tools.ts";
 import { alone } from "./worktrees.ts";
 
 // The starts that a tool has not answered yet.
@@ -343,7 +345,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const hidden = hiddenIn(projects, catalog, { projectId, orchestrator: tool });
   if (hidden) return refuse(409, hidden.reason);
   const account = await chooseAccount(
-    ...[orchestrator, projects, sourceId, request],
+    ...([services.tools, orchestrator, projects, sourceId, request] as const),
   );
   if (typeof account !== "string") return account;
   const problem = await validateModel(orchestrator, request, account);
@@ -421,12 +423,21 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     }).catch(() => {});
     return ok({ assignment, accountChanged: used !== account || undefined });
   } catch (error) {
+    services.tools?.learnFrom(request, error);
+    if (error instanceof OpenedTerminal) {
+      const opened = {
+        ...{ ...record, workspaceId: sourceId },
+        terminal: true as const,
+      };
+      projects.confirm(opened);
+      return ok({ assignment: opened });
+    }
     if (!(error instanceof NotStarted)) return ok({ assignment: record });
     projects.release(id);
     roadmaps.removeKey(id);
     if (earlier) chats.save(earlier, id);
     else chats.remove(id);
-    throw error;
+    throw explained(services.tools, request, error);
   } finally {
     starting.delete(id);
   }

@@ -135,9 +135,8 @@ async function world(
         busy: [],
       };
     },
-    tools: usualTools,
     accounts: async () => [{ id: "codex", name: "Codex", usable: true }],
-    models: async () => [],
+    ...{ models: async () => [], tools: usualTools },
     createWorkspace: async () => ({ id: "/ducky-test/new", name: "New" }),
     async launch(_source, _base, _branch, request) {
       state.launched.push(request.requestId);
@@ -911,6 +910,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       everything,
       ["/api/talk", "/api/talk", talk],
       ["/api/talk/answers/:agent", "/api/talk/answers/" + agent, talk],
+      ["/api/tools", "/api/tools?orchestrator=paseo"],
       ["/api/update", "/api/update"],
       ["/api/worktrees", "/api/worktrees"],
       ["/api/worktrees/check", "/api/worktrees/check"],

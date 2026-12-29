@@ -8,6 +8,7 @@ import { type Records } from "./records.ts";
 import { type FailureLog } from "./sources/problems.ts";
 import { type Sources } from "./sources/sources.ts";
 import { openProjects } from "./storage/projects.ts";
+import { type ToolReader } from "./tools.ts";
 import { type Updates } from "./updates.ts";
 
 // What Ducky needs from outside. Tests replace a part of it.
@@ -29,6 +30,8 @@ export interface Services extends Sources {
   shared?: boolean;
   // How each service with a launcher is asked now, for the prompts that the page shows.
   ways?: () => Record<string, Way>;
+  // The tools that each orchestrator can start. The context adds it.
+  tools?: ToolReader;
   // Absent when this server is not the live release.
   updates?: Updates;
   // The principles and the goals that an agent of this project reads. The context adds it,

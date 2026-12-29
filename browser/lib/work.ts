@@ -58,6 +58,7 @@ import { type Lesson } from "../../shared/schema/lessons.ts";
 import { compassItem } from "../../shared/compass.ts";
 import { compassQueue } from "./compass.ts";
 import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
+import { toolQueue, type MissingTool } from "./missingTools.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
   type DuckyProject,
@@ -557,7 +558,8 @@ export type Entry =
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
-  | { kind: "Branch"; value: Health & { id: string; title: string } };
+  | { kind: "Branch"; value: Health & { id: string; title: string } }
+  | { kind: "Tool"; value: MissingTool };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -812,6 +814,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Compass"
   )
     return projects.find((p) => p.id === e.value.projectId);
+  // Several projects can wait for the same one.
+  if (e.kind === "Tool") return;
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
   const byWorkspace =
@@ -842,7 +846,8 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
-    e.kind === "Branch"
+    e.kind === "Branch" ||
+    e.kind === "Tool"
   )
     return records;
   if (e.kind === "Agent") {
@@ -909,7 +914,7 @@ const redBranches = (
 export function queue(page: Snapshot, overview = page) {
   const [own] = (page !== overview && page.held) || [];
   const data = own ? projectView(own.projectId, overview) : page;
-  const items = redBranches(data, overview);
+  const items = [...redBranches(data, overview), ...toolQueue(data)];
   for (const plan of data.plans?.list ?? []) {
     if (plan.state.kind === "waiting") continue;
     const { tone, label } = planStatus(plan, false);

@@ -1,3 +1,4 @@
+import { isHeldBack } from "../shared/waiting.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { checkState, lastCheck } from "../shared/final.ts";
@@ -281,14 +282,14 @@ export function createReviews(
     }
   }
 
-  // Which reason of a reviewer the task shows. The page can link to a limit or an account.
+  // Which reason of a reviewer the task shows. The page can link to a limit or an account. A tool that is missing counts as an account.
   // A limit comes first, because it keeps the rank of the reviewers that wait for a place.
   const weightOf = (next: Next) =>
     next.kind !== "waiting" || !next.queue
       ? 0
       : next.queue.by
         ? 2
-        : next.queue.account
+        : isHeldBack(next.queue)
           ? 1
           : 0;
 

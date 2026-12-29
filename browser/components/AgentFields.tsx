@@ -10,6 +10,7 @@ import { toolName } from "../../shared/tool-names.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
+import { toolProblem, useTools } from "../lib/tools.ts";
 import { removedTool } from "../lib/work.ts";
 import {
   AccountField,
@@ -18,6 +19,7 @@ import {
   useAccount,
   type Place,
 } from "./Accounts.tsx";
+import { ProviderField } from "./ProviderField.tsx";
 import {
   OrchestratorSelect,
   defaultOrchestrator,
@@ -77,6 +79,11 @@ export function useAgentChoice({
       setForm((old) => ({ ...old, picks: { ...old.picks, [scope]: id } })),
   });
   const { account } = accounts;
+  const offered = useTools(
+    orchestrator,
+    enabled && tools.includes(orchestrator),
+  );
+  const missing = toolProblem(offered.data, { orchestrator, provider });
   const catalog = useQuery({
     enabled: enabled && !accounts.query.isPending,
     queryKey: ["models", orchestrator, provider, account?.id],
@@ -111,6 +118,8 @@ export function useAgentChoice({
     settings,
     change: (settings: Settings) => setForm({ ...form, settings }),
     accounts,
+    // The tools that its orchestrator can start.
+    offered,
     catalog,
     current,
     levels,
@@ -131,15 +140,17 @@ export function useAgentChoice({
     // The short reason why it cannot start, also while Ducky still reads.
     blocked: !tools.includes(orchestrator)
       ? "Its tool is not available."
-      : accounts.query.isPending
-        ? "Reading the accounts…"
-        : !account
-          ? "It has no account to use."
-          : !unavailable
-            ? undefined
-            : catalog.isPending
-              ? "Reading the models…"
-              : "Its model cannot be used.",
+      : missing
+        ? missing
+        : accounts.query.isPending
+          ? "Reading the accounts…"
+          : !account
+            ? "It has no account to use."
+            : !unavailable
+              ? undefined
+              : catalog.isPending
+                ? "Reading the models…"
+                : "Its model cannot be used.",
     changed:
       orchestrator !== filled.orchestrator ||
       !sameSettings(settings, filled) ||
@@ -151,11 +162,14 @@ export function useAgentChoice({
         ? ("project" in place &&
             removedTool(orchestrator, data, place.project)) ||
           missingTool(orchestrator, tools, where)
-        : (accountProblem(accounts) ??
+        : (missing ??
+          accountProblem(accounts) ??
           lostModel ??
-          (model && (catalog.isError || catalog.data?.length === 0)
+          (model && catalog.isError
             ? "Ducky could not read the models to check this one."
-            : undefined)),
+            : model && catalog.data?.length === 0
+              ? "This tool gives no list of models. Choose its default model."
+              : undefined)),
   };
 }
 
@@ -207,20 +221,7 @@ export function AgentFields({
           }
         >
           {children}
-          <label>
-            Provider
-            <select
-              value={provider}
-              onChange={(e) =>
-                change({
-                  provider: e.target.value,
-                })
-              }
-            >
-              <option value="codex">Codex</option>
-              <option value="claude">Claude Code</option>
-            </select>
-          </label>
+          <ProviderField choice={choice} />
         </div>
       )}
       {choice.showTool && (
@@ -288,7 +289,12 @@ export function AgentFields({
       </div>
       {catalog.isPending ? (
         <small>Loading models…</small>
-      ) : catalog.isError || !catalog.data.length ? (
+      ) : catalog.isSuccess && !catalog.data.length ? (
+        <small role={model && "alert"}>
+          This tool gives no list of models, so it starts with its own default
+          model.
+        </small>
+      ) : catalog.isError ? (
         <small role="alert">
           Models unavailable. Choose the provider default or{" "}
           <button onClick={() => catalog.refetch()}>retry</button>.

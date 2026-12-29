@@ -30,7 +30,9 @@ import {
   type Catalog,
   noDefaultBranch,
 } from "./orchestrators/index.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { explained } from "./tools.ts";
 
 // The checkout where a run from outside a project starts.
 export async function placeRun(
@@ -140,6 +142,7 @@ export async function startRun(
         )
       : undefined;
   const account = await chooseAccount(
+    services.tools,
     orchestrator,
     projects,
     current.project.id,
@@ -176,16 +179,25 @@ export async function startRun(
       }
     : undefined;
   if (record) projects.reserve(record, digest);
-  const { account: used, ...launched } = await orchestrator
+  const answer = await orchestrator
     .launch(source, base, "ducky/global-" + run.requestId, {
       ...run,
       account,
       name,
     })
     .catch((error) => {
-      if (error instanceof NotStarted) projects.release(run.requestId);
-      throw error;
+      services.tools?.learnFrom(run, error);
+      if (error instanceof OpenedTerminal) return error;
+      if (!(error instanceof NotStarted)) throw error;
+      projects.release(run.requestId);
+      throw explained(services.tools, run, error);
     });
+  if (answer instanceof OpenedTerminal) {
+    const { workspaceId } = answer;
+    if (record) projects.confirm({ ...record, workspaceId, terminal: true });
+    return ok({ id: run.requestId, terminal: true });
+  }
+  const { account: used, ...launched } = answer;
   const { agentId } = launched;
   projects.confirmGlobal(run.requestId, agentId);
   if (record) projects.confirm({ ...record, ...launched, status: "started" });

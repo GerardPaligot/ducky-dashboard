@@ -92,10 +92,14 @@ function checkSetups({ directory, projects, services }: Context) {
         why: `${name} uses ${tool}, which does not have this project. Add the project to ${tool}, or choose another tool for ${name}.`,
       };
     const list = await accounts(`${id} ${provider}`, () =>
-      readAccounts(orchestrator, provider),
+      readAccounts(services.tools, orchestrator, provider),
     );
     if (!Array.isArray(list))
-      return { why: `${name}: ${list.body.error}`, unsure: true };
+      // Nobody knows more later about a tool that is gone.
+      return {
+        why: `${name}: ${list.body.error}`,
+        ...(list.status !== 409 && { unsure: true as const }),
+      };
     const account = list.find((a) => a.id === settings.account);
     const what = `${toolName(settings)} account of ${name}`;
     if (account?.unread)

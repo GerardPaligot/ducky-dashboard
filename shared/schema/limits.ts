@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
+import { toolRef } from "./tools.ts";
 import { accountRef, quotaLimit } from "./quotas.ts";
 
 export const mostRunning = 20;
@@ -68,6 +69,9 @@ export const queue = z.object({
       model: text.optional(),
     })
     .optional(),
+  // The tool that is missing, when that held it back. `by` is then absent too, and an older
+  // release drops this field.
+  tool: toolRef.optional(),
 });
 
 export type Queue = z.infer<typeof queue>;

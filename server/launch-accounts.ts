@@ -4,14 +4,19 @@ import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { type Projects } from "./services.ts";
+import { type Projects, type Services } from "./services.ts";
 
 type Failure = { status: number; body: { error: string } };
 
+// The reason when its tool cannot start there now.
 export async function readAccounts(
+  tools: Services["tools"],
   orchestrator: Orchestrator,
   provider: GlobalRequest["provider"],
 ): Promise<AccountChoices["accounts"] | Failure> {
+  await tools?.refresh(orchestrator.id);
+  const missing = tools?.missing({ orchestrator: orchestrator.id, provider });
+  if (missing) return { status: 409, body: { error: missing } };
   const accounts = await orchestrator.accounts(provider).catch(() => null);
   return (
     accounts ?? {
@@ -24,6 +29,7 @@ export async function readAccounts(
 }
 
 export async function chooseAccount(
+  tools: Services["tools"],
   orchestrator: Orchestrator,
   projects: Projects,
   sourceId: string,
@@ -31,7 +37,7 @@ export async function chooseAccount(
   // A planned start tries again when the tool could not check the account.
   planned = false,
 ): Promise<string | Failure> {
-  const accounts = await readAccounts(orchestrator, request.provider);
+  const accounts = await readAccounts(tools, orchestrator, request.provider);
   if (!Array.isArray(accounts)) return accounts;
   const wanted = accounts.find((a) => a.id === request.account);
   if (planned && wanted?.unread)

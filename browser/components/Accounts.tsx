@@ -170,7 +170,12 @@ export function AccountField({
     !gone &&
     (account || !accounts[0]?.usable)
   )
-    return account ? null : (
+    return account?.unlisted ? (
+      <small>
+        {tool} does not list the accounts of{" "}
+        {toolName({ orchestrator, provider })}, so Ducky uses the active one.
+      </small>
+    ) : account ? null : (
       <small role="alert">
         {accounts.length
           ? `The ${toolName({ orchestrator, provider })} account is signed out in ${tool}. Sign in there, then `

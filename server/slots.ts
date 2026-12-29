@@ -19,9 +19,10 @@ import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
-import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { type OrchestratorId, type ToolRef } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { talkJob } from "../shared/talks.ts";
+import { isHeldBack } from "../shared/waiting.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { chiefFor, launchAt } from "./blocks.ts";
@@ -229,10 +230,10 @@ export const reviewerAsked = (
 // Without a bot, the step is a message to the agent that wrote the code.
 export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
 
-// Why a start waits now: for its account, or for a place.
-export type Held = Pick<Queue, "by" | "account"> & { note: string };
+// Why a start waits now: for its tool, for its account, or for a place.
+export type Held = Pick<Queue, "by" | "account" | "tool"> & { note: string };
 
-// Until when an account that was almost used held back a start.
+// Until when an account that was almost used, or a missing tool, held back a start.
 export const heldUntil = (
   {
     heldUntil,
@@ -240,40 +241,44 @@ export const heldUntil = (
   }: { heldUntil?: string; state: { kind: string; queue?: Queue } },
   now: number,
 ) =>
-  state.kind === "waiting" && state.queue?.account
+  state.kind === "waiting" && isHeldBack(state.queue)
     ? now
     : Date.parse(heldUntil ?? "") || 0;
 
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
-export function createSlots({
-  bots,
-  bugTests,
-  compass,
-  completions,
-  designs,
-  lessons,
-  limits,
-  plans,
-  projects,
-  quotas,
-  roadmaps,
-  workflows,
-}: Pick<
-  Stores,
-  | "bots"
-  | "bugTests"
-  | "compass"
-  | "completions"
-  | "designs"
-  | "lessons"
-  | "limits"
-  | "plans"
-  | "projects"
-  | "quotas"
-  | "roadmaps"
-  | "workflows"
->) {
+export function createSlots(
+  {
+    bots,
+    bugTests,
+    compass,
+    completions,
+    designs,
+    lessons,
+    limits,
+    plans,
+    projects,
+    quotas,
+    roadmaps,
+    workflows,
+  }: Pick<
+    Stores,
+    | "bots"
+    | "bugTests"
+    | "compass"
+    | "completions"
+    | "designs"
+    | "lessons"
+    | "limits"
+    | "plans"
+    | "projects"
+    | "quotas"
+    | "roadmaps"
+    | "workflows"
+  >,
+  // Why this tool cannot start now.
+  missing: (ref: ToolRef) => string | undefined = () => undefined,
+) {
   const starts = createStarts({ plans, roadmaps });
   const works = () => worksOf({ designs, projects, workflows });
   const isUndecided = (work: string) => {
@@ -335,6 +340,8 @@ export function createSlots({
     catalog: Catalog,
     launches: ReturnType<typeof launchOf>,
   ) {
+    // Nobody reads what it does, so nothing waits for its end.
+    if (record.terminal) return false;
     const { requestId, agentId, existingAgentId, workspaceId, worktreeId } =
       record;
     // Several launches can work in one worktree, and each one takes its own place.
@@ -411,6 +418,16 @@ export function createSlots({
     );
   }
 
+  // The tool of this start, when it is missing. For a message, the one of its agent.
+  function missingFor(owner: string, launcher: Launcher) {
+    const { orchestrator, provider } =
+      launcher ?? projects.assignment(owner) ?? {};
+    if (!orchestrator || !provider) return;
+    const tool = { orchestrator, provider };
+    const note = missing(tool);
+    return note === undefined ? undefined : { tool, note };
+  }
+
   // The account that can hold back a start of this plan or run, with its model. Undefined
   // when nobody knows it.
   function accountOf(
@@ -455,7 +472,8 @@ export function createSlots({
   }
 
   // The plans, the steps of the roadmaps, the designs, the agents of the week, the tests on
-  // known bugs and the runs that waited for a place, the longest first. `count` leaves out the starts that still wait for their account.
+  // known bugs and the runs that waited for a place, the longest first. `count` leaves out the starts that
+  // still wait for their account or their tool.
   function waiting(
     runs: Run[],
     catalog: Catalog,
@@ -465,6 +483,7 @@ export function createSlots({
     const countOf = (owner: string, projectId: string, starts: Launcher[]) =>
       starts.filter(
         (launcher) =>
+          !missingFor(owner, launcher) &&
           !over(accountOf(owner, checkouts.get(projectId), launcher, catalog)),
       ).length;
     const planned = starts
@@ -579,6 +598,8 @@ export function createSlots({
       }: { id: string; launcher: Launcher; owner: string; sourceId: string },
     ): Held | undefined {
       if (plans.paused()) return { by: "switch", note: pausedNote };
+      const gone = missingFor(owner, launcher);
+      if (gone) return gone;
       const over = createOver();
       const account = accountOf(owner, sourceId, launcher, catalog);
       const window = over(account);
@@ -602,9 +623,14 @@ export function createSlots({
             .slice(0, own < 0 ? undefined : own)
             // One that something else holds back keeps nobody waiting. But it can be
             // ready again at the same check as this one, so it counts until this one
-            // was refused once. One that waited for its account is ready after the reset.
+            // was refused once. One that waited for its account is ready after the reset,
+            // and one that waited for its tool once it is back.
             .filter(
-              (w) => w.by || (w.account && !over(w.account)) || !queue[own]?.by,
+              (w) =>
+                w.by ||
+                (w.account && !over(w.account)) ||
+                (w.tool && !missing(w.tool)) ||
+                !queue[own]?.by,
             )
             .flatMap(({ count, of }) => {
               const place = checkouts.get(of);

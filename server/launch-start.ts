@@ -46,9 +46,11 @@ import {
   type Orchestrator,
   type SourceRef,
 } from "./orchestrators/index.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { whyRepaired } from "./repairs.ts";
 import { silent } from "./slots.ts";
 import { hideFolder } from "./specs.ts";
+import { explained } from "./tools.ts";
 import { alone } from "./worktrees.ts";
 
 // Tells whether the instructions of a bot changed, and nothing about them.
@@ -477,6 +479,13 @@ export async function startAgent(
         });
       return ok(confirmed, used !== account || undefined);
     } catch (problem) {
+      services.tools?.learnFrom(request, problem);
+      if (problem instanceof OpenedTerminal) {
+        const { workspaceId = place } = problem;
+        const opened = { ...record, workspaceId, terminal: true as const };
+        projects.confirm(opened);
+        return ok(opened);
+      }
       if (problem instanceof NotStarted) {
         projects.release(requestId);
         forget?.();
@@ -519,7 +528,7 @@ export async function startAgent(
     if (problem instanceof NotStarted)
       return error(
         planning.planned && problem.temporary ? 502 : 409,
-        problem.message,
+        explained(services.tools, request, problem).message,
       );
     throw problem;
   });

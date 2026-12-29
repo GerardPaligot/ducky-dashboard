@@ -569,7 +569,10 @@ test("A launch without a default asks for an account when the tool has several",
       await s.request(project, { ...claude, orchestrator }),
     );
     assert.equal(refused.status, 409);
-    assert.match((await refused.json()).error, /Choose a Claude account/);
+    assert.match(
+      (await refused.json()).error,
+      /Choose a (My c|C)laude account/,
+    );
   }
   assert.deepEqual([f.paseo.writes, f.state.writes], [[], []]);
 });

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { openedTerminal } from "../../shared/launches.ts";
 import { ActionState } from "../components/ActionState.tsx";
 import { NewAgent } from "../components/NewAgent.tsx";
 import { RunProject, type RunPlace } from "../components/RunProject.tsx";
@@ -14,14 +15,16 @@ type Props = { entry: Entry };
 // Starts a run from outside a project. The task can still belong to one.
 function Start({ entry }: Props) {
   const { close, data, finish, go, report } = useDucky();
-  const action = useAction((accountChanged, run) => {
+  const action = useAction((accountChanged, run, terminal) => {
     finish();
     go("Overview");
     report(
-      "Run started" +
-        (run.type === "start"
-          ? accountWarning(accountChanged, run.orchestrator)
-          : ""),
+      terminal && run.type === "start"
+        ? openedTerminal(run.orchestrator)
+        : "Run started" +
+            (run.type === "start"
+              ? accountWarning(accountChanged, run.orchestrator)
+              : ""),
     );
   });
   const bound =

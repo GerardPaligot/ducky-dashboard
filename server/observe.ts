@@ -56,7 +56,7 @@ export async function observe(ducky: Context) {
   const listed = ducky.listedOnce();
   const known = started();
   // Before any start, which can depend on it.
-  await quotaReader.ready();
+  await Promise.all([quotaReader.ready(), services.tools?.ready()]);
   // First, so that a step starts in the check that sees the merge it waits for. It sees
   // what the workflows do below at the next check.
   await roadmapEngine

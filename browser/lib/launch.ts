@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type DesignRequest } from "../../shared/schema/designs.ts";
+import { openedTerminal } from "../../shared/launches.ts";
 import { assignment, type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import {
   orchestratorNames,
@@ -9,7 +10,9 @@ import { client } from "./client.ts";
 import { Refused, send } from "./connection.ts";
 
 const launched = z.object({
-  assignment: assignment.pick({ status: true, orchestrator: true }),
+  assignment: assignment.pick({
+    ...{ status: true, orchestrator: true, terminal: true },
+  }),
   accountChanged: z.boolean().optional(),
 });
 
@@ -76,9 +79,11 @@ export const accountWarning = (changed: boolean, tool: OrchestratorId) =>
     : "";
 
 export const launchNotice = (
-  { status, orchestrator, accountChanged }: Launched,
+  { status, orchestrator, accountChanged, terminal }: Launched,
   sent = "Agent launched",
 ) =>
   status === "started"
     ? sent + accountWarning(accountChanged, orchestrator)
-    : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;
+    : terminal
+      ? openedTerminal(orchestrator)
+      : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;

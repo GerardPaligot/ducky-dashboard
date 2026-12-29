@@ -186,12 +186,16 @@ export function QuotaWarnings({
 
 // When a start that waits for its account goes on. The reason is before it.
 export const GoesOn = ({ queue }: { queue?: Queue }) =>
-  queue?.account && (
-    <>
-      {queue.account.until
-        ? `It goes on by itself after the reset, ${whenText(queue.account.until)}.`
-        : `${silent(queue.account)}. It goes on by itself once the account is under the limit.`}{" "}
-    </>
+  queue?.tool ? (
+    <>It goes on by itself once the tool is back. </>
+  ) : (
+    queue?.account && (
+      <>
+        {queue.account.until
+          ? `It goes on by itself after the reset, ${whenText(queue.account.until)}.`
+          : `${silent(queue.account)}. It goes on by itself once the account is under the limit.`}{" "}
+      </>
+    )
   );
 
 function Account({
