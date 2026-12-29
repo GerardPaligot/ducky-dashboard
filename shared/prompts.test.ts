@@ -64,6 +64,9 @@ const guarding = {
   "security-reviewer": "27fd461c2d748995",
 };
 
+// The use that came with the Designer.
+const looking = { "interface-reviewer": "64ffc0b67fdbfb0c" };
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
@@ -79,7 +82,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   );
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
-    ...{ ...guarding, ...approving },
+    ...{ ...guarding, ...approving, ...looking },
   });
 });
 
@@ -87,11 +90,11 @@ const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
 // Everything that an agent reads, by the list of the project, as it was before each
-// service had its own folder.
+// service had its own folder, with the uses that came since.
 const everything = {
-  "GitHub Issues": "09886e374fcd1ede",
-  "Asana project": "a4442ed228b6c033",
-  "Asana parent task": "23265351a707480c",
+  "GitHub Issues": "f6037f313c335b05",
+  "Asana project": "094791961631da2c",
+  "Asana parent task": "a39e96b1bd079fa0",
 };
 
 test("Every message stays the same for each kind of task list", () => {

@@ -51,6 +51,10 @@ test("A pull request from a fork offers nothing that changes or runs its code", 
   // It only reads there.
   assert.deepEqual(usesHere("guardian", "pull", fork), ["security-reviewer"]);
   assert.deepEqual(usesHere("tester", "pull", fork), []);
+  assert.deepEqual(usesHere("designer", "pull", fork), []);
+  assert.deepEqual(usesHere("designer", "pull", pull()), [
+    "interface-reviewer",
+  ]);
   assert.deepEqual(usesHere("simplifier", "pull", fork), []);
   assert.deepEqual(usesHere("reviewer", "pull", fork), ["reviewer"]);
 });

@@ -199,13 +199,23 @@ test("Only a Guardian asks for the copy of a release that knows no use about sec
   const ducky = await start(t, dbPath);
   enable(dbPath, checkout);
   const others = kinds
-    .filter(({ id }) => id !== "guardian")
+    .filter(({ id }) => id !== "guardian" && id !== "designer")
     .map(({ id, name }) => reviewer({ name, kind: id, comments: false }));
   assert.equal(await ducky.save(...others), 200);
   assert.match(databaseFormat(dbPath), /"user_version":14/);
   const one = reviewer({ name: "Guardian", kind: "guardian" });
   assert.equal(await ducky.save(one), 200);
   assert.match(databaseFormat(dbPath), /"user_version":18/);
+  assert.deepEqual((await ducky.bots())!.at(-1), one);
+});
+
+test("A Designer asks for the copy of a release that does not know it", async (t) => {
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
+  enable(dbPath, checkout);
+  const one = reviewer({ name: "Designer", kind: "designer" });
+  assert.equal(await ducky.save(one), 200);
+  assert.match(databaseFormat(dbPath), /"user_version":26/);
   assert.deepEqual((await ducky.bots())!.at(-1), one);
 });
 

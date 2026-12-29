@@ -98,6 +98,14 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
       "Start a new emulator with `scripts/emulator --test-data`, then install the debug build.",
   },
   {
+    name: "Designer",
+    picture: "snail",
+    kind: "designer",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions:
+      "Start the app with `scripts/emulator --test-data`. The design system is in `docs/design-system.md`.",
+  },
+  {
     ...first,
     picture: "duck",
     kind: "assistant",

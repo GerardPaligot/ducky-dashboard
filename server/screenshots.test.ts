@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -54,8 +55,8 @@ function leave(worktree: string, files: Files) {
 }
 
 // Its agent works, and `finish` ends it.
-async function testing(w: World) {
-  const { requestId } = await byHand(w, "tester");
+async function testing(w: World, use: ProfileId = "tester") {
+  const { requestId } = await byHand(w, use);
   const worktree = join(w.trees, requestId);
   return {
     requestId,
@@ -101,6 +102,18 @@ async function until(done: () => boolean | Promise<boolean>) {
 const pair = (n: number, name = "home", size = "wide") => ({
   [`${n}-${name}-${size}-before.png`]: png(n, 1),
   [`${n}-${name}-${size}-after.png`]: png(n, 2),
+});
+
+test("The images of a task stay those of its test, whatever a later review of the interface leaves", async (t) => {
+  const w = await open(t);
+  await tested(w, pair(1));
+  const before = await shown(w);
+  assert.equal(before.length, 1);
+  w.pass(1);
+  const looking = await testing(w, "interface-reviewer");
+  looking.leave(pair(1, "other"));
+  looking.finish();
+  assert.deepEqual(await shown(w), before);
 });
 
 test("The images of a test are shown with their commit, and stay without the worktree", async (t) => {

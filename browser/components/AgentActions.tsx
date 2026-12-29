@@ -57,6 +57,7 @@ const reviewButtons: { use: ProfileId; label: string; always?: true }[] = [
   { use: "architecture-reviewer", label: "Review architecture" },
   { use: "simplifier", label: "Simplify PR" },
   { use: "tester", label: "Test PR" },
+  { use: "interface-reviewer", label: "Review interface" },
   { use: "docs-reviewer", label: "Review documentation" },
   { use: "security-reviewer", label: "Review security" },
 ];

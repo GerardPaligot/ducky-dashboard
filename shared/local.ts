@@ -18,7 +18,7 @@ import { type Snapshot } from "./schema/snapshot.ts";
 import { type ShownRun } from "./schema/workflows.ts";
 import { reviewsSecurity } from "./security.ts";
 import { privateTasks } from "./tasks.ts";
-import { testsProduct } from "./testing.ts";
+import { gapOf } from "./testing.ts";
 
 export const reviewPath = "/api/review";
 
@@ -142,6 +142,7 @@ export function reviewRules(
 ) {
   const { name, none } = codeOf(repository);
   const call = callWith(reviewPath, localBlanks.key);
+  const gap = gapOf(profile);
   return [
     none
       ? `This work has no pull request and gets none, because it stays on this Mac. Here, "the pull request" is the change up to ${revision}, "its base branch" is the commit where Ducky says that it starts, and "post" means "send to Ducky". Its commits are already in this repository, so fetch nothing, and do not push.`
@@ -155,8 +156,8 @@ export function reviewRules(
     'If a commit has a secret, add `"secret":true`, and name only its file and its kind.',
     hidden(none, taskId),
     'Without a finding, send `{"findings":[]}`. That is a good answer, and Ducky needs it.',
-    testsProduct(profile)
-      ? 'If criteria were not tested, also because the product does not start, add `"note"`: how many and why, in one sentence.'
+    gap
+      ? `If ${gap.missing}, add \`"note"\`: ${gap.which} and why, in one sentence.`
       : 'If you could not check a part, add `"note"`: which one and why, in one sentence.',
     "Ducky says if it took the answer. If it refuses it, correct what it names and send it again. Then end your turn" +
       (reviewsSecurity(profile) ? ", with your answer here." : "."),

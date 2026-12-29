@@ -30,6 +30,7 @@ await proveDemo(async (demo) => {
     "Assistant",
     "Challenger",
     "Chief of Staff",
+    "Designer",
     "Documenter",
     "Guardian",
     "Implementer",
@@ -175,6 +176,14 @@ await proveDemo(async (demo) => {
       ],
     ],
     [
+      "Designer",
+      "snail",
+      true,
+      [
+        "Look at the changed screens and report what does not look or behave like the rest of the app, without editing code.",
+      ],
+    ],
+    [
       "Challenger",
       "dog",
       false,
@@ -189,7 +198,7 @@ await proveDemo(async (demo) => {
     await views(kind.toLowerCase() + "-form", dialog);
   }
   await button("Cancel").click();
-  // Only the bot that tests must know how to start the app.
+  // The bot that tests must know how to start the app and take screenshots.
   await button("New bot").click();
   const hint = dialog.getByText(
     "If the project does not explain how to start the app with test data and how to take a screenshot of it, write it here.",

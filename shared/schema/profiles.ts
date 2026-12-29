@@ -115,6 +115,18 @@ export const profiles = [
     shares: false,
   },
   {
+    id: "interface-reviewer",
+    label: "Interface reviewer",
+    use: "Review the interface",
+    description:
+      "Look at the changed screens and report what does not look or behave like the rest of the app, without editing code.",
+    requiresPR: true,
+    edits: false,
+    pushes: false,
+    review: "posts",
+    shares: false,
+  },
+  {
     id: "code-simplifier",
     label: "Code simplifier",
     use: "Simplify existing code",

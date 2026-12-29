@@ -893,7 +893,7 @@ await prove(
     };
     now = { text: "Half a version", version: versions.second };
     await open();
-    await panel.getByText("Designer failed").waitFor();
+    await panel.getByText("Design failed").waitFor();
     await panel.getByText("Its run failed, so this design may not").waitFor();
     await panel.getByText("Read the design you approved before").click();
     await text.getByText("First version").waitFor();
