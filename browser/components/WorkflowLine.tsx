@@ -22,6 +22,7 @@ import { Explain } from "./Explain.tsx";
 import { Learning } from "./Learning.tsx";
 import { ReviewerLimit } from "./Limits.tsx";
 import { ReviewRule } from "./ReviewRules.tsx";
+import { WhatCorrected } from "./WhatCorrected.tsx";
 import { Summary, WhereReview } from "./WhereReview.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
 import { WhoApproves } from "./WhoApproves.tsx";
@@ -78,6 +79,12 @@ export function WorkflowLine({
     case "review":
       return <Reviewers missing={missing} {...props} />;
     case "fix":
+      return (
+        <>
+          <OneBot id={id} {...props} />
+          <WhatCorrected project={project} />
+        </>
+      );
     case "conflicts":
       return <OneBot id={id} {...props} />;
     case "final":

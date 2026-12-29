@@ -12,6 +12,7 @@ import {
   withUnsent,
 } from "../shared/blocked.ts";
 import { lastCheck } from "../shared/final.ts";
+import { fixOf } from "../shared/improvements.ts";
 import {
   questionLimit,
   type Block,
@@ -46,8 +47,7 @@ export function launchAt(
     return projects.assignment(launch);
   if (step === "fix")
     return projects.assignment(
-      (run.next.local ? run.local?.sends?.at(-1) : run.next.fix)?.requestId ??
-        "",
+      (run.next.local ? run.local?.sends?.at(-1)?.requestId : fixOf(run)) ?? "",
     );
   if (step === "conflicts")
     return (run.next.conflicts?.requestIds ?? [])

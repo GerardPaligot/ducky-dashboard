@@ -1,7 +1,12 @@
 import { hasCode } from "../../shared/tasks.ts";
 import { useState } from "react";
 import { repositoryOf } from "../../shared/links.ts";
-import { fateNames, importanceNames, unjudged } from "../../shared/results.ts";
+import {
+  fateNames,
+  importanceNames,
+  outcomeOf,
+  unjudged,
+} from "../../shared/results.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import {
   importance,
@@ -130,7 +135,7 @@ function Problems({
                       <PullLink url={f.url} number={f.pull} />
                       <span>
                         <Author finding={f} results={results} /> ·{" "}
-                        {fateNames[f.fate]}
+                        {fateNames[outcomeOf(f)]}
                         <small>
                           {[
                             dayText(f.at),

@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { broughtIn, type ProjectDays } from "../../shared/results.ts";
+import {
+  broughtIn,
+  outcomes,
+  type Outcome,
+  type ProjectDays,
+} from "../../shared/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
-  fate,
-  type Fate,
   type ResultFinding,
   type Results,
 } from "../../shared/schema/results.ts";
@@ -11,16 +14,17 @@ import { dayText } from "../lib/results.ts";
 import { FindingCount, FindingList } from "./Results.tsx";
 import { CostBot } from "./TaskCosts.tsx";
 
-const names: Record<Fate, string> = {
+const names: Record<Outcome, string> = {
   fixed: "Fixed",
   refused: "Refused",
   open: "Still open",
   closed: "Closed, no answer",
   unknown: "Not known",
+  unasked: "Nobody asked for it",
 };
 
 // Most projects have none of these.
-const rare: Fate[] = ["closed", "unknown"];
+const rare: Outcome[] = ["closed", "unknown", "unasked"];
 
 type Row = {
   id: string;
@@ -29,7 +33,7 @@ type Row = {
   // Absent when nobody knows them.
   pulls?: number;
   comments: ResultFinding[];
-  fates: Record<Fate, ResultFinding[]>;
+  fates: Record<Outcome, ResultFinding[]>;
 };
 
 type Found = ReturnType<typeof broughtIn>;
@@ -70,7 +74,7 @@ function Table({
     );
   const columns: [string, (row: Row) => ResultFinding[]][] = [
     ["Comments", (row) => row.comments],
-    ...fate.options
+    ...outcomes
       .filter(
         (id) => !rare.includes(id) || rows.some((r) => r.fates[id].length),
       )

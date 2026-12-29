@@ -9,6 +9,8 @@ import {
   type Pull,
   type Work,
 } from "./launches.ts";
+import { type Mark } from "./marker.ts";
+import { type FindingKind } from "./schema/finding-kinds.ts";
 import { type Finding, type Sent } from "./schema/findings.ts";
 import { type Assignment } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
@@ -29,6 +31,9 @@ export type Thread = {
   at?: string;
   launch?: string;
   fix?: string;
+  // The number and the kind in its mark.
+  number?: number;
+  kind?: FindingKind;
 };
 
 export type Findings = {
@@ -37,7 +42,13 @@ export type Findings = {
   // The commits with a robot review whose text has a finding, which has no thread.
   inText?: string[];
   // The findings in the text of a review, and what else is recorded of the pull request.
-  texts?: { id: string; review: number; at: string; launch?: string }[];
+  texts?: ({
+    id: string;
+    review: number;
+    at: string;
+    // The commit of its review.
+    commit?: string;
+  } & Partial<Mark>)[];
   pull?: {
     state: "OPEN" | "CLOSED" | "MERGED";
     mergedAt?: string;

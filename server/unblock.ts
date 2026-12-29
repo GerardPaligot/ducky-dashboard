@@ -18,6 +18,7 @@ import {
   wasRestarted,
 } from "../shared/blocked.ts";
 import { askOf, checkState, fillMissing, lastCheck } from "../shared/final.ts";
+import { fixOf, isImproving } from "../shared/improvements.ts";
 import { fillWorktree, launchPrompt } from "../shared/launch.ts";
 import { fillLocal, reviewSummary } from "../shared/local.ts";
 import { type ReportWay } from "../shared/reports.ts";
@@ -41,6 +42,8 @@ import {
   opensItself,
 } from "../shared/workflows-steps.ts";
 import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
+import { giveKinds } from "./finding-kinds.ts";
+import { improvedPrompt } from "./improvements.ts";
 import { type Planning } from "./launch-planning.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
@@ -365,6 +368,7 @@ export function createUnblock(
   ): string | undefined {
     const { conflicts, final, fix, local, open, review } = run.next;
     if (step === "code" || step === "design") return;
+    const project = projects.list().find((p) => p.id === run.projectId);
     // The key of its first message ended with its turn, so it gets another one.
     const reporting = (id: string, prompt: string, way?: ReportWay) => {
       const { use } = reportersOf(stores, run).find((r) => r.id === id) ?? {};
@@ -403,32 +407,27 @@ export function createUnblock(
         branch!,
       );
     if (step === "fix" && !local) {
-      const { findings } = projects.assignment(fix!.requestId)!;
-      return reporting(
-        fix!.requestId,
-        fill(
-          fix!.prompt,
-          findings?.map((f) => f.id),
-        ),
-      );
+      const id = fixOf(run)!;
+      const ids = projects.assignment(id)!.findings?.map((f) => f.id);
+      const prompt = isImproving(run)
+        ? improvedPrompt(stores, services, run, project!, work as Pull)
+        : fix!.prompt;
+      return reporting(id, fill(prompt, ids));
     }
-    if (step === "review" && !local) {
-      const { worktreeId } = projects.assignment(launch!)!;
-      const { prompt } = review!.find((r) => r.requestId === launch)!;
-      return reporting(
-        launch!,
-        fill(fillWorktree(prompt, worktreeId ? "shared" : "new")),
+    if (step === "review") {
+      const { revision, worktreeId } = projects.assignment(launch!)!;
+      const reviewer = review!.find((r) => r.requestId === launch)!;
+      const seen = fillWorktree(reviewer.prompt, worktreeId ? "shared" : "new");
+      return giveKinds(
+        local
+          ? again(launch!, revision!, seen, "review")
+          : reporting(launch!, fill(seen)),
+        ...([reviewer, { inDucky: !!local, run, project }] as const),
       );
     }
     if (step === "fix") {
       const { commit, requestId } = run.local!.sends!.at(-1)!;
       return again(requestId, commit, fix!.prompt, "fixes");
-    }
-    if (step === "review") {
-      const { revision, worktreeId } = projects.assignment(launch!)!;
-      const { prompt } = review!.find((r) => r.requestId === launch)!;
-      const seen = fillWorktree(prompt, worktreeId ? "shared" : "new");
-      return again(launch!, revision!, seen, "review");
     }
     if (step === "open")
       return reporting(

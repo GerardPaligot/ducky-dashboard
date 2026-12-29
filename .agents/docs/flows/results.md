@@ -11,6 +11,7 @@ All the reviewers write with the GitHub account of the owner. So `commentRules` 
 - The mark comes before the 🤖, because a robot comment is known by its end.
 - It names the launch, not the bot. So it also gives the model, the instructions and the commit.
 - `readThreads` in `services/github/findings.ts` reads it. The text of a comment never leaves that file. What leaves is the ID of the launch.
+- A mark can also have the number and the kind of the finding. An older one has only the launch.
 - A mark counts only if its launch is a review of the same pull request. Anybody can copy one.
 - A finding without a mark that fits has no `stepId`. The page says **Unknown**.
 - `marked` in a launch says that its prompt asked for the mark. A workflow that was approved before the update does not have it, so its reviews are `unsure`.
@@ -52,6 +53,8 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 - `regroup` in `shared/results.ts` says what a move of the owner changes, for the server and the demo.
 
 `fateOf` reads what became of a finding from its thread. `fixed` needs an answer such as "Fixed in 0123abc 🤖". Another robot answer is `refused`. A thread that is resolved without an answer is `closed`. A finding in the text of a review has no thread, so it stays `unknown`. For a finding of a review in Ducky, `fateIn` reads its answer instead.
+
+`kind` is what the reviewer said, and the importance what the final check judged. `saidBug` and `missedBug` count where they differ, and a finding without one of them counts in neither. `unasked` is an improvement that nobody was asked to correct. It is not left open.
 
 A list of the final check that does not fit is ignored as a whole: another shape, an ID that is unknown or that comes twice. The answer of the check counts all the same.
 

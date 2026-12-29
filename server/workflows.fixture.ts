@@ -57,9 +57,9 @@ export const unfilled = (prompt: string) =>
     .replace(/Bearer [\w-]{43}"/g, `Bearer ${endBlanks.key}"`)
     .replace(/http:\/\/127\.0\.0\.1:\d+/g, endBlanks.address);
 
-// The part of a prompt that the owner approved, without how its agent sends its report.
+// The part of a prompt that the owner approved, without its report and its kinds.
 export const approvedPart = (prompt: string) =>
-  prompt.split("\n\nYour report to Ducky:")[0];
+  prompt.split(/\n\nYour report to Ducky:|\nRules for each finding\./)[0];
 
 export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...{ id, resolved: false, comments: 1, answered: false, robot: true },
@@ -840,8 +840,8 @@ export async function world(
       db.prepare(command).run(...values);
       db.close();
     },
-    // Until the review runs.
-    async reviewing(more: Partial<PR> = {}) {
+    // Until the review runs, without the reviewers that a rule skips.
+    async reviewing(more: Partial<PR> = {}, skipped = 0) {
       const request = await this.launch();
       this.write(request);
       await ducky.observe();
@@ -850,7 +850,7 @@ export async function world(
       await ducky.observe();
       assert.equal(
         state.started.length,
-        1 + (request.workflow!.review ?? []).length,
+        1 + (request.workflow!.review ?? []).length - skipped,
       );
       return request;
     },

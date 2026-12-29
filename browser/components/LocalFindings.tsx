@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { toReadLine } from "../../shared/finding-kinds.ts";
 import { countFindings, findingDays } from "../../shared/local.ts";
 import {
   taskReview,
@@ -14,6 +15,8 @@ import { read } from "../lib/connection.ts";
 import { counted } from "../lib/results.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
+import { Improvements } from "./Improvements.tsx";
+import { Kind, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";
 
@@ -22,6 +25,12 @@ type Change = ReturnType<typeof useWorkflowChange>;
 type Local = ShownRun & { local: ShownLocal };
 
 const fewFindings = 10;
+
+// Whether it is in the list of the improvements to read, until the author answers it.
+const isToRead = ({ answer, toRead }: LocalFinding) => !!toRead && !answer;
+
+const placeOf = ({ file, line }: LocalFinding) =>
+  file && file + (line ? ":" + line : "");
 
 const isOpen = ({ answer, replacedAt, secret }: LocalFinding) =>
   !answer || (!!secret && !replacedAt);
@@ -79,11 +88,12 @@ export function LocalFindings({ run, change }: { run: Local; change: Change }) {
 }
 
 function summaryOf(findings: LocalFinding[]) {
-  const { fixed, found, open, refused } = countFindings(findings);
+  const { fixed, found, open, refused, toRead } = countFindings(findings);
   const parts = [
     fixed && `${fixed} fixed`,
     refused && `${refused} not fixed`,
     open && `${open} without an answer`,
+    toRead && toReadLine(toRead),
   ].filter(Boolean);
   return `${counted(found, "finding")}: ${parts.join(", ")}.`;
 }
@@ -106,9 +116,10 @@ function Found({
     if (all) (list.current?.children[fewFindings] as HTMLElement)?.focus();
   }, [all]);
   // Those that wait for an answer or for the owner come first.
+  const others = findings.filter((f) => !isToRead(f));
   const sorted = [
-    ...findings.filter(isOpen),
-    ...findings.filter((f) => !isOpen(f)),
+    ...others.filter(isOpen),
+    ...others.filter((f) => !isOpen(f)),
   ];
   const more = all ? 0 : sorted.length - fewFindings;
   const { state } = run;
@@ -153,6 +164,13 @@ function Found({
           Show {more} more
         </button>
       )}
+      <Improvements
+        run={run}
+        list={findings.filter(isToRead).map((f) => ({
+          ...{ id: f.id, by: f.botId, text: f.text, place: placeOf(f) },
+          sent: !!f.askedAt,
+        }))}
+      />
     </>
   );
 }
@@ -175,21 +193,23 @@ function Finding({
   runId: string;
   change: Change;
 }) {
-  const { answer, botId, file, id, line, replacedAt, secret, text, type } =
+  const { answer, botId, id, kind, proof, replacedAt, secret, text, type } =
     finding;
   const { tone, label } = stateOf(finding);
-  const place = file && file + (line ? ":" + line : "");
+  const place = placeOf(finding);
   return (
     <li tabIndex={-1}>
       <div className="finding-head">
         <span className="finding-bot">
           <StepBot by={botId} />
         </span>
+        <Kind kind={kind} />
         <code>{type}</code>
         <Status tone={tone}>{label}</Status>
       </div>
       {place && <code className="finding-place">{place}</code>}
       {text && <p>{text}</p>}
+      {text && <Proof {...{ kind, proof, secret }} />}
       {answer?.kind === "fixed" && (
         <small>
           Fixed in{" "}

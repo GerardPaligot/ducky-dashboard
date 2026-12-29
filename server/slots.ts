@@ -2,6 +2,7 @@ import { sep } from "node:path";
 import { chiefOf, openBlock } from "../shared/blocked.ts";
 import { isOver } from "../shared/completions.ts";
 import { askOf, checkState, lastCheck } from "../shared/final.ts";
+import { fixOf } from "../shared/improvements.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
@@ -173,8 +174,12 @@ export function toStart(
         .map((r) => withOwner(run, r.requestId, r));
     case "fix": {
       // In Ducky, each message to who fixes the findings has its own ID.
-      const sent = local ? run.local?.sends?.at(-1) : fix;
-      return fix && sent && missing(sent) ? [launcherOf(fix)] : [];
+      const requestId = local
+        ? run.local?.sends?.at(-1)?.requestId
+        : fixOf(run);
+      return fix && requestId && missing({ requestId })
+        ? [launcherOf(fix)]
+        : [];
     }
     case "final": {
       const last = lastCheck(run);

@@ -47,6 +47,5 @@
   "services/paseo/server.ts": { "lines": 965, "why": "Longer than the limit when it came." },
   "shared/follow.test.ts": { "lines": 929, "why": "Longer than the limit when it came." },
   "shared/follow.ts": { "lines": 961, "why": "Longer than the limit when it came." },
-  "shared/launch.test.ts": { "lines": 822, "why": "Longer than the limit when it came." },
-  "shared/results.ts": { "lines": 855, "why": "Longer than the limit when it came." }
+  "shared/launch.test.ts": { "lines": 822, "why": "Longer than the limit when it came." }
 }

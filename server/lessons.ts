@@ -44,7 +44,7 @@ import { hashOf, withoutAddresses } from "./leads.ts";
 import { findLinked } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
-import { fateIn, fateOf } from "./results.ts";
+import { fateIn, fateOf } from "./results-findings.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type Held, type Slots } from "./slots.ts";
@@ -88,6 +88,7 @@ export const howToTeach = {
 
 type Known = LessonComment & {
   result: ReturnType<typeof fateOf>;
+  kind?: LocalFinding["kind"];
   // Only for one of a review in Ducky, because the service of the code does not have it.
   finding?: LocalFinding;
 };
@@ -472,16 +473,14 @@ export function createLessons(
       const pull = run.pull?.number;
       if (run.projectId !== projectId || !pulls.some((p) => p.number === pull))
         return [];
-      return (
-        local
-          .findings(run.id)
-          // Without its text, it teaches nothing any more.
-          .filter((f) => f.text !== undefined)
-          .map((finding) => ({
-            ...{ id: finding.id, pull: pull!, finding },
-            result: fateIn(finding),
-          }))
-      );
+      // Without its text, it teaches nothing any more.
+      return local
+        .findings(run.id)
+        .filter((f) => f.text !== undefined)
+        .map((finding) => ({
+          ...{ id: finding.id, pull: pull!, finding },
+          ...{ result: fateIn(finding), kind: finding.kind },
+        }));
     });
     await inBatches(pulls, async ({ mergedAt, number }) => {
       const { threads } = await services.readFindings(
@@ -493,6 +492,7 @@ export function createLessons(
         if (thread.robot)
           comments.push({
             ...{ id: thread.id, pull: number, result: fateOf(thread) },
+            kind: thread.kind,
           });
     });
     return comments;
@@ -535,8 +535,8 @@ export function createLessons(
                 {
                   number,
                   url: pullAt(repository, number),
-                  comments: own.map(({ finding, id, result }) => ({
-                    ...{ id, result, fixed: result === "fixed" },
+                  comments: own.map(({ finding, id, kind, result }) => ({
+                    ...{ id, kind, result, fixed: result === "fixed" },
                     ...(finding && {
                       ...{ file: finding.file, line: finding.line },
                       ...{ type: finding.type, text: finding.text },

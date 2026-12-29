@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
+import { corrects } from "./finding-kinds.ts";
 import { approvedLaunch, instructionLimit, instructions } from "./launch.ts";
 import { planState } from "./plans.ts";
 import { profiles } from "./profiles.ts";
@@ -111,6 +112,8 @@ const shownStep = z.object({
   // The reviewers of its workflow that have a condition. They start by these rules, also
   // when those of the project change after the approval.
   rules: z.array(reviewRule).optional(),
+  // The same for what its workflow corrects.
+  corrects: corrects.optional(),
   // What is different since the lead proposed it, in sentences.
   changes: z.array(text),
   // Why it cannot be approved now.

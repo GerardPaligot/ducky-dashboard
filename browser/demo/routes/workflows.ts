@@ -7,6 +7,12 @@ import {
   mergingOf,
   toTryOf,
 } from "../../../shared/final.ts";
+import {
+  isHeld,
+  isImproving,
+  lastImproved,
+  toReadIn,
+} from "../../../shared/improvements.ts";
 import { countFindings, secretNote } from "../../../shared/local.ts";
 import {
   type LocalFinding,
@@ -105,6 +111,21 @@ function check(request: WorkflowRequest) {
         throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
+    if (request.type === "improve") {
+      const left = run.local
+        ? reviews
+            .get(run.id)!
+            .findings.filter(isHeld)
+            .map((f) => f.id)
+        : toReadIn(run);
+      if (
+        run.dismissed ||
+        run.state.kind !== "ready" ||
+        request.findings.some((id) => !left.includes(id))
+      )
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
     if (request.type === "replaced") {
       const finding = reviews
         .get(run.id)
@@ -172,6 +193,47 @@ function answerRest(id: string) {
     })),
   );
   setTimeout(openReviewed, soon, id);
+}
+
+// The author got the improvements that the owner chose.
+function startImproving(id: string, findings: string[]) {
+  if (read().workflows?.runs.find((r) => r.id === id)?.local) {
+    changeFindings(id, (f) =>
+      findings.includes(f.id) ? { ...f, askedAt: ago(0) } : f,
+    );
+    change((old) =>
+      withRun(old, id, (r) => ({
+        ...r,
+        state: { kind: "waiting", step: "fix" },
+      })),
+    );
+  }
+  setTimeout(endImproving, soon, id);
+}
+
+// It corrected them, and the work is ready again.
+function endImproving(id: string) {
+  const run = read().workflows?.runs.find((r) => r.id === id);
+  if (run?.state.kind !== "waiting" || run.state.step !== "fix") return;
+  const commit = commitId("ab70");
+  if (run.local)
+    changeFindings(id, (f) =>
+      f.askedAt && !f.answer
+        ? { ...f, answer: { kind: "fixed", at: ago(0), commit } }
+        : f,
+    );
+  change((old) =>
+    withRun(old, id, (r) => ({
+      ...r,
+      ...(isImproving(r) && {
+        improved: [
+          ...r.improved!.slice(0, -1),
+          { ...lastImproved(r)!, done: true as const },
+        ],
+      }),
+      state: { kind: "ready", at: ago(0), ...r.result },
+    })),
+  );
 }
 
 // The author opens the pull request, unless a secret holds it.
@@ -408,6 +470,7 @@ export const workflows: Route[] = [
         );
         setTimeout(endReview, soon, id, requestId);
       }
+      if (value.type === "improve") startImproving(value.id, value.findings);
       if (value.type === "resend") setTimeout(answerRest, soon, value.id);
       if (value.type === "anyway") setTimeout(openReviewed, soon, value.id);
       if (value.type === "replaced") {

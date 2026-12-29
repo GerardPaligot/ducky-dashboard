@@ -64,6 +64,8 @@ test("A reviewer that sent nothing gets an answer with another key", async (t) =
   const { id, prompt } = await unblocks(h, "Review it");
   assert.equal(id, w.agent(second));
   assert.ok(prompt.includes(reviewPath));
+  // It still knows what a bug needs, and hears it once.
+  assert.equal(prompt.split("Rules for each finding.").length, 2);
   const own = keyOf(prompt);
   assert.notEqual(own, key);
   assert.equal((await f.sends([], key)).status, 401);

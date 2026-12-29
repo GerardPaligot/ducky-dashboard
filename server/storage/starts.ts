@@ -502,6 +502,7 @@ type Work = Pick<ApprovedLaunch, "designer" | "requestId" | "workflow">;
 const idsOf = (
   { designer, requestId, workflow = {} }: Work,
   { sends = [] }: LocalWork = {},
+  improved: Run["improved"] = [],
 ) => {
   const { local, open, review = [], fix, conflicts } = workflow;
   return [
@@ -512,7 +513,7 @@ const idsOf = (
       open?.requestId,
       fix?.requestId,
     ],
-    ...sends.map((s) => s.requestId),
+    ...[...sends, ...improved].map((s) => s.requestId),
     ...review.map((r) => r.requestId),
     ...(conflicts?.requestIds ?? []),
   ].filter((step) => step !== undefined);
@@ -623,8 +624,8 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...designs.map((d) => d.build),
   ];
   const steps = [
-    ...runs.map(({ id, next, local }) =>
-      idsOf({ requestId: id, workflow: next }, local),
+    ...runs.map(({ id, improved, next, local }) =>
+      idsOf({ requestId: id, workflow: next }, local, improved),
     ),
     // Only the replaced database knows the checks since the copy.
     ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),

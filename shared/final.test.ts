@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
+import { folderRepository } from "../services/none/index.ts";
 import { check } from "./schema/checks.ts";
 import {
   answerNameOf,
@@ -121,4 +122,27 @@ test("An older release reads an ask as work that goes back", () => {
     z.object({ kind: z.literal("outdated"), at: z.string() }).parse(events[1]),
     { kind: "outdated", at },
   );
+});
+
+// The length of each form before a finding had a kind. The prompt has no room left, because
+// the instructions of the bot are in the same message.
+const lengths: [string, object, boolean, number][] = [
+  ["example/app", { taskId: "example/app#1" }, false, 4343],
+  ["example/app", { taskId: "example/app#1" }, true, 4591],
+  ["example/app", {}, false, 4604],
+  ["example/app", {}, true, 4852],
+  ["example/app", { lessons: id }, false, 4616],
+  ["example/app", { lessons: id }, true, 4864],
+  [folderRepository("/app"), { taskId: "example/app#1" }, true, 4371],
+  [folderRepository("/app"), {}, true, 4632],
+  [folderRepository("/app"), { lessons: id }, true, 4644],
+];
+
+test("The words about what is only to read make no form longer", () => {
+  for (const [repository, more, inDucky, before] of lengths) {
+    const about = { prNumber: 7, revision: "a".repeat(40), ...more };
+    const text = checkMethod(about, repository, "origin/main", inDucky);
+    assert.match(text, /only those with `onlyToRead`|One with `onlyToRead`/);
+    assert.ok(text.length <= before, `${text.length} of ${before}`);
+  }
 });

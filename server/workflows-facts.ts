@@ -1,9 +1,10 @@
 import { pausedReason, resumedAt } from "../shared/services.ts";
-import { openThreads } from "../shared/findings.ts";
+import { fixOf, isImproving, lastImproved } from "../shared/improvements.ts";
 import { blockState, openBlock } from "../shared/blocked.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
-import { reviewersOfRun, unresolved } from "../shared/workflows-runs.ts";
+import { foundIn, lastAsked } from "./improvements.ts";
+import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { whyNotAgain, whyOwner } from "./blocks.ts";
 import { accessTo } from "./linked.ts";
 import { heard } from "./local.ts";
@@ -44,6 +45,8 @@ export function createFacts(
     const now = Date.now();
     const facts: Facts = {
       now,
+      // Also when its project does not answer.
+      asked: lastAsked(run, next.local && stores.local.findings(run.id)),
       resumed:
         linked &&
         (pausedReason(linked, "code", "tasks") ? now : resumedAt(linked)),
@@ -59,6 +62,10 @@ export function createFacts(
     const of = (step?: { requestId: string }) =>
       step && projects.assignment(step.requestId);
     const reviewers = reviewersOfRun(run);
+    const improved = lastImproved(run);
+    const improving = isImproving(run);
+    const fixId = fixOf(run);
+    const fix = fixId ? projects.assignment(fixId) : undefined;
     const turn = (step: StepId, record?: Assignment) =>
       turnOf(record, catalog, run.done?.includes(step));
     // Older runs had only one reviewer.
@@ -79,7 +86,10 @@ export function createFacts(
       turn("open", openingOf(run, projects)),
       next.local
         ? turnOf(of(run.local?.sends?.at(-1)), catalog)
-        : turn("fix", of(next.fix)),
+        : // A correction of improvements that is over says nothing more about its agent.
+          improved?.done && fixId === improved.requestId
+          ? { kind: "done" as const, rested: true }
+          : turnOf(fix, catalog, !improving && run.done?.includes("fix")),
       Promise.all(
         reviewers.map(async ({ requestId, ...reviewer }) => ({
           ...{ ...reviewerOf(reviewer), requestId },
@@ -171,7 +181,6 @@ export function createFacts(
       facts.byHand = byHand(pull, catalog);
     const { late } = run;
     if (late) {
-      const fix = of(next.fix);
       const [first] = reviewed;
       facts.fixAsked =
         !!fix &&
@@ -181,6 +190,7 @@ export function createFacts(
     if (
       run.resumed &&
       !result &&
+      !improving &&
       // In Ducky, what a reviewer sent says that it reviewed.
       !next.local &&
       pull &&
@@ -188,7 +198,7 @@ export function createFacts(
       // A review from before cannot take the place of a late one.
       (!late || reviewed.length)
     )
-      await addOwnSteps(facts, pull, reviewed, of(next.fix), run, catalog);
+      await addOwnSteps(facts, pull, reviewed, fix, run, catalog);
     // The others ended, whatever became of their agents since.
     if (late)
       facts.reviews.unshift(
@@ -212,9 +222,14 @@ export function createFacts(
         facts.local = await localFacts(run, facts, project, catalog);
       return facts;
     }
-    if (result || !pull || pull === "unread" || pull.state !== "OPEN")
+    if (
+      (result && !improving) ||
+      !pull ||
+      pull === "unread" ||
+      pull.state !== "OPEN"
+    )
       return facts;
-    const unfixed = turns.fix.kind === "none" || facts.fixAsked;
+    const unfixed = !improving && (turns.fix.kind === "none" || facts.fixAsked);
     const ended = unfixed
       ? facts.reviews.length && facts.reviews.every((r) => hasEnded(r.turn))
       : hasEnded(turns.fix);
@@ -231,13 +246,7 @@ export function createFacts(
         // Never cached, because the next step starts on this answer.
         .readFindings(repository, pull.number, "", "fresh")
         .then(
-          (found) => ({
-            head: found.head,
-            open: openThreads(found).map((t) => t.id),
-            unresolved: unresolved(found),
-            answered: openThreads(found).some((t) => t.answered),
-            inText: !!found.inText?.includes(facts.reviewed ?? ""),
-          }),
+          (found) => foundIn(run, found, facts.reviewed),
           () => "unread" as const,
         );
     return facts;
