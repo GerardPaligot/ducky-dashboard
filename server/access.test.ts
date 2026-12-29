@@ -22,10 +22,10 @@ type Asked = Pick<Route, "method" | "path">;
 const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
 // They need a key instead of the page token. `leads.test.ts`, `verdicts.test.ts`,
-// `lessons.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts` and
-// `reviews.test.ts` test them.
+// `lessons.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts`,
+// `reviews.test.ts` and `bug-tests-blind.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(lead|check|design-check|lesson|blocked|talk|review|fixes|end|judge)(\/|$)/.test(
+  /^\/api\/(lead|check|design-check|lesson|blocked|talk|review|fixes|end|judge|comparison)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -305,6 +305,8 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/end": "end",
       "GET /api/fixes": "fix",
       "POST /api/fixes": "fix",
+      "GET /api/comparison": "compare",
+      "POST /api/comparison": "compare",
       "GET /api/judge": "judge",
       "POST /api/judge": "judge",
       "GET /api/lead": "lead",
@@ -350,6 +352,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         findDesignCheck: () => undefined,
         findEnd: () => undefined,
         findJudge: () => undefined,
+        findComparison: () => undefined,
         findTalk: () => undefined,
         findReview: () => undefined,
         findFix: () => undefined,

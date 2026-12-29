@@ -85,6 +85,8 @@ export const snapshot = z.object({
   held: z.array(held).optional(),
   // What was learned from the reviews. Only the overview has it.
   lessons: shownLessons.optional(),
+  // The bots of a review or a final check whose model is the one of this Implementer.
+  sameModel: z.array(z.object({ botId: z.uuid(), as: z.uuid() })).optional(),
   // Only the overview has them.
   limits: limits.optional(),
   // Only the overview has them. Absent until the first comparison.

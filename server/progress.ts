@@ -1,3 +1,4 @@
+import { bugTestUses, jobsOf } from "../shared/bug-tests.ts";
 import { codeName } from "../services/index.ts";
 import { type Outcome } from "./sources/roles.ts";
 import { isAbsolute } from "node:path";
@@ -239,18 +240,27 @@ export function isOver(
 export function createProgress(
   services: Services,
   {
+    bugTests,
     lessons,
     progress,
     projects,
-  }: Pick<Stores, "lessons" | "progress" | "projects">,
+  }: Pick<Stores, "bugTests" | "lessons" | "progress" | "projects">,
 ) {
-  // Whether Ducky has the answer of an agent that learns from the reviews.
+  // Whether Ducky needs nothing more of an agent of a test on known bugs.
+  const hasTested = (id: string) =>
+    !bugTests
+      .running()
+      .flatMap((test) => jobsOf(test))
+      .some((job) => job.id === id && job.state !== "sent");
+  // Whether Ducky has the answer of an agent that learns from the reviews, or that works for
+  // such a test.
   const hasTaught = (agent: Agent, assignments: Assignment[] = []) =>
     assignments.some(
-      (a) =>
-        a.agentId === agent.id &&
-        a.profile === "lesson-finder" &&
-        !!lessons.get(a.requestId)?.read,
+      ({ agentId, profile, requestId }) =>
+        agentId === agent.id &&
+        (profile === "lesson-finder"
+          ? !!lessons.get(requestId)?.read
+          : bugTestUses.includes(profile) && hasTested(requestId)),
     );
   const knownWork = new Map<string, Work | undefined>();
   // What the last answer of each review of the security says, for one end of its agent.

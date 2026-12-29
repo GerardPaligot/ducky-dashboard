@@ -10,6 +10,7 @@ import {
 import { heldBy } from "../../../shared/held.ts";
 import { historyOf } from "../../../shared/final.ts";
 import { withProgress } from "../../../shared/progress.ts";
+import { sameModels } from "../../../shared/same-model.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
@@ -146,6 +147,12 @@ function overview(): Snapshot {
         projects.some((p) => p.id === id),
       ),
     },
+    // The demo knows no agent that used another model than the chosen one.
+    sameModel: sameModels(
+      data.bots ?? [],
+      data.workflows?.saved ?? [],
+      ({ model }) => model,
+    ),
     overlaps: {
       list: overlaps.filter(({ sides }) => sides.every(inProgress)),
       leftOut: {},

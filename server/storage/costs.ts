@@ -164,6 +164,15 @@ export function openCosts(path: string) {
         inside: (row.inside as string | null) ?? undefined,
         fast: !!row.fast || undefined,
       })),
+    // The model that this agent used last, without those of its helpers.
+    lastModel(agentId: string): string | undefined {
+      const row = db
+        .prepare(
+          "SELECT model FROM costMessages WHERE agentId=? AND inside IS NULL ORDER BY at DESC LIMIT 1",
+        )
+        .get(agentId);
+      return row && z.string().parse(row.model);
+    },
     // When its conversations were compacted. Undefined when that is not known.
     compactions(agentId: string): string[] | undefined {
       const isKnown = db

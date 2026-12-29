@@ -31,7 +31,10 @@ export type Access =
   // Only the agent of a task that says how it ended, on this Mac, in the same way.
   | { only: "end" }
   // Only who checks what that agent found, on this Mac, in the same way.
-  | { only: "judge" };
+  | { only: "judge" }
+  // Only the agent that compares the findings about one commit, on this Mac, in the same
+  // way.
+  | { only: "compare" };
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
@@ -48,9 +51,14 @@ export type DesignKey = { designId: string; checkId: string };
 // The conversation that a key belongs to, and the work that it is about.
 export type TalkKey = { talkId: string; work: string };
 
-// The review that a key belongs to. With `only`, it takes nothing but the report of a bot of a
-// workflow, which can also be one that writes code.
-export type ReviewKey = { runId: string; requestId: string; only?: "report" };
+// The review that a key belongs to. With "report", it takes nothing but the report of a bot of
+// a workflow, which can also be one that writes code. With "test", `runId` is a test on known
+// bugs.
+export type ReviewKey = {
+  runId: string;
+  requestId: string;
+  only?: "report" | "test";
+};
 
 // The message about the findings of a review that a key belongs to.
 export type FixKey = { runId: string; send: string };
@@ -58,10 +66,13 @@ export type FixKey = { runId: string; send: string };
 // The check of a result that a key belongs to.
 export type JudgeKey = { id: string; requestId: string };
 
+// The test on known bugs that a key belongs to, and the comparison in it.
+export type CompareKey = { testId: string; requestId: string };
+
 // The accesses that a key opens.
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
-  ...["end", "judge"],
+  ...["end", "judge", "compare"],
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -105,6 +116,8 @@ export interface Gate {
   findEnd(key: string): string | undefined;
   // The check of a result that has this key.
   findJudge(key: string): JudgeKey | undefined;
+  // The comparison of findings that has this key.
+  findComparison(key: string): CompareKey | undefined;
   routes: Route[];
 }
 
@@ -124,6 +137,7 @@ export interface Admitted {
   fix?: FixKey;
   end?: string;
   judge?: JudgeKey;
+  compare?: CompareKey;
   value: unknown;
 }
 
@@ -152,6 +166,7 @@ export async function admit(
     findFix,
     findEnd,
     findJudge,
+    findComparison,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -197,6 +212,7 @@ export async function admit(
   const fixes = access?.only === "fix";
   const ends = access?.only === "end";
   const judges = access?.only === "judge";
+  const compares = access?.only === "compare";
   // Whatever else the request has, such as the page token.
   if (key && !byKey.includes(access?.only ?? ""))
     return refuse(
@@ -219,7 +235,9 @@ export async function admit(
                       ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
                       : findJudge(key)
                         ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
-                        : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                        : findComparison(key)
+                          ? "This key can only read these findings and answer once. Only the owner can do the rest, on the page."
+                          : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -281,9 +299,15 @@ export async function admit(
       401,
       "This key is not valid any more. This check is over, so stop here.",
     );
+  const compare = compares && key ? findComparison(key) : undefined;
+  if (compares && !compare)
+    return refuse(
+      401,
+      "This key is not valid any more. This work is over, so stop here.",
+    );
   const allowed = {
     ...{ lead, check, lesson, block, design, talk, review, fix },
-    ...{ end, judge },
+    ...{ end, judge, compare },
   };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);

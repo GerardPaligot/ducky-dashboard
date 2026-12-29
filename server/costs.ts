@@ -598,6 +598,16 @@ export function createCosts(
         }),
       );
     },
+    // Reads now what the agents of these launches used, for one whose tool forgets it. The
+    // answer says if everything was read.
+    async readLaunches(ids: string[]): Promise<boolean> {
+      const isWanted = (t: Turn) => ids.includes(t.launch ?? "");
+      await read(agentsOf(isWanted));
+      return (
+        !closed &&
+        !ids.some((id) => silent.has(projects.assignment(id)?.orchestrator!))
+      );
+    },
     // Notes the tasks whose pull request was merged, as `observe` found it.
     follow(found: Found[], data: Snapshot) {
       for (const { id, checks = [] } of workflows.checked())

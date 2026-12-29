@@ -43,6 +43,7 @@ import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
 import { type LessonEngine } from "./lessons.ts";
+import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { rowsOf } from "./reports.ts";
@@ -621,6 +622,7 @@ export function createSnapshots(
         history: historyOf(workflows.checked(), projects.list()),
       },
       lessons: showLessons(visible),
+      sameModel: findSameModel(stores),
       limits: limits.get(),
       points: services.limits.status(),
       // Read last, so that a refresh after a change has them.

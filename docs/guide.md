@@ -1835,6 +1835,33 @@ In the tab **Team**, **Results of the reviewers** has one row for each reviewer.
 
 The other numbers are in the results of each bot: the times of work and of waiting, the reviews without a finding, and the fixed findings. [**What the reviewers bring**](#what-the-reviewers-bring), in the tab **Results**, also counts the fixed findings of each reviewer, with the refused, the open and the closed ones.
 
+### Test a reviewer on known bugs
+
+Before you change the instructions or the model of a reviewer, you can see if it finds more or fewer real bugs. Open the bot in the tab **Team**, then its tab **Test**. The Reviewer, the Architect, the Guardian and the Documenter have it, in a project with a code service. Try it with the Reviewer of the [sample project](http://127.0.0.1:4179/?demo#projects/browser).
+
+**The known bugs.** Ducky takes each finding that was judged a real bug and that was fixed, from all the reviewers of the project. Several findings about one bug count once. A test needs ten. Below ten, the page says how many are missing. Open **Known bugs** to see who found each one, and choose **Take out** for one that is no real bug, or that is there twice. A bug does not count when nobody can read its commit or its text any more.
+
+**Start a test.**
+
+1. Choose **As it is now**, or **Compare with a change** to change the instructions, the tool or the model only for the test.
+2. Choose the number of pull requests, ten at most.
+3. Read how many agents start and what similar reviews cost, then choose **Start**. The project needs an [Assistant](#create-the-bots-of-a-project), because an agent with its settings compares the findings.
+
+Each version reviews the same old commits, with the normal prompt of a review. The agent that compares does not know which version wrote a finding. The agents start one after the other and count in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). They also wait for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Stop** keeps what was compared. If one agent fails, its pull request is left out for both versions. One test at a time runs in a project.
+
+**Read the result.** The table says how many known bugs each version found, its other findings, its cost and its time. Below three bugs, it says **No clear difference**. Then come the bugs that only one version found, and the other findings. Nobody judged those, and they can be right. Choose **It is a real bug** for one that is, and the next tests look for it too. **Save the change** changes the bot, and **Drop it** leaves it as it is. Nothing else changes a bot. When the bot changed since, the page says that the result is old.
+
+A test posts nothing on GitHub and changes no result of the bot. Its cost is in the costs of the project. Ducky removes the worktrees of its agents when nothing in them can be lost, and the texts of its findings after 90 days. It keeps the text of a finding that you marked.
+
+**What a test cannot say.**
+
+- The bots of today found the known bugs. A bug that nobody found is in no list.
+- The same bot can find other bugs on a second try, and ten bugs are few.
+- An agent is told to read no later commit and no comment, but nothing stops it.
+- The known bugs come from all the bots of the project. Compare two versions of one bot, never the numbers of two bots.
+
+**The same model as the Implementer.** In the tab **Workflow**, a reviewer or the bot of the final check can say **Same model as** and the name of an Implementer. Both can then miss the same things. Ducky compares the models that their last agents used, and says nothing when it does not know them. This holds nothing back. Select the icon to read more, or to change the model.
+
 ### See how the work of a project goes
 
 The tab **Results** of a project shows the last 30 days. **Last 7 days** changes the whole tab.
