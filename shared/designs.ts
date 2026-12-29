@@ -1,4 +1,5 @@
 import { type Agent } from "./schema/agents.ts";
+import { lookingNote } from "./schema/blocks.ts";
 import { type Bot } from "./schema/bots.ts";
 // Node removes the whole line only like this. That schema needs the one of the bots, which
 // needs this file.
@@ -229,6 +230,10 @@ export const designItem = (id: string) => "Design:" + id;
 export const isOpen = ({ state }: Pick<ShownDesign, "state">) =>
   ["working", "review", "missing"].includes(state.kind);
 
+// Its designer has a question for the owner.
+export const asksOwner = ({ state }: Pick<ShownDesign, "state">) =>
+  state.kind === "missing" && !!state.asks;
+
 // The owner decides once the teammate who challenges it ended, unless the Chief of Staff
 // does.
 export const needsReview = ({
@@ -307,8 +312,9 @@ export function designLabel({
     case "working":
       return {
         tone: "running",
-        label:
-          returns?.length || checks?.length
+        label: state.looked
+          ? lookingNote
+          : returns?.length || checks?.length
             ? "Changing the design"
             : "Writing the design",
         detail: state.note,
@@ -332,6 +338,8 @@ export function designLabel({
                 label: "Chief of Staff reads the design",
               };
     case "missing":
+      if (state.asks)
+        return { tone: "waiting", label: "Needs you", detail: state.reason };
       return state.failed
         ? { tone: "failed", label: "Designer failed", detail: state.reason }
         : { tone: "waiting", label: "No design", detail: state.reason };

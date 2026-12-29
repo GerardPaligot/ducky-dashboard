@@ -1,10 +1,16 @@
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
-import { designItem, needsReview, speaksFor } from "../shared/designs.ts";
+import {
+  asksOwner,
+  designItem,
+  needsReview,
+  speaksFor,
+} from "../shared/designs.ts";
 import { askingBlock } from "../shared/blocked.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { healthItem } from "../shared/health.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
+import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { type Queue } from "../shared/schema/limits.ts";
@@ -248,14 +254,37 @@ export async function compare(
   });
   const mergeOf = (url: string) =>
     merges.find((m) => m.run.pull?.url.toLowerCase() === url.toLowerCase());
-  const asking = (data.workflows?.runs ?? []).flatMap((run) => {
-    // One that waits for the owner at the same step is no news.
-    if (waitsHere(run) && run.state.kind === "waiting")
-      return { run, key: `${run.id} ${run.state.step}` };
-    const block = askingBlock(run)?.block;
-    // An answer that could not be sent asks once more.
-    return block ? { run, key: `${block.id} ${block.events.length}` } : [];
-  });
+  // An answer that could not be sent asks once more.
+  const keyOf = ({ events, id }: Block) => `${id} ${events.length}`;
+  const asking = [
+    ...(data.workflows?.runs ?? []).flatMap((run) => {
+      const about = { item: runItem(run.id), title: run.title };
+      const { pull, state } = run;
+      // One that waits for the owner at the same step is no news.
+      if (waitsHere(run) && state.kind === "waiting")
+        return {
+          ...{ ...about, kind: "workflow-stopped" as const, url: pull?.url },
+          detail: state.note,
+          key: `${run.id} ${state.step}`,
+        };
+      const block = askingBlock(run)?.block;
+      if (!block) return [];
+      return {
+        ...{ ...about, url: pull?.url, key: keyOf(block) },
+        // No Chief of Staff asks something about a design that cannot work.
+        ...(block.design
+          ? {
+              kind: "workflow-stopped" as const,
+              detail: "note" in state ? state.note : undefined,
+            }
+          : { kind: "workflow-asks" as const }),
+      };
+    }),
+    ...(data.designs ?? []).filter(asksOwner).map((design) => ({
+      ...{ item: designItem(design.id), title: design.title, url: undefined },
+      ...{ kind: "workflow-asks" as const, key: keyOf(design.blocks!.at(-1)!) },
+    })),
+  ];
   next.asking = asking.map(({ key }) => key);
   next.merged = merges.flatMap(({ run, done }) => (done ? run.id : []));
   // One reviewer speaks for the others of its workflow, first of all one that failed.
@@ -438,7 +467,7 @@ export async function compare(
   const toldOf = new Set(seen?.designs);
   for (const design of designs) {
     const { id, opinion, state, title } = design;
-    if (needsReview(design)) {
+    if (needsReview(design) && !asksOwner(design)) {
       if (seen && !toldOf.has(id))
         found.push({
           kind:
@@ -533,16 +562,8 @@ export async function compare(
                 : "workflow-stopped",
           ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
         });
-    for (const { key, run } of asking)
-      if (!seen.asking?.includes(key)) {
-        // No Chief of Staff asks something then.
-        const alone = waitsHere(run) || !!askingBlock(run)?.block.design;
-        found.push({
-          kind: alone ? "workflow-stopped" : "workflow-asks",
-          ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
-          detail: alone && "note" in run.state ? run.state.note : undefined,
-        });
-      }
+    for (const { key, ...news } of asking)
+      if (!seen.asking?.includes(key)) found.push(news);
     for (const { detail, done, run } of merges)
       if (done && !seen.merged?.includes(run.id))
         found.push({

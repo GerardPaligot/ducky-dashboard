@@ -7,6 +7,7 @@ import {
   needsReview,
   opinionMessage,
 } from "../../../shared/designs.ts";
+import { openBlock } from "../../../shared/blocked.ts";
 import { sameBot } from "../../../shared/bots.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
@@ -17,7 +18,9 @@ import {
 } from "../../../shared/schema/designs.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { type WorkflowRequest } from "../../../shared/schema/workflows.ts";
 import { approverOf, settledSteps } from "../../../shared/workflows.ts";
+import { withAnswers } from "../../lib/work.ts";
 import { ago } from "../data/basics.ts";
 import {
   opinionPathOf,
@@ -84,6 +87,12 @@ function stateOf(record: Record, data: Snapshot): DesignState {
       changed: (!!file && versionOf(file) !== end.version) || undefined,
     };
   if (end) return end;
+  const asked = openBlock(design)?.state;
+  if (asked?.kind === "asks")
+    return {
+      ...{ kind: "missing", asks: true },
+      reason: asked.question ?? asked.reason,
+    };
   if (busy(designerOf(record, data))) return { kind: "working" };
   return file
     ? { kind: "review", version: versionOf(file), words: countWords(file) }
@@ -238,6 +247,42 @@ function draw(record: Record, text: string, data = read()) {
       },
     ];
   });
+}
+
+// The blocked designer that has this work, and gets the answer of the owner.
+export const askedDesign = (
+  request: Extract<WorkflowRequest, { type: "answer" }>,
+) =>
+  records.find(({ design }) => {
+    const open = openBlock(design);
+    return (
+      design.build.requestId === request.id &&
+      !design.end &&
+      open?.state.kind === "asks" &&
+      open.block.id === request.block
+    );
+  });
+
+export function answerDesigner(record: Record, answers: string[]) {
+  const { design } = record;
+  design.blocks = withAnswers(design.blocks!, answers).map((b) => ({
+    ...b,
+    events: b.events.map((e) =>
+      e.kind === "sent" ? { ...e, unsent: undefined } : e,
+    ),
+  }));
+  change((data) => ({
+    ...data,
+    agents: data.agents.map((a) =>
+      a.id === launchOf(design.id, data).agentId
+        ? {
+            ...{ ...a, status: "running", asksInTask: undefined },
+            ...{ stage: "Writing the design", updatedAt: ago(0) },
+          }
+        : a,
+    ),
+  }));
+  draw(record, written(design.title));
 }
 
 export function startDesign(

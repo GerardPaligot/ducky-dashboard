@@ -5,7 +5,7 @@ import { type Bot } from "../../shared/schema/bots.ts";
 import { following, type Following } from "../../shared/schema/team.ts";
 import { stable, type Places } from "../../shared/team.ts";
 import { saveBot } from "./bots.ts";
-import { setMerger } from "./checks.ts";
+import { setAnswerer, setMerger } from "./checks.ts";
 import { saveLimit } from "./limits.ts";
 import { transaction } from "./transaction.ts";
 import { savePlace, saveRule, saveWorkflow } from "./workflows.ts";
@@ -84,9 +84,9 @@ export function openTeam(path: string) {
           saveLimit(db, { type: "reviewers", sourceId, reviewers });
         for (const { by, sourceId } of merging.saved)
           setMerger(db, sourceId, by);
-        // Without a row, the owner answers.
+        // Without a row, it does as My team.
         for (const sourceId of answering.gone)
-          db.prepare("DELETE FROM answering WHERE sourceId=?").run(sourceId);
+          setAnswerer(db, sourceId, "team");
         // Without a row, it follows the bots of the project.
         for (const sourceId of approving.gone)
           db.prepare("DELETE FROM approving WHERE sourceId=?").run(sourceId);

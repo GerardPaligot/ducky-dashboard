@@ -13,6 +13,7 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
+import { workAt } from "./works.ts";
 
 type Known = Pick<Stores, "designs" | "projects" | "talks" | "workflows">;
 
@@ -66,12 +67,13 @@ const isMerged = (found: Outcome[]) =>
 // Whether this work was merged, and its conversation is over then. The run of a workflow
 // says it itself. Rejects when GitHub does not answer.
 export async function wasMerged(
-  { talks, workflows }: Known,
+  stores: Known,
   { readOutcomes }: Pick<Services, "readOutcomes">,
   work: string,
   { repository }: Pick<DuckyProject, "repository">,
 ) {
-  if (workflows.run(work)) return false;
+  const { talks } = stores;
+  if (workAt(stores, work)) return false;
   const last = talks.last(work);
   if (last?.merged) return true;
   const branch = launchBranch(work);
@@ -192,7 +194,7 @@ export function createTalks(stores: Known) {
       for (const { id, work } of this.live()) {
         const agentId = projects.assignment(work)?.agentId;
         const { found } = pulls.get(agentId ?? "") ?? {};
-        if (!workflows.run(work) && found && isMerged(found)) talks.end(id);
+        if (!workAt(stores, work) && found && isMerged(found)) talks.end(id);
       }
     },
     shown(catalog: Catalog, visible: Pick<DuckyProject, "id">[]): ShownTalk[] {

@@ -395,6 +395,8 @@ export function createApprovals(
         ...([builder, undefined, goOnMessage(design.path), catalog] as const),
       );
     }
+    // Its designer asked the owner something, and goes on after the answer.
+    if (state.kind === "missing" && state.asks) return {};
     if (state.kind === "missing") return { you: state.reason };
     if (state.kind !== "review") return {};
     if (state.version === back.version)

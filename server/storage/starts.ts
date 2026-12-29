@@ -219,18 +219,29 @@ function takeDesigns(db: DatabaseSync, theirs: DatabaseSync) {
   for (const row of theirs
     .prepare("SELECT * FROM designs ORDER BY rowid")
     .all()) {
-    const { build, projectId } = design.parse(recordOf(row));
-    if (linked.includes(projectId) && knowsLaunch(format, build))
-      insert(db, "designs", row);
+    const known = design.parse(recordOf(row));
+    const { build, id, projectId } = known;
+    if (!linked.includes(projectId) || !knowsLaunch(format, build)) continue;
+    insert(db, "designs", row);
+    const blocks = readable(known, format);
+    if (blocks.length !== (known.blocks?.length ?? 0))
+      db.prepare(
+        "UPDATE designs SET record=json_set(record, '$.blocks', json(?)) WHERE id=?",
+      ).run(JSON.stringify(blocks), id);
   }
 }
 
+// The blocked agents that a release of this format can read.
+const readable = ({ blocks = [] }: Pick<Run, "blocks">, format: number) =>
+  blocks.filter((b) => blockSince(b) <= format);
+
 // The launches and the messages of a design. An older release does not know the last ones.
 const idsOfDesign = (
-  { checks = [], id, opinions = [], returns = [] }: Design,
+  { blocks, checks = [], id, opinions = [], returns = [] }: Design,
   format: number,
 ) =>
   [
+    ...blockLaunches({ blocks }),
     ...[id, ...opinions.flatMap((o) => [o.id, o.message])],
     ...(format < designFormat
       ? []
@@ -350,7 +361,20 @@ const rights = ["merging", "answering", "approving"] as const;
 
 function settleRights(db: DatabaseSync, theirs?: DatabaseSync) {
   for (const table of rights) settleRight(db, table, theirs);
+  keepAnswers(db, theirs);
   takeApprovers(db, theirs);
+}
+
+// A checkout does as My team without a choice of its own, so one that the owner undid since the
+// copy, or one that is only in the replaced database, must not give the right back.
+function keepAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
+  if (!has(db, "answering") || !theirs || !has(theirs, "answering")) return;
+  for (const { sourceId } of theirs
+    .prepare("SELECT sourceId FROM answering")
+    .all())
+    db.prepare(
+      "INSERT INTO answering VALUES (?1, json_object('sourceId', ?1, 'by', 'you')) ON CONFLICT DO NOTHING",
+    ).run(sourceId);
 }
 
 // Without a choice, the Chief of Staff approves the designs. So the owner approves them where
@@ -405,6 +429,13 @@ function holdAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
         "UPDATE workflowRuns SET record=json_set(record, '$.unsure', json(?)) WHERE id=?",
       ).run(JSON.stringify([...unsure, "final"]), id);
   }
+  // One that its builder brought back has an end, and its designer can ask something too.
+  if (has(db, "designs"))
+    db.exec(
+      `UPDATE designs SET record=json_set(record, '$.restored', json('true'))
+        WHERE json_extract(record, '$.end') IS NULL
+        OR json_extract(record, '$.returns') IS NOT NULL`,
+    );
 }
 
 // Nothing tells what started since the copy.
@@ -512,8 +543,8 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     const found = find("workflowRuns", id);
     if (!found) return;
     const value = run.omit({ next: true }).parse(found);
-    const blocks = value.blocks?.filter((b) => blockSince(b) <= format);
-    return { ...value, blocks: blocks?.length ? blocks : undefined };
+    const blocks = readable(value, format);
+    return { ...value, blocks: blocks.length ? blocks : undefined };
   };
   if (!lacks("workflowRuns")) takeLocalIds(db, theirs);
   const runs = liveRuns(db);

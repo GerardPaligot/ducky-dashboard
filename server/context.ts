@@ -287,6 +287,7 @@ export function createContext(
     (visible) => lessonEngine.shown(visible),
     talks,
     csrf,
+    (agent) => workflowEngine.asksInTask(agent),
   );
   const workflowEngine = createWorkflows(
     services,
@@ -300,6 +301,7 @@ export function createContext(
     // In the background, because it takes long.
     () => worktreeCheck.changed(),
     talks,
+    designEngine,
   );
   const approvalEngine = createApprovals(
     stores,

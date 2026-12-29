@@ -1,56 +1,102 @@
 import { asksOnly } from "../../shared/asking.ts";
-import { answeringOf, chiefOf } from "../../shared/blocked.ts";
+import { chiefOf, choiceOf, noChief } from "../../shared/blocked.ts";
+import {
+  answererChoice,
+  type AnswererChoice,
+} from "../../shared/schema/blocks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { answererNames } from "../lib/blocked.ts";
+import { teamId } from "../../shared/schema/team.ts";
+import { teamName } from "../../shared/team.ts";
+import { answererIn, answererNames } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
-import { MissingBot } from "./BotChoice.tsx";
 
-// Who answers an agent that failed twice, or that ended its turn and needs an answer to go on.
-export function WhoAnswers({
-  project,
-  final,
-}: {
-  project: DuckyProject;
-  // The bot of the final check, which then also answers.
-  final?: string;
-}) {
+const reads = `The Chief of Staff reads what the agent wrote and its work, and answers it. ${asksOnly}`;
+
+const stops =
+  "Choose You to stop this. No answer is sent after that, also when it was already written.";
+
+const waits = "The task waits for you, and you answer its agent.";
+
+// Who answers an agent that failed twice, or that ended its turn and needs an answer to go
+// on: in a project, or in My team for the projects that do the same.
+export function WhoAnswers({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
   const { act, busy, error } = useWorkflowChange();
   const { sourceId } = project;
-  const { by } = answeringOf(data.workflows?.answering, sourceId);
-  const chief = chiefOf(data.bots, sourceId, final);
+  const answering = data.workflows?.answering;
+  const inTeam = isTeam(project);
+  const ofTeam = choiceOf(answering, teamId) ?? "you";
+  const choice: AnswererChoice = inTeam
+    ? ofTeam
+    : (choiceOf(answering, sourceId) ?? "team");
+  const { by, missing, off } = answererIn(data, sourceId);
+  const noBot = !inTeam && !chiefOf(data.bots, sourceId);
+  function choose(by: AnswererChoice) {
+    const next = by === "team" ? ofTeam : by;
+    // Nobody else answers in a project without a Chief of Staff.
+    if (by !== "you" && next === "lead" && !noBot)
+      show({ kind: "answering", project, by });
+    else act({ type: "answering", sourceId, by });
+  }
   return (
     <>
       <label>
         Who answers a blocked agent?
         <select
-          value={by}
-          // Without a Chief of Staff, only the way back stays open.
-          disabled={!chief && by === "you"}
+          value={choice}
           onChange={(e) => {
-            if (busy) return;
-            if (e.target.value === "lead") show({ kind: "answering", project });
-            else act({ type: "answering", sourceId, by: "you" });
+            if (!busy) choose(answererChoice.parse(e.target.value));
           }}
         >
-          {Object.entries(answererNames).map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
+          {answererChoice.options
+            .filter((id) => !(inTeam && id === "team"))
+            .map((id) => (
+              <option
+                key={id}
+                value={id}
+                disabled={id === "lead" && noBot && choice !== id}
+              >
+                {answererNames[id]}
+              </option>
+            ))}
         </select>
       </label>
-      <small>
-        {by === "you"
-          ? "The task waits for you, and you answer its agent."
-          : `The Chief of Staff reads what the agent wrote and its work, and answers it. ${asksOnly} Choose You to stop this. No answer is sent after that, also when it was already written.`}
-      </small>
-      {!chief && (
-        <MissingBot
-          uses={["block-checker"]}
-          create={() => show({ kind: "editBot", project, kinds: ["chief"] })}
-        />
+      {inTeam ? (
+        <>
+          <small>
+            {ofTeam === "lead" ? `${reads} ${stops}` : waits} This is for each
+            project with <b>{answererNames.team}</b>.
+          </small>
+          <small>A project without a Chief of Staff stays on You.</small>
+        </>
+      ) : (
+        <>
+          <small>
+            {choice === "team" && `${teamName} says ${answererNames[ofTeam]}. `}
+            {by === "lead"
+              ? `${reads} ${stops}`
+              : off
+                ? "The workflow of this project is off, so nobody else answers until it is on."
+                : missing
+                  ? "You answer here."
+                  : waits}
+          </small>
+          {noBot && (
+            <p className="missing-bot">
+              {noChief} {missing && "Until then, the task waits for you. "}
+              <button
+                className="secondary"
+                onClick={() =>
+                  show({ kind: "editBot", project, kinds: ["chief"] })
+                }
+              >
+                Create a bot
+              </button>
+            </p>
+          )}
+        </>
       )}
       {error && (
         <p role="alert" className="failed">

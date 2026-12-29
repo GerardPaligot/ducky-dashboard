@@ -459,11 +459,7 @@ export function ProjectWorkflow({
               {triggers.filter((t) => t.id === "conflicts").map(slotOf)}
               <li className="panel trigger">
                 <b>An agent stops before its step is done</b>
-                {inTeam ? (
-                  <p>You choose who answers it in each project.</p>
-                ) : (
-                  <WhoAnswers project={project} final={workflow.final} />
-                )}
+                <WhoAnswers project={project} />
               </li>
             </ul>
           </div>

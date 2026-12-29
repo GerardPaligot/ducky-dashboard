@@ -172,10 +172,11 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
       // Read together, so that they agree.
-      const { status, unread, updatedAt } = latest;
+      const { asksInTask, status, unread, updatedAt } = latest;
       const { progress, unpushed, unsent, cleared, chat, talk } = latest;
       return {
         ...a,
+        asksInTask,
         status,
         unread,
         updatedAt,

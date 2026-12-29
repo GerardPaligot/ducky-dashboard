@@ -1,0 +1,157 @@
+// What the evals share: the cases to run, the repository of an invented project, a real
+// agent that works there, and a server that plays Ducky. Nothing here reaches Ducky or
+// GitHub.
+import { execFile, execFileSync } from "node:child_process";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { folder } from "../testing/folder.ts";
+
+export const repository = "example/plants";
+export const key = "k".repeat(43);
+
+export const project = {
+  ...{ id: crypto.randomUUID(), name: "Plants", sourceId: "/plants" },
+  ...{ repository, workspaceName: "Plants", tasks: { tracker: "github" } },
+};
+
+export const issueOf = (title, body) => ({
+  ...{ number: 42, title, body, state: "OPEN", comments: [] },
+  url: `https://github.com/${repository}/issues/42`,
+});
+
+// The model and the cases that the command names, or all of them.
+export function chosen(all) {
+  const args = process.argv.slice(2);
+  const at = args.indexOf("--model");
+  const [, model = "sonnet"] = at < 0 ? [] : args.splice(at, 2);
+  const names = all.map((c) => c.name);
+  const unknown = args.filter((name) => !names.includes(name));
+  if (unknown.length) {
+    console.error(`Unknown: ${unknown.join(", ")}. Use ${names.join(", ")}.`);
+    process.exit(1);
+  }
+  const cases = args.length ? all.filter((c) => args.includes(c.name)) : all;
+  return { cases, model };
+}
+
+// The folder of a case, with its worktree, and a `gh` that only reads what `save` gets.
+export function place(root) {
+  const [tree, bin] = ["work", "bin"].map((name) => join(root, name));
+  mkdirSync(tree);
+  mkdirSync(bin);
+  symlinkSync(join(import.meta.dirname, "gh.mjs"), join(bin, "gh"));
+  const file = join(root, "case.json");
+  const log = join(root, "gh.log");
+  const git = (...given) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=Example", "-c", "user.email=one@example.com", ...given],
+      { cwd: tree, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+  git("init", "-q", "-b", "main");
+  return {
+    ...{ answer: join(root, "answer.json"), bin, file, git, log, root, tree },
+    save(value) {
+      writeFileSync(log, "");
+      writeFileSync(file, JSON.stringify({ ...value, log }));
+    },
+  };
+}
+
+// For an agent that sends an answer. These need no question, and the mode "auto" decides
+// about the others, because nobody is there to answer.
+export const sending = {
+  tools: [
+    ...["Read", "Grep", "Glob", "Write"],
+    ...["Bash(git:*)", "Bash(gh:*)", "Bash(curl:*)"],
+  ],
+  // Claude Code can refuse JSON inside a command. This says nothing about the answer itself.
+  more: ({ answer }) => [
+    "--append-system-prompt",
+    `Nobody can allow a command here. To send JSON, write it to ${answer} with the Write tool, then use \`--data @${answer}\` with curl.`,
+  ],
+};
+
+// Without this, the agents go on after a stop of the script.
+const running = new Set();
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.on(signal, () => {
+    for (const agent of running) agent.kill();
+    process.exit(1);
+  });
+
+// What a real agent prints, and what went wrong.
+export const runAgent = (
+  prompt,
+  { bin, file, root, tree },
+  { longest, model, more = [], tools },
+) =>
+  new Promise((resolve) => {
+    const agent = execFile(
+      "claude",
+      [
+        ...["-p", "--safe-mode", "--strict-mcp-config", "--model", model],
+        ...["--no-session-persistence", "--permission-mode", "auto"],
+        ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
+      ],
+      {
+        ...{ cwd: tree, timeout: longest, maxBuffer: 1 << 26 },
+        env: {
+          ...process.env,
+          PATH: bin + ":" + process.env.PATH,
+          CASE_FILE: file,
+          // If the real gh ran in its place, it would reach nothing.
+          ...{ GH_HOST: "gh.invalid", GH_TOKEN: "none" },
+        },
+      },
+      (error, stdout) => resolve({ error, stdout }),
+    );
+    running.add(agent);
+    agent.on("exit", () => running.delete(agent));
+    agent.stdin.end(prompt);
+  });
+
+// Plays the two requests of Ducky at this path. `take` gets the JSON of the agent, and says
+// what is wrong with it.
+export async function playDucky(path, state, take) {
+  const server = createServer(async (req, res) => {
+    const send = (status, value) =>
+      res
+        .writeHead(status, { "content-type": "application/json" })
+        .end(JSON.stringify(value));
+    if (req.url !== path || req.headers.authorization !== "Bearer " + key)
+      return send(401, { error: "Not allowed." });
+    if (req.method === "GET") return send(200, state);
+    const { how } = state;
+    let value;
+    try {
+      value = JSON.parse((await req.toArray()).join(""));
+    } catch {
+      return send(400, { error: "This is not JSON.", how });
+    }
+    const problem = take(value);
+    if (problem) return send(400, { ...problem, how });
+    send(200, { ok: true });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    address: "http://127.0.0.1:" + server.address().port,
+    close: () => server.close(),
+  };
+}
+
+// Does so many cases at the same time, each in its own folder.
+export async function eachCase(name, cases, together, run) {
+  const root = folder(name);
+  const waiting = [...cases];
+  async function next() {
+    const one = waiting.shift();
+    if (!one) return;
+    const path = join(root, one.name);
+    mkdirSync(path);
+    await run(one, place(path));
+    await next();
+  }
+  await Promise.all(Array.from({ length: together }, next));
+}

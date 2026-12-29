@@ -34,6 +34,7 @@ import { describeFinding } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { lastMessage, liveTalk, notChecked, wasMerged } from "./talks.ts";
 import { describeEarlier, howToAnswer, wordsOf } from "./verdicts.ts";
+import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
 const answersPath = talkPath + "/answers/";
@@ -185,6 +186,11 @@ export async function describeTalk(
   const { bots, checks, local, projects, services, workflows } = ducky;
   const run = workflows.run(talk.work);
   const design = await designAt(ducky, talk, catalog);
+  const designed = ducky.designs.ofWork(talk.work)?.blocks;
+  const blocks =
+    designed || run?.blocks
+      ? [...(designed ?? []), ...(run?.blocks ?? [])]
+      : undefined;
   const data = run
     ? undefined
     : await ducky.overview.recent().catch(() => null);
@@ -234,7 +240,7 @@ export async function describeTalk(
         ? whereIs(run)
         : projects.assignment(talk.work)
           ? "This task follows no workflow, so you can only read here and talk with the owner."
-          : "The code of this task did not start yet, so you can only read here and talk with the owner.",
+          : "The code of this task did not start yet. You can read here, talk with the owner, and send an answer to its designer when it asks the owner something.",
       design,
       steps: shown?.steps.map((step) => ({
         name: stepNames[step.id],
@@ -258,8 +264,8 @@ export async function describeTalk(
       findings: run?.next.local && local.findings(run.id).map(describeFinding),
       finalChecks: run?.checks?.map(describeEarlier),
       blockedAgents:
-        run?.blocks &&
-        withUnsent(run.blocks, (id) => !!projects.assignment(id))
+        blocks &&
+        withUnsent(blocks, (id) => !!projects.assignment(id))
           .filter((b) => blockState(b).kind !== "looking")
           .map(historyOf),
       doneInThisConversation: actionsOf(ducky, talk),
@@ -348,11 +354,16 @@ async function perform(
   request: TalkRequest,
 ): Promise<Answer> {
   const { services, workflowEngine, workflows } = ducky;
-  const run = workflows.run(talk.work);
+  const run = workAt(ducky, talk.work);
   if (!run)
     return refuse(
       409,
       "This task follows no workflow, so Ducky has nothing to do there. The owner can start an agent on its page.",
+    );
+  if (request.do !== "send" && !workflows.run(run.id))
+    return refuse(
+      409,
+      "The task is still at its design. You can only send an answer to its designer.",
     );
   const { id, state } = run;
   const last = lastCheck(run);
@@ -370,7 +381,10 @@ async function perform(
     case "send": {
       const { message: text } = request;
       if (asking)
-        return handle({ type: "answer", id, block: asking.block.id, text });
+        return handle({
+          ...{ type: "answer", id, block: asking.block.id },
+          answers: [text],
+        });
       if (waits)
         return handle({ type: "reply", id, check: last!.requestId, text });
       return refuse(
@@ -433,7 +447,7 @@ async function perform(
         return asking.block.failed
           ? handle({
               ...{ type: "answer", id, block: asking.block.id },
-              text: asking.asks.message ?? goOnText,
+              answers: [asking.asks.message ?? goOnText],
             })
           : refuse(
               409,

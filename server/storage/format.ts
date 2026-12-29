@@ -39,14 +39,37 @@ export const talks = 21;
 // Until this format, no workflow began with a design, and only the owner approved one.
 export const designs = 22;
 
+// Until this format, a blocked agent got one answer for everything, only after its turn, and
+// nobody answered one that writes a design. A prompt had `shortPrompt` characters at most.
+export const questions = 23;
+
+const shortPrompt = 8192;
+
+// The first format that can read each prompt of a launch or of the steps of a task.
+const promptsSince = (value: unknown): number =>
+  typeof value !== "object" || value === null
+    ? 0
+    : Math.max(
+        0,
+        ...Object.entries(value).map(([key, part]) =>
+          key === "prompt" && typeof part === "string"
+            ? part.length > shortPrompt
+              ? questions
+              : 0
+            : promptsSince(part),
+        ),
+      );
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
-export const blockSince = ({ events, step }: Block) =>
-  events.some((e) => e.kind === "sent" && e.by === "ducky")
-    ? restarts
-    : step === "review" || step === "fix"
-      ? local
-      : blocks;
+export const blockSince = ({ answer, asked, events, step }: Block) =>
+  answer || asked || step === "design"
+    ? questions
+    : events.some((e) => e.kind === "sent" && e.by === "ducky")
+      ? restarts
+      : step === "review" || step === "fix"
+        ? local
+        : blocks;
 
 // The first format with each use, without those from before the formats.
 const usesSince: Partial<Record<ProfileId, number>> = {
@@ -75,15 +98,17 @@ export const knowsUse = (format: number, use: ProfileId) =>
   (usesSince[use] ?? 0) <= format;
 
 // The same for an approved launch and what follows it.
-export const knowsLaunch = (
-  format: number,
-  { designer, profile, undesigned, workflow }: ApprovedLaunch,
-) =>
-  ((!designer && !undesigned) || format >= designs) &&
-  (!workflow?.local || format >= local) &&
-  [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
-    knowsUse(format, use),
+export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
+  const { designer, profile, undesigned, workflow } = launch;
+  return (
+    promptsSince(launch) <= format &&
+    ((!designer && !undesigned) || format >= designs) &&
+    (!workflow?.local || format >= local) &&
+    [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
+      knowsUse(format, use),
+    )
   );
+};
 
 // An agent can get a use without a bot too.
 export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
@@ -98,22 +123,20 @@ type Steps = {
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
-const stepsSince = ({
-  design,
-  review = [],
-  final,
-  local: inDucky,
-}: Steps = {}) =>
-  Math.max(
+const stepsSince = (steps: Steps = {}) => {
+  const { design, review = [], final, local: inDucky } = steps;
+  return Math.max(
     design ? designs : 0,
     inDucky ? local : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
+    promptsSince(steps),
     // The bots of a workflow raised it themselves.
     ...review.map((step) =>
       typeof step === "string" ? 0 : (usesSince[step.profile] ?? 0),
     ),
   );
+};
 
 export const raiseForSteps = (db: DatabaseSync, steps?: Steps) =>
   raiseFormat(db, stepsSince(steps));
@@ -127,10 +150,14 @@ export const raiseForLaunch = (
     db,
     Math.max(
       0,
-      ...launches.map(({ designer, profile, undesigned, workflow }) =>
+      ...launches.map((launch) =>
         Math.max(
-          usesSince[profile] ?? 0,
-          stepsSince({ ...workflow, design: designer ?? undesigned }),
+          usesSince[launch.profile] ?? 0,
+          stepsSince({
+            ...launch.workflow,
+            design: launch.designer ?? launch.undesigned,
+          }),
+          promptsSince(launch),
         ),
       ),
     ),

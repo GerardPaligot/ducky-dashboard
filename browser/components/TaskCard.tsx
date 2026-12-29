@@ -7,6 +7,7 @@ import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { below } from "../../shared/stacks.ts";
 import { inProject, issueRepository } from "../../shared/tasks.ts";
+import { askedByDesigner } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
 import { type Planning } from "../lib/plans.ts";
@@ -25,6 +26,7 @@ import {
 } from "../lib/work.ts";
 import { reuseProblem, ReviewButtons } from "./AgentActions.tsx";
 import { AgentLink } from "./AgentLink.tsx";
+import { AgentAnswer } from "./BlockedAgents.tsx";
 import { AgentBot, BotTag } from "./BotTag.tsx";
 import { MergeButton, MergeNote } from "./Merge.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
@@ -155,16 +157,33 @@ function nameOf(now: Now) {
   }
 }
 
-function DesignCard({ design, see }: Of<"design"> & Props) {
+function DesignCard({
+  design,
+  see,
+  change,
+  write,
+  written,
+}: Of<"design"> & Props) {
   const { data } = useDucky();
-  const { designer, state } = design;
+  const { builder, designer, state } = design;
   const bot = data.bots?.find((b) => b.id === designer.botId);
   const read = see("design");
+  const asking = askedByDesigner(design);
+  const who = bot ? <BotTag bot={bot} /> : "an agent without a bot";
+  if (asking)
+    return (
+      <>
+        <p>Asked by {who}, before it writes the design</p>
+        <AgentAnswer
+          {...{ id: builder.requestId, asking, change, written, write }}
+        />
+      </>
+    );
   return (
     <>
       <p>
         {state.kind === "working" ? "Its designer is " : "Written by "}
-        {bot ? <BotTag bot={bot} /> : "an agent without a bot"}
+        {who}
       </p>
       <div className="now-buttons">
         <button

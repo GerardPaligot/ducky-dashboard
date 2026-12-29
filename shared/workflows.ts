@@ -1,12 +1,11 @@
 import { reviewsArchitecture } from "./architecture.ts";
 import {
-  answeringOf,
+  answererOf,
   askingBlock,
   blockLaunches,
   chiefOf,
   isLooked,
   longestShown,
-  lookingNote,
   restarting,
   tailOf,
   withUnsent,
@@ -22,6 +21,7 @@ import {
   taskWriters,
   worktreeBlank,
 } from "./launch.ts";
+import { lookingNote, type Block, type BlockedStep } from "./schema/blocks.ts";
 import { commitPrompt, countFindings, localBlanks } from "./local.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -131,6 +131,12 @@ export const stepNames: Record<StepId, string> = {
   fix: "Fix the findings",
   final: "Final check",
   conflicts: "Fix the conflicts",
+};
+
+// Where an agent stopped, also before the workflow.
+export const blockedNames: Record<BlockedStep, string> = {
+  ...stepNames,
+  design: "Write the design",
 };
 
 // What a restore says about the steps that it holds back.
@@ -667,6 +673,16 @@ const showLocal = (
     counts.open > 0 && { unanswered: true as const }),
 });
 
+// The pages read every run and design often, and a whole answer can be long.
+export const shownBlocks = (
+  blocks: Block[],
+  started: (requestId: string) => boolean,
+) =>
+  withUnsent(blocks, started).map((b) => ({
+    ...b,
+    said: tailOf(b.said, longestShown),
+  }));
+
 export function showRun(
   {
     next,
@@ -698,13 +714,7 @@ export function showRun(
   return {
     ...run,
     ...(next.local && { local: showLocal(run.state, local, counts) }),
-    // The pages read every run often, and a whole answer can be long.
-    ...(blocks && {
-      blocks: withUnsent(blocks, started).map((b) => ({
-        ...b,
-        said: tailOf(b.said, longestShown),
-      })),
-    }),
+    ...(blocks && { blocks: shownBlocks(blocks, started) }),
     ...(final?.byYou && { byYou: true as const }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
@@ -1074,7 +1084,7 @@ export function answersItself(
   const { final, on } = workflowOf(workflows?.saved, sourceId);
   return (
     on &&
-    answeringOf(workflows?.answering, sourceId).by === "lead" &&
+    answererOf(workflows?.answering, sourceId) === "lead" &&
     !!chiefOf(bots, sourceId, final)
   );
 }

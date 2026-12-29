@@ -10,7 +10,8 @@ import { ago } from "./basics.ts";
 import { chief, project, source, spaceQuestion, stepOf } from "./roadmaps.ts";
 
 // Two agents of the plan of the plants that ended their turn too early. The Chief of Staff
-// answered the first one, and asks the owner about the second one.
+// answered the first one. The second one has three questions, and one is for the owner. The
+// other projects do as My team, which nobody changed.
 export const answering: Answering = { sourceId: source.id, by: "lead" };
 
 const run = (
@@ -47,11 +48,17 @@ export const runs = [
     {
       said: "The code is ready, but **one test fails** in half of the runs. It reads the time of the computer, and I did not change it.\n\nMust I run the tests again, or change that test?",
       answer: {
-        ...{ kind: "answer", at: ago(6) },
-        message:
-          "Run the tests again, up to three times. Do not change that test: it has its own issue. Then commit your work.",
-        reason:
-          "The rules of the project say that this test fails at random, and what to do then.",
+        at: ago(6),
+        answers: [
+          {
+            answer: "answer",
+            question: "Must it run the tests again, or change that test?",
+            message:
+              "Run the tests again, up to three times. Do not change that test: it has its own issue. Then commit your work.",
+            reason:
+              "The rules of the project say that this test fails at random, and what to do then.",
+          },
+        ],
       },
       events: [
         {
@@ -67,14 +74,30 @@ export const runs = [
     14,
     { kind: "waiting", step: "open", note: spaceQuestion, you: true },
     {
-      said: "Two ways can save space:\n\n1. Keep a **smaller copy** of each photo.\n2. **Delete** the photos that are older than one year.\n\nWhich one do you want? I also need to know if a test on a real phone is necessary.",
+      said: "Two ways can save space, and I need three answers before I start:\n\n1. How large can a **smaller copy** of a photo be? I recommend 1600 pixels.\n2. Can I **delete** the photos that are older than one year?\n3. Is a test on a real phone necessary?",
       answer: {
-        ...{ kind: "ask", at: ago(10), because: "loss" },
-        question: spaceQuestion,
-        message:
-          "Keep every photo, and store a smaller copy of each one. A test on a real phone is not necessary.",
-        reason:
-          "The second way deletes stored photos for good, and neither the task nor the plan allows it. The plan already answers the question about the phone.",
+        at: ago(10),
+        answers: [
+          {
+            answer: "answer",
+            question: "How large can the smaller copy of a photo be?",
+            message: "1600 pixels on the long side.",
+            reason:
+              "The page of a plant never shows a photo larger, and it is easy to change later.",
+          },
+          {
+            ...{ answer: "ask", because: "loss", question: spaceQuestion },
+            message: "Keep every photo, and store a smaller copy of each one.",
+            reason:
+              "It deletes stored photos for good, and neither the task nor the plan allows it.",
+          },
+          {
+            answer: "answer",
+            question: "Is a test on a real phone necessary?",
+            message: "No. The emulator is enough.",
+            reason: "The plan says that the emulator is enough for this step.",
+          },
+        ],
       },
       events: [],
     },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
-import { answering, block } from "./blocks.ts";
+import { answererChoice, answering, block, questionLimit } from "./blocks.ts";
 import {
   approving,
   check,
@@ -261,7 +261,7 @@ export const shownWorkflows = z.object({
   rules: z.array(reviewRule).optional(),
   // Only the checkouts where the owner changed it.
   merging: z.array(merging).optional(),
-  // The same for who answers a blocked agent.
+  // The choices of who answers a blocked agent. A checkout without one does as My team.
   answering: z.array(answering).optional(),
   // The same for who approves the designs.
   approving: z.array(approving).optional(),
@@ -291,10 +291,13 @@ export const workflowRequest = z.discriminatedUnion("type", [
     // Who answers a blocked agent, when the same click also decides that.
     answering: answering.shape.by.optional(),
   }),
-  // Who answers an agent that is blocked in a task.
+  // Who answers an agent that is blocked in a task, in a project or in My team.
   z.strictObject({
     type: z.literal("answering"),
-    ...answering.pick({ sourceId: true, by: true }).shape,
+    ...{ sourceId: resourceId, by: answererChoice },
+    // The checkouts where the page said that the Chief of Staff then answers, for My team.
+    // Another one keeps the server from saving it.
+    named: z.array(resourceId).optional(),
   }),
   // Who approves the design of a task.
   z.strictObject({ type: z.literal("approving"), ...approving.shape }),
@@ -318,11 +321,13 @@ export const workflowRequest = z.discriminatedUnion("type", [
     type: z.literal("reply"),
     ...{ id: z.uuid(), check: z.uuid(), text: words },
   }),
-  // Sends the words of the owner to a blocked agent. `block` is the moment that the page
-  // showed.
+  // Sends the words of the owner to a blocked agent: one text, or one for each answer of the
+  // Chief of Staff. `id` is the work of the task, also while its design is written. `block` is
+  // the moment that the page showed.
   z.strictObject({
     type: z.literal("answer"),
-    ...{ id: z.uuid(), block: z.uuid(), text: words },
+    ...{ id: z.uuid(), block: z.uuid() },
+    answers: z.array(words).min(1).max(questionLimit),
   }),
   // The owner tried what only they can check, or does not need it.
   z.strictObject({

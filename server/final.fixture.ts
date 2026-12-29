@@ -28,7 +28,10 @@ export const mergeable: Partial<PR> = {
   mergeState: "allowed",
 };
 
-export const setMerger = async (w: World, by: "you" | "lead") =>
+export const setMerger = async (
+  w: Pick<World, "post" | "root">,
+  by: "you" | "lead",
+) =>
   assert.equal(
     (await w.post("workflows", { type: "merging", sourceId: w.root, by }))
       .status,

@@ -74,7 +74,7 @@ test("Ducky takes one answer, also after a lost response", async (t) => {
   const other = await ask(w, asks);
   assert.equal(other.status, 409);
   assert.match(other.body.error, /already has another answer/);
-  assert.equal((await l.block())!.answer!.kind, "answer");
+  assert.equal((await l.block())!.answer!.answers[0].answer, "answer");
   // It has nothing left to read.
   assert.equal((await ask(w)).status, 401);
 });
@@ -100,7 +100,7 @@ for (const [name, value] of [
     const { status, body } = await ask(l.w, value);
     assert.equal(status, 400);
     assert.ok(body.problems.length);
-    assert.ok(body.how.answer);
+    assert.ok(body.how.answers);
     assert.equal((await l.block())!.answer, undefined);
     assert.equal((await ask(l.w, go)).status, 200);
   });
@@ -198,10 +198,7 @@ test("The conversation reads the blocked agents, and cannot answer them", async 
   await l.look();
   const { lastAnswerOfItsAgent, blockedAgents } = (await read()).step;
   assert.equal(lastAnswerOfItsAgent, question);
-  assert.equal(
-    blockedAgents[0].chiefOfStaff.question,
-    asks.answer === "ask" && asks.question,
-  );
+  assert.equal(blockedAgents[0].chiefOfStaff[0].question, asks.question);
   assert.equal((await l.ask("POST", go)).status, 400);
   assert.deepEqual(w.state.sent, []);
 });

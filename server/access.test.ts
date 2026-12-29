@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { createServer, request, type Server } from "node:http";
 import {
   instructionLimit,
+  formatLimit,
   promptLimit,
   type ApprovedLaunch,
 } from "../shared/schema/launch.ts";
@@ -248,7 +249,7 @@ test("Each start can hold ten reviewers with the longest prompts and instruction
   // The design adds its own prompt and format.
   const design = {
     ...{ ...step(), profile: "architect" },
-    design: { kind: "write", format: "a".repeat(promptLimit.project) },
+    design: { kind: "write", format: "a".repeat(formatLimit) },
   };
   const condition = { type: "pr", number: 7 };
   const bodies = {

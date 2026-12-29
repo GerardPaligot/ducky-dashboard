@@ -1,10 +1,12 @@
 import { ChevronRight, Plus, Users } from "lucide-react";
+import { choiceOf } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { teamName } from "../../shared/team.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { TeamProjects } from "../components/TeamProjects.tsx";
+import { WhoAnswers } from "../components/WhoAnswers.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { myTeam } from "../lib/team.ts";
 import { type View } from "../lib/view.ts";
@@ -25,7 +27,17 @@ function Team() {
           <ProjectWorkflow project={myTeam} showBots={() => {}} />
         </>
       ) : (
-        <NoTeam />
+        <>
+          <NoTeam />
+          {/* The choice stays when the last bot goes away, and so does the way back. */}
+          {choiceOf(data.workflows?.answering, teamId) === "lead" && (
+            <section className="workflow">
+              <div className="panel trigger">
+                <WhoAnswers project={myTeam} />
+              </div>
+            </section>
+          )}
+        </>
       )}
       <TeamProjects />
     </>

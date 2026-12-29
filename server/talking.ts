@@ -209,13 +209,14 @@ export function createTalking(
       ));
 
   function isAnswered(work: string, { requestId }: Assignment) {
-    const { blocks = [], checks = [] } = workflows.run(work) ?? {};
+    const run = workflows.run(work);
+    const design = designs.ofWork(work);
     return (
-      checks.some((c) => c.requestId === requestId && c.answer) ||
-      blocks.some((b) => b.id === requestId && b.answer) ||
-      !!designs
-        .ofWork(work)
-        ?.checks?.some((c) => c.id === requestId && c.answer)
+      !!run?.checks?.some((c) => c.requestId === requestId && c.answer) ||
+      [run, design].some((of) =>
+        of?.blocks?.some((b) => b.id === requestId && b.answer),
+      ) ||
+      !!design?.checks?.some((c) => c.id === requestId && c.answer)
     );
   }
 

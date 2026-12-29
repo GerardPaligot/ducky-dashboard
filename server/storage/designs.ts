@@ -1,11 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { type Block } from "../../shared/schema/blocks.ts";
 import {
   design,
   type Design,
   type DesignEnd,
 } from "../../shared/schema/designs.ts";
-import { raiseForLaunch } from "./format.ts";
+import { blockSince, raiseFormat, raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
 // The designs of the tasks, each with the copy that the owner approved.
@@ -18,16 +19,29 @@ export function openDesigns(path: string) {
   `);
   const parse = (row: Record<string, unknown>) =>
     design.parse(JSON.parse(z.string().parse(row.record)));
-  const replace = (value: Design) =>
-    db
-      .prepare("UPDATE designs SET record=? WHERE id=?")
-      .run(JSON.stringify(value), value.id);
+  const replace = (value: Design) => {
+    value.blocks?.forEach((b) => raiseFormat(db, blockSince(b)));
+    db.prepare("UPDATE designs SET record=? WHERE id=?").run(
+      JSON.stringify(value),
+      value.id,
+    );
+  };
   const get = (id: string): Design | undefined => {
     const row = db.prepare("SELECT record FROM designs WHERE id=?").get(id);
     return row && parse(row);
   };
+  // The design before this work, which is the launch of its builder.
+  const ofWork = (id: string): Design | undefined => {
+    const row = db
+      .prepare(
+        "SELECT record FROM designs WHERE json_extract(record, '$.build.requestId')=?",
+      )
+      .get(id);
+    return row && parse(row);
+  };
   return {
     get,
+    ofWork,
     // The latest first.
     all: (): Design[] =>
       db
@@ -45,15 +59,6 @@ export function openDesigns(path: string) {
         )
         .all()
         .map(parse),
-    // The one whose builder has this launch.
-    ofWork(requestId: string): Design | undefined {
-      const row = db
-        .prepare(
-          "SELECT record FROM designs WHERE json_extract(record, '$.build.requestId')=?",
-        )
-        .get(requestId);
-      return row && parse(row);
-    },
     // Takes the place of the open ones of the task. The answer undoes it, for a launch
     // that started nothing.
     add(value: Design, isOpen: (design: Design) => boolean) {
@@ -91,6 +96,31 @@ export function openDesigns(path: string) {
     ) {
       const known = get(id);
       if (known) replace({ ...known, ...values });
+    },
+    // Adds a question of its designer, before anybody looks at it.
+    addBlock(work: string, value: Block) {
+      const known = ofWork(work);
+      if (known && known.end?.kind !== "stopped")
+        replace({ ...known, blocks: [...(known.blocks ?? []), value] });
+    },
+    // Changes the last one, unless something else happened to it since `seen`.
+    changeBlock(work: string, seen: Block, value: Block, byOwner = false) {
+      const known = ofWork(work);
+      if (
+        !known ||
+        known.end?.kind === "stopped" ||
+        JSON.stringify(known.blocks?.at(-1)) !== JSON.stringify(seen)
+      )
+        return false;
+      const blocks = [...known.blocks!.slice(0, -1), value];
+      const restored = byOwner ? undefined : known.restored;
+      replace({ ...known, blocks, restored });
+      return true;
+    },
+    setWaits(id: string, waits?: Design["waits"]) {
+      const known = get(id);
+      if (known && JSON.stringify(known.waits) !== JSON.stringify(waits))
+        replace({ ...known, waits });
     },
     close: () => db.close(),
   };

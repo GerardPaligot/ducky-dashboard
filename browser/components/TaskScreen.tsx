@@ -17,6 +17,7 @@ import { type LineId } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
 import {
+  askerOf,
   settle,
   stageOf,
   versionOf,
@@ -98,8 +99,9 @@ export function TaskScreen({
 
   // Reads all the lists, so a key in the field of the card must not do it again.
   const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
+  const asked = askerOf(sent.now, about);
   const unsent =
-    !!about.run && drafts.left(about.run, held?.now ?? sent.now).length > 0;
+    !!asked && drafts.left(asked, held?.now ?? sent.now).length > 0;
   const live = useMemo(
     () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
     [about, chosen, sent, unsent],
@@ -107,9 +109,14 @@ export function TaskScreen({
   const changed =
     !!held && !cardChange.busy && versionOf(held.now) !== versionOf(live.now);
   const shown = changed || (held && cardChange.busy) ? held : live;
-  const { run } = shown.subject;
+  const asker = askerOf(shown.now, shown.subject);
   // Also a text from before a dialog.
-  if (!held && live.now.kind === "run" && drafts.isUnsent(live.now.run))
+  if (
+    !held &&
+    ["run", "design"].includes(live.now.kind) &&
+    asker &&
+    drafts.isUnsent(asker)
+  )
     hold(live);
 
   const reading = new Set([...opened, ...(focused ? [focused] : [])]);
@@ -190,7 +197,7 @@ export function TaskScreen({
         }}
         onBlur={(e) => {
           area.onBlur(e);
-          if (isField(e) && !changed && !(run && drafts.isUnsent(run)))
+          if (isField(e) && !changed && !(asker && drafts.isUnsent(asker)))
             hold(undefined);
         }}
       >
@@ -204,8 +211,8 @@ export function TaskScreen({
             choose(id);
           }}
           change={cardChange}
-          draft={run && drafts.of(run)}
-          write={(text) => run && drafts.write(run, text)}
+          written={asker ? drafts.of(asker) : []}
+          write={(text, part) => asker && drafts.write(asker, text, part)}
           see={see}
           more={more}
           setMore={setMore}

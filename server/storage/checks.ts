@@ -1,7 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { mergingOf } from "../../shared/final.ts";
-import { answering, type Answering } from "../../shared/schema/blocks.ts";
+import {
+  answering,
+  type Answering,
+  type AnswererChoice,
+} from "../../shared/schema/blocks.ts";
 import {
   approving,
   type Approving,
@@ -43,8 +47,12 @@ const listAnswering = (db: DatabaseSync): Answering[] =>
 export function setAnswerer(
   db: DatabaseSync,
   sourceId: string,
-  by: Answering["by"],
+  by: AnswererChoice,
 ) {
+  if (by === "team") {
+    db.prepare("DELETE FROM answering WHERE sourceId=?").run(sourceId);
+    return;
+  }
   db.prepare("INSERT OR REPLACE INTO answering VALUES (?,?)").run(
     sourceId,
     JSON.stringify({ sourceId, by } satisfies Answering),
@@ -85,7 +93,7 @@ export function openChecks(path: string) {
     setGuarded: (sourceId: string, guarded: string[]) =>
       save(db, { ...of(sourceId), guarded }),
     answering: () => listAnswering(db),
-    setAnswerer: (sourceId: string, by: Answering["by"]) =>
+    setAnswerer: (sourceId: string, by: AnswererChoice) =>
       setAnswerer(db, sourceId, by),
     approving: () => listApproving(db),
     setApprover: (value: Approving) =>

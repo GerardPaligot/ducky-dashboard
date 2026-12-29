@@ -1,3 +1,4 @@
+import { answeredBefore } from "./asking.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Publication, type Unsent } from "./schema/publish.ts";
 import { issueRepository, trackerOf } from "./tasks.ts";
@@ -35,7 +36,7 @@ export function publishPrompt(
     `Send your work to GitHub. This is explicit permission for this action only: commit your work, push \`${branch}\` to origin and ${goal}. It replaces the earlier instruction not to publish.`,
     `Before anything else, check that this worktree is on \`${branch}\`, that origin fetches from and pushes to ${repository}, and that \`${branch}\` is not the default branch. Stop on any mismatch.`,
     !prNumber &&
-      "If your work is not finished, or if you have a question, open nothing and say so in your answer.",
+      `If your work is not finished, or if you have a question, open nothing and say so in your answer. ${answeredBefore}`,
     "Run the checks of the project first. If one fails or cannot run, stop without pushing and report it.",
     "Commit only your own work. Leave other changes uncommitted and name them in your report. " +
       (reviewed
@@ -46,7 +47,7 @@ export function publishPrompt(
       : `Just before the push, check with gh that no open pull request of ${repository} has the branch \`${branch}\`. Stop otherwise.`,
     `Push normally, and only to \`${branch}\` on origin. Never force push, merge, or push to the default branch \`${base}\` or to another branch. Stop if the push is rejected.`,
     !prNumber &&
-      `Then open the pull request against \`${base}\`, ${draft ? "as a draft" : "ready for review"}.${taskId ? " Put this line alone in its description:" : ""}`,
+      `Then open the pull request against \`${base}\`, ${draft ? "as a draft" : "ready for review"}. Name in its description the small choices that you made yourself.${taskId ? " Put this line there too, alone:" : ""}`,
     !prNumber && taskId && taskLine(taskId, repository),
     !prNumber &&
       reviewed?.summary &&

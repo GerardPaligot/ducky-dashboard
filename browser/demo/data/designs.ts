@@ -2,6 +2,7 @@ import { usesOf } from "../../../shared/schema/kinds.ts";
 import { launchBranch, launchPrompt } from "../../../shared/launch.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
+import { type Block } from "../../../shared/schema/blocks.ts";
 import { type Design } from "../../../shared/schema/designs.ts";
 import {
   type ApprovedLaunch,
@@ -189,8 +190,19 @@ const record = (
   };
 };
 
+export const worktreeOf = ({ build }: Design) => ({
+  id: "recipes-design-" + build.requestId.slice(-3),
+  branch: launchBranch(build.requestId),
+});
+
+type Job = "design" | "build" | "challenge";
+
+const agentIdOf = (design: Design, job: Job) =>
+  "demo-" + worktreeOf(design).id + "-" + job;
+
 const review = record(1, designed.review, 24, mealPlan);
-const working = record(2, designed.working, 3);
+const working = record(2, designed.working, 9);
+const asking = record(4, designed.asking, 11);
 const approved = record(3, designed.approved, 90, photo);
 approved.design.end = {
   kind: "approved",
@@ -239,14 +251,86 @@ review.design.opinions = [
   },
 ];
 
-export const records = [review, working, approved];
-
-export const worktreeOf = ({ build }: Design) => ({
-  id: "recipes-design-" + build.requestId.slice(-3),
-  branch: launchBranch(build.requestId),
+// What a designer asked. The Chief of Staff answered for the owner here for a while.
+const asked = (
+  minutes: number,
+  { design }: Record,
+  block: Pick<Block, "said" | "asked" | "answer" | "events">,
+): Block => ({
+  ...{ id: crypto.randomUUID(), step: "design", at: ago(minutes) },
+  ...{ agentId: agentIdOf(design, "design"), updatedAt: ago(minutes) },
+  why: block.asked
+    ? "Its agent has a question, and waits inside its turn."
+    : "The designer ended without a design.",
+  ...block,
 });
 
-type Job = "design" | "build" | "challenge";
+const useFirst =
+  "Suggest first what goes bad first. The page of the pantry already has these dates.";
+
+// Its question is settled, and it writes again.
+working.design.blocks = [
+  asked(6, working, {
+    said: "Before I choose an approach: must a suggestion use **what goes bad first**, or what the reader has most of? I recommend the first one.",
+    answer: {
+      at: ago(4),
+      answers: [
+        {
+          answer: "answer",
+          question: "What must a suggestion use first?",
+          message: useFirst,
+          reason:
+            "The task says that nothing must be thrown away, and the designer recommends it too.",
+        },
+      ],
+    },
+    events: [
+      {
+        ...{ kind: "sent", at: ago(3), by: "lead", text: useFirst },
+        requestId: crypto.randomUUID(),
+      },
+    ],
+  }),
+];
+
+const levels = [
+  "Who says how hard a recipe is?",
+  "Can the old recipes stay without a level?",
+  "Where does the level go on a phone?",
+];
+
+// It waits inside its turn, with two questions for the owner.
+asking.design.blocks = [
+  asked(7, asking, {
+    said: levels.map((text, i) => `${i + 1}. ${text}`).join("\n"),
+    asked: { id: "levels", questions: levels },
+    answer: {
+      at: ago(5),
+      answers: [
+        {
+          ...{ answer: "ask", because: "scope", question: levels[0] },
+          message: "The person who writes the recipe. Readers cannot vote.",
+          reason:
+            "The task does not say it, and votes of readers need an account for each one.",
+        },
+        {
+          ...{ answer: "ask", because: "scope", question: levels[1] },
+          message: "Yes. Show nothing for a recipe without a level.",
+          reason:
+            "Somebody else has to read each old recipe to give it a level.",
+        },
+        {
+          ...{ answer: "answer", question: levels[2] },
+          message: "Next to the time, on the same line.",
+          reason: "There is room, and a small choice is easy to change later.",
+        },
+      ],
+    },
+    events: [],
+  }),
+];
+
+export const records = [review, working, approved, asking];
 
 const agentOf = (
   design: Design,
@@ -276,7 +360,7 @@ const agentOf = (
     },
   }[job];
   const { id: workspaceId, branch } = worktreeOf(design);
-  const id = "demo-" + workspaceId + "-" + job;
+  const id = agentIdOf(design, job);
   const { provider, account } = bot.settings;
   const working = status === "running";
   return {
@@ -289,7 +373,9 @@ const agentOf = (
       title: agentName({ taskId, bot, profile: usesOf(bot.kind)[0] }),
       workspace: { id: workspaceId, name: title },
       taskLinks: [{ taskId, via: "agent" }],
-      unread: !working,
+      unread: status === "done",
+      // Its task has the question.
+      asksInTask: status === "waiting" || undefined,
       stage: working ? stage : undefined,
       updatedAt: ago(minutes),
     } satisfies Agent as Agent,
@@ -310,6 +396,7 @@ const workers = [
   agentOf(review.design, { job: "design", status: "done", minutes: 8 }),
   agentOf(review.design, { job: "challenge", status: "done", minutes: 5 }),
   agentOf(working.design, { job: "design", status: "running", minutes: 1 }),
+  agentOf(asking.design, { job: "design", status: "waiting", minutes: 7 }),
   agentOf(approved.design, { job: "design", status: "done", minutes: 45 }),
   agentOf(approved.design, { job: "build", status: "running", minutes: 2 }),
 ];

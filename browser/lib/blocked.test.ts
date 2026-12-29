@@ -2,10 +2,30 @@ import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import {
+  type ShownRun,
+  type WorkflowRequest,
+} from "../../shared/schema/workflows.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { teamId } from "../../shared/schema/team.ts";
+import { askingBlock } from "../../shared/blocked.ts";
+import { withServices } from "../../shared/services.ts";
 import { runLabel } from "../../shared/workflows.ts";
-import { answersOf, blockEventText, blockLabel } from "./blocked.ts";
-import { withWorkflow } from "./work.ts";
+import {
+  answererIn,
+  answeredIn,
+  answersOf,
+  askedByDesigner,
+  askedText,
+  blockEventText,
+  blockLabel,
+  isPast,
+  reachOfTeam,
+} from "./blocked.ts";
+import { withDesigner, withWorkflow } from "./work.ts";
 
 const at = "2026-03-10T10:00:00.000Z";
 const id = "00000000-0000-4000-8000-000000000001";
@@ -19,7 +39,15 @@ const block = (more: Partial<Block> = {}): Block => ({
 });
 const question = "Can it delete the photos?";
 const asks = block({
-  answer: { kind: "ask", at, question, message: "No.", reason: "Not said." },
+  answer: {
+    at,
+    answers: [
+      {
+        ...{ answer: "ask", because: "loss", question },
+        ...{ message: "No.", reason: "Not said." },
+      },
+    ],
+  },
 });
 const run = (more: Partial<ShownRun> = {}): ShownRun => ({
   ...{ id, projectId: "one", title: "Save space", createdAt: at, steps: [] },
@@ -80,12 +108,9 @@ test("an answer that the owner asked for in the conversation says so", () => {
 });
 
 test("a stopped workflow looks at nothing and sends nothing", () => {
-  const answer = { kind: "answer", at, reason: "Settled.", message: "Go." };
-  for (const stopped of [
-    block(),
-    block({ answer: answer as Block["answer"] }),
-    asks,
-  ])
+  const reply = { question, reason: "Settled.", message: "Go." };
+  const answer = { at, answers: [{ answer: "answer" as const, ...reply }] };
+  for (const stopped of [block(), block({ answer }), asks])
     assert.equal(blockLabel(stopped, true).label, "No answer was sent");
   const answered = block({ events: [sent("lead")] });
   assert.equal(blockLabel(answered, true).label, "The Chief of Staff answered");
@@ -113,12 +138,12 @@ test("a task that asks needs the owner until the answer is on its way", () => {
   assert.deepEqual(runLabel(run()), {
     ...{ tone: "waiting", label: "Needs you", detail: question },
   });
-  const request = {
+  const request: WorkflowRequest = {
     type: "answer",
     id,
     block: id,
-    text: "Keep them.",
-  } as const;
+    answers: ["Keep them."],
+  };
   const [after] = withWorkflow({ saved: [], runs: [run()] }, request).runs;
   assert.equal(runLabel(after).tone, "running");
   assert.equal(
@@ -140,4 +165,164 @@ test("the task says that the Chief of Staff looks, without the owner", () => {
     ...{ tone: "running", label: "The Chief of Staff is looking" },
     detail: undefined,
   });
+});
+
+// Two questions for the owner, and one that the Chief of Staff answered.
+const three = block({
+  answer: {
+    at,
+    answers: [
+      {
+        ...{ answer: "answer", question: "Which size?" },
+        ...{ message: "Small.", reason: "It is enough." },
+      },
+      {
+        ...{ answer: "ask", because: "loss", question },
+        ...{ message: "No.", reason: "Not said." },
+      },
+      {
+        ...{ answer: "ask", because: "cost", question: "Can it buy a disk?" },
+        ...{ message: "Not now.", reason: "It costs money." },
+      },
+    ],
+  },
+});
+
+test("several questions keep their answers and who gave them", () => {
+  const { blocks } = withWorkflow(
+    { saved: [], runs: [run({ blocks: [three] })] },
+    {
+      ...{ type: "answer", id, block: id },
+      answers: ["Small.", "Keep them.", "Not now."],
+    },
+  ).runs[0];
+  const [event] = blocks![0].events;
+  assert.match(
+    "text" in event ? event.text! : "",
+    /1\. Which size\?\n\(The Chief of Staff .*\)\nSmall\./,
+  );
+  assert.deepEqual(
+    answeredIn(blocks![0]).map(({ by, instead, text }) => [by, text, instead]),
+    [
+      ["lead", "Small.", undefined],
+      ["you", "Keep them.", "No."],
+      ["you", "Not now.", undefined],
+    ],
+  );
+  // Until then, nobody answered those of the owner.
+  assert.deepEqual(
+    answeredIn(three).map((a) => a.by),
+    ["lead", undefined, undefined],
+  );
+  assert.equal(
+    blockEventText({ ...event, unsent: undefined } as BlockEvent, blocks![0]),
+    "You sent these answers to the agent.",
+  );
+});
+
+test("an answer of the Chief of Staff that the owner changed is the one of the owner", () => {
+  const [changed] = answeredIn({
+    ...three,
+    events: [
+      { ...sent("you"), answers: ["Large.", "No.", "Not now."] } as BlockEvent,
+    ],
+  });
+  assert.deepEqual([changed.by, changed.instead], ["you", "Small."]);
+});
+
+test("the card names the question that is alone, and counts several", () => {
+  assert.equal(askedText(askingBlock(run())!), undefined);
+  assert.equal(
+    askedText(askingBlock(run({ blocks: [three] }))!),
+    "2 questions wait for you.",
+  );
+});
+
+const design = (more: Partial<ShownDesign> = {}): ShownDesign => ({
+  ...{ id, projectId: "one", taskId: "1", title: "Save space", createdAt: at },
+  ...{ path: "specs/save-space.md", designer: { orchestrator: "paseo" } },
+  builder: { requestId: id.replace(/1$/, "9") },
+  state: { kind: "missing", asks: true, reason: question },
+  blocks: [{ ...three, step: "design" }],
+  ...more,
+});
+
+test("the answer to a designer has the ID of its work, and it writes again", () => {
+  const asked = design();
+  assert.equal(askedByDesigner(asked)?.block.id, id);
+  const answers = ["Small.", "No.", "Not now."];
+  const send = (work: string) =>
+    withDesigner([asked], { type: "answer", id: work, block: id, answers })![0];
+  assert.equal(send(asked.id), asked);
+  const after = send(asked.builder.requestId);
+  assert.equal(after.state.kind, "working");
+  assert.equal(askedByDesigner(after), undefined);
+});
+
+test("a design that is decided asks nothing any more", () => {
+  const over = design({ state: { kind: "skipped", at } });
+  const [open] = over.blocks!;
+  assert.equal(askedByDesigner(over), undefined);
+  assert(isPast(open, { design: over, run: run() }));
+  assert.equal(blockLabel(open, true).label, "No answer was sent");
+  assert(!isPast(open, { design: design() }));
+});
+
+const project = (name: string): DuckyProject =>
+  withServices({
+    ...{ id: name, name, sourceId: "/" + name, repository: "example/" + name },
+    ...{ workspaceId: "main", workspaceName: "Main" },
+    tasks: { tracker: "github" },
+  });
+const chief = (name: string): Bot => ({
+  ...{ id: "chief-" + name, sourceId: "/" + name, name: "Boss" },
+  ...{ picture: "dog", kind: "chief", instructions: "", comments: false },
+  settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+});
+const names = ["follows", "off", "bare", "chose"];
+const several: Snapshot = {
+  ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+  projects: names.map(project),
+  sources: names.map((name) => ({
+    ...{ id: "/" + name, name, orchestrators: [], workspaceCount: 0 },
+    ...{ canStart: false, workspaces: [] },
+  })),
+  bots: ["follows", "off", "chose"].map(chief),
+  workflows: {
+    runs: [],
+    saved: names.map((name) => ({
+      ...{ sourceId: "/" + name, on: name !== "off", openPR: true },
+    })),
+    answering: [{ sourceId: "/chose", by: "you" }],
+  },
+};
+
+test("a choice of My team reaches the projects that have none and can use it", () => {
+  assert.deepEqual(reachOfTeam(several), {
+    ids: ["/follows"],
+    ...{ changed: ["follows"], missing: ["bare"], off: ["off"] },
+    own: ["chose"],
+  });
+  const { workflows } = several;
+  const by = (choice: "you" | "lead") => ({
+    ...several,
+    workflows: withWorkflow(workflows, {
+      ...{ type: "answering", sourceId: teamId, by: choice },
+    }),
+  });
+  assert.deepEqual(
+    names.map((name) => answererIn(by("lead"), "/" + name).by),
+    ["lead", "you", "you", "you"],
+  );
+  assert.deepEqual(answererIn(by("lead"), "/bare"), {
+    ...{ by: "you", missing: true },
+  });
+  assert.equal(answererIn(by("you"), "/follows").by, "you");
+});
+
+test("Same as My team takes the choice of a project away", () => {
+  const next = withWorkflow(several.workflows, {
+    ...{ type: "answering", sourceId: "/chose", by: "team" },
+  });
+  assert.deepEqual(next.answering, []);
 });

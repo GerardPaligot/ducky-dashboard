@@ -5,7 +5,7 @@ import { botOf, botProblem, formatExcess, sameBot } from "./bots.ts";
 import { launchStarts } from "./cleared.ts";
 import { defaultFormat } from "./designs.ts";
 import { bot as savedBot, botRequest, type Bot } from "./schema/bots.ts";
-import { type Assignment } from "./schema/launch.ts";
+import { type Assignment, promptLimit } from "./schema/launch.ts";
 
 const bot = (name: string, more: Partial<Bot> = {}): Bot => ({
   ...{ id: name, sourceId: "/app", name, picture: "cat", kind: "implementer" },
@@ -88,15 +88,22 @@ test("A format says by how many characters the prompt is too long", () => {
   const excess = (format?: string, instructions = "") =>
     formatExcess({ ...designer, format, instructions }, "example/app");
   assert.equal(excess(), 0);
-  const large = excess("a".repeat(8192));
+  const large = excess("a".repeat(promptLimit.project));
   assert.ok(large > 0);
-  assert.equal(excess("a".repeat(8192 - large)), 0);
-  assert.equal(excess("a".repeat(8193 - large)), 1);
+  assert.equal(excess("a".repeat(promptLimit.project - large)), 0);
+  assert.equal(excess("a".repeat(promptLimit.project + 1 - large)), 1);
   // The instructions of the bot are in the same prompt.
-  assert.equal(excess("a".repeat(8192 - large), "Be brief."), 10);
+  assert.equal(
+    excess("a".repeat(promptLimit.project - large), "Be brief."),
+    10,
+  );
   assert.equal(
     formatExcess(
-      { ...designer, kind: "implementer", format: "a".repeat(8192) },
+      {
+        ...designer,
+        kind: "implementer",
+        format: "a".repeat(promptLimit.project),
+      },
       "example/app",
     ),
     0,

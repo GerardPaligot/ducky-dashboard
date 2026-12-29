@@ -239,18 +239,18 @@ The line under the title has the parts of the work: **Code**, **Pull request**, 
 
 The card says what happens now, or what you have to do. It has one main button at most, and up to two others.
 
-| The task is             | What the card has                                                                         | Its main button                                          |
-| ----------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Not started             | **Ready**, or the tasks that block it                                                     | **Start**                                                |
-| Planned                 | Who starts, when, and who continues after it                                              | **Start now**, or **Open the plan** for a step of a plan |
-| At its design           | Where the design is, and who writes it                                                    | **Read the design**, once it is written                  |
-| In code                 | Who writes the code, and since when                                                       | None                                                     |
-| In review               | How many reviewers finished, who still works, and how many comments are open              | None                                                     |
-| Waiting for your answer | The question, why it asks you, and a text field with the recommended answer if it has one | The recommended choice, or **Send to the agent**         |
-| Stopped                 | The reason, and what you can still do without the workflow                                | **Resume**, or **Dismiss** if it cannot go on            |
-| Ready to merge          | Why it is ready, and the first [images](#see-what-a-pull-request-changes-on-screen)       | **Merge**                                                |
-| Merged                  | When it was merged, who did it if Ducky knows, and what only you can try                  | **Mark as done**, if there is something to try           |
-| Completed               | **Remove its worktrees**, if one is ready to clean                                        | None                                                     |
+| The task is             | What the card has                                                                                                                                              | Its main button                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Not started             | **Ready**, or the tasks that block it                                                                                                                          | **Start**                                                                                                                          |
+| Planned                 | Who starts, when, and who continues after it                                                                                                                   | **Start now**, or **Open the plan** for a step of a plan                                                                           |
+| At its design           | Where the design is, and who writes it                                                                                                                         | **Read the design**, once it is written                                                                                            |
+| In code                 | Who writes the code, and since when                                                                                                                            | None                                                                                                                               |
+| In review               | How many reviewers finished, who still works, and how many comments are open                                                                                   | None                                                                                                                               |
+| Waiting for your answer | The question, why it asks you, and a text field with the recommended answer if it has one. A blocked agent can have several questions, each with its own field | The recommended choice, or **Send to the agent**. With several questions, **Send all the recommendations** until you change a text |
+| Stopped                 | The reason, and what you can still do without the workflow                                                                                                     | **Resume**, or **Dismiss** if it cannot go on                                                                                      |
+| Ready to merge          | Why it is ready, and the first [images](#see-what-a-pull-request-changes-on-screen)                                                                            | **Merge**                                                                                                                          |
+| Merged                  | When it was merged, who did it if Ducky knows, and what only you can try                                                                                       | **Mark as done**, if there is something to try                                                                                     |
+| Completed               | **Remove its worktrees**, if one is ready to clean                                                                                                             | None                                                                                                                               |
 
 - An agent that needs you has its [label](#know-what-an-agent-still-needs) in the card, with **Open PR** or **See its last message**.
 - A workflow that waits for a step of yours has this step in the card, such as **Open PR** or **Send again**.
@@ -391,15 +391,15 @@ There are two ways to fill it:
 - Open **My team** and choose **New bot**. The bots and the workflow change there as [in a project](#create-the-bots-of-a-project).
 - Open a project that works well, choose **Team**, then **Use as my team**. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If My team already has bots, these ones replace them, also in the projects that follow, and Ducky shows you the changes first. The project itself does not change. If it follows My team and you took something out, its bot is then [its own](#make-an-exception-for-one-project). If it does not follow, it does not start to.
 
-| A project that follows gets                                                  | It keeps its own                                                                                                                                                         |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The bots, with their name, kind, setup and instructions                      | [Who merges](#let-ducky-merge), [who answers a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) and [who approves a design](#choose-who-approves-a-design) |
-| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                                                                                                   |
-| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                                                                                                     |
-| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                                                                                                  |
-| [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                                                                                                      |
+| A project that follows gets                                                  | It keeps its own                                                                           |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| The bots, with their name, kind, setup and instructions                      | [Who merges](#let-ducky-merge), and [who approves a design](#choose-who-approves-a-design) |
+| The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                     |
+| [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                       |
+| [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                    |
+| [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                        |
 
-A project that has no bot when it starts to follow is an exception. Who merges and who answers a blocked agent go back to **You**, also if you chose **Chief of Staff** before. The form says so. Otherwise, Ducky could merge there without a new choice from you. Who approves a design starts with its default again.
+A project that has no bot when it starts to follow is an exception. Who merges goes back to **You**, also if you chose **Chief of Staff** before, and who answers a blocked agent goes back to **Same as My team**. The form says so. Otherwise, Ducky could merge there without a new choice from you. Who approves a design starts with its default again.
 
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list. A project that needs another list can have its own workflow.
 
@@ -430,7 +430,7 @@ If the project was added but could not follow My team, the project stays. The fo
 
 Change a bot, the workflow or the number of reviewers in **My team**. Before Ducky saves it, it names the projects that change and what changes in each one, then those that keep their own version. When a bot goes away, it also names the planned agents and the plans that still need it. **Update 3 projects** saves all of it, and **Cancel** changes nothing and keeps what you wrote.
 
-Read its warnings before you confirm. A change can give a project its first [final check](#end-with-a-final-check). If **Who merges?** is **Chief of Staff** there, Ducky then merges by itself. In the same way, a new Chief of Staff can start to [answer the blocked agents](#let-the-chief-of-staff-answer-a-blocked-agent) of a project that already chose that.
+Read its warnings before you confirm. A change can give a project its first [final check](#end-with-a-final-check). If **Who merges?** is **Chief of Staff** there, Ducky then merges by itself. In the same way, a new Chief of Staff can start to [answer the blocked agents](#let-the-chief-of-staff-answer-a-blocked-agent) of a project that already does that, by its own choice or as My team.
 
 A change applies to the next starts and to the next tasks. A running agent and a task that already started keep what they have. So does a planned agent, except for [when its reviewers review](#skip-a-reviewer-that-the-change-does-not-need): it uses the conditions that apply when it starts. The confirmation names each planned agent that gets a new condition.
 
@@ -498,7 +498,7 @@ To start:
 3. Under **Which direction should Sage take?**, where Sage is the name of your bot, write the approach that you expect or one to avoid. You can leave it empty. The bot then compares two approaches and recommends one. If you turn the switch off, the form gives back what you wrote before.
 4. Choose **Start Sage**. The two bots work in the same worktree, one after the other, so they need the same tool. If they do not have it, the form says so, and **Details** changes one of them for this time. With **Start later** in **Details**, the start [waits](#plan-an-agent-for-later) like any other. Its card says who writes the design and who approves it.
 
-The task says **Writing the design**. When the design is ready and you approve it, the task is in **Needs you** with **Design to review**, and you receive one notification. If the Chief of Staff approves it, the task says **Chief of Staff reads the design**, and you hear of it only if you have to decide. If the bot has a question, answer it in Paseo or Orca.
+The task says **Writing the design**. When the design is ready and you approve it, the task is in **Needs you** with **Design to review**, and you receive one notification. If the Chief of Staff approves it, the task says **Chief of Staff reads the design**, and you hear of it only if you have to decide. If the bot has a question, the [Chief of Staff can answer it](#let-the-chief-of-staff-answer-a-blocked-agent), and the bot then goes on in the same conversation. If the Chief of Staff leaves a question to you, or cannot look, the task is in **Needs you** with the question and a field, and you answer there. If you are the one who answers in this project, answer in Paseo or Orca.
 
 A design has two parts:
 
@@ -570,7 +570,7 @@ You stay in control:
 
 ### When a design cannot work
 
-The bot that writes the code can find that the design cannot work. It then stops and says why. Ducky sends this to the bot that wrote the design, which changes it. After a new approval, the same agent gets the new version and continues.
+The bot that writes the code can find that the design cannot work. It then stops and says why. Ducky sends this to the bot that wrote the design, which changes it. After a new approval, the same agent gets the new version and continues. If the bot that changes the design has a question, it asks [as for a new design](#start-a-task-with-a-design), and the other agent waits.
 
 This happens at most twice for a task. Then the task needs you, with **Design cannot work**. It also needs you at once if the bot that wrote the design cannot get the message. Answer the agent that writes the code yourself.
 
@@ -967,8 +967,8 @@ Ducky does each action once, after the same checks as the buttons of the page. I
 
 - It acts only in a turn that you started. In a turn that Ducky started, it can only give the answer that Ducky asked for. With Orca, wait a minute after such a turn before you ask for an action.
 - It never merges, approves a plan, gives a permission, changes a setting, or acts on another task. Its prompt tells it to write no file and to push nothing.
-- While you talk, the other agents go on: the author gets its messages, and the reviewers start. The end of its turn sends no notification. Only a question of a final check, a question about a blocked agent, or a permission that it waits for needs you.
-- A task without a final check has no conversation by itself, unless the Chief of Staff approves its design or looks at a blocked agent there. If the project has a Chief of Staff, the same button starts one. If the task follows no workflow, or if its code did not start yet, it can only read and answer you. A task from before this update gets its conversation at its next final check, or with this button.
+- While you talk, the other agents go on: the author gets its messages, and the reviewers start. The end of its turn sends no notification. Only a question of a final check, a question about a blocked agent, or a permission that it waits for needs you. While the task is still at its design, you can only send an answer to the bot that writes it.
+- A task without a final check has no conversation by itself, unless the Chief of Staff approves its design or looks at a blocked agent there. If the project has a Chief of Staff, the same button starts one. If the task follows no workflow, it can only read and answer you. A task from before this update gets its conversation at its next final check, or with this button.
 - If the conversation is gone or cannot get a message, Ducky starts another one with the earlier answers and your texts, and the task says why. What you only said in the earlier conversation is lost. Its key then opens nothing. If the new one is lost too before it gets a message, Ducky asks you.
 - After the merge, or after you stop the workflow, it can do nothing more. You can read it until you remove the worktree. The [clean up](#find-forgotten-work-and-clean-up-worktrees) says before that it goes away too.
 
@@ -1004,7 +1004,7 @@ A task or a plan that you approved before these rules gets them at its next fina
 
 In **Workflow**, the last box has **Who merges?**. It is **You** until you change it. With **Chief of Staff**, Ducky merges the pull request after the answer **Merge**. The agent never merges. Ducky does it, after its own checks.
 
-**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is already selected. If your project had this setting before, the box offers it once.
+**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is already selected. If your project had this setting before, the box offers it once, but only if you never chose who answers a blocked agent, in the project or in **My team**.
 
 The box helps you decide. It shows the last ten answers with their decisions, how many were decided without you, and how many times you merged after **Merge** without asking for a change.
 
@@ -1044,7 +1044,7 @@ Where **Who merges?** is **Chief of Staff**, Ducky starts an agent of a workflow
 
 ### Choose how many agents run at the same time
 
-This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, and the bot that builds it after the approval of the Chief of Staff. An agent that waits for your input counts, and so does one whose tool does not answer. An agent that you start with a click never waits and never counts.
+This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, and the bot that builds it after the approval of the Chief of Staff. An agent that waits for your input counts, and so does one whose tool does not answer. One that waits inside its turn with a question that [its task handles](#when-an-agent-asks) does not count until its answer goes out, because it would hold back the one that answers. So you can see more open agents than the limit. An agent that you start with a click never waits and never counts.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
 - **For one project**, open the project, choose **Workflow**, then **Agents at the same time**. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
@@ -1328,30 +1328,49 @@ Below the plan, **Not in the plan** lists the other tasks of the project. A task
 
 ### Let the Chief of Staff answer a blocked agent
 
-An agent of a workflow can fail, or stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The task then waits for you. The Chief of Staff can look at it at once and decide what to answer. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks): it answered one agent, and asks you about another one.
+An agent of a workflow can fail, or stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The bot that writes a [design](#start-a-task-with-a-design) can have a question too. The task then waits for you. The Chief of Staff can look at it at once and decide what to answer. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks): it answered one agent, and asks you one of the three questions of another one. In [another project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), an Architect got an answer, and one asks you two questions.
 
-Open a project and choose **Workflow**. The box **An agent stops before its step is done** has **Who answers a blocked agent?**. It is **You** until you change it, and Ducky asks you to confirm the change. **Chief of Staff** needs a teammate of this kind. If there is none, the page offers to create it.
+You choose this once for all your projects. In **My team**, **Who answers a blocked agent?** is **You** until you choose **Chief of Staff**. The change counts at once in each project that does as My team. Ducky asks you to confirm it, and names those projects and the ones where nothing changes.
+
+A project can do something else. Open it and choose **Workflow**. The box **An agent stops before its step is done** has the same question:
+
+- **Same as My team**, until you choose something else. The page says who answers then. This is also so in a project that has its own bots.
+- **You** or **Chief of Staff** stays when My team changes.
+
+**Chief of Staff** needs a teammate of this kind in the project. Without one, you answer, and the page says why and offers to create it. A project that gets a copy of my team does as My team, and **Use as my team** does not change this setting.
 
 **With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
 
-Ducky starts a look when an agent [failed again](#when-an-agent-fails), or when it ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. The task shows **The Chief of Staff is looking**, and you get no notification.
+Ducky starts a look when an agent [failed again](#when-an-agent-fails), or when it ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. It also looks at a bot that ended its turn without a design, also when you started that design by hand. The builder never starts from an answer: it still needs a design that you approved. The task shows **The Chief of Staff is looking**, and you get no notification.
 
 - Each look is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). If several teammates fit, it is the one of the final check. While it looks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), and uses a part of your subscription.
 - It reads the task, the step of its plan with its direction if there is one, why the step is blocked, the last answer of the agent, the earlier answers and the worktree of the agent. Its prompt tells it to change nothing.
 
-It gives one answer, with a reason:
+It gives an answer to each question of the agent, with a reason:
 
-- **Answer the agent**: it decides, and says why. Ducky sends the message to the agent, in its own conversation, and the workflow goes on from the same step.
-- **Ask you**, only for one of the [five reasons](#what-the-chief-of-staff-decides-alone), which are the same as for a final check. If one of several questions is yours, all of them wait for you, and nothing is sent. The task is in **Needs you**, with the question, its reason and an answer that is ready to send. Change it if you want, then choose **Send to the agent**. This also works from a phone.
+- **Answer the agent**: it decides, and says why.
+- **Ask you**, only for one of the [five reasons](#what-the-chief-of-staff-decides-alone), which are the same as for a final check. It recommends an answer.
 
-The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, the answer, its reason and what happened next. Open the step in the card of the plan to see that the Chief of Staff answered, with a link.
+If no question is yours, Ducky sends all the answers at once in one message, in the conversation of the agent, and the work goes on from the same step. If one is yours, the message waits. The task is in **Needs you** with only your questions, each with its reason and the recommendation in its field. Below them, you can read the answers of the Chief of Staff, and change them. The message says which answers are from the Chief of Staff and not from you. Then choose **Send to the agent**. With several questions, the button is **Send all the recommendations** until you change a text, so one click answers all of them. This also works from a phone.
 
-- After two answers at the same step, the next one asks you. Your own answer starts a new count.
+#### When an agent asks
+
+The bots that write a design or code are told how to ask. They ask as soon as the answer can change their work, before they change a file that depends on it. They write all their questions together, with the choices, what each one changes and what they recommend, and end their turn. They decide small choices that are easy to change later, and name them in the design or in the pull request.
+
+An agent can still wait inside its turn. Ducky never guesses what it waits for:
+
+- **In Paseo, a question of Claude** goes to the Chief of Staff too, and the agent gets the answer where it waits. If the agent does not take it, Ducky asks you.
+- **In Orca, and for Codex in Paseo**, the tool does not tell a question from a permission, or takes no answer from Ducky. The task then says where to answer.
+- **A permission** always stays with you.
+
+The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. Open the step in the card of the plan to see that the Chief of Staff answered, with a link.
+
+- After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step.
 - If the look fails or gives no answer, Ducky asks you.
 - Where you open the pull requests yourself, an agent that left work is not blocked, also if it wrote a question. The task says **Choose Open PR**, so read its answer first.
 - While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.
 - Ducky sends nothing if the agent works again, wrote something else, or got a message from you.
-- **To go back**, choose **You**. No answer is sent after that, also when it was already written. The task then shows this answer as a suggestion.
+- **To go back**, choose **You**, in My team or in the project. No answer is sent after that, also when it was already written. The task then shows this answer as a suggestion.
 - **Start planned agents** holds back the looks and the messages. After **Stop the plan**, or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
 - If Ducky cannot tell that a message arrived, it never sends it again. The workflow stops, and you look at the conversation.
 - These always stay with you: an agent that waits for a permission, that you stopped or that is not in its tool any more, an agent that ended its turn with a very long answer or with one that the tool gives only in part, work without a task such as a repair of the main branch, a pull request that you closed, and a question of a final check.
@@ -1456,7 +1475,7 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 - **Who merges?** stays **Chief of Staff** only if the replaced database had exactly the same choice and list of files. Otherwise it is **You** again. Choose **Chief of Staff** again if you still want it.
 - **Who approves the design?** is **You** where the replaced database had **You**, and in every project if Ducky cannot read it. A design that was approved since the copy stays approved, and its builder does not start twice.
-- **Who answers a blocked agent?** follows the same rule as **Who merges?**. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**.
+- **Who answers a blocked agent?** follows the same rule as **Who merges?**, in **My team** and in each project. A project that had its own choice in the replaced database, and has none in the copy, is on **You**. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**. A question of the bot that writes a design goes to you, without **Resume**.
 - A workflow with a [final check](#end-with-a-final-check) stops before the next check, message or merge, because the answer can be from before the copy. The task says so. Choose **Resume** to continue.
 - A workflow with a [review in Ducky](#review-in-ducky-before-the-pull-request) stops before its next step, because its messages can be from before the copy. Look at its agents, then choose **Resume**.
 
@@ -1923,17 +1942,17 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 
 An agent has the first label of this list that applies. It is the same on every page.
 
-| Label               | Meaning                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| **Working**         | It is running                                                                                      |
-| **Needs an answer** | It waits for you, or it failed                                                                     |
-| **Needs you**       | It found [an older security problem](#what-is-never-public), or Ducky cannot tell. Read its answer |
-| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                                         |
-| **Finished**        | Its pull request is merged or closed, or its tasks are completed                                   |
-| **To read**         | It ended, and Paseo or Orca marks the result as unread                                             |
-| **PR #27 open**     | Its work is in an open pull request                                                                |
-| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which                       |
-| **Finished**        | Nothing is left                                                                                    |
+| Label               | Meaning                                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Working**         | It is running                                                                                                                                         |
+| **Needs an answer** | It waits for you, or it failed. Not when it waits with a question that its task handles: it is then **In a workflow**, and its task shows who answers |
+| **Needs you**       | It found [an older security problem](#what-is-never-public), or Ducky cannot tell. Read its answer                                                    |
+| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                                                                                            |
+| **Finished**        | Its pull request is merged or closed, or its tasks are completed                                                                                      |
+| **To read**         | It ended, and Paseo or Orca marks the result as unread                                                                                                |
+| **PR #27 open**     | Its work is in an open pull request                                                                                                                   |
+| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which                                                                          |
+| **Finished**        | Nothing is left                                                                                                                                       |
 
 A conversation of a project always has the label **Project chat**. It never [asks for you](#they-stay-quiet) in the lists.
 

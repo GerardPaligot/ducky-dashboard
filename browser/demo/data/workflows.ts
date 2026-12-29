@@ -262,6 +262,7 @@ export const designed = {
   review: task(38, "Plan the meals of a week"),
   working: task(39, "Suggest a recipe from what is left"),
   approved: task(40, "Import a recipe from a photo"),
+  asking: task(58, "Say how hard a recipe is"),
 };
 
 export const tasks = [

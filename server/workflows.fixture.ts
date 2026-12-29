@@ -26,6 +26,7 @@ import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
 import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
 import {
+  type Asking,
   type Inventory,
   type InventoryAgent,
   type LaunchInput,
@@ -189,6 +190,14 @@ export async function world(
     answers: {} as Record<string, string | Promise<string>>,
     // Whether the tools give only a part of an answer.
     cut: false,
+    // What Paseo says about an agent that waits inside its turn: its question, or one that
+    // Ducky cannot answer. A permission without an entry. An error is a tool that is silent.
+    asking: {} as Record<string, Asking | "unreadable" | Error>,
+    // How often Ducky asked for the agents, for what one waits and for how one ended.
+    calls: { inventory: 0, asking: 0, completed: 0 },
+    // The answers that Paseo took, and whether the agents go on after one.
+    replies: [] as { id: string; asked: string; answers: string[] }[],
+    deaf: false,
     // The name of each agent in its tool, and whether Orca refuses to give one.
     names: {} as Record<string, string>,
     nameless: false,
@@ -234,6 +243,7 @@ export async function world(
   const create = (id: OrchestratorId): Orchestrator => ({
     id,
     async inventory() {
+      state.calls.inventory++;
       if (state.down.includes(id)) throw Error("private");
       const app = { root, name: "App", handle: "app", git: true };
       const none = { projects: [], workspaces: [], agents: [], busy: [] };
@@ -321,7 +331,24 @@ export async function world(
       set(agent.id, { status: "running" });
       return { account: "codex" };
     },
-    ...(id === "paseo" && { namesAtStart: true }),
+    ...(id === "paseo" && {
+      namesAtStart: true,
+      async asking(agentId: string) {
+        state.calls.asking++;
+        const asks = state.asking[agentId];
+        if (asks instanceof Error) throw asks;
+        return structuredClone(asks);
+      },
+      async reply(agentId, asked, answers) {
+        state.replies.push({
+          ...{ id: agentId, asked, answers: Object.values(answers) },
+        });
+        await state.answer?.();
+        if (state.deaf) return;
+        delete state.asking[agentId];
+        set(agentId, { status: "running" });
+      },
+    }),
     async rename(agentId, name) {
       if (state.nameless) throw Error("private");
       state.names[agentId] = name;
@@ -340,6 +367,7 @@ export async function world(
       return { text, ...(id === "paseo" && { sure: true }) };
     },
     async completed() {
+      state.calls.completed++;
       if (state.completed instanceof Error) throw state.completed;
       return state.completed;
     },
@@ -698,6 +726,12 @@ export async function world(
       w.pass(1);
       set(agent, { status: "running" });
       return agent;
+    },
+    // The agent asks inside its turn, and waits there.
+    asks(id: string, questions: string[], asked = "ask-1") {
+      this.pass(1);
+      state.asking[id] = { id: asked, questions, text: questions.join("\n") };
+      set(id, { status: "waiting" });
     },
     // The agent ends, some minutes after it began.
     end(id: string, change: Partial<InventoryAgent> = {}) {
