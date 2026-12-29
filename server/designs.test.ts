@@ -74,6 +74,7 @@ for (const tool of ["paseo", "orca"] as const)
       unfilled(s.builds()[0].prompt),
       build.prompt.replaceAll(fileBlank, file),
     );
+    assert.match(build.prompt, /^\$dstack:auto Build the approved design/);
     const { assignment } = answers[0].body;
     assert.equal(assignment.workspaceId, s.tree);
     assert.ok(!assignment.planned && !assignment.workflow);
@@ -573,6 +574,7 @@ test("A builder without a design gets the direction of the owner", async (t) => 
   s.rest();
   assert.equal((await s.skip()).status, 200);
   const [{ prompt }] = s.builds();
+  assert.match(prompt, /^\$dstack:auto Implement the task/);
   assert.match(prompt, /work from the task/);
   assert.ok(prompt.endsWith("The direction of the owner:\n" + direction));
 });

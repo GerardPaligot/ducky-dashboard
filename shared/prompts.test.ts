@@ -8,10 +8,10 @@ import { lists, messages, rareMessages } from "./prompts.fixture.ts";
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.
 const before: Record<string, string> = {
-  architect: "e4f156bf5d134ab7",
+  architect: "59e962ffa8562c26",
   "architecture-reviewer": "8281c4882b8c79ac",
-  auto: "065a2aee7c54048f",
-  challenger: "6b1965f042fa1226",
+  auto: "0871d3ada85f1514",
+  challenger: "ea82212a774594c9",
   "ci-fixer": "ec5f4d593a5e03e0",
   "conflict-fixer": "fdeb5413c05fce71",
   custom: "613f724799a9ac7d",
@@ -20,7 +20,7 @@ const before: Record<string, string> = {
   "findings-fixer": "62e33b5251cc5242",
   investigator: "65a4f827b4e260f6",
   opinion: "405c845dba278927",
-  "perf-improver": "edbed21f8520049e",
+  "perf-improver": "0521dddc13836e63",
   "perf-reviewer": "dd7d1d8c07c75063",
   "project-chat": "bda268b6413c34e3",
   "project-lead": "9b5161ab5798f7d8",
@@ -90,9 +90,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder.
 const everything = {
-  "GitHub Issues": "0f0d8de4eda5b08e",
-  "Asana project": "0d06cdc7c111de58",
-  "Asana parent task": "239e519704be3173",
+  "GitHub Issues": "9a8bf0d1d0fe676b",
+  "Asana project": "a840615e8a53627a",
+  "Asana parent task": "a7556b6166945e28",
 };
 
 test("Every message stays the same for each kind of task list", () => {

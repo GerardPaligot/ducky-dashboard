@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { folderRepository, workId } from "../services/none/index.ts";
-import { launchPrompt } from "./launch.ts";
+import { launchPrompt, withoutSkill } from "./launch.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { kinds, kindFor } from "./schema/kinds.ts";
 import { canPost, type ProfileId } from "./schema/profiles.ts";
@@ -43,6 +43,25 @@ const checks = (prompt: string, name: string) => {
 test("Every use of a bot has a prompt for work that stays on this Mac", () => {
   for (const { task } of kinds)
     for (const use of task) checks(launchPrompt(asks(use), data), use);
+});
+
+test("A builder with a design leaves out what its skill does for a pull request", () => {
+  for (const use of ["auto", "perf-improver"] as const) {
+    const prompt = launchPrompt(
+      { ...asks(use), design: { kind: "follow" } },
+      data,
+    );
+    checks(prompt, use);
+    assert.match(prompt, /^\$dstack:auto Build the approved design/, use);
+    assert.match(prompt, /Leave out those for a pull request/, use);
+    assert.doesNotMatch(prompt, /open the pull request/, use);
+    // As a start from before the skill has it.
+    assert.doesNotMatch(
+      withoutSkill(prompt),
+      /^\$|the skill|Leave out those/,
+      use,
+    );
+  }
 });
 
 test("Every reviewer has a prompt for work that stays on this Mac", () => {
