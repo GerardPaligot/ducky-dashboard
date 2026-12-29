@@ -6,6 +6,7 @@ import {
 import { atMost } from "../../server/sources/cache.ts";
 import { graphql } from "./api.ts";
 import { isRepository } from "./index.ts";
+import { type Ended } from "../../server/sources/roles.ts";
 import { type createMerges } from "./merges.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -102,4 +103,45 @@ export async function readMerged(
       }),
     ),
   };
+}
+
+const time = z.iso.datetime();
+
+const ended = z.object({
+  number: z.number(),
+  createdAt: time,
+  mergedAt: time.nullable(),
+  closedAt: time,
+  mergedBy: z.object({ login: z.string() }).nullable(),
+});
+
+// The latest pull requests that were merged or closed, and whether the owner merged them.
+export async function readEnded(
+  read: Read,
+  repository: string,
+): Promise<Ended[]> {
+  if (!isRepository(repository)) throw Error("Invalid repository");
+  const query = `viewer { login } repository(owner: $owner, name: $name) {
+    pullRequests(states: [MERGED, CLOSED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number createdAt mergedAt closedAt mergedBy { login } }
+    }
+  }`;
+  const { data } = z
+    .object({
+      data: z.object({
+        viewer: z.object({ login: z.string().min(1) }),
+        repository: z.object({
+          pullRequests: z.object({ nodes: z.array(ended) }),
+        }),
+      }),
+    })
+    .parse(await graphql(read, repository, query, "Ended"));
+  const you = data.viewer.login.toLowerCase();
+  return data.repository.pullRequests.nodes
+    .map(({ closedAt, createdAt, mergedAt, mergedBy, number }) => ({
+      ...{ number, createdAt, at: mergedAt ?? closedAt },
+      state: mergedAt ? ("merged" as const) : ("closed" as const),
+      byYou: !!mergedAt && mergedBy?.login.toLowerCase() === you,
+    }))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

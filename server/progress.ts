@@ -1,3 +1,4 @@
+import { jobsOf } from "../shared/bug-tests.ts";
 import { codeName } from "../services/index.ts";
 import { type Outcome } from "./sources/roles.ts";
 import { isAbsolute } from "node:path";
@@ -239,19 +240,51 @@ export function isOver(
 export function createProgress(
   services: Services,
   {
+    bugTests,
+    compass,
     lessons,
     progress,
     projects,
-  }: Pick<Stores, "lessons" | "progress" | "projects">,
+  }: Pick<Stores, "bugTests" | "compass" | "lessons" | "progress" | "projects">,
 ) {
-  // Whether Ducky has the answer of an agent that learns from the reviews.
-  const hasTaught = (agent: Agent, assignments: Assignment[] = []) =>
-    assignments.some(
-      (a) =>
-        a.agentId === agent.id &&
-        a.profile === "lesson-finder" &&
-        !!lessons.get(a.requestId)?.read,
-    );
+  // Whether Ducky needs nothing more of an agent of a test on known bugs.
+  const hasTested = (id: string) =>
+    !bugTests
+      .running()
+      .flatMap((test) => jobsOf(test))
+      .some((job) => job.id === id && job.state !== "sent");
+  // Whether Ducky has the answer of an agent that works only for one. The use comes first, so
+  // the others cost no read.
+  function hasAnswered({ profile, projectId, requestId }: Assignment) {
+    switch (profile) {
+      case "lesson-finder":
+        return !!lessons.get(requestId)?.read;
+      case "compass-finder":
+        return ["proposed", "empty", "applied", "closed"].includes(
+          compass.proposals.get(requestId)?.state.kind ?? "",
+        );
+      case "compass-writer": {
+        const test = compass.tests.get(requestId);
+        // Its answer can leave too few situations.
+        return (
+          !!test?.cases.length ||
+          (test?.state.kind === "stopped" && !!test.state.few)
+        );
+      }
+      case "compass-tester":
+        return compass.tests
+          .of(projectId)
+          .some(
+            ({ state }) => state.kind === "done" && state.launch === requestId,
+          );
+      case "commit-reviewer":
+      case "finding-matcher":
+        return hasTested(requestId);
+    }
+    return false;
+  }
+  const hasSentAnswer = (agent: Agent, assignments: Assignment[] = []) =>
+    assignments.some((a) => a.agentId === agent.id && hasAnswered(a));
   const knownWork = new Map<string, Work | undefined>();
   // What the last answer of each review of the security says, for one end of its agent.
   const answers = new Map<string, Read>();
@@ -522,7 +555,7 @@ export function createProgress(
             followedAs(agent, runs, data.assignments) ??
             results.get(id) ??
             // Its card says what it found.
-            (hasTaught(agent, data.assignments) ? "ready" : undefined),
+            (hasSentAnswer(agent, data.assignments) ? "ready" : undefined),
           unpushed,
           worktreeProblem,
           completed: tasks.length > 0 && tasks.every((t) => t?.completed),

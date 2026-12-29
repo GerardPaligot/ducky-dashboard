@@ -26,7 +26,6 @@ const source = (
   orchestrators: ["paseo"],
   workspaceCount: 0,
   workspaces: [],
-  canStart: false,
   ...more,
 });
 

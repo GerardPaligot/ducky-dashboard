@@ -390,7 +390,6 @@ await prove(async (tools) => {
         id: root,
         orchestrators: server.orchestrators,
         name: "App",
-        canStart: true,
         repository: "example/app",
         workspaceCount: 1,
         workspaces: [{ id: root, name: "Base" }],

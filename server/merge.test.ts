@@ -14,9 +14,6 @@ import { createMerges } from "../services/github/merges.ts";
 import { githubAnswer, questionOf } from "../services/github/github.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
-// The repository that Ducky follows.
-const android = "https://github.com/Example/Android.git";
-
 const url = "https://github.com/Example/Android/pull/7";
 const issueUrl = "https://github.com/Example/Android/issues/3";
 const head = "a".repeat(40);
@@ -188,7 +185,7 @@ async function world(t: TestContext, more: Parameters<typeof link>[1] = []) {
   async function start() {
     const { local } = createDucky({
       ...fakeServices,
-      ...sourcesOf(g.read, android),
+      ...sourcesOf(g.read),
       dbPath,
       orchestrators: [
         {
@@ -642,23 +639,21 @@ test("A pull request also leaves the lists when Ducky only finds it merged", asy
 
 test("An agent's pull request that no list holds is read again after a merge", async () => {
   const g = github();
-  const { readAssignedPR, settleMerge } = sourcesOf(
-    async (command, args) =>
-      args.at(-1)!.includes("p0: pullRequest(number: 7)") &&
-      args.at(-1)!.includes("closedAt")
-        ? {
-            data: {
-              repository: {
-                p0: {
-                  ...{ number: 7, title: "Topic", url },
-                  state: "OPEN",
-                  isCrossRepository: false,
-                },
+  const { readAssignedPR, settleMerge } = sourcesOf(async (command, args) =>
+    args.at(-1)!.includes("p0: pullRequest(number: 7)") &&
+    args.at(-1)!.includes("closedAt")
+      ? {
+          data: {
+            repository: {
+              p0: {
+                ...{ number: 7, title: "Topic", url },
+                state: "OPEN",
+                isCrossRepository: false,
               },
             },
-          }
-        : g.read(command, args),
-    android,
+          },
+        }
+      : g.read(command, args),
   );
   const base = async () =>
     (await readAssignedPR("Example/Android", 7, () => {}))?.baseRefName;
@@ -674,7 +669,7 @@ test("An agent's pull request that no list holds is read again after a merge", a
 test("An issue that is only a linked task is read again until GitHub closes it", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const g = github();
-  const { readSources, settleMerge } = sourcesOf(g.read, android);
+  const { readSources, settleMerge } = sourcesOf(g.read);
   const id = "example/android#3";
   // No project lists the issues of this repository.
   const completed = async () =>
@@ -692,8 +687,8 @@ test("The lists say which pull requests go into the default branch", async () =>
   const g = github();
   g.settings.defaultBranchRef.name = "trunk";
   const intoDefault = async () =>
-    (await sourcesOf(g.read, android).readSources([], undefined, [followed]))
-      .prs[0].intoDefault;
+    (await sourcesOf(g.read).readSources([], undefined, [followed])).prs[0]
+      .intoDefault;
   assert.equal(await intoDefault(), false);
   g.row.baseRefName = "trunk";
   assert.equal(await intoDefault(), true);
@@ -727,11 +722,9 @@ test("The lists say whether GitHub allows a merge", async () => {
     Object.assign(g.row, { mergeStateStatus, reviewDecision });
     g.queue = queue;
     change(g);
-    const { prs } = await sourcesOf(g.read, android).readSources(
-      [],
-      undefined,
-      [followed],
-    );
+    const { prs } = await sourcesOf(g.read).readSources([], undefined, [
+      followed,
+    ]);
     return prs[0].mergeState;
   };
   for (const [status, state] of Object.entries({

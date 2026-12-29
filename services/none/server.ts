@@ -101,6 +101,8 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
     rerunChecks: async () => noCode(),
     readMergedFiles: async () => ({ pulls: [] }),
     readMergedTimes: async () => [],
+    readEnded: async () => [],
+    readPersonComments: async () => [],
     readMerge: async () => noCode(),
     readMergeFacts: async () => noCode(),
     readChangedFiles: async () => noCode(),

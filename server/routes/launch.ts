@@ -12,6 +12,7 @@ const withLessons = z.looseObject({ lessons: z.uuid(), requestId: z.uuid() });
 
 export const launch: Routes = ({
   bots,
+  compassEngine,
   designs,
   directory,
   fillReview,
@@ -51,6 +52,8 @@ export const launch: Routes = ({
         return refuse(400, "Check the launch options and instructions.");
       const { always, ...request } = parsed.data;
       const { data: rules } = withLessons.safeParse(request);
+      const ids = rules && ([rules.lessons, rules.requestId] as const);
+      const lessons = ids && lessonEngine.applying(...ids);
       return start(
         services,
         projects,
@@ -63,7 +66,10 @@ export const launch: Routes = ({
         request,
         {
           ...{ askedAt, always, fillReview, fillEnd, fillReport },
-          ...(rules && lessonEngine.applying(rules.lessons, rules.requestId)),
+          // The accepted lines of a file about principles use the same form.
+          ...(ids && !lessons?.lesson
+            ? await compassEngine.applying(...ids)
+            : lessons),
         },
       );
     },

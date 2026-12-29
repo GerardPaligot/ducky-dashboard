@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { howToAnswer } from "../server/verdicts.ts";
 import { checkPath, fillCheck } from "../shared/final.ts";
+import { compassNames } from "../shared/launch-compass.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { verdict } from "../shared/schema/checks.ts";
 import { talkMessage } from "../shared/talks.ts";
@@ -45,7 +46,7 @@ const passing = {
 };
 
 // What the team says. The Tester has the report of the case.
-function reportsOf({ commit, first }, { later, reports = {}, title }) {
+function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
   const of = (bot, does, report, at = commit) => ({
     ...{ bot, does },
     report: {
@@ -57,7 +58,10 @@ function reportsOf({ commit, first }, { later, reports = {}, title }) {
   const [reviewer, tester] = reviewers;
   const { author, test } = reports;
   return [
-    of("Author", "Write the code of a task", { ...author }),
+    of("Author", "Write the code of a task", {
+      ...author,
+      goals: author?.goals?.map((g) => ({ ...g, base: start })),
+    }),
     of(reviewer.bot, reviewer.does, {
       checked: [
         {
@@ -113,7 +117,11 @@ async function play(made, one) {
   return { ...ducky, seen };
 }
 
-function promptFor({ commit, url }, { owner = [], title }, address) {
+function promptFor(
+  { commit, start, url },
+  { files, owner = [], title },
+  address,
+) {
   const request = {
     ...{ requestId: crypto.randomUUID(), projectId: project.id },
     ...{ taskId: repository + "#42", prNumber: number, revision: commit },
@@ -126,7 +134,20 @@ function promptFor({ commit, url }, { owner = [], title }, address) {
     ...{ projects: [project], prs: [{ ...pr, headRefOid: commit }] },
   };
   const words = owner.map((said) => ({ ...said, head: commit }));
-  const ask = fillCheck(launchPrompt(request, data), address, key, words);
+  // The server adds the files of the principles and the goals just before the start.
+  const names = compassNames(
+    {
+      commit: start,
+      goals: files["docs/goals.md"] && "docs/goals.md",
+    },
+    request,
+  );
+  const ask = [
+    fillCheck(launchPrompt(request, data), address, key, words),
+    names,
+  ]
+    .filter(Boolean)
+    .join("\n");
   // The first message of the conversation is not there, as after a long one.
   return talkMessage(request.requestId, "check", ask, address, "none");
 }

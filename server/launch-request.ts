@@ -1,4 +1,5 @@
 import { botProblem } from "../shared/bots.ts";
+import { bugTestUses } from "../shared/bug-tests.ts";
 import { chatJobs, onlyFromProject } from "../shared/chat.ts";
 import { endBlanks } from "../shared/completions.ts";
 import { lacksInstructions, longestPrompt } from "../shared/launch.ts";
@@ -24,7 +25,9 @@ export function jobOf(request: ApprovedLaunch, planning: Planning) {
   const tells = checks || looks || approves;
   // Its agent says itself how the task ended.
   const ends = !!taskId && prompt.includes(endBlanks.key);
-  const learns = profile === "lesson-finder";
+  // Only Ducky starts these, from the Workflow tab of a project.
+  const learns = profile === "lesson-finder" || profile.startsWith("compass-");
+  const tests = bugTestUses.includes(profile);
   // The final check of this work names it too.
   const applied = lessons && !planning.workflow ? planning.lesson : undefined;
   // It works in the worktree of the design.
@@ -54,6 +57,7 @@ export function jobOf(request: ApprovedLaunch, planning: Planning) {
     tells,
     ends,
     learns,
+    tests,
     applied,
     inDesign,
     fixesHere,
@@ -90,6 +94,7 @@ export function refuseRequest(
     tells,
     ends,
     learns,
+    tests,
     applied,
     longest,
   } = job;
@@ -121,8 +126,13 @@ export function refuseRequest(
   )
     return error(
       400,
-      "Learn from the reviews in the Workflow tab of a project.",
+      profile === "lesson-finder"
+        ? "Learn from the reviews in the Workflow tab of a project."
+        : "Start this in the Workflow tab of a project.",
     );
+  // The cost and the results would take it for work on that task or pull request.
+  if (tests && (!planning.tests || [...targets, repair, lessons].some(Boolean)))
+    return error(400, "Test a reviewer on known bugs on the page of its bot.");
   if (lessons && !planning.workflow) {
     if (!applyUses.includes(profile) || [...targets, repair].some(Boolean))
       return error(

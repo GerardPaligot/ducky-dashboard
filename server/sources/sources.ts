@@ -1,6 +1,5 @@
 import { toTask } from "../../shared/written.ts";
 import { repositoryOf } from "../../shared/links.ts";
-import { type Git } from "../git.ts";
 import { openSettings, type OpenSettings } from "../storage/settings.ts";
 import { createLimits } from "./limits.ts";
 import { type FailureLog } from "./problems.ts";
@@ -21,6 +20,7 @@ const repositoryReads = [
   "readBranchPRs",
   "readChangedFiles",
   "readCommenter",
+  "readEnded",
   "readFindings",
   "readHealth",
   "readMerge",
@@ -29,6 +29,7 @@ const repositoryReads = [
   "readMergedTimes",
   "readOpenPR",
   "readOutcomes",
+  "readPersonComments",
   "readPublished",
   "rerunChecks",
   "wrotePull",
@@ -46,12 +47,11 @@ export type KeptAnswer = {
 
 export function createSources(
   read: Read,
-  git: Pick<Git, "originUrl">,
   log?: FailureLog,
   limits = createLimits(),
   settings: OpenSettings = openSettings(),
 ) {
-  const reads = createReads(read, git, log, limits, settings);
+  const reads = createReads(read, log, limits, settings);
   const {
     codeAt,
     codeFor,

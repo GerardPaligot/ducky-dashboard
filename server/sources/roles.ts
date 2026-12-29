@@ -13,10 +13,12 @@ import { type Written } from "../../shared/schema/written.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
 import { type Orchestrator } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
+import { type Way } from "../../services/ways.ts";
 import { type Late } from "./cache.ts";
 import { type Gate } from "./gate.ts";
 import { type Level, type Pace } from "./pace.ts";
-import { type Read } from "./run.ts";
+import { type Read, type Start } from "./run.ts";
+import { type Variables } from "./variables.ts";
 
 // What each role does, whatever the service. `services/<folder>/server.ts` does it for one
 // service. A read rejects when it cannot tell, and never gives an empty answer instead.
@@ -206,6 +208,19 @@ export interface Published {
 
 export type Merged = { number: number; mergedAt: string };
 
+// A pull request that was merged, or closed without a merge. `byYou` when the account of the
+// owner merged it.
+export type Ended = {
+  number: number;
+  state: "merged" | "closed";
+  createdAt: string;
+  at: string;
+  byYou: boolean;
+};
+
+// A review comment, without its text.
+export type PersonComment = { id: number; login: string };
+
 // What a merge depends on.
 export type MergeFacts = {
   url: string;
@@ -290,6 +305,13 @@ export interface CodeReads {
   rerunChecks(repository: string, commit: string): Promise<void>;
   readMergedFiles(repository: string): Promise<MergedChanges>;
   readMergedTimes(repository: string): Promise<Merged[]>;
+  // The latest 100 that ended, the latest first, without a text.
+  readEnded(repository: string): Promise<Ended[]>;
+  // The review comments of a pull request that a person of the project wrote.
+  readPersonComments(
+    repository: string,
+    number: number,
+  ): Promise<PersonComment[]>;
   // Never cached, because a planned agent starts on this answer. `base` is a branch name.
   // `commit` is what the merge added to it.
   readMerge(
@@ -337,8 +359,8 @@ export interface Tools {
   ): (...args: Args) => Promise<T>;
   // The same for a task that is read beside the lists, which a refresh limits.
   linked<T>(load: (key: string) => Promise<T>): (key: string) => Promise<T>;
-  // The repository of the checkout that Ducky follows.
-  followed(): Promise<string | undefined>;
+  // The repositories of the projects in Ducky, in lower case and in order.
+  repositories(): string[];
   // The work of the projects without a task list, the latest first.
   written(): Written[];
   // The place that Ducky reads in the account of this service, in the settings of the owner.
@@ -369,6 +391,13 @@ export interface Adapter {
     tasks?: TasksReads;
     code?: CodeReads;
   };
+  // Only for a service with a `launcher`: runs its command in the way of now.
+  command?(tools: {
+    start: Start;
+    way(): Way;
+    // Only for the public command.
+    variables(): Variables;
+  }): Read;
   // Only for a service that counts what the owner asks it.
   limits?(): Limits;
 }

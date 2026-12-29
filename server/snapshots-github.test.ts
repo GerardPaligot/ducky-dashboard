@@ -37,12 +37,7 @@ async function useSources(w: World, read: Read) {
   const log = createFailureLog((line) => void lines.push(line));
   Object.assign(
     w.services,
-    createSources(
-      guard(read, log, limits),
-      { originUrl: async () => `https://github.com/${names[0]}.git` },
-      log,
-      limits,
-    ),
+    createSources(guard(read, log, limits), log, limits),
     { failures: log, shared: true },
   );
   await w.restart();

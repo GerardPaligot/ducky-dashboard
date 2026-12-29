@@ -1,3 +1,6 @@
+import { type Way } from "../services/ways.ts";
+import { type CompassNames } from "../shared/launch-compass.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Git } from "./git.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
@@ -24,8 +27,13 @@ export interface Services extends Sources {
   // Shares each refresh between everything that asks. Tests change what the tools
   // answer between two requests, so without it each request reads again.
   shared?: boolean;
+  // How each service with a launcher is asked now, for the prompts that the page shows.
+  ways?: () => Record<string, Way>;
   // Absent when this server is not the live release.
   updates?: Updates;
+  // The principles and the goals that an agent of this project reads. The context adds it,
+  // because every start needs it. It never rejects.
+  compassNames?: (project: DuckyProject) => Promise<CompassNames | undefined>;
 }
 
 export type Projects = ReturnType<typeof openProjects>;

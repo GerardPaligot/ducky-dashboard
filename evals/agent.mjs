@@ -96,6 +96,7 @@ export function build(
     git("commit", "-qm", later.title);
   }
   const commit = git("rev-parse", "HEAD");
+  const start = git("rev-parse", "main");
   git("push", "-q", "origin", branch, `HEAD:refs/pull/${number}/head`);
   const url = `https://github.com/${repository}/pull/${number}`;
   const pull = {
@@ -121,7 +122,7 @@ export function build(
   };
   const threads = comments.map((c) => ({ replies: [], ...c }));
   save({ pull, issue: issueOf(title, task), threads });
-  return { commit, first, url };
+  return { commit, first, start, url };
 }
 
 // For an agent that sends an answer. These need no question, and the mode "auto" decides

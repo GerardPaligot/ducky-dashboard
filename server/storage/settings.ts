@@ -6,13 +6,27 @@ import { z } from "zod";
 import { repositoryName } from "../../shared/schema/updates.ts";
 import { Refusal } from "../refusal.ts";
 
+// The program that Ducky runs for a service in place of its public command, with the skill that
+// the agents then use, so that no prompt goes around it.
+export const launcher = z.looseObject({
+  command: z.string().startsWith("/"),
+  skill: z.string().regex(/^[a-z0-9][a-z0-9:-]{0,63}$/),
+});
+
 // A key that this version does not know stays, because a newer one wrote it.
 const settings = z.looseObject({
   // Where the versions of Ducky come from, when it is not the repository of package.json.
   updates: z.looseObject({ repository: repositoryName }).optional(),
   // By the folder of a service.
   services: z
-    .record(z.string(), z.looseObject({ workspace: z.string().optional() }))
+    .record(
+      z.string(),
+      z.looseObject({
+        workspace: z.string().optional(),
+        // `null` is the public command. Absent when nobody decided yet.
+        launcher: launcher.nullable().optional(),
+      }),
+    )
     .optional(),
   remote: z
     .looseObject({

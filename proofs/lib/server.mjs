@@ -35,7 +35,6 @@ export async function answerOverview(page) {
         orchestrators: ["paseo"],
         id: "p1",
         name: "Android",
-        canStart: true,
         workspaceCount: 0,
         workspaces: [],
       },
@@ -181,7 +180,7 @@ export async function answerTask(page) {
     sources: server.sources ?? [
       {
         ...{ id: root, name: "App", repository: "example/app" },
-        ...{ orchestrators: ["paseo"], canStart: true },
+        ...{ orchestrators: ["paseo"] },
         ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Base" }] },
       },
     ],

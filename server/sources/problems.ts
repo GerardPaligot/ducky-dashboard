@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { services } from "../../services/index.ts";
-import { repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
 
 // The name of a service.
@@ -103,15 +101,11 @@ function ago(time: number) {
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
-const folderMissing =
-  "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
-
 // What to check when a service does not answer.
-export const help = (service: Service) =>
-  existsSync(repository) ? known(service).access : folderMissing;
+export const help = (service: Service) => known(service).access;
 
 function sentence(service: Service, error: unknown, what?: string) {
-  const { access, command, tool } = known(service);
+  const { access, command, missing, tool } = known(service);
   switch (reasonOf(error, service)) {
     case "slow":
       return `${service} did not answer in time.`;
@@ -126,9 +120,7 @@ function sentence(service: Service, error: unknown, what?: string) {
     case "offline":
       return `Ducky could not reach ${service}. The network does not answer.`;
     case "missing":
-      return existsSync(repository)
-        ? `The command ${command} was not found.`
-        : folderMissing;
+      return missing ?? `The command ${command} was not found.`;
     case "failed":
       return tool
         ? `${service} answered with an error. ${access}`

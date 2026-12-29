@@ -95,6 +95,7 @@ test("the lines are in the order of the work", () => {
   ]);
   assert.deepEqual(anyTime, [
     ...["Conflicts", "Blocked agent", "Rules from the reviews"],
+    "Principles and goals",
   ]);
 });
 
@@ -112,6 +113,7 @@ test("each line says who does it now", () => {
   assert.deepEqual(said("conflicts"), ["on", "Builder"]);
   assert.deepEqual(said("blocked"), ["you", "You"]);
   assert.deepEqual(said("lessons"), ["off", "Nobody"]);
+  assert.deepEqual(said("compass"), ["off", "Nobody"]);
   assert.ok(!lines.all.some(cannotWork));
 });
 

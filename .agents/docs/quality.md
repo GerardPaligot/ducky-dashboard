@@ -11,7 +11,7 @@
 - A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the demo shows or hides something. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
 - A proof never calls the page, such as with `page.evaluate`, from the answer to a request, because the page can reload at that moment and the call then fails at random.
 - Test a rule that is true for every service of a role in `services/roles.test.ts`, not in the test of one service. Each folder has its data in `cases.fixture.ts`. To prove that a feature needs no service by name, use `services/sample.fixture.ts`, and import it just after `testing/setup.ts`.
-- Import `server/fixture.ts` first when a test needs the followed checkout.
+- `server/fixture.ts` has a checkout for the tests that need one. It is a normal project.
 - Fix a bug by first writing a test that fails because of it.
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
 - Show a failure as a failure. An empty list means "nothing found", so never return one after an error.
@@ -22,7 +22,7 @@
 
 ## What to run, and when
 
-CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/release.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
+CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/setup.test.ts`, `deploy/install.test.ts`, `deploy/release.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
 2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.

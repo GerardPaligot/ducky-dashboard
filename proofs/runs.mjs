@@ -113,6 +113,7 @@ await prove(async (tools) => {
       {
         type: "start",
         taskId: "123",
+        sourceId: "p1",
         orchestrator: "paseo",
         account: "one",
         requestId: mutations[1][1].requestId,
@@ -125,4 +126,81 @@ await prove(async (tools) => {
       },
     ],
   ]);
+});
+
+// The project of a run whose task belongs to none.
+await prove(async (tools) => {
+  const { page, base, map, dialog, button, narrow, fits, shot } = tools;
+  const synthetic = await answerOverview(page);
+  const [android] = synthetic.sources;
+  const asked = [];
+  const sent = [];
+  await page.route("**/api/**", (route) => {
+    const req = route.request();
+    if (req.url().includes("/api/accounts?"))
+      asked.push(new URL(req.url()).searchParams.get("project"));
+    if (!req.url().endsWith("/api/action")) return route.fallback();
+    sent.push(req.postDataJSON());
+    return route.fulfill({ json: { id: "example" } });
+  });
+  const project = dialog.getByRole("combobox", { name: /^Project/ });
+  const chosen = () => project.locator("option:checked").innerText();
+  const open = async () => {
+    await page.goto(base);
+    await tools.openTask("Synthetic task");
+    await tools.openMore();
+    await tools.newAgent.click();
+    await project.waitFor();
+  };
+  // Only one project needs no choice.
+  await open();
+  assert.equal(await chosen(), "Android");
+  assert.equal(await button("Start run").isDisabled(), false);
+
+  synthetic.sources = [
+    android,
+    { ...android, id: "p2", name: "Tools", orchestrators: ["orca"] },
+  ];
+  await open();
+  assert.equal(await chosen(), "Choose a project");
+  assert(await button("Start run").isDisabled());
+  await dialog.getByText("Choose a project.", { exact: true }).waitFor();
+  await shot("project-choice");
+  const text = dialog.getByRole("textbox").first();
+  // Nothing to wait for before the choice.
+  const details = dialog.locator(".launch-details");
+  await details.locator("summary").click();
+  await details.getByText(/^Choose a project to see/).waitFor();
+  assert.equal(await dialog.getByText(/Loading|is not available/).count(), 0);
+  assert.equal(await tools.provider.count(), 0);
+  await shot("project-details");
+  const use = dialog.getByRole("radio", { name: /^Find a cause/ });
+  await use.check();
+  await text.fill("Keep these words");
+  asked.length = 0;
+  await project.selectOption("Android");
+  // What the owner wrote stays, and so does the place on the page.
+  assert.equal(await text.inputValue(), "Keep these words");
+  assert(await use.isChecked());
+  assert(await project.evaluate((el) => el === document.activeElement));
+  await narrow();
+  assert(await fits(dialog));
+  await shot("project-phone");
+  await button("Start run").click();
+  await map.waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  assert(asked.length && asked.every((id) => id === "p1"));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].sourceId, "p1");
+  assert.match(sent[0].prompt, /Keep these words/);
+  assert.equal(sent[0].profile, "investigator");
+
+  // An outage gives its own reason.
+  const reason = "Its folder is not there.";
+  synthetic.sources[1].orchestrators = [];
+  synthetic.sources[1].outage = { reason, blocked: true };
+  await open();
+  await project.selectOption("Tools");
+  await dialog.locator(".launch-actions").getByText(reason).waitFor();
+  assert(await button("Start run").isDisabled());
 });

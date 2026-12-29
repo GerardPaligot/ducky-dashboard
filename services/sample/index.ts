@@ -116,6 +116,8 @@ export const sample: Service = {
         `\`sample review ${nameOf(repository)} ${number} ${commit}\`: ${body}`,
       ownComments: (repository, account) =>
         `sample comments ${nameOf(repository)} --by ${account}`,
+      personComments: (repository, account) =>
+        `sample comments ${nameOf(repository)} --people --mark ${account}`,
       paginate: "Read every page.",
     },
   },

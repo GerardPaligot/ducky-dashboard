@@ -235,7 +235,7 @@ await prove(async (tools) => {
     sources: [
       {
         ...{ id: root, name: "App", repository: "example/app" },
-        ...{ orchestrators: ["paseo"], canStart: true },
+        ...{ orchestrators: ["paseo"] },
         ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Base" }] },
       },
     ],
@@ -288,6 +288,8 @@ await prove(async (tools) => {
   // So low that the name of the line is out of view.
   await page.setViewportSize({ width: 1500, height: 500 });
   await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  // The lines below can hide it, and the click would scroll to it.
+  await press("Retry").scrollIntoViewIfNeeded();
   const before = await scrolled();
   assert(before > 0);
   await press("Retry").click();

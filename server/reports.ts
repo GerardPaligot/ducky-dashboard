@@ -231,14 +231,15 @@ export async function describeReports(
       const found = reports.find((r) => r.id === id);
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
-      const { checked, commit, criteria, findings, notChecked, parts, said } =
-        found;
+      const { checked, commit, criteria, findings, goals } = found;
+      const { notChecked, parts, principles, said } = found;
       return {
         ...who,
         report: {
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
           ...{ checked, notChecked, criteria, findings, said, parts },
+          ...{ principles, goals },
         },
       };
     }),
@@ -307,14 +308,8 @@ export async function problemsIn(
   way: ReportWay,
 ): Promise<Problem[]> {
   const reviews = canPost(profile);
-  const {
-    checked,
-    commit,
-    criteria = [],
-    findings,
-    notChecked,
-    parts,
-  } = report;
+  const { checked, commit, criteria = [], findings, notChecked } = report;
+  const { goals = [], parts, principles = [] } = report;
   const said = Array.isArray(findings) ? findings : [];
   const texts = [
     ...checked.flatMap(({ how, result, what }, i) =>
@@ -333,6 +328,12 @@ export async function problemsIn(
     ...(parts ?? []).map(({ checked: text }, i) => ({
       ...{ at: `report.parts.${i}.checked`, text },
     })),
+    ...principles.map((text, i) => ({ at: `report.principles.${i}`, text })),
+    ...goals.flatMap(({ goal, unit, why = "" }, i) =>
+      Object.entries({ goal, unit, why }).map(([name, text]) => ({
+        ...{ at: `report.goals.${i}.${name}`, text },
+      })),
+    ),
     ...said.flatMap(({ about, proof }, i) =>
       Object.entries({
         about,

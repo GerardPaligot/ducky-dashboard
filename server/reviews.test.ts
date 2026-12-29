@@ -42,7 +42,7 @@ async function opensOnly(l: Local, key: string, own: string) {
     );
     // They take a key too, but another one.
     const other =
-      /^\/api\/(blocked|check|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
+      /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, method + " " + path);
   }
 }
@@ -513,7 +513,10 @@ test("A review over the limit of a part is refused, and nothing of it is kept", 
       body.problems.map((p: { at: string }) => p.at),
       [at],
     );
+    assert.deepEqual(body.how, how);
   }
+  const unread = await l.sends([{ ...full[0], part: "speed" as Part }]);
+  assert.deepEqual([unread.status, unread.body.how], [400, how]);
   assert.equal((await l.findings()).length, 0);
   const secret = found("A token is there.", {
     ...{ secret: true, part: "simplicity" },

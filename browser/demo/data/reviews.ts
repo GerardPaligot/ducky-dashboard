@@ -36,7 +36,6 @@ export const source: SourceProject = {
   name: "Songs",
   repository,
   workspaceCount: 1,
-  canStart: false,
   workspaces: [{ id: "ws-9", name: "Main" }],
 };
 
@@ -66,7 +65,14 @@ export const drummer = bot("Drummer", { picture: "panda" });
 const listener = bot("Listener", {
   ...{ picture: "cat", kind: "reviewer", comments: true },
 });
-const tuner = bot("Tuner", { picture: "fish", kind: "reviewer" });
+// The only reviewer here with a model of its own.
+const tuner = bot("Tuner", {
+  ...{ picture: "fish", kind: "reviewer" },
+  settings: {
+    ...{ orchestrator: "paseo", account: "claude", provider: "claude" },
+    model: "demo-claude",
+  },
+});
 
 export const bots = [drummer, listener, tuner];
 

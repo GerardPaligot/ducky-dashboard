@@ -1,3 +1,4 @@
+import { bugTestUses } from "./bug-tests.ts";
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { tasksOf } from "../services/index.ts";
 
@@ -30,6 +31,9 @@ export const repairName = "Fix main";
 // The work of an agent that learns from the reviews, and of the one that writes the rules.
 export const lessonsName = "Project rules";
 
+// The work of the agents that test a reviewer. They can see it, so it does not say why.
+export const oldCommits = "Old commits";
+
 // The name of every other agent. The task comes first, because a tab cuts the end.
 export function agentName({
   taskId,
@@ -58,7 +62,9 @@ export function agentName({
       ? repairName
       : lessons || profile === "lesson-finder"
         ? lessonsName
-        : prNumber && "PR #" + prNumber;
+        : bugTestUses.includes(profile)
+          ? oldCommits
+          : prNumber && "PR #" + prNumber;
   return [work, plain(bot?.name ?? "") || profileOf(profile).use]
     .filter(Boolean)
     .join(" · ");

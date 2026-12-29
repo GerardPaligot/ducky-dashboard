@@ -1,3 +1,4 @@
+import { compassNames, readsCompass } from "../shared/launch-compass.ts";
 import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
@@ -197,11 +198,21 @@ export async function startAgent(
     const ruled = kinds
       ? giveKinds(filled, request, { inDucky: !!(here ?? local), project, run })
       : filled;
+    const ended = ends
+      ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, ruled)
+      : ruled;
+    // Not in the prompt that the owner approved, which stays valid when a file changes.
+    const names = readsCompass(request)
+      ? await services.compassNames?.(project)
+      : undefined;
     const input = {
       ...request,
-      prompt: ends
-        ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, ruled)
-        : ruled,
+      prompt: [
+        applied?.fill?.(ended) ?? ended,
+        ...(names ? [compassNames(names, request)] : []),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       account: account!,
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,

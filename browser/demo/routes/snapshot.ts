@@ -10,6 +10,7 @@ import {
 import { heldBy } from "../../../shared/held.ts";
 import { historyOf } from "../../../shared/final.ts";
 import { withProgress } from "../../../shared/progress.ts";
+import { sameModels } from "../../../shared/same-model.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
@@ -29,6 +30,7 @@ import { read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { withTalks } from "./talks.ts";
 import { clear } from "./cleared.ts";
+import { headsOf } from "./compass.ts";
 import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
 import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
@@ -75,9 +77,8 @@ function labelled(data: Snapshot): Agent[] {
 function overview(): Snapshot {
   const data = withTalks(withChats(withOutage(read())));
   const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
-  // The pull requests of the followed repository need no project.
   const shown = (name = repository) =>
-    name === repository || data.sources!.some((s) => s.repository === name);
+    data.sources!.some((s) => s.repository === name);
   const agents = labelled(data).filter(
     ({ prRepository, taskId, workspace }) => {
       const project = data.projects!.find(
@@ -135,6 +136,7 @@ function overview(): Snapshot {
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),
     ),
+    compass: headsOf(projects),
     lessons: {
       list: data.lessons!.list.filter(
         ({ projectId, state }, i, all) =>
@@ -146,6 +148,12 @@ function overview(): Snapshot {
         projects.some((p) => p.id === id),
       ),
     },
+    // The demo knows no agent that used another model than the chosen one.
+    sameModel: sameModels(
+      data.bots ?? [],
+      data.workflows?.saved ?? [],
+      ({ model }) => model,
+    ),
     overlaps: {
       list: overlaps.filter(({ sides }) => sides.every(inProgress)),
       leftOut: {},

@@ -10,6 +10,7 @@ import {
   type Rows,
 } from "../../services/github/github.fixture.ts";
 import { withoutCommit } from "../../services/github/health.fixture.ts";
+import { withServices } from "../../shared/services.ts";
 import { Withheld } from "./roles.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
@@ -19,8 +20,8 @@ const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
 const parentTask: TaskSource = { tracker: "asana", kind: "task", id: "91" };
 
 // Links the Asana project 7, which these tests read.
-function linkedSources(read: Read, origin?: string) {
-  const sources = sourcesOf(read, origin);
+function linkedSources(read: Read) {
+  const sources = sourcesOf(read);
   return {
     ...sources,
     readSources: (ids?: string[], hints?: AgentHints) =>
@@ -39,7 +40,7 @@ const task = {
 };
 test("withholds sensitive assignments and distinguishes restricted data from missing credentials", async () => {
   const { readSources } = linkedSources(async (command, args) => {
-    if (command.endsWith("/asana-agent") && args.includes("tasks"))
+    if (command === "asana-cli" && args.includes("tasks"))
       return { data: [{ ...task, name: "SILO private" }] };
     return fixture(command, args);
   });
@@ -67,7 +68,7 @@ const onGitHub = (args: string[], rows: Rows) =>
 function fixture(command: string, args: string[]) {
   if (args[0] === "projects") return { data: project };
   if (args[0] === "users") return { data: { gid: "9" } };
-  if (command.endsWith("/asana-agent"))
+  if (command === "asana-cli")
     return {
       data: args.includes("workspaces")
         ? [{ gid: "1", name: "example" }]
@@ -1277,7 +1278,7 @@ test("the linked projects share one limit of Asana commands", async () => {
 test("Asana is not asked without a project or a link that uses it", async () => {
   const asked: string[] = [];
   const { readSources } = sourcesOf(async (command, args) => {
-    if (command.endsWith("/asana-agent")) {
+    if (command === "asana-cli") {
       asked.push(args.join(" "));
       throw Error("not installed");
     }
@@ -1443,16 +1444,6 @@ test("a confidential parent task cannot be found or bound by ID", async () => {
     sources.searchTasks("asana", "https://app.asana.com/1/1/task/70"),
     Withheld,
   );
-});
-
-test("a trailing slash on the Git origin still finds the repository", async () => {
-  const { readSources } = linkedSources(
-    async (command, args) => fixture(command, args),
-    "https://github.com/example/app.git/",
-  );
-  const data = await readSources();
-  assert.equal(data.errors.github, undefined);
-  assert.equal(data.prs.length, 1);
 });
 
 test("a list with a failed part is read again on a later refresh", async (t) => {
@@ -1666,6 +1657,53 @@ test("linked Asana tasks share one read of what blocks them, and retry a failed 
   t.mock.timers.tick(15_000);
   assert.deepEqual(await unchecked(), [0, 0]);
   assert.equal(reads, 2);
+});
+
+test("the overview and the page of a project share one read of a linked Asana task", async () => {
+  const link = (repository: string) =>
+    `https://github.com/example/${repository}/pull/5`;
+  let reads = 0;
+  const { gate, readSources, readProjectSources } = sourcesOf(
+    async (command, args) => {
+      if (args[0] === "projects")
+        return { data: { ...project, workspace: { gid: "1" } } };
+      if (args[0] !== "tasks") return fixture(command, args);
+      if (args[1] !== "get") return { data: [] };
+      if (args.includes("81")) reads++;
+      const notes = ["app", "web"].map(link).join(" ");
+      return { data: { ...task, gid: "81", workspace: { gid: "1" }, notes } };
+    },
+  );
+  const projects = [
+    { tasks: android, repository: "example/app" },
+    { tasks: parentTask, repository: "example/web" },
+  ].map((home, i) =>
+    withServices({
+      ...{ ...home, name: "App", sourceId: "/app" + i },
+      ...{ workspaceId: "/app" + i, workspaceName: "Main" },
+    }),
+  );
+  gate.follow(projects);
+  const { tasks } = await readSources(["81"], undefined, projects);
+  assert.deepEqual(tasks[0]?.prUrls, ["app", "web"].map(link));
+  // Each project still has only the pull requests of its repository.
+  const page = await readProjectSources(android, "example/app", ["81"]);
+  assert.deepEqual(page.tasks[0]?.prUrls, [link("app")]);
+  assert.equal(reads, 1);
+});
+
+test("a linked Asana task that was withheld is read again soon", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let name = "SILO private";
+  const { readSources } = linkedSources(async (command, args) => {
+    if (args[0] !== "tasks" || args[1] !== "get") return fixture(command, args);
+    return { data: { ...task, gid: "81", name, workspace: { gid: "1" } } };
+  });
+  const linked = async () => (await readSources(["81"])).tasks[1]?.title;
+  assert.equal(await linked(), undefined);
+  name = "Open";
+  t.mock.timers.tick(15_000);
+  assert.equal(await linked(), "Open");
 });
 
 test("a related task that cannot be read does not reload the list or the other related tasks", async (t) => {
@@ -2051,7 +2089,7 @@ test("The state of a task is read again when a decision needs it", async () => {
   let reads = 0;
   const { readTaskState } = sourcesOf(async (command, args) => {
     reads++;
-    if (command.endsWith("/asana-agent"))
+    if (command === "asana-cli")
       // Its title is withheld, but not its state.
       return { data: { ...task, name: "SILO private", completed } };
     const state = states[args[2]];
@@ -2098,7 +2136,7 @@ test("The overview knows what the page of an Asana project lists, without a requ
   let asked = 0;
   const sources = sourcesOf(async (command, args) => {
     asked++;
-    if (command.endsWith("/asana-agent") && args.includes("tasks"))
+    if (command === "asana-cli" && args.includes("tasks"))
       return { data: [task, theirs] };
     if (command !== "gh") return fixture(command, args);
     return onGitHub(args, {

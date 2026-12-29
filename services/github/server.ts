@@ -37,7 +37,8 @@ import {
   requireIssues,
   toTask,
 } from "./issues.ts";
-import { readMerged, readMergedTimes } from "./merged.ts";
+import { readEnded, readMerged, readMergedTimes } from "./merged.ts";
+import { readPersonComments } from "./person-comments.ts";
 import { createMerges, whyRefused } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { createGitHubLimits } from "./limits.ts";
@@ -372,6 +373,10 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     readMergedTimes: watched("merged", (repository: string) =>
       readMergedTimes(readCode, repository),
     ),
+    // Only after a click, so nothing is kept.
+    readEnded: (repository: string) => readEnded(readCode, repository),
+    readPersonComments: (repository: string, number: number) =>
+      readPersonComments(readCode, repository, number),
     readOpenPR,
     readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
       readOutcomes(...wanted),
