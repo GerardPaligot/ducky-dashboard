@@ -34,7 +34,13 @@ export const reviewer: Bot = {
   },
 };
 
-export const bots = [reviewer];
+// It checks the tests of one task.
+const checker: Bot = {
+  ...{ ...reviewer, id: crypto.randomUUID(), name: "Weevil" },
+  ...{ picture: "rat", kind: "tester" },
+};
+
+export const bots = [reviewer, checker];
 
 const result = { open: 0, fixed: true as const };
 
@@ -73,6 +79,8 @@ const stages: {
   pull: number;
   state: RunState;
   checks: Check[];
+  // The tests of its change were checked too.
+  broken?: true;
   more?: Partial<ShownRun>;
   // What its bots say that they checked.
   sent?: Parameters<typeof withReports>[1];
@@ -266,6 +274,64 @@ const stages: {
         ],
       }),
     ],
+    broken: true,
+    sent: [
+      [
+        "review",
+        {
+          ...{ at: ago(80), commit: commitId("e101"), findings: 0 },
+          checked: [
+            {
+              what: "The change of the link",
+              how: "Read all of it against the main branch",
+              result: "No problem found",
+            },
+          ],
+        },
+      ],
+      [
+        "review",
+        {
+          ...{ at: ago(60), commit: commitId("e101"), findings: 2 },
+          checked: [
+            {
+              what: "The tests of the link and of the list",
+              how: "npm test -- share",
+              result: "14 tests passed before the first bug",
+            },
+          ],
+          said: [
+            {
+              ...{ number: 1, kind: "test" },
+              about: "No test opens a link on its last day",
+            },
+            {
+              ...{ number: 2, kind: "test" },
+              about: "No test has a list that cannot be read",
+            },
+          ],
+          bugs: {
+            tried: [
+              ...(
+                [
+                  ["The link works after its end", "An old link is refused"],
+                  ["The link ends one day early"],
+                  ["Everyone can remove a plant", "A neighbor only waters"],
+                  ["The address is in the list", "The list has no address"],
+                  ["A second click waters twice", "One click counts once"],
+                  ["An error of the list is ignored"],
+                  ["A wrong link opens the list", "A wrong link is refused"],
+                  ["The owner gets no message", "The owner reads who came"],
+                  ["The link has no end", "A new link has its end"],
+                  ["The last plant is missing", "The list has every plant"],
+                ] as const
+              ).map(([about, caughtBy]) => ({ about, caughtBy })),
+            ],
+            notTried: 0,
+          },
+        },
+      ],
+    ],
   },
   {
     // The first check asked for a proof, and the second one had it.
@@ -369,7 +435,7 @@ export const prs: PR[] = stages
   }));
 
 export const runs = stages.map(
-  ({ checks, more, pull, sent, state, task }, i): ShownRun => {
+  ({ broken, checks, more, pull, sent, state, task }, i): ShownRun => {
     const run: ShownRun = {
       id: "20000000-0000-4000-8000-00000000000" + (i + 1),
       ...{ projectId: project.id, taskId: task.id, title: task.title },
@@ -387,6 +453,15 @@ export const runs = stages.map(
           use: "reviewer",
           requestId: checks[0].answer?.reviewer ?? crypto.randomUUID(),
         },
+        ...(broken
+          ? [
+              {
+                ...{ id: "review" as const, by: checker.id },
+                ...{ review: "done" as const, use: "test-checker" as const },
+                requestId: crypto.randomUUID(),
+              },
+            ]
+          : []),
         { id: "fix", by: "author", requestId: crypto.randomUUID() },
         {
           ...{ id: "final", by: chief.id, use: "final-checker" },
@@ -401,7 +476,8 @@ export const runs = stages.map(
 
 export const workflow: Workflow = {
   ...{ sourceId: source.id, on: true, openPR: true },
-  ...{ review: [reviewer.id], fix: "author", final: chief.id },
+  ...{ review: [reviewer.id, checker.id], fix: "author", final: chief.id },
+  uses: { [checker.id]: "test-checker" },
 };
 
 export const merging: Merging = {

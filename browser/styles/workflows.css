@@ -264,6 +264,11 @@ button.rule-state {
   border: 1px solid var(--stroke);
   border-radius: 6px;
 }
+.review-use {
+  display: grid;
+  gap: 4px;
+  flex-basis: 100%;
+}
 .review-rule form {
   display: grid;
   justify-items: start;

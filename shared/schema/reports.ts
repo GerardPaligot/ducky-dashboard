@@ -26,6 +26,30 @@ const criterion = z.strictObject({
 
 export type Criterion = z.infer<typeof criterion>;
 
+// How many bugs one check of the tests adds at most.
+export const mostBugs = 10;
+
+// The bugs that it added, one at a time.
+const triedBugs = z.strictObject({
+  tried: z
+    .array(
+      z.strictObject({
+        // In words, never its code.
+        about: line,
+        // The test that failed because of it. Absent when none did.
+        caughtBy: line.optional(),
+      }),
+    )
+    .max(mostBugs),
+  // Those that it had no time for.
+  notTried: z.int().min(0).max(mostBugs),
+  // The change has no code that a bug could break. Without this, an empty list needs the
+  // reason why the tests could not be checked.
+  nothingToBreak: z.literal(true).optional(),
+});
+
+export type TriedBugs = z.infer<typeof triedBugs>;
+
 // The name of a principle, or "none" for a choice that had none.
 const principle = oneLineOf(60);
 
@@ -69,6 +93,7 @@ export const sentReport = z
     checked: z.array(checked).max(20),
     notChecked: z.array(notChecked).max(20),
     criteria: z.array(criterion).max(40).optional(),
+    bugs: triedBugs.optional(),
     // One for each part that its prompt asks for, also without a finding.
     parts: z.array(partRow).max(3).optional(),
     // Only an older prompt asks for the number alone.
@@ -107,6 +132,11 @@ export const localReport = z.object({
   state: reportState,
   // How many, only for a reviewer.
   findings: z.number().optional(),
+  // Only for a check of the tests. Without a bug, there was nothing to break, or it could not
+  // check them, as its state says.
+  tests: z
+    .object({ caught: z.number(), of: z.number(), notTried: z.number() })
+    .optional(),
   principles: z.array(text).optional(),
   // Only `why` is removed with the texts.
   goals: z
@@ -136,6 +166,9 @@ export const localReport = z.object({
       }),
     )
     .optional(),
+  bugs: z
+    .array(z.object({ about: text, caughtBy: text.optional() }))
+    .optional(),
 });
 
 export type LocalReport = z.infer<typeof localReport>;
@@ -143,7 +176,7 @@ export type LocalReport = z.infer<typeof localReport>;
 // The same for a list, without a text.
 export const reportHead = localReport.omit({
   ...{ checked: true, notChecked: true, criteria: true, said: true },
-  ...{ parts: true, principles: true, goals: true },
+  ...{ bugs: true, parts: true, principles: true, goals: true },
 });
 
 export type ReportHead = z.infer<typeof reportHead>;
@@ -157,6 +190,7 @@ export const shownReport = z.object({
   state: z.enum([...reportState.options, "missing"]),
   commit: commitId.optional(),
   findings: z.number().optional(),
+  tests: localReport.shape.tests,
 });
 
 export type ShownReport = z.infer<typeof shownReport>;

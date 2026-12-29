@@ -11,7 +11,8 @@ export type CompassNames = {
 };
 
 // The uses that read them and write no code: they decide, write a design or talk.
-const decides = /-checker$|^(architect|task-lead|project-(chat|lead))$/;
+const decides =
+  /^((design|result|final|block)-checker|architect|task-lead|project-(chat|lead))$/;
 
 type Reader = Pick<LaunchRequest, "profile"> & Partial<LaunchRequest>;
 

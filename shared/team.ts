@@ -18,6 +18,7 @@ import {
   titleAt,
   triggersFor,
   useAt,
+  usesIn,
   workersAt,
   workflowOf,
 } from "./workflows-bots.ts";
@@ -48,7 +49,9 @@ export function teamAt(
 ): Team {
   const own = botsOf(bots, sourceId);
   const saved = workflowOf(workflows?.saved, sourceId);
-  const review = botsAt("review", saved, own).map((b) => b.id);
+  const reviewers = botsAt("review", saved, own);
+  const review = reviewers.map((b) => b.id);
+  const uses = usesIn(saved, reviewers);
   const only = (id: "fix" | "conflicts"): Worker | undefined =>
     saved[id] === author ? author : botsAt(id, saved, own)[0]?.id;
   return {
@@ -56,6 +59,7 @@ export function teamAt(
     workflow: {
       ...{ sourceId, on: saved.on, openPR: saved.openPR },
       review: review.length ? review : undefined,
+      ...(uses && { uses }),
       design: botsAt("design", saved, own)[0]?.id,
       fix: only("fix"),
       final: botsAt("final", saved, own)[0]?.id,
@@ -81,10 +85,15 @@ export function placed(
   const only = (worker?: string) => (worker ? idOf(worker) : undefined);
   const whom = (worker?: Worker) => (worker === author ? author : only(worker));
   const review = workflow.review?.flatMap((id) => idOf(id) ?? []);
+  const uses = Object.entries(workflow.uses ?? {}).flatMap(([id, use]) => {
+    const own = idOf(id);
+    return own ? [[own, use] as const] : [];
+  });
   return {
     workflow: {
       ...{ sourceId, on: workflow.on, openPR: workflow.openPR },
       review: review?.length ? review : undefined,
+      ...(uses.length && { uses: Object.fromEntries(uses) }),
       design: only(workflow.design),
       fix: whom(workflow.fix),
       final: only(workflow.final),

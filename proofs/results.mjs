@@ -105,7 +105,7 @@ await proveDemo(async (demo) => {
   );
   await views("team", map, lines);
 
-  // The keyboard sorts by cost. One that did not work is the last one.
+  // The keyboard sorts by cost. Those that did not work are the last ones.
   const sort = map
     .getByRole("group", { name: "Sort by" })
     .getByRole("button", { name: "Cost" });
@@ -117,7 +117,7 @@ await proveDemo(async (demo) => {
     sorted,
     sorted.toSorted((a, b) => b - a),
   );
-  assert.equal((await names()).at(-1), "Heron");
+  assert.deepEqual((await names()).slice(-2), ["Heron", "Weevil"]);
   await shot("team-by-cost");
 
   // The details start with the same cost, and lead to the tab with all the results.
