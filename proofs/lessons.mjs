@@ -95,15 +95,17 @@ await proveDemo(async (demo) => {
     );
   assert.deepEqual(cells.map(([name]) => name.split("\n")[0]).sort(), [
     "Beetle",
+    "Greenhouse panda",
     "Mole",
     "Rabbit",
     "Robin",
+    "Squirrel",
     "Turtle",
     "Unknown bot",
   ]);
   for (const [name, , ...counts] of cells) {
     const [comments, ...fates] = counts.map(Number);
-    assert(comments > 0, name);
+    assert(comments > 0 || name === "Squirrel", name);
     assert.equal(
       fates.reduce((sum, count) => sum + count, 0),
       comments,

@@ -1671,7 +1671,7 @@ Ducky records what each bot did, so that you can decide to keep it, change it or
 - **The bots of a project** each have their cost and their main result in the tab **Team**. You can [compare them](#compare-the-bots-of-a-project).
 - **A bot** starts its panel with its last 30 days. **See all results** opens its tab **Results**, for the last 30 days, the last 90 days or everything. When its instructions changed, choose which ones to see, to compare the results before and after.
 - **What the reviewers brought** is in the tab **Results** of the project, at the end. It says [what became of their comments](#what-the-reviewers-bring).
-- **The reviewers of a project** are side by side in its tab **Team**, under the list of the bots. A bot that you deleted keeps its line, under its name.
+- **The reviewers of a project** are in one table in its tab **Team**, under the list of the bots. You can [compare them](#compare-the-reviewers-of-a-project).
 - **A project** has [how its work goes](#see-how-the-work-of-a-project-goes) in its **Results** tab, above the costs.
 - **A task** has **Results** in its line **Cost and results**: its rounds, then the findings of its pull requests. You can [correct them](#correct-the-importance-of-a-finding).
 
@@ -1699,6 +1699,24 @@ The panel of a bot compares its cost, and its cost for each result, with the 30 
 - **The costs can be older than the results.** Ducky reads the old records of the agents, but it counts the results [only since an update](#what-is-recorded). Until that is 30 days ago, **Team** says since when.
 - **A deleted bot** leaves the list of the bots. Its cost stays in **Costs**. A reviewer also stays in the table of the reviewers in **Team**, and in **What the reviewers bring**.
 - **When Ducky cannot read these numbers**, the bots and their buttons still work. Choose **Retry**.
+
+### Compare the reviewers of a project
+
+In the tab **Team**, **Results of the reviewers** has one row for each reviewer. Choose **Last 30 days**, **Last 90 days** or **Everything**. On a phone, each reviewer is a block with the same four parts.
+
+| Part          | What it says                                                                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviewer      | Its name and how many pull requests it reviewed. Select the name to open all its results. A bot that you deleted keeps its row                                                                                          |
+| What it found | A bar with its findings by importance, and the same numbers in words. All the bars have the same scale, so a longer bar means more findings. The line above says what the colors mean                                   |
+| Only this bot | How many of its judged findings no other bot reported, such as **54 of 57**. One that nobody compared with the others is left out                                                                                       |
+| Cost          | What it cost in these days, and the cost for each real bug. Several findings about one bug count once there, and the row then says so, such as **3 findings about 2 bugs**. Without a real bug, it says **No real bug** |
+
+- **The order.** The reviewers with at least 20 pull requests come first. The others are under the title **Not enough data**, because [Ducky does not compare them](#below-20-pull-requests). In each part, the one with the most real bugs is first. Then the missing tests decide, then the number of findings.
+- **What needs attention.** A row has one more line only when there is something to say: findings that were refused, left open, closed without an answer or not judged, and problems found after a merge.
+- **The findings behind a number.** Select a number, or its part of the bar, to open the list under the row. Select it again to close it. One list is open at a time.
+- **Findings without a known bot** are in no row. A sentence under the table says how many there are, and opens their list. Ducky cannot tell [who wrote them](#what-is-recorded).
+
+The other numbers are in the results of each bot: the times of work and of waiting, the reviews without a finding, and the fixed findings. [**What the reviewers bring**](#what-the-reviewers-bring), in the tab **Results**, also counts the fixed findings of each reviewer, with the refused, the open and the closed ones.
 
 ### See how the work of a project goes
 
@@ -1739,7 +1757,7 @@ A [review in Ducky](#review-in-ducky-before-the-pull-request) counts once its bo
 
 ### Below 20 pull requests
 
-Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. The cost of a bot in its panel is an exception: Ducky compares it with the 30 days before when both are complete. For a bot that neither writes nor reviews, the 20 are its final checks or the times that it worked. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
+Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. In the table of the reviewers, this is one title above all those with too few. The cost of a bot in its panel is an exception: Ducky compares it with the 30 days before when both are complete. For a bot that neither writes nor reviews, the 20 are its final checks or the times that it worked. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
 
 ### What these numbers cannot prove
 

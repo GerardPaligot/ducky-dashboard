@@ -1,248 +1,366 @@
-import { Download } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowUpRight, Download } from "lucide-react";
+import { useState } from "react";
 import {
+  compareReviewers,
   enoughPulls,
+  fateNames,
   importanceNames,
-  isEnough,
   notEnough,
   orphansIn,
   resultPeriods,
-  resultsOf,
-  reviewersIn,
   toCsv,
   unjudged,
-  type BotResults,
   type ResultDays,
+  type Reviewer,
 } from "../../shared/results.ts";
 import {
-  importance,
   type Fate,
+  type Importance,
   type ResultFinding,
   type Results,
 } from "../../shared/schema/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { botCostText, dayText, perBugText, timeText } from "../lib/results.ts";
-import { FindingCount, FindingList, Periods, ResultState } from "./Results.tsx";
-import { CostBot, estimate } from "./TaskCosts.tsx";
+import { guideAt } from "../lib/guide.ts";
+import { botCostText, counted, dayText, perBugText } from "../lib/results.ts";
+import { FindingList, Periods, ResultState } from "./Results.tsx";
+import { CostBot, deleted } from "./TaskCosts.tsx";
 import { useProjectCosts } from "./useCosts.ts";
 import { useResults } from "./useResults.ts";
 
-// Shorter than in the panel of a bot, where a line has more room.
-const fates: [Fate, string][] = [
-  ["fixed", "Fixed"],
-  ["refused", "Refused"],
-  ["open", "Left open"],
-  ["closed", "Closed"],
-  ["unknown", "Not known"],
+// Some findings of a reviewer, which one number opens.
+type Kind = {
+  id: string;
+  name: string;
+  textOf: (count: number) => string;
+  of: (reviewer: Reviewer) => ResultFinding[];
+};
+
+const ofValue = (id: Importance, textOf: Kind["textOf"]): Kind => ({
+  ...{ id, name: importanceNames[id], textOf },
+  of: ({ own }) => own.importance[id],
+});
+
+const ofFate = (id: Fate, text: string): Kind => ({
+  ...{ id, name: fateNames[id], textOf: (count) => `${count} ${text}` },
+  of: ({ own }) => own.fates[id],
+});
+
+const values = [
+  ofValue("bug", (count) => counted(count, "real bug")),
+  ofValue("test", (count) => counted(count, "missing test")),
+  ofValue("improvement", (count) => counted(count, "small improvement")),
+  ofValue("none", (count) => `${count} of no value`),
 ];
 
-const judged = importance.options.map(
-  (id) => [id, importanceNames[id]] as const,
-);
+const waiting: Kind = {
+  ...{ id: "unjudged", name: unjudged },
+  textOf: (count) => `${count} not judged`,
+  of: ({ own }) => own.unjudged,
+};
 
-type Column = { name: string; findings: ResultFinding[] };
+// The parts of a bar, from the left. Each id is a class with its color.
+const segments = [...values, waiting];
 
-const findingsOf = (own: BotResults): Column[] => [
-  ...judged.map(([id, name]) => ({ name, findings: own.importance[id] })),
-  { name: unjudged, findings: own.unjudged },
-  { name: "By it only", findings: own.only },
-  ...fates.map(([id, name]) => ({ name, findings: own.fates[id] })),
+const alone: Kind = {
+  ...{ id: "only", name: "Only this bot" },
+  textOf: (count) => String(count),
+  of: ({ own }) => own.only,
+};
+
+const attention = [
+  ofFate("refused", "refused"),
+  ofFate("open", "left open"),
+  ofFate("closed", "closed without an answer"),
+  waiting,
 ];
 
-// Nobody knows which ones only one bot found.
-const orphanColumns = (orphans: ResultFinding[]): (Column | undefined)[] => [
-  ...judged.map(([id, name]) => ({
-    name,
-    findings: orphans.filter((f) => f.importance === id),
-  })),
-  { name: unjudged, findings: orphans.filter((f) => !f.importance) },
-  undefined,
-  ...fates.map(([id, name]) => ({
-    name,
-    findings: orphans.filter((f) => f.fate === id),
-  })),
-];
+const kinds = [...segments, alone, ...attention];
+
+const columns = ["Reviewer", "What it found", alone.name, "Cost"];
+
+// The findings on screen. Those without a known bot have no row and no kind.
+type Open = { row: string; kind: string };
+
+const orphaned: Open = { row: "", kind: "" };
+
+type RowProps = {
+  reviewer: Reviewer;
+  project: DuckyProject;
+  results: Results;
+  costs: ReturnType<typeof useProjectCosts>;
+  days: ResultDays;
+  // The largest number of findings of a row, which fills the bar.
+  most: number;
+  // The kind that is open in this row.
+  open?: string;
+  toggle: (kind: string) => void;
+};
+
+function Row({ reviewer, open, toggle, most, ...rest }: RowProps) {
+  const { project, results, costs, days } = rest;
+  const { data, show } = useDucky();
+  const { botId, judged, matched, own, total, worked } = reviewer;
+  const { only } = own;
+  const { length: bugs } = own.importance.bug;
+  const bot = data.bots?.find((b) => b.id === botId)?.name ?? deleted;
+  const some = (list: Kind[]) => list.filter((k) => k.of(reviewer).length);
+  const count = (
+    kind: Kind,
+    text = kind.textOf(kind.of(reviewer).length),
+    label = text,
+  ) => (
+    <button
+      key={kind.id}
+      className="finding-count"
+      aria-expanded={open === kind.id}
+      aria-label={`${label}, ${bot}`}
+      onClick={() => toggle(kind.id)}
+    >
+      {text}
+    </button>
+  );
+  // A phone hides the header, and shows these names in its place.
+  const part = (index: number) => (
+    <span className="part-name" aria-hidden>
+      {columns[index]}
+    </span>
+  );
+  const share = `${only.length} of ${matched.length}`;
+  const notes = some(attention);
+  const shown = kinds.find((k) => k.id === open);
+  const findings = shown?.of(reviewer) ?? [];
+  return (
+    <>
+      <tr role="row" className="reviewer">
+        <th role="rowheader" scope="row">
+          {part(0)}
+          <div>
+            <button
+              onClick={() =>
+                show({ ...{ kind: "bot", project, id: botId }, results: true })
+              }
+            >
+              <CostBot botId={botId} />
+            </button>
+            <small>
+              {own.pulls.length
+                ? counted(own.pulls.length, "pull request")
+                : "No finished review"}
+            </small>
+          </div>
+        </th>
+        <td role="cell">
+          {part(1)}
+          <div>
+            {total ? (
+              <>
+                {/* The numbers below do the same with the keyboard. */}
+                <div className="found-bar" aria-hidden>
+                  {some(segments).map((kind) => (
+                    <span
+                      key={kind.id}
+                      className={kind.id}
+                      style={{
+                        width: `${(kind.of(reviewer).length / most) * 100}%`,
+                      }}
+                      onClick={() => toggle(kind.id)}
+                    />
+                  ))}
+                </div>
+                {judged.length ? (
+                  <div className="counts">
+                    {some(values).map((k) => count(k))}
+                  </div>
+                ) : (
+                  "None judged yet"
+                )}
+              </>
+            ) : (
+              "Nothing found"
+            )}
+          </div>
+        </td>
+        <td role="cell">
+          {part(2)}
+          <div className="counts">
+            {only.length
+              ? count(alone, share, `${share}, only this bot`)
+              : matched.length
+                ? `None of ${matched.length}`
+                : "–"}
+          </div>
+        </td>
+        <td role="cell">
+          {part(3)}
+          <div>
+            <b>{botCostText(costs, { botId, days, isUsed: worked })}</b>
+            {worked && (
+              <small>
+                {perBugText(own)}
+                {bugs > 0 && " for each real bug"}
+              </small>
+            )}
+            {/* The cost counts a bug once, also when several findings are about it. */}
+            {worked && own.bugs < bugs && (
+              <small>
+                {counted(bugs, "finding")} about {counted(own.bugs, "bug")}
+              </small>
+            )}
+          </div>
+        </td>
+      </tr>
+      {(notes.length > 0 || own.causes.length > 0) && (
+        <tr role="row" className="remarks">
+          <td role="cell" colSpan={columns.length}>
+            <div className="counts">
+              {notes.map((k) => count(k))}
+              {own.causes.length > 0 && (
+                <span>
+                  {counted(own.causes.length, "problem")} found after a merge
+                  <span className="sr-only">, {bot}</span>
+                </span>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
+      {shown && findings.length > 0 && (
+        <tr role="row">
+          <td role="cell" colSpan={columns.length}>
+            <FindingList
+              key={shown.id}
+              name={shown.name}
+              findings={findings}
+              results={results}
+            />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
 
 function Table({
   project,
   results,
   costs,
-}: {
-  project: DuckyProject;
-  results: Results;
-  costs: ReturnType<typeof useProjectCosts>;
-}) {
-  const { show } = useDucky();
+}: Pick<RowProps, "project" | "results" | "costs">) {
   const [days, setDays] = useState<ResultDays>(30);
-  // The bot and the column whose findings are on screen.
-  const [open, setOpen] = useState<{ row: string; name: string }>();
-  const all = reviewersIn(results, project.id).map((botId) => ({
-    botId,
-    own: resultsOf(results, botId, { days, projectId: project.id }),
-  }));
+  const [open, setOpen] = useState<Open>();
+  const { enough, few } = compareReviewers(results, {
+    ...{ days, projectId: project.id },
+  });
   const orphans = orphansIn(results, days);
-  // Those that cannot be compared come last.
-  const rows = [
-    ...all.filter(({ own }) => isEnough(own.pulls.length)),
-    ...all.filter(({ own }) => !isEnough(own.pulls.length)),
-  ];
+  const rows = [...enough, ...few];
   if (!rows.length && !results.findings.length)
     return (
       <p className="empty">
         No review is recorded yet. Ducky counts since {dayText(results.since)}.
       </p>
     );
-  const cells = (row: string, columns: (Column | undefined)[]) =>
-    columns.map((column, i) => {
-      if (!column) return <td key={i}>–</td>;
-      const { name, findings } = column;
-      const isOpen = open?.row === row && open.name === name;
+  const isOpen = ({ row, kind }: Open) =>
+    open?.row === row && open.kind === kind;
+  const toggle = (next: Open) => setOpen(isOpen(next) ? undefined : next);
+  const most = Math.max(...rows.map((r) => r.total));
+  const legend = segments.filter((k) => rows.some((r) => k.of(r).length));
+  const lines = (list: Reviewer[]) =>
+    list.map((reviewer) => {
+      const { botId: row } = reviewer;
       return (
-        <td key={i}>
-          <FindingCount
-            count={findings.length}
-            name={name}
-            open={isOpen}
-            toggle={() => setOpen(isOpen ? undefined : { row, name })}
-          />
-        </td>
+        <Row
+          key={row}
+          {...{ reviewer, project, results, costs, days, most }}
+          open={open?.row === row ? open.kind : undefined}
+          toggle={(kind) => toggle({ row, kind })}
+        />
       );
     });
-  const shown = open && {
-    ...open,
-    findings:
-      (open.row
-        ? findingsOf(rows.find((r) => r.botId === open.row)!.own)
-        : orphanColumns(orphans)
-      ).find((c) => c?.name === open.name)?.findings ?? [],
-  };
-  const head = (name: string, count: number) => (
-    <th scope="colgroup" colSpan={count}>
-      {name}
-    </th>
-  );
-  const heads = (names: string[]): ReactNode =>
-    names.map((name) => (
-      <th scope="col" key={name}>
-        {name}
-      </th>
-    ));
   return (
     <>
       <Periods days={days} choose={setDays} periods={resultPeriods} />
-      {/* It is wider than a phone, so the arrow keys must be able to move it. */}
-      <div
-        className="panel reviewers"
-        role="region"
-        aria-label="Table of the reviewers"
-        tabIndex={0}
-      >
-        <table>
-          <thead>
-            <tr>
-              <td />
-              {head("Pull requests", 2)}
-              {head("Findings", judged.length + 2)}
-              {head("What happened to them", fates.length)}
-              {head("Median time", 2)}
-              {head("Cost", 2)}
-              {head("After a merge", 1)}
-            </tr>
-            <tr>
-              <th scope="col">Bot</th>
-              {heads([
-                ...["Reviewed", "No finding"],
-                ...judged.map(([, name]) => name),
-                ...[unjudged, "By it only"],
-                ...fates.map(([, name]) => name),
-                ...["Work", "Waiting", "Total", "Each real bug", "Problems"],
-              ])}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ botId, own }) => {
-              const { causes, clean, pulls, unsure } = own;
-              return (
-                <tr
-                  key={botId}
-                  className={isEnough(pulls.length) ? undefined : "few"}
-                >
-                  <th scope="row">
-                    <button
-                      onClick={() =>
-                        show({
-                          ...{ kind: "bot", project, id: botId },
-                          results: true,
-                        })
-                      }
-                    >
-                      <CostBot botId={botId} />
-                    </button>
-                    {!isEnough(pulls.length) && (
-                      <small className="waiting">{notEnough}</small>
-                    )}
+      {rows.length > 0 && (
+        <>
+          {legend.length > 0 && (
+            <ul className="found-legend" aria-label="Colors of the bars">
+              {legend.map(({ id, name }) => (
+                <li key={id}>
+                  <i className={id} aria-hidden />
+                  {name}
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* A phone shows the rows as blocks, which would end the roles of a table. */}
+          <table role="table" className="panel compared">
+            <thead role="rowgroup">
+              <tr role="row">
+                {columns.map((name) => (
+                  <th role="columnheader" scope="col" key={name}>
+                    {name}
                   </th>
-                  <td>{pulls.length}</td>
-                  <td>
-                    {clean.length}
-                    {unsure.length > 0 && (
-                      <small>{unsure.length} not known</small>
-                    )}
-                  </td>
-                  {cells(botId, findingsOf(own))}
-                  {pulls.length ? (
-                    <>
-                      <td className="time">{timeText(own.worked)}</td>
-                      <td className="time">{timeText(own.waited)}</td>
-                      <td>
-                        {botCostText(costs, { botId, days, isUsed: true })}
-                      </td>
-                      <td>{perBugText(own)}</td>
-                    </>
-                  ) : (
-                    [0, 1, 2, 3].map((i) => <td key={i}>–</td>)
-                  )}
-                  <td>{causes.length}</td>
-                </tr>
-              );
-            })}
-            {orphans.length > 0 && (
-              <tr className="few">
-                <th scope="row">
-                  Unknown bot
-                  <small>Nothing says who wrote them</small>
-                </th>
-                <td>–</td>
-                <td>–</td>
-                {cells("", orphanColumns(orphans))}
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <td key={i}>–</td>
                 ))}
               </tr>
+            </thead>
+            {enough.length > 0 && (
+              <tbody role="rowgroup">{lines(enough)}</tbody>
             )}
-          </tbody>
-        </table>
-      </div>
-      {!!shown?.findings.length && (
-        <div className="panel shown-findings">
-          <h3>
-            {shown.row ? <CostBot botId={shown.row} /> : "Unknown bot"} ·{" "}
-            {shown.name}
-          </h3>
-          <FindingList
-            key={shown.row + shown.name}
-            name={shown.name}
-            findings={shown.findings}
-            results={results}
-          />
+            {few.length > 0 && (
+              <tbody role="rowgroup">
+                <tr role="row" className="few">
+                  <th
+                    role="rowheader"
+                    scope="rowgroup"
+                    colSpan={columns.length}
+                  >
+                    {notEnough}
+                  </th>
+                </tr>
+                {lines(few)}
+              </tbody>
+            )}
+          </table>
+        </>
+      )}
+      {orphans.length > 0 && (
+        <div className="orphans">
+          <p>
+            <button
+              className="finding-count"
+              aria-expanded={isOpen(orphaned)}
+              onClick={() => toggle(orphaned)}
+            >
+              {counted(orphans.length, "finding")}
+            </button>{" "}
+            {orphans.length === 1 ? "has" : "have"} no known bot.
+          </p>
+          {isOpen(orphaned) && (
+            <FindingList
+              name="No known bot"
+              findings={orphans}
+              results={results}
+            />
+          )}
         </div>
       )}
-      <p className="muted">
-        A bot with fewer than {enoughPulls} pull requests is not compared. The
-        author fixes almost every finding, so a fix says nothing about its
-        quality. {estimate}
-      </p>
+      {rows.length > 0 ? (
+        <p className="muted">
+          A bot with fewer than {enoughPulls} pull requests is not compared, and
+          the costs are estimates.{" "}
+          <a
+            className="result-link"
+            href={guideAt("compare-the-reviewers-of-a-project")}
+            target="_blank"
+            rel="noreferrer"
+          >
+            What these numbers mean <ArrowUpRight />
+          </a>
+        </p>
+      ) : (
+        !orphans.length && (
+          <p className="empty">Nothing is recorded for this choice.</p>
+        )
+      )}
     </>
   );
 }
@@ -262,7 +380,7 @@ function useExport(project: DuckyProject) {
   };
 }
 
-// The results of the bots that review a project, side by side.
+// What the bots that review a project find and cost, in one table.
 export function Reviewers({ project }: { project: DuckyProject }) {
   const { data, error, refetch } = useResults(project.id);
   const costs = useProjectCosts(project.id);
