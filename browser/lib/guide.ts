@@ -5,4 +5,4 @@ export const home = "GerardPaligot/ducky-dashboard";
 
 // A chapter of the user guide.
 export const guideAt = (chapter: string) =>
-  `${codeOf(home).url(home)}/blob/main/docs/guide.md#${chapter}`;
+  `${codeOf(home).fileUrl(home, "docs/guide.md")}#${chapter}`;

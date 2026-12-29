@@ -14,48 +14,18 @@
   gap: 4px 20px;
   margin-bottom: 8px;
 }
-.workflow-head h2 {
+.name-about h2 {
   margin: 0;
 }
 .name-about {
   gap: 2px;
 }
+/* A title over its panel. */
+section > .name-about:has(h2) {
+  margin-bottom: 8px;
+}
 .workflow-switch {
   cursor: pointer;
-}
-.workflow-switch input {
-  appearance: none;
-  position: relative;
-  width: 36px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--dim);
-  border-radius: 10px;
-  cursor: pointer;
-}
-.workflow-switch input::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--dim);
-}
-.workflow-switch input:checked {
-  border-color: var(--primary);
-  background: var(--primary);
-}
-.workflow-switch input:checked::before {
-  left: 19px;
-  background: var(--on);
-}
-.workflow-switch input:focus-visible {
-  outline-offset: 2px;
-}
-.workflow-switch input:disabled {
-  opacity: 0.55;
 }
 .workflow-head .line-setting {
   margin-left: auto;
@@ -195,12 +165,6 @@
 .choose-line .scope {
   flex-wrap: wrap;
 }
-.choose-line .scope button {
-  border: 1px solid var(--stroke);
-}
-.choose-line .scope [aria-pressed="true"] {
-  border-color: var(--accent);
-}
 .bot-list {
   display: grid;
   gap: 4px;
@@ -315,8 +279,13 @@ button.rule-state {
 }
 .review-rule input {
   width: 90px;
-  margin-left: 8px;
   color: var(--text);
+}
+.rule-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .review-rule .inline-action {
   display: inline;

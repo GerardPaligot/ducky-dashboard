@@ -174,9 +174,10 @@ function FailedCI({ save, setup: { bots, workflow } }: WorkflowLineProps) {
         name={name}
         bots={bots.filter((b) => hasUse(b.kind, "ci-fixer"))}
         chosen={[workflow.ci ?? author]}
-        choose={(worker) =>
-          save({ ci: worker === author ? undefined : worker })
-        }
+        choose={(worker) => {
+          const ci = worker === author ? undefined : worker;
+          if (ci !== workflow.ci) save({ ci });
+        }}
         byAuthor
       />
     </section>

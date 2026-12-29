@@ -141,6 +141,7 @@ export function ProjectWorkflow({
           <input
             type="checkbox"
             role="switch"
+            className="switch"
             aria-label="Use this workflow"
             checked={workflow.on}
             // Without bots, one that is on can still be turned off.

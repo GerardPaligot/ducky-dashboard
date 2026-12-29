@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeName } from "../../services/index.ts";
+import { codeName, codeOf } from "../../services/index.ts";
 import { folderRepository } from "../../services/none/index.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type KindId } from "../../shared/schema/kinds.ts";
@@ -9,7 +9,11 @@ import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { teamId } from "../../shared/schema/team.ts";
-import { author, type Workflow } from "../../shared/schema/workflows.ts";
+import {
+  author,
+  type ShownRun,
+  type Workflow,
+} from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
 import {
   cannotWork,
@@ -263,13 +267,14 @@ test("My team leaves some choices to each project", () => {
 });
 
 test("the rules from the reviews say how far they are", () => {
-  const says = (state: Lesson["state"]) => {
+  const says = (state: Lesson["state"], runs: unknown[] = []) => {
     const lesson = {
       ...{ id: "one", projectId: project.id, createdAt: "", pulls: [] },
       ...{ rules: [{ id: "a" }, { id: "b" }], state },
     } as unknown as Lesson;
     return linesOf(full, {
       bots: [...bots, bot("Helper", "assistant")],
+      workflows: { runs: runs as ShownRun[] },
       more: { lessons: { list: [lesson], weekly: [] } },
     }).state("lessons");
   };
@@ -284,4 +289,13 @@ test("the rules from the reviews say how far they are", () => {
     "Stopped",
   ]);
   assert.deepEqual(says({ kind: "empty", at }), ["off", "When you ask"]);
+
+  // Accepted, until a pull request has them.
+  const launch = "00000000-0000-4000-8000-0000000000b1";
+  const applied = { kind: "applied", at, launch } as const;
+  const run = { id: launch, state: { kind: "working" } };
+  const pull = { url: codeOf(project.repository).pull.url("example/songs", 7) };
+  assert.deepEqual(says(applied, [run]), ["on", "An agent writes them"]);
+  assert.deepEqual(says(applied), ["you", "Not in the project yet"]);
+  assert.deepEqual(says(applied, [{ ...run, pull }]), ["off", "When you ask"]);
 });

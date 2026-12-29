@@ -569,6 +569,16 @@ await proveDemo(async (demo) => {
   await reviewers("Taster", "Stopwatch", "Inspector");
   await review.says("Only for a task with a design.");
   await views("architecture", map, review.at);
+  // Alone, it does not review every task.
+  await pick("Taster");
+  await pick("Stopwatch");
+  await review.area.getByText("With a design", { exact: true }).waitFor();
+  await review.says(
+    "Only for a task with a design. Another task gets no review.",
+  );
+  await views("architecture-only", map, review.at);
+  await pick("Taster");
+  await pick("Stopwatch");
   await start();
   const inspector = wanted.getByLabel("Inspector");
   const designing = dialog.getByRole("switch", { name: "Start with a design" });

@@ -23,7 +23,7 @@ const alone = `use-a-project-without-${code.toLowerCase()}`;
 export const explanations = {
   workflow: {
     name: "the workflow",
-    text: "When a bot finishes, the next one starts by itself. When this is off, none does, and Ducky merges nothing, also for a task that already started. Any other change applies to the next tasks.",
+    text: "When a bot finishes, the next one starts by itself. Off stops this for new work, and every conflict fix, final check and merge. A started task keeps its review and its fixes. Other changes apply to the next tasks.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
   teamWorkflow: {

@@ -142,7 +142,8 @@ const careful = proveDemo(async (demo) => {
 const adding = proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, pickFolder } = demo;
   const { narrow, wide, remove, nav, tabs } = demo;
-  const { bot, bots, following, followers, toast, closed } = teamOf(demo);
+  const { answer, bot, bots, closed, followers, following } = teamOf(demo);
+  const { question, toast } = teamOf(demo);
   const views = viewsOf(demo);
   const says = (text) => dialog.getByText(text).first().waitFor();
   const never = (text) =>
@@ -203,6 +204,19 @@ const adding = proveDemo(async (demo) => {
   await tabs.getByText("Team").click();
   await following.getByText("Not here yet. Helper uses Orca").waitFor();
   assert.equal(await bots.count(), 5);
+  // The choice that it has already changes nothing, so Ducky asks nothing.
+  await tabs.getByText("Workflow").click();
+  const final = line("Final check");
+  await final.open();
+  const fixes = "Who fixes a failed CI?";
+  await final.bot("The bot that wrote the code", fixes).click();
+  // Time enough for the demo to answer a change.
+  await page.clock.runFor(2000);
+  assert.equal(await question.count(), 0);
+  assert.equal(await toast.getByText("Workflow saved").count(), 0);
+  await final.bot("Builder", fixes).click();
+  await question.waitFor();
+  await answer("Cancel").click();
 
   // Someone else owns it. The owner can still want the team.
   await open("garden");

@@ -91,6 +91,10 @@ label.merge-answers {
   width: auto;
   margin: 0;
 }
+.check-history {
+  margin-top: 12px;
+  padding: 12px 18px;
+}
 .check-history h3 {
   font-weight: 560;
 }

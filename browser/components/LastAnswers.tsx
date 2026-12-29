@@ -13,7 +13,7 @@ export function LastAnswers({ project }: { project: DuckyProject }) {
   if (!history) return null;
   const { agreed, alone, last, merge } = history;
   return (
-    <section className="check-history" aria-label="Last answers">
+    <section className="panel check-history" aria-label="Last answers">
       <h3>
         {last.length === 1
           ? "The last answer"

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { explanations, type Explanation } from "./explanations.ts";
+import { codeOf } from "../../services/index.ts";
 import { guideAt, home } from "./guide.ts";
 
 const read = (path: string) =>
@@ -28,5 +29,8 @@ test("an explanation is short, and its chapter is in the guide", () => {
 
 test("the guide is in the repository of Ducky", () => {
   assert.ok(JSON.parse(read("package.json")).repository.endsWith(":" + home));
-  assert.ok(guideAt("a").endsWith(home + "/blob/main/docs/guide.md#a"));
+  assert.equal(
+    guideAt("a"),
+    codeOf(home).fileUrl(home, "docs/guide.md") + "#a",
+  );
 });

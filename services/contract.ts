@@ -94,6 +94,8 @@ export interface CodeWords {
   ownerOf(repository: string): string;
   url(repository: string): string;
   commitUrl(repository: string, commit: string): string;
+  // A file on the default branch.
+  fileUrl(repository: string, path: string): string;
   // Addresses of pull requests. Each one ends with its number.
   pull: {
     url(repository: string, number: number | string): string;

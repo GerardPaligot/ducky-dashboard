@@ -10,7 +10,7 @@ description: Add or change a Ducky page, panel, form, style or demo data in brow
 3. Send a change with `send` and read data with `read`, both in `lib/connection.ts`. Never call `fetch`.
 4. Support demo mode. The page must work at `/?demo` with no request to `/api/`. Answer each new address in `demo/routes/<feature>.ts`, with sample data from `demo/data/`. Do not choose between demo and live data in a page or a dialog.
 5. Handle these states: loading, empty, a failed source (`errors` in the snapshot), a stale snapshot, and another device (`remote` in `lib/connection.ts`), where links that need the Mac are hidden.
-6. Style with the variables in `styles/theme.css` and the existing classes (`panel`, `row`, `secondary`, `primary`, `muted`, `warning`). A new class goes in `styles/<topic>.css`. Check dark and light themes. Use `@base-ui/react` for dialogs and `lucide-react` for icons.
+6. Style with the variables in `styles/theme.css` and the existing classes (`panel`, `row`, `secondary`, `primary`, `muted`, `warning`). A new class goes in `styles/<topic>.css`. Check dark and light themes. Use `@base-ui/react` for dialogs and `lucide-react` for icons. Put an explanation behind `Explain` (`components/Explain.tsx`), with its text of at most 40 words and its guide chapter in `lib/explanations.ts`, not in a paragraph on the page.
 7. Add or extend `proofs/<topic>.mjs` for the new behaviour, then follow the `verify-ducky` skill.
 
 Keep a form mounted while polling fails, because it holds the launch ID that prevents a second launch.

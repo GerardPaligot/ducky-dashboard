@@ -201,6 +201,7 @@ const explained = proveDemo(async (demo) => {
     });
   const phone = await context.newPage();
   phone.setDefaultTimeout(5000);
+  await phone.clock.install();
   await phone.goto(address);
   const mine = partsOf({ page: phone, map: phone.getByRole("main") });
   await mine.about("the findings").tap();
@@ -209,7 +210,7 @@ const explained = proveDemo(async (demo) => {
   assert(x >= 0 && x + width <= 390);
   assert.equal(await workflowIn(phone).line("Findings").area.count(), 0);
   // It stays until another tap.
-  await phone.waitForTimeout(700);
+  await phone.clock.runFor(700);
   assert(await mine.over.isVisible());
   await phone.screenshot({
     path: new URL(

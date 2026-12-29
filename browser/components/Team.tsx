@@ -61,6 +61,7 @@ export function Team({
             <input
               type="checkbox"
               role="switch"
+              className="switch"
               checked={follow}
               onChange={(e) => setFollow(e.target.checked)}
             />

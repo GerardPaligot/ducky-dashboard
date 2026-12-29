@@ -958,13 +958,16 @@ A workflow says once which bot continues when another one finishes. A task then 
    | **Conflicts**              | Who fixes the conflicts of a pull request: **The bot that wrote the code**, an Implementer or nobody. It is on **Nobody** at first. |
    | **Blocked agent**          | [Who answers an agent](#let-the-chief-of-staff-answer-a-blocked-agent) that failed or that stopped before its step is done.         |
    | **Rules from the reviews** | An agent that [learns from the reviews](#ask-an-agent-to-learn).                                                                    |
+
+   A project without GitHub has no line **Pull request**, **Conflicts** or **Rules from the reviews**.
+
    - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - A change is saved at once. If Ducky refuses it, the line says why and shows the earlier choice again.
-   - The icon beside a name explains it in a few words, with a link to its part of this guide. It opens with the mouse, the keyboard or a tap, and Escape closes it.
+   - The icon beside a name explains it in a few words, with a link to this guide when there is more to say. It opens with the mouse, the keyboard or a tap, and Escape closes it.
    - A step that cannot work says **Cannot work**. Open its line to read why, and to solve it. If a bot got another kind that does not fit any more, choose **Remove it here**.
 
 2. Beside the title, choose [how many agents run at the same time](#choose-how-many-agents-run-at-the-same-time) in this project.
-3. Turn the workflow on, with the switch beside the title. It is off at first. While it is off, no bot starts by itself after another one, none fixes conflicts, and Ducky merges nothing, also for a task that already started. The lines stay readable, and you can change them.
+3. Turn the workflow on, with the switch beside the title. It is off at first. While it is off, new work gets no next bot. A task that already started keeps its review and its fixes, but Ducky starts no conflict fix or final check for it and merges nothing. The lines stay readable, and you can change them.
 4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. A bot that reviews the architecture is selected only while **Start with a design** is on. If you select it or leave it out yourself, your choice stays. Without any reviewer, there is no review, and the task is ready once its pull request is open. The form says so before you start. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
 5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it. When a bot starts, Ducky also adds how to send its [report](#read-the-reports-of-the-bots).
 

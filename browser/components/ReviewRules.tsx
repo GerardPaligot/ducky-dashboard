@@ -28,6 +28,8 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
 
+const onlyDesigned = "Only for a task with a design.";
+
 // When a reviewer reviews, as a state that a click changes. One of them always does.
 export function ReviewRule({
   project,
@@ -42,6 +44,7 @@ export function ReviewRule({
   const { sourceId } = project;
   const first = alwaysReviews(reviewers.map((b) => useAt("review", b.kind)));
   const saved = ruleOf(data.workflows?.rules, sourceId, bot.id);
+  const designed = comparesDesign(bot.kind);
   const [open, setOpen] = useState(false);
   const [drafting, setDrafting] = useState(!!saved);
   const state = useRef<HTMLButtonElement>(null);
@@ -57,8 +60,16 @@ export function ReviewRule({
   if (reviewers.indexOf(bot) === first)
     return (
       <>
-        <span className="rule-state">Always</span>
-        <small>{alwaysNote(bot.name)}</small>
+        <span className="rule-state">
+          {designed ? "With a design" : "Always"}
+        </span>
+        <small>
+          {!designed
+            ? alwaysNote(bot.name)
+            : reviewers.length > 1
+              ? onlyDesigned
+              : `${onlyDesigned} Another task gets no review.`}
+        </small>
       </>
     );
   return (
@@ -77,9 +88,7 @@ export function ReviewRule({
         {ruleState(saved)}
         <Pencil />
       </button>
-      {comparesDesign(bot.kind) && (
-        <small>Only for a task with a design.</small>
-      )}
+      {designed && <small>{onlyDesigned}</small>}
       {open && (
         <section
           className="review-rule"
@@ -178,9 +187,11 @@ function Draft({
         <FileX />
         Everything except documentation
       </button>
-      <span className="name-about">
-        <label htmlFor={linesId}>At least this many lines changed</label>
-        <Explain of="lines" />
+      <div className="rule-lines">
+        <span className="name-about">
+          <label htmlFor={linesId}>At least this many lines changed</label>
+          <Explain of="lines" />
+        </span>
         <input
           id={linesId}
           type="number"
@@ -190,7 +201,7 @@ function Draft({
           value={lines}
           onChange={(e) => setLines(e.target.value)}
         />
-      </span>
+      </div>
       {typeof found === "string" && (
         <p role="alert" className="failed">
           {found}
