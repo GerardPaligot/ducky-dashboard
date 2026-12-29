@@ -62,7 +62,7 @@ const bot = (name: string, more: Partial<Bot>): Bot => ({
   ...more,
 });
 
-const drummer = bot("Drummer", { picture: "panda" });
+export const drummer = bot("Drummer", { picture: "panda" });
 const listener = bot("Listener", {
   ...{ picture: "cat", kind: "reviewer", comments: true },
 });
@@ -77,7 +77,7 @@ export const workflow: Workflow = {
 
 const none = { tasks: [], unchecked: 0 };
 
-const task = (number: number, title: string): Task => ({
+export const task = (number: number, title: string): Task => ({
   id: repository + "#" + number,
   title,
   url: "",

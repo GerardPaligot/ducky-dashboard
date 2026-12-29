@@ -10,7 +10,7 @@ import {
   mergeable,
   setMerger,
 } from "./final.fixture.ts";
-import { found, inReview, setPlace } from "./local.fixture.ts";
+import { found, inReview, setPlace, withArchitect } from "./local.fixture.ts";
 import {
   automatic,
   byHand,
@@ -88,6 +88,41 @@ test("An improvement on GitHub is not asked for until the owner sends it", async
   assert.deepEqual(
     (await show(w)).map((f) => f.unasked),
     [undefined, undefined, true],
+  );
+});
+
+test("The part of a finding is kept, and a finding of before has none", async (t) => {
+  const w = await reviewing(t);
+  w.state.texts = [w.text(1, { part: "documentation" }), w.text(2)];
+  w.state.threads = [
+    thread(11, {
+      ...{ at: w.at, launch: w.launch, number: 3, kind: "bug" },
+      ...{ part: "architecture", resolved: true, fix: "c".repeat(9) },
+    }),
+  ];
+  w.pull({ updatedAt: w.at });
+  w.end(w.agent(w.launch));
+  w.pass(3);
+  for (const _ of [1, 2]) await w.observe();
+  const parts = (await show(w)).map((f) => [f.id, f.part]);
+  assert.deepEqual(parts, [
+    ["11", "architecture"],
+    ["90.1", "documentation"],
+    ["90.2", undefined],
+  ]);
+});
+
+test("In Ducky, the part of a finding is kept too", async (t) => {
+  const l = await inReview(t, withArchitect);
+  l.state.listed = true;
+  l.services.readAssignedPR = async () => undefined;
+  await l.reviews([found("Two owners.", { part: "architecture" })]);
+  await l.observe();
+  await l.opens({ unresolved: 0, ...mergeable });
+  await l.observe();
+  assert.deepEqual(
+    (await show(l)).map((f) => f.part),
+    ["architecture"],
   );
 });
 

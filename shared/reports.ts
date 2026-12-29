@@ -1,10 +1,11 @@
 // What each bot of a workflow says that it checked: what it is told, and what became of it.
 import { quotedLines } from "./final.ts";
 import { fixesPath, localBlanks, reviewPath } from "./local.ts";
+import { lineLimit } from "./schema/basics.ts";
 import { findingKind } from "./schema/finding-kinds.ts";
+import { type Part } from "./schema/parts.ts";
 import { canPost, type ProfileId } from "./schema/profiles.ts";
 import {
-  lineLimit,
   reportLimit,
   type LocalReport,
   type ReportHead,
@@ -38,29 +39,46 @@ export function reportState({
 // answers to them.
 export type ReportWay = "alone" | "review" | "fixes";
 
-export const reportFormat = (way: ReportWay, profile: ProfileId) => ({
+// `parts` are those that the bot was asked to review.
+export const reportFormat = (
+  way: ReportWay,
+  profile: ProfileId,
+  parts: readonly Part[] = [],
+) => ({
   commit: "<full SHA>",
   checked: [{ what: "…", how: "<command or way>", result: "…" }],
   notChecked: [{ what: "…", why: "…" }],
   ...(testsProduct(profile) && {
     criteria: [{ number: 1, about: "…", state: "met, not met or not checked" }],
   }),
+  ...(parts.length > 0 && {
+    parts: parts.map((part) => ({ part, checked: "…", leftOut: 0 })),
+  }),
   ...(way === "alone" &&
     canPost(profile) && {
       findings: [
         {
           ...{ number: 1, kind: findingKind.options.join(" or "), about: "…" },
+          ...(parts.length > 0 && { part: parts.join(" or ") }),
           proof: { way: proofWay.options.join(" or "), how: "…", result: "…" },
         },
       ],
     }),
 });
 
-export const reportLimits = (profile: ProfileId) => [
+export const reportLimits = (
+  profile: ProfileId,
+  parts: readonly Part[] = [],
+) => [
   `At most ${reportLimit} characters in all, and ${lineLimit} on one line for each text. \`checked\` and \`notChecked\` are never both empty.`,
   ...(testsProduct(profile)
     ? [
         "`criteria` has one line for each success criterion: its number, a few words of your own, and its state.",
+      ]
+    : []),
+  ...(parts.length
+    ? [
+        `\`parts\` has one row for each part, also without a finding: ${parts.join(", ")}.`,
       ]
     : []),
   "Never write the value of a secret, a path of this computer, or a text that you copied from a task.",
@@ -70,9 +88,13 @@ const call = (path: string) =>
   `curl -sS -H "Authorization: Bearer ${localBlanks.key}" -H "Content-Type: application/json" ${localBlanks.address}${path} --data @-`;
 
 // What a bot is told after its approved prompt, when it starts.
-export function reportRules(way: ReportWay, profile: ProfileId) {
+export function reportRules(
+  way: ReportWay,
+  profile: ProfileId,
+  parts: readonly Part[] = [],
+) {
   const reviews = canPost(profile);
-  const report = JSON.stringify(reportFormat(way, profile));
+  const report = JSON.stringify(reportFormat(way, profile, parts));
   return [
     "",
     "Your report to Ducky:",
@@ -86,10 +108,10 @@ export function reportRules(way: ReportWay, profile: ProfileId) {
       : "The commit is your last one. If you end your turn with a question, or cannot finish, send no report.",
     ...(reviews && way === "alone"
       ? [
-          'Send the report before you post your review. Post only the findings that Ducky took, with the same numbers and kinds. `about` says the finding in a few words. For a secret, add `"secret":true`, and name only its file and its kind.',
+          `Send the report before you post your review. Post only the findings that Ducky took, with the same numbers${parts.length ? ", kinds and parts" : " and kinds"}. \`about\` says the finding in a few words. For a secret, add \`"secret":true\`, and name only its file and its kind.`,
         ]
       : []),
-    ...reportLimits(profile),
+    ...reportLimits(profile, parts),
     way === "alone"
       ? "Ducky takes one report. If it refuses it, correct what it names and send it again. That key is for this report only: never show it, write it in a file or give it to an agent, and use it for nothing else."
       : "It goes in the same request, once.",

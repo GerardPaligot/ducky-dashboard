@@ -2,9 +2,9 @@
 // agent that works there, and a server that plays Ducky. Nothing here reaches Ducky or
 // GitHub.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { folder } from "../testing/folder.ts";
 
 export const repository = "example/plants";
@@ -57,6 +57,71 @@ export function place(root) {
       writeFileSync(file, JSON.stringify({ ...value, log }));
     },
   };
+}
+
+// The pull request of each case.
+export const number = 7;
+export const branch = "ducky/work";
+
+// Commits the project of a case, and its change on a branch of its own.
+export function build(
+  { git, root, save, tree },
+  { body, comments = [], files, later, talk = [], task, title, work },
+) {
+  const write = (all) => {
+    for (const [path, text] of Object.entries(all)) {
+      if (text === null) rmSync(join(tree, path));
+      else {
+        mkdirSync(dirname(join(tree, path)), { recursive: true });
+        writeFileSync(join(tree, path), text);
+      }
+    }
+    git("add", "-A");
+  };
+  write(files);
+  git("commit", "-qm", "Start");
+  // A fetch works as with GitHub, and stays in this folder.
+  const origin = join(root, "origin.git");
+  git("init", "-q", "--bare", "-b", "main", origin);
+  const address = `https://github.com/${repository}.git`;
+  git("config", `url.${origin}.insteadOf`, address);
+  git("remote", "add", "origin", address);
+  git("push", "-q", "origin", "main");
+  git("switch", "-qc", branch);
+  write(work);
+  git("commit", "-qm", title);
+  const first = git("rev-parse", "HEAD");
+  if (later) {
+    write(later.work);
+    git("commit", "-qm", later.title);
+  }
+  const commit = git("rev-parse", "HEAD");
+  git("push", "-q", "origin", branch, `HEAD:refs/pull/${number}/head`);
+  const url = `https://github.com/${repository}/pull/${number}`;
+  const pull = {
+    ...{ number, url, title, state: "OPEN", isDraft: false },
+    body: body + "\n\nFixes #42",
+    ...{ headRefName: branch, headRefOid: commit, baseRefName: "main" },
+    ...{ head: { sha: commit, ref: branch }, base: { ref: "main" } },
+    ...{ mergeable: "MERGEABLE", reviews: [] },
+    comments: talk.map((text) => ({
+      ...{ author: { login: "example-visitor" }, body: text },
+    })),
+    files: git("diff", "--numstat", "origin/main...HEAD")
+      .split("\n")
+      .map((line) => {
+        const [additions, deletions, path] = line.split("\t");
+        return { path, additions: +additions, deletions: +deletions };
+      }),
+    commits: [
+      { oid: first, messageHeadline: title },
+      ...(later ? [{ oid: commit, messageHeadline: later.title }] : []),
+    ],
+    statusCheckRollup: [{ name: "Unit tests", conclusion: "SUCCESS" }],
+  };
+  const threads = comments.map((c) => ({ replies: [], ...c }));
+  save({ pull, issue: issueOf(title, task), threads });
+  return { commit, first, url };
 }
 
 // For an agent that sends an answer. These need no question, and the mode "auto" decides

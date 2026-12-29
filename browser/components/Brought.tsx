@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from "react";
+import { partNames } from "../../shared/parts.ts";
+import { byPart } from "../../shared/results-parts.ts";
 import {
   broughtIn,
+  fatesOf,
   outcomes,
   type Outcome,
   type ProjectDays,
@@ -30,6 +33,8 @@ type Row = {
   id: string;
   name: ReactNode;
   note?: string;
+  // Only one part of the findings of the reviewer above it, with the name of that part.
+  part?: string;
   // Absent when nobody knows them.
   pulls?: number;
   comments: ResultFinding[];
@@ -53,10 +58,17 @@ function Table({
     Date.parse(results.since) > Date.now() - days * 24 * 60 * 60_000 &&
     `Ducky counts since ${dayText(results.since)}.`;
   const rows: Row[] = [
-    ...reviewers.map(({ botId, comments, fates, pulls }) => ({
-      ...{ id: botId, name: <CostBot botId={botId} /> },
-      ...{ comments, fates, pulls: pulls.length },
-    })),
+    ...reviewers.flatMap(({ botId, comments, fates, pulls }): Row[] => {
+      const name = <CostBot botId={botId} />;
+      return [
+        { id: botId, name, comments, fates, pulls: pulls.length },
+        ...byPart(comments).map(({ part, comments }) => ({
+          ...{ id: `${botId} ${part ?? "none"}`, name, comments },
+          part: part ? partNames[part] : "Without a part",
+          fates: fatesOf(comments),
+        })),
+      ];
+    }),
     ...(unknown.comments.length
       ? [
           {
@@ -109,21 +121,21 @@ function Table({
           </thead>
           <tbody>
             {rows.map((row) => {
-              const { id, name, note, pulls } = row;
+              const { id, name, note, part, pulls } = row;
               return (
-                <tr key={id}>
+                <tr key={id} className={part && "part-row"}>
                   <th scope="row">
-                    {name}
+                    {part ?? name}
                     {note && <small>{note}</small>}
                   </th>
-                  <td>{pulls ?? "–"}</td>
+                  <td>{pulls ?? (part ? "" : "–")}</td>
                   {columns.map(([column, of]) => {
                     const isOpen = open?.row === id && open.column === column;
                     return (
                       <td key={column}>
                         <FindingCount
                           count={of(row).length}
-                          name={column}
+                          name={part ? `${column}, ${part}` : column}
                           open={isOpen}
                           toggle={() =>
                             setOpen(isOpen ? undefined : { row: id, column })
@@ -141,7 +153,8 @@ function Table({
       {!!shown?.length && (
         <div className="panel shown-findings">
           <h3>
-            {row!.name} · {column![0]}
+            {row!.name}
+            {row!.part && ` · ${row!.part}`} · {column![0]}
           </h3>
           <FindingList
             key={row!.id + column![0]}

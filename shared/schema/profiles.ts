@@ -1,3 +1,5 @@
+import { allParts, purposeOf } from "./parts.ts";
+
 // What an agent can be asked to do, which the page calls a use. The kind of a bot in
 // `kinds.ts` says which ones it has. `label` is the name of an agent that no bot started.
 // `edits` is false when it only reads the checkout. `pushes` is set when its prompt lets it
@@ -94,8 +96,7 @@ export const profiles = [
     id: "architecture-reviewer",
     label: "Architecture reviewer",
     use: "Review the architecture",
-    description:
-      "Compare the pull request with its design and the rules of the project, without editing code.",
+    description: purposeOf(allParts),
     requiresPR: true,
     edits: false,
     pushes: false,

@@ -6,6 +6,8 @@ import { mostFound } from "../../shared/schema/local.ts";
 import { type ShownRun, type Worker } from "../../shared/schema/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
+import { type Part } from "../../shared/schema/parts.ts";
+import { PartOf } from "./Proof.tsx";
 import { useReports } from "./Reports.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Reason, Status } from "./ui.tsx";
@@ -16,6 +18,7 @@ type Improvement = {
   // Its words, if Ducky has them.
   text?: string;
   place?: string;
+  part?: Part;
   // Where its words are, if they are not here.
   url?: string;
   sent: boolean;
@@ -69,7 +72,7 @@ export function Improvements({
       {left.length > 0 && <p>{problem ?? sentence}</p>}
       <ul aria-labelledby={headingId}>
         {list.map((improvement) => {
-          const { by, id, place, sent, text, url } = improvement;
+          const { by, id, part, place, sent, text, url } = improvement;
           const name = nameOf(improvement);
           return (
             <li key={id}>
@@ -79,6 +82,7 @@ export function Improvements({
                     <StepBot by={by} />
                   </span>
                 )}
+                <PartOf part={part} />
                 {place && <code>{place}</code>}
                 {url && !text && (
                   <a
@@ -150,12 +154,13 @@ function OnPull({ run }: { run: ShownRun }) {
   const sent = (run.improved ?? []).flatMap((i) => i.findings);
   const list = [...left, ...sent].map((id): Improvement => {
     const [launch, number] = id.split(".");
+    const said = data?.reports
+      .find((r) => r.id === launch)
+      ?.said?.find((s) => s.number === Number(number));
     return {
       ...{ id, sent: !left.includes(id), url: run.pull?.url },
       by: run.steps.find((s) => s.requestId === launch)?.by as Worker,
-      text: data?.reports
-        .find((r) => r.id === launch)
-        ?.said?.find((s) => s.number === Number(number))?.about,
+      ...{ text: said?.about, part: said?.part },
     };
   });
   return <Improvements {...{ list, run }} />;

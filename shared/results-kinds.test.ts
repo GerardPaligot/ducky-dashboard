@@ -63,11 +63,15 @@ test("An improvement that nobody asked for is not left open", () => {
   );
 });
 
-test("The kind is the last column of the export", () => {
-  const [head, , row] = toCsv(
-    of(finding("1", { kind: "bug" })),
+test("The part is the last column of the export, after the kind", () => {
+  const [head, , row, older] = toCsv(
+    of(
+      finding("1", { kind: "improvement", part: "simplicity" }),
+      finding("2", { kind: "bug" }),
+    ),
     () => "",
   ).split("\r\n");
-  assert.match(head, /,caused_by,kind$/);
-  assert.match(row, /^finding,1,.*,bug$/);
+  assert.match(head, /,caused_by,kind,part$/);
+  assert.match(row, /^finding,1,.*,improvement,simplicity$/);
+  assert.match(older, /^finding,2,.*,bug,$/);
 });

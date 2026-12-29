@@ -13,7 +13,7 @@ This is about the comments on GitHub. The findings of a [review in Ducky](review
 
 ## Improvements on GitHub
 
-- Each finding of a review has a mark with its launch, its number and its kind. `shared/marker.ts` reads it, and `resultKey` gives the same form of ID as a finding in Ducky.
+- Each finding of a review has a mark with its launch, its number and its kind. A finding of an Architect has a second mark directly after it, with its [part](reviews.md#the-parts-of-the-architect). `shared/marker.ts` reads both, and `resultKey` gives the same form of ID as a finding in Ducky.
 - With `corrects: "bugs"`, a reviewer puts its improvements in the text of the review, so they open no thread. `foundIn` in `server/improvements.ts` gives them as `toRead` of the result of the run. A bug or a secret stays on a line, and its thread holds back the merge as before.
 - `improved` of the run has each click of the owner: a launch of its own, and the IDs. `toReadIn` takes them away from `toRead`. The last one goes on until `done`, which is set only when its agent ended. `fixOf` gives the launch that corrects findings now, so ask it and not `next.fix`. After a late reviewer, it is the approved fix again, because that one can still start once.
 - When that agent failed or could not start, the run stops. **Resume** sets `resumed`, and `giveBack` then ends the correction with an empty list, so the improvements are to read again and the work is ready.

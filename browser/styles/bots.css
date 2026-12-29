@@ -141,6 +141,10 @@
 .suggested-bots fieldset {
   padding: 14px;
 }
+/* The first bot can do much more than the two others, which go beside it. */
+.suggested-bots fieldset:first-child {
+  grid-row: span 2;
+}
 h2 .secondary {
   font-size: 13px;
   font-weight: 500;

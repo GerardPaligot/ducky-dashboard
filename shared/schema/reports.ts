@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { commitId, oneLineOf, text } from "./basics.ts";
+import { commitId, lineLimit, oneLineOf, text } from "./basics.ts";
 import { findingKind } from "./finding-kinds.ts";
+import { part, partRow } from "./parts.ts";
 import { profiles } from "./profiles.ts";
 import { proof } from "./proofs.ts";
 
@@ -9,8 +10,6 @@ import { proof } from "./proofs.ts";
 
 // How long one can be, as JSON.
 export const reportLimit = 4000;
-
-export const lineLimit = 300;
 
 const line = oneLineOf(lineLimit);
 
@@ -32,6 +31,8 @@ export type Criterion = z.infer<typeof criterion>;
 const said = z.strictObject({
   number: z.int().min(1).max(50),
   kind: findingKind,
+  // Only the Architect has parts.
+  part: part.optional(),
   about: line,
   proof: proof.optional(),
   secret: z.boolean().optional(),
@@ -49,6 +50,8 @@ export const sentReport = z
     checked: z.array(checked).max(20),
     notChecked: z.array(notChecked).max(20),
     criteria: z.array(criterion).max(40).optional(),
+    // One for each part that its prompt asks for, also without a finding.
+    parts: z.array(partRow).max(3).optional(),
     // Only an older prompt asks for the number alone.
     findings: z
       .union([z.int().min(0).max(1000), z.array(said).max(50)])
@@ -89,6 +92,7 @@ export const localReport = z.object({
   notChecked: z.array(z.object({ what: text, why: text })).optional(),
   // What it posts on the code service.
   said: z.array(z.object(said.shape)).optional(),
+  parts: z.array(z.object(partRow.shape)).optional(),
   criteria: z
     .array(
       z.object({
@@ -105,6 +109,7 @@ export type LocalReport = z.infer<typeof localReport>;
 // The same for a list, without a text.
 export const reportHead = localReport.omit({
   ...{ checked: true, notChecked: true, criteria: true, said: true },
+  parts: true,
 });
 
 export type ReportHead = z.infer<typeof reportHead>;

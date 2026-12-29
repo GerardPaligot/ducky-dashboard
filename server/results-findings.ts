@@ -20,18 +20,18 @@ export const toSaved = (finding: LocalFinding): Known => ({
   ...{ id: finding.id, at: finding.at, launch: finding.reviewer },
   fate: fateIn(finding),
   commit: finding.answer?.kind === "fixed" ? finding.answer.commit : undefined,
-  kind: finding.kind,
+  ...{ kind: finding.kind, part: finding.part },
   unasked: isHeld(finding) || undefined,
 });
 
 // What Ducky keeps of the findings that the code service has now.
 export function toSave({ texts = [], threads }: Findings) {
   const threaded = threads.flatMap((thread): SavedFinding[] => {
-    const { at, fix, id, kind, launch, number } = thread;
+    const { at, fix, id, kind, launch, number, part } = thread;
     if (!at) return [];
     return [
       {
-        ...{ id: String(id), at, launch, number, kind },
+        ...{ id: String(id), at, launch, number, kind, part },
         ...{ fate: fateOf(thread), commit: fix },
       },
     ];

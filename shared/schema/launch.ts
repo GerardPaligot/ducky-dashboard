@@ -3,6 +3,7 @@ import { z } from "zod";
 import { accountId } from "./accounts.ts";
 import { commitId, id, resourceId, text } from "./basics.ts";
 import { commenter } from "./comments.ts";
+import { part } from "./parts.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId, provider } from "./tools.ts";
@@ -228,6 +229,8 @@ export const assignment = z.object({
   marked: z.boolean().optional(),
   // Whether its agent got the rules about the kind and the proof of a finding.
   kinds: z.literal(true).optional(),
+  // The parts that its agent was asked to review, only for an Architect.
+  parts: z.array(part).optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

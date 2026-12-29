@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type ProfileId, profiles } from "./schema/profiles.ts";
 import { kindFor } from "./schema/kinds.ts";
+import { partsIn } from "./parts.ts";
+import { allParts } from "./schema/parts.ts";
 import {
   fillWorktree,
   launchBranch,
@@ -29,6 +31,7 @@ import {
   firstWorkflow,
   misfit,
   noPlace,
+  onlyWithDesign,
 } from "./workflows-bots.ts";
 import { conflictsNote, solvesConflicts } from "./workflows-conflicts.ts";
 import { approverOf } from "./workflows-deciders.ts";
@@ -605,6 +608,41 @@ test("A reviewer that only the design starts leaves without one, and the fix wit
   const left = settledSteps(only, false);
   assert.deepEqual([left.review, left.fix], [undefined, undefined]);
   assert.ok(settledSteps(only, true).fix);
+});
+
+test("An Architect reviews what no other reviewer of the task does", () => {
+  const architect = bot(5, "architecture-reviewer", { comments: true });
+  const simplifier = bot(6, "simplifier", { comments: true });
+  const documenter = bot(7, "docs-reviewer", { comments: true });
+  const team = [architect, simplifier, documenter];
+  const partsWith = (...chosen: Bot[]) =>
+    partsIn(
+      stepsAfter(request, {
+        ...{ project, base: "main", bots: [...team, fixer] },
+        comments: { account: "robot", audience: "public" },
+        workflow: saved({ review: team.map((b) => b.id) }),
+        ids: {
+          ...ids,
+          review: Object.fromEntries(chosen.map((b) => [b.id, b.id])),
+        },
+      }).review!.find((step) => step.bot!.id === architect.id)!.prompt,
+    );
+  assert.deepEqual(partsWith(...team), ["architecture"]);
+  // The owner left one or both out for this task.
+  assert.deepEqual(partsWith(architect, simplifier), [
+    ...["architecture", "documentation"],
+  ]);
+  assert.deepEqual(partsWith(architect, documenter), [
+    ...["architecture", "simplicity"],
+  ]);
+  assert.deepEqual(partsWith(architect), allParts);
+  // Only without another part, it has nothing to do without a design.
+  const onlyDesign = (...uses: ProfileId[]) =>
+    onlyWithDesign(architect.kind, uses);
+  assert.ok(onlyDesign("simplifier", "docs-reviewer"));
+  assert.ok(!onlyDesign("simplifier"));
+  assert.ok(!onlyDesign());
+  assert.ok(!onlyWithDesign(reviewer.kind, ["simplifier", "docs-reviewer"]));
 });
 
 test("A task knows the step that starts next without the owner", () => {

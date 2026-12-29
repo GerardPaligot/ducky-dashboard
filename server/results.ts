@@ -671,7 +671,7 @@ export function createResults(
           ...{ id, pull: number, at, fate, commit, lines, importance, problem },
           stepId: fits ? step.id : undefined,
           url: linkTo(url, { id, review }),
-          ...{ byYou: byYou || undefined, kind },
+          ...{ byYou: byYou || undefined, kind, part: found.part },
           unasked:
             found.unasked ||
             (fits && isUnasked(found, runOf.get(step.runId ?? ""))) ||
