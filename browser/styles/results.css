@@ -278,10 +278,17 @@ a.result-link {
 }
 .compared th button {
   padding: 0;
+  text-align: left;
+}
+.compared th button,
+.compared th .bot-tag {
+  color: var(--accent);
+  font-weight: 560;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .compared th button:hover {
   background: none;
-  text-decoration: underline;
 }
 .compared .part-name {
   display: none;
@@ -487,6 +494,10 @@ a.result-link {
     row-gap: 14px;
   }
   .counts .finding-count {
+    margin-block: -7px;
+  }
+  .compared th button {
+    min-height: 34px;
     margin-block: -7px;
   }
   .found-bar {

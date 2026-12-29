@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { ArrowUpRight, Download } from "lucide-react";
 import { useState } from "react";
 import {
   compareReviewers,
@@ -65,7 +65,7 @@ const segments = [...values, waiting];
 const alone: Kind = {
   ...{ id: "only", name: "Only this bot" },
   textOf: (count) => String(count),
-  of: ({ only }) => only,
+  of: ({ own }) => own.only,
 };
 
 const attention = [
@@ -100,15 +100,21 @@ type RowProps = {
 function Row({ reviewer, open, toggle, most, ...rest }: RowProps) {
   const { project, results, costs, days } = rest;
   const { data, show } = useDucky();
-  const { botId, judged, only, own, total, worked } = reviewer;
+  const { botId, judged, matched, own, total, worked } = reviewer;
+  const { only } = own;
+  const { length: bugs } = own.importance.bug;
   const bot = data.bots?.find((b) => b.id === botId)?.name ?? deleted;
   const some = (list: Kind[]) => list.filter((k) => k.of(reviewer).length);
-  const count = (kind: Kind, text = kind.textOf(kind.of(reviewer).length)) => (
+  const count = (
+    kind: Kind,
+    text = kind.textOf(kind.of(reviewer).length),
+    label = text,
+  ) => (
     <button
       key={kind.id}
       className="finding-count"
       aria-expanded={open === kind.id}
-      aria-label={`${text}, ${bot}`}
+      aria-label={`${label}, ${bot}`}
       onClick={() => toggle(kind.id)}
     >
       {text}
@@ -120,6 +126,7 @@ function Row({ reviewer, open, toggle, most, ...rest }: RowProps) {
       {columns[index]}
     </span>
   );
+  const share = `${only.length} of ${matched.length}`;
   const notes = some(attention);
   const shown = kinds.find((k) => k.id === open);
   const findings = shown?.of(reviewer) ?? [];
@@ -178,9 +185,9 @@ function Row({ reviewer, open, toggle, most, ...rest }: RowProps) {
           {part(2)}
           <div className="counts">
             {only.length
-              ? count(alone, `${only.length} of ${judged.length}`)
-              : judged.length
-                ? `None of ${judged.length}`
+              ? count(alone, share, `${share}, only this bot`)
+              : matched.length
+                ? `None of ${matched.length}`
                 : "–"}
           </div>
         </td>
@@ -191,7 +198,13 @@ function Row({ reviewer, open, toggle, most, ...rest }: RowProps) {
             {worked && (
               <small>
                 {perBugText(own)}
-                {own.importance.bug.length > 0 && " for each real bug"}
+                {bugs > 0 && " for each real bug"}
+              </small>
+            )}
+            {/* The cost counts a bug once, also when several findings are about it. */}
+            {worked && own.bugs < bugs && (
+              <small>
+                {counted(bugs, "finding")} about {counted(own.bugs, "bug")}
               </small>
             )}
           </div>
@@ -335,12 +348,12 @@ function Table({
           A bot with fewer than {enoughPulls} pull requests is not compared, and
           the costs are estimates.{" "}
           <a
-            className="inline-link"
+            className="result-link"
             href={guideAt("compare-the-reviewers-of-a-project")}
             target="_blank"
             rel="noreferrer"
           >
-            What these numbers mean
+            What these numbers mean <ArrowUpRight />
           </a>
         </p>
       ) : (

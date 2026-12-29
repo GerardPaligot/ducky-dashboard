@@ -126,6 +126,8 @@ test("A problem of two bots is of neither alone, and one that nobody compared is
       finding("3", a, { ...bug, problem: "3" }),
       finding("4", a, { ...bug, problem: "3" }),
       finding("5", b),
+      // Its own bot did the final check, so nobody judged it.
+      finding("6", b, { problem: "6" }),
     ],
   });
   const ids = (list: ResultFinding[]) => list.map((f) => f.id);
@@ -133,7 +135,7 @@ test("A problem of two bots is of neither alone, and one that nobody compared is
   const theirs = resultsOf(found, second, { now });
   assert.deepEqual([ids(mine.only), ids(theirs.only)], [["3", "4"], []]);
   assert.deepEqual(ids(mine.importance.bug), ["1", "3", "4"]);
-  assert.deepEqual(ids(theirs.unjudged), ["5"]);
+  assert.deepEqual(ids(theirs.unjudged), ["5", "6"]);
 });
 
 test("The cost of a real bug counts a problem once, and stays unknown without a price", () => {
@@ -245,7 +247,7 @@ test("The reviewers with enough pull requests come first, each part with the mos
   assert.deepEqual([judged.length, total, worked], [0, 0, true]);
 });
 
-test("A reviewer alone with a problem that nobody judged does not count it", () => {
+test("Only the judged findings that were compared can be those of one reviewer", () => {
   const step = review(first, 1);
   const { few } = compareReviewers(
     of({
@@ -255,13 +257,24 @@ test("A reviewer alone with a problem that nobody judged does not count it", () 
         // Its own bot did the final check.
         finding("2", step, { problem: "2" }),
         finding("3", step),
+        // Only the owner judged it.
+        finding("4", step, { importance: "test" }),
       ],
     }),
     { now },
   );
   const [a, b] = few;
-  assert.deepEqual([a.judged.length, a.total, a.only.length], [1, 3, 1]);
+  assert.deepEqual([a.judged.length, a.total], [2, 4]);
+  assert.deepEqual([a.matched.length, a.own.only.length], [1, 1]);
   assert.deepEqual([a.worked, b.worked], [true, false]);
+});
+
+test("A reviewer whose review failed, was stopped or has an unknown end still worked", () => {
+  for (const end of ["failed", "stopped", "unsure"] as const) {
+    const steps = [review(first, 1, { end })];
+    const { few } = compareReviewers(of({ steps }), { now });
+    assert.equal(few[0].worked, true, end);
+  }
 });
 
 test("Only the reviews of the project and of these days are compared", () => {

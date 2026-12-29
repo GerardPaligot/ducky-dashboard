@@ -255,13 +255,13 @@ export function resultsOf(
 }
 
 // Whether no other bot reported the problem of this finding. Nobody knows it before the
-// findings are compared.
+// findings are compared, and only one that somebody judged counts.
 function isOnly(
   finding: ResultFinding,
   { findings }: Results,
   steps: Map<string, ResultStep>,
 ) {
-  if (!finding.problem) return false;
+  if (!finding.problem || !finding.importance) return false;
   const bot = authorOf(finding, steps);
   return findings
     .filter((f) => f.pull === finding.pull && f.problem === finding.problem)
@@ -397,8 +397,9 @@ export type Reviewer = {
   own: BotResults;
   total: number;
   judged: ResultFinding[];
-  // Not one that nobody judged, which `own.only` can have when its own bot did the check.
-  only: ResultFinding[];
+  // The judged ones that somebody compared with those of the other bots. The owner can judge
+  // one that no final check compared.
+  matched: ResultFinding[];
   // At least one of its reviews started in these days, and ended.
   worked: boolean;
 };
@@ -420,7 +421,7 @@ export function compareReviewers(
       const judged = importance.options.flatMap((id) => own.importance[id]);
       return {
         ...{ botId, own, judged, total: judged.length + unjudged.length },
-        only: own.only.filter((f) => f.importance),
+        matched: judged.filter((f) => f.problem),
         worked: ends.finished + ends.failed + ends.stopped + ends.unsure > 0,
       };
     })

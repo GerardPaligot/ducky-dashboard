@@ -1704,12 +1704,12 @@ The panel of a bot compares its cost, and its cost for each result, with the 30 
 
 In the tab **Team**, **Results of the reviewers** has one row for each reviewer. Choose **Last 30 days**, **Last 90 days** or **Everything**. On a phone, each reviewer is a block with the same four parts.
 
-| Part          | What it says                                                                                                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviewer      | Its name and how many pull requests it reviewed. Select the name to open all its results. A bot that you deleted keeps its row                                                        |
-| What it found | A bar with its findings by importance, and the same numbers in words. All the bars have the same scale, so a longer bar means more findings. The line above says what the colors mean |
-| Only this bot | How many of its judged findings no other bot reported, such as **54 of 57**                                                                                                           |
-| Cost          | What it cost in these days, and the cost for each real bug. Without one, it says **No real bug**                                                                                      |
+| Part          | What it says                                                                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviewer      | Its name and how many pull requests it reviewed. Select the name to open all its results. A bot that you deleted keeps its row                                                                                          |
+| What it found | A bar with its findings by importance, and the same numbers in words. All the bars have the same scale, so a longer bar means more findings. The line above says what the colors mean                                   |
+| Only this bot | How many of its judged findings no other bot reported, such as **54 of 57**. One that nobody compared with the others is left out                                                                                       |
+| Cost          | What it cost in these days, and the cost for each real bug. Several findings about one bug count once there, and the row then says so, such as **3 findings about 2 bugs**. Without a real bug, it says **No real bug** |
 
 - **The order.** The reviewers with at least 20 pull requests come first. The others are under the title **Not enough data**, because [Ducky does not compare them](#below-20-pull-requests). In each part, the one with the most real bugs is first. Then the missing tests decide, then the number of findings.
 - **What needs attention.** A row has one more line only when there is something to say: findings that were refused, left open, closed without an answer or not judged, and problems found after a merge.

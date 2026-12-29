@@ -292,7 +292,9 @@ await proveDemo(async (demo) => {
     ...["1 missing test, Rabbit", "2 small improvements, Rabbit"],
     "1 of no value, Rabbit",
   ]);
-  assert.deepEqual(await buttons(cell("Robin", alone)), ["16 of 19, Robin"]);
+  assert.deepEqual(await buttons(cell("Robin", alone)), [
+    "16 of 19, only this bot, Robin",
+  ]);
   // Nobody could read what one of its reviews used.
   assert.match(
     await cell("Robin", cost).innerText(),
@@ -363,6 +365,9 @@ await proveDemo(async (demo) => {
       await shot("table-1024");
     }
   }
+  // A finger has the same room for a name as for a number.
+  const name = row("Beetle").getByRole("rowheader").getByRole("button");
+  assert((await name.boundingBox()).height >= 34);
   await cell("Beetle", cost).getByText("Cost", { exact: true }).waitFor();
   assert.equal(
     await table.getByRole("columnheader", { name: "Cost" }).count(),
@@ -393,7 +398,12 @@ await proveDemo(async (demo) => {
   await narrow();
   await whole(page, table);
   await wide();
-  await opens(count("16 of 19", "Robin"), "Robin", "Only this bot", 16);
+  await opens(
+    count("16 of 19, only this bot", "Robin"),
+    "Robin",
+    "Only this bot",
+    16,
+  );
   assert.equal(
     await count("7 missing tests", "Robin").getAttribute("aria-expanded"),
     "false",
@@ -810,7 +820,7 @@ await prove(async (demo) => {
   assert.match(await cost.innerText(), /^Unknown\s+Unknown for each real bug$/);
   assert.equal(await found.innerText(), "1 real bug");
   // Its findings were not compared with others.
-  assert.equal(await alone.innerText(), "None of 1");
+  assert.equal(await alone.innerText(), "–");
   await narrow();
   await whole(page, table);
   const showTable = () => table.evaluate((el) => el.scrollIntoView());
@@ -858,7 +868,8 @@ await prove(async (demo) => {
   assert.equal(await table.getByText("Not enough data").count(), 0);
   // The scale is also the one of a reviewer below the title.
   const other = { ...reviewed, id: crypto.randomUUID(), botId: fixer.id };
-  const [one] = recorded.findings;
+  // All three are about one bug.
+  const one = { ...recorded.findings[0], problem: "7" };
   await read({
     steps: [...many, other],
     findings: [
@@ -873,6 +884,9 @@ await prove(async (demo) => {
       .evaluateAll((all) => all.map((el) => el.style.width)),
     ["50%", "100%"],
   );
+  await row("Fixer").getByText("None of 2").waitFor();
+  await row("Fixer").getByText("2 findings about 1 bug").waitFor();
+  assert.doesNotMatch(await row("Builder").innerText(), /about/);
   // Without a reviewer, there is no empty table.
   await read({ steps: [], findings: [unsigned] });
   await table.getByText("1 finding has no known bot.").waitFor();
