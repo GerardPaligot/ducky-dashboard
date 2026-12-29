@@ -1,7 +1,6 @@
 {
   "browser/components/NewAgent.tsx": { "lines": 834, "why": "Longer than the limit when it came." },
   "browser/lib/stage.test.ts": { "lines": 1050, "why": "Longer than the limit when it came." },
-  "browser/lib/stage.ts": { "lines": 1372, "why": "Longer than the limit when it came." },
   "browser/lib/work.test.ts": { "lines": 1603, "why": "Longer than the limit when it came." },
   "browser/lib/work.ts": { "lines": 1115, "why": "Longer than the limit when it came." },
   "deploy/release.test.ts": { "lines": 1024, "why": "Longer than the limit when it came." },

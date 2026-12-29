@@ -27,15 +27,12 @@ import { pictures } from "../../shared/schema/pictures.ts";
 import { read } from "../demo/state.ts";
 import { overviewOf } from "./held.ts";
 import { type LineId } from "./navigation.ts";
-import {
-  lastCommitOf,
-  settle,
-  stageOf,
-  stepOf,
-  subjectOf,
-  versionOf,
-  type Stage,
-} from "./stage.ts";
+import { lastCommitOf } from "./stage-line-comments.ts";
+import { settle } from "./stage-lines.ts";
+import { versionOf } from "./stage-now.ts";
+import { stepOf } from "./stage-path.ts";
+import { subjectOf } from "./stage-subject.ts";
+import { stageOf, type Stage } from "./stage.ts";
 import { busyTasks, queue, taskNote } from "./work.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";

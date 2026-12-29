@@ -26,7 +26,7 @@ import {
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { stepOf } from "../lib/stage.ts";
+import { stepOf } from "../lib/stage-path.ts";
 import { type Entry, offIn } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";

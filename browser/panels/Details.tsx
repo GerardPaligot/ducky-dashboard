@@ -45,7 +45,7 @@ import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { type Linked } from "../lib/screen.ts";
 import { crashProject } from "../lib/services.ts";
-import { subjectOf } from "../lib/stage.ts";
+import { subjectOf } from "../lib/stage-subject.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
   checkoutOf,
