@@ -66,7 +66,9 @@ export type Planning = {
   fill?: (prompt: string) => string;
   // Gives the agent of a task the key to say how the task ended, and remembers the task.
   fillEnd?: (
-    task: Pick<Completion, "id" | "projectId" | "title"> & { taskId?: string },
+    task: Pick<Completion, "digest" | "id" | "projectId" | "title"> & {
+      taskId?: string;
+    },
     prompt: string,
   ) => string;
   // When the owner clicked.

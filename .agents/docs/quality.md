@@ -59,6 +59,8 @@ After a change of `askEarly` in `shared/asking.ts`, or of `lookMethod` in `share
 
 After a change of `architectureMethod` in `shared/architecture.ts`, or of `partRules` in `shared/parts.ts`, run `node evals/review-parts.mjs`. It compares the review of the Architect with the three bots that it replaces: the Architect of before, the Simplifier and the Documenter. They read six small invented changes with known problems, so it starts 24 agents. It uses much of a subscription, so ask the owner first, and CI does not run it. Each finished agent leaves a file in `~/.cache/ducky-evals/review-parts/`. The same command goes on after a stop, and does not ask an agent again. Read each finding that fits no known problem, and say which ones are wrong.
 
+After a change of `ideaMethod` or `ideaAnswer` in `shared/ideas.ts`, run `node evals/ideas.mjs`. It gives a real agent invented ideas to evaluate, and compares its decisions with those that the invented project allows. It takes about a minute. It uses a subscription too, so CI does not run it.
+
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
 ### Where CI runs

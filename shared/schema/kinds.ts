@@ -76,7 +76,7 @@ export const kinds = [
   },
   {
     ...{ id: "challenger", name: "Challenger", picture: "dog" },
-    task: ["challenger"],
+    task: ["challenger", "idea-evaluator"],
     pull: ["challenger"],
     own: [],
   },

@@ -135,6 +135,13 @@ const stages = [
     ...{ main: "Complete the task", others: ["Ask for more"] },
   },
   {
+    ...{ name: "idea", at: ["plants", 121], label: "Do a smaller version" },
+    path: "Evaluation waits for you, Completed later",
+    says: ["only a list on the phone fits this project", "Goes against one"],
+    ...{ main: "Start the work", others: ["Close the task", "Leave it open"] },
+    results: ["1 evaluation"],
+  },
+  {
     ...{ name: "ended", at: ["plants", 110], label: "Completed", row: "" },
     path: "Work done, Final check done, Completed done",
     says: ["Ducky completed it, after the final check of its result."],

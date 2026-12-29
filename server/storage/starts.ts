@@ -69,6 +69,12 @@ const recordOf = (row: Row): unknown =>
 const proofOf = (db: DatabaseSync, table: Proofs, id: string) =>
   db.prepare(`SELECT * FROM ${table} WHERE requestId=?`).get(id);
 
+const projectsOf = (db: DatabaseSync) =>
+  db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map((p) => p.id);
+
 // The workflows that can still start something, also when the owner resumes them.
 const liveRuns = (db: DatabaseSync): Run[] =>
   !has(db, "workflowRuns")
@@ -153,10 +159,7 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
   const rows = theirs
     .prepare("SELECT id, record FROM roadmaps ORDER BY rowid")
     .all();
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM roadmaps");
   const add = db.prepare("INSERT INTO roadmaps VALUES (?,?)");
   const format = formatOf(db);
@@ -189,10 +192,7 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
 function takeTalks(db: DatabaseSync, theirs: DatabaseSync) {
   // An older release never made this table, and does not get them.
   if (!has(db, "talks") || !has(theirs, "talks")) return [];
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM talks; DELETE FROM talkKeys");
   const taken: string[] = [];
   for (const row of theirs
@@ -226,10 +226,7 @@ const designsOf = (db: DatabaseSync): Design[] =>
 function takeDesigns(db: DatabaseSync, theirs: DatabaseSync) {
   if (!has(db, "designs") || !has(theirs, "designs")) return;
   const format = formatOf(db);
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM designs");
   for (const row of theirs
     .prepare("SELECT * FROM designs ORDER BY rowid")
@@ -270,17 +267,19 @@ const idsOfDesign = (
 // the same result could be checked or published twice.
 function takeCompletions(db: DatabaseSync, theirs: DatabaseSync) {
   if (!has(db, "completions") || !has(theirs, "completions")) return [];
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM completions; DELETE FROM endKeys");
+  const format = formatOf(db);
   const launches: string[] = [];
   for (const row of theirs
     .prepare("SELECT * FROM completions ORDER BY rowid")
     .all()) {
     const value = completion.parse(recordOf(row));
     if (!linked.includes(value.projectId)) continue;
+    const launch = proofOf(theirs, "assignments", value.id);
+    // An older release cannot read what this use answers.
+    if (launch && !knowsUse(format, assignment.parse(recordOf(launch)).profile))
+      continue;
     insert(db, "completions", row);
     launches.push(...completionLaunches(value));
     if (value.events.some((e) => e.kind === "checking"))
@@ -649,10 +648,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   ].flat();
   // Of the other launches, an older release may not know the use or the project.
   const known = ownUses.filter((use) => knowsUse(format, use));
-  const projects = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map(({ id }) => id);
+  const projects = projectsOf(db);
   const wanted: Record<Proofs, () => Row[]> = {
     assignments: () =>
       theirs

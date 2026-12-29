@@ -68,6 +68,7 @@ test("A step offers what a bot can do on a task, and never what can push", () =>
   assert.deepEqual(stepUses("implementer"), ["auto", "investigator"]);
   assert.deepEqual(stepUses("optimizer"), ["perf-improver"]);
   assert.deepEqual(stepUses("documenter"), ["docs-writer"]);
+  assert.deepEqual(stepUses("challenger"), ["challenger", "idea-evaluator"]);
   for (const kind of ["reviewer", "tester", "assistant", "chief"] as const)
     assert.deepEqual(stepUses(kind), [], kind);
 });

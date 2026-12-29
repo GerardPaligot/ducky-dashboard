@@ -1,4 +1,5 @@
-import { resultItem } from "../../../shared/completions.ts";
+import { commentOf, resultItem } from "../../../shared/completions.ts";
+import { ideaJob } from "../../../shared/ideas.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -9,10 +10,11 @@ import {
 import { type Assignment } from "../../../shared/schema/launch.ts";
 import { type Task } from "../../../shared/schema/tasks.ts";
 import { ago, days } from "./basics.ts";
-import { botanist, project, task } from "./roadmaps.ts";
+import { botanist, doubter, project, task } from "./roadmaps.ts";
 
 // The plants whose task needs no pull request: its agent finds an answer, the Chief of Staff
-// checks it, and Ducky completes the task or asks the owner.
+// checks it, and Ducky completes the task or asks the owner. And the one that is only an idea,
+// which a Challenger tested.
 
 const finished = (minutes: number, result: string): CompletionEvent => ({
   ...{ kind: "finished", at: ago(minutes), result },
@@ -31,6 +33,10 @@ const judged = (
 const inDays = (count: number) => days(-count).slice(0, 10);
 
 const requestId = () => crypto.randomUUID();
+
+const idea = task(121, "Name an unknown plant with the camera", "plants", {
+  digest: "first",
+});
 
 const ended: { task: Task; events: CompletionEvent[] }[] = [
   {
@@ -98,20 +104,63 @@ const ended: { task: Task; events: CompletionEvent[] }[] = [
       },
     ],
   },
+  {
+    task: idea,
+    events: [
+      {
+        ...{ kind: "evaluated", at: ago(33), decision: "smaller" },
+        reason:
+          "It helps, but only a list on the phone fits this project: name the 200 most common plants, and leave the service out.",
+        principles: {
+          state: "against",
+          note: "“Work without a network”: the service that knows every plant needs one.",
+        },
+        goal: {
+          state: "still",
+          note: "“Start quickly” stays at 1.9 seconds. It helps people who do not know the name.",
+        },
+        test: {
+          state: "yes",
+          note: "The list on the phone named 33 of 40 photos, and yes meant 30 or more.",
+        },
+        proofs: [
+          {
+            how: "measured",
+            what: "33 of 40 test photos have the right name with the list, and 37 with the service.",
+          },
+          {
+            how: "read",
+            what: "The form of a new plant asks for a name first, and nothing helps to find it.",
+          },
+          {
+            how: "guessed",
+            what: "People add most plants at home, where they have a network.",
+          },
+        ],
+        details:
+          "**The idea in one sentence.** A list on the phone names at least 30 of 40 photos of common plants.\n\n**Before the test.** Yes is 30 or more, no is 20 or less, and between is the rest.\n\n**What gets worse.** The app gets 12 MB larger.\n\n**The test**, three times with the same result:\n\n```sh\nnode try/names.mjs --photos test/photos --list common\n```\n\n**How sure.** Quite sure for common plants. More photos of young plants could change this answer.",
+      },
+    ],
+  },
 ];
 
 export const tasks = ended.map((e) => e.task);
 
 export const completions = ended.map(
-  ({ events, task: { id: taskId, title } }, i): ShownCompletion => {
-    const result = events.findLast((e) => e.kind === "finished");
+  ({ events, task: { digest, id: taskId, title } }, i): ShownCompletion => {
     return {
       id: "30000000-0000-4000-8000-00000000000" + (i + 1),
       ...{ projectId: project.id, taskId, title, createdAt: ago(400) },
-      ...{ events, comment: result?.result },
+      ...{ digest, events, comment: commentOf({ events }) },
     };
   },
 );
+
+// Who worked on each one.
+const by = ({ taskId }: ShownCompletion) =>
+  taskId === idea.id
+    ? ({ bot: doubter, profile: ideaJob } as const)
+    : ({ bot: botanist, profile: "investigator" } as const);
 
 const at = (completion: ShownCompletion) => completion.events.at(-1)!.at;
 
@@ -119,7 +168,7 @@ export const agents = completions.map((c): Agent => ({
   id: "demo-" + c.id,
   ...{ orchestrator: "paseo", canStop: true, canOpen: false, launchId: c.id },
   title: agentName({
-    ...{ taskId: c.taskId, bot: botanist, profile: "investigator" },
+    ...{ taskId: c.taskId, ...by(c) },
   }),
   ...{ provider: "claude", account: "claude", status: "done" },
   workspace: { id: c.id, name: c.title },
@@ -129,9 +178,9 @@ export const agents = completions.map((c): Agent => ({
 }));
 
 export const assignments = completions.map((c): Assignment => ({
-  ...{ requestId: c.id, projectId: project.id, botId: botanist.id },
+  ...{ requestId: c.id, projectId: project.id, botId: by(c).bot.id },
   ...{ taskId: c.taskId, workspaceId: c.id, agentId: "demo-" + c.id },
-  ...{ profile: "investigator", orchestrator: "paseo", provider: "claude" },
+  ...{ profile: by(c).profile, orchestrator: "paseo", provider: "claude" },
   ...{ status: "started", createdAt: c.createdAt },
 }));
 

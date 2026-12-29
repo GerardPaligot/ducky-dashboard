@@ -8,12 +8,12 @@ import {
 import { type Access } from "../access.ts";
 import {
   describeJudge,
-  howToEnd,
+  howFor,
   howToJudge,
-  readCompletion,
   receiveEnd,
   receiveJudge,
 } from "../completions.ts";
+import { readCompletion } from "../completions-shown.ts";
 import { refuse, type Answer, type Routes } from "../route.ts";
 
 const ends: Access = { only: "end" };
@@ -43,7 +43,7 @@ export const completions: Routes = (ducky) => [
       const { data, error } = ending.safeParse(value);
       return data
         ? receiveEnd(ducky, end!, data)
-        : unreadable(error!, howToEnd);
+        : unreadable(error!, howFor(ducky, end!));
     },
   },
   {

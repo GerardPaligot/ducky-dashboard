@@ -12,6 +12,7 @@ import {
   designMethod,
   writesDesign,
 } from "./designs.ts";
+import { evaluatesIdea, ideaMethod } from "./ideas.ts";
 import { startOf, startsAt, updatePrompt } from "./early.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
@@ -631,7 +632,12 @@ export function launchPrompt(
           inDucky,
         ),
     taskId &&
-      (writing || challenge || finishes || inTalk || alone
+      (writing ||
+      challenge ||
+      finishes ||
+      inTalk ||
+      alone ||
+      evaluatesIdea(request.profile)
         ? readTask(taskId, data.tasks)
         : taskInstruction(taskId, data.tasks)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -699,6 +705,7 @@ export function launchPrompt(
                 design.kind === "follow",
                 !!skills[request.profile],
               ),
+            evaluatesIdea(request.profile) && ideaMethod,
             performanceMethod(request.profile, code),
             documentationMethod(request.profile, code),
             securityMethod(request.profile, comments?.audience, code),

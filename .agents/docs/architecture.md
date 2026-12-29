@@ -85,6 +85,13 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-follow.ts`          | An approved plan, step by step                                            |
 | `-answers.ts`         | What the lead proposes, and what the owner answers                        |
 
+| `server/completions….ts` | What it has                                             |
+| ------------------------ | ------------------------------------------------------- |
+| `completions.ts`         | The end of a task without a pull request, and its check |
+| `-shown.ts`              | What the pages get of it                                |
+
+`server/ideas.ts` has what only the [evaluation of an idea](flows/completions.md#the-evaluation-of-an-idea) adds to it.
+
 | `server/cleanup-…` | What it has                                |
 | ------------------ | ------------------------------------------ |
 | `git.ts`           | What Git and the folders say of a worktree |

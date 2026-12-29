@@ -36,6 +36,7 @@ const partNames: Record<PartId, string> = {
   merged: "Merged",
   ended: "Done",
   work: "Work",
+  evaluation: "Evaluation",
   completed: "Completed",
 };
 

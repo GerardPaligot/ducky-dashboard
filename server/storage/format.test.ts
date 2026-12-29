@@ -165,6 +165,16 @@ test("A review of the interface needs a newer release, in a workflow and alone",
   }
 });
 
+test("The evaluation of an idea needs a newer release", () => {
+  const launch = { profile: "idea-evaluator", prompt: "" } as ApprovedLaunch;
+  const db = new DatabaseSync(":memory:");
+  raiseForLaunch(db, launch);
+  assert.equal(formatOf(db), 31);
+  db.close();
+  assert.equal(knowsLaunch(30, launch), false);
+  assert.equal(knowsLaunch(31, launch), true);
+});
+
 test("A test on known bugs needs a newer release", () => {
   for (const profile of ["commit-reviewer", "finding-matcher"] as const) {
     const launch = { profile, prompt: "" } as ApprovedLaunch;

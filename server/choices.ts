@@ -4,11 +4,15 @@ import { createHash } from "node:crypto";
 import { isOfOwner } from "../shared/blocked.ts";
 import { isOver } from "../shared/completions.ts";
 import { checkState, isAlone, lastCheck } from "../shared/final.ts";
+import { evaluationComment } from "../shared/ideas.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Choice, type ChoiceKind } from "../shared/schema/choices.ts";
 import { compassLimits } from "../shared/schema/compass.ts";
-import { type Completion } from "../shared/schema/completions.ts";
+import {
+  type Completion,
+  type CompletionEvent,
+} from "../shared/schema/completions.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type Ended } from "./sources/roles.ts";
@@ -18,7 +22,8 @@ export type Made = Omit<Choice, "use">;
 
 type Found = Pick<Made, "id" | "at" | "kind" | "asked" | "said" | "click">;
 
-// Another prompt can already have the others, or the owner answered them for the proposals.
+// Another prompt can already have the others, such as the one of a teammate who builds an
+// evaluated idea, or the owner answered them for the proposals.
 const keepable: ChoiceKind[] = ["check", "block", "design", "completion"];
 
 // How many decisions a proposal needs. Ducky keeps none aside below that.
@@ -30,6 +35,9 @@ const mostGiven = 150;
 export const asIs = {
   merge: "Merge it as it is.",
   approve: "Approve this design as it is.",
+  start: "Start the work.",
+  close: "Close the task without the work.",
+  leave: "Leave the task open.",
 };
 
 type Advice =
@@ -155,6 +163,33 @@ const ofCompletion = ({ events, id }: Completion): Found[] =>
       : [];
   });
 
+// What this event says that the owner decided about an idea.
+function decidedBy(event: CompletionEvent) {
+  switch (event.kind) {
+    case "over":
+      return event.chose && asIs[event.chose];
+    case "completed":
+      return event.by === "you" ? asIs.close : undefined;
+    case "left":
+      return asIs.leave;
+  }
+}
+
+const ofEvaluation = ({ events, id }: Completion): Found[] =>
+  events.flatMap((e, i): Found[] => {
+    const said = decidedBy(e);
+    const before = events.slice(0, i).findLast((b) => b.kind === "evaluated");
+    return said && before
+      ? [
+          {
+            ...{ id: `evaluation:${id}:${e.at}`, at: e.at, kind: "evaluation" },
+            asked: `What happens with this idea?\n${evaluationComment(before)}`,
+            ...{ said, click: true },
+          },
+        ]
+      : [];
+  });
+
 // What the owner is asked about a design that they change.
 export function changeOf(
   { build, checks = [], projectId }: Design,
@@ -237,8 +272,10 @@ export function createChoices(
       }),
       ...completions
         .list()
-        .filter((c) => c.projectId === projectId && isOver(c))
-        .flatMap((c) => own(ofCompletion(c))),
+        .filter((c) => c.projectId === projectId)
+        .flatMap((c) =>
+          own([...(isOver(c) ? ofCompletion(c) : []), ...ofEvaluation(c)]),
+        ),
       ...roadmaps.list().flatMap(({ id, projectId: of, state, steps }) =>
         of === projectId && state.kind === "refused" && state.reason
           ? own([

@@ -1,11 +1,19 @@
 import { WrittenDone } from "./FinishedWork.tsx";
-import { ArrowUpRight, Check, RotateCcw, Send, Square } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  Play,
+  RotateCcw,
+  Send,
+  Square,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   choicesFor,
   completionState,
   describeCompletion,
+  evaluationOf,
   isDue,
   isWritten,
   lastJudged,
@@ -18,18 +26,23 @@ import {
   type CompletionEvent,
   type ShownCompletion,
 } from "../../shared/schema/completions.ts";
+import { decisionLabels } from "../../shared/ideas.ts";
+import { type Evaluation } from "../../shared/schema/ideas.ts";
 import { tasksOf } from "../../services/index.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { read } from "../lib/connection.ts";
 import { type ResultField, resultFields } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { useTask } from "../lib/task.ts";
 import { type Subject } from "../lib/stage-subject.ts";
 import { completedBy } from "../lib/stage-words.ts";
-import { agentEntry, ago } from "../lib/work.ts";
+import { agentEntry, ago, projectProblem, type Entry } from "../lib/work.ts";
 import { Message } from "./Answer.tsx";
+import { EvaluationLines, EvaluationProofs } from "./Evaluation.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { GoesOn } from "./Quotas.tsx";
+import { Reason } from "./ui.tsx";
 
 type Change = ReturnType<typeof useResultChange>;
 
@@ -40,6 +53,7 @@ function firstField(value: ShownCompletion): ResultField | undefined {
   if (can.resume || !describeCompletion(value).needsYou) return;
   if (["question", "silent"].includes(state.kind)) return "send";
   if (state.kind === "asks" && state.recommend?.do === "send") return "send";
+  if (state.kind === "evaluated") return;
   return can.complete ? "comment" : undefined;
 }
 
@@ -59,19 +73,22 @@ const dayOf = (day: string) =>
 export function ResultCard({
   completion,
   change: { act, busy },
+  source,
   subject,
   write: writeTo,
   written: texts,
 }: {
   completion: ShownCompletion;
   change: Change;
+  // The panel to return to.
+  source?: Entry;
   subject: Subject;
   // What the owner wrote in each field.
   write: (text?: string, part?: number) => void;
   written: (string | undefined)[];
 }) {
-  const { open } = useDucky();
-  const { events, hold, id, taskId } = completion;
+  const { data, open, project: shown, show } = useDucky();
+  const { events, hold, id, projectId, taskId } = completion;
   const written = (field: ResultField) => texts[resultFields[field]];
   const [chosen, choose] = useState<ResultField | undefined>(() =>
     written("send")?.trim()
@@ -84,6 +101,19 @@ export function ResultCard({
   const field = chosen ?? firstField(completion);
   const state = completionState(completion);
   const at = seenAt(completion);
+  const idea = state.kind === "evaluated" ? state : undefined;
+  const home = data.projects?.find((p) => p.id === projectId);
+  const read = useTask(
+    idea && completion.digest ? home : undefined,
+    taskId,
+    true,
+    shown?.id !== projectId,
+  );
+  const digest = read.data?.task.digest;
+  const isOlder = !!digest && digest !== completion.digest;
+  const problem = home
+    ? projectProblem(home, data)
+    : "Its project is unavailable.";
   const result = resultOf(completion);
   const last = events.at(-1);
   const because =
@@ -98,8 +128,17 @@ export function ResultCard({
   const comment = written("comment") ?? completion.comment ?? "";
   const text = (written("send") ?? suggested(completion)).trim();
   const url = subject.task?.url;
-  const main = (name: ResultField | "resume") =>
-    name === (can.resume ? "resume" : field) ? "primary" : "secondary";
+  // What the decision advises.
+  const advised = !idea
+    ? undefined
+    : idea.decision === "dont"
+      ? "comment"
+      : idea.decision === "later"
+        ? "leave"
+        : "start";
+  const first = can.resume ? "resume" : (field ?? advised);
+  const main = (name: typeof first) =>
+    name === first ? "primary" : "secondary";
   const write = (name: ResultField) => (value?: string) =>
     writeTo(value, resultFields[name]);
   return (
@@ -113,6 +152,19 @@ export function ResultCard({
           <summary>Its reason</summary>
           <p>{state.reason}</p>
         </details>
+      )}
+      {idea && (
+        <>
+          {/* The first words are then about what holds it back. */}
+          {(hold?.note || completion.restored) && <p>{idea.reason}</p>}
+          {isOlder && (
+            <p className="waiting">
+              This answer is about the older text of the task.
+            </p>
+          )}
+          <EvaluationLines value={idea} />
+          <EvaluationProofs value={idea} />
+        </>
       )}
       {hold?.queue && (
         <p className="empty:hidden">
@@ -131,7 +183,7 @@ export function ResultCard({
           key="comment"
           label="Comment on the task"
           recommended={completion.comment}
-          note="The result"
+          note={idea ? "The answer" : "The result"}
           most={resultLimit * 2}
           draft={written("comment")}
           write={write("comment")}
@@ -145,7 +197,7 @@ export function ResultCard({
                 . Ducky writes only what you add here.
               </>
             ) : (
-              "Ducky writes it there, marked as written by a robot, then completes the task. An empty field writes nothing."
+              `Ducky writes it there, marked as written by a robot, then ${idea ? "closes" : "completes"} the task. An empty field writes nothing.`
             )
           }
         />
@@ -175,6 +227,23 @@ export function ResultCard({
             Resume
           </button>
         )}
+        {can.start && (
+          <button
+            className={main("start")}
+            disabled={!!problem}
+            onClick={() =>
+              show({
+                ...{ kind: "launch", reuse: false, projectId, from: source },
+                task: subject.task ?? {
+                  ...{ id: taskId, title: completion.title, url: "" },
+                },
+              })
+            }
+          >
+            <Play />
+            Start the work
+          </button>
+        )}
         {can.send && (field === "send" || !can.resume) && (
           <button
             className={main("send")}
@@ -200,14 +269,28 @@ export function ResultCard({
             }
           >
             <Check />
-            Complete the task
+            {idea ? "Close the task" : "Complete the task"}
           </button>
         )}
-        {can.done && <WrittenDone id={taskId} main={!field && !can.resume} />}
+        {can.done && (
+          <WrittenDone
+            id={taskId}
+            main={!first || (first === "comment" && !field)}
+          />
+        )}
         {can.completeThere && url?.startsWith("https://") && (
           <a href={url} target="_blank" rel="noreferrer">
             Complete it in {tasksOf(taskId).name} <ArrowUpRight />
           </a>
+        )}
+        {can.leave && (
+          <button
+            className={main("leave")}
+            disabled={busy}
+            onClick={() => act({ type: "leave", id, at })}
+          >
+            Leave it open
+          </button>
         )}
         {toRead && (
           <button
@@ -228,6 +311,7 @@ export function ResultCard({
           </button>
         )}
       </div>
+      {can.start && <Reason projectId={projectId}>{problem}</Reason>}
     </>
   );
 }
@@ -251,6 +335,7 @@ function eventOf(event: CompletionEvent):
       long?: true;
       url?: string;
       more?: string;
+      idea?: Evaluation;
     }
   | undefined {
   switch (event.kind) {
@@ -264,6 +349,13 @@ function eventOf(event: CompletionEvent):
         ...{ label: "Its agent asked you", tone: "waiting" },
         ...{ text: event.question, more: "It recommends: " + event.recommend },
       };
+    case "evaluated":
+      return {
+        ...{ label: decisionLabels[event.decision], tone: "blue" },
+        ...{ text: event.reason, idea: event },
+      };
+    case "left":
+      return { label: "You left the task open" };
     case "silent":
       return { label: "No result", tone: "waiting", text: event.reason };
     case "answered":
@@ -299,7 +391,9 @@ function eventOf(event: CompletionEvent):
     case "resumed":
       return { label: "You resumed it" };
     case "over":
-      return { label: "It ended here", text: event.reason };
+      return event.chose
+        ? { label: "You started the work", tone: "passed" }
+        : { label: "It ended here", text: event.reason };
     case "checking":
     case "closing":
       return;
@@ -323,7 +417,8 @@ export function ResultHistory({ completion }: { completion: ShownCompletion }) {
   });
   const { events } = (cut && whole.data) || completion;
   const result = events.findLast((e) => e.kind === "finished");
-  const open = [result, lastJudged(completion), events.at(-1)];
+  const evaluation = evaluationOf({ events });
+  const open = [result, evaluation, lastJudged(completion), events.at(-1)];
   return (
     <section className="final-checks" aria-label="Result">
       {cut && whole.error && (
@@ -337,7 +432,7 @@ export function ResultHistory({ completion }: { completion: ShownCompletion }) {
       {events.toReversed().map((event) => {
         const said = eventOf(event);
         if (!said) return null;
-        const { label, long, more, text, tone, url } = said;
+        const { idea, label, long, more, text, tone, url } = said;
         return (
           <details
             key={event.kind + event.at}
@@ -350,6 +445,12 @@ export function ResultHistory({ completion }: { completion: ShownCompletion }) {
             </summary>
             {text && (long ? <Message text={text} /> : <p>{text}</p>)}
             {more && <p>{more}</p>}
+            {idea && (
+              <>
+                <EvaluationLines value={idea} />
+                <EvaluationProofs value={idea} />
+              </>
+            )}
             {url && (
               <p>
                 <a href={url} target="_blank" rel="noreferrer">

@@ -37,6 +37,7 @@ export async function readSubject(launching: Launching) {
   let pr: PR | undefined;
   let broken: Health | undefined;
   let title = "";
+  let taskDigest: string | undefined;
   if (solving) {
     // The pull request can stay open after its task is completed, and then no list
     // holds the task. The approved prompt needs nothing from it.
@@ -83,6 +84,7 @@ export async function readSubject(launching: Launching) {
     if ("error" in result) return error(result.status, result.error);
     data = result.data;
     title = result.detail.task.title;
+    taskDigest = result.detail.task.digest;
     if (prNumber && !result.detail.prs.length && result.detail.partial)
       return error(502, unreadPull(project.repository, result.problem));
     pr = result.detail.prs.find((p) => p.number === prNumber);
@@ -184,7 +186,7 @@ export async function readSubject(launching: Launching) {
       "Ducky cannot read every related task, so it cannot plan with their IDs. " +
         partial,
     );
-  return { data, pr, broken, title };
+  return { data, pr, broken, taskDigest, title };
 }
 
 export type Subject = Exclude<

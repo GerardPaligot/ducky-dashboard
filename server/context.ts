@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Git } from "./git.ts";
+import { noteOfIdea } from "./ideas.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
@@ -103,6 +104,10 @@ export function createContext(
     },
     compassNames: {
       value: (project: DuckyProject) => namesOf({ services, stores }, project),
+    },
+    ideaNote: {
+      value: (...asked: Parameters<NonNullable<Services["ideaNote"]>>) =>
+        noteOfIdea(stores, ...asked),
     },
   }) as Services;
   const without = () => {

@@ -1,5 +1,7 @@
 import {
   choicesFor,
+  commentOf,
+  evaluationOf,
   isOver,
   resultItem,
   seenAt,
@@ -10,6 +12,8 @@ import {
   type CompletionEvent,
   type CompletionRequest,
 } from "../../../shared/schema/completions.ts";
+import { beginsWork } from "../../../shared/ideas.ts";
+import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -103,6 +107,54 @@ function goOn(id: string, seen: number) {
     (data) => ({ agents: working(id, "done")(data) }),
   );
 }
+
+// The Challenger found too little to decide about an idea that the owner wrote.
+export function finishIdea({ requestId, projectId, taskId }: ApprovedLaunch) {
+  const events: CompletionEvent[] = [
+    {
+      ...{ kind: "evaluated", at: ago(0), decision: "later" },
+      reason: "The test data has too few examples to tell.",
+      principles: { state: "none", note: "No principle is about this." },
+      goal: { state: "none", note: "The goals of the project do not name it." },
+      test: { state: "none", note: "3 examples, and the test needs 20." },
+      proofs: [{ how: "read", what: "The test data has 3 examples." }],
+      details: "Add 17 examples to the test data, then evaluate it again.",
+    },
+  ];
+  change((data) => ({
+    ...data,
+    agents: working(requestId, "done")(data),
+    completions: [
+      ...(data.completions ?? []),
+      {
+        ...{ id: requestId, projectId, taskId: taskId!, createdAt: ago(0) },
+        title: data.tasks.find((t) => t.id === taskId)?.title ?? "",
+        ...{ events, comment: commentOf({ events }) },
+      },
+    ],
+  }));
+}
+
+// New work takes the place of what a bot found out before.
+export const replaced = (
+  { completions }: Snapshot,
+  launch: ApprovedLaunch,
+): Snapshot["completions"] =>
+  completions?.map((c) =>
+    c.taskId === launch.taskId && beginsWork(launch) && !isOver(c)
+      ? {
+          ...c,
+          events: [
+            ...c.events,
+            {
+              ...{ kind: "over", at: ago(0) },
+              reason: "Another agent began this task again.",
+              chose: evaluationOf(c) && "start",
+            },
+          ],
+        }
+      : c,
+  );
 
 export const completions: Route[] = [
   {
