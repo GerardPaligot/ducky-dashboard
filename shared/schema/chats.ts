@@ -37,6 +37,8 @@ export const chat = z.object({
 
 export type Chat = z.infer<typeof chat>;
 
+const prompt = text.min(1).max(promptLimit.chat);
+
 const next = {
   id: z.uuid(),
   projectId: z.uuid(),
@@ -56,7 +58,17 @@ export const chatRequest = z.discriminatedUnion("type", [
     bot: launchedBot,
     // The first question. Empty when the owner has none.
     instructions: instructions.max(instructionLimit.project),
-    prompt: text.min(1).max(promptLimit.project),
+    prompt,
+  }),
+  // A message to a conversation that is open.
+  z.strictObject({
+    type: z.literal("ask"),
+    id: z.uuid(),
+    projectId: z.uuid(),
+    // The conversation that the page showed.
+    chat: z.uuid(),
+    instructions: instructions.trim().min(1).max(instructionLimit.project),
+    prompt,
   }),
   z.strictObject({
     type: z.literal("link"),
@@ -79,5 +91,7 @@ export const chatRequest = z.discriminatedUnion("type", [
 ]);
 
 export type ChatRequest = z.infer<typeof chatRequest>;
+
+export type ChatAsk = Extract<ChatRequest, { type: "ask" }>;
 
 export type ChatStart = Extract<ChatRequest, { type: "start" }>;

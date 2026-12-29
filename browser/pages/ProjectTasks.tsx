@@ -1,4 +1,9 @@
-import { ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  Lightbulb,
+} from "lucide-react";
 import { useState } from "react";
 import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskColumns, TaskPulls, TaskRow } from "../components/TaskRow.tsx";
@@ -34,7 +39,8 @@ export function ProjectTasks({
 }) {
   const source = project.tasks;
   const subtasks = isParentTask(source);
-  const planned = plannedTasks(roadmapsOf(project.id, useDucky().data));
+  const { data: overview, show } = useDucky();
+  const planned = plannedTasks(roadmapsOf(project.id, overview));
   const listed = data.tasks.filter((t) => !planned.has(t.id));
   // Without an answer, a row has no cost. The tab Results says why.
   const merged = useProjectCosts(project.id).data?.merged;
@@ -62,6 +68,13 @@ export function ProjectTasks({
             ? "Subtasks"
             : "Tasks and subtasks"}
         <code>{listed.length}</code>
+        <button
+          className="secondary ml-auto"
+          onClick={() => show({ kind: "idea", project })}
+        >
+          <Lightbulb />
+          New task from an idea
+        </button>
       </h2>
       <p className="muted">{tasksIn(source).words.shows}</p>
       <div className="scope flex-wrap" role="group" aria-label="Task status">
