@@ -5,7 +5,7 @@ description: Fix or extend how Ducky lists, launches, messages, opens or stops P
 
 # Change an agent tool
 
-The agent tools do the role **agents**. `server/orchestrators/index.ts` defines its contract, `Orchestrator`, and merges all tools by checkout path. `services/paseo/` and `services/orca/` each adapt one CLI. `server.ts` runs it, and `index.ts` has its ID, its words and what only this tool does. Read [The services](../../docs/architecture.md#the-services) first.
+The agent tools do the role **agents**. `server/orchestrators/index.ts` defines its contract, `Orchestrator`, and merges all tools by checkout path. `services/paseo/` and `services/orca/` each adapt one CLI. `server.ts` runs it, and `index.ts` has its ID, its words and what only this tool does. Read [The services](../../docs/architecture.md#the-services) first, and the code as [Reading](../../../AGENTS.md#reading) says.
 
 - Check the real CLI output first with a read-only command, such as `paseo ls --global --background --json` or `orca agent list --json`. Show its shape, not its content.
 - Parse only the fields you use, with zod.

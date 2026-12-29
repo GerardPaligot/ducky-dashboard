@@ -27,7 +27,7 @@ import {
 } from "../shared/schema/tools.ts";
 import { type Found } from "./activity.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { type RecordFile } from "./records.ts";
+import { type ReadState, type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type ReadPart, type SavedMessage } from "./storage/costs.ts";
@@ -113,7 +113,7 @@ export function createCosts(
   let waiting = 0;
   // The last read of each file, while it goes on.
   const busy = new Map<string, Promise<void>>();
-  // By agent, until it uses more or gets something from Ducky.
+  // By agent, until it uses more, gets something from Ducky or its compactions change.
   const sums = new Map<string, { cuts: string; parts: Part[] }>();
 
   function save() {
@@ -411,6 +411,12 @@ export function createCosts(
     save();
     if (closed) return;
     const known = new Map(costs.agents().map((a) => [a.agentId, a]));
+    const counted = costs.contexts();
+    const states = new Map<string, ReadState | undefined>();
+    const stateOf = (key: string) => {
+      if (!states.has(key)) states.set(key, costs.file(key));
+      return states.get(key);
+    };
     // An agent has several when it changed its provider.
     for (const [agentId, rows] of Map.groupBy(found, (r) => r.agentId)) {
       const lost = rows.some((row) => "unread" in row);
@@ -429,8 +435,8 @@ export function createCosts(
             ({ files, missing, unlisted }) =>
               unlisted ||
               // One that was read before it was removed is complete.
-              missing.some((id) => !costs.file(id)) ||
-              files.some(({ key }) => costs.file(key)?.failed),
+              missing.some((id) => !stateOf(id)) ||
+              files.some(({ key }) => stateOf(key)?.failed),
           ),
       });
       // Without a whole answer, what was known stays.
@@ -442,10 +448,12 @@ export function createCosts(
           ...missing,
         ])
         .every((key) => {
-          const state = costs.file(key);
+          const state = stateOf(key);
           return state?.compactions && !state.failed;
         });
-      if (costs.setContext(agentId, isKnown)) sums.delete(agentId);
+      if (isKnown === counted.has(agentId)) continue;
+      costs.setContext(agentId, isKnown);
+      sums.delete(agentId);
     }
   }
 

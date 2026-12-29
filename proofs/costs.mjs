@@ -140,7 +140,7 @@ await proveDemo(async (demo) => {
   // More agents without a compaction worked in these days.
   const month = await contextOf("Gardener");
   assert.equal(month[1], "140K");
-  assert(Number(month[2]) < Number(usual[2]));
+  assert.equal(month[2], "<0.1");
   assert.deepEqual((await contextOf("No bot")).slice(1), [
     "Unknown",
     "Unknown",

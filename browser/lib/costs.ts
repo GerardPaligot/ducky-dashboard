@@ -48,9 +48,13 @@ export function costText(cost?: Cost): { main: string; more?: string } {
 export const contextSize = (largest?: number) =>
   largest === undefined ? unknown : countText(largest);
 
-// For the agents of a bot, on average.
+// For the agents of a bot, on average. A few of them never read as none.
 export const compactionCount = (average?: number) =>
-  average === undefined ? unknown : average.toFixed(1);
+  average === undefined
+    ? unknown
+    : average > 0 && average < 0.05
+      ? "<0.1"
+      : average.toFixed(1);
 
 const compactionText = (count: number) =>
   count === 0

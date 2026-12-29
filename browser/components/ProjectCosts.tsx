@@ -162,12 +162,12 @@ function Period({
           />
         </div>
       )}
-      {bots.length > 0 && <Contexts bots={bots} />}
       <p className="muted">
         {isUnknown(total)
           ? unread
           : (total.partial ? incomplete + " " : "") + estimate}
       </p>
+      {bots.length > 0 && <Contexts bots={bots} />}
     </>
   );
 }

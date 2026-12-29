@@ -175,16 +175,20 @@ export function openCosts(path: string) {
         .all(agentId)
         .map((row) => z.string().parse(row.at));
     },
-    // Whether all its compactions are known. Says if that is new.
+    // The agents whose compactions are all known.
+    contexts: () =>
+      new Set(
+        db
+          .prepare("SELECT agentId FROM costContexts")
+          .all()
+          .map((row) => row.agentId as string),
+      ),
     setContext(agentId: string, isKnown: boolean) {
-      const { changes } = db
-        .prepare(
-          isKnown
-            ? "INSERT INTO costContexts VALUES (?) ON CONFLICT DO NOTHING"
-            : "DELETE FROM costContexts WHERE agentId=?",
-        )
-        .run(agentId);
-      return changes > 0;
+      db.prepare(
+        isKnown
+          ? "INSERT INTO costContexts VALUES (?) ON CONFLICT DO NOTHING"
+          : "DELETE FROM costContexts WHERE agentId=?",
+      ).run(agentId);
     },
     // The oldest first.
     chats: (): ChatLink[] =>

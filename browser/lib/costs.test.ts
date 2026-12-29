@@ -2,7 +2,7 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addCosts, noCost } from "../../shared/costs.ts";
-import { contextText, costText } from "./costs.ts";
+import { compactionCount, contextText, costText } from "./costs.ts";
 
 const tokens = {
   input: 200_000,
@@ -62,5 +62,12 @@ test("a context that nobody knows is unknown, and never 0", () => {
   assert.equal(
     contextText({ largest: 140_000 }),
     "Largest context 140K · Compactions: Unknown",
+  );
+});
+
+test("an average of few compactions does not read as none", () => {
+  assert.deepEqual(
+    [undefined, 0, 0.01, 0.04, 0.06, 0.5, 2].map(compactionCount),
+    ["Unknown", "0.0", "<0.1", "<0.1", "0.1", "0.5", "2.0"],
   );
 });

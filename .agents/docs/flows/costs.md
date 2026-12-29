@@ -7,7 +7,7 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 1. The adapter of each tool says where the conversations of an agent are (`records` in `services/paseo/server.ts` and `services/orca/server.ts`). Orca has them in its `agent-session-domain.db`, Paseo in the files of its `agents` folder. Neither format is public.
 2. `server/records.ts` finds the files and reads each one from where it stopped, only up to its last whole line. It parses only the lines that have a marker, such as `"type":"assistant"`. A file that is smaller than before is read again from its start.
 3. `server/storage/costs.ts` keeps one row for each message, by its ID. A message that is written or read again only raises its numbers, so nothing counts twice. The rows stay when the file, the agent or the worktree is gone.
-4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more or Ducky sends it something, because a refresh must not add up every message again.
+4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more, it has a new compaction, Ducky learns or no longer knows all its compactions, or Ducky sends it something, because a refresh must not add up every message again.
 
 `observe` reads the records of every agent each minute, in the background. A request for a cost first reads the agents that it is about. Reads of the same file follow each other, so the second one reads only what is new.
 

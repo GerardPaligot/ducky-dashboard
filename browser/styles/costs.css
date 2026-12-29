@@ -56,6 +56,8 @@
 .costs th:first-child,
 .cost-contexts th:first-child {
   text-align: left;
+}
+.costs th:first-child {
   overflow-wrap: anywhere;
 }
 .costs thead th,
@@ -111,8 +113,9 @@
 .cost-contexts caption {
   text-align: left;
 }
-.cost-contexts th:first-child {
-  width: 40%;
+/* `anywhere` lets the column get narrower than a word. */
+.cost-contexts .bot-tag > span {
+  overflow-wrap: break-word;
 }
 .cost-contexts p {
   margin-top: 6px;

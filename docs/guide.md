@@ -1650,9 +1650,9 @@ It is an estimate at the price of the API. It lets you compare two tasks, two bo
 The context is everything that an agent sends to its model with one request: its instructions, the conversation and the code that it read. A large context costs more at each request. When it reaches its limit, the tool makes the conversation shorter, which is a **compaction**. The agent then often reads the same code again.
 
 - **An agent of a task** shows its largest context and how many times it was compacted, such as **Largest context 231K · Compacted 2 times**. A compaction that you ask for counts too.
-- **Context of each bot**, in the **Costs** of a project, compares the bots for the same days as the cost. **Usual largest context** is the median of its agents: half of them had a smaller one. **Compactions for each agent** is an average, so **0.5** means one compaction for two agents.
+- **Context of each bot**, in the **Costs** of a project, compares the bots for the same days as the cost. **Usual largest context** is the median of its agents: half of them had a smaller one. **Compactions for each agent** is an average, so **0.5** means one compaction for two agents. **<0.1** means very few, but not none.
 - **An agent that another agent started** has its own context, so it does not change these numbers.
-- **Unknown** means that no record says it. It does not mean zero. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown agent has no part in the numbers of its bot.
+- **Unknown** means that no record says it. It does not mean zero. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
 
 ### What is counted
 
