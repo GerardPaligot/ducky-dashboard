@@ -299,9 +299,11 @@ const pathsIn = (texts: string[]) =>
         !/(^|\/)\.\.?(\/|$)/u.test(word),
     );
 
-// The bugs of a check of the tests. A proof that the final check asks for can need none.
+// The bugs of a check of the tests. A proof that the final check asks for can need none, but
+// those that it had no time for still count.
 const bugsOf = ({ profile, step }: Work, { bugs }: SentReport) =>
-  checksTests(profile) && (step !== "final" || bugs?.tried.length)
+  checksTests(profile) &&
+  (step !== "final" || bugs?.tried.length || bugs?.notTried)
     ? bugs
     : undefined;
 

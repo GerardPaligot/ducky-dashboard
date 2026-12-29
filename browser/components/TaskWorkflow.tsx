@@ -58,7 +58,7 @@ function stateOf(run: ShownRun, step: ShownRun["steps"][number]) {
   const report = run.reports?.find((r) => r.id === step.requestId);
   if (report?.tests && (became === "done" || became === "review-done"))
     return {
-      ...(report.state === "unchecked" ? reviews.unsure : reviews.done),
+      ...reviews.done,
       ...{ tone: reportTone(report), label: reportLabel(report) },
     };
   switch (became) {

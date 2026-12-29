@@ -28,7 +28,7 @@ import {
   type LocalFinding,
 } from "./schema/local.ts";
 import { canPost, profiles, type ProfileId } from "./schema/profiles.ts";
-import { type Run, type ShownRun } from "./schema/workflows.ts";
+import { type Run, type ShownRun, type Workflow } from "./schema/workflows.ts";
 import { firstWorkflow } from "./workflows-bots.ts";
 import { settledSteps, showRun, startsNext } from "./workflows-runs.ts";
 import { stepsAfter } from "./workflows-steps.ts";
@@ -59,12 +59,17 @@ const steps = (
   {
     fix = "author",
     local = { summary: true },
-  }: { fix?: string; local?: { summary: boolean } | null } = {},
+    uses,
+  }: {
+    fix?: string;
+    local?: { summary: boolean } | null;
+    uses?: Workflow["uses"];
+  } = {},
 ) =>
   stepsAfter(request, {
     workflow: {
       ...firstWorkflow(sourceId),
-      ...{ on: true, openPR: true, fix },
+      ...{ on: true, openPR: true, fix, uses },
       review: bots.filter((b) => b.id !== fix).map((b) => b.id),
     },
     ...{ bots, project, base: "develop" },
@@ -182,7 +187,10 @@ test("Every prompt of a review in Ducky fits with the longest instructions", () 
     ...{ key: "k".repeat(43), fixKey: "k".repeat(43), pull: "#123456" },
   };
   for (const { id } of profiles.filter((p) => canPost(p.id))) {
-    const [{ prompt }] = steps([bot(2, id, { instructions })]).review!;
+    const [{ profile, prompt }] = steps([bot(2, id, { instructions })], {
+      uses: { [uuid(2)]: id },
+    }).review!;
+    assert.equal(profile, id);
     const { length } = fillLocal(prompt, filled);
     assert.ok(length <= promptLimit.project, `${id}: ${length}`);
   }

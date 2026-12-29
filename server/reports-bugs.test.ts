@@ -12,7 +12,13 @@ import {
   sendsReport,
   setMerger,
 } from "./final.fixture.ts";
-import { automatic, lead, uuid, world } from "./workflows.fixture.ts";
+import {
+  automatic,
+  lead,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
 
 // What Ducky does with the report of a check of the tests. `reports.test.ts` has the others.
 const [tester, checker] = [uuid(2), uuid(5)];
@@ -40,6 +46,16 @@ async function testing(t: TestContext) {
   const shown = async () =>
     (await w.run()).reports!.find((r) => r.id === second.requestId)!;
   return { first, prompt, second, sends, shown, w };
+}
+
+// The reviewers end, and the final check starts.
+async function checking(w: World, reviewers: { requestId: string }[]) {
+  for (const { requestId } of reviewers) w.end(w.agent(requestId));
+  for (const _ of [1, 2, 3]) {
+    w.pass(3);
+    await w.observe();
+  }
+  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
 }
 
 const bug = (about: string, caughtBy?: string) => ({ about, caughtBy });
@@ -87,28 +103,69 @@ test("The task shows how many bugs were caught, and the final check gets the lis
     (r: { id: string }) => r.id === second.requestId,
   );
   assert.deepEqual(found.bugs, JSON.parse(JSON.stringify(bugs.tried)));
-  for (const { requestId } of [first, second]) w.end(w.agent(requestId));
-  for (const _ of [1, 2, 3]) {
-    w.pass(3);
-    await w.observe();
-  }
-  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+  await checking(w, [first, second]);
   const { reports } = (await ask(w)).body;
   const { report } = reports.find(
     (r: { does: string }) => r.does === "Check the tests",
   );
   assert.equal(report.tests, "1 of 2 bugs caught, 1 not tried");
   assert.equal(report.bugs.length, 2);
-  // It then asks this bot for a proof, which can need no bug.
+});
+
+// The final check asks this bot for a proof.
+async function proving(t: TestContext) {
+  const { first, second, sends, w } = await testing(t);
+  assert.equal((await sends(bugs)).status, 200);
+  await checking(w, [first, second]);
   await answer(w, { ...proof, reviewer: second.requestId });
   await w.observe();
-  const { prompt: asked, requestId } = w.state.started.at(-1)!;
-  assert.match(asked, /Leave `bugs` out only[\s\S]*Check only these points/);
-  const none = { tried: [], notTried: 0 };
-  const said = reportOf(w.state.pull!.headRefOid, { findings: [], bugs: none });
-  assert.equal((await sendsReport(w, asked, said)).status, 200);
-  const last = (await w.run()).reports!.find((r) => r.id === requestId)!;
-  assert.deepEqual([last.state, last.tests], ["checked", undefined]);
+  const { prompt, requestId } = w.state.started.at(-1)!;
+  assert.match(prompt, /Leave `bugs` out only[\s\S]*Check only these points/);
+  const head = w.state.pull!.headRefOid;
+  const own = (r: { id: string }) => r.id === requestId;
+  return {
+    proves: (given: TriedBugs, more: Partial<SentReport> = {}) =>
+      sendsReport(
+        w,
+        prompt,
+        reportOf(head, { findings: [], bugs: given, ...more }),
+      ),
+    shown: async () => (await w.run()).reports!.find(own)!,
+    texts: async () =>
+      (
+        await w.get(`workflows/${(await w.run()).id}/findings`)
+      ).body.reports.find(own),
+  };
+}
+
+test("A proof for the final check can need no bug", async (t) => {
+  const { proves, shown } = await proving(t);
+  assert.equal((await proves({ tried: [], notTried: 0 })).status, 200);
+  const { state, tests } = await shown();
+  assert.deepEqual([state, tests], ["checked", undefined]);
+});
+
+test("A proof for the final check keeps the bugs that it has", async (t) => {
+  const { proves, shown, texts } = await proving(t);
+  assert.equal((await proves({ ...bugs, notTried: 0 })).status, 200);
+  const { state, tests } = await shown();
+  assert.deepEqual(
+    [state, tests],
+    ["checked", { caught: 1, of: 2, notTried: 0 }],
+  );
+  assert.equal((await texts()).bugs.length, 2);
+});
+
+test("A proof for the final check without the time for a bug says why", async (t) => {
+  const { proves, shown } = await proving(t);
+  const untried = { tried: [], notTried: 3 };
+  const refused = await proves(untried);
+  assert.equal(refused.status, 400);
+  assert.equal(refused.body.problems[0].at, "report.bugs");
+  const notChecked = [{ what: "The bugs", why: "No time was left." }];
+  assert.equal((await proves(untried, { notChecked })).status, 200);
+  const { state, tests } = await shown();
+  assert.deepEqual([state, tests?.notTried], ["unchecked", 3]);
 });
 
 test("Tests that fail before any bug never look as if they were checked", async (t) => {
