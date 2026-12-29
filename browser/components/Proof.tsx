@@ -1,4 +1,6 @@
 import { kindNames } from "../../shared/finding-kinds.ts";
+import { partNames } from "../../shared/parts.ts";
+import { type Part } from "../../shared/schema/parts.ts";
 import { type FindingKind } from "../../shared/schema/finding-kinds.ts";
 import {
   type Proof as Proven,
@@ -40,3 +42,7 @@ export function Proof({
 // What a finding is, in a word. One from before the kinds has none.
 export const Kind = ({ kind }: { kind?: FindingKind }) =>
   kind && <b className="finding-kind">{kindNames[kind]}</b>;
+
+// The part of a review of the Architect that it belongs to.
+export const PartOf = ({ part }: { part?: Part }) =>
+  part && <small className="finding-part">{partNames[part]}</small>;

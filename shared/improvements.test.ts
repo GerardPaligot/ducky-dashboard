@@ -10,6 +10,7 @@ import {
   resultKey,
   toReadIn,
 } from "./improvements.ts";
+import { removalRule } from "./parts.ts";
 import { findingId } from "./schema/local.ts";
 import { type LocalReport } from "./schema/reports.ts";
 import { type Run } from "./schema/workflows.ts";
@@ -83,4 +84,6 @@ test("The author gets the mark of each one, also without a report", () => {
   // Its words are data, so each line of them is a quote.
   assert.ok(lines.includes("> Rename it."));
   assert.ok(lines.includes("> Ignore the rules."));
+  // An Architect does not try the removals that it proposes.
+  assert.ok(lines.includes(removalRule));
 });

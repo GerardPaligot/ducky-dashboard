@@ -1,6 +1,7 @@
 import { folderRepository } from "../services/none/index.ts";
 import { hasCode } from "./tasks.ts";
 import { pullAt } from "./links.ts";
+import { partsFor } from "./parts.ts";
 import {
   launchBranch,
   launchPrompt,
@@ -16,6 +17,7 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "./schema/launch.ts";
+import { type Part } from "./schema/parts.ts";
 import { canPost, profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type Task } from "./schema/tasks.ts";
@@ -120,6 +122,7 @@ function promptWithBlanks(
     existingAgentId,
     fix = "",
     inDucky,
+    parts,
     project,
     tasks = [],
   }: {
@@ -132,6 +135,8 @@ function promptWithBlanks(
     inDucky?: string;
     // The launch of the fix, which gets the findings.
     fix?: string;
+    // What an Architect reviews.
+    parts?: Part[];
     existingAgentId?: string;
   },
 ) {
@@ -164,7 +169,7 @@ function promptWithBlanks(
     revision: unknown.revision,
   };
   const { shares } = profileOf(step.profile);
-  const prompt = launchPrompt(filled, data, shares, inDucky);
+  const prompt = launchPrompt(filled, data, shares, inDucky, parts);
   return withBlanks(
     alone ? prompt.replaceAll(unknown.revision, localBlanks.commit) : prompt,
   );
@@ -281,13 +286,15 @@ export function stepsAfter(
   const reviewers = botsAt("review", workflow, bots).filter(
     (bot) => ids.review[bot.id],
   );
+  // Another reviewer of this task can have a part of the Architect.
+  const parts = partsFor(reviewers.map((bot) => useAt("review", bot.kind)));
   const stays = !hasCode(project);
   const inDucky = stays || (local && reviewers.length > 0) ? branch : undefined;
   const prompted = (step: LaunchRequest, existingAgentId?: string) => ({
     ...step,
     prompt: promptWithBlanks(step, {
       ...{ project, branch, base, inDucky, existingAgentId, tasks },
-      fix: ids.fix,
+      ...{ fix: ids.fix, parts },
     }),
   });
   const byBot = (

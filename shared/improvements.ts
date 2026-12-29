@@ -2,6 +2,7 @@
 // are, and the request of the owner to correct some of them.
 import { quotedLines } from "./final.ts";
 import { findingMark } from "./marker.ts";
+import { removalRule } from "./parts.ts";
 import { type Corrects } from "./schema/finding-kinds.ts";
 import { type LocalFinding } from "./schema/local.ts";
 import { type LocalReport } from "./schema/reports.ts";
@@ -79,4 +80,5 @@ export const improvementText = (findings: string[], reports: LocalReport[]) =>
       ];
     }),
     "Find each mark in the text of the reviews of this pull request. It has no thread, so do not answer it there: say in your answer here what you did, or why not.",
+    removalRule,
   ].join("\n");

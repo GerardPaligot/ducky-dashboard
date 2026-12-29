@@ -15,6 +15,9 @@ export const commitId = text.regex(/^[a-f0-9]{40}$/);
 // Only an emoji can join two of its parts.
 export const visible = String.raw`(?:[^\p{Cc}\p{Cf}\u2028\u2029]|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))`;
 
+// The longest text of a report, on one line.
+export const lineLimit = 300;
+
 export const oneLineOf = (longest: number) =>
   text
     .trim()

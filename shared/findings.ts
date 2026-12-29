@@ -12,6 +12,7 @@ import {
 import { type Mark } from "./marker.ts";
 import { type FindingKind } from "./schema/finding-kinds.ts";
 import { type Finding, type Sent } from "./schema/findings.ts";
+import { type Part } from "./schema/parts.ts";
 import { type Assignment } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type ChangeType } from "./schema/results.ts";
@@ -31,9 +32,10 @@ export type Thread = {
   at?: string;
   launch?: string;
   fix?: string;
-  // The number and the kind in its mark.
+  // The number, the kind and the part in its mark.
   number?: number;
   kind?: FindingKind;
+  part?: Part;
 };
 
 export type Findings = {

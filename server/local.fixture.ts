@@ -200,6 +200,23 @@ export const skip = (w: Pick<World, "post" | "root">) =>
     rule: { lines: 500 },
   });
 
+// The only reviewer is an Architect, which reviews each of its parts.
+export const withArchitect: Parameters<typeof local>[1] = {
+  async prepare(w) {
+    const id = uuid(12);
+    const bot = {
+      ...{ ...w.bots[1], id, name: "Architect", kind: "architect" as const },
+    };
+    w.bots.push(bot);
+    await w.post("bots", { type: "save", bots: [bot] });
+    w.workflow.review = [id];
+    const { body, status } = await w.post("workflows", {
+      ...{ type: "save", workflow: w.workflow },
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+  },
+};
+
 // Until the reviewers work on a commit.
 export async function inReview(...given: Parameters<typeof local>) {
   const l = await local(...given);

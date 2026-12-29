@@ -10,7 +10,7 @@ const columns = [
   ...["cache_read_tokens", "cache_write_tokens", "cost_usd", "result"],
   ...["commit", "lines", "files", "importance", "problem", "by_you", "type"],
   ...["ci_failures", "sent_back", "conflicts", "questions", "changes"],
-  ...["caused_by", "kind"],
+  ...["caused_by", "kind", "part"],
 ] as const;
 
 type Row = Partial<Record<(typeof columns)[number], string | number>>;
@@ -54,7 +54,7 @@ export function toCsv(
       ...{ record: "finding", id: f.id, bot: bot(authorOf(f, steps)) },
       ...{ pull: f.pull, started: f.at, result: f.fate, commit: f.commit },
       ...{ lines: f.lines, importance: f.importance, problem: f.problem },
-      ...{ by_you: f.byYou && "yes", kind: f.kind },
+      ...{ by_you: f.byYou && "yes", kind: f.kind, part: f.part },
     })),
     ...results.pulls.map((p): Row => ({
       ...{ record: "pull", id: p.url, pull: p.number, ended: p.mergedAt },

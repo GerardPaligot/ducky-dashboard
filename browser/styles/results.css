@@ -164,6 +164,11 @@ a.result-link {
   background: var(--card);
   text-align: left;
 }
+/* A part belongs to the reviewer above it. */
+.reviewers .part-row > :first-child {
+  padding-left: 24px;
+  color: var(--dim);
+}
 .found-legend {
   display: flex;
   flex-wrap: wrap;

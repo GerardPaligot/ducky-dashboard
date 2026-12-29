@@ -97,6 +97,10 @@
   cursor: pointer;
   font-size: 12px;
 }
+.finding-part {
+  color: var(--dim);
+  font-size: 12px;
+}
 .proof dl {
   margin-block: 6px;
   padding-left: 10px;

@@ -92,7 +92,7 @@ await proveDemo(async (demo) => {
   await map.getByText("This project has no bots yet. A workflow").waitFor();
   await shot("no-bots-dark");
   await button("Create bots").click();
-  await button("Create both").waitFor();
+  await button("Create all three").waitFor();
 
   await tab("recipes");
   assert(await toggle.isChecked());
@@ -562,21 +562,36 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await wide();
 
-  // One that compares the code with a design starts only with one.
+  // An Architect starts only with a design when other bots review the simplicity and the
+  // documentation.
   await tab("recipes");
+  await tabs.getByText("Team").click();
+  for (const [kind, name] of [
+    ["simplifier", "Trimmer"],
+    ["documenter", "Scribe"],
+  ]) {
+    await button("New bot").click();
+    await field("Kind").selectOption(kind);
+    await dialog.getByLabel("Name").fill(name);
+    await button("Create bot").click();
+    await dialog.waitFor({ state: "detached" });
+  }
+  await tabs.getByText("Workflow").click();
   await review.open();
+  const designOnly = review.area.getByText("Only for a task with a design.");
   await pick("Inspector");
-  await reviewers("Taster", "Stopwatch", "Inspector");
-  await review.says("Only for a task with a design.");
+  await pick("Trimmer");
+  assert.equal(await designOnly.count(), 0);
+  await pick("Scribe");
+  await reviewers("Taster", "Stopwatch", "Inspector", "Trimmer", "Scribe");
+  await designOnly.waitFor();
   await views("architecture", map, review.at);
-  // Alone, it does not review every task.
+  // Also as the first reviewer.
   await pick("Taster");
   await pick("Stopwatch");
   await review.area.getByText("With a design", { exact: true }).waitFor();
-  await review.says(
-    "Only for a task with a design. Another task gets no review.",
-  );
-  await views("architecture-only", map, review.at);
+  await designOnly.waitFor();
+  await views("architecture-first", map, review.at);
   await pick("Taster");
   await pick("Stopwatch");
   await start();
@@ -653,24 +668,28 @@ await proveDemo(async (demo) => {
   assert.equal(await inspector.isChecked(), false);
   await button("Cancel").click();
   await page.keyboard.press("Escape");
-  // Alone, it leaves a task without a design without a review.
+  // Without one of the two others for this task, it has more to review than the design.
+  await start();
+  await leftOut.waitFor();
+  await wanted.getByLabel("Scribe").uncheck();
+  await leftOut.waitFor({ state: "detached" });
+  assert(await inspector.isChecked());
+  await wanted.getByLabel("Scribe").check();
+  await leftOut.waitFor();
+  assert.equal(await inspector.isChecked(), false);
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  // Alone, it reviews a task without a design too.
   await tabs.getByText("Workflow").click();
   await review.open();
-  await pick("Taster");
-  await pick("Stopwatch");
+  for (const name of ["Taster", "Stopwatch", "Trimmer", "Scribe"])
+    await pick(name);
   await reviewers("Inspector");
   await start();
-  await dialog.getByText("Nobody reviews.").waitFor();
-  await leftOut.waitFor();
-  assert.deepEqual(await team(), [
-    "Cook opens the pull request",
-    "Reviewers for this task Inspector review",
-    "You merge",
-  ]);
-  await views("architecture-alone", dialog, wanted);
-  await designing.check();
-  await dialog.getByText("Nobody reviews.").waitFor({ state: "detached" });
+  assert(await inspector.isChecked());
+  assert.equal(await leftOut.count(), 0);
   await dialog.getByText("fixes the findings").waitFor();
+  await views("architecture-alone", dialog, wanted);
   await button("Cancel").click();
   await page.keyboard.press("Escape");
 
@@ -737,6 +756,8 @@ await prove(async (tools) => {
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     await openMore();
     await newAgent.click();
+    // Other bots can take the task too.
+    await mate(dialog, "Coder").check();
     await follow.waitFor();
   };
   const launch = button("Start Coder");
@@ -792,16 +813,26 @@ await prove(async (tools) => {
     4,
   );
 
-  // Only the approval of the design starts who compares the code with it, unless the
-  // owner chose it.
+  // Only the approval of the design starts who only compares the code with it, unless the
+  // owner chose it. Two other bots review the rest.
   const sage = bot(root, "Sage", { kind: "architect" });
   const inspector = bot(root, "Inspector", {
     ...{ kind: "architect", comments: true },
   });
   const { workflows } = server;
-  server.bots = [coder, checker, sage, inspector];
+  const others = [
+    bot(root, "Trimmer", { kind: "simplifier", comments: true }),
+    bot(root, "Scribe", { kind: "documenter", comments: true }),
+  ];
+  const rest = others.map(({ id }) => [id, undefined]);
+  server.bots = [coder, checker, sage, inspector, ...others];
   server.workflows = {
-    saved: [{ ...saved, review: [checker.id, inspector.id] }],
+    saved: [
+      {
+        ...saved,
+        review: [checker.id, inspector.id, ...others.map(({ id }) => id)],
+      },
+    ],
     runs: [],
   };
   const reviewOf = async (clicks) => {
@@ -819,11 +850,13 @@ await prove(async (tools) => {
   assert.deepEqual(await reviewOf(0), [
     [checker.id, undefined],
     [inspector.id, true],
+    ...rest,
   ]);
-  assert.deepEqual(await reviewOf(1), [[checker.id, undefined]]);
+  assert.deepEqual(await reviewOf(1), [[checker.id, undefined], ...rest]);
   assert.deepEqual(await reviewOf(2), [
     [checker.id, undefined],
     [inspector.id, undefined],
+    ...rest,
   ]);
   Object.assign(server, { workflows, bots });
 

@@ -59,7 +59,7 @@ section > .name-about:has(h2) {
   padding: 4px 9px;
   font-size: 12px;
 }
-.project-workflow > .missing-bot {
+.project-workflow > :is(.missing-bot, .covered-parts) {
   margin-bottom: 12px;
 }
 .project-workflow > h3 {
@@ -132,14 +132,14 @@ section > .name-about:has(h2) {
 .line-content :is(h4, .choose-line b) {
   font-weight: 560;
 }
-.project-workflow .missing-bot,
+.project-workflow :is(.missing-bot, .covered-parts),
 .line-content p:has(> button) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
 }
-.project-workflow .missing-bot > button,
+.project-workflow :is(.missing-bot, .covered-parts) > button,
 .line-content p > button {
   margin: 0;
   padding: 4px 9px;

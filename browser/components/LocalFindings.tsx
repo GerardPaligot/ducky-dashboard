@@ -16,7 +16,7 @@ import { counted } from "../lib/results.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Improvements } from "./Improvements.tsx";
-import { Kind, Proof } from "./Proof.tsx";
+import { Kind, PartOf, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";
 
@@ -168,6 +168,7 @@ function Found({
         run={run}
         list={findings.filter(isToRead).map((f) => ({
           ...{ id: f.id, by: f.botId, text: f.text, place: placeOf(f) },
+          part: f.part,
           sent: !!f.askedAt,
         }))}
       />
@@ -193,8 +194,8 @@ function Finding({
   runId: string;
   change: Change;
 }) {
-  const { answer, botId, id, kind, proof, replacedAt, secret, text, type } =
-    finding;
+  const { answer, botId, id, kind, part, proof, secret, text, type } = finding;
+  const { replacedAt } = finding;
   const { tone, label } = stateOf(finding);
   const place = placeOf(finding);
   return (
@@ -204,6 +205,7 @@ function Finding({
           <StepBot by={botId} />
         </span>
         <Kind kind={kind} />
+        <PartOf part={part} />
         <code>{type}</code>
         <Status tone={tone}>{label}</Status>
       </div>

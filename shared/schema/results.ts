@@ -3,6 +3,7 @@ import { accountId } from "./accounts.ts";
 import { text } from "./basics.ts";
 import { cost } from "./costs.ts";
 import { findingKind } from "./finding-kinds.ts";
+import { part } from "./parts.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { provider } from "./tools.ts";
@@ -109,6 +110,8 @@ export const resultFinding = z.object({
   byYou: z.literal(true).optional(),
   // What its bot said that it is. Absent for one from before the kinds.
   kind: findingKind.optional(),
+  // The part of a review of the Architect, the same.
+  part: part.optional(),
   // An improvement that nobody was asked to correct.
   unasked: z.literal(true).optional(),
 });

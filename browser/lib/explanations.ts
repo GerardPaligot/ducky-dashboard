@@ -74,7 +74,7 @@ export const explanations = {
   },
   review: {
     name: "the review",
-    text: "The reviewers start together, or in groups when there is not enough room. Ducky waits for all of them.",
+    text: "The reviewers start together, or in groups when there is not enough room. Ducky waits for all of them. An Architect reviews the architecture, and also the simplicity and the documentation unless a Simplifier or a Documenter does.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
   place: {

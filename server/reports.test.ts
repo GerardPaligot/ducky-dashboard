@@ -4,8 +4,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { fixesPath, reviewPath } from "../shared/local.ts";
+import { findingDays, fixesPath, reviewPath } from "../shared/local.ts";
 import { publishPrompt } from "../shared/publish.ts";
+import { allParts, type Part } from "../shared/schema/parts.ts";
 import { type SentReport } from "../shared/schema/reports.ts";
 import {
   ask,
@@ -19,7 +20,14 @@ import {
   sendsReport,
   setMerger,
 } from "./final.fixture.ts";
-import { found, inFix, inReview, local, proof } from "./local.fixture.ts";
+import {
+  found,
+  inFix,
+  inReview,
+  local,
+  proof,
+  withArchitect,
+} from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import {
@@ -438,4 +446,72 @@ test("A reviewer with an older prompt can still say only how many", async (t) =>
   const prompt = promptOf(w, w.reviewer);
   await takes(w, prompt, reportOf(w.state.pull!.headRefOid, { findings: 3 }));
   assert.equal((await w.run()).reports!.at(-1)!.findings, 3);
+});
+
+const rowsOf = (parts: readonly Part[]) =>
+  parts.map((part) => ({ part, checked: `The ${part}.`, leftOut: 1 }));
+
+test("The report of an Architect has a row for each part, until the end of its texts", async (t) => {
+  const l = await inReview(t, withArchitect);
+  const key = await l.reviewKey();
+  const { commit } = (await l.reads(key)).body;
+  const send = (parts?: SentReport["parts"]) =>
+    ask(
+      ...([l, { findings: [], report: reportOf(commit, { parts }) }] as const),
+      ...([key, reviewPath] as const),
+    );
+  const right = rowsOf(allParts);
+  const leak = { ...right[1], checked: "Read /Users/somebody/app" };
+  for (const [parts, at] of [
+    [undefined, "report.parts"],
+    [right.slice(1), "report.parts"],
+    [[right[0], right[0], right[1]], "report.parts"],
+    [[right[0], leak, right[2]], "report.parts.1.checked"],
+  ] as const) {
+    const { body, status } = await send(parts && [...parts]);
+    assert.equal(status, 400);
+    assert.deepEqual(
+      body.problems.map((p: { at: string }) => p.at),
+      [at],
+    );
+  }
+  assert.deepEqual((await l.panel()).reports, []);
+  assert.equal((await send(right)).status, 200);
+  assert.deepEqual((await l.panel()).reports[0].parts, right);
+  // The heads of the reports go with each task of the page, so they have no text.
+  assert.doesNotMatch(JSON.stringify(await l.task()), /"leftOut"/);
+  l.end(l.agent(l.reviewers[0].requestId));
+  await l.observe();
+  await l.opens();
+  Object.assign(l.state, { pullState: "MERGED", listed: true });
+  await l.observe();
+  l.pass((findingDays + 1) * 24 * 60);
+  await l.observe();
+  const [kept] = (await l.panel()).reports;
+  assert.equal(kept.profile, "architecture-reviewer");
+  assert.deepEqual([kept.checked, kept.parts], [undefined, undefined]);
+});
+
+test("A report alone has the part of each finding, and the final check reads the rows", async (t) => {
+  const w = await world(t, { ...reviewing, final: lead });
+  await setMerger(w, "you");
+  await withArchitect!.prepare!(w);
+  const request = await w.reviewing(mergeable);
+  const prompt = promptOf(w, request.workflow!.review![0].requestId);
+  assert.match(prompt, /<!-- part:documentation -->/);
+  assert.match(prompt, /with the same numbers, kinds and parts/);
+  const head = w.state.pull!.headRefOid;
+  const parts = rowsOf(allParts);
+  const { body, status } = await sendsReport(w, prompt, {
+    ...reportOf(head, { findings: [said], parts }),
+  });
+  assert.equal(status, 400);
+  assert.equal(body.problems[0].at, "report.findings.0.part");
+  const findings = [{ ...said, part: "architecture" as const }];
+  await takes(w, prompt, reportOf(head, { findings, parts }));
+  w.end(w.agent(request.workflow!.review![0].requestId));
+  w.pass(3);
+  for (const _ of [1, 2]) await w.observe();
+  const { body: known } = await ask(w);
+  assert.deepEqual(known.reports.at(-1).report.parts, parts);
 });

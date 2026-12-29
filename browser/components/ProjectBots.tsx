@@ -190,21 +190,22 @@ function Bots({
   );
 }
 
-// The two bots that most projects need, with the choices saved in this project.
+// The three bots that most projects need, with the choices saved in this project.
 function SuggestedBots({ project }: { project: DuckyProject }) {
   const { report } = useDucky();
   const implementer = useSuggested(project, "implementer");
   const reviewer = useSuggested(project, "reviewer");
+  const architect = useSuggested(project, "architect");
   const posts = hasCode(project);
   const commenting = useCommenter(project.id, posts);
-  const both = [implementer, reviewer];
-  const change = useBotChange(() => report("Two bots created"));
-  const bots = both.flatMap(({ bot }) => (bot ? [bot] : []));
+  const all = [implementer, reviewer, architect];
+  const change = useBotChange(() => report("Three bots created"));
+  const bots = all.flatMap(({ bot }) => (bot ? [bot] : []));
   return (
     <>
-      <p>This project has no bots yet. Ducky suggests these two.</p>
+      <p>This project has no bots yet. Ducky suggests these three.</p>
       <div className="suggested-bots launch-form">
-        {both.map(({ look, kind, choice }) => (
+        {all.map(({ look, kind, choice }) => (
           <fieldset
             key={kind}
             className="panel"
@@ -233,10 +234,10 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
       )}
       <button
         className="primary"
-        disabled={bots.length < both.length || change.isPending}
+        disabled={bots.length < all.length || change.isPending}
         onClick={() => change.mutate({ type: "save", bots })}
       >
-        Create both
+        Create all three
       </button>
     </>
   );

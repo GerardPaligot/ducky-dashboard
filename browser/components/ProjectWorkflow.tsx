@@ -13,6 +13,7 @@ import {
 } from "../lib/workflowLines.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { BotPicture, BotTag } from "./BotTag.tsx";
+import { CoveredParts } from "./CoveredParts.tsx";
 import { Explain } from "./Explain.tsx";
 import { standingOf, WorkflowStanding } from "./Following.tsx";
 import { Line } from "./Line.tsx";
@@ -75,12 +76,14 @@ export function ProjectWorkflow({
     if (!opened.includes(id)) setOpened([...opened, id]);
     if (!read.includes(id)) setRead([...read, id]);
   }
+  const focus = (id: WorkflowLineId) =>
+    area.current
+      ?.querySelector<HTMLElement>(`[data-line=${id}] > summary`)
+      ?.focus();
   function solve(go: keyof typeof solutions) {
     if (go === "team") return showBots?.();
     open(go);
-    area.current
-      ?.querySelector<HTMLElement>(`[data-line=${go}] > summary`)
-      ?.focus();
+    focus(go);
   }
   const failed = error && (
     <p role="alert" className="failed">
@@ -165,6 +168,14 @@ export function ProjectWorkflow({
           </button>
         </p>
       )}
+      <CoveredParts
+        {...{ bots, workflow }}
+        take={(review) => {
+          // The button goes away with the bots.
+          focus("review");
+          save({ review });
+        }}
+      />
       <div className="panel workflow-lines" role="group" aria-label="Steps">
         {steps.map(shown)}
       </div>

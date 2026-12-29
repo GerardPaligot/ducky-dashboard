@@ -17,7 +17,7 @@ import {
   projectStart,
   type StepId,
 } from "../../shared/schema/workflows.ts";
-import { botsAt, comparesDesign, useAt } from "../../shared/workflows-bots.ts";
+import { botsAt, onlyWithDesign, useAt } from "../../shared/workflows-bots.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import {
   blanks,
@@ -83,8 +83,12 @@ export function useNextSteps(
         : [],
     ),
   );
+  // What the reviewers do that the owner did not leave out.
+  const uses = reviewers
+    .filter(({ id }) => chosen[id] !== false)
+    .map((bot) => useAt("review", bot.kind));
   const wanted = reviewers.filter(
-    ({ id, kind }) => chosen[id] ?? (designed || !comparesDesign(kind)),
+    ({ id, kind }) => chosen[id] ?? (designed || !onlyWithDesign(kind, uses)),
   );
   // Those that review only when the change needs them, with their rule.
   const first = alwaysReviews(wanted.map((b) => useAt("review", b.kind)));
@@ -111,7 +115,8 @@ export function useNextSteps(
   const withDesign = !designed
     ? []
     : reviewers.filter(
-        ({ id, kind }) => comparesDesign(kind) && chosen[id] === undefined,
+        ({ id, kind }) =>
+          onlyWithDesign(kind, uses) && chosen[id] === undefined,
       );
   const offered =
     !!project && !!workflow?.on && !!request && canFollow(request);
@@ -204,7 +209,7 @@ export function useNextSteps(
     withoutDesign: designed
       ? []
       : reviewers.filter(
-          (bot) => comparesDesign(bot.kind) && !wanted.includes(bot),
+          (bot) => onlyWithDesign(bot.kind, uses) && !wanted.includes(bot),
         ),
     placeable,
     place,
