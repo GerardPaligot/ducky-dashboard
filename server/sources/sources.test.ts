@@ -16,7 +16,6 @@ import { type Read } from "./run.ts";
 import { UnknownAsanaSource } from "../../services/asana/api.ts";
 
 const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
-const app = "com.example.app";
 const parentTask: TaskSource = { tracker: "asana", kind: "task", id: "91" };
 
 // Links the Asana project 7, which these tests read.
@@ -26,10 +25,7 @@ function linkedSources(read: Read, origin?: string) {
     ...sources,
     readSources: (ids?: string[], hints?: AgentHints) =>
       sources.readSources(ids, hints, [
-        {
-          ...{ tasks: android, repository: "example/app" },
-          services: { crashes: { app } },
-        },
+        { tasks: android, repository: "example/app" },
       ]),
   };
 }
@@ -78,34 +74,6 @@ function fixture(command: string, args: string[]) {
         : [task],
     };
   if (command === "gh") return onGitHub(args, { pulls: [pr] });
-  if (command === "uv") {
-    if (args.some((arg) => arg.startsWith("--issue=")))
-      return {
-        issue: "123",
-        type: "ANR",
-        reports: [
-          {
-            frames: ["com.example.Main"],
-            blockedBy: ["com.example.Lock"],
-            reportText: "private",
-          },
-        ],
-      };
-    if (args.includes("ANR"))
-      return {
-        type: "ANR",
-        issues: [
-          {
-            id: "123",
-            users: "100+",
-            reports: "100+",
-            version: "7",
-            cause: "Input dispatching timed out",
-          },
-        ],
-      };
-    return { type: "CRASH", issues: [] };
-  }
   throw Error("Unexpected invocation");
 }
 
@@ -143,8 +111,8 @@ test("uses GitHub's current attempts and keeps checks from different events", as
   ]);
 });
 
-test("joins task references, preserves failure and reports only filtered frames", async () => {
-  const { readSources, readTrace } = linkedSources(async (command, args) =>
+test("joins task references and preserves failure", async () => {
+  const { readSources } = linkedSources(async (command, args) =>
     fixture(command, args),
   );
   const data = await readSources();
@@ -153,34 +121,27 @@ test("joins task references, preserves failure and reports only filtered frames"
   assert.equal(data.prs[0]?.taskId, data.tasks[0]?.id);
   assert.equal(data.prs[0]?.ci, "failed");
   assert.equal(data.prs[0]?.review, "changes");
-  assert.equal(data.issues[0]?.users, "100+");
-  const summary = await readTrace(app, data.issues[0]!.id);
-  assert.match(summary, /Main/);
-  assert.match(summary, /Lock/);
-  assert.doesNotMatch(summary, /private/);
-  await assert.rejects(readTrace(app, "--help"));
 });
 
 test("keeps working sources and never echoes provider errors", async () => {
   const { readSources } = linkedSources(async (command, args) => {
-    if (command === "uv") throw Error("private");
-    if (command === "gh")
-      return onGitHub(args, {
-        pulls: [
-          {
-            ...pr,
-            statusCheckRollup: [],
-            body: "https://app.asana.com/0/17/42/f",
-          },
-        ],
-      });
+    if (command === "gh") throw Error("private");
     return fixture(command, args);
   });
   const data = await readSources();
-  assert.ok(data.errors.vitals);
+  assert.ok(data.errors.github);
   assert.doesNotMatch(JSON.stringify(data), /private/);
-  assert.equal(data.prs[0]?.taskId, "42");
   assert.equal(data.tasks[0]?.title, "Search");
+});
+
+test("finds the task of a pull request by the older form of its link", async () => {
+  const { readSources } = linkedSources(async (command, args) => {
+    const body = "https://app.asana.com/0/17/42/f";
+    return command === "gh"
+      ? onGitHub(args, { pulls: [{ ...pr, statusCheckRollup: [], body }] })
+      : fixture(command, args);
+  });
+  assert.equal((await readSources()).prs[0]?.taskId, "42");
 });
 
 test("tracks review requests and distinguishes skipped checks from unknown results", async () => {

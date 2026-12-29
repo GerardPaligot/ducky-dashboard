@@ -28,7 +28,6 @@ const request: LaunchRequest = {
 const data = (tracker: "asana" | "github", ids: string[]): Snapshot => ({
   agents: [],
   prs: [],
-  issues: [],
   errors: {},
   tasks: ids.map((id, i) => ({
     id,

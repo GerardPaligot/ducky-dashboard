@@ -133,8 +133,6 @@ export function hub() {
     }
   };
   const run: Read = async (command, args, heard) => {
-    if (command === "uv")
-      return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (command !== "gh") throw Error("Only GitHub is here");
     await setImmediate();
     if (args[1] === "user") return { login: "owner" };

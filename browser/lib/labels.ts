@@ -1,8 +1,4 @@
-import {
-  codeServices,
-  crashServices,
-  taskServices,
-} from "../../services/index.ts";
+import { codeServices, taskServices } from "../../services/index.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
@@ -19,7 +15,6 @@ export const sources: Record<string, string> = {
   ),
   findings: "Robot comments",
   health: "Checks of the default branch",
-  ...Object.fromEntries(crashServices().map((s) => [s.errors, s.name])),
   screenshots: "Images of tests",
   backup: "Database backup",
 };

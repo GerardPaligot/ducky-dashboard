@@ -1,4 +1,3 @@
-import { crashesOf } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -41,9 +40,7 @@ export function LaunchTitle({
     ? "#" + number
     : task
       ? !draft?.writes && taskLabel(task.id)
-      : entry?.kind === "PR"
-        ? "#" + entry.value.number
-        : entry?.kind === "Issue" && crashesOf(entry.value.app).name;
+      : entry?.kind === "PR" && "#" + entry.value.number;
   return (
     <>
       <Dialog.Title>

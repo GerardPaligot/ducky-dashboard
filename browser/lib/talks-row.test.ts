@@ -80,7 +80,7 @@ const run = (more: Partial<ShownRun> = {}): ShownRun => ({
 function about(more: Partial<Snapshot> = {}, completed = false) {
   const shown = { ...task, completed };
   const view: Snapshot = {
-    ...{ agents: [agent, talker], tasks: [shown], prs: [], issues: [] },
+    ...{ agents: [agent, talker], tasks: [shown], prs: [] },
     ...{ errors: {}, bots: [chief, mate], projects: [project] },
     assignments: [code, opening],
     ...more,
@@ -279,7 +279,7 @@ test("a task in no list goes on while its design has no builder", () => {
   const about = (assignments: Assignment[]) => {
     const drawn = design({ kind: "approved", at: at(2) });
     const view: Snapshot = {
-      ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+      ...{ agents: [], tasks: [], prs: [], errors: {} },
       ...{ bots: [chief], projects: [project], assignments, designs: [drawn] },
     };
     return conversationOf(
@@ -324,7 +324,7 @@ test("work without a task has its row too", () => {
   const rowOf = (more: Partial<ShownRun>, talks: ShownTalk[]) => {
     const about = { ...repair, ...more };
     const view: Snapshot = {
-      ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+      ...{ agents: [], tasks: [], prs: [], errors: {} },
       ...{ bots: [chief], projects: [project], talks },
       ...{ assignments: [], workflows: { saved: [], runs: [about] } },
     };

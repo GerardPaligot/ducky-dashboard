@@ -1,6 +1,6 @@
 # Ducky
 
-Ducky shows your coding agents, tasks, GitHub pull requests and Play Console issues on one page. Each project takes its tasks from Asana, from GitHub Issues or from what you write. A Git folder is enough for a project, also without GitHub. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
+Ducky shows your coding agents, tasks and GitHub pull requests on one page. Each project takes its tasks from Asana, from GitHub Issues or from what you write. A Git folder is enough for a project, also without GitHub. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
 
 ## Run it
 
@@ -38,9 +38,9 @@ server/             The local server (Node)
   bindings.ts         Linking a project's tasks to a workspace
   connections.ts      Linking agents to tasks and pull requests
   orchestrators/      What every agent tool does
-  sources/            Tasks, code and crashes from the services, and caching
+  sources/            Tasks and code from the services, and caching
   storage/            SQLite: projects, launches, devices, backups
-services/           One folder for each service: Asana, GitHub, Play Console, Paseo, Orca
+services/           One folder for each service: Asana, GitHub, Paseo, Orca
   index.ts            The list of them
   contract.ts         What each role needs
 shared/             Schemas, prompts and link rules used by both sides

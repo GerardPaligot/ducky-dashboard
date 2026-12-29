@@ -10,7 +10,7 @@ const linkedOnly = {
   linkedOnly: true,
 };
 
-// Answers with one agent, one task and one crash, and returns that overview.
+// Answers with one agent and one task, and returns that overview.
 export async function answerOverview(page) {
   const synthetic = {
     agents: [
@@ -28,15 +28,6 @@ export async function answerOverview(page) {
     ],
     tasks: [{ id: "123", title: "Synthetic task", url: "" }, linkedOnly],
     prs: [],
-    issues: [
-      {
-        id: "sample",
-        app: "com.example.app",
-        title: "Crash sample",
-        kind: "crash",
-        details: "Sample details",
-      },
-    ],
     errors: { github: "Unavailable" },
     csrf: "example",
     sources: [
@@ -180,7 +171,7 @@ export async function answerTask(page) {
   });
   const server = { posts: [] };
   const overview = () => ({
-    ...{ agents: [], prs: [], issues: [], errors: {}, csrf: "proof" },
+    ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
     tasks: server.tasks ?? [task],
     bots: server.bots,
     projects: server.projects ?? [project],

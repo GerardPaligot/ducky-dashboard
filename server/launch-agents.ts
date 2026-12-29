@@ -62,7 +62,7 @@ export const readyAgents = async (
 ) =>
   eligibleAgents(
     {
-      ...{ tasks: [], prs: [], issues: [], errors: {} },
+      ...{ tasks: [], prs: [], errors: {} },
       projects: [project],
       assignments,
       publications: projects.publications(),

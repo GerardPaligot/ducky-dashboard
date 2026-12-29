@@ -1,8 +1,4 @@
-import {
-  agentServices,
-  crashServices,
-  shownServices,
-} from "../services/index.ts";
+import { agentServices, shownServices } from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import {
   type ProjectServices,
@@ -16,7 +12,6 @@ export const roleNames: Record<Role, string> = {
   agents: "Agents",
   tasks: "Tasks",
   code: "Code",
-  crashes: "Crashes",
 };
 
 export const serviceNames: Record<ServiceId, string> = Object.fromEntries(
@@ -103,12 +98,3 @@ export function statusLine(status: ServiceStatus[]) {
     .filter(Boolean)
     .join(", ");
 }
-
-const crashNames = () =>
-  crashServices()
-    .map((s) => s.name)
-    .join(" or ");
-
-// Why the crashes of a project cannot be paused.
-export const crashesOff = () =>
-  `This project does not use ${crashNames()} any more.`;

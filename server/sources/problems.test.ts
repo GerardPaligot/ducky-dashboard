@@ -41,8 +41,6 @@ function world(t: TestContext) {
   const calls: string[] = [];
   const lines: string[] = [];
   const run: Read = async (command, args) => {
-    if (command === "uv")
-      return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (args[0] === "projects")
       return { data: { gid: "7", name: "Board", workspace: { gid: "1" } } };
     if (args[0] === "users") return { data: { gid: "9" } };

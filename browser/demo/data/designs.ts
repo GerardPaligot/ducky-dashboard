@@ -150,7 +150,7 @@ function build(id: string, task: Task): ApprovedLaunch {
     design: { kind: "follow" as const },
     instructions: "",
   };
-  const data = { agents: [], errors: {}, issues: [], prs: [], tasks: [task] };
+  const data = { agents: [], errors: {}, prs: [], tasks: [task] };
   return {
     ...request,
     prompt: launchPrompt(request, { ...data, projects: [project] }),

@@ -40,11 +40,7 @@ await proveDemo(async (demo) => {
       (await tabs.getByRole("button").allInnerTexts()).map((text) =>
         text.replace(/\s*\d+$/, ""),
       ),
-      // It is the project that has crashes.
-      [
-        ...["Overview", "Tasks", "Team", "Workflow", "Results", "Code"],
-        "Crashes",
-      ],
+      ["Overview", "Tasks", "Team", "Workflow", "Results", "Code"],
     );
     const names = Object.keys(has);
     for (const name of names) {
@@ -164,16 +160,16 @@ await proveDemo(async (demo) => {
   await narrow();
   await visit(addressOf("Overview"));
   await named("Overview").focus();
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  assert.match(await chosen.innerText(), /^Crashes/);
+  assert.match(await chosen.innerText(), /^Code/);
   await onOneLine();
   assert(await fits(map));
 
-  // A project without crashes shows its first tab for this address.
+  // The tab of the crashes went away. Its old link shows the first tab.
   await wide();
   await page.goto("about:blank");
-  await page.goto(base + "/?demo#projects/notes/crashes");
+  await page.goto(base + "/?demo#projects/browser/crashes");
   await has.Overview.waitFor();
   assert.match(await chosen.innerText(), /^Overview/);
 

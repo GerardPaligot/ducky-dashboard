@@ -64,7 +64,7 @@ type Extra = {
 function linesOf(saved: Workflow, extra: Extra = {}) {
   const of = extra.of ?? project;
   const data = {
-    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     ...{ projects: [of], bots: extra.bots ?? bots },
     workflows: { saved: [saved], runs: [], ...extra.workflows },
     ...extra.more,

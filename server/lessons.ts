@@ -183,7 +183,7 @@ export function createLessons(
     const approved: ApprovedLaunch = {
       ...request,
       prompt: launchPrompt(request, {
-        ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+        ...{ agents: [], errors: {}, prs: [], tasks: [] },
         projects: [project],
       }),
     };

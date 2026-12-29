@@ -211,7 +211,7 @@ export function createApprovals(
       ...{ includeRelated: false, instructions: "" },
     };
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      ...{ agents: [], errors: {}, prs: [] },
       tasks: services.writtenTasks(run.taskId),
       projects: [project],
     });

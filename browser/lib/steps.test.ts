@@ -61,7 +61,6 @@ const roadmap = (
 const view = (more: Partial<Snapshot>): Snapshot => ({
   agents: [],
   errors: {},
-  issues: [],
   prs: [],
   tasks: [],
   ...more,

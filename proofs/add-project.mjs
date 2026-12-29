@@ -432,9 +432,7 @@ const alone = proveDemo(async (demo) => {
   await button("Change agents").click();
   await line("Agents").getByLabel("None").check();
   assert(await focused(line("Agents").getByLabel("None")));
-  await line("Agents")
-    .getByText("Nothing starts an agent. You can still read the crashes.")
-    .waitFor();
+  await line("Agents").getByText("Nothing starts an agent.").waitFor();
   await line("Workspace").getByText("Main checkout").waitFor();
   assert.equal(await button("Change workspace").count(), 0);
   assert.equal(await dialog.getByLabel("Create worktree").count(), 0);
@@ -583,7 +581,7 @@ const live = prove(async (tools) => {
         ...bare,
       });
     return answer({
-      ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+      ...{ agents: [], prs: [], tasks: [], projects: [] },
       ...{ sources, errors: {}, csrf: "proof" },
     });
   });
@@ -762,8 +760,7 @@ const live = prove(async (tools) => {
   // It comes back with what it had, also when a tool could have the folder.
   absent = [];
   known.length = 0;
-  const app = "com.example.fresh";
-  const back = { agents: "none", code: "none", tasks: written, app };
+  const back = { agents: "none", code: "none", tasks: written };
   bare.links = [
     {
       ...{ name: "fresh", workspaceId: root, workspaceName: "fresh" },
@@ -777,7 +774,7 @@ const live = prove(async (tools) => {
   assert.equal(await dialog.getByText("Ducky adds the folder to").count(), 0);
   await button("Add").click();
   await dialog.getByText("Orca did not add this folder.").waitFor();
-  assert.deepEqual(sent.at(-1), { ...without, app });
+  assert.deepEqual(sent.at(-1), without);
   await button("Close").click();
   bare = {};
 

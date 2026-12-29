@@ -45,7 +45,7 @@ await prove(async (tools) => {
         ...{ workspaces: [], links: [] },
       });
     return answer({
-      ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+      ...{ agents: [], prs: [], tasks: [], projects: [] },
       ...{ sources: [], errors: {}, csrf: "proof" },
     });
   });

@@ -3,7 +3,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ServiceStatus } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../shared/schema/tools.ts";
-import { crashesOf, tasksIn } from "../../services/index.ts";
+import { tasksIn } from "../../services/index.ts";
 import { ago } from "./data/basics.ts";
 import { read } from "./state.ts";
 
@@ -13,7 +13,7 @@ export function servicesOf(
   { errors }: Snapshot,
 ): ServiceStatus[] {
   const { services, sourceId } = project;
-  const { agents, code, crashes, tasks } = services;
+  const { agents, code, tasks } = services;
   // With the tools that do not answer now.
   const known = read().sources!.find((s) => s.id === sourceId)?.orchestrators;
   const lastRead = (pausedAt?: string) => ({
@@ -41,14 +41,6 @@ export function servicesOf(
           {
             ...{ id: "github", role: "code" as const },
             ...lastRead(code.pausedAt),
-          },
-        ]
-      : []),
-    ...(crashes
-      ? [
-          {
-            ...{ id: crashesOf(crashes.app).id, role: "crashes" as const },
-            ...lastRead(crashes.pausedAt),
           },
         ]
       : []),

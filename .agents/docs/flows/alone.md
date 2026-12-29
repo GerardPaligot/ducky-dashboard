@@ -1,6 +1,6 @@
 # A project without a service
 
-Agents, tasks and code are optional, as crashes are. Only a Git folder is needed. The guide has [an example](../../../docs/guide.md#use-a-project-without-github).
+Agents, tasks and code are optional. Only a Git folder is needed. The guide has [an example](../../../docs/guide.md#use-a-project-without-github).
 
 ## What takes the place of a service
 

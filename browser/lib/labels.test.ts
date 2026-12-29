@@ -8,7 +8,7 @@ test("An empty list names the sources that may miss something", () => {
   const label = (errors: Snapshot["errors"]) =>
     emptyLabel(
       "No matching tasks.",
-      { agents: [], tasks: [], prs: [], issues: [], errors },
+      { agents: [], tasks: [], prs: [], errors },
       "asana",
       "githubTasks",
     );

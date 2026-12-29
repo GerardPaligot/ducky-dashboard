@@ -85,7 +85,7 @@ const cook = {
 
 const overview = (...list: Plan[]) =>
   ({
-    ...{ agents: [], prs: [], tasks: [], issues: [], errors: {} },
+    ...{ agents: [], prs: [], tasks: [], errors: {} },
     bots: [cook, { ...cook, id: "swift", name: "Swift" }],
     projects: [
       withServices({

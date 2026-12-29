@@ -34,11 +34,7 @@ import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { withTalks } from "./talks.ts";
-import {
-  crashesOff,
-  usesTool,
-  withServices,
-} from "../../../shared/services.ts";
+import { usesTool, withServices } from "../../../shared/services.ts";
 
 function search(term: string): FoundList[] {
   const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;
@@ -150,7 +146,6 @@ export function view(project: DuckyProject): Snapshot {
         (project.tasks.tracker === "github" ||
           tasks.some((t) => taskPRs(t.id, data).includes(p))),
     ),
-    issues: [],
     errors: data.errors,
   };
 }
@@ -259,12 +254,11 @@ function checkLink({ agents, code, sourceId, tasks, ...rest }: LinkRequest) {
 
 // Links tasks to a workspace, and makes the workspace when it is a new one.
 function link(request: LinkRequest): DuckyProject {
-  const { agents, app, code, orchestrators, sourceId, tasks } = request;
+  const { agents, code, orchestrators, sourceId, tasks } = request;
   const chosen = {
     agents: {
       tools: agents || orchestrators.length ? orchestrators : undefined,
     },
-    crashes: app ? { app } : undefined,
   };
   const linked = read().projects!.find(
     (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
@@ -321,15 +315,6 @@ const save = (project: DuckyProject) =>
     projects: old.projects!.map((p) => (p.id === project.id ? project : p)),
   }));
 
-// The one app that nobody can read in the demo.
-function checkApp(app?: string) {
-  if (app?.endsWith(".private"))
-    throw new Refusal(
-      502,
-      "Play Console does not show this app to your account. Check its ID, and that your account can see it in Play Console. Nothing was changed.",
-    );
-}
-
 // Refuses while Ducky works on what needs the task list or the code of these projects.
 function checkHeld(ids: string[], needs: "code" | "tasks") {
   const { plans, workflows } = read();
@@ -361,7 +346,7 @@ function checkHeld(ids: string[], needs: "code" | "tasks") {
 }
 
 function changeServices(request: ServicesRequest) {
-  const { app, code, projectId, tasks, tools } = request;
+  const { code, projectId, tasks, tools } = request;
   const project = projectOf(projectId);
   const { services, sourceId } = project;
   const others = read().projects!.filter(
@@ -381,7 +366,6 @@ function changeServices(request: ServicesRequest) {
     ? repositoryFor(sourceId, code)
     : project.repository;
   checkTasks(repository, [tasks, ...others.map((p) => p.tasks)]);
-  if (app !== services.crashes?.app) checkApp(app);
   add({ sourceId, orchestrators: tools });
   save({
     ...{ ...project, repository, tasks },
@@ -391,7 +375,6 @@ function changeServices(request: ServicesRequest) {
       agents: { tools },
       tasks: { source: tasks },
       code: movesCode ? { repository } : services.code,
-      crashes: app ? { ...services.crashes, app } : undefined,
     },
   });
   // The projects of a folder share their worktrees, so they have the same code.
@@ -430,7 +413,6 @@ export const projects: Route[] = [
     answer({ value }: Call<ProjectRequest>) {
       if ("tasks" in value) {
         checkLink(value);
-        checkApp(value.app);
         add(value);
         return { project: link(value) };
       }
@@ -443,7 +425,6 @@ export const projects: Route[] = [
     answer({ value: { paused, projectId, role } }: Call<PauseRequest>) {
       const project = projectOf(projectId);
       const service = project.services[role];
-      if (!service) throw new Refusal(409, crashesOff());
       const pausedAt = paused ? new Date().toISOString() : undefined;
       save({
         ...project,

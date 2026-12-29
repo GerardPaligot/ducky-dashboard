@@ -431,7 +431,7 @@ function reviewOf(w: World): ApprovedLaunch {
     ...{ prNumber: pull.number, revision: pull.headRefOid },
   };
   const prompt = launchPrompt(request, {
-    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
     projects: [w.project],
   });
   return { ...request, prompt };

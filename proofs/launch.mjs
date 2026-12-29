@@ -148,7 +148,6 @@ try {
         bots,
         plans,
         prs: [],
-        issues: [],
         tasks: [task],
         projects: [project],
         sources: [{ ...source, orchestrators }],

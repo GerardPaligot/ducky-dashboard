@@ -68,7 +68,7 @@ async function start(t: TestContext, dbPath: string) {
         removeWorktree: () => Promise.reject(),
       },
     ],
-    readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+    readSources: async () => ({ tasks: [], prs: [], errors: {} }),
   });
   t.after(() => local.close());
   local.listen(0, "127.0.0.1");

@@ -5,14 +5,9 @@ import assert from "node:assert/strict";
 import { adapters } from "../server/adapters.ts";
 import { createGate } from "../server/sources/gate.ts";
 import { createPace } from "../server/sources/pace.ts";
-import {
-  type CodeReads,
-  type CrashesReads,
-  type TasksReads,
-} from "../server/sources/roles.ts";
+import { type CodeReads, type TasksReads } from "../server/sources/roles.ts";
 import { type Read } from "../server/sources/run.ts";
 import { type Agent } from "../shared/schema/agents.ts";
-import { issue } from "../shared/schema/issues.ts";
 import { pr } from "../shared/schema/pulls.ts";
 import { task, taskId, taskSource } from "../shared/schema/tasks.ts";
 import { type Cases } from "./cases.fixture.ts";
@@ -20,8 +15,6 @@ import {
   agentServices,
   codeOf,
   codeServices,
-  crashServices,
-  crashesOf,
   services,
   tasksIn,
   tasksOf,
@@ -80,9 +73,7 @@ test("Each service has a case for each of its roles", () => {
   for (const service of services)
     assert.deepEqual(
       Object.keys(cases.get(service.folder)!).sort(),
-      (["agents", "code", "crashes", "tasks"] as const).filter(
-        (role) => service[role],
-      ),
+      (["agents", "code", "tasks"] as const).filter((role) => service[role]),
       service.folder,
     );
 });
@@ -92,13 +83,11 @@ test("No two services have the same ID, name of a notice or folder", () => {
     ...agentServices().map((s) => s.id),
     ...taskServices().map((s) => s.errors),
     ...codeServices().flatMap((s) => [s.errors, s.account]),
-    ...crashServices().map((s) => s.errors),
   ];
   const ids = [
     ...agentServices().map((s) => s.id),
     ...taskServices().map((s) => s.id),
     ...codeServices().map((s) => s.id),
-    ...crashServices().map((s) => s.id),
   ];
   for (const all of [errors, ids, services.map((s) => s.folder)])
     assert.equal(new Set(all).size, all.length, all.join());
@@ -347,29 +336,6 @@ for (const words of codeServices()) {
     };
     for (const [name, ask] of Object.entries(questions))
       await assert.rejects(async () => ask(), name);
-  });
-}
-
-for (const words of crashServices()) {
-  const { folder, name } = words;
-
-  test(`${name} gives the reports of an app, or rejects`, async () => {
-    const { app, read } = required(cases.get(folder)!.crashes, folder);
-    assert.equal(crashesOf(app).folder, folder);
-    assert.ok(words.isApp(words.example) && !words.isApp("no app"));
-    const { reads, state } = reading(folder, read);
-    const crashes = reads.crashes as CrashesReads;
-    await crashes.check(app);
-    const [report] = await crashes.reports(app, "crash");
-    assert.deepEqual([issue.parse(report).app, report.kind], [app, "crash"]);
-    assert.ok(await crashes.trace(report));
-    state.down = true;
-    await assert.rejects(crashes.check(app));
-    await assert.rejects(crashes.reports(app, "crash"));
-    await assert.rejects(crashes.trace(report));
-    const said = crashes.explain(silent());
-    assert.match(said, new RegExp(name));
-    assert.doesNotMatch(said, /private|error connecting/);
   });
 }
 

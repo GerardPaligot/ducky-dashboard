@@ -43,7 +43,7 @@ async function start(t: TestContext) {
   const { local, remote, routes } = createDucky(
     {
       ...fakeServices,
-      readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+      readSources: async () => ({ tasks: [], prs: [], errors: {} }),
     },
     publicOrigin,
   );

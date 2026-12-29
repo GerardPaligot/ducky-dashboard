@@ -378,7 +378,7 @@ test("A fix that the owner started holds the workflow, which stops if the confli
     ...{ prNumber: pull.number, revision: pull.headRefOid, instructions: "" },
   };
   const prompt = launchPrompt(mine, {
-    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
     projects: [project],
   });
   const { status, body } = await w.post("launch", { ...mine, prompt });

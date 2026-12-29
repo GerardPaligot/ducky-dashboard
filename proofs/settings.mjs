@@ -16,9 +16,9 @@ const inside = (target) =>
 
 // A project that leaves Ducky takes its agents and runs with it.
 await proveDemo(async (demo) => {
-  const { page, map, dialog, button, unread, shot, investigate } = demo;
+  const { page, map, dialog, button, unread, shot, runOutside } = demo;
   const { pickFolder, remove } = demo;
-  const start = button("Investigate with dstack");
+  const start = button("Run with dstack");
   const agents = map.locator("section").filter({
     has: page.getByRole("heading", { name: /^Agents/ }),
   });
@@ -28,7 +28,7 @@ await proveDemo(async (demo) => {
     await button("Confirm removal").click();
     await dialog.waitFor({ state: "hidden" });
   };
-  await investigate();
+  await runOutside();
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
   await agents.getByText("Write the code", { exact: true }).waitFor();
@@ -47,8 +47,6 @@ await proveDemo(async (demo) => {
     await page.getByText("Fix native input focus… · Reviewer").count(),
     0,
   );
-  // Its crashes leave with it, because no other project has an app.
-  assert.equal(await button("Crashes").count(), 0);
 
   // Without a project, there is nothing to follow.
   await removed("notes");
@@ -72,9 +70,9 @@ await proveDemo(async (demo) => {
   await button("Add").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Fix native input focus… · Reviewer").waitFor();
-  // The project comes back with its services.
-  await button("Crashes").click();
-  await map.getByText("WebView.onTouchEvent").click();
+  // An agent can start without a project again.
+  await button("Pull requests").click();
+  await map.locator(".pull").filter({ hasText: "#8421" }).click();
   assert(await start.isEnabled());
 });
 

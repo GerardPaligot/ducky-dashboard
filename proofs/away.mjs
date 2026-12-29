@@ -84,7 +84,7 @@ const { local, remote, observe } = createDucky(
       tool("orca", [agent("o1")], { async open() {} }),
     ],
     async readSources() {
-      return { tasks: [], prs: [{ ...pr }], issues: [], errors: {} };
+      return { tasks: [], prs: [{ ...pr }], errors: {} };
     },
     home: checkout,
     arrived: async () => false,

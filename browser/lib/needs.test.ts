@@ -63,7 +63,7 @@ function world(pages: Record<string, Page>, more: Partial<Snapshot> = {}) {
   );
   const all = Object.values(pages);
   const overview: Snapshot = {
-    ...{ projects, sources, issues: [], errors: {}, tasks: [] },
+    ...{ projects, sources, errors: {}, tasks: [] },
     agents: all.flatMap((p) => p.agents ?? []),
     // The pull requests of other people are only on the page of their project.
     prs: all.flatMap((p) => p.prs ?? []).filter((p) => p.mine !== false),
@@ -228,7 +228,6 @@ test("A project is incomplete when one of its sources does not answer, and keeps
       ),
       [],
     ],
-    [change({ uses: [{ id: "playConsole", role: "crashes", problem }] }), []],
     // It has more issues than Ducky reads.
     [change({ uses: [{ ...status, problem, limited: true }] }), []],
   ] as [Snapshot, string[]][]) {
@@ -329,7 +328,7 @@ test("Each kind of item has its own time", () => {
   const task = { id: "1", title: "Sample", url: "" };
   const data: Snapshot = {
     ...{ agents: [agent("a")], prs: [stuck], tasks: [task] },
-    ...{ issues: [], errors: {} },
+    ...{ errors: {} },
     fixes: [{ url: stuck.url, state: "remain", agentId: "a" }],
   };
   const run = { id, projectId: id, title: "Sample", createdAt: at, next: {} };

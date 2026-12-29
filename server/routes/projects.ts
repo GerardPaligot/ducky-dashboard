@@ -2,7 +2,7 @@ import {
   projectRemoval,
   projectRequest,
 } from "../../shared/schema/projects.ts";
-import { crashServices, taskServices, tasksIn } from "../../services/index.ts";
+import { taskServices, tasksIn } from "../../services/index.ts";
 import { pauseRequest, servicesRequest } from "../../shared/schema/services.ts";
 import { bindProject } from "../bindings.ts";
 import { changeServices, pauseService } from "../project-services.ts";
@@ -112,11 +112,7 @@ export const projects: Routes = (ducky) => {
       path: "/api/projects/services",
       answer: exclusive(async (call) => {
         const { data } = servicesRequest.safeParse(call.value);
-        if (!data)
-          return refuse(
-            400,
-            `Choose an agent tool and the tasks. The ID of an app looks like ${crashServices()[0].example}.`,
-          );
+        if (!data) return refuse(400, "Choose the agent tools and the tasks.");
         call.failure = `Could not change the services. Check ${tasksIn(data.tasks).name} and the agent tools, then try again.`;
         return changeServices(ducky, data, !!call.device);
       }),

@@ -18,7 +18,6 @@ import { FinishedAgents } from "../components/Progress.tsx";
 import { Empty, Reason } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open, type ProjectTab } from "../lib/navigation.ts";
-import { crashProject } from "../lib/services.ts";
 import { byProgress, queue } from "../lib/work.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -29,7 +28,6 @@ import {
   hasList,
 } from "../../shared/tasks.ts";
 import { Board } from "./Attention.tsx";
-import { Issues } from "./Issues.tsx";
 import { ProjectCode } from "./ProjectCode.tsx";
 import { ProjectOverview } from "./ProjectOverview.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
@@ -44,18 +42,12 @@ export function ProjectDetail({
   open: Open;
 }) {
   const { data: overview, showTab, tab: asked } = useDucky();
-  const { app } = project.services.crashes ?? {};
-  const crashes = app
-    ? overview.issues.filter((i) => crashProject(i, { projects: [project] }))
-    : undefined;
   // The workflow asked for the last answers of the final check, until another tab opens.
   const [toAnswers, setToAnswers] = useState(false);
   const listed = hasList(project);
   const coded = hasCode(project);
   // An old link can name a tab that the project does not have any more.
-  const gone =
-    (asked === "crashes" && !crashes) || (asked === "tasks" && !listed);
-  const tab = gone ? "overview" : asked;
+  const tab = asked === "tasks" && !listed ? "overview" : asked;
   useEffect(() => {
     if (tab !== "results") setToAnswers(false);
   }, [tab]);
@@ -77,9 +69,6 @@ export function ProjectDetail({
     { id: "workflow", name: "Workflow" },
     { id: "results", name: "Results" },
     { id: "code", name: "Code" },
-    ...(crashes
-      ? [{ id: "crashes" as const, name: "Crashes", count: crashes.length }]
-      : []),
   ];
   return (
     <>
@@ -169,9 +158,6 @@ export function ProjectDetail({
               />
             )}
             {tab === "code" && <ProjectCode project={project} data={data} />}
-            {tab === "crashes" && crashes && (
-              <Issues list={crashes} project={project} />
-            )}
             {tab === "board" && <ProjectBoard data={data} open={open} />}
           </div>
         </div>

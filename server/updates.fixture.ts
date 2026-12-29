@@ -109,7 +109,7 @@ export async function world(t: TestContext, launch?: () => Promise<unknown>) {
           },
         },
       ],
-      readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+      readSources: async () => ({ tasks: [], prs: [], errors: {} }),
     } as unknown as Services;
     const server = createDucky(services).local.listen(0, "127.0.0.1");
     t.after(() => server.close());

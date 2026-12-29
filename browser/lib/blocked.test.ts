@@ -281,7 +281,7 @@ const chief = (name: string): Bot => ({
 });
 const names = ["follows", "off", "bare", "chose"];
 const several: Snapshot = {
-  ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+  ...{ agents: [], errors: {}, prs: [], tasks: [] },
   projects: names.map(project),
   sources: names.map((name) => ({
     ...{ id: "/" + name, name, orchestrators: [], workspaceCount: 0 },

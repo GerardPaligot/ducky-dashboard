@@ -37,10 +37,8 @@ export function isUnsure(project: LinkedProject, data: Snapshot) {
     !held ||
     !!held.unread ||
     !!outage ||
-    // A crash is not in the panel. A list with its limit is all that Ducky ever reads.
-    uses.some(
-      (s) => s.problem && !s.limited && !s.pausedAt && s.role !== "crashes",
-    ) ||
+    // A list with its limit is all that Ducky ever reads.
+    uses.some((s) => s.problem && !s.limited && !s.pausedAt) ||
     (hasCode(project) &&
       !services.code.pausedAt &&
       // One notice about the pull requests replaces the one about the checks.

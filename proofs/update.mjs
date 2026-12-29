@@ -102,7 +102,7 @@ try {
       return route.fulfill({ json: { devices: [] } });
     return route.fulfill({
       json: {
-        ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+        ...{ agents: [], prs: [], tasks: [], projects: [] },
         ...{ sources: [source], errors: {}, csrf: "proof" },
       },
     });
@@ -410,7 +410,7 @@ try {
         pathname === "/api/update"
           ? status
           : {
-              ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+              ...{ agents: [], prs: [], tasks: [], projects: [] },
               ...{ sources: [source], errors: {}, csrf: "proof" },
             },
     });

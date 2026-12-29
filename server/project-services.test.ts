@@ -1,12 +1,15 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { globalPrompt } from "../shared/launch.ts";
-import { type GlobalRequest } from "../shared/schema/runs.ts";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { type ServicesRequest } from "../shared/schema/services.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usesTool } from "../shared/services.ts";
 import { found, inReview, local } from "./local.fixture.ts";
+import { claudeLine, recordHome } from "./records.fixture.ts";
+import { openRecords } from "./records.ts";
+import { openProjects } from "./storage/projects.ts";
 import {
   automatic,
   noteOf,
@@ -16,7 +19,6 @@ import {
   type World,
 } from "./workflows.fixture.ts";
 
-const app = "com.example.app";
 const issues = { tracker: "github" } as const;
 const asana = { tracker: "asana", kind: "project", id: "7" } as const;
 
@@ -92,24 +94,84 @@ test("A plan or a workflow that is not finished keeps the task list", async (t) 
   await saved(w, { tools: ["paseo"] });
 });
 
-test("An app that cannot be read saves nothing", async (t) => {
+// What the version before stored of a project that showed the crashes of an app.
+const crashes = { app: "com.example.app", pausedAt: "2026-01-01T10:00:00Z" };
+
+const withDb = <T>(w: World, use: (db: DatabaseSync) => T) => {
+  const db = new DatabaseSync(w.dbPath);
+  try {
+    return use(db);
+  } finally {
+    db.close();
+  }
+};
+
+const storedServices = (w: World) =>
+  withDb(w, (db) =>
+    db
+      .prepare("SELECT services FROM projects")
+      .all()
+      .map((row) => JSON.parse(String(row.services))),
+  );
+
+test("A project that had an app works without it, and a return finds the app", async (t) => {
   const w = await world(t);
-  w.services.checkApp = () => Promise.reject(Error("private"));
-  const before = (await projectOf(w)).services;
-  const { status, body } = await change(w, { app, tools: ["paseo"] });
-  assert.equal(status, 502);
-  assert.doesNotMatch(body.error, /private/);
-  assert.deepEqual((await projectOf(w)).services, before);
-  assert.equal((await change(w, { app: "not an app" })).status, 400);
-  const checked: string[] = [];
-  w.services.checkApp = async (id) => void checked.push(id);
-  await saved(w, { app });
-  // It is read again only when it changes.
-  await saved(w, { app, tools: ["paseo"] });
-  assert.deepEqual(checked, [app]);
-  assert.equal((await projectOf(w)).services.crashes?.app, app);
-  await saved(w);
-  assert.equal((await projectOf(w)).services.crashes, undefined);
+  const before = await projectOf(w);
+  await w.restart(() =>
+    withDb(w, (db) =>
+      db
+        .prepare(
+          "UPDATE projects SET services = json_set(services, '$.crashes', json(?))",
+        )
+        .run(JSON.stringify(crashes)),
+    ),
+  );
+  assert.deepEqual(await projectOf(w), before);
+  await saved(w, { tools: ["paseo"] });
+  await pause(w, "tasks", true);
+  await pause(w, "tasks", false);
+  assert.deepEqual((await projectOf(w)).uses?.map((s) => s.role).sort(), [
+    ...["agents", "code", "tasks"],
+  ]);
+  // Also after the owner removes the folder and adds it again.
+  const { sourceId, workspaceId } = before;
+  await w.post("projects/remove", { sourceId });
+  const again = await w.post("projects", {
+    ...{ sourceId, workspaceId, tasks: issues },
+  });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(
+    storedServices(w).map((s) => s.crashes),
+    [crashes],
+  );
+});
+
+test("A page of the version before changes nothing, and has to be refreshed", async (t) => {
+  const w = await world(t);
+  const before = storedServices(w);
+  const { origin } = w.page();
+  const old = { projectId: w.project.id, tools: ["paseo"], tasks: issues };
+  const requests: [string, object][] = [
+    ["projects/services", { ...old, app: crashes.app }],
+    ["projects/pause", { ...old, role: "crashes", paused: true }],
+  ];
+  for (const [path, body] of requests) {
+    // Its token is the one of the server that stopped.
+    const late = await fetch(origin + "/api/" + path, {
+      method: "POST",
+      headers: {
+        ...{ origin, "content-type": "application/json" },
+        "x-ducky-token": "old",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(late.status, 403);
+    assert.match((await late.json()).error, /^Refresh the dashboard/);
+    assert.equal((await w.post(path, body)).status, 400);
+  }
+  assert.equal((await w.get("trace?id=1&app=" + crashes.app)).status, 404);
+  assert.deepEqual(storedServices(w), before);
+  assert.equal((await w.get("snapshot")).status, 200);
 });
 
 test("The agents of a removed tool stay until they end, and then nothing asks it", async (t) => {
@@ -397,30 +459,63 @@ test("Only a service with several places lets the owner choose one", async (t) =
   assert.deepEqual(chosen, [["asana", "1"]]);
 });
 
-test("An agent about a crash starts in the project of the crash", async (t) => {
+test("An agent that the version before started from a report stays as it was", async (t) => {
   const w = await world(t);
-  const other = await w.addProject();
-  const request: GlobalRequest = {
-    ...{ requestId: uuid(70), orchestrator: "paseo", profile: "auto" },
-    ...{ provider: "codex", account: "codex", instructions: "Fix the crash." },
+  const requestId = uuid(70);
+  const agentId = "agent-" + requestId;
+  const cwd = join(w.trees, requestId);
+  const at = "2026-01-01T10:00:00.000Z";
+  const choice = {
+    orchestrator: "paseo",
+    profile: "auto" as const,
+    provider: "claude" as const,
   };
-  const places: string[] = [];
-  const [tool] = w.services.orchestrators;
-  const { launch } = tool;
-  tool.launch = (source, ...rest) => {
-    places.push(source.root);
-    return launch(source, ...rest);
-  };
-  const run = { ...request, type: "start", prompt: globalPrompt(request) };
-  assert.equal(
-    (await w.post("action", { ...run, projectId: "unknown" })).status,
-    404,
-  );
-  const { status, body } = await w.post("action", {
-    ...{ ...run, projectId: other.id },
+  const files = recordHome();
+  await w.restart(() => {
+    // It has no task and no pull request, only its project.
+    const store = openProjects(w.dbPath);
+    const run = { ...choice, requestId, account: "codex", instructions: "Fix" };
+    store.reserveGlobal(run, "digest", at);
+    store.confirmGlobal(requestId, agentId);
+    store.reserve(
+      {
+        ...{ ...choice, requestId, projectId: w.project.id, agentId },
+        ...{ createdAt: at, askedAt: at, status: "started" },
+      },
+      "digest",
+    );
+    store.close();
+    w.state.agents.push({
+      ...{ id: agentId, tool: "paseo", provider: "claude", account: "codex" },
+      ...{ title: "Fix the crash", parsableTitle: "", status: "done" },
+      ...{ updatedAt: at, cwd, path: cwd, reusable: true, unread: true },
+      launchId: requestId,
+    });
+    w.state.workspaces.push({
+      ...{ path: cwd, root: w.root, name: "Report", handle: cwd },
+    });
+    w.state.answers[agentId] = "Fixed.";
+    files.add(files.claude(agentId), claudeLine({ output: 9 }));
+    w.services.records = openRecords(files.home);
+    const [tool] = w.services.orchestrators;
+    tool.records = async (ids) =>
+      ids.map((id) => ({ agentId: id, provider: "claude", sessions: [id] }));
   });
-  assert.equal(status, 200, JSON.stringify(body));
-  assert.deepEqual(places, [other.sourceId]);
+  await w.observe();
+  const shown = async () =>
+    (await w.read()).agents.find((a) => a.id === agentId)!;
+  const agent = await shown();
+  assert.deepEqual(
+    [agent.title, agent.cwd, agent.progress?.kind],
+    ["Fix the crash", cwd, "unread"],
+  );
+  assert.equal((await w.get("answer?id=" + agentId)).body.text, "Fixed.");
+  const costs = await w.get("costs/project?project=" + w.project.id);
+  assert.equal(costs.status, 200);
+  assert.equal(costs.body.periods[0].bots[0].cost.tokens.output, 9);
+  const mark = { agentId, updatedAt: agent.updatedAt, finished: true };
+  assert.equal((await w.post("finished", mark)).status, 200);
+  assert.equal((await shown()).progress?.kind, "finished");
 });
 
 test("The services stay after a restart", async (t) => {

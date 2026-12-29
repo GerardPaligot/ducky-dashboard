@@ -40,6 +40,16 @@ test("the links from before the tabs had an address still work", () => {
   assert.equal(routeOf("#projects/one/tasks/12").taskId, "12");
 });
 
+test("the link of a tab that is gone opens the overview of its project", () => {
+  const overview = { ...nothing, projectId: "one" };
+  assert.deepEqual(routeOf("#projects/one/crashes"), overview);
+  assert.deepEqual(routeOf("#projects/one/crashes/tasks/12/costs"), {
+    ...{ ...overview, taskId: "12", line: "costs" },
+  });
+  // A project can have this name.
+  assert.equal(routeOf("#projects/crashes").projectId, "crashes");
+});
+
 test("the address of a task can name one of its lines", () => {
   for (const [hash, tab, taskId, line] of [
     ["#projects/one/tasks/12/decisions", "overview", "12", "decisions"],

@@ -9,7 +9,7 @@ import { type TaskSource } from "../shared/schema/tasks.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { tasksIn } from "../services/index.ts";
-import { crashesOff, usesTool } from "../shared/services.ts";
+import { usesTool } from "../shared/services.ts";
 import { folderRepository } from "../services/none/index.ts";
 import {
   hasCode,
@@ -52,13 +52,9 @@ type Place = Pick<ProjectServices["code"], "base" | "repository">;
 export function chosenFor(
   known: DuckyProject | undefined,
   { base = known?.services.code.base, repository }: Place,
-  {
-    app,
-    tasks,
-    tools,
-  }: Partial<ChosenServices> & Pick<ChosenServices, "tasks">,
+  { tasks, tools }: Partial<ChosenServices> & Pick<ChosenServices, "tasks">,
 ): ProjectServices {
-  const { agents, code, crashes, tasks: list } = known?.services ?? {};
+  const { agents, code, tasks: list } = known?.services ?? {};
   const removed = orchestratorId.options.filter(
     (tool) => known && tools && !tools.includes(tool) && usesTool(known, tool),
   );
@@ -83,7 +79,6 @@ export function chosenFor(
       ...(base && { base }),
       repository,
     },
-    crashes: app ? { ...(crashes?.app === app && crashes), app } : undefined,
   };
 }
 
@@ -162,7 +157,7 @@ export async function changeServices(
   const project = find();
   if (!project) return refuse(404, notInDucky);
   const { sourceId } = project;
-  const { app, tasks } = wanted;
+  const { tasks } = wanted;
   const isSame = sameSource(project.tasks, tasks);
   // Code is one choice for the whole folder, because its projects share their worktrees.
   const isAlone = code === "none";
@@ -240,8 +235,6 @@ export async function changeServices(
   const { name = shortName(repository) } = isSame
     ? project
     : await services.checkTasks({ repository, tasks });
-  if (app && app !== project.services.crashes?.app)
-    await services.checkApp(app);
   const { catalog: listed, source } = missing.length
     ? await register(
         everyTool,
@@ -292,10 +285,7 @@ export async function changeServices(
       if (other.id !== projectId)
         projects.rebind({
           ...{ ...other, repository },
-          services: chosenFor(other, place, {
-            tasks: other.tasks,
-            app: other.services.crashes?.app,
-          }),
+          services: chosenFor(other, place, { tasks: other.tasks }),
         });
   return ok({ project: changed });
 }
@@ -307,7 +297,6 @@ export function pauseService(
   const project = projects.list().find((p) => p.id === projectId);
   if (!project) return refuse(404, notInDucky);
   const service = project.services[role];
-  if (!service) return refuse(409, crashesOff());
   // A second click changes nothing.
   if (!!service.pausedAt === paused) return ok();
   const at = new Date().toISOString();

@@ -7,7 +7,6 @@ import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
 import * as ended from "./data/completions.ts";
 import { health } from "./data/health.ts";
-import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
 import * as largest from "./data/largest.ts";
 import * as planned from "./data/planned.ts";
@@ -78,7 +77,6 @@ let data = team.withFollowers({
   completions: ended.completions,
   errors: {},
   health,
-  issues,
   lessons: { list: learned.lessons, weekly: [] },
   limits: {
     ...recipes.limits,

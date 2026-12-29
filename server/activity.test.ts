@@ -50,7 +50,6 @@ const data = (more: Partial<Snapshot>): Snapshot => ({
   agents: [],
   prs: [],
   tasks: [],
-  issues: [],
   errors: {},
   ...more,
 });

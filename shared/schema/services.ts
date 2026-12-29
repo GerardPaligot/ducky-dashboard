@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { crashServices, shownServices } from "../../services/index.ts";
+import { shownServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
 // What a project can use a service for, in the order of the page.
-export const role = z.enum(["agents", "tasks", "code", "crashes"]);
+export const role = z.enum(["agents", "tasks", "code"]);
 
 export type Role = z.infer<typeof role>;
 
@@ -13,11 +13,6 @@ export type Role = z.infer<typeof role>;
 export const pausable = role.exclude(["agents"]);
 
 export type Pausable = z.infer<typeof pausable>;
-
-// The ID of an app, in the form of the service that has its crashes.
-export const appId = text.refine((id) =>
-  crashServices().some((s) => s.isApp(id)),
-);
 
 // `resumedAt` keeps a wait from counting the time of the last pause.
 const pause = {
@@ -47,8 +42,6 @@ export const projectServices = z.object({
     base: text.optional(),
     ...pause,
   }),
-  // Absent when the project shows no crashes.
-  crashes: z.object({ app: appId, ...pause }).optional(),
 });
 
 export type ProjectServices = z.infer<typeof projectServices>;
@@ -81,7 +74,6 @@ export const chosenServices = z.strictObject({
   tools: z.array(orchestratorId).max(orchestratorId.options.length),
   tasks: taskSource,
   code: z.literal("none").optional(),
-  app: appId.optional(),
 });
 
 export type ChosenServices = z.infer<typeof chosenServices>;

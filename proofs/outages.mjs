@@ -201,7 +201,7 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
   await map.getByText("The workspace is gone.").waitFor();
 
   // A run without a project needs the followed one, unless a tool only is silent.
-  const investigate = async (sources, reason) => {
+  const refused = async (sources, reason) => {
     synthetic.sources = sources;
     await button("Refresh").click();
     await openTask("Synthetic task");
@@ -211,6 +211,6 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
     await button("Close").click();
   };
   const other = { ...source, canStart: false };
-  await investigate([other], "Add the project of DUCKY_REPOSITORY to Ducky");
-  await investigate([{ ...other, canStart: true, outage }], outage.reason);
+  await refused([other], "Add the project of DUCKY_REPOSITORY to Ducky");
+  await refused([{ ...other, canStart: true, outage }], outage.reason);
 });

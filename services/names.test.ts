@@ -15,7 +15,6 @@ const names: Record<string, RegExp> = {
   github: /github|\bgh\b/gi,
   orca: /\borca\b|orca[A-Z]/gi,
   paseo: /paseo/gi,
-  "play-console": /play.?console|vitals|\buv\b/gi,
 };
 
 // The files that may name one, with what each may say and why.
