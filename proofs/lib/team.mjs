@@ -49,7 +49,7 @@ export const isFocused = (target) =>
 export async function press(target, { go = "Tab", use = "Enter" } = {}) {
   const { keyboard } = target.page();
   await target.waitFor();
-  for (let i = 0; i < 90 && !(await isFocused(target)); i++)
+  for (let i = 0; i < 100 && !(await isFocused(target)); i++)
     await keyboard.press(go);
   if (!(await isFocused(target))) throw new Error(`${go} does not reach it.`);
   await keyboard.press(use);

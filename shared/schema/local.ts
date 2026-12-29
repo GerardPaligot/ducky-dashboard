@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { commitId, oneLineOf, resourceId, text, visible } from "./basics.ts";
 import { findingKind } from "./finding-kinds.ts";
+import { part } from "./parts.ts";
 import { proof } from "./proofs.ts";
 import { localReport, sentReport } from "./reports.ts";
 
@@ -73,6 +74,8 @@ export const sentReview = z.strictObject({
         ...{ ...found, secret: z.boolean().optional() },
         // Only an older prompt does not ask for the kind.
         ...{ kind: findingKind.optional(), proof: proof.optional() },
+        // Only a prompt that names its parts asks for it.
+        part: part.optional(),
       }),
     )
     .max(mostFound),
@@ -123,6 +126,8 @@ export const localFinding = z.object({
   proof: proof.optional(),
   // Absent for one from before the kinds, which is corrected as a bug.
   kind: findingKind.optional(),
+  // Only the Architect has parts, and none before they came.
+  part: part.optional(),
   // Its project corrects only the bugs and the missing tests. Nobody gets this one before
   // the owner asks for it.
   toRead: z.literal(true).optional(),

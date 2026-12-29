@@ -183,7 +183,7 @@ export const authorOf = (
 export const stepsById = ({ steps }: Pick<Results, "steps">) =>
   new Map(steps.map((s) => [s.id, s]));
 
-function fatesOf(findings: ResultFinding[]) {
+export function fatesOf(findings: ResultFinding[]) {
   const fates = counts(outcomes);
   for (const finding of findings) fates[outcomeOf(finding)].push(finding);
   return fates;

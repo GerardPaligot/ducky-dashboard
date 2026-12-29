@@ -17,7 +17,7 @@ Each use has a `review` property. It says if the use is a review, and if it can 
 - `shared/simplify.ts`: the simplification of a pull request, and of existing code.
 - `shared/documentation.ts`: the three uses of the Documenter.
 - `shared/security.ts`: the three uses of the Guardian. The review ends its answer with the line "Older problems: none" or "some", because GitHub must not have a problem that is already in the default branch. `olderProblem` reads this line for the [label of the agent](progress.md). A public repository adds one rule: a comment does not say how to use the problem. Each finding of this review goes on a line of the diff, or on the closest one, because only an open comment holds back a [merge without a click](merge.md#without-a-click). The prompt of this review is close to the limit in `promptLimit` with the longest instructions, so a new sentence needs another one to go.
-- `shared/architecture.ts`: the comparison with the [design](designs.md).
+- `shared/architecture.ts`: the review of the Architect, with the comparison with the [design](designs.md). `shared/parts.ts` has its [parts](reviews.md#the-parts-of-the-architect) and their limits. Its prompt is close to the limit in `promptLimit` too.
 - `shared/designs.ts`: the [design](designs.md). Only the kind that writes one has a `format`.
 - `shared/chat.ts`: the rules of the [conversations of a project](chat.md), and the instructions of the first Assistant and of the [Chief of Staff](roadmaps.md).
 

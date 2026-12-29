@@ -4,6 +4,7 @@ import { tasksIn } from "../../services/index.ts";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
+import { bugTestUses } from "../../shared/bug-tests.ts";
 import { chatJobs } from "../../shared/chat.ts";
 import {
   defaultFormat,
@@ -86,6 +87,7 @@ export const Uses = ({
 }) => (
   <ul className="uses" aria-label={`What ${kindOf(kind).name} means`}>
     {usesOf(kind)
+      .filter((use) => !bugTestUses.includes(use))
       .filter((use) => !stays || runsWithoutPull(use))
       .map((use) => {
         const { description, use: name } = profileOf(use);
@@ -103,7 +105,7 @@ export const Uses = ({
 type Look = Pick<Bot, "name" | "picture" | "instructions">;
 
 // The bot of My team that this one follows, and what its project adds.
-function followedBy(bot: Bot, data: Snapshot) {
+export function followedBy(bot: Bot, data: Snapshot) {
   const link = linkOf(data, bot.sourceId)?.bots.find(
     (l) => l.id === bot.id && !l.as,
   );

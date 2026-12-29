@@ -152,13 +152,13 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     reasoning: "high",
     instructions: "Fix issue",
   };
-  const start = { ...request, type: "start", prompt: globalPrompt(request) };
+  const start = {
+    ...{ ...request, type: "start", prompt: globalPrompt(request) },
+    sourceId: path,
+  };
   const early = await post(start);
   assert.equal(early.status, 403);
-  assert.equal(
-    (await early.json()).error,
-    "Add the project of DUCKY_REPOSITORY to Ducky first.",
-  );
+  assert.equal((await early.json()).error, "Add this project to Ducky first.");
   assert.deepEqual(
     await (
       await fetch(origin + "/api/models?orchestrator=paseo&provider=codex")
@@ -215,6 +215,9 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     { profile: "reviewer" },
   ])
     assert.ok(!(await post({ ...start, ...change })).ok);
+  const nowhere = await post({ ...start, sourceId: undefined });
+  assert.equal(nowhere.status, 400);
+  assert.equal((await nowhere.json()).error, "Choose a project.");
   assert.equal(calls.length, 0);
   assert.deepEqual(await (await post(start)).json(), { id });
   assert.deepEqual(await (await post(start)).json(), { id });
@@ -1209,10 +1212,11 @@ test("A run from outside a project runs in the project its task is bound to", as
   assert.equal(started.status, 200);
   assert.deepEqual(f.creates, ["tools"]);
   assert.deepEqual(f.runs, ["tools-new"]);
-  const unbound: GlobalRequest = {
+  const unbound: Run = {
     ...request,
     requestId: crypto.randomUUID(),
     taskId: "99",
+    sourceId: path,
   };
   assert.equal(
     (
@@ -1263,7 +1267,7 @@ test("A run with a bot is refused when its task has no project any more", async 
   };
   const saved = await f.send("bots", { type: "save", bots: [bot] });
   assert.equal(saved.status, 200);
-  const run = { ...myTask(), taskId: "99" };
+  const run = { ...myTask(), taskId: "99", sourceId: path };
   const chosen = { id: bot.id, instructions: "" };
   const refused = await f.send("action", startRun({ ...run, bot: chosen }));
   assert.equal(refused.status, 409);
@@ -1289,7 +1293,7 @@ test("A run on a task without a project clears its earlier agent", async (t) => 
     (await f.get("snapshot")).agents.find(
       (a: { id: string }) => a.id === "earlier",
     ).cleared;
-  const run = { ...myTask(), taskId: "99" };
+  const run = { ...myTask(), taskId: "99", sourceId: path };
   assert.equal(await cleared(), undefined);
   assert.equal((await f.send("action", startRun(run))).status, 200);
   assert.equal(
@@ -1367,7 +1371,9 @@ test("Importing a replacement workspace rebinds an archived workspace's project"
   assert.equal(projects[0].outage, undefined);
 });
 
-const myTask = (): GlobalRequest => ({
+// The page sends the project beside the request.
+type Run = GlobalRequest & { sourceId?: string };
+const myTask = (): Run => ({
   requestId: crypto.randomUUID(),
   orchestrator: "paseo",
   provider: "codex",
@@ -1375,7 +1381,7 @@ const myTask = (): GlobalRequest => ({
   taskId: "42",
   instructions: "",
 });
-const startRun = (request: GlobalRequest) => ({
+const startRun = (request: Run) => ({
   ...request,
   type: "start",
   prompt: globalPrompt(request),
@@ -1390,7 +1396,8 @@ test("A run is refused, not sent to this checkout, when a binding cannot be read
   assert.equal((await f.send("action", startRun(myTask()))).status, 502);
   assert.deepEqual(f.creates, []);
   f.state.errors = {};
-  assert.equal((await f.send("action", startRun(myTask()))).status, 200);
+  const run = { ...myTask(), sourceId: path };
+  assert.equal((await f.send("action", startRun(run))).status, 200);
   assert.deepEqual(f.creates, ["checkout"]);
 });
 
@@ -1600,9 +1607,7 @@ test("A PR from a fork is never tested, looked at or simplified, because the age
       orchestrator: "paseo",
       provider: "claude",
       account: "claude",
-      profile,
-      taskId,
-      prNumber: 7,
+      ...{ profile, taskId, prNumber: 7 },
       revision: f.toolsPR.headRefOid,
       instructions: "",
     };
@@ -1749,8 +1754,14 @@ test("Overview offers the same idle agents for reuse as their project", async (t
       eligibleAgents(await f.get(route), project.id).map((a) => a.id),
       ["one"],
     );
-  // A bare number in another repository's title must not match this checkout's PR.
-  assert.equal((await f.get("snapshot")).agents[0].prNumber, undefined);
+  // A number in a title is one of the repository where the agent works.
+  // This checkout has no linked project that could name it.
+  f.inventory.push({ ...f.inventory[0], id: "two", cwd: path });
+  const { agents } = await f.get("snapshot");
+  assert.deepEqual(
+    agents.map((a: { prRepository?: string }) => a.prRepository),
+    ["example/tools", "example/android"],
+  );
 });
 
 test("A bound parent task starts in its project, not in this checkout", async (t) => {
@@ -1841,7 +1852,8 @@ test("A task bound in a tool that is down does not start in this checkout", asyn
   assert.deepEqual(f.creates, []);
   // A task that is in no binding still starts.
   f.state.tasks = false;
-  assert.equal((await f.send("action", startRun(myTask()))).status, 200);
+  const run = { ...myTask(), sourceId: path };
+  assert.equal((await f.send("action", startRun(run))).status, 200);
   assert.deepEqual(f.creates, ["checkout"]);
 });
 
@@ -1851,10 +1863,11 @@ test("An Orca run from outside a project stays linked to its task", async (t) =>
     orca.state.confirms = confirms;
     const f = await bound([orca.tool]);
     t.after(() => f.server.close());
-    const request: GlobalRequest = {
+    const request: Run = {
       ...myTask(),
       orchestrator: "orca",
       taskId: "99",
+      sourceId: path,
     };
     const started = await f.send("action", startRun(request));
     assert.equal(started.status, confirms ? 200 : 502);

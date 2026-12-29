@@ -13,6 +13,8 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { reviewAsks, timesAsked } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
+import { partsAsked, problemsOfParts } from "../shared/parts.ts";
+import { type Part } from "../shared/schema/parts.ts";
 import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
 import {
   countBugs,
@@ -174,7 +176,8 @@ export function giveReport(
     way?: ReportWay;
   },
 ) {
-  const rules = reportRules(way, profile);
+  const parts = partsAsked(prompt, stores.workflows.run(runId), requestId);
+  const rules = reportRules(way, profile, parts);
   // Its prompt has its key already.
   if (way !== "alone")
     return giveKey(stores, address, requestId, prompt, runId) + "\n" + rules;
@@ -232,8 +235,8 @@ export async function describeReports(
       const found = reports.find((r) => r.id === id);
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
-      const { bugs, checked, commit, criteria, findings, notChecked } = found;
-      const { said } = found;
+      const { bugs, checked, commit, criteria, findings, goals } = found;
+      const { notChecked, parts, principles, said } = found;
       const tests = found.tests && reportLabel(found);
       return {
         ...who,
@@ -241,6 +244,7 @@ export async function describeReports(
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
           ...{ checked, notChecked, criteria, findings, said, tests, bugs },
+          ...{ parts, principles, goals },
         },
       };
     }),
@@ -281,10 +285,10 @@ export const describeAsks = (
   };
 };
 
-export const howToReport = (profile: ProfileId) => ({
+export const howToReport = (profile: ProfileId, parts?: Part[]) => ({
   send: `POST ${reviewPath} once, as JSON.`,
-  report: reportFormat("alone", profile),
-  rules: reportLimits(profile),
+  report: reportFormat("alone", profile, parts),
+  rules: reportLimits(profile, parts),
 });
 
 // The words of a text that can be the name of a file, without a line.
@@ -319,8 +323,8 @@ export async function problemsIn(
   const { profile, record, step } = work;
   const reviews = canPost(profile);
   const bugs = bugsOf(work, report);
-  const { checked, commit, criteria = [] } = report;
-  const { findings, notChecked } = report;
+  const { checked, commit, criteria = [], findings, notChecked } = report;
+  const { goals = [], parts, principles = [] } = report;
   const said = Array.isArray(findings) ? findings : [];
   const texts = [
     ...checked.flatMap(({ how, result, what }, i) =>
@@ -339,6 +343,15 @@ export async function problemsIn(
     ...(bugs?.tried ?? []).flatMap(({ about, caughtBy = "" }, i) =>
       Object.entries({ about, caughtBy }).map(([name, text]) => ({
         ...{ at: `report.bugs.tried.${i}.${name}`, text },
+      })),
+    ),
+    ...(parts ?? []).map(({ checked: text }, i) => ({
+      ...{ at: `report.parts.${i}.checked`, text },
+    })),
+    ...principles.map((text, i) => ({ at: `report.principles.${i}`, text })),
+    ...goals.flatMap(({ goal, unit, why = "" }, i) =>
+      Object.entries({ goal, unit, why }).map(([name, text]) => ({
+        ...{ at: `report.goals.${i}.${name}`, text },
       })),
     ),
     ...said.flatMap(({ about, proof }, i) =>
@@ -394,6 +407,12 @@ export async function problemsIn(
         ...{ at: `report.findings.${i}.${at}`, problem },
       })),
     ]),
+    // The findings of a review in Ducky are beside its report, and checked there.
+    ...problemsOfParts(
+      way === "alone" ? said : [],
+      parts ?? [],
+      record.parts,
+    ).map(({ at, problem }) => ({ at: "report." + at, problem })),
     ...(testsProduct(profile) && !criteria.length
       ? [
           {
@@ -469,7 +488,7 @@ export async function describeReport(
     withoutAddresses({
       readAt: new Date().toISOString(),
       commit: canPost(profile) ? record.revision : undefined,
-      how: howToReport(profile),
+      how: howToReport(profile, record.parts),
       only: `This key takes one report at ${reviewPath}, and opens nothing else.`,
     }),
   );
@@ -497,7 +516,7 @@ export async function receiveReport(
   if (problems.length)
     return incorrect(
       "Ducky did not take this report. Correct it and send it again.",
-      ...([problems, howToReport(work.profile)] as const),
+      ...([problems, howToReport(work.profile, work.record.parts)] as const),
     );
   // Something can have happened while the tools answered.
   const meanwhile = known();

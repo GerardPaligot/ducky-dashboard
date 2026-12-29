@@ -600,7 +600,6 @@ test("The draft choice is remembered, and a push does not change it", async (t) 
 });
 
 test("An issue of the repository is the task of the pull request", async (t) => {
-  // Titles are read only in the followed checkout.
   const f = authored(checkout);
   update(f, "author", {
     labels: {},

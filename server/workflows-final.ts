@@ -373,7 +373,14 @@ export function createFinal(
         {
           ...{ mergedAt, stopped },
           onlyYou: () => whyOnlyYou(run, check, repository),
-          guarded: () => checks.mergingOf(sourceId).guarded,
+          guarded: () => [
+            ...checks.mergingOf(sourceId).guarded,
+            // They decide how every later agent chooses, also before they exist.
+            ...projects
+              .list()
+              .filter((p) => p.sourceId === sourceId)
+              .flatMap((p) => Object.values(stores.compass.pathsOf(p.id))),
+          ],
           begin: () =>
             workflows.note(run.id, check, {
               ...{ kind: "merging", at: new Date().toISOString() },

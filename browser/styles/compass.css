@@ -1,0 +1,156 @@
+.compass-panel {
+  width: min(720px, 95vw);
+}
+.compass {
+  display: grid;
+}
+.popup .compass > details {
+  margin-top: 22px;
+}
+.compass > *,
+.compass-proposal {
+  min-width: 0;
+}
+.compass-proposal {
+  display: grid;
+  gap: 12px;
+}
+.compass-proposal:focus {
+  outline: none;
+}
+.compass h3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 560;
+}
+.compass h4 {
+  font-weight: 560;
+}
+.popup .compass p {
+  margin: 0;
+}
+.popup .compass .failed {
+  margin-top: 10px;
+}
+.popup .compass-proposal > .failed {
+  margin-top: 0;
+}
+.popup .compass .result-link {
+  margin: 0;
+}
+.compass .result-link code {
+  color: inherit;
+}
+.compass h3 + .muted,
+.compass .muted + .panel {
+  margin-top: 6px;
+}
+.popup .compass .lesson-state {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.compass ol > li + li {
+  border-top: 1px solid var(--stroke);
+}
+.compass-text {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.compass-text > div {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 8px;
+}
+.compass-text dt {
+  color: var(--dim);
+  font-size: 12px;
+}
+.compass-fields {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.popup .compass-fields label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+}
+.popup .compass-fields input {
+  margin: 0;
+}
+.compass-fields button {
+  justify-self: start;
+}
+.compass textarea {
+  min-height: 38px;
+  margin: 0;
+  field-sizing: content;
+}
+.compass-options + textarea {
+  margin-top: 10px;
+}
+.compass-options > button {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+  text-align: left;
+}
+.compass details {
+  margin-top: 8px;
+}
+.compass summary {
+  cursor: pointer;
+}
+.compass pre {
+  overflow-x: auto;
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+.compass-sources {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+.compass-sources li {
+  display: grid;
+  gap: 2px;
+}
+.popup .compass-sources a {
+  justify-self: start;
+  margin: 0;
+}
+.compass-asked {
+  white-space: pre-line;
+}
+.compass-moves {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.compass-cases {
+  margin-block: 10px;
+  border-block: 1px solid var(--stroke);
+}
+.compass-cases > li {
+  padding-block: 12px;
+}
+.compass [aria-disabled="true"] {
+  opacity: 0.5;
+}
+@media (max-width: 670px) {
+  .compass-text > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .compass button:not(.explain, .inline-action),
+  .compass summary {
+    min-height: 40px;
+  }
+  .compass-moves > button {
+    min-width: 40px;
+  }
+}

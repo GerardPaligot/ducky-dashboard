@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { profiles, canPost } from "../shared/schema/profiles.ts";
+import { partHead } from "../shared/parts.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { inReview, setPlace } from "./local.fixture.ts";
 import {
@@ -81,6 +82,25 @@ test("Who the final check asks for a proof has all its findings corrected", () =
     );
   assert.match(rules(step), toText);
   assert.doesNotMatch(rules(asked), toText);
+});
+
+test("Only who reviews in parts gets their rules, and not when it is asked for a proof", () => {
+  const [step, asked] = [uuid(90), uuid(91)];
+  const run = {
+    next: { review: [{ requestId: step }] },
+  } as unknown as Run;
+  const rules = (prompt: string, requestId: string) =>
+    giveKinds(
+      prompt,
+      { profile: "architecture-reviewer", requestId, comments: undefined },
+      { inDucky: true, run },
+    );
+  const heads = `Look.\n${partHead("architecture")}: rules.\n${partHead("simplicity")}: code.`;
+  const ruled = rules(heads, step);
+  assert.match(ruled, /exactly one part: architecture, simplicity\./);
+  assert.ok(ruled.indexOf(head) < ruled.indexOf("exactly one part"));
+  assert.doesNotMatch(rules(heads, asked), /exactly one part/);
+  assert.doesNotMatch(rules("Look.", step), /exactly one part/);
 });
 
 test("Each use that reviews has the rules of its own launch", () => {

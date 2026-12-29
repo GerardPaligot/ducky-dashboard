@@ -114,10 +114,10 @@ test("A check of the tests needs a newer release, in a workflow, alone and saved
   for (const launch of [alone, next as ApprovedLaunch]) {
     const db = new DatabaseSync(":memory:");
     raiseForLaunch(db, launch);
-    assert.equal(formatOf(db), 27);
+    assert.equal(formatOf(db), 29);
     db.close();
-    assert.equal(knowsLaunch(26, launch), false);
-    assert.equal(knowsLaunch(27, launch), true);
+    assert.equal(knowsLaunch(28, launch), false);
+    assert.equal(knowsLaunch(29, launch), true);
   }
   const db = openWorkflows(":memory:");
   const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -148,7 +148,7 @@ test("A saved workflow needs a newer release only with this choice", () => {
     return format;
   };
   assert.equal(raised(), 0);
-  assert.equal(raised({ [crypto.randomUUID()]: "test-checker" }), 27);
+  assert.equal(raised({ [crypto.randomUUID()]: "test-checker" }), 29);
 });
 
 test("A review of the interface needs a newer release, in a workflow and alone", () => {
@@ -162,6 +162,18 @@ test("A review of the interface needs a newer release, in a workflow and alone",
     // A restore leaves it out of the copy of the release before.
     assert.equal(knowsLaunch(25, launch), false);
     assert.equal(knowsLaunch(26, launch), true);
+  }
+});
+
+test("A test on known bugs needs a newer release", () => {
+  for (const profile of ["commit-reviewer", "finding-matcher"] as const) {
+    const launch = { profile, prompt: "" } as ApprovedLaunch;
+    const db = new DatabaseSync(":memory:");
+    raiseForLaunch(db, launch);
+    assert.equal(formatOf(db), 28);
+    db.close();
+    assert.equal(knowsLaunch(27, launch), false);
+    assert.equal(knowsLaunch(28, launch), true);
   }
 });
 

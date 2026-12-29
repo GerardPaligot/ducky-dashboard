@@ -38,7 +38,6 @@ export const source: SourceProject = {
   name: "Recipes",
   repository,
   workspaceCount: 1,
-  canStart: false,
   workspaces: [{ id: "ws-6", name: "Main" }],
 };
 

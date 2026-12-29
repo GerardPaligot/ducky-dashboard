@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -325,7 +326,7 @@ echo "Failed test: a.test.ts · first"; echo "Failed test: b.test.ts · second";
     f.plist(f.app);
     const refused = await f.run("local");
     assert.equal(refused.ok, false);
-    assert.match(refused.text, /remote:setup/);
+    assert.match(refused.text, /npm run setup/);
     assert.equal(f.linked("current"), false);
   });
 
@@ -483,7 +484,7 @@ echo "Failed test: a.test.ts · first"; echo "Failed test: b.test.ts · second";
     for (let i = 0; i < 2; i++) {
       const refused = await f.run();
       assert.equal(refused.ok, false);
-      assert.match(refused.text, /remote:setup[^]*npm run release/);
+      assert.match(refused.text, /npm run setup\nnpm run release/);
       assert.equal(await f.page(), "one");
       assert.deepEqual(f.kept(), [one]);
     }
@@ -656,6 +657,74 @@ echo "Failed test: a.test.ts · first"; echo "Failed test: b.test.ts · second";
     assert.equal((await f.run("update", two)).ok, false);
     assert.equal(await f.page(), "one");
     assert.equal(f.sql("SELECT value FROM note")[0].value, "later");
+  });
+
+  for (const more of ["", "remote access"])
+    test(`An update, a return and a restore keep the service${more && " with its " + more}`, async (t) => {
+      const f = await world(t);
+      const row = (name: string, value: string) =>
+        `<key>${name}</key><string>${value}</string>`;
+      if (more)
+        f.plist(
+          join(f.app, "../home/.ducky/current"),
+          f.serverLog,
+          row("DUCKY_PUBLIC_ORIGIN", "https://ducky.example.com") +
+            row("DUCKY_REMOTE_PORT", "4180"),
+        );
+      const services = readFileSync(setup, "utf8");
+      const one = await f.release("one", { services });
+      const before = readFileSync(f.service, "utf8");
+      const two = f.commit("two", { services });
+      f.publish([two, "SUCCESS"], [one, "SUCCESS"]);
+      // The same services need no command.
+      const updated = await f.run();
+      assert.ok(updated.ok, updated.text);
+      assert.doesNotMatch(updated.text, /npm run/);
+      assert.equal(await f.page(), "two");
+      assert.ok((await f.run("rollback")).ok);
+      assert.equal(await f.page(), "one");
+      const restored = await f.run("restore", `release-${two}.sqlite`);
+      assert.ok(restored.ok, restored.text);
+      assert.equal(await f.page(), "one");
+      assert.equal(readFileSync(f.service, "utf8"), before);
+    });
+
+  test("A restart keeps the version, and needs one", async (t) => {
+    const f = await world(t);
+    const none = await f.run("restart");
+    assert.equal(none.ok, false);
+    assert.match(none.text, /No version is installed/);
+    const one = await f.release("one");
+    f.commit("two");
+    const done = await f.run("restart");
+    assert.ok(done.ok, done.text);
+    assert.deepEqual(f.starts(), [one, one]);
+    assert.equal(f.progress()?.step, "done");
+    assert.doesNotMatch((await f.run("unknown")).text, /restart|stop/);
+  });
+
+  test("A stop waits for a launch, and works on what a broken installation left", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one", { sending: 1 });
+    const refused = await f.run("stop");
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /did not finish/);
+    assert.equal(await f.page(), "one");
+
+    // Without its file, the port of the environment says where to ask.
+    rmSync(f.service);
+    assert.equal((await f.run("stop")).ok, false);
+    assert.ok(f.isRunning());
+    rmSync(join(f.app, "../home/.ducky/current"));
+    const progress = f.progress();
+    const done = await f.run("stop");
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /Ducky is stopped/);
+    assert.doesNotMatch(done.text, /is live/);
+    assert.equal(f.isRunning(), false);
+    assert.deepEqual(f.progress(), progress);
+    assert.ok((await f.run("stop")).ok);
+    assert.deepEqual(f.kept(), [one]);
   });
 
   test("Listing the copies is not reported as a failed release", async (t) => {

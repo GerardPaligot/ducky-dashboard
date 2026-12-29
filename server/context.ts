@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Git } from "./git.ts";
+import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
@@ -11,15 +12,19 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
+import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees } from "./cleanup-list.ts";
 import { removeWorktree } from "./cleanup-remove.ts";
 import { findEnd, findJudge, giveEnd } from "./completions.ts";
+import { namesOf } from "./compass-files.ts";
 import { createCosts } from "./costs.ts";
 import { undecided } from "./decisions.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
+import { createChoices } from "./choices.ts";
+import { createCompass } from "./compass.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -81,7 +86,7 @@ export function createContext(
       ?.services.code.base;
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
-  const services = Object.create(given, {
+  const services: Services = Object.create(given, {
     git: {
       get: () => {
         const { git } = given;
@@ -89,6 +94,9 @@ export function createContext(
         gits.set(git, known);
         return known;
       },
+    },
+    compassNames: {
+      value: (project: DuckyProject) => namesOf({ services, stores }, project),
     },
   }) as Services;
   const without = () => {
@@ -181,6 +189,25 @@ export function createContext(
       .list()
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
+    const guides = [
+      ...stores.compass.proposals.list(),
+      ...stores.compass.tests.list(),
+    ]
+      .filter((c) => c.projectId === projectId)
+      .flatMap(({ id, state }) =>
+        state.kind === "working" || state.kind === "writing"
+          ? [id]
+          : state.kind === "testing"
+            ? [state.launch]
+            : [],
+      )
+      .map((id) => projects.assignment(id));
+    const testers = stores.bugTests
+      .running()
+      .filter((test) => test.projectId === projectId)
+      .flatMap((test) => jobsOf(test))
+      .filter((job) => job.state === "working")
+      .map((job) => projects.assignment(job.id));
     const enders = stores.completions
       .open()
       .filter((c) => c.projectId === projectId && c.events.length > 0)
@@ -192,9 +219,15 @@ export function createContext(
       .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
       .map((id) => projects.assignment(id));
     return new Set(
-      [...steps, ...launches, ...designers, ...enders, ...learners].flatMap(
-        (step) => step?.orchestrator ?? [],
-      ),
+      [
+        ...steps,
+        ...launches,
+        ...designers,
+        ...enders,
+        ...learners,
+        ...guides,
+        ...testers,
+      ].flatMap((step) => step?.orchestrator ?? []),
     );
   };
   // What each tool listed when it last answered, and when.
@@ -325,7 +358,10 @@ export function createContext(
     overlaps.show,
     images.shown,
     (visible) => roadmapEngine.shown(visible),
-    (visible) => lessonEngine.shown(visible),
+    (visible) => ({
+      lessons: lessonEngine.shown(visible),
+      compass: compassEngine.shown(visible),
+    }),
     talks,
     csrf,
     (agent) => workflowEngine.asksInTask(agent),
@@ -366,12 +402,22 @@ export function createContext(
     designEngine,
     directory,
   );
-  const lessonEngine = createLessons(
-    ...([services, stores, slots, workflowEngine.turnOf, directory] as const),
-    (project, catalog) => snapshots.projectSnapshot(project, catalog),
-    () => overview.recent(),
-    address,
+  const proposing = {
+    ...{ services, stores, turnOf: workflowEngine.turnOf, directory, address },
+    projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
+      snapshots.projectSnapshot(project, catalog),
+  };
+  const lessonEngine = createLessons(proposing, slots, () => overview.recent());
+  const choiceEngine = createChoices(stores);
+  const compassEngine = createCompass(proposing, choiceEngine, () =>
+    overview.recent(),
   );
+  const bugTestEngine = createBugTests({
+    ...{ services, stores, slots, directory, address },
+    ...{ costEngine, resultEngine, turnOf: workflowEngine.turnOf },
+    projectSnapshot: (project, catalog) =>
+      snapshots.projectSnapshot(project, catalog),
+  });
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string) {
     const catalog = await view();
@@ -469,7 +515,7 @@ export function createContext(
     workflowEngine,
     resultEngine,
     roadmapEngine,
-    lessonEngine,
+    ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     quotaReader,
     slots,
     address,
@@ -479,9 +525,12 @@ export function createContext(
     findEnd: (key: string) => findEnd(stores, key),
     findJudge: (key: string) => findJudge(stores, key),
     findFix: (key: string) => findFix(stores, key),
-    findReview: (key: string) => findReview(stores, key),
+    findReview: (key: string) =>
+      findReview(stores, key) ?? bugTestEngine.findReview(key),
+    findComparison: bugTestEngine.findComparison,
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
+    findCompass: compassEngine.find,
     findTalk: (key: string) => findTalk(stores, key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {

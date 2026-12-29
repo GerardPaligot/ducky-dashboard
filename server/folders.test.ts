@@ -685,34 +685,35 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.equal((await w.post("projects/remove", {})).status, 400);
   });
 
-  test("The followed project says if it is in Ducky, also when no tool lists it", async (t) => {
+  test("A run outside a project needs a project of Ducky that a tool still has", async (t) => {
     const w = await world(t);
-    const place = async () => {
+    const place = async (sourceId?: string) => {
       const request = {
         ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" as const },
         ...{ provider: "codex" as const, profile: "auto" as const },
         instructions: "Fix it",
       };
-      const run = { ...request, type: "start", prompt: globalPrompt(request) };
-      return (await w.post("action", run)).body.error;
+      const prompt = globalPrompt(request);
+      const run = { ...request, type: "start", prompt, sourceId };
+      const { status, body } = await w.post("action", run);
+      return [status, body.error];
     };
-    assert.equal(
-      await place(),
-      "Add the project of DUCKY_REPOSITORY to Ducky first.",
-    );
+    assert.deepEqual(await place(), [400, "Choose a project."]);
+    const absent = [403, "Add this project to Ducky first."];
+    assert.deepEqual(await place(checkout), absent);
     w.store.enable(checkout);
-    assert.deepEqual(
-      (await w.sources()).map((s) => [s.canStart, s.orchestrators, s.outage]),
-      [[true, [], undefined]],
-    );
-    assert.match(await place(), /^No agent tool has the current repository/);
+    // One project is no reason to choose it for the owner.
+    assert.deepEqual(await place(), [400, "Choose a project."]);
+    assert.deepEqual(await place(checkout), [
+      409,
+      "No agent tool has this project any more. Choose Add project and its folder.",
+    ]);
     w.state.orca = "silent";
-    assert.match(await place(), /^Ducky could not check Orca/);
+    const [status, error] = await place(checkout);
+    assert.equal(status, 502);
+    assert.match(error, /^Ducky could not check Orca/);
     await w.post("projects/remove", { sourceId: checkout });
-    assert.equal(
-      await place(),
-      "Add the project of DUCKY_REPOSITORY to Ducky first.",
-    );
+    assert.deepEqual(await place(checkout), absent);
   });
 });
 

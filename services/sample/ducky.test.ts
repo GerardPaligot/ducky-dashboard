@@ -35,7 +35,7 @@ test("A task goes from its start to its merge in a service that Ducky does not k
       remote: "git@sample.test:example/app.git",
       tasks: () => ({ tracker: "sample" }),
       idOf: (number) => `${repository}/${number}`,
-      reads: createSources(hub.run, memory.git),
+      reads: createSources(hub.run),
     },
   );
   w.sql("INSERT INTO merges VALUES (?,?)", repository, "squash");
@@ -122,7 +122,7 @@ test("A service that does not answer is a notice, and never an empty list", asyn
     remote: "git@sample.test:example/app.git",
     tasks: () => ({ tracker: "sample" }),
     idOf: (number) => `${repository}/${number}`,
-    reads: createSources(hub.run, memory.git),
+    reads: createSources(hub.run),
   });
   await w.read();
   hub.state.down = true;

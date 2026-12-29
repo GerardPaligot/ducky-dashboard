@@ -256,16 +256,16 @@ test("The job that reviews the architecture reports only what a rule or the desi
   for (const text of [local, posting]) {
     for (const rule of [
       /pull\/7 at a{40}\.[\s\S]*Read the description of the pull request and its task, if any/,
-      /Look only at what the pull request adds since their merge base\. Do not run its code/,
+      /Look only at what the pull request adds, or makes useless or wrong, since their merge base\. Do not run its code/,
       /The design that the owner approved: <how to read the approved design>/,
       /written rules on the base branch, such as AGENTS\.md/,
-      /departs from the design, and the pull request does not say so/,
+      /Part "architecture", at most 5, [\s\S]*departs from the design, and the pull request does not say so/,
       /breaks a written rule, or changes one that neither the task nor the design mentions/,
       /a public API, a saved data format or a dependency, and neither the task nor the design/,
       /two owners that can disagree/,
-      /names the rule or what was agreed, and gives one concrete consequence/,
-      /Never post more than five, most serious first\. Keep the others in your answer here/,
-      /Leave bugs, speed, extra code and missing tests to other reviewers/,
+      /names the rule or what was agreed, and one consequence\.\nPart "simplicity", at most 3, [\s\S]*\nPart "documentation", at most 5: /,
+      /Keep the others, older problems and preferences without a rule in your answer here/,
+      /Leave bugs, speed, and missing tests to other reviewers/,
       /design is private\. On GitHub, describe a problem in your own words\. Never quote it, name its file or say where it is/,
       /Without a finding, post nothing and say here what you checked/,
     ])

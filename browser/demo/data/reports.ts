@@ -13,7 +13,14 @@ export const reports = new Map<string, LocalReport[]>();
 
 type Said = Pick<
   LocalReport,
-  "at" | "checked" | "commit" | "criteria" | "findings" | "notChecked" | "said"
+  | "at"
+  | "checked"
+  | "commit"
+  | "criteria"
+  | "findings"
+  | "notChecked"
+  | "parts"
+  | "said"
 > & { bugs?: TriedBugs };
 
 // The bots of these steps ended, in the order of the work. One without a text sent nothing.

@@ -14,7 +14,7 @@ import { profiles } from "./profiles.ts";
 import { orchestratorId } from "./tools.ts";
 
 // Where and how a bot starts its agents. The account is only an ID.
-const settings = z
+export const botSettings = z
   .strictObject({
     orchestrator: orchestratorId,
     account: accountId,
@@ -22,7 +22,7 @@ const settings = z
   })
   .refine(({ model, reasoning }) => !reasoning || !!model);
 
-export type BotSettings = z.infer<typeof settings>;
+export type BotSettings = z.infer<typeof botSettings>;
 
 const use = z.enum(profiles.map((p) => p.id));
 
@@ -40,7 +40,7 @@ const fields = z.strictObject({
   picture: z.enum(pictures),
   // What it can be asked to do comes from its kind.
   kind: z.enum(kinds.map((k) => k.id)),
-  settings,
+  settings: botSettings,
   instructions: instructions.max(instructionLimit.project),
   // Whether its agents post their review on the code service. It changes nothing in
   // another use.
@@ -82,7 +82,7 @@ export type Bot = z.infer<typeof bot>;
 export const suggestion = z.strictObject({
   sourceId: resourceId,
   use,
-  settings,
+  settings: botSettings,
 });
 
 export type Suggestion = z.infer<typeof suggestion>;

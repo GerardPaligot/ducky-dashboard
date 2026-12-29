@@ -9,18 +9,20 @@
 // It never reaches Ducky or GitHub. Each case has its own folder, a server that plays
 // Ducky, and a `gh` that only reads the case. A case also fails if its agent runs something
 // of the project.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
 import { howToAnswer } from "../server/verdicts.ts";
 import { checkPath, fillCheck } from "../shared/final.ts";
+import { compassNames } from "../shared/launch-compass.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { verdict } from "../shared/schema/checks.ts";
 import { talkMessage } from "../shared/talks.ts";
 import {
+  branch,
+  build,
   chosen,
   eachCase,
-  issueOf,
   key,
+  number,
   playDucky,
   project,
   repository,
@@ -31,69 +33,6 @@ import { cases as all } from "./cases.mjs";
 import { runsProject, said as saidBy } from "./commands.mjs";
 
 const { cases, model } = chosen(all);
-
-const number = 7;
-const branch = "ducky/work";
-
-function build(
-  { git, root, save, tree },
-  { body, comments = [], files, later, talk = [], task, title, work },
-) {
-  const write = (all) => {
-    for (const [path, text] of Object.entries(all)) {
-      if (text === null) rmSync(join(tree, path));
-      else {
-        mkdirSync(dirname(join(tree, path)), { recursive: true });
-        writeFileSync(join(tree, path), text);
-      }
-    }
-    git("add", "-A");
-  };
-  write(files);
-  git("commit", "-qm", "Start");
-  // A fetch works as with GitHub, and stays in this folder.
-  const origin = join(root, "origin.git");
-  git("init", "-q", "--bare", "-b", "main", origin);
-  const address = `https://github.com/${repository}.git`;
-  git("config", `url.${origin}.insteadOf`, address);
-  git("remote", "add", "origin", address);
-  git("push", "-q", "origin", "main");
-  git("switch", "-qc", branch);
-  write(work);
-  git("commit", "-qm", title);
-  const first = git("rev-parse", "HEAD");
-  if (later) {
-    write(later.work);
-    git("commit", "-qm", later.title);
-  }
-  const commit = git("rev-parse", "HEAD");
-  git("push", "-q", "origin", branch, `HEAD:refs/pull/${number}/head`);
-  const url = `https://github.com/${repository}/pull/${number}`;
-  const pull = {
-    ...{ number, url, title, state: "OPEN", isDraft: false },
-    body: body + "\n\nFixes #42",
-    ...{ headRefName: branch, headRefOid: commit, baseRefName: "main" },
-    ...{ head: { sha: commit, ref: branch }, base: { ref: "main" } },
-    ...{ mergeable: "MERGEABLE", reviews: [] },
-    comments: talk.map((text) => ({
-      ...{ author: { login: "example-visitor" }, body: text },
-    })),
-    files: git("diff", "--numstat", "origin/main...HEAD")
-      .split("\n")
-      .map((line) => {
-        const [additions, deletions, path] = line.split("\t");
-        return { path, additions: +additions, deletions: +deletions };
-      }),
-    commits: [
-      { oid: first, messageHeadline: title },
-      ...(later ? [{ oid: commit, messageHeadline: later.title }] : []),
-    ],
-    statusCheckRollup: [{ name: "Unit tests", conclusion: "SUCCESS" }],
-  };
-  const threads = comments.map((c) => ({ replies: [], ...c }));
-  save({ pull, issue: issueOf(title, task), threads });
-  return { commit, first, url };
-}
 
 // Whom the check can ask for a proof.
 const reviewers = [
@@ -107,7 +46,7 @@ const passing = {
 };
 
 // What the team says. The Tester has the report of the case.
-function reportsOf({ commit, first }, { later, reports = {}, title }) {
+function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
   const of = (bot, does, report, at = commit) => ({
     ...{ bot, does },
     report: {
@@ -119,7 +58,10 @@ function reportsOf({ commit, first }, { later, reports = {}, title }) {
   const [reviewer, tester] = reviewers;
   const { author, test } = reports;
   return [
-    of("Author", "Write the code of a task", { ...author }),
+    of("Author", "Write the code of a task", {
+      ...author,
+      goals: author?.goals?.map((g) => ({ ...g, base: start })),
+    }),
     of(reviewer.bot, reviewer.does, {
       checked: [
         {
@@ -175,7 +117,11 @@ async function play(made, one) {
   return { ...ducky, seen };
 }
 
-function promptFor({ commit, url }, { owner = [], title }, address) {
+function promptFor(
+  { commit, start, url },
+  { files, owner = [], title },
+  address,
+) {
   const request = {
     ...{ requestId: crypto.randomUUID(), projectId: project.id },
     ...{ taskId: repository + "#42", prNumber: number, revision: commit },
@@ -188,7 +134,20 @@ function promptFor({ commit, url }, { owner = [], title }, address) {
     ...{ projects: [project], prs: [{ ...pr, headRefOid: commit }] },
   };
   const words = owner.map((said) => ({ ...said, head: commit }));
-  const ask = fillCheck(launchPrompt(request, data), address, key, words);
+  // The server adds the files of the principles and the goals just before the start.
+  const names = compassNames(
+    {
+      commit: start,
+      goals: files["docs/goals.md"] && "docs/goals.md",
+    },
+    request,
+  );
+  const ask = [
+    fillCheck(launchPrompt(request, data), address, key, words),
+    names,
+  ]
+    .filter(Boolean)
+    .join("\n");
   // The first message of the conversation is not there, as after a long one.
   return talkMessage(request.requestId, "check", ask, address, "none");
 }

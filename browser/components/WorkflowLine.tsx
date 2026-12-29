@@ -27,9 +27,11 @@ import { MissingBot } from "./BotChoice.tsx";
 import { BotList } from "./BotList.tsx";
 import { Choose, InEach } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
+import { CompassEntry } from "./Compass.tsx";
 import { Learning } from "./Learning.tsx";
 import { ReviewerLimit } from "./Limits.tsx";
 import { ReviewRule } from "./ReviewRules.tsx";
+import { SameModel } from "./SameModel.tsx";
 import { WhatCorrected } from "./WhatCorrected.tsx";
 import { Summary, WhereReview } from "./WhereReview.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
@@ -122,6 +124,12 @@ export function WorkflowLine({
       ) : (
         <Learning project={project} />
       );
+    case "compass":
+      return inTeam ? (
+        <InEach name="Principles and goals" />
+      ) : (
+        <CompassEntry project={project} />
+      );
   }
 }
 
@@ -158,6 +166,7 @@ function Missing({
 // One bot does this step, or nobody.
 function OneBot({
   id,
+  project,
   save,
   setup: { bots, saved, workflow },
 }: WorkflowLineProps & { id: Exclude<TriggerId, "review"> }) {
@@ -173,6 +182,9 @@ function OneBot({
       }}
       byAuthor={triggers.find((t) => t.id === id)!.author}
       none
+      more={(bot) =>
+        id === "final" && <SameModel project={project} bot={bot} />
+      }
     />
   );
 }
@@ -272,6 +284,7 @@ function Reviewers({
             }}
             more={(bot) => (
               <>
+                <SameModel project={project} bot={bot} />
                 <ReviewRule {...{ project, bot, reviewers }} />
                 <ReviewChoice {...{ bot, save, setup }} />
               </>

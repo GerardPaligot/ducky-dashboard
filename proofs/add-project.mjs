@@ -592,7 +592,7 @@ const live = prove(async (tools) => {
 
   // Without a project, the overview leads to the form.
   await page.goto(base);
-  await map.getByRole("button", { name: /^Add project Choose/ }).click();
+  await map.getByRole("button", { name: /^Add a project Choose/ }).click();
   await fresh.waitFor();
   await page.keyboard.press("Escape");
   await button("Add project").click();
@@ -653,7 +653,7 @@ const live = prove(async (tools) => {
 
   sources = [
     {
-      ...{ id: root, name: "fresh", canStart: false, orchestrators: [] },
+      ...{ id: root, name: "fresh", orchestrators: [] },
       ...{ workspaceCount: 0, workspaces: [] },
     },
   ];

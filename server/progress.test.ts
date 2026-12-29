@@ -268,7 +268,6 @@ test("Files and commits that could not be checked are both said", async (t) => {
 });
 
 test("A number in a title is a pull request of the project", async (t) => {
-  // Titles are only read in the followed checkout.
   const f = pushed({ name: "Fix PR #27" }, checkout);
   memory.checkout(f.tree, { detach: "HEAD" });
   f.state.outcomes = [outcome("MERGED")];

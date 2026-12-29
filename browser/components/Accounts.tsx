@@ -18,9 +18,8 @@ import { read, send } from "../lib/connection.ts";
 // a folder that is not in Ducky have none.
 export type Place =
   | { project: string }
-  // `of` is the project that a run without a task starts in.
+  // A task that belongs to a project.
   | { run: string }
-  | { run: string; of: string }
   | Record<string, never>;
 
 export const placeOf = (sourceId: string): Place =>

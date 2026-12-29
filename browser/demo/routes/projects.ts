@@ -161,7 +161,6 @@ function add({ sourceId, orchestrators }: ProjectRequest) {
     id: sourceId,
     name: sourceId.split("/").at(-1)!,
     repository: folders.find((f) => f.id === sourceId)!.repository,
-    canStart: false,
     orchestrators: [],
     workspaceCount: 0,
     workspaces: [],

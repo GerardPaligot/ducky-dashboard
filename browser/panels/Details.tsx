@@ -41,12 +41,11 @@ import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { taskHash } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
+import { placesProblem } from "../lib/run-places.ts";
 import { type Linked } from "../lib/screen.ts";
 import { subjectOf } from "../lib/stage-subject.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
-  checkoutOf,
-  followedProblem,
   key,
   label,
   linked,
@@ -63,7 +62,7 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
-import { codeNameAt, linksTask, repositoryOf } from "../../shared/links.ts";
+import { codeNameAt, linksTask } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -257,6 +256,7 @@ function Inspect({ entry: asked, linked }: Props) {
     !entry ||
     entry.kind === "Roadmap" ||
     entry.kind === "Lesson" ||
+    entry.kind === "Compass" ||
     entry.kind === "Branch"
   )
     return (
@@ -294,8 +294,6 @@ function Details({
   const botOf = useBotOf();
   // Every agent, because another project can share the worktree.
   const { agents } = overview;
-  // Where a run starts. A project page starts its agents in another way.
-  const checkout = checkoutOf(overview)?.repository;
   const readOnly = !!projectId && entry.kind !== "Agent";
   const related = linked(entry, data);
   const bound = project ?? projectFor(entry, data);
@@ -311,7 +309,7 @@ function Details({
   const problem =
     entry.kind === "Agent"
       ? toolProblem(entry.value.orchestrator, overview)
-      : followedProblem(overview);
+      : placesProblem(entry, overview);
   const neighbours =
     entry.kind === "Agent" && entry.value.workspace
       ? agents.filter(
@@ -334,15 +332,6 @@ function Details({
       {e.kind === "Agent" ? <Progress agent={e.value} /> : <ChevronRight />}
     </button>
   );
-  // Global runs start in this checkout, so they cannot work on another
-  // repository's PR.
-  const foreign =
-    entry.kind === "PR" &&
-    !bound &&
-    checkout &&
-    repositoryOf(entry.value.url) !== checkout.toLowerCase()
-      ? "This PR is in another repository. Start an agent from its project."
-      : undefined;
   return (
     <>
       <p className="label">
@@ -486,10 +475,8 @@ function Details({
       {entry.kind === "Agent" && !chat && (
         <Changes agent={entry.value} data={data} open={open} />
       )}
-      {!readOnly && foreign && <p>{foreign}</p>}
-      {readOnly ||
-      foreign ||
-      (entry.kind === "PR" && bound) ? null : entry.kind === "Agent" ? (
+      {readOnly || (entry.kind === "PR" && bound) ? null : entry.kind ===
+        "Agent" ? (
         entry.value.status === "running" &&
         entry.value.canStop && (
           <button

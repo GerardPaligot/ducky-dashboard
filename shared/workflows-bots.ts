@@ -2,6 +2,7 @@ import { reviewsArchitecture } from "./architecture.ts";
 import { botsOf } from "./bots.ts";
 import { designJob, formatOf } from "./designs.ts";
 import { taskWriters } from "./launch.ts";
+import { partsFor } from "./parts.ts";
 import { type Bot } from "./schema/bots.ts";
 import {
   aKind,
@@ -121,6 +122,13 @@ export const reviewUse = (
 // Whether a reviewer of this kind compares the change with its design.
 export const comparesDesign = (kind: KindId) =>
   reviewsArchitecture(useAt("review", kind));
+
+// Whether a reviewer of this kind has nothing to do without a design, beside reviewers with
+// these uses. One that also reviews simplicity or documentation reviews every task.
+export const onlyWithDesign = (
+  kind: KindId,
+  uses: readonly (ProfileId | undefined)[],
+) => comparesDesign(kind) && partsFor(uses).length === 1;
 
 // Why a trigger refuses a bot.
 export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "kind">) {

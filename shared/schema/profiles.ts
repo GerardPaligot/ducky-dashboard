@@ -1,3 +1,5 @@
+import { allParts, purposeOf } from "./parts.ts";
+
 // What an agent can be asked to do, which the page calls a use. The kind of a bot in
 // `kinds.ts` says which ones it has. `label` is the name of an agent that no bot started.
 // `edits` is false when it only reads the checkout. `pushes` is set when its prompt lets it
@@ -94,8 +96,7 @@ export const profiles = [
     id: "architecture-reviewer",
     label: "Architecture reviewer",
     use: "Review the architecture",
-    description:
-      "Compare the pull request with its design and the rules of the project, without editing code.",
+    description: purposeOf(allParts),
     requiresPR: true,
     edits: false,
     pushes: false,
@@ -411,6 +412,71 @@ export const profiles = [
     use: "Learn from the reviews",
     description:
       "Find the mistakes that the reviewers of this project find again and again, and propose rules that avoid them. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // Only Ducky starts these three, for the principles and the goals of a project. Each one
+    // works in a worktree of its own, and can only send its answer to Ducky.
+    id: "compass-finder",
+    label: "Propose principles and goals",
+    use: "Propose principles and goals",
+    description:
+      "Find how the owner of this project chooses between two good options, and propose principles and measured goals. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "compass-writer",
+    label: "Prepare the test of the principles",
+    use: "Prepare the test of the principles",
+    description:
+      "Turn earlier decisions into neutral situations with options. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "compass-tester",
+    label: "Test the principles",
+    use: "Test the principles",
+    description:
+      "Choose an option in each situation, only from the principles that you get. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // Only the page of a bot starts it. It works on an old commit, whose review stays in
+    // Ducky. Its agent can see this name, so it does not say why somebody asked for it.
+    id: "commit-reviewer",
+    label: "Review of an old commit",
+    use: "Review an old commit",
+    description:
+      "Review one commit and send the findings to Ducky. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // It reads the findings of those reviews, without knowing who wrote them.
+    id: "finding-matcher",
+    label: "Comparison of findings",
+    use: "Compare findings",
+    description:
+      "Say which findings are about the same problem. Do not edit code.",
     requiresPR: false,
     edits: false,
     pushes: false,

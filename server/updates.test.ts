@@ -162,7 +162,7 @@ test("A change of the macOS services gives commands instead", async (t) => {
   const refresh = "git switch main && git pull && npm ci";
   // Without values, because the setup knows those of today.
   assert.deepEqual(offer!.commands, [
-    ...[refresh, "npm run remote:setup", "npm run release"],
+    ...[refresh, "npm run setup", "npm run release"],
   ]);
   assert.deepEqual(offer!.gatewayCommands, [
     ...[refresh, "npm run remote:setup -- gateway"],

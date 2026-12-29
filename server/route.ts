@@ -1,6 +1,7 @@
 import {
   type Access,
   type BlockKey,
+  type CompareKey,
   type DesignKey,
   type CheckKey,
   type FixKey,
@@ -27,6 +28,10 @@ export const refuse = (status: number, error: string): Answer => ({
   body: { error },
 });
 
+// For an agent whose key ended while it asked.
+export const over = () =>
+  refuse(401, "This work is over, so its answer changes nothing. Stop here.");
+
 // Why an answer is a refusal.
 export const errorIn = ({ body }: Answer) => (body as { error?: string }).error;
 
@@ -45,6 +50,9 @@ export interface Call {
   check?: CheckKey;
   // The ID of what the agent that asks learns. Only for its own route.
   lesson?: string;
+  // The proposal about principles, or the launch of a test of them, whose agent asks. Only for
+  // its own route.
+  compass?: string;
   // The blocked agent that the caller looks at. Only for its own route.
   block?: BlockKey;
   // The design that the caller reads. Only for its own route.
@@ -59,6 +67,8 @@ export interface Call {
   end?: string;
   // The check of a result whose agent asks. Only for its own route.
   judge?: JudgeKey;
+  // The findings that the caller compares. Only for its own route.
+  compare?: CompareKey;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;

@@ -404,6 +404,17 @@ test("The summary makes no link of what a finding says, and names no bot", () =>
   );
 });
 
+test("The summary names the part of a finding, also when its text is gone", () => {
+  const parted = { type: "refactor", part: "simplicity" } as const;
+  const gone = { file: undefined, line: undefined, text: undefined };
+  const lines = reviewSummary([
+    finding(0, parted),
+    finding(1, { ...parted, ...gone }),
+  ]).split("\n");
+  assert.match(lines[2], /^- refactor \(simplicity\) in src\/a\.ts:3\. /);
+  assert.equal(lines[3], "- refactor (simplicity). Not answered.");
+});
+
 test("The summary shortens long texts before it leaves a finding out", () => {
   const long = (n: number) =>
     finding(n, {

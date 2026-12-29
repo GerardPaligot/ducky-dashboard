@@ -42,6 +42,8 @@ export type Draft = {
   repair?: Health;
   // The proposals whose accepted rules it writes, as the page showed them.
   lessons?: Lesson;
+  // `lessons` are then the accepted principles and goals.
+  compass?: true;
   // The design to challenge, in the version that the owner reads.
   challenge?: { design: ShownDesign; version: string };
 };

@@ -7,13 +7,16 @@ export function said(stdout) {
       return [];
     }
   });
+  const result = lines.findLast((l) => l.type === "result");
   return {
     commands: lines
       .filter((l) => l.type === "assistant")
       .flatMap((l) => l.message.content)
       .filter((c) => c.type === "tool_use" && c.name === "Bash")
       .map((c) => c.input.command),
-    last: lines.findLast((l) => l.type === "result")?.result ?? "",
+    last: result?.result ?? "",
+    // With what it used, and how long it took.
+    result,
   };
 }
 

@@ -11,10 +11,14 @@ export async function observe(ducky: Context) {
     activity,
     approvalEngine,
     backups,
+    compass,
+    compassEngine,
     costEngine,
     designs,
     devices,
     images,
+    bugTestEngine,
+    bugTests,
     lessonEngine,
     lessons,
     overview,
@@ -39,6 +43,9 @@ export async function observe(ducky: Context) {
     );
   const started = () =>
     JSON.stringify([
+      bugTests.running(),
+      compass.proposals.list(),
+      compass.tests.list(),
       designs.latest(),
       lessons.list(),
       plans.list(),
@@ -83,6 +90,16 @@ export async function observe(ducky: Context) {
     .tick()
     .catch(() =>
       process.stderr.write("Ducky could not check what the reviews teach.\n"),
+    );
+  await bugTestEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check the tests on known bugs.\n"),
+    );
+  await compassEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check the principles.\n"),
     );
   // They can wait for days, and pages keep their result meanwhile.
   if (started() !== known) ducky.changed();

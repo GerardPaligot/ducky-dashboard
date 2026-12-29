@@ -158,7 +158,7 @@ async function world(t: TestContext) {
     }
     // The open pull requests of a branch.
     return [];
-  }, "https://github.com/example/android.git");
+  });
   const dbPath = join(tmp, "ducky.sqlite");
   const { local, observe } = createDucky({
     ...fakeServices,

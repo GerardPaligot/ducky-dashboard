@@ -50,6 +50,11 @@ const allowed = {
   "developers.openai.com": "The documentation of Codex.",
   "platform.claude.com": "The documentation of Claude.",
   "registry.npmjs.org": "The packages.",
+  "nodejs.org": "Where setup says to get Node.js.",
+  "cli.github.com": "Where setup says to get gh.",
+  "paseo.sh": "Where setup says to get Paseo.",
+  "onorca.dev": "Where setup says to get Orca.",
+  "claude.com": "Where setup says to get Claude Code.",
 };
 
 // What Git does not have, or what Ducky wrote for one agent, by its name or its path.

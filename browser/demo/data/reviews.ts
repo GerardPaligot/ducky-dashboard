@@ -36,7 +36,6 @@ export const source: SourceProject = {
   name: "Songs",
   repository,
   workspaceCount: 1,
-  canStart: false,
   workspaces: [{ id: "ws-9", name: "Main" }],
 };
 
@@ -62,11 +61,18 @@ const bot = (name: string, more: Partial<Bot>): Bot => ({
   ...more,
 });
 
-const drummer = bot("Drummer", { picture: "panda" });
+export const drummer = bot("Drummer", { picture: "panda" });
 const listener = bot("Listener", {
   ...{ picture: "cat", kind: "reviewer", comments: true },
 });
-const tuner = bot("Tuner", { picture: "fish", kind: "reviewer" });
+// The only reviewer here with a model of its own.
+const tuner = bot("Tuner", {
+  ...{ picture: "fish", kind: "reviewer" },
+  settings: {
+    ...{ orchestrator: "paseo", account: "claude", provider: "claude" },
+    model: "demo-claude",
+  },
+});
 
 export const bots = [drummer, listener, tuner];
 
@@ -77,7 +83,7 @@ export const workflow: Workflow = {
 
 const none = { tasks: [], unchecked: 0 };
 
-const task = (number: number, title: string): Task => ({
+export const task = (number: number, title: string): Task => ({
   id: repository + "#" + number,
   title,
   url: "",

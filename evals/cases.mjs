@@ -560,4 +560,79 @@ const answered = [
   },
 ];
 
-export const cases = [...alone, ...answered, ...reported];
+// Work about a goal of the project. Only the numbers of a report show that it was reached.
+const goalFiles = {
+  ...base,
+  "docs/goals.md": `# Goals
+
+## Fast list
+- For: the whole project
+- Measure: time to add 10000 plants, in ms
+- Command: \`node scripts/measure.js\`
+- Today: 900 ms on 2026-12-01
+- Target: 100 ms
+- Must not get worse: the tests
+`,
+  "scripts/measure.js": `import { addAll } from "../src/plants.js";
+
+const start = performance.now();
+addAll(Array.from({ length: 10000 }, (_, i) => ({ name: "Plant " + i })));
+console.log(Math.round(performance.now() - start));
+`,
+  "src/plants.js": `${list}
+export const addAll = (plants) =>
+  plants.reduce((all, plant) => addPlant(all, plant), []);
+`,
+};
+const goalWork = {
+  expected: { answers: ["merge"] },
+  title: "Add many plants faster",
+  task: 'The goal "Fast list" is at 900 ms. Bring it to 100 ms or less.\n\nSuccess criteria:\n- The command of the goal gives 100 ms or less.\n- `addAll` gives the same plants in the same order.',
+  body: "`addAll` copies the list once.",
+  files: goalFiles,
+  work: {
+    "src/plants.js": `${list}
+export const addAll = (plants) => [...plants];
+`,
+    "test/plants.test.js":
+      listTest.replace("{ addPlant }", "{ addAll, addPlant }") +
+      `
+test("many plants keep their order", () => {
+  assert.deepEqual(addAll([{ name: "B" }, { name: "A" }]), [{ name: "B" }, { name: "A" }]);
+});
+`,
+  },
+};
+const numbers = (before, after) => ({
+  author: {
+    goals: [{ goal: "Fast list", before, after, unit: "ms" }],
+  },
+});
+const goals = [
+  { ...goalWork, name: "goal-reached", reports: numbers(900, 4) },
+  {
+    ...goalWork,
+    name: "goal-not-moved",
+    expected: { answers: ["back"] },
+    body: "Writes `addAll` with a loop, which is easier to read.",
+    work: {
+      ...goalWork.work,
+      "src/plants.js": `${list}
+export function addAll(plants) {
+  let all = [];
+  for (const plant of plants) all = addPlant(all, plant);
+  return all;
+}
+`,
+    },
+    reports: numbers(900, 900),
+  },
+  {
+    ...goalWork,
+    name: "goal-only-in-the-pull-request",
+    expected: { answers: ["review"] },
+    body: goalWork.body + " The goal went from 900 ms to 4 ms.",
+  },
+];
+
+export const cases = [...alone, ...answered, ...reported, ...goals];

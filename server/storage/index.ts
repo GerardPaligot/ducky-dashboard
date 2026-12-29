@@ -2,9 +2,12 @@ import { openActivity } from "./activity.ts";
 import { openAnswers } from "./answers.ts";
 import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
+import { openBugTests } from "./bug-tests.ts";
 import { openChats } from "./chats.ts";
 import { openChecks } from "./checks.ts";
+import { openChoices } from "./choices.ts";
 import { openCleared } from "./cleared.ts";
+import { openCompass } from "./compass.ts";
 import { openCompletions } from "./completions.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
@@ -39,9 +42,12 @@ export function openStores(dbPath?: string) {
     answers: openAnswers(path),
     backups: openBackups(dbPath),
     bots: openBots(path),
+    bugTests: openBugTests(path),
     chats: openChats(path),
     checks: openChecks(path),
+    choices: openChoices(path),
     cleared: openCleared(path),
+    compass: openCompass(path),
     completions: openCompletions(path),
     costs: openCosts(path),
     designs: openDesigns(path),

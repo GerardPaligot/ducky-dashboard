@@ -61,7 +61,7 @@ await proveDemo(async (demo) => {
   await button("Overview").click();
   await map.getByText("No agents to display.").waitFor();
   await shot("no-project");
-  await map.getByRole("button", { name: /^Add project Choose/ }).click();
+  await map.getByRole("button", { name: /^Add a project Choose/ }).click();
   await pickFolder("android");
   await dialog
     .getByText("Comes back when you add the project")

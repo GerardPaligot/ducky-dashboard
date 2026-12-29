@@ -24,6 +24,7 @@ import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as songs from "./data/reviews.ts";
+import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as recipes from "./data/workflows.ts";
 
@@ -48,6 +49,7 @@ let data = team.withFollowers({
     ...largest.agents,
     ...limited.agents,
     ...songs.agents,
+    ...parted.agents,
     ...alone.agents,
     ...conversations,
   ],
@@ -63,6 +65,7 @@ let data = team.withFollowers({
     ...largest.assignments,
     ...limited.assignments,
     ...songs.assignments,
+    ...parted.assignments,
     ...alone.assignments,
   ],
   bots: [
@@ -75,6 +78,7 @@ let data = team.withFollowers({
     ...learned.bots,
     ...team.bots,
     ...songs.bots,
+    ...parted.bots,
     ...alone.bots,
   ],
   completions: ended.completions,
@@ -114,6 +118,7 @@ let data = team.withFollowers({
     ...largest.prs,
     ...limited.prs,
     ...songs.prs,
+    ...parted.prs,
   ],
   roadmaps: plants.roadmaps,
   screenshots,
@@ -133,6 +138,7 @@ let data = team.withFollowers({
     ...largest.tasks,
     ...limited.tasks,
     ...songs.tasks,
+    ...parted.tasks,
     ...alone.tasks,
   ],
   workflows: {
@@ -150,6 +156,7 @@ let data = team.withFollowers({
       largest.run,
       ...limited.runs,
       ...songs.runs,
+      parted.run,
       alone.run,
     ],
     answering: [blocked.answering],

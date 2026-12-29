@@ -285,7 +285,7 @@ const several: Snapshot = {
   projects: names.map(project),
   sources: names.map((name) => ({
     ...{ id: "/" + name, name, orchestrators: [], workspaceCount: 0 },
-    ...{ canStart: false, workspaces: [] },
+    ...{ workspaces: [] },
   })),
   bots: ["follows", "off", "chose"].map(chief),
   workflows: {

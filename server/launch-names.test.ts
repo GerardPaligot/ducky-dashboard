@@ -18,8 +18,8 @@ import { withServices } from "../shared/services.ts";
 
 const tools = ["paseo", "orca"] as const;
 
-// The overview finds a pull request in a title only for the repository that Ducky
-// follows. Each test gets it anew.
+// The overview finds a pull request in a title only for an agent in a checkout. Each test
+// gets it anew.
 function followed() {
   rmSync(join(checkout, ".git"), { recursive: true });
   memory.init(checkout);
@@ -63,7 +63,7 @@ async function world(t: TestContext, f: Fixture = fixture()) {
     const value: GlobalRequest = {
       ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" },
       ...{ provider: "codex", profile: "auto" },
-      ...{ instructions: "Look at it.", ...more },
+      ...{ instructions: "Look at it.", sourceId: f.root, ...more },
     };
     const prompt = globalPrompt(value);
     const body = { type: "start", ...value, prompt };
@@ -163,7 +163,7 @@ for (const orchestrator of tools)
 
 for (const orchestrator of tools)
   test(`A run from outside a project has its name in ${orchestrator}`, async (t) => {
-    // The followed repository, for a run without a task.
+    // A checkout of its own, for a run without a task.
     const f = orchestrator === "paseo" ? followed() : fixture();
     f.state.tasks[0].title = "Add a dark theme preference";
     const w = await world(t, f);
