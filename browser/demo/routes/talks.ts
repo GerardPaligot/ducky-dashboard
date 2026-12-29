@@ -47,8 +47,12 @@ export function withTalks(data: Snapshot): Snapshot {
 
 function start({ id, replaces, work }: TalkStart) {
   if (current.some((t) => t.id === id)) return;
-  const { assignments, bots, projects, workflows } = read();
-  const code = assignments!.find((a) => a.requestId === work);
+  const { assignments, bots, designs, projects, workflows } = read();
+  // The designer comes before the builder.
+  const drawn = designs?.find((d) => d.builder.requestId === work);
+  const code =
+    assignments!.find((a) => a.requestId === work) ??
+    assignments!.find((a) => a.requestId === drawn?.id);
   if (!code || workflows?.runs.find((r) => r.id === work)?.dismissed)
     throw new Refusal(409, "This task is over, or it has no agent.");
   const earlier = current.find((t) => t.work === work);

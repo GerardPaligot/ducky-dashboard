@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Bot, MessagesSquare } from "lucide-react";
+import { ArrowUpRight, Bot, MessagesSquare } from "lucide-react";
 import { useRef, useState } from "react";
 import { answerNames } from "../../shared/final.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -27,7 +27,8 @@ export function Talk({ subject }: { subject: Subject }) {
   const section = useRef<HTMLElement>(null);
   const conversation = conversationOf(subject);
   if (!conversation) return null;
-  const { agent, asked, bot, start, talk, tool, words } = conversation;
+  const { agent, asked, bot, projectId, start, talk, tool, words } =
+    conversation;
   const name = bot?.name ?? chiefName;
   const face = (
     <>
@@ -76,6 +77,7 @@ export function Talk({ subject }: { subject: Subject }) {
         <StartTalk
           key={start.replaces ?? start.work}
           {...start}
+          projectId={projectId}
           // Its button goes away.
           done={() => section.current?.focus()}
         />
@@ -87,7 +89,11 @@ export function Talk({ subject }: { subject: Subject }) {
 function OpenTalk({ agent, over }: { agent: Agent; over: boolean }) {
   const opening = useOpening();
   const link = appLink(agent);
-  const face = over ? "Read the conversation" : talkTo;
+  const face = (
+    <>
+      {over ? "Read the conversation" : talkTo} <ArrowUpRight />
+    </>
+  );
   return link ? (
     <a className="agent-link" href={link}>
       {face}
@@ -109,11 +115,11 @@ function OpenTalk({ agent, over }: { agent: Agent; over: boolean }) {
 function StartTalk({
   work,
   replaces,
+  projectId,
   done,
-}: Omit<TalkStart, "id"> & { done: () => void }) {
+}: Omit<TalkStart, "id"> & { projectId?: string; done: () => void }) {
   const { data, notify, refresh, report } = useDucky();
-  const home = data.assignments?.find((a) => a.requestId === work)?.projectId;
-  const off = offIn(home, data);
+  const off = offIn(projectId, data);
   const gone = useGone();
   // A retry repeats this one, so that it never starts two.
   const [id] = useState(() => crypto.randomUUID());
@@ -141,7 +147,7 @@ function StartTalk({
   return (
     <>
       {!replaces && (
-        <p>
+        <p className="muted">
           This starts a conversation about this task. It uses a part of your
           subscription.
         </p>
@@ -162,7 +168,7 @@ function StartTalk({
             ? "Start another conversation"
             : talkTo}
       </button>
-      <Reason projectId={home}>{off}</Reason>
+      <Reason projectId={projectId}>{off}</Reason>
       {error && (
         <p role="alert" className="failed">
           {messageOf(error)}

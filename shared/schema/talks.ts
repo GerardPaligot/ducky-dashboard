@@ -53,6 +53,13 @@ export const talkAction = z.object({
 
 export type TalkAction = z.infer<typeof talkAction>;
 
+// The teammate and the tool that the owner approved for the conversation of a work, with its
+// final check. The settings of the teammate can have changed since.
+export const approvedChief = z.object({
+  botId: z.uuid().optional(),
+  orchestrator: orchestratorId,
+});
+
 export const talk = z.object({
   // The launch of its agent, which is the proof that it started.
   id: z.uuid(),

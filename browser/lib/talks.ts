@@ -2,6 +2,7 @@ import { botsOf } from "../../shared/bots.ts";
 import { chiefOf } from "../../shared/blocked.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
+import { type Assignment } from "../../shared/schema/launch.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownTalk, type TalkStart } from "../../shared/schema/talks.ts";
@@ -26,17 +27,30 @@ const chiefAt = (projectId: string | undefined, data: Snapshot) => {
   return chiefOf(botsOf(data.bots, sourceId), sourceId, final);
 };
 
-// The work whose conversation the owner can start: the workflow of the task, or its last
-// agent that writes. Undefined when the task is over, or when nobody could answer.
+// The work whose conversation the owner can start: the design of the task until its builder
+// starts, then its workflow or its last agent that writes. Undefined when the task is over, or
+// when nobody could answer.
 export function workToTalkAbout(
-  { run, task, taskId }: Pick<Subject, "run" | "task" | "taskId">,
+  {
+    design,
+    run,
+    task,
+    taskId,
+  }: Pick<Subject, "design" | "run" | "task" | "taskId">,
   data: Snapshot,
 ) {
-  // Of a task that no list has, only its workflow says that it goes on.
-  if (task ? task.completed : !run) return;
-  if (run?.dismissed) return;
-  const launch = data.assignments
-    ?.filter(
+  if (task?.completed) return;
+  const { assignments = [] } = data;
+  const drawn =
+    design &&
+    design.state.kind !== "stopped" &&
+    !assignments.some((a) => a.requestId === design.builder.requestId)
+      ? { ...design, id: design.builder.requestId }
+      : undefined;
+  // Of a task that no list has, only these two say that it goes on.
+  if (!task && !run && !drawn) return;
+  const launch = assignments
+    .filter(
       (a) =>
         !!taskId &&
         a.taskId === taskId &&
@@ -45,17 +59,24 @@ export function workToTalkAbout(
         profileOf(a.profile).edits,
     )
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-  const { projectId } = run ?? launch ?? {};
-  return chiefAt(projectId, data) && (run?.id ?? launch?.requestId);
+  const code = run ?? (launch && { ...launch, id: launch.requestId });
+  const work =
+    drawn && !(code && Date.parse(code.createdAt) > Date.parse(drawn.createdAt))
+      ? drawn
+      : code;
+  if (!work || ("dismissed" in work && work.dismissed)) return;
+  const { id, projectId } = work;
+  const chief = "chief" in work ? work.chief : undefined;
+  return chief || chiefAt(projectId, data) ? { id, projectId } : undefined;
 }
 
 // What the conversation does now, in the same words everywhere. `note` says more.
 export type TalkWords = { label: string; tone?: string; note?: string };
 
-export function talkWords({
-  orchestrator,
-  state,
-}: Pick<ShownTalk, "orchestrator" | "state">): TalkWords {
+export function talkWords(
+  { orchestrator, state }: Pick<ShownTalk, "orchestrator" | "state">,
+  agent?: Pick<Agent, "status">,
+): TalkWords {
   const tool = orchestratorNames[orchestrator];
   switch (state.kind) {
     case "waiting":
@@ -66,7 +87,12 @@ export function talkWords({
     case "starting":
       return { label: "Starts", note: `${tool} does not list it yet.` };
     case "open":
-      return { label: "Waits for a message" };
+      return agent?.status === "failed"
+        ? {
+            ...{ tone: "failed", label: "Last turn failed" },
+            note: "The next message can still work.",
+          }
+        : { label: "Waits for a message" };
     case "working":
       return {
         ducky: { tone: "running", label: "Works for Ducky" },
@@ -104,6 +130,7 @@ export type Conversation = {
   // Absent once it was deleted.
   bot?: Bot;
   tool?: OrchestratorId;
+  projectId?: string;
   words: TalkWords;
   // What Ducky asked there until now.
   asked?: string;
@@ -111,48 +138,58 @@ export type Conversation = {
   start?: Omit<TalkStart, "id">;
 };
 
-function askedOf({ agentId, state }: ShownTalk, data: Snapshot) {
+function askedOf(
+  { agentId, state }: ShownTalk,
+  { assignments }: Snapshot,
+  agent?: Agent,
+  launch?: Assignment,
+) {
   if (!agentId) return;
-  const requests = requestsTo(agentId, data.assignments);
+  const requests = requestsTo(agentId, assignments);
   if (requests.length)
     return joined(requests.map(({ count, name }) => counted(count, name)));
-  // Nobody knows if one that is gone read it.
-  if (state.kind === "working" && state.for === "ducky")
+  // Its first turn, which can wait for a permission.
+  if (state.kind === "working" && state.for !== "you" && !launch?.ended)
     return "Reads the task";
-  return ["open", "over", "working"].includes(state.kind)
+  // Nobody knows if one that is gone or that failed read it.
+  return ["open", "over", "working"].includes(state.kind) &&
+    agent?.status !== "failed"
     ? "Read the task"
     : undefined;
 }
 
 export function conversationOf(subject: Subject): Conversation | undefined {
-  const { overview, run, talk: last } = subject;
+  const { design, overview, run, talk: last } = subject;
   const work = workToTalkAbout(subject, overview);
   // Another agent began the task again.
   const talk =
-    last?.state.kind === "over" && work && work !== last.work
+    last?.state.kind === "over" && work && work.id !== last.work
       ? undefined
       : last;
-  if (!talk && !work) return;
-  const launches = overview.assignments;
-  const started = launches?.find((a) => a.requestId === talk?.id);
-  const projectId =
-    talk?.projectId ??
-    run?.projectId ??
-    launches?.find((a) => a.requestId === work)?.projectId;
-  // The owner approved a teammate for the final check of this work.
-  const approved = run?.steps.find((s) => s.id === "final")?.by;
+  const about = talk?.work ?? work?.id;
+  if (!about) return;
+  const launch = overview.assignments?.find((a) => a.requestId === talk?.id);
+  const projectId = talk?.projectId ?? work?.projectId;
+  const chief = [
+    design && { ...design, id: design.builder.requestId },
+    run,
+  ].find((w) => w?.id === about && w.chief)?.chief;
   const find = (id?: string) => overview.bots?.find((b) => b.id === id);
-  const bot = started
-    ? find(started.botId)
-    : (find(approved) ?? chiefAt(projectId, overview));
+  const bot = launch
+    ? find(launch.botId)
+    : chief
+      ? find(chief.botId)
+      : chiefAt(projectId, overview);
+  const agent = talk && subject.talker;
   return {
-    ...{ talk, bot, agent: talk && subject.talker },
-    tool: talk?.orchestrator ?? bot?.settings.orchestrator,
-    words: talk ? talkWords(talk) : { label: "No conversation yet" },
-    asked: talk && askedOf(talk, overview),
+    ...{ talk, bot, agent, projectId },
+    tool:
+      talk?.orchestrator ?? chief?.orchestrator ?? bot?.settings.orchestrator,
+    words: talk ? talkWords(talk, agent) : { label: "No conversation yet" },
+    asked: talk && askedOf(talk, overview, agent, launch),
     start:
       work && (!talk || ["failed", "gone"].includes(talk.state.kind))
-        ? { work: talk?.work ?? work, replaces: talk?.id }
+        ? { work: about, replaces: talk?.id }
         : undefined,
   };
 }

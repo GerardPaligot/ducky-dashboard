@@ -48,7 +48,7 @@ const of = (more: Partial<Snapshot>, completed = false) =>
       run: more.workflows?.runs[0],
     },
     data(more),
-  );
+  )?.id;
 
 test("the owner can talk about the last agent that writes the code of a task", () => {
   const assignments = [
@@ -80,7 +80,7 @@ test("nobody can talk about work that is over, or without a Chief of Staff", () 
 test("only its workflow says that a task in no list goes on", () => {
   const assignments = [launch(1)];
   const about = (run?: ShownRun) =>
-    workToTalkAbout({ run, taskId: task.id }, data({ assignments }));
+    workToTalkAbout({ run, taskId: task.id }, data({ assignments }))?.id;
   assert.equal(about(run()), uuid(1));
   assert.equal(about(), undefined);
 });

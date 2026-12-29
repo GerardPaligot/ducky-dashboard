@@ -382,6 +382,12 @@ await prove(async (tools) => {
   now({ kind: "open" }, { own: { ...agent, status: "done", unread: true } });
   await visit();
   assert.equal(await (await board()).count(), 0);
+  now({ kind: "open" }, { own: { ...agent, status: "failed" } });
+  await visit();
+  await says("Last turn failed");
+  await says("The next message can still work.");
+  assert.equal(await talk.getByText("Read the task").count(), 0);
+  await views("turn-failed");
   now(
     { kind: "working", for: "permission" },
     { own: { ...agent, status: "waiting" } },

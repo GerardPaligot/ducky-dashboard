@@ -6,6 +6,7 @@ import { type Bot } from "../../shared/schema/bots.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownTalk } from "../../shared/schema/talks.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
@@ -209,6 +210,136 @@ test("the row counts what Ducky asked there, by kind", () => {
   assert.equal(asked(failed), "Read the task");
 });
 
+test("a first turn that is not over did not read the task yet", () => {
+  const asked = (state: ShownTalk["state"], ended?: boolean) =>
+    inState(state, { assignments: [code, { ...opening, ended }] }).asked;
+  const permission = { kind: "working", for: "permission" } as const;
+  assert.equal(asked(permission), "Reads the task");
+  assert.equal(asked(permission, true), "Read the task");
+});
+
+test("a turn that failed says so, and not that the task was read", () => {
+  const failed = { ...talker, status: "failed" as const };
+  const found = inState({ kind: "open" }, { agents: [agent, failed] });
+  assert.deepEqual(
+    [found.words.label, found.words.tone, found.asked],
+    ["Last turn failed", "failed", undefined],
+  );
+  const over = inState({ kind: "over" }, { agents: [agent, failed] });
+  assert.deepEqual([over.words.label, over.asked], ["Task is over", undefined]);
+});
+
+const design = (
+  state: ShownDesign["state"],
+  more: Partial<ShownDesign> = {},
+): ShownDesign => ({
+  ...{ id: uuid(5), projectId: "one", taskId: task.id, title: "Task", state },
+  ...{ path: "specs/task-42.md", createdAt: at(1) },
+  designer: { orchestrator: "paseo" },
+  builder: { requestId: work },
+  ...more,
+});
+// Its only agent is the one that writes the design.
+const drawing = launch(5, { agentId: "writer", profile: "architect" });
+
+test("while a task is at its design, its conversation can start again", () => {
+  const at1 = (
+    state: ShownTalk["state"] | undefined,
+    of: ShownDesign,
+    more: Partial<Snapshot> = {},
+  ) =>
+    row({
+      ...{ talks: state && [talk(state, { agentId: undefined })] },
+      ...{ assignments: [drawing], designs: [of], ...more },
+    });
+  const open = design({ kind: "working" });
+  const again = { work, replaces: talkId };
+  assert.deepEqual(at1({ kind: "failed", reason: "No." }, open)?.start, again);
+  assert.deepEqual(at1({ kind: "gone" }, open)?.start, again);
+  assert.deepEqual(at1(undefined, open)?.start, {
+    ...{ work, replaces: undefined },
+  });
+  // The owner approved another teammate, also where the project has none now.
+  const chosen = design(
+    { kind: "working" },
+    { chief: { botId: mateId, orchestrator: "orca" } },
+  );
+  const { bot, tool } = at1(undefined, chosen)!;
+  assert.deepEqual([bot?.name, tool], ["Deputy", "orca"]);
+  assert.ok(at1(undefined, chosen, { bots: [] })?.start);
+  // Its builder waits to start.
+  const approved = design({ kind: "approved", at: at(2) });
+  assert.ok(at1({ kind: "gone" }, approved)?.start);
+  const stopped = design({ kind: "stopped", at: at(2) });
+  assert.equal(at1({ kind: "gone" }, stopped)?.start, undefined);
+  assert.equal(at1(undefined, stopped), undefined);
+});
+
+test("a task in no list goes on while its design has no builder", () => {
+  const about = (assignments: Assignment[]) => {
+    const drawn = design({ kind: "approved", at: at(2) });
+    const view: Snapshot = {
+      ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+      ...{ bots: [chief], projects: [project], assignments, designs: [drawn] },
+    };
+    return conversationOf(
+      subjectOf(
+        { design: drawn },
+        { view, overview: view, project, pulls: [], busy: new Set() },
+      ),
+    );
+  };
+  assert.equal(about([drawing])?.start?.work, work);
+  // Without a workflow, nobody knows if the task is completed since.
+  assert.equal(about([drawing, { ...code, createdAt: at(3) }]), undefined);
+});
+
+test("the last work on the task is the one to talk about", () => {
+  const started = (minute: number) => ({
+    ...launch(7, { agentId: "writer" }),
+    createdAt: at(minute),
+  });
+  const about = (minute: number) =>
+    row({
+      assignments: [drawing, started(minute)],
+      designs: [design({ kind: "working" }, { createdAt: at(3) })],
+    })?.start?.work;
+  assert.equal(about(5), uuid(7));
+  assert.equal(about(2), work);
+});
+
+test("the row names the tool that was approved, not the one of now", () => {
+  const { bot, tool } = row({
+    workflows: {
+      saved: [],
+      runs: [run({ chief: { botId: chiefId, orchestrator: "orca" } })],
+    },
+  })!;
+  assert.deepEqual([bot?.name, tool], ["Boss", "orca"]);
+});
+
+test("work without a task has its row too", () => {
+  const { taskId: _, ...repair } = run();
+  const { taskId: __, ...own } = talk({ kind: "gone" });
+  const rowOf = (more: Partial<ShownRun>, talks: ShownTalk[]) => {
+    const about = { ...repair, ...more };
+    const view: Snapshot = {
+      ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+      ...{ bots: [chief], projects: [project], talks },
+      ...{ assignments: [], workflows: { saved: [], runs: [about] } },
+    };
+    return conversationOf(
+      subjectOf(
+        { run: about },
+        { view, overview: view, project, pulls: [], busy: new Set() },
+      ),
+    );
+  };
+  assert.deepEqual(rowOf({}, [own])?.start, { work, replaces: talkId });
+  assert.equal(rowOf({}, [])?.words.label, "No conversation yet");
+  assert.equal(rowOf({ dismissed: true }, [own])?.start, undefined);
+});
+
 test("before the first request, the row says that it read the task", () => {
   const asked = (state: ShownTalk["state"]) => inState(state).asked;
   assert.equal(asked({ kind: "working", for: "ducky" }), "Reads the task");
@@ -307,13 +438,16 @@ test("a start without an agent names the one who would have come", () => {
     { kind: "failed", reason: "No." },
     { agentId: undefined },
   );
-  const named = (steps: ShownRun["steps"]) =>
+  const named = (more: Partial<ShownRun> = {}) =>
     row({
       ...{ talks: [failed], assignments: [code] },
-      workflows: { saved: [], runs: [run({ steps })] },
+      workflows: { saved: [], runs: [run(more)] },
     })?.bot?.name;
-  assert.equal(named([]), "Boss");
-  assert.equal(named([{ id: "final", by: mateId }]), "Deputy");
+  assert.equal(named(), "Boss");
+  assert.equal(
+    named({ chief: { botId: mateId, orchestrator: "paseo" } }),
+    "Deputy",
+  );
   // The launch that failed says it too.
   const launched = { ...opening, agentId: undefined, botId: mateId };
   assert.equal(

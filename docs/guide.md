@@ -1076,9 +1076,10 @@ Open the task, then the line [**Agents**](#open-a-line). The conversation is its
 
 - What it does now: it waits for a message, works for Ducky, talks with you, or waits for a permission. **Not known** means that its tool does not answer.
 - What Ducky asked there until now, such as **1 design · 2 final checks**. Before the first request, it says that it read the task.
+- If its last turn failed. The next message can still work.
 - Why it did not start, why it is gone, or why it took the place of an earlier one.
 
-While it only waits, the closed line does not count it. A final check from before this update is still an agent of its own in the list.
+The closed line names the Chief of Staff while it works or waits for a permission, or when the task has no other agent, as in **Chief of Staff: waits for a message**. Else the line says nothing about it. A final check from before this update is still an agent of its own in the list.
 
 Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
 

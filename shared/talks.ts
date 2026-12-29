@@ -3,7 +3,11 @@ import { codeOf } from "../services/index.ts";
 // when the owner asks, and which one a task has.
 import { fillLead, leadBlanks } from "./chat.ts";
 import { type kinds } from "./schema/kinds.ts";
-import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
+import {
+  type Assignment,
+  type LaunchRequest,
+  type NextSteps,
+} from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type ShownTalk, type TalkDeed } from "./schema/talks.ts";
@@ -147,6 +151,14 @@ export const requestsTo = (agentId: string, launches: Assignment[] = []) =>
     ).length;
     return count ? [{ name, count }] : [];
   });
+
+// Who has the conversation of a work with these steps. Without a final check, it is the Chief
+// of Staff of the project.
+export const chiefOfSteps = ({ final }: NextSteps = {}) =>
+  final && {
+    botId: final.check.bot?.id,
+    orchestrator: final.check.orchestrator,
+  };
 
 // The conversation of the work of this launch.
 export const talkOfWork = (talks: ShownTalk[] | undefined, work: string) =>
