@@ -2,6 +2,7 @@ import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
+  compassNames,
   fillWorktree,
   launchBranch,
   launchName,
@@ -188,11 +189,19 @@ export async function startAgent(
         ? planning.fillReport?.(requestId, complete, profile)
         : undefined) ??
       complete;
+    const ended = ends
+      ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, filled)
+      : filled;
+    // Not in the prompt that the owner approved, which stays valid when a file changes.
+    const names = await services.compassNames?.(project);
     const input = {
       ...request,
-      prompt: ends
-        ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, filled)
-        : filled,
+      prompt: [
+        applied?.fill?.(ended) ?? ended,
+        ...(names ? [compassNames(names, request)] : []),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       account: account!,
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,

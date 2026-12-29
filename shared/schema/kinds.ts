@@ -84,7 +84,10 @@ export const kinds = [
     ...{ id: "assistant", name: "Assistant", picture: "duck" },
     task: [],
     pull: [],
-    own: ["project-chat", "lesson-finder"],
+    own: [
+      ...(["project-chat", "lesson-finder"] as const),
+      ...(["compass-finder", "compass-writer", "compass-tester"] as const),
+    ],
   },
   {
     ...{ id: "chief", name: "Chief of Staff", picture: "duck" },

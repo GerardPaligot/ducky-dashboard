@@ -239,18 +239,29 @@ export function isOver(
 export function createProgress(
   services: Services,
   {
+    compass,
     lessons,
     progress,
     projects,
-  }: Pick<Stores, "lessons" | "progress" | "projects">,
+  }: Pick<Stores, "compass" | "lessons" | "progress" | "projects">,
 ) {
+  // Whether Ducky has the answer of an agent about the principles.
+  const hasProposed = (requestId: string) =>
+    ["proposed", "empty", "applied", "closed"].includes(
+      compass.proposals.get(requestId)?.state.kind ?? "",
+    ) ||
+    compass.tests
+      .list()
+      .some(({ cases, id, state }) =>
+        id === requestId ? state.kind !== "writing" && !!cases.length : false,
+      );
   // Whether Ducky has the answer of an agent that learns from the reviews.
   const hasTaught = (agent: Agent, assignments: Assignment[] = []) =>
     assignments.some(
       (a) =>
         a.agentId === agent.id &&
-        a.profile === "lesson-finder" &&
-        !!lessons.get(a.requestId)?.read,
+        ((a.profile === "lesson-finder" && !!lessons.get(a.requestId)?.read) ||
+          hasProposed(a.requestId)),
     );
   const knownWork = new Map<string, Work | undefined>();
   // What the last answer of each review of the security says, for one end of its agent.

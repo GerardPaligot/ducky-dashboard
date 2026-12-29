@@ -1142,6 +1142,7 @@ Before each merge, Ducky reads the pull request again on GitHub. All the rules o
 - a pull request with a [finding in Ducky](#read-the-findings) that has no answer, or about a [secret](#a-secret-in-a-commit) that you did not replace
 - a change of a file in `.github/`, or a deleted test file
 - a change of a file in your own list, under **Ducky always asks you before it merges**
+- a change of the files with the [principles and the goals](#principles-and-goals) of the project
 - a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
 - an answer **Merge** that you asked for [in the conversation](#talk-to-the-chief-of-staff-about-a-task), if somebody else wrote or changed something in the task, or wrote a comment or a review on the pull request
 
@@ -1880,6 +1881,90 @@ The line **Rules from the reviews** in the tab **Workflow** says how far it is. 
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+
+## Principles and goals
+
+Two files of a project tell its bots how you choose. The **principles** say what to take when two options are both good. The **goals** say what success is, with a number. An agent proposes them from what you decided before, and you accept each line. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/workflow): open the line **Principles and goals**, then choose **Open the principles and goals**.
+
+A project without these files works as before. No bot reads them until they are on the default branch.
+
+### What a good line says
+
+This is a good principle for an app about plants. It says what you give up:
+
+```md
+## Work without a network
+
+- When: a feature could need the network
+- Choose: the one that works in the garden, with what the phone has
+- Over: the newest data
+- Cost: what the reader sees can be a day old
+```
+
+"Write clean code" is a bad one. Nobody would choose the opposite, so it decides nothing.
+
+This is a good goal. A command prints its number:
+
+```md
+## Start quickly
+
+- For: the whole app
+- Measure: time from the tap to the list of plants
+- Command: `npm run measure:start`
+- Today: 1.9 seconds
+- Target: 1 second
+- Must not get worse: the photos in the list stay sharp
+```
+
+"Make the app better" is a bad one. Nobody can tell when it is reached.
+
+The files are `docs/principles.md` and `docs/goals.md`. Under **Use other files**, you can give other paths. You can also write the files yourself. Each line starts with `## ` and its own name. A file has at most 8 principles or 6 goals, and 6,000 characters. The page says when a file is missing, too long or not readable. The bots then work without it.
+
+The higher principle wins when two apply. The first goal is the main one.
+
+### Ask for a proposal
+
+The project needs an [Assistant](#create-the-bots-of-a-project). Choose **Propose**. One new agent reads the project, the two files and what you decided: your answers to the bots, your merges after a question, and the lines that you refused, with your reason. It can also read what people wrote on the pull requests from before Ducky.
+
+- With fewer than five decisions to read, it proposes no principle. It asks you up to five questions instead. Answer one or more, then choose **Propose again with your answers**.
+- Each principle shows the decisions that it comes from. If there is only one, the page says so. Read that one well.
+- For a goal, the agent runs its command once and shows what it printed. If that does not work, the goal says **Not measured** and the smallest next step.
+- Only you choose a target. A goal with a number needs one before you can accept it.
+
+Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back.
+
+**Close** drops the proposals, and you cannot undo it.
+
+### What the bots do with them
+
+The bots that write code, design, decide or talk about the project get the names of the two files. They read them from the default branch, so a change in a branch does not count. After an important choice, they write **(principle: its name)** or **(no principle)**. A principle never replaces the task or a safety rule, and gives no bot more rights.
+
+When a task is about a goal, the bot measures it before and after its work, and puts both numbers in its report. The [final check](#end-with-a-final-check) does not accept the goal as reached if the number did not move, or if it is only in the pull request.
+
+Ducky never runs the command of a goal. An agent runs it on your Mac, with your rights, so read the command before you accept it.
+
+### How often a principle is used
+
+Under each principle, the page says in how many works a bot named it, and in how many of these you then decided otherwise. It also counts the choices without a principle. A principle that nobody names can go. If you often decide otherwise, correct it.
+
+The bots write these names themselves, so the numbers show what they said and not how they thought.
+
+### Test the principles
+
+**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. No proposal has them, and the page says how many there are. A test needs five.
+
+1. A first agent turns each kept decision into a situation with 2 to 4 options. It does not say what you chose.
+2. Another agent reads only the principles and the situations. It chooses, and names the principle that decided.
+3. Ducky compares the choices with yours.
+
+The result has three numbers, for example **4 like you, 1 different, 1 without a principle**. For each different one, read both answers. Then say what is wrong:
+
+- **The principle is wrong**: the next proposal gets this decision, to correct the principle.
+- **My old answer is wrong**: the decision does not count any more.
+
+Neither is in a later test. You can also test what you accepted before you apply it. When the principles change, the result is marked as old.
+
+**A good result gives no right.** It has few decisions, and the agents work on your Mac without a sandbox. The prompt forbids them to look for your answers, but nothing stops them.
 
 ## Read an agent's answer
 

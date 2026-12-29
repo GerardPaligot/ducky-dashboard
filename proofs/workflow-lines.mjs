@@ -9,6 +9,7 @@ const steps = ["Design", "Code", "Pull request", "Review", "Findings"];
 const names = [
   ...[...steps, "Final check", "Merge"],
   ...["Conflicts", "Blocked agent", "Rules from the reviews"],
+  "Principles and goals",
 ];
 
 const partsOf = ({ page, map }) => ({
@@ -80,7 +81,7 @@ const closed = proveDemo(async (demo) => {
   await onOff("On");
   assert.deepEqual(await marks(), [
     ...["Off", "On", "Needs you", "On", "On", "Off", "Needs you"],
-    ...["Off", "Needs you", "Off"],
+    ...["Off", "Needs you", "Off", "Off"],
   ]);
   assert.deepEqual(
     await map.locator(".task-line > summary > h3").allInnerTexts(),

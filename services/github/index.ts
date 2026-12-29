@@ -97,6 +97,8 @@ export const github: Service = {
         `\`gh api --method POST repos/${repository}/pulls/${number}/reviews --input -\`: commit_id ${commit}, event COMMENT, the comments with path, line, side and body, and ${body}`,
       ownComments: (repository, account) =>
         `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.login == "${account}" and (.body | test("🤖\\\\s*\\\\z"))) | {id, answerTo: .in_reply_to_id, path, line, body}'`,
+      personComments: (repository, account) =>
+        `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.type != "Bot" and (.body | test("🤖\\\\s*\\\\z") | not)) | {comment: .id, pull: <number>, byTheOwner: (.user.login == "${account}"), path, line, body}'`,
       paginate: "Paginate gh api and GraphQL as needed.",
     },
   },

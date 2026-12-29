@@ -3,6 +3,7 @@ export { addProject } from "./AddProject.tsx";
 export { asTeam } from "./AsTeam.tsx";
 export { bot } from "./BotPanel.tsx";
 export { chat } from "./Chat.tsx";
+export { compass } from "./Compass.tsx";
 export { answering } from "./ConfirmAnswering.tsx";
 export { finish } from "./ConfirmFinished.tsx";
 export { merge } from "./ConfirmMerge.tsx";

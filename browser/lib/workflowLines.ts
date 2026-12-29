@@ -31,6 +31,7 @@ import {
 } from "../../shared/workflows-bots.ts";
 import { authorName } from "../../shared/workflows-words.ts";
 import { answererIn, answererNames } from "./blocked.ts";
+import { compassLineOf, compassTitle } from "./compass.ts";
 import { writerOf } from "./lessons.ts";
 import { counted } from "./results.ts";
 
@@ -48,7 +49,8 @@ export type WorkflowLineId =
   | "merge"
   | "conflicts"
   | "blocked"
-  | "lessons";
+  | "lessons"
+  | "compass";
 
 export type WorkflowLine = {
   id: WorkflowLineId;
@@ -255,8 +257,22 @@ export function workflowLines(
     anyTime: [
       ...(workflow.on ? anyTime : anyTime.map(off)),
       // The switch of the workflow does not stop it.
-      ...(stays ? [] : [lessons(project, data)]),
+      ...(stays ? [] : [lessons(project, data), compass(project, data)]),
     ],
+  };
+}
+
+// How far the principles and the goals are.
+function compass(project: DuckyProject, data: Snapshot): WorkflowLine {
+  const line = { id: "compass", title: compassTitle } as const;
+  if (project.sourceId === teamId) return { ...line, mark: "on", says: inEach };
+  return {
+    ...line,
+    ...compassLineOf(
+      data.compass?.find((c) => c.projectId === project.id),
+      !!learnerOf(data.bots, project.sourceId),
+      data,
+    ),
   };
 }
 

@@ -1,7 +1,12 @@
 import { designRequest } from "../../shared/schema/designs.ts";
+import { changeOf } from "../choices.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const designs: Routes = ({ designEngine }) => [
+export const designs: Routes = ({
+  choiceEngine,
+  designEngine,
+  designs: known,
+}) => [
   {
     method: "GET",
     path: "/api/designs/:id",
@@ -10,11 +15,24 @@ export const designs: Routes = ({ designEngine }) => [
   {
     method: "POST",
     path: "/api/designs",
-    answer({ value }) {
-      const parsed = designRequest.safeParse(value);
-      return parsed.success
-        ? designEngine.handle(parsed.data)
-        : refuse(400, "Check the designer and the builder, then try again.");
+    async answer({ value }) {
+      const { data } = designRequest.safeParse(value);
+      if (!data)
+        return refuse(
+          400,
+          "Check the designer and the builder, then try again.",
+        );
+      const answer = await designEngine.handle(data);
+      const design =
+        data.type === "change" && answer.status === 200
+          ? known.get(data.id)
+          : undefined;
+      // Nothing else keeps these words.
+      if (design && data.type === "change")
+        choiceEngine.record(
+          changeOf(design, { ...data, at: new Date().toISOString() }),
+        );
+      return answer;
     },
   },
 ];

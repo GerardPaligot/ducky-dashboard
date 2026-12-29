@@ -227,13 +227,15 @@ export async function describeReports(
       const found = reports.find((r) => r.id === id);
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
-      const { checked, commit, criteria, findings, notChecked } = found;
+      const { checked, commit, criteria, findings, goals } = found;
+      const { notChecked, principles } = found;
       return {
         ...who,
         report: {
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
           ...{ checked, notChecked, criteria, findings },
+          ...{ principles, goals },
         },
       };
     }),
@@ -303,6 +305,7 @@ export async function problemsIn(
 ): Promise<Problem[]> {
   const reviews = canPost(profile);
   const { checked, commit, criteria = [], findings, notChecked } = report;
+  const { goals = [], principles = [] } = report;
   const texts = [
     ...checked.flatMap(({ how, result, what }, i) =>
       Object.entries({ what, how, result }).map(([name, text]) => ({
@@ -317,6 +320,12 @@ export async function problemsIn(
     ...criteria.map(({ about: text }, i) => ({
       ...{ at: `report.criteria.${i}.about`, text },
     })),
+    ...principles.map((text, i) => ({ at: `report.principles.${i}`, text })),
+    ...goals.flatMap(({ goal, unit, why = "" }, i) =>
+      Object.entries({ goal, unit, why }).map(([name, text]) => ({
+        ...{ at: `report.goals.${i}.${name}`, text },
+      })),
+    ),
   ];
   const files = await filesAt(
     ...([ducky, project, commit] as const),

@@ -18,7 +18,6 @@ import {
   designEntry,
   issueEntry,
   key,
-  lessonEntry,
   planEntry,
   prEntry,
   roadmapEntry,
@@ -27,6 +26,8 @@ import {
   taskEntry,
   type Entry,
 } from "./work.ts";
+import { compassEntry, compassNeed } from "./compass.ts";
+import { lessonEntry } from "./lessonsWork.ts";
 
 const empty: Snapshot = {
   agents: [],
@@ -47,6 +48,7 @@ export const entriesOf = ({
   completions,
   roadmaps,
   lessons,
+  compass,
   health,
 }: Snapshot) => [
   ...agents.map(agentEntry),
@@ -60,6 +62,7 @@ export const entriesOf = ({
   ...(roadmaps ?? []).map(roadmapEntry),
   // The others have no card.
   ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
+  ...(compass ?? []).filter(compassNeed).map(compassEntry),
   ...(health ?? []).map(branchEntry),
 ];
 

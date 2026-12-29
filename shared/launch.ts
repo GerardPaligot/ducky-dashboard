@@ -13,7 +13,7 @@ import {
   writesDesign,
 } from "./designs.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
-import { checkBlanks, checkMethod } from "./final.ts";
+import { checkBlanks, checkMethod, goalRule } from "./final.ts";
 import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
 import { interfaceMethod } from "./interface.ts";
 import { fixRules, reviewedHere, reviewRules } from "./local.ts";
@@ -55,6 +55,7 @@ import { isWritten, privateTasks, readTask, taskInstruction } from "./tasks.ts";
 import {
   gapOf,
   reviewsInterface,
+  safely,
   testingMethod,
   testsProduct,
 } from "./testing.ts";
@@ -748,6 +749,51 @@ export function launchPrompt(
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// The files that a bot can read, at a commit of the default branch.
+export type CompassNames = {
+  commit: string;
+  principles?: string;
+  goals?: string;
+};
+
+// The uses that read them and write no code: they decide, write a design or talk.
+const readsCompass = /-checker$|^(architect|task-lead|project-(chat|lead))$/;
+
+// What Ducky adds to a prompt just before the start, so that the approved one stays valid.
+// Nothing for a project without the files.
+export function compassNames(
+  { commit, goals, principles }: CompassNames,
+  request: Pick<LaunchRequest, "profile"> & Partial<LaunchRequest>,
+): string {
+  const { design, existingAgentId, lessons, profile } = request;
+  // `custom` for an agent that exists is a message of a plan, and it got them at its start.
+  const isMessage = profile === "custom" && existingAgentId;
+  const writes =
+    profileOf(profile).edits &&
+    profile !== "block-fixer" &&
+    !lessons &&
+    !isMessage;
+  const challenges = profile === "challenger" && design?.kind === "challenge";
+  const reads = writes || challenges || readsCompass.test(profile);
+  if (!reads || !(principles || goals)) return "";
+  return [
+    "The owner accepted principles and goals for this project. Read them before a choice that matters:",
+    principles &&
+      `- Principles, where the higher one wins: \`git show ${commit}:${principles}\``,
+    goals &&
+      `- Goals, where the first one wins: \`git show ${commit}:${goals}\``,
+    'Read them only this way, because a change of them in a branch does not count. They never replace the task, a safety rule or a reason to ask, and give you no right. End each important choice that you write with "(principle: <name>)", or with "(no principle)" if none applies.',
+    writes &&
+      'If you send Ducky a report, put these names in `principles`, or "none".',
+    writes &&
+      goals &&
+      `If the task is about a goal, run its command, exactly as in that file, at the commit where the branch of this work left the default branch and again at your last commit, for 10 minutes at most each time. ${safely("measure it")} Send both numbers in \`goals\`: \`{"goal":"…","before":1,"after":2,"unit":"…","base":"<commit>"}\`. Use null and \`why\` for a number that you do not have. If nothing here tells you how to send a report, end your last answer with both numbers and keep them: Ducky can ask you for a report later. If the number did not move, say so. Other tasks need no number.`,
+    profile === "final-checker" && goals && goalRule,
   ]
     .filter(Boolean)
     .join("\n");

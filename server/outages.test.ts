@@ -2,6 +2,13 @@ import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { judges, judging } from "./completions.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
+import {
+  bearer,
+  everything,
+  inCompass,
+  inLesson,
+  type Scene,
+} from "./outages.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
@@ -14,7 +21,6 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { buffer } from "node:stream/consumers";
 import { globalPrompt, launchPrompt } from "../shared/launch.ts";
-import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
@@ -41,12 +47,7 @@ import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openScreenshots } from "./storage/screenshots.ts";
 import { looking, looks } from "./unblock.fixture.ts";
-import {
-  thread,
-  uuid,
-  world as workflows,
-  type World as Work,
-} from "./workflows.fixture.ts";
+import { uuid, type World as Work } from "./workflows.fixture.ts";
 
 function checkout(name: string) {
   const root = folder(name);
@@ -769,6 +770,12 @@ function outside({ state }: Pick<Work, "state">): Read {
       const nodes = [{ number: 3, mergedAt: at, changedFiles: 1, files }];
       return { data: { repository: { pullRequests: { nodes } } } };
     }
+    if (questionOf(args) === "Ended") {
+      const times = { createdAt: at, mergedAt: at, closedAt: at };
+      const nodes = [{ number: 3, ...times, mergedBy: { login: "me" } }];
+      const repository = { pullRequests: { nodes } };
+      return { data: { viewer: { login: "me" }, repository } };
+    }
     if (command === "gh") {
       const answer = await github.run(command, args, heard);
       if (questionOf(args) === "Findings") {
@@ -805,15 +812,6 @@ const commandName = (command: string, args: string[]) =>
       ? [args[args.indexOf("--type") + 1], args.at(-1)!.split("=")[0]]
       : [questionOf(args) ?? args.slice(0, 2)].flat()),
   ].join(" ");
-
-// What each route is asked. The key is the one of an agent, or the cookie of a device.
-type Asked = [route: string, path: string, headers?: Record<string, string>];
-
-type Scene = { w: Pick<Work, "dbPath" | "services" | "state">; asked: Asked[] };
-
-const bearer = (key: string) => ({ authorization: "Bearer " + key });
-
-const everything: Asked = ["/api/snapshot", "/api/snapshot"];
 
 // A task in its final check, in a repository that also has tasks in Asana and an app.
 async function inFinalCheck(t: TestContext): Promise<Scene> {
@@ -969,33 +967,6 @@ async function inApproval(t: TestContext): Promise<Scene> {
   };
 }
 
-// An agent learns from the reviews.
-async function inLesson(t: TestContext): Promise<Scene> {
-  const w = await workflows(t);
-  const mergedAt = new Date().toISOString();
-  w.services.readMergedTimes = async () =>
-    [200, 201, 202].map((number) => ({ number, mergedAt }));
-  w.services.readFindings = async () => ({
-    head: "",
-    threads: [thread(1, { at: mergedAt, resolved: true, fix: "a".repeat(7) })],
-  });
-  const teacher: Bot = {
-    ...{ ...w.bots[0], id: uuid(40), name: "Mole", kind: "assistant" },
-  };
-  for (const [path, body] of [
-    ["bots", { type: "save", bots: [teacher] }],
-    ["lessons", { type: "learn", projectId: w.project.id }],
-  ] as const) {
-    const answer = await w.post(path, body);
-    assert.equal(answer.status, 200, JSON.stringify(answer.body));
-  }
-  const [, key] = /Bearer ([\w-]{43})"/.exec(w.state.started.at(-1)!.prompt)!;
-  return {
-    w,
-    asked: [["/api/lesson", "/api/lesson", bearer(key)], everything],
-  };
-}
-
 // A reviewer reads the work before its pull request, and another one sent a finding.
 async function inLocalReview(t: TestContext): Promise<Scene> {
   const l = await inReview(t, { settings: { review: [uuid(2), uuid(5)] } });
@@ -1063,7 +1034,7 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
       : [];
 
 const scenes = {
-  ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson },
+  ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson, inCompass },
   ...{ inLocalReview, inLocalFix, inResultCheck },
 };
 

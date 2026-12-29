@@ -203,7 +203,7 @@ export function openLocal(path: string) {
           "UPDATE localReviews SET record=json_remove(record, '$.note') WHERE runId=?",
         ).run(runId);
         db.prepare(
-          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria') WHERE runId=?",
+          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.goals[0].why', '$.goals[1].why', '$.goals[2].why', '$.goals[3].why', '$.goals[4].why', '$.goals[5].why') WHERE runId=?",
         ).run(runId);
       });
     },

@@ -118,6 +118,15 @@ export const repairGoal =
 export const runNothing =
   "Run no test, proof, build, install, application or script of the project.";
 
+// Only for a project with goals. `compassNames` adds it to the prompt.
+export const goalRule = [
+  "If the task is about a goal, look for its number before and after in `goals` of the reports. The latest report that has this goal counts, unless a later commit can change the number. A number that is only in the pull request or in an answer does not count. For these two numbers, the report of the bot that measured is enough, and `decisions` says that nobody else measured them.",
+  '- A number is missing without a `why`, or no report has the goal: while `canAsk` is there, answer "review" without `reviewer`. The point asks to run the command of the goal at the commit where the branch left the default branch and at the last commit, and to send both in `goals`. This is a missing proof, and not only "No report".',
+  '- The number did not move towards the target: the goal was not reached. Answer "back" once and say so. If an earlier answer already said it, answer "ask" because of "scope".',
+  '- It is still missing when `canAsk` is gone, or it is null with a `why`: the goal was not reached. Answer "ask" because of "scope", with the reason.',
+  "Never say that a goal was reached in another case. A task that is not about a goal needs no number.",
+].join("\n");
+
 // What the agent of a check is told after its job and its task.
 export function checkMethod(
   {

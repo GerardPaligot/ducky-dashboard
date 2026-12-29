@@ -159,6 +159,21 @@ export const explanations = {
     text: `An agent reads the comments of the bots on the last merged pull requests, ${mostPulls} at most. It proposes rules for the mistakes that came back in ${cameBack} of them. You decide about each one.`,
     chapter: "ask-an-agent-to-learn",
   },
+  compass: {
+    name: "the principles and the goals",
+    text: "A principle says what to choose between two good options. A goal says what success is, with a number. An agent proposes them from what you decided, you accept them, and every bot reads them before a choice that matters.",
+    chapter: "principles-and-goals",
+  },
+  compassCounts: {
+    name: "the counts",
+    text: "In how many works a bot named the principle, and in how many of them you then wrote another answer about the same work. It is approximate, because your answer can be about something else.",
+    chapter: "how-often-a-principle-is-used",
+  },
+  compassTest: {
+    name: "the test",
+    text: "Ducky keeps some of your decisions aside. One agent turns them into situations without your answer. Another one answers from the principles only, and Ducky compares. A good result gives no bot a right.",
+    chapter: "test-the-principles",
+  },
   weekly: {
     name: "every week",
     text: `Ducky starts it by itself, at most once a week, when ${weeklyPulls} pull requests were merged since the last time. It counts in the limits of agents, and waits for a free place and for its account.`,

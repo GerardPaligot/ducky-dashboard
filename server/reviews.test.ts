@@ -32,7 +32,7 @@ async function opensOnly(l: Local, key: string, own: string) {
     );
     // They take a key too, but another one.
     const other =
-      /^\/api\/(blocked|check|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
+      /^\/api\/(blocked|check|compass\/agent|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, method + " " + path);
   }
 }

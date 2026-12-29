@@ -27,7 +27,7 @@ import {
   repairOf,
 } from "../../shared/health.ts";
 import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
-import { acceptedIn, lessonItem, needsDecision } from "../../shared/lessons.ts";
+import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -53,7 +53,11 @@ import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
+import { type CompassHead } from "../../shared/schema/compass.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
+import { compassItem } from "../../shared/compass.ts";
+import { compassQueue } from "./compass.ts";
+import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
   type DuckyProject,
@@ -556,6 +560,7 @@ export type Entry =
   | { kind: "Result"; value: ShownCompletion }
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Lesson"; value: Lesson & { title: string } }
+  | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Branch"; value: Health & { id: string; title: string } };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
@@ -593,13 +598,6 @@ export const resultEntry = (value: ShownCompletion): Entry => ({
 export const roadmapEntry = (value: ShownRoadmap): Entry => ({
   kind: "Roadmap",
   value: { ...value, title: roadmapTitle(value) },
-});
-
-// What an agent learned from the reviews of a project. Its key is the item of its
-// notification.
-export const lessonEntry = (value: Lesson): Entry => ({
-  kind: "Lesson",
-  value: { ...value, title: "Rules from the reviews" },
 });
 
 // The default branch of a repository. Its key is the item of its notification.
@@ -647,22 +645,6 @@ export function roadmapNeed({ state, steps }: ShownRoadmap) {
   };
 }
 
-// Why the rules of a lesson need the owner.
-export function lessonNeed({ rules, state }: Lesson) {
-  if (state.kind === "stopped")
-    return { reason: "Learning stopped", detail: state.reason };
-  if (state.kind !== "proposed") return;
-  const left = rules.filter((r) => !r.answer).length;
-  return left
-    ? {
-        reason: "Rules to decide",
-        detail: `${left < rules.length ? `${left} of ` : ""}${rules.length} ${rules.length === 1 ? "rule" : "rules"} to decide`,
-      }
-    : acceptedIn({ rules }).length
-      ? { reason: "Rules to apply", detail: "You decided about each one." }
-      : { reason: "Rules to close", detail: "You refused all of them." };
-}
-
 export function planStatus({ state }: Pick<Plan, "state">, paused: boolean) {
   switch (state.kind) {
     case "stopped":
@@ -689,7 +671,9 @@ export function key(e: Entry) {
       ? e.value.id
       : e.kind === "Lesson"
         ? lessonItem(e.value.projectId)
-        : e.kind + ":" + e.value.id;
+        : e.kind === "Compass"
+          ? compassItem(e.value.projectId)
+          : e.kind + ":" + e.value.id;
 }
 
 // Numbers repeat across repositories, so name the repository when the view
@@ -843,7 +827,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Design" ||
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
-    e.kind === "Lesson"
+    e.kind === "Lesson" ||
+    e.kind === "Compass"
   )
     return projects.find((p) => p.id === e.value.projectId);
   if (e.kind === "Agent" && e.value.chat)
@@ -876,6 +861,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
+    e.kind === "Compass" ||
     e.kind === "Branch"
   )
     return records;
@@ -964,6 +950,7 @@ export function queue(page: Snapshot, overview = page) {
       tone: "waiting",
       reason: lessonNeed(lesson)!.reason,
     });
+  items.push(...compassQueue(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   const ended = (data.completions ?? []).filter((c) => !hasEnded(c));

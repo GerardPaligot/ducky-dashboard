@@ -33,6 +33,7 @@ const explained: Record<
   conflicts: { here: "conflicts" },
   blocked: { here: "blocked", inTeam: "teamBlocked" },
   lessons: { here: "lessons" },
+  compass: { here: "compass" },
 };
 
 // The button that solves what a line says.
