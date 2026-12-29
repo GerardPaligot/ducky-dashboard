@@ -34,7 +34,7 @@ export function withReports(
     const who = {
       id: requestId!,
       by: by === "author" ? run.botId : by,
-      use: use ?? "auto",
+      use: use ?? (id === "fix" ? "findings-fixer" : "auto"),
     };
     if (!said) return { ...who, state: "missing" as const };
     const { checked = [], commit, criteria, findings, notChecked = [] } = said;

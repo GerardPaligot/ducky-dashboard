@@ -21,7 +21,7 @@ To know the bot of a comment elsewhere, use `threads[].launch` of `readFindings`
 
 1. `launch` keeps the account, the hash of the instructions and since when the launch waited. `server/storage/workflows.ts` adds a row to `runMoves` each time that a run waits for something else: a place, CI or the owner.
 2. `observe` calls `follow` of `server/results.ts` each minute, in the background, except below [500 points of GitHub](github.md#what-waits). It notes the questions of the agents, the end of each launch, the commits that failed in CI, and the pull requests that changed.
-3. `describeCheck` gives the IDs of the findings to the final check. It reads them again only when the pull request changed. `receiveVerdict` gives the list of its answer to `judge`.
+3. `describeCheck` gives the IDs of the findings to the final check. It reads the findings at each request, because a thread can be resolved without a change of the pull request. `toJudge` takes this read, and stores it only when the pull request changed. `receiveVerdict` gives the list of its answer to `judge`.
 4. The owner corrects the importance and the groups, and names the cause of a problem, with `POST /api/results`.
 5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost and no list of final checks.
 

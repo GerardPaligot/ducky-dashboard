@@ -680,7 +680,7 @@ export function launchPrompt(
                 local !== undefined,
               ),
             inDucky
-              ? reviewRules(request, project?.repository)
+              ? reviewRules(request, project?.repository, local === undefined)
               : comments &&
                 commentRules(comments.account, project?.repository, request),
             interrogate &&

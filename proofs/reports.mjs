@@ -65,6 +65,11 @@ await proveDemo(async (demo) => {
       "Not all checked",
       "Checked",
     ]);
+    // Its pull request was merged, so only the last check knows the commit.
+    assert.deepEqual(await rows.locator("summary > small").allTextContents(), [
+      "About the last commit · No finding",
+      "About the last commit · No finding",
+    ]);
     assert.equal(await rows.first().locator("summary").count(), 0);
     assert(await fits(dialog), size);
     await area("missing-" + size, reports);

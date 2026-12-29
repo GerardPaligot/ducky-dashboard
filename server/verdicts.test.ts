@@ -20,6 +20,7 @@ import {
 } from "./final.fixture.ts";
 import { approval, approving, plan, readers } from "./designs.fixture.ts";
 import { createContext } from "./context.ts";
+import { describeReports } from "./reports.ts";
 import { describeCheck } from "./verdicts.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
@@ -217,6 +218,41 @@ test("A report about an older commit names the commits after it", async (t) => {
     { id: commits[0], title: "Fix the list" },
   ]);
   assert.deepEqual(body.notRead, []);
+});
+
+test("Many commits after a report are cut with their number, and read once", async (t) => {
+  const { commits, first, ...w } = await withReport(t);
+  // Another bot reported about the same commit.
+  const { git } = w.services;
+  const between = t.mock.method(git, "commitsBetween", async () =>
+    Array.from({ length: 23 }, (_, i) => ({
+      id: commits[0],
+      title: "Fix " + i,
+    })),
+  );
+  const ducky = createContext(w.services);
+  const { requestId } = checkers(w)[0];
+  const key = { runId: w.request.requestId, requestId };
+  const run = ducky.workflows.run(key.runId)!;
+  const [report] = ducky.local.reports(key.runId);
+  const other = { ...report, id: requestId };
+  const project = ducky.projects.list()[0];
+  const local = { ...ducky.local, reports: () => [report, other] };
+  const next = {
+    ...run.next,
+    review: [{ ...run.next.final!.check, requestId }],
+  };
+  const reports = await describeReports(
+    ...([{ ...ducky, local }, { ...run, next }, project, commits[0]] as const),
+  );
+  assert.equal(reports.length, 2);
+  for (const { report } of reports) {
+    assert.ok(report !== "No report" && report.commitsAfter !== "unread");
+    assert.equal(report.commitsAfter.length, 20);
+    assert.equal(report.olderCommitsNotListed, 3);
+  }
+  assert.equal(between.mock.callCount(), 1);
+  assert.equal(first, report.commit);
 });
 
 test("What Ducky cannot read is said, and never looks like nothing", async (t) => {

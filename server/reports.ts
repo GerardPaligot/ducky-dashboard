@@ -9,6 +9,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type LocalReport, type SentReport } from "../shared/schema/reports.ts";
 import { type Publication } from "../shared/schema/publish.ts";
+import { type PR } from "../shared/schema/pulls.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { reviewAsks, timesAsked } from "../shared/final.ts";
 import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
@@ -41,7 +42,12 @@ import { ok, type Answer } from "./route.ts";
 import { askedIn, committingOf, openingOf } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 
-type Known = Pick<Stores, "projects">;
+type Known = {
+  projects: Pick<
+    Stores["projects"],
+    "assignment" | "lastPublications" | "publication"
+  >;
+};
 
 // The message of Open PR to the author, where the owner opens the pull requests.
 const openedByHand = (
@@ -60,11 +66,7 @@ const openedByHand = (
 
 // Each launch and message of a workflow that started and whose bot sends a report, in the
 // order of the work. Never one of the Chief of Staff, or an answer to a blocked agent.
-export function reportersOf(
-  { projects }: Known,
-  run: Run,
-  lastPublications = () => projects.lastPublications(),
-): Reporter[] {
+export function reportersOf({ projects }: Known, run: Run): Reporter[] {
   const { botId, checks = [], local, next } = run;
   const code = projects.assignment(run.id);
   const launched = (step: StepId, requestId?: string): Reporter[] => {
@@ -86,7 +88,7 @@ export function reportersOf(
     next.open
       ? publication(next.open)
       : code && !next.local?.stays
-        ? openedByHand(run, code, lastPublications())
+        ? openedByHand(run, code, projects.lastPublications())
         : undefined,
   );
   return [
@@ -181,8 +183,7 @@ export const rowsOf = (
   stores: Known,
   run: Run,
   reports: Parameters<typeof reportRows>[1],
-  lastPublications?: () => Publication[],
-) => reportRows(run, reports, reportersOf(stores, run, lastPublications));
+) => reportRows(run, reports, reportersOf(stores, run));
 
 // How many commits after a report the final check gets, with their titles.
 const mostCommits = 20;
@@ -199,16 +200,27 @@ export async function describeReports(
   head: string | undefined,
 ) {
   const reports = ducky.local.reports(run.id);
-  const commitsAfter = async (commit: string) => {
-    if (!head) return "unread" as const;
-    if (commit === head) return [];
+  const listAfter = async (commit: string) => {
+    if (!head) return { commitsAfter: "unread" as const };
+    if (commit === head) return { commitsAfter: [] };
     try {
       const { git } = ducky.services;
       const found = await git.commitsBetween(sourceId, commit, head);
-      return found.slice(0, mostCommits);
+      const more = found.length - mostCommits;
+      return {
+        commitsAfter: found.slice(0, mostCommits),
+        ...(more > 0 && { olderCommitsNotListed: more }),
+      };
     } catch {
-      return "unread" as const;
+      return { commitsAfter: "unread" as const };
     }
+  };
+  // Most reports are about the same commits.
+  const lists = new Map<string, ReturnType<typeof listAfter>>();
+  const commitsAfter = (commit: string) => {
+    const list = lists.get(commit) ?? listAfter(commit);
+    lists.set(commit, list);
+    return list;
   };
   return Promise.all(
     rowsOf(ducky, run, reports).map(async ({ by, id, use }) => {
@@ -220,7 +232,7 @@ export async function describeReports(
         ...who,
         report: {
           ...{ commit, ofThisCommit: head && commit === head },
-          commitsAfter: await commitsAfter(commit),
+          ...(await commitsAfter(commit)),
           ...{ checked, notChecked, criteria, findings },
         },
       };
@@ -245,13 +257,14 @@ export const describeSkipped = (
       : [];
   });
 
-// Whom the final check can still ask for a proof.
+// Whom the final check can still ask for a proof. After a failed CI, the work goes back.
 export const describeAsks = (
   stores: Pick<Stores, "bots">,
   run: Run,
-): { left: number; reviewers: object[] } | undefined => {
+  ci: PR["ci"],
+): { left: number; reviewers: { id: string }[] } | undefined => {
   const left = reviewAsks - timesAsked(run);
-  if (left <= 0) return;
+  if (left <= 0 || ci === "failed") return;
   return {
     left,
     reviewers: (run.next.review ?? []).map(({ bot, profile, requestId }) => ({

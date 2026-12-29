@@ -1024,9 +1024,17 @@ function reportsLine({ run }: Subject): Said {
 
 // The commit that the work has now, if the page knows it.
 export const lastCommitOf = ({ prs, run }: Subject) => {
-  const { local, pull } = run ?? {};
+  const { checks, local, pull } = run ?? {};
   const pr = prs.find((p) => p.url.toLowerCase() === pull?.url.toLowerCase());
-  return pr?.headRefOid ?? (pull ? undefined : local?.commit);
+  if (pr?.headRefOid) return pr.headRefOid;
+  // Without an open pull request, the last check knows it. After a message to an agent or a
+  // new commit, only the next check does.
+  const check = checks?.at(-1);
+  if (check)
+    return check.events.some((e) => e.kind === "sent" || e.kind === "outdated")
+      ? undefined
+      : check.head;
+  return pull || local?.sends.length ? undefined : local?.commit;
 };
 
 function commentsLine({ overview, prs, run }: Subject): Said {

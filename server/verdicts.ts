@@ -154,6 +154,18 @@ function sameAnswer({ answer, head }: Check, value: Verdict) {
   return value.commit === head && isDeepStrictEqual(known, wordsOf(value));
 }
 
+// What the code service has now. Undefined also when it does not answer.
+async function pullOf(
+  { projects, services }: Context,
+  { projectId, pull }: Run,
+) {
+  const project = projects.list().find((p) => p.id === projectId);
+  if (!pull || !project) return;
+  return services
+    .readOpenPR(project.repository, pull.number)
+    .catch(() => undefined);
+}
+
 export async function receiveVerdict(
   ducky: Context,
   key: CheckKey,
@@ -170,7 +182,13 @@ export async function receiveVerdict(
   };
   const before = known();
   if (before) return before;
-  if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
+  const waits = waitingFor(ducky, key);
+  if (!waits || !(await isAlive(ducky, key))) return over();
+  // CI can fail after the check read it.
+  const ci =
+    value.answer === "review"
+      ? (await pullOf(ducky, waits.run))?.ci
+      : undefined;
   // Something can have happened while the tools answered.
   const meanwhile = known();
   if (meanwhile) return meanwhile;
@@ -183,13 +201,18 @@ export async function receiveVerdict(
     );
   if (value.answer === "review") {
     const { reviewer } = value;
-    const { next } = found.run;
+    if (ci === "failed")
+      return refuse(
+        409,
+        'CI failed, so nobody is asked for a proof. Send the work back with `"to":"ci"`, or ask the owner.',
+      );
     if (timesAsked(found.run) >= reviewAsks)
       return refuse(
         409,
         `The final checks of this work already asked ${reviewAsks} times for a proof. Decide with merge, back or ask, and name in \`decisions\` what is not checked.`,
       );
-    if (reviewer && !next.review?.some((r) => r.requestId === reviewer))
+    const asks = describeAsks(ducky, found.run, ci);
+    if (reviewer && !asks?.reviewers.some((r) => r.id === reviewer))
       return refuse(
         409,
         "This reviewer is not in `canAsk`. Take an ID from there, or leave it out.",
@@ -296,11 +319,7 @@ export async function describeCheck(
   const stays = run?.next.local?.stays;
   if (!run || !(run.pull || stays) || !check || !project) return over();
   const { pull } = run;
-  const pr =
-    pull &&
-    (await services
-      .readOpenPR(project.repository, pull.number)
-      .catch(() => undefined));
+  const pr = await pullOf(ducky, run);
   const work = {
     ...{ agents: catalog.agents, errors: {} },
     ...{ assignments: projects.allAssignments(), projects: projects.list() },
@@ -409,7 +428,7 @@ export async function describeCheck(
       }),
       ...{ design, reports },
       skippedReviewers: describeSkipped(ducky, run),
-      canAsk: pr?.ci === "failed" ? undefined : describeAsks(ducky, run),
+      canAsk: describeAsks(ducky, run, pr?.ci),
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(describeEarlier),

@@ -197,6 +197,20 @@ test("The work can go back twice also after two asks, and the owner decides afte
   );
 });
 
+test("Nobody is asked for a proof after a failed CI", async (t) => {
+  const w = await reviewed(t);
+  w.pull({ ci: "failed" });
+  assert.equal((await ask(w)).body.canAsk, undefined);
+  for (const reviewer of [w.reviewer, undefined]) {
+    const asked = await ask(w, verdictOf(w, { ...proof, reviewer }));
+    assert.equal(asked.status, 409);
+    assert.match(asked.body.error, /CI failed/);
+  }
+  assert.equal((await w.run()).checks![0].answer, undefined);
+  // The other answers do not depend on it.
+  assert.equal((await ask(w, verdictOf(w, back))).status, 200);
+});
+
 test("Only a reviewer of the workflow can be asked", async (t) => {
   const w = await reviewed(t);
   const { body, status } = await ask(

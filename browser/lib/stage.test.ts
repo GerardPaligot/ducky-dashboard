@@ -1019,7 +1019,7 @@ test("the last commit is the one of the pull request, else the one in Ducky", ()
       typeof lastCommitOf
     >[0]);
   const head = { ...pull, headRefOid: "b".repeat(40) };
-  const local = { commit } as ShownRun["local"];
+  const local = { commit, sends: [] as string[] } as ShownRun["local"];
   assert.equal(lastOf({ local, pull: undefined }), commit);
   assert.equal(
     lastOf({ local, pull: { number: 7, url } }, [head]),
@@ -1027,4 +1027,24 @@ test("the last commit is the one of the pull request, else the one in Ducky", ()
   );
   // The page does not have the pull request, so it does not guess.
   assert.equal(lastOf({ local, pull: { number: 7, url } }), undefined);
+  // The commit of the review does not move after a fix, but the check knows the new one.
+  const fixing = { commit, sends: [agent.id] } as unknown as typeof local;
+  assert.equal(lastOf({ local: fixing, pull: undefined }), undefined);
+  const [check] = checked({});
+  const after = (...kinds: string[]) =>
+    [
+      { ...check, events: kinds.map((kind) => ({ kind })) },
+    ] as unknown as Check[];
+  assert.equal(
+    lastOf({ local: fixing, pull: undefined, checks: after() }),
+    check.head,
+  );
+  // The pull request was merged, so it is not in the list any more.
+  const merged = { local, pull: { number: 7, url } };
+  assert.equal(
+    lastOf({ ...merged, checks: after("merging", "merged") }),
+    check.head,
+  );
+  for (const kind of ["sent", "outdated"])
+    assert.equal(lastOf({ ...merged, checks: after(kind) }), undefined);
 });

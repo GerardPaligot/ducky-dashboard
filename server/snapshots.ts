@@ -521,20 +521,26 @@ export function createSnapshots(
     );
     const counts = local.counts();
     const reports = local.reportHeads();
+    // Each workflow asks for its launches, also a finished one, so they are read once.
+    const launches = new Map(work.assignments.map((a) => [a.requestId, a]));
+    const assignment = (id: string) =>
+      launches.get(id) ?? projects.assignment(id);
     // Only some workflows need it, and it reads every message.
     let last: ReturnType<typeof projects.lastPublications> | undefined;
+    const known = {
+      projects: {
+        ...projects,
+        assignment,
+        lastPublications: () => (last ??= projects.lastPublications()),
+      },
+    };
     const runs = workflows.runs().map((run) => {
       const own = reports.get(run.id) ?? [];
       return showRun(
         run,
-        (id) => !!projects.assignment(id),
+        (id) => !!assignment(id),
         counts.get(run.id) ?? countFindings([]),
-        run.dismissed && !own.length
-          ? []
-          : rowsOf(
-              ...([stores, run, own] as const),
-              () => (last ??= projects.lastPublications()),
-            ),
+        run.dismissed && !own.length ? [] : rowsOf(known, run, own),
       );
     });
     talks.noteMerged(checked.pulls);
