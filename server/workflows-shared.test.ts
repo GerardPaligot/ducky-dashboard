@@ -117,13 +117,17 @@ const stranger = (
 for (const tool of tools)
   test(`Three reviewers in ${tool} that only read share the worktree, also after a planned author`, async (t) => {
     const w = await team(t, readers, tool);
-    const other = await w.launch(w.approved({ taskId: "example/app#2" }, []));
+    const first = await w.launch(w.approved({ taskId: "example/app#2" }, []));
+    const other = await w.launch(w.approved({ taskId: "example/app#3" }, []));
     const request = w.approved();
     const { status } = await w.post("plans", {
       ...{ type: "create", request },
-      condition: { type: "agent", id: w.agent(other.requestId) },
+      condition: { type: "agent", id: w.agent(first.requestId) },
     });
     assert.equal(status, 200);
+    w.write(first);
+    w.openPull(first);
+    // Ducky asks this one to open its pull request.
     w.write(other);
     w.pass(3);
     await w.observe();
@@ -151,8 +155,8 @@ for (const tool of tools)
       assert.match(prompt, /This worktree is shared\.\n/);
       assert.ok(prompt.includes(headRefOid!));
     }
-    // The main checkout, and the worktrees of the two authors.
-    assert.equal(w.state.workspaces.length, 3);
+    // The main checkout, and the worktrees of the three authors.
+    assert.equal(w.state.workspaces.length, 4);
   });
 
 // Each listing runs several commands of each tool.

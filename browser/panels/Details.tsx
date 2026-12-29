@@ -170,7 +170,7 @@ export function TaskDetails({
   linked?: Linked;
 }) {
   const { busy, data: overview, go, pulls } = useDucky();
-  // A workflow and a design are of one project, also on the page of another one.
+  // A workflow, a design and a result are of one project, also on the page of another one.
   const own = entry.kind === "Task" ? undefined : projectFor(entry, overview);
   const here =
     entry.kind === "Task" || onPage?.id === own?.id ? onPage : undefined;
@@ -218,7 +218,9 @@ export function TaskDetails({
             ? { task: entry.value }
             : entry.kind === "Workflow"
               ? { run: entry.value }
-              : { design: entry.value },
+              : entry.kind === "Result"
+                ? { completion: entry.value }
+                : { design: entry.value },
           from,
         )}
         project={here}
@@ -229,10 +231,13 @@ export function TaskDetails({
   );
 }
 
-type TaskEntry = Extract<Entry, { kind: "Task" | "Workflow" | "Design" }>;
+type TaskEntry = Extract<
+  Entry,
+  { kind: "Task" | "Workflow" | "Design" | "Result" }
+>;
 
 const isTask = (entry: Entry): entry is TaskEntry =>
-  entry.kind === "Task" || entry.kind === "Workflow" || entry.kind === "Design";
+  ["Task", "Workflow", "Design", "Result"].includes(entry.kind);
 
 type Props = { entry: Entry; linked?: Linked };
 

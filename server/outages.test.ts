@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
+import { judges, judging } from "./completions.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -1021,6 +1022,21 @@ async function inLocalFix(t: TestContext): Promise<Scene> {
   return { w: l, asked: [["/api/fixes", "/api/fixes", key], everything] };
 }
 
+// The Chief of Staff checks what an agent found.
+async function inResultCheck(t: TestContext): Promise<Scene> {
+  const w = await judging(t);
+  const key = bearer(keyOf(judges(w)[0].prompt));
+  const [{ id }] = (await w.read()).completions!;
+  return {
+    w,
+    asked: [
+      ["/api/completions", "/api/completions?id=" + id],
+      ["/api/judge", "/api/judge", key],
+      everything,
+    ],
+  };
+}
+
 // Where an answer gives a reason.
 const says = /^(errors?|note|notRead|partial|problem|reason)$/;
 
@@ -1051,7 +1067,7 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
 
 const scenes = {
   ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson },
-  ...{ inLocalReview, inLocalFix },
+  ...{ inLocalReview, inLocalFix, inResultCheck },
 };
 
 test("An answer says why something is missing when a source, a tool or a store fails", async (t) => {

@@ -10,7 +10,10 @@ import { below } from "./stacks.ts";
 export function heldBy(
   projectId: string,
   { agents, prs, tasks }: Pick<Snapshot, "agents" | "prs" | "tasks">,
-  overview: Pick<Snapshot, "designs" | "prs" | "tasks" | "workflows">,
+  overview: Pick<
+    Snapshot,
+    "completions" | "designs" | "prs" | "tasks" | "workflows"
+  >,
 ): Held {
   const isWanted = (pr: PR) =>
     prReasons(pr, below(pr, prs)).length > 0 ||
@@ -22,6 +25,7 @@ export function heldBy(
   const named = new Set([
     ...(overview.workflows?.runs ?? []).map((run) => run.taskId),
     ...(overview.designs ?? []).map((design) => design.taskId),
+    ...(overview.completions ?? []).map((ended) => ended.taskId),
   ]);
   const about = tasks.filter(
     (task) => named.has(task.id) || known.some((pr) => linksTask(pr, task)),

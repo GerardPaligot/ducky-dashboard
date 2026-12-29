@@ -106,6 +106,7 @@ import {
   type Merged,
 } from "./final.ts";
 import { whyNotAgain, whyOwner } from "./blocks.ts";
+import { createCompletions } from "./completions.ts";
 import { undecided as openDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { type Worktrees } from "./git.ts";
@@ -345,7 +346,7 @@ export type Decision =
 type Decided = { decision: Decision; result?: Result };
 
 // Since when this step waits for a place, and what held it back.
-const queueAt = ({ state }: Run, step: StepId) =>
+const queueAt = ({ state }: Pick<Run, "state">, step: StepId) =>
   state.kind === "waiting" && state.step === step ? state.queue : undefined;
 
 function withTime(next: Next): RunState {
@@ -818,6 +819,12 @@ function reviewedAs(turn: Turn, before: Reviewed | undefined, at?: string) {
   return "unread" in turn ? before : undefined;
 }
 
+// What starts something: a workflow, or a task that ends without a pull request.
+export type Holder = Pick<Run, "id" | "projectId" | "state"> & {
+  // Whether it still wants this start. Absent for a workflow, whose record says it.
+  goesOn?: () => boolean;
+};
+
 // What a workflow starts, and what only that start knows.
 export type Starting = {
   step: StepId;
@@ -867,6 +874,7 @@ export function createWorkflows(
   // Ducky merged a pull request by itself.
   merged: () => void,
   talks: Talks,
+  lastSeen: Parameters<typeof createCompletions>[2]["lastSeen"],
   designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
 ) {
   const { bots, checks, designs, merges, plans, projects } = stores;
@@ -1267,13 +1275,7 @@ export function createWorkflows(
   const merging = (run: Run, sourceId: string) => {
     const at = lastCheck(run)?.answer?.at;
     if (!at || run.next.final?.byYou) return false;
-    const known = { saved: workflows.list(), runs: [] };
-    return (
-      letsMerge(sourceId, {
-        bots: bots.list(),
-        workflows: { ...known, merging: checks.merging() },
-      }) && mayMerge(checks.mergingOf(sourceId), at)
-    );
+    return mergesFor(sourceId, at);
   };
 
   // Whether an agent works on the branch, whoever started it.
@@ -1673,7 +1675,7 @@ export function createWorkflows(
 
   // Every start of a workflow, for a step or for a blocked agent, with the same limits.
   async function start(
-    run: Run,
+    run: Holder,
     starting: Starting,
     catalog: Catalog,
     checkedAt: number,
@@ -1738,13 +1740,11 @@ export function createWorkflows(
           : undefined) ??
         off(sourceId);
       const now = workAt(stores, run.id);
-      return (
-        late ??
-        ((starting.live?.() ??
-        (now && !now.dismissed && now.state.kind !== "stopped"))
-          ? undefined
-          : "This workflow was stopped.")
-      );
+      const goesOn =
+        starting.live?.() ??
+        run.goesOn?.() ??
+        (!!now && !now.dismissed && now.state.kind !== "stopped");
+      return late ?? (goesOn ? undefined : "This workflow was stopped.");
     };
     try {
       // Two new worktrees at once can fail on the lock of the Git config.
@@ -2172,6 +2172,21 @@ export function createWorkflows(
 
   const unblock = createUnblock(services, stores, {
     ...{ launchFor, start, turnOf, address, talking },
+  });
+
+  // Whether the Chief of Staff completes the tasks of a project, for an answer of this time.
+  const mergesFor = (sourceId: string, at: string) =>
+    letsMerge(sourceId, {
+      bots: bots.list(),
+      workflows: {
+        ...{ saved: workflows.list(), runs: [] },
+        merging: checks.merging(),
+      },
+    }) && mayMerge(checks.mergingOf(sourceId), at);
+
+  const ending = createCompletions(services, stores, {
+    ...{ address, launchFor, mergesFor, start, talking, turnOf },
+    ...{ completed: merged, lastSeen, recent: overview },
   });
 
   // A pause of its code. It then waits, and nothing is read or decided. The next check
@@ -3112,8 +3127,22 @@ export function createWorkflows(
       const list = workflows
         .runs()
         .filter((run) => !run.dismissed || goingOn(run).length);
+      const ends = ending.open();
+      const unread = () =>
+        process.stderr.write("Ducky could not check a result.\n");
+      await Promise.all(
+        ends.rest.map(({ id }) =>
+          alone("workflow " + id, () => ending.look(id)).catch(unread),
+        ),
+      );
       const open = openDesigns(stores).filter(mayAsk);
-      if (!list.length && !open.length && !talking.hasUnsettled()) return;
+      if (
+        !list.length &&
+        !open.length &&
+        !ends.moves.length &&
+        !talking.hasUnsettled()
+      )
+        return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
       const awake = await woken(list);
@@ -3129,7 +3158,8 @@ export function createWorkflows(
             const run = workflows.run(id);
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
-            if (run.dismissed || isPaused(run)) return;
+            // Its agent found nothing to change, or waits for the owner.
+            if (run.dismissed || ending.holds(id) || isPaused(run)) return;
             await talking
               .first(...([run, offAt("final"), catalog, Date.now()] as const))
               .catch(() => {});
@@ -3139,10 +3169,18 @@ export function createWorkflows(
           }),
         ),
       ]);
+      await Promise.all(
+        ends.moves.map(({ id }) =>
+          alone("workflow " + id, () =>
+            ending.advance(id, catalog, Date.now()),
+          ).catch(unread),
+        ),
+      );
       noteWaiting(catalog);
       // Last, because a step still needs to know how the turn of its message ended.
       await talking.settle(catalog);
     },
+    completions: ending,
     asksInTask,
     startTalk: talking.byOwner,
     // Continues a stopped workflow, and tells the agent that stopped to go on. The owner

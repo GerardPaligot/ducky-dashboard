@@ -21,6 +21,7 @@ import {
   planEntry,
   prEntry,
   roadmapEntry,
+  resultEntry,
   runEntry,
   taskEntry,
   type Entry,
@@ -42,6 +43,7 @@ export const entriesOf = ({
   plans,
   workflows,
   designs,
+  completions,
   roadmaps,
   lessons,
   health,
@@ -53,6 +55,7 @@ export const entriesOf = ({
   ...(plans?.list ?? []).map(planEntry),
   ...(workflows?.runs ?? []).map(runEntry),
   ...(designs ?? []).map(designEntry),
+  ...(completions ?? []).map(resultEntry),
   ...(roadmaps ?? []).map(roadmapEntry),
   // The others have no card.
   ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
@@ -269,14 +272,21 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       if (
         old.kind === "Plan" ||
         old.kind === "Workflow" ||
-        old.kind === "Design"
+        old.kind === "Design" ||
+        old.kind === "Result"
       )
         return { entry: everywhere, data, elsewhere: false };
       // A stack can lead from a project to a pull request that only the
       // overview has.
       const elsewhere = !!projectId && !here && !!everywhere;
-      return elsewhere
-        ? { entry: everywhere, data, elsewhere }
+      if (elsewhere) return { entry: everywhere, data, elsewhere };
+      // No list has a completed task, and the end of this one can still be read.
+      const ended =
+        old.kind === "Task" && !here
+          ? data.completions?.findLast((c) => c.taskId === old.value.id)
+          : undefined;
+      return ended
+        ? { entry: resultEntry(ended), data, elsewhere }
         : { entry: here, data: view, elsewhere };
     },
     // The card that a notification or an old update names.

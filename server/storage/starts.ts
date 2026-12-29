@@ -2,7 +2,9 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { blockLaunches } from "../../shared/blocked.ts";
+import { completionLaunches, isOver } from "../../shared/completions.ts";
 import { checkLaunches } from "../../shared/final.ts";
+import { completion } from "../../shared/schema/completions.ts";
 import { firstOf } from "../../shared/launch.ts";
 import { design, type Design } from "../../shared/schema/designs.ts";
 import { type ApprovedLaunch, assignment } from "../../shared/schema/launch.ts";
@@ -28,6 +30,7 @@ import {
   blockSince,
   canWaitLong,
   designs as designFormat,
+  endings,
   formatOf,
   knowsLaunch,
   knowsUse,
@@ -251,6 +254,45 @@ const idsOfDesign = (
         ]),
   ].filter((step) => step !== undefined);
 
+// How the tasks without a pull request ended, with the keys of their agents. Without them,
+// the same result could be checked or published twice.
+function takeCompletions(db: DatabaseSync, theirs: DatabaseSync) {
+  if (!has(db, "completions") || !has(theirs, "completions")) return [];
+  const linked = db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map((p) => p.id);
+  db.exec("DELETE FROM completions; DELETE FROM endKeys");
+  const launches: string[] = [];
+  for (const row of theirs
+    .prepare("SELECT * FROM completions ORDER BY rowid")
+    .all()) {
+    const value = completion.parse(recordOf(row));
+    if (!linked.includes(value.projectId)) continue;
+    insert(db, "completions", row);
+    launches.push(...completionLaunches(value));
+    if (value.events.some((e) => e.kind === "checking"))
+      raiseFormat(db, endings);
+  }
+  for (const row of theirs.prepare("SELECT * FROM endKeys").all())
+    insert(db, "endKeys", row);
+  return launches;
+}
+
+// Ducky checks and completes none of them until the owner resumes it, because the copy does
+// not say what it already wrote.
+function holdCompletions(db: DatabaseSync) {
+  if (!has(db, "completions")) return;
+  for (const row of db.prepare("SELECT record FROM completions").all()) {
+    const value = completion.parse(recordOf(row));
+    if (!isOver(value))
+      db.prepare("UPDATE completions SET record=? WHERE id=?").run(
+        JSON.stringify({ ...value, restored: true }),
+        value.id,
+      );
+  }
+}
+
 const setState = (db: DatabaseSync, id: string, state: PlanState) =>
   db
     .prepare(
@@ -420,6 +462,7 @@ function settleRight(
 // workflow, because it can be from before the copy.
 function holdAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
   settleRights(db, theirs);
+  holdCompletions(db);
   for (const { id, next, unsure = [] } of liveRuns(db)) {
     db.prepare(
       "UPDATE workflowRuns SET record=json_set(record, '$.restored', json('true')) WHERE id=?",
@@ -570,6 +613,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...launches.map((l) => idsOf(l)),
     ...designs.map((d) => idsOfDesign(d, format)),
     takeTalks(db, theirs),
+    takeCompletions(db, theirs),
   ].flat();
   // Of the other launches, an older release may not know the use or the project.
   const known = ownUses.filter((use) => knowsUse(format, use));

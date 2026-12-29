@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { askingBlock } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
+import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { finalAnswer } from "../../shared/workflows.ts";
@@ -9,8 +10,8 @@ import { stored } from "./connection.ts";
 import { type Now } from "./stage.ts";
 
 // What the owner wrote for one question, until it is sent. `check` is the final check or
-// the blocked agent that asks, and `events` how many it had then. `part` is the place of the
-// question, when the agent has several.
+// the blocked agent that asks, or the result, and `events` how many it had then. `part` is the
+// place of the question, when the agent has several, or of the field of a result.
 export type Draft = {
   check: string;
   events: number;
@@ -20,13 +21,23 @@ export type Draft = {
 
 type Question = Pick<Draft, "check" | "events">;
 
-// Who asks: the workflow of a task, or its design before that.
-export type Asker = ShownRun | ShownDesign;
+// Who asks: the workflow of a task, its design before that, or its result without a pull
+// request.
+export type Asker = ShownRun | ShownDesign | ShownCompletion;
 
 const isDesign = (asker: Asker): asker is ShownDesign => "designer" in asker;
 
-// What the card of a workflow or of a design has fields for.
+const isResult = (asker: Asker): asker is ShownCompletion => "events" in asker;
+
+// The fields of a result: the comment on its task, and what its agent has to do. Its card
+// shows one at a time.
+export const resultFields = { comment: 0, send: 1 };
+
+export type ResultField = keyof typeof resultFields;
+
+// What the card of a workflow, of a design or of a result has fields for.
 export function questionOf(asker: Asker): Question | undefined {
+  if (isResult(asker)) return { check: "result", events: asker.events.length };
   const block = (isDesign(asker) ? askedByDesigner(asker) : askingBlock(asker))
     ?.block;
   if (block) return { check: block.id, events: block.events.length };
@@ -38,25 +49,45 @@ export function questionOf(asker: Asker): Question | undefined {
 
 // The one of a card.
 const askerOf = (now: Now) =>
-  now.kind === "run" ? now.run : now.kind === "design" ? now.design : undefined;
+  now.kind === "run"
+    ? now.run
+    : now.kind === "design"
+      ? now.design
+      : now.kind === "result"
+        ? now.completion
+        : undefined;
 
 const isFor = (draft: Draft, question?: Question) =>
   draft.check === question?.check && draft.events === question.events;
 
-function wasSent(asker: Asker, { check, events, part = 0, text }: Draft) {
+// The lists have only the start of a long text.
+const isSame = (kept: string, text: string) =>
+  kept === text || (kept.endsWith("…") && text.startsWith(kept.slice(0, -1)));
+
+function eventsOf(asker: Asker, check: string) {
+  if (isResult(asker)) return asker.events;
   const checks = isDesign(asker) ? [] : (asker.checks ?? []);
-  const all =
+  return (
     checks.find((c) => c.requestId === check)?.events ??
     asker.blocks?.find((b) => b.id === check)?.events ??
-    [];
-  return all
+    []
+  );
+}
+
+function wasSent(asker: Asker, { check, events, part = 0, text }: Draft) {
+  const written = text.trim();
+  return eventsOf(asker, check)
     .slice(events)
     .some(
       (e) =>
-        "text" in e &&
-        (("answers" in e && e.answers?.[part]) || e.text) === text.trim(),
+        ("text" in e &&
+          (("answers" in e && e.answers?.[part]) || e.text) === written) ||
+        (e.kind === "approved" && isSame(e.comment.trim(), written)),
     );
 }
+
+// A result has the ID of the launch that a workflow can have too.
+const idOf = (asker: Asker) => (isResult(asker) ? "result." : "") + asker.id;
 
 const nameOf = (id: string) => stored("answers." + id);
 
@@ -64,14 +95,15 @@ const nameOf = (id: string) => stored("answers." + id);
 // another question.
 export function useDrafts() {
   const [written, setWritten] = useState<Record<string, Draft[]>>({});
-  const all = ({ id }: Asker): Draft[] =>
-    written[id] ?? JSON.parse(sessionStorage.getItem(nameOf(id)) ?? "[]");
+  const all = (asker: Asker): Draft[] =>
+    written[idOf(asker)] ??
+    JSON.parse(sessionStorage.getItem(nameOf(idOf(asker))) ?? "[]");
   const unsent = (asker: Asker) =>
     all(asker).filter((d) => d.text.trim() && !wasSent(asker, d));
   function keep(asker: Asker, drafts: Draft[]) {
-    setWritten((old) => ({ ...old, [asker.id]: drafts }));
+    setWritten((old) => ({ ...old, [idOf(asker)]: drafts }));
     sessionStorage.setItem(
-      nameOf(asker.id),
+      nameOf(idOf(asker)),
       JSON.stringify(drafts.filter((d) => d.text.trim() && !wasSent(asker, d))),
     );
   }

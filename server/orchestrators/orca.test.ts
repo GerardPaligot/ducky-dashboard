@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
 import { paseoProviders } from "../fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
+import { unfilled } from "../workflows.fixture.ts";
 import { memory } from "../repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -445,7 +446,7 @@ test("An Orca launch runs once with the requested repository, model and prompt",
   assert.equal(first.assignment.agentId, "launched");
   assert.equal(first.assignment.workspaceId, join(f.tmp, "created-1"));
   assert.equal(f.state.writes.length, 1);
-  assert.deepEqual(f.state.writes[0], [
+  assert.deepEqual(f.state.writes[0].map(unfilled), [
     "worktree",
     "create",
     "--repo",
@@ -858,7 +859,7 @@ test("Simultaneous Orca launches each run on their own account", async (t) => {
     const n = launches.findIndex((l) => branch === "ducky/" + l.requestId);
     const active = wanted[n] === "system" ? null : wanted[n];
     assert.deepEqual(f.state.used.slice(i * 2, i * 2 + 2), [active, active]);
-    assert.ok(!args.join(" ").includes("@"));
+    assert.ok(!args.join(" ").includes(personal.email));
   });
   assert.equal(f.state.writes.length, 4);
 });

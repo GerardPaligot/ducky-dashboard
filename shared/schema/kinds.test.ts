@@ -43,8 +43,8 @@ const table: Record<KindId, Uses> = {
   assistant: { own: ["project-chat", "lesson-finder"] },
   chief: {
     own: [
-      ...(["project-lead", "task-lead"] as const),
-      ...(["final-checker", "block-checker", "design-checker"] as const),
+      ...(["project-lead", "task-lead", "final-checker"] as const),
+      ...(["block-checker", "design-checker", "result-checker"] as const),
     ],
   },
 };

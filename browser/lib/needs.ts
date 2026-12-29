@@ -167,6 +167,8 @@ export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
     case "Roadmap":
       if (entry.value.state.kind === "proposed") return entry.value.createdAt;
       break;
+    case "Result":
+      return entry.value.events.at(-1)?.at ?? entry.value.createdAt;
     case "Workflow":
     case "Lesson": {
       const { state } = entry.value;

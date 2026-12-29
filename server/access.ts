@@ -26,7 +26,11 @@ export type Access =
   // Only a reviewer of a task that is reviewed in Ducky, on this Mac, in the same way.
   | { only: "review" }
   // Only who fixes the findings of that review, on this Mac, in the same way.
-  | { only: "fix" };
+  | { only: "fix" }
+  // Only the agent of a task that says how it ended, on this Mac, in the same way.
+  | { only: "end" }
+  // Only who checks what that agent found, on this Mac, in the same way.
+  | { only: "judge" };
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
@@ -49,9 +53,13 @@ export type ReviewKey = { runId: string; requestId: string };
 // The message about the findings of a review that a key belongs to.
 export type FixKey = { runId: string; send: string };
 
+// The check of a result that a key belongs to.
+export type JudgeKey = { id: string; requestId: string };
+
 // The accesses that a key opens.
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
+  ...["end", "judge"],
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -91,6 +99,10 @@ export interface Gate {
   findReview(key: string): ReviewKey | undefined;
   // The findings that this key can read and answer.
   findFix(key: string): FixKey | undefined;
+  // The launch of the agent that this key can answer for.
+  findEnd(key: string): string | undefined;
+  // The check of a result that has this key.
+  findJudge(key: string): JudgeKey | undefined;
   routes: Route[];
 }
 
@@ -108,6 +120,8 @@ export interface Admitted {
   talk?: TalkKey;
   review?: ReviewKey;
   fix?: FixKey;
+  end?: string;
+  judge?: JudgeKey;
   value: unknown;
 }
 
@@ -134,6 +148,8 @@ export async function admit(
     findTalk,
     findReview,
     findFix,
+    findEnd,
+    findJudge,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -177,6 +193,8 @@ export async function admit(
   const talks = access?.only === "talk";
   const reviews = access?.only === "review";
   const fixes = access?.only === "fix";
+  const ends = access?.only === "end";
+  const judges = access?.only === "judge";
   // Whatever else the request has, such as the page token.
   if (key && !byKey.includes(access?.only ?? ""))
     return refuse(
@@ -195,7 +213,11 @@ export async function admit(
                   ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
                   : findFix(key)
                     ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
-                    : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                    : findEnd(key)
+                      ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
+                      : findJudge(key)
+                        ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
+                        : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -245,7 +267,22 @@ export async function admit(
       401,
       "This key is not valid any more. These findings are not yours any more, so stop here.",
     );
-  const allowed = { lead, check, lesson, block, design, talk, review, fix };
+  const end = ends && key ? findEnd(key) : undefined;
+  if (ends && !end)
+    return refuse(
+      401,
+      "This key is not valid any more. Ducky has the answer for this task, so end your turn.",
+    );
+  const judge = judges && key ? findJudge(key) : undefined;
+  if (judges && !judge)
+    return refuse(
+      401,
+      "This key is not valid any more. This check is over, so stop here.",
+    );
+  const allowed = {
+    ...{ lead, check, lesson, block, design, talk, review, fix },
+    ...{ end, judge },
+  };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);
   const { route, params = {} } = (exists && match) || {};

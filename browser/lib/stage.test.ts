@@ -15,6 +15,10 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import {
+  type CompletionEvent,
+  type ShownCompletion,
+} from "../../shared/schema/completions.ts";
 import { type ShownTalk } from "../../shared/schema/talks.ts";
 import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
@@ -116,6 +120,22 @@ const asking: Block = {
     ],
   },
 };
+
+const completion = (
+  events: CompletionEvent[],
+  more: Partial<ShownCompletion> = {},
+): ShownCompletion => ({
+  ...{ id, projectId: id, taskId: "42", title: task.title, createdAt: at },
+  ...{ events, ...more },
+});
+const result = { kind: "finished", at, result: "It is a cache." } as const;
+const judged = (
+  answer: "complete" | "back" | "keep" | "ask",
+  more: { until?: string; question?: string } = {},
+): CompletionEvent => ({
+  ...{ kind: "judged", at, requestId: other, answer },
+  ...{ reason: "The reason.", ...more },
+});
 
 type More = Partial<Snapshot> & { run?: ShownRun; unsent?: true };
 
@@ -810,6 +830,111 @@ test("a line that the owner reads does not move, and a new one finds its place",
   assert.deepEqual(settle(before, next, new Set<LineId>(["steps"])), [
     ...["comments", "agents", "steps", "pulls"],
   ]);
+});
+
+test("a task without a pull request goes from its work to its end", () => {
+  const checking = {
+    ...{ kind: "checking", at, requestId: other, digest: "" },
+  } as const;
+  const approved = { kind: "approved", at, comment: "" } as const;
+  const later = "2999-01-01";
+  for (const [events, label, expected] of [
+    [
+      [{ kind: "question", at, question: "Which?", recommend: "A." }],
+      ...["Needs your answer", "work you, final later, completed later"],
+    ],
+    [
+      [{ kind: "silent", at, reason: "It said nothing." }],
+      ...["Needs your answer", "work you, final later, completed later"],
+    ],
+    [
+      [result, checking],
+      ...["Checking the result", "work done, final now, completed later"],
+    ],
+    [
+      [result, judged("ask", { question: "Is it enough?" })],
+      ...["Needs your answer", "work done, final you, completed later"],
+    ],
+    [
+      [result, { kind: "asked", at, reason: "It is public." }],
+      ...["Result ready", "work done, final you, completed later"],
+    ],
+    [
+      [result, judged("keep", { until: later })],
+      ...["Kept open", "work done, final done, completed later"],
+    ],
+    [
+      [result, judged("keep", { until: "2020-01-01" })],
+      ...["Kept open", "work done, final done, completed you"],
+    ],
+    [
+      [result, judged("complete")],
+      ...["Completing", "work done, final done, completed now"],
+    ],
+    [
+      [result, approved],
+      ...["Completing", "work done, final done, completed now"],
+    ],
+  ] as [CompletionEvent[], string, string][]) {
+    const stage = shown({ completions: [completion(events)] });
+    assert.deepEqual(card(stage), ["result", label]);
+    assert.equal(path(stage), expected, label);
+  }
+  const over: CompletionEvent = { kind: "completed", at, by: "ducky" };
+  const done = shown({
+    tasks: [{ ...task, completed: true }],
+    completions: [completion([result, judged("complete"), over])],
+  });
+  assert.deepEqual(card(done), ["completed", "Completed"]);
+  assert.equal(path(done), "work done, final done, completed done");
+  // It stays after its agent and its worktree.
+  assert.equal(line(done, "decisions"), "1 result · 1 check of it");
+});
+
+test("the result of an agent takes the place of what its workflow says", () => {
+  const stage = shown({
+    run: run({ kind: "waiting", step: "code" }, { pull: undefined }),
+    completions: [completion([result])],
+  });
+  assert.deepEqual(card(stage), ["result", "Checking the result"]);
+  const old = completion([], { unread: true });
+  assert.deepEqual(card(shown({ completions: [old] })), [
+    "result",
+    "Result to read",
+  ]);
+});
+
+test("a workflow that still runs keeps its place beside another result", () => {
+  const working = run(
+    { kind: "waiting", step: "review" },
+    { id: other, taskId: "42" },
+  );
+  const alone = shown({ run: working });
+  for (const ended of [
+    completion([result], { hold: { note: "It waits.", busy: true } }),
+    completion([], { unread: true }),
+  ]) {
+    const both = shown({ run: working, completions: [ended] });
+    assert.deepEqual(card(both), card(alone));
+    assert.equal(path(both), path(alone));
+  }
+  // A question still needs the owner.
+  const asks = completion([result, { kind: "asked", at, reason: "Read it." }]);
+  assert.deepEqual(card(shown({ run: working, completions: [asks] })), [
+    "result",
+    "Result ready",
+  ]);
+});
+
+test("the decisions keep the results before the last one", () => {
+  const over = { kind: "over", at, reason: "Another agent began." } as const;
+  const done = shown({
+    completions: [
+      completion([result, judged("keep"), over]),
+      completion([result], { id: other }),
+    ],
+  });
+  assert.equal(line(done, "decisions"), "2 results · 1 check of it");
 });
 
 test("every task of the demo says on its screen what the lists say", () => {

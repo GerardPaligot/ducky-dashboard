@@ -6,6 +6,12 @@ import {
   speaksFor,
 } from "../shared/designs.ts";
 import { askingBlock } from "../shared/blocked.ts";
+import {
+  describeCompletion,
+  endedAgents,
+  lastJudged,
+  resultItem,
+} from "../shared/completions.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { healthItem } from "../shared/health.ts";
 import { repositoryOf } from "../shared/links.ts";
@@ -22,7 +28,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
-import { listKey, taskName } from "../shared/tasks.ts";
+import { issueUrl, listKey, taskName } from "../shared/tasks.ts";
 import {
   finalAnswer,
   followedAs,
@@ -73,6 +79,9 @@ export type Seen = {
   // The questions about blocked agents that the owner was told about. Absent in what older
   // versions stored.
   asking?: string[];
+  // The results that the owner was told about, and the tasks that Ducky completed. Absent in
+  // what older versions stored.
+  results?: string[];
   // How each default branch was, by its item. Absent in what older versions stored.
   health?: Record<string, SeenHealth>;
   // The designs that the owner was told about, until their designers work again.
@@ -290,6 +299,7 @@ export async function compare(
   // One reviewer speaks for the others of its workflow, first of all one that failed.
   const reviewers = new Map<string, { id: string; item: Found }>();
   const quiet = new Set(seen?.quiet);
+  const closings = endedAgents(data.completions, data.assignments);
   for (const agent of data.agents) {
     // Stored even when it is cleared, so showing the agent again is not news. The same
     // for a conversation that is unlinked.
@@ -300,7 +310,8 @@ export async function compare(
     const alone = need === "agent-waiting" || asks;
     const followed = alone
       ? undefined
-      : followedAs(agent, data.workflows?.runs, data.assignments);
+      : (followedAs(agent, data.workflows?.runs, data.assignments) ??
+        closings.get(agent.id));
     const together =
       alone || followed ? undefined : reviewedTogether(agent, data);
     if (followed === "next" || together?.goesOn) {
@@ -536,6 +547,33 @@ export async function compare(
   }
   next.roadmaps.proposed = next.roadmaps.proposed.slice(-startLimit);
   next.roadmaps.attention = next.roadmaps.attention.slice(-startLimit);
+  // With its last event, because the same task can need the owner again.
+  const results = (data.completions ?? []).flatMap((c) => {
+    const { needsYou, reason } = describeCompletion(c);
+    const last = c.events.at(-1);
+    if (c.unread || !last) return [];
+    const byDucky = last.kind === "completed" && last.by === "ducky";
+    if (!byDucky && (!needsYou || last.kind === "stopped")) return [];
+    const [number] = c.taskId.split("#").slice(1);
+    return [
+      {
+        key: `${c.id}:${c.events.length}:${needsYou}`,
+        ...{ item: resultItem(c.id), title: c.title },
+        kind: byDucky ? ("task-completed" as const) : ("result-ready" as const),
+        detail: byDucky ? lastJudged(c)?.reason : reason,
+        url:
+          last.kind === "completed" && last.comment
+            ? last.comment
+            : number
+              ? issueUrl(c.taskId)
+              : undefined,
+      },
+    ];
+  });
+  next.results = results.map((r) => r.key).slice(-startLimit);
+  if (seen)
+    for (const { key, ...news } of results)
+      if (!seen.results?.includes(key)) found.push(news);
   const now = Date.now();
   next.quotas = Object.fromEntries(
     Object.entries(seen?.quotas ?? {}).filter(([, until]) => until > now),

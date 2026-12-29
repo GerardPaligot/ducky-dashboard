@@ -56,6 +56,7 @@ import { type Git } from "../git.ts";
 import { Refusal } from "../refusal.ts";
 import { createBranches } from "./branches.ts";
 import { atMost, byKey, cached, quietly, type Late } from "./cache.ts";
+import { createClosings, issueDigest } from "./closings.ts";
 import { createFindings, readThreads } from "./findings.ts";
 import {
   matchesRepo,
@@ -393,6 +394,7 @@ export function createSources(
       ),
   );
   const merges = createMerges(readCode);
+  const closings = createClosings(readIssue);
   const writers = createWriters({
     ...{ code: readCode, issues: readIssue, asana: readAsana, asanaMe },
   });
@@ -624,7 +626,7 @@ export function createSources(
       if (issue)
         return {
           ...toIssueTask(issue, home, login),
-          digest: digestOf(issue.title, issue.body),
+          digest: issueDigest(issue.title, issue.body),
         };
       throw new IssueProblem(
         404,
@@ -777,6 +779,9 @@ export function createSources(
       errors[place as SourceKey] ??= problem;
     return value;
   }
+  // The open ones of everybody, from the list that the pages also use.
+  const readOpenPRs = async (repository: string): Promise<PR[]> =>
+    (await openPulls(repository)).map(({ pr }) => pr);
   // One repository that fails hides only its own pull requests.
   const readPersonalPRs = async (repositories: string[], reading: Reading) => {
     const lists = await Promise.all(
@@ -1211,22 +1216,25 @@ export function createSources(
       key.startsWith(repository.toLowerCase() + "#"),
     );
     branches.forgetBranches(repository);
-    for (const { id, open } of closes) {
-      const home = issueRepository(id)!;
-      const row = issueLists
-        .last(home)
-        ?.rows.find((r) => issueReferences(r.url)[0] === id);
-      // One that was closed before can be too old for every list, so nothing would
-      // end the wait.
-      if (open || row?.state === "OPEN") closing.set(id, Date.now());
-      issueLists.forget(home);
-      // It stays as it was if GitHub does not answer when it is read alone.
-      if (row)
-        linked.replace(id, {
-          task: { ...toIssueTask(row, home, me.peek()), linkedOnly: true },
-        });
-      else linked.forget(id);
-    }
+    for (const { id, open } of closes) settleClosing(id, open);
+  }
+
+  // What the lists still say about an issue that was just closed.
+  function settleClosing(id: string, open: boolean) {
+    const home = issueRepository(id)!;
+    const row = issueLists
+      .last(home)
+      ?.rows.find((r) => issueReferences(r.url)[0] === id);
+    // One that was closed before can be too old for every list, so nothing would
+    // end the wait.
+    if (open || row?.state === "OPEN") closing.set(id, Date.now());
+    issueLists.forget(home);
+    // It stays as it was if GitHub does not answer when it is read alone.
+    if (row)
+      linked.replace(id, {
+        task: { ...toIssueTask(row, home, me.peek()), linkedOnly: true },
+      });
+    else linked.forget(id);
   }
 
   // The pull requests of a project, among the open ones of its repository.
@@ -1455,6 +1463,7 @@ export function createSources(
     getAsanaProject,
     gate,
     lastListed,
+    ...closings,
     ...merges,
     pace,
     points,
@@ -1468,6 +1477,7 @@ export function createSources(
       readMergedTimes(readCode, repository),
     ),
     readOpenPR,
+    readOpenPRs,
     readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
       readOutcomes(...wanted),
     readProjectSources,
@@ -1479,6 +1489,7 @@ export function createSources(
     readTrace: (app: string, id: string) => samples(app + " " + id),
     rerunChecks: health.rerunChecks,
     searchAsanaProjects,
+    settleClosing,
     settleMerge,
     ...writers,
   };

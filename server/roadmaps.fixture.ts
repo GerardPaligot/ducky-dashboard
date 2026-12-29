@@ -2,6 +2,7 @@ import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chatPrompt, leadJob, leadPath } from "../shared/chat.ts";
+import { endPath } from "../shared/completions.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
@@ -212,6 +213,21 @@ export async function leadWorld(
       const { launchId } = await l.step(n);
       memory.commit(join(w.trees, launchId), "Work " + n);
       w.end(w.agent(launchId));
+    },
+    // The agent of a step says how it ended, and ends.
+    async say(n: number, body: object) {
+      const { launchId } = await l.step(n);
+      const agent = w.agent(launchId);
+      const given =
+        state.sent.findLast((s) => s.id === agent) ??
+        state.started.find((s) => s.requestId === launchId)!;
+      const key = /Bearer (\S+?)"/.exec(given.prompt)![1];
+      const answer = await ask(
+        ...(["POST", body, { authorization: "Bearer " + key }] as const),
+        endPath,
+      );
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      w.end(agent);
     },
     async openPull(n: number, more: Partial<Pull> = {}) {
       const { launchId } = await l.step(n);

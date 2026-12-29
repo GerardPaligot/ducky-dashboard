@@ -12,7 +12,7 @@ import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { type Planning } from "../lib/plans.ts";
 import {
-  askerOf,
+  askersOf,
   familyOf,
   historyOf,
   runWords,
@@ -43,6 +43,7 @@ import { MergeButton } from "./Merge.tsx";
 import { Overlaps } from "./Overlaps.tsx";
 import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
 import { Publish } from "./Publish.tsx";
+import { ResultHistory } from "./ResultCard.tsx";
 import { type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
@@ -141,15 +142,22 @@ export function TaskLine({
 }
 
 function DecisionsLine({ drafts, stage, subject }: Props) {
-  const { design, run, talk } = subject;
-  const asker = askerOf(stage.now, subject);
+  const { completion, design, earlier, run, talk } = subject;
   return (
     <>
-      {asker && (
+      {askersOf(stage.now, subject).map((asker) => (
         <Unsent
+          key={asker.id + ("events" in asker)}
           drafts={drafts.left(asker, stage.now)}
           remove={(draft) => drafts.remove(asker, draft)}
         />
+      ))}
+      {completion && (
+        <>
+          {[completion, ...earlier].map((ended) => (
+            <ResultHistory key={ended.id} completion={ended} />
+          ))}
+        </>
       )}
       {run?.checks && <FinalChecks checks={run.checks} />}
       <BlockedAgents {...{ design, run }} />

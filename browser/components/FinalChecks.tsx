@@ -192,6 +192,7 @@ export function OwnWords({
   label,
   recommended = "",
   note = "Recommended",
+  most = reasonLimit,
   draft,
   write,
   help,
@@ -200,6 +201,8 @@ export function OwnWords({
   recommended?: string;
   // What the text is, as long as the owner did not change it. Empty to say nothing.
   note?: string;
+  // How long the text can be.
+  most?: number;
   // Undefined as long as the field has what Ducky put there.
   draft?: string;
   write: (draft?: string) => void;
@@ -215,7 +218,7 @@ export function OwnWords({
         <textarea
           rows={3}
           value={draft ?? recommended}
-          maxLength={reasonLimit}
+          maxLength={most}
           aria-describedby={help ? id : undefined}
           onChange={({ target: { value } }) =>
             write(value === recommended ? undefined : value)

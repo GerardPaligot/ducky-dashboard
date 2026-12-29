@@ -9,7 +9,11 @@ import {
   type Work,
 } from "../shared/occupied.ts";
 import { canPlan, planDays } from "../shared/plans.ts";
-import { type ApprovedLaunch } from "../shared/schema/launch.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import {
+  type ApprovedLaunch,
+  type Assignment,
+} from "../shared/schema/launch.ts";
 import {
   type Condition,
   type PlanRequest,
@@ -29,6 +33,7 @@ import {
   usesTool,
 } from "../shared/services.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
+import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
@@ -51,6 +56,7 @@ import { atMost } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { createStarts, type Start, type StepCondition } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
+import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
@@ -132,6 +138,8 @@ export function createPlanner(
   linkedAgents: Agents["linkedAgents"],
   directory: Directory,
   fillReview: (requestId: string, prompt: string, runId: string) => string,
+  fillEnd: NonNullable<Planning["fillEnd"]>,
+  completions: Completions,
 ) {
   const { git } = services;
   const starts = createStarts({ plans, roadmaps });
@@ -263,6 +271,29 @@ export function createPlanner(
     return answer({ kind: "ready" }, title);
   }
 
+  // Whether the work of an agent that writes code has a pull request, in any state. Undefined
+  // when GitHub does not answer.
+  async function hasPull(
+    { projectId, requestId }: Assignment,
+    { branch, prNumber }: Agent,
+    catalog: Catalog,
+  ) {
+    const run = workflows.run(requestId);
+    if (prNumber || run?.pull || run?.done?.includes("code")) return true;
+    const project = projects.list().find((p) => p.id === projectId);
+    if (!project) return false;
+    const names = [
+      ...new Set(["ducky/" + requestId, ...(branch ? [branch] : [])]),
+    ];
+    const found = await once(
+      catalog,
+      ["pulls", project.repository, names],
+      () =>
+        Promise.all(services.readOutcomes(project.repository, names).values()),
+    ).catch(() => undefined);
+    return found?.flat().some((p) => !p.isCrossRepository);
+  }
+
   async function checkCondition(
     condition: Condition,
     project: DuckyProject,
@@ -297,7 +328,39 @@ export function createPlanner(
           ),
           title,
         );
-      if (completed) return answer({ kind: "ready" }, title);
+      if (completed) {
+        // It can have ended with a question, or without what its task asked for.
+        // Its last task counts, which can have come in a message.
+        const launch = projects
+          .allAssignments()
+          .filter(
+            (a) =>
+              agentIdOf(a) === agent.id && completions.wasAsked(a.requestId),
+          )
+          .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+          .at(-1);
+        const ending =
+          launch && endOf({ completions, projects }, launch.requestId);
+        if (ending?.kind === "needsYou")
+          return answer(
+            wait("The agent it waits for did not finish. It needs you."),
+            title,
+          );
+        if (ending?.kind === "open") return answer(wait(), title);
+        // One that writes code ends with a pull request, or says that nothing has to change.
+        if (launch && !ending) {
+          const opened = await hasPull(launch, agent, catalog);
+          if (opened === undefined) return answer(unchecked("GitHub"), title);
+          if (!opened)
+            return answer(
+              wait(
+                "The agent it waits for ended without a pull request, and did not say that it finished.",
+              ),
+              title,
+            );
+        }
+        return answer({ kind: "ready" }, title);
+      }
       return answer(
         Date.now() - Date.parse(updatedAt) < settling
           ? wait()

@@ -54,6 +54,7 @@ import {
   twoTools,
   workflowOf,
 } from "../shared/workflows.ts";
+import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { decisionOn, waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
@@ -283,7 +284,8 @@ export function createRoadmaps(
   { view: viewDesign, start }: Pick<DesignEngine, "start" | "view">,
   directory: Directory,
 ) {
-  const { bots, designs, plans, projects, roadmaps, workflows } = stores;
+  const { bots, completions, designs, plans, projects, roadmaps, workflows } =
+    stores;
   const checkedAt = new Map<string, number>();
 
   const inTurn = <T>(projectId: string, work: () => Promise<T>) =>
@@ -1134,11 +1136,15 @@ export function createRoadmaps(
       };
     const run = workflows.run(requestId);
     const turn = await turnOf(record, catalog, step.finished);
-    const finished =
+    // What its agent said itself. An agent that ended with a question did not finish.
+    const ending = endOf(stores, requestId);
+    const wasAsked = completions.wasAsked(requestId);
+    const ended =
       step.finished ||
       run?.done?.includes("code") ||
-      turn.kind === "done" ||
+      ending?.kind === "finished" ||
       undefined;
+    let finished = ended || (!wasAsked && turn.kind === "done") || undefined;
     const isAwaited = (until: Until) =>
       withoutLeft(steps).some(
         (s) =>
@@ -1175,6 +1181,9 @@ export function createRoadmaps(
               : state,
         };
       }
+    // Its pull request is an answer too.
+    if (outcome && turn.kind === "done" && ending?.kind !== "needsYou")
+      finished = true;
     const pull = outcome
       ? { number: outcome.number, url: outcome.url }
       : step.pull;
@@ -1182,6 +1191,9 @@ export function createRoadmaps(
       if (outcome?.state === "MERGED") return { kind: "done" };
       if (outcome?.state === "CLOSED")
         return held(`#${outcome.number} was closed without a merge.`);
+      if (ending?.kind === "needsYou") return held(ending.reason, true);
+      if (ending?.kind === "finished" && !isAwaited("merged"))
+        return { kind: "done" };
       if (run && !run.dismissed) {
         const { state } = run;
         if (state.kind === "stopped") return held(state.reason, true);
@@ -1198,6 +1210,8 @@ export function createRoadmaps(
         if (answer?.kind === "asks")
           return held(answer.question ?? answer.reason, true);
       }
+      // The check sent the work back, or its answer did not come yet.
+      if (ending?.kind === "open") return { kind: "working" };
       if (turn.kind === "none") return { kind: "working" };
       if (turn.kind === "working") return { kind: "working", note: turn.note };
       if (turn.kind === "lost" && turn.hidden)
@@ -1209,11 +1223,15 @@ export function createRoadmaps(
       // GitHub can show a new pull request late.
       if (!turn.rested) return { kind: "working" };
       if (turn.kind === "unsure") return held(turn.note);
-      return isAwaited("merged")
-        ? held(
-            "Its agent opened no pull request, and another step waits for its merge. Read its answer, then open the pull request.",
-          )
-        : { kind: "done" };
+      if (isAwaited("merged"))
+        return held(
+          "Its agent opened no pull request, and another step waits for its merge. Read its answer, then open the pull request.",
+        );
+      return finished
+        ? { kind: "done" }
+        : held(
+            "Its agent opened no pull request, and did not say that it finished. Read its answer.",
+          );
     };
     return {
       // Nothing is left to wait for after its merge, however its agent ended.

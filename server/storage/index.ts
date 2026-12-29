@@ -5,6 +5,7 @@ import { openBots } from "./bots.ts";
 import { openChats } from "./chats.ts";
 import { openChecks } from "./checks.ts";
 import { openCleared } from "./cleared.ts";
+import { openCompletions } from "./completions.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
@@ -40,6 +41,7 @@ export function openStores(dbPath?: string) {
     chats: openChats(path),
     checks: openChecks(path),
     cleared: openCleared(path),
+    completions: openCompletions(path),
     costs: openCosts(path),
     designs: openDesigns(path),
     devices: openDevices(path),

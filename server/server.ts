@@ -61,6 +61,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findLesson: ducky.findLesson,
         findBlock: ducky.findBlock,
         findDesignCheck: ducky.findDesignCheck,
+        findEnd: ducky.findEnd,
+        findJudge: ducky.findJudge,
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
@@ -68,7 +70,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       });
       if ("status" in admitted) return await json(admitted);
       const { url, route, params, device, value } = admitted;
-      const { lead, check, lesson, block, design, talk, review, fix } =
+      const { lead, check, lesson, block, design, talk, review, fix, judge } =
         admitted;
       if (!route) {
         const file = await readPage(url.pathname);
@@ -100,6 +102,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
         talk,
         review,
         fix,
+        end: admitted.end,
+        judge,
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };

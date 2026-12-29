@@ -1,4 +1,5 @@
 // Which agent is the conversation of which task, and what the pages see of it.
+import { isOver as hasEnded } from "../shared/completions.ts";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -15,14 +16,23 @@ import { type Outcome } from "./sources/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 import { workAt } from "./works.ts";
 
-type Known = Pick<Stores, "designs" | "projects" | "talks" | "workflows">;
+type Known = Pick<
+  Stores,
+  "completions" | "designs" | "projects" | "talks" | "workflows"
+>;
 
 const later = (a: Assignment, b: Assignment) =>
   Date.parse(b.createdAt) >= Date.parse(a.createdAt) ? b : a;
 
 // The task was merged or stopped, or another agent began it again.
-function isOver({ designs, projects, talks, workflows }: Known, talk: Talk) {
+function isOver(
+  { completions, designs, projects, talks, workflows }: Known,
+  talk: Talk,
+) {
   const run = workflows.run(talk.work);
+  // A task without a pull request goes on until it is completed.
+  const ending = completions.get(talk.work);
+  if ((!run || run.dismissed) && ending?.events.length) return hasEnded(ending);
   // Its builder did not start, so nothing else can say that it is over.
   const design = projects.assignment(talk.work)
     ? undefined
@@ -132,7 +142,7 @@ export function withoutTalks(catalog: Catalog): Catalog {
 }
 
 export function createTalks(stores: Known) {
-  const { designs, projects, talks, workflows } = stores;
+  const { completions, designs, projects, talks, workflows } = stores;
 
   function stateOf(
     talk: Talk,
@@ -144,6 +154,7 @@ export function createTalks(stores: Known) {
     if (!launch)
       return !talk.failed &&
         (workflows.run(talk.work)?.state.kind === "waiting" ||
+          !!completions.get(talk.work)?.events.length ||
           (!projects.assignment(talk.work) && designs.ofWork(talk.work)))
         ? { kind: "waiting" }
         : {

@@ -69,7 +69,7 @@ const lead = (sourceId: string) =>
 const leads = [android, recipes.source.id, source.id].map(lead);
 export const [, , chief] = leads;
 export const gardener = bot(source.id, "Gardener", { picture: "worm" });
-const botanist = bot(source.id, "Botanist", { picture: "snail" });
+export const botanist = bot(source.id, "Botanist", { picture: "snail" });
 
 export const bots = [...leads, gardener, botanist];
 

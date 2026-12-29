@@ -30,6 +30,7 @@ import { AgentAnswer } from "./BlockedAgents.tsx";
 import { AgentBot, BotTag } from "./BotTag.tsx";
 import { MergeButton, MergeNote } from "./Merge.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
+import { ResultCard } from "./ResultCard.tsx";
 import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
 import { Talk } from "./Talk.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
@@ -47,6 +48,14 @@ type Of<Kind extends Now["kind"]> = Extract<Now, { kind: Kind }>;
 // others.
 const cards: { [Kind in Now["kind"]]: ComponentType<Of<Kind> & Props> } = {
   design: DesignCard,
+  result: ({ completion, ending, subject, write, written }) => (
+    <ResultCard
+      // Another question starts with its own field.
+      key={`${completion.id} ${completion.events.length}`}
+      {...{ completion, subject, write, written }}
+      change={ending}
+    />
+  ),
   run: RunCard,
   plan: PlanCard,
   agent: AgentCard,
@@ -79,14 +88,14 @@ export function TaskCard({
   setMore: (open: boolean) => void;
   showNew: () => void;
 }) {
-  const { change, planning, stage } = props;
+  const { change, ending, planning, stage } = props;
   const { free, now, silence, words } = stage;
   const { label, since, text, tone } = words;
   const at = ago(since);
   const Content = cards[now.kind] as ComponentType<Now & Props>;
   // The line of the agents says it next to the other plans.
   const plans = props.subject.plans.length > 0 && now.kind !== "plan";
-  const errors = [change.error, plans ? null : planning.error];
+  const errors = [change.error, ending.error, plans ? null : planning.error];
   return (
     <section className="task-now" aria-label="Now" tabIndex={-1}>
       <div role="status">
@@ -152,6 +161,8 @@ function nameOf(now: Now) {
         : "Its planned agent";
     case "design":
       return "Its design";
+    case "result":
+      return "Its result";
     default:
       return "Its workflow";
   }

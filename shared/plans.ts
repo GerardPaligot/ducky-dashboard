@@ -8,7 +8,10 @@ export const planDays = 14;
 export const pausedNote = "Planned starts are paused on the Agents page.";
 
 // Only Ducky or a task starts these.
-const never: ProfileId[] = ["final-checker", "block-checker", "task-lead"];
+const never: ProfileId[] = [
+  ...["final-checker", "block-checker", "result-checker"],
+  "task-lead",
+] as ProfileId[];
 
 // A use that can push needs a person who starts it.
 export const canPlan = (use: ProfileId) =>

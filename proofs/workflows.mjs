@@ -662,7 +662,7 @@ await proveDemo(async (demo) => {
   );
   await dialog
     .getByText(
-      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared.",
+      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task and whether the worktree of a reviewer is new or shared.",
     )
     .waitFor();
   await button("Back").click();

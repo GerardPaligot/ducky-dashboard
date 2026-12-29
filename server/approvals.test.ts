@@ -1,5 +1,12 @@
 import "../testing/setup.ts";
-import { lead, noteOf, taskId, uuid, type World } from "./workflows.fixture.ts";
+import {
+  lead,
+  noteOf,
+  taskId,
+  unfilled,
+  uuid,
+  type World,
+} from "./workflows.fixture.ts";
 import {
   approval,
   approving,
@@ -12,11 +19,12 @@ import {
   refused,
   studio,
 } from "./designs.fixture.ts";
-import { keyOf } from "./final.fixture.ts";
+import { ask, keyOf } from "./final.fixture.ts";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { endPath, judgePath } from "../shared/completions.ts";
 import { cannotWork } from "../shared/designs.ts";
 import { type Approving as By } from "../shared/schema/checks.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
@@ -373,6 +381,7 @@ test("A start without a design leaves its place to the others", async (t) => {
     workflow: undefined,
   });
   s.end(s.agent(one.requestId));
+  s.openPull(one);
   s.end(s.agent(s.ids.build));
   await s.look();
   assert.ok(s.state.started.some((a) => a.requestId === two.requestId));
@@ -444,7 +453,9 @@ test("The key of a design opens nothing else, and no other key opens it", async 
       },
     );
     const own =
-      /^\/api\/(blocked|check|fixes|lead|lesson|review|talk)(\/|$)/.test(path);
+      /^\/api\/(blocked|check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/.test(
+        path,
+      );
     assert.equal(response.status, own ? 401 : 403, method + " " + path);
     await response.body?.cancel();
   }
@@ -569,6 +580,32 @@ test("A design that cannot work goes back, and the same builder gets the new ver
   await s.look();
   assert.equal(s.state.sent.filter((m) => m.id === builder).length, 1);
   assert.notEqual((await s.run()).state.kind, "ready");
+});
+
+test("A builder can say that nothing has to change, also after a new version of its design", async (t) => {
+  const s = await building(t);
+  s.services.readIssueState = async () => ({
+    ...{ digest: "", open: true, reopened: false },
+  });
+  const [{ prompt }] = s.builds();
+  s.stops(stuck);
+  await s.look();
+  await s.redraw(plan("Check it first."));
+  await s.answer(approval);
+  await s.look();
+  const builder = s.agent(s.ids.build);
+  s.set(builder, { status: "running" });
+  s.state.answers[builder] = "Nothing has to change.";
+  const result = { answer: "finished", result: "The code already does it." };
+  const answer = await ask(s, result, keyOf(prompt), endPath);
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  s.end(builder);
+  s.pass(5);
+  await s.look();
+  // The Chief of Staff that approved the design checks the result, in the same conversation.
+  const [check] = s.state.asked.filter((a) => a.prompt.includes(judgePath));
+  assert.ok(check, JSON.stringify((await s.read()).completions));
+  assert.equal(check.id, readers(s).at(-1)!.id);
 });
 
 test("A builder brings its design back twice at most, then the task needs the owner", async (t) => {
@@ -833,7 +870,7 @@ test("A task that the owner starts without a design keeps why", async (t) => {
   const [run] = (await s.read()).workflows!.runs;
   assert.equal(run.undesigned, why);
   assert.deepEqual(await s.shown(), []);
-  assert.equal(s.state.started.at(-1)!.prompt, launch.prompt);
+  assert.equal(unfilled(s.state.started.at(-1)!.prompt), launch.prompt);
 });
 
 test("A task that started keeps its steps when the workflow changes", async (t) => {

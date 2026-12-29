@@ -73,6 +73,8 @@ const asked = {
   check:
     "The work on your task looks finished, and Ducky asks for its final check.",
   look: "An agent of your task is blocked, and Ducky asks you to look at it.",
+  result:
+    "The agent of your task finished without a pull request, and Ducky asks you to check its result.",
 };
 
 export type Asks = keyof typeof asked;

@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { unfilled } from "./workflows.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
@@ -439,7 +440,12 @@ test("A planned agent starts once with what was approved, after the agent before
   assert.equal(w.state.started.length, 1);
   const [started] = w.state.started;
   assert.deepEqual(
-    [started.prompt, started.provider, started.model, started.reasoning],
+    [
+      unfilled(started.prompt),
+      started.provider,
+      started.model,
+      started.reasoning,
+    ],
     [request.prompt, "codex", "gpt-test", "high"],
   );
   assert.equal(started.account, "codex");
@@ -719,7 +725,7 @@ test("The owner can start, change or cancel a plan that needs them", async (t) =
   const started = await w.post("/api/plans", { type: "start", id });
   assert.equal(started.body.assignment?.status, "started");
   // They approved this prompt, and nothing else.
-  assert.equal(w.state.started[0].prompt, request.prompt);
+  assert.equal(unfilled(w.state.started[0].prompt), request.prompt);
   assert.deepEqual(w.plans().list, []);
   assert.equal((await w.post("/api/plans", { type: "start", id })).status, 404);
 
@@ -1233,7 +1239,7 @@ test("A planned review posts comments only from the account that was approved", 
   assert.equal((await w.post("/api/plans", again)).status, 409);
   w.state.commenter = comments;
   assert.equal((await w.post("/api/plans", again)).status, 200);
-  assert.equal(w.state.started[0].prompt, request.prompt);
+  assert.equal(unfilled(w.state.started[0].prompt), request.prompt);
 });
 
 const botOf = (w: World, more: Partial<Bot> = {}): Bot => ({
@@ -1275,7 +1281,7 @@ test("A plan keeps its bot as it was, and its agent shows the bot", async (t) =>
   w.finish();
   await w.observe();
   assert.equal(w.state.started.length, 1);
-  assert.equal(w.state.started[0].prompt, later.prompt);
+  assert.equal(unfilled(w.state.started[0].prompt), later.prompt);
   const { assignments, bots } = await w.read();
   assert.equal(assignments![0].botId, bot.id);
   assert.equal(bots![0].name, "Builder");

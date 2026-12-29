@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createDucky } from "../../server/server.ts";
 import { approvePath } from "../../shared/approval.ts";
 import { blockPath } from "../../shared/blocked.ts";
+import { endPath, judgePath } from "../../shared/completions.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
@@ -32,8 +33,8 @@ test("the demo answers the same requests as the server", () => {
   const ofPage = ducky.routes.filter(
     (r) =>
       ![
-        ...[approvePath, blockPath, fixesPath, leadPath],
-        ...[lessonPath, reviewPath],
+        ...[approvePath, blockPath, endPath, fixesPath, judgePath],
+        ...[leadPath, lessonPath, reviewPath],
       ].includes(r.path) &&
       !r.path.startsWith(checkPath) &&
       !/^\/api\/talk(\/|$)/.test(r.path) &&

@@ -2,6 +2,7 @@ import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
 import { approveMethod } from "./approval.ts";
 import { askEarly } from "./asking.ts";
 import { lookMethod } from "./blocked.ts";
+import { endMethod, endsItself, judgeMethod } from "./completions.ts";
 import {
   buildMethod,
   buildsDesign,
@@ -489,7 +490,8 @@ export function launchPrompt(
   const looks = request.profile === "block-checker";
   // These are messages in the conversation of the task.
   const approves = request.profile === "design-checker";
-  const inTalk = checks || looks || approves;
+  const judges = request.profile === "result-checker";
+  const inTalk = checks || looks || approves || judges;
   const finishes = request.profile === "final-fixer" && pr;
   // Another review of such a pull request also writes in Ducky.
   const inDucky =
@@ -656,7 +658,9 @@ export function launchPrompt(
                     ? lookMethod()
                     : approves
                       ? approveMethod()
-                      : externalContent,
+                      : judges
+                        ? judgeMethod()
+                        : externalContent,
           ]
             .filter(Boolean)
             .join("\n"),
@@ -666,6 +670,7 @@ export function launchPrompt(
           ? "the design"
           : "the description of the pull request, or in your answer if you open none",
       ),
+    endsItself(request) && endMethod(request),
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),

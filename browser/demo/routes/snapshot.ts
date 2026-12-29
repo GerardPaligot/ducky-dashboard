@@ -1,4 +1,5 @@
 import { visibleActivity } from "../../../shared/attention.ts";
+import { endedAgents } from "../../../shared/completions.ts";
 import { fixesOf } from "../../../shared/conflicts.ts";
 import {
   assignedTaskIds,
@@ -35,6 +36,7 @@ import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
   const pulls = prAgents(data);
+  const ended = endedAgents(data.completions, data.assignments);
   return clear(data).map((agent) => {
     const { id, unsent, updatedAt } = agent;
     const tasks = assignedTaskIds(agent, data).map((taskId) =>
@@ -44,7 +46,9 @@ function labelled(data: Snapshot): Agent[] {
     const use = data.assignments!.find((a) => a.agentId === id)?.profile;
     return withProgress(agent, {
       marked: marks.get(id) === updatedAt,
-      followed: followedAs(agent, data.workflows?.runs, data.assignments),
+      followed:
+        followedAs(agent, data.workflows?.runs, data.assignments) ??
+        ended.get(id),
       unpushed: unsent && {
         files: unsent.files,
         commits: 0,
@@ -116,7 +120,8 @@ function overview(): Snapshot {
     designs,
     held: projects.map((p) =>
       heldBy(p.id, view(p), {
-        ...{ designs, prs, tasks, workflows: data.workflows },
+        ...{ completions: data.completions, designs, prs, tasks },
+        workflows: data.workflows,
       }),
     ),
     workflows: {

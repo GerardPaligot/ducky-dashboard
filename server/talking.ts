@@ -32,7 +32,12 @@ import {
   type Talks,
 } from "./talks.ts";
 import { isAtWork, wait, withoutProject } from "./turns.ts";
-import { type Next, type Starting, type Turn } from "./workflows.ts";
+import {
+  type Holder,
+  type Next,
+  type Starting,
+  type Turn,
+} from "./workflows.ts";
 import { alone } from "./worktrees.ts";
 
 // Who gets a message there: the agent, and the launch that says its tool and its provider.
@@ -46,6 +51,9 @@ type Settings = Pick<
 const noWork = "This task is over, or it has no agent.";
 
 type Work = Pick<Talk, "work" | "projectId" | "taskId" | "title">;
+
+// The work of a workflow, or a task that ends without a pull request.
+export type Topic = Holder & Pick<Run, "taskId" | "title">;
 
 export function createTalking(
   stores: Stores,
@@ -68,7 +76,7 @@ export function createTalking(
     ) => ReturnType<Starting["begin"]>;
     services: Pick<Services, "readOutcomes">;
     start: (
-      run: Run,
+      run: Holder,
       starting: Starting,
       catalog: Catalog,
       checkedAt: number,
@@ -76,7 +84,7 @@ export function createTalking(
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
 ) {
-  const { bots, designs, projects, workflows } = stores;
+  const { bots, completions, designs, projects, workflows } = stores;
 
   // The launch that opened the worktree of this work. The designer comes before the builder.
   const firstOf = (work: string) =>
@@ -162,12 +170,12 @@ export function createTalking(
     );
   }
 
-  const workOf = ({ id, projectId, taskId, title }: Run): Work => ({
+  const workOf = ({ id, projectId, taskId, title }: Topic): Work => ({
     ...{ work: id, projectId, taskId, title },
   });
 
   async function begin(
-    run: Run,
+    run: Topic,
     step: StepId,
     off: Starting["off"],
     catalog: Catalog,
@@ -216,7 +224,10 @@ export function createTalking(
       [run, design].some((of) =>
         of?.blocks?.some((b) => b.id === requestId && b.answer),
       ) ||
-      !!design?.checks?.some((c) => c.id === requestId && c.answer)
+      !!design?.checks?.some((c) => c.id === requestId && c.answer) ||
+      !!completions
+        .get(work)
+        ?.events.some((e) => e.kind === "judged" && e.requestId === requestId)
     );
   }
 
@@ -224,7 +235,7 @@ export function createTalking(
   async function look(
     talk: Talk,
     step: StepId,
-    run: Run,
+    run: Topic,
     catalog: Catalog,
   ): Promise<Listener | { next: Next } | { lost?: string }> {
     const launch = projects.assignment(talk.id);
@@ -294,7 +305,7 @@ export function createTalking(
     // Who gets the next message of Ducky. Else what the workflow waits for: its
     // conversation starts first, or somebody talks there.
     async ready(
-      run: Run,
+      run: Topic,
       step: StepId,
       off: Starting["off"],
       catalog: Catalog,

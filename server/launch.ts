@@ -4,6 +4,7 @@ import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { botProblem } from "../shared/bots.ts";
 import { chatJobs, onlyFromProject } from "../shared/chat.ts";
 import { isFixing } from "../shared/conflicts.ts";
+import { endBlanks } from "../shared/completions.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
 import { checkLaunches } from "../shared/final.ts";
 import {
@@ -41,6 +42,7 @@ import {
 import { startsOnPull } from "../shared/schema/kinds.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
 import { type ReviewPlace } from "../shared/schema/local.ts";
+import { type Completion } from "../shared/schema/completions.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -422,6 +424,11 @@ export type Planning = {
   // Completes the prompt just before the start. What it adds is only for the agent, so
   // it is in no record.
   fill?: (prompt: string) => string;
+  // Gives the agent of a task the key to say how the task ended, and remembers the task.
+  fillEnd?: (
+    task: Pick<Completion, "id" | "projectId" | "title"> & { taskId?: string },
+    prompt: string,
+  ) => string;
   // When the owner clicked.
   askedAt?: string;
   // Since when it waited for a place.
@@ -599,11 +606,15 @@ export async function launch(
   const checks = profile === "final-checker";
   const finishes = profile === "final-fixer";
   const { blocked } = planning;
-  const looks = profile === "block-checker";
+  const looks = profile === "block-checker" || profile === "result-checker";
   const approves = profile === "design-checker";
   const replies = profile === "block-fixer";
   // Messages to the conversation of the task.
   const tells = checks || looks || approves;
+  // Its agent says itself how the task ended.
+  const ends = !!taskId && prompt.includes(endBlanks.key);
+  if (ends && !planning.fillEnd)
+    return error(400, "Start this agent from its task.");
   if (
     ((checks || finishes) && !planning.workflow) ||
     (looks || approves || replies) !== !!blocked ||
@@ -1280,12 +1291,15 @@ export async function launch(
       !taskId && !run?.repair && !run?.lessons && pr
         ? data.tasks.find((t) => linksTask(pr, t))
         : undefined;
+    const filled =
+      planning.fill?.(complete) ??
+      (here && planning.fillReview!(requestId, complete, here.id)) ??
+      complete;
     const input = {
       ...request,
-      prompt:
-        planning.fill?.(complete) ??
-        (here && planning.fillReview!(requestId, complete, here.id)) ??
-        complete,
+      prompt: ends
+        ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, filled)
+        : filled,
       account: account!,
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,

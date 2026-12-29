@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { activity, type Activity } from "../../shared/schema/activity.ts";
 import { type Found, type Seen } from "../activity.ts";
-import { quotaNews, raiseFormat, repairs } from "./format.ts";
+import { endings, quotaNews, raiseFormat, repairs } from "./format.ts";
 
 const keptDays = 7;
 
@@ -56,6 +56,10 @@ export function openActivity(path: string) {
           )
         )
           raiseFormat(db, 11);
+        if (
+          found.some((f) => ["result-ready", "task-completed"].includes(f.kind))
+        )
+          raiseFormat(db, endings);
         if (found.some((f) => f.kind.startsWith("main-")))
           raiseFormat(db, repairs);
         if (found.some((f) => f.kind === "quota-waiting"))

@@ -229,14 +229,14 @@ try {
   assert.ok(await button("Start Second").isDisabled());
   await field.selectOption("work");
   await setup.getByText("Orca (changed)").waitFor();
-  assert.ok(!(await readPrompt(dialog)).includes("@"));
+  assert.ok(!(await readPrompt(dialog)).includes("example.com"));
   await fits();
   await page.screenshot({ path: output + "/account-orca-phone.png" });
   server.changed = true;
   await button("Start Second").click();
   await page.getByText(/Ducky cannot confirm its account/).waitFor();
   assert.equal(sent.at(-1).account, "work");
-  assert.ok(!sent.at(-1).prompt.includes("@"));
+  assert.ok(!sent.at(-1).prompt.includes("example.com"));
 
   // A refusal reads the accounts again. The one that is left is not taken silently.
   const both = server.claude;

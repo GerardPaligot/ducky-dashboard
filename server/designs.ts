@@ -138,6 +138,7 @@ export function createDesigns(
     project: DuckyProject,
     catalog: Catalog,
   ) => Promise<Snapshot>,
+  fillEnd: NonNullable<Planning["fillEnd"]>,
 ) {
   const { bots, designs, projects, workflows } = stores;
   const { git } = services;
@@ -158,7 +159,7 @@ export function createDesigns(
       directory,
       projectSnapshot,
       value,
-      how,
+      { ...how, fillEnd },
     );
 
   const failed = ({ agentId }: Assignment, { agents }: Catalog) =>

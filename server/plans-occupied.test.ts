@@ -8,7 +8,13 @@ import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { memory } from "./repositories.fixture.ts";
 import { leadWorld, step, task } from "./roadmaps.fixture.ts";
-import { byHand, taskId, world, type World } from "./workflows.fixture.ts";
+import {
+  byHand,
+  review,
+  taskId,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
 
 const before = "agent-before";
 
@@ -399,9 +405,10 @@ test("A plan that waits for an agent of its task starts without a question after
     const w = await world(t);
     const author = await w.launch();
     const planned = await w.plan(w.agent(author.requestId));
-    w.end(w.agent(author.requestId));
+    w.write(author);
+    w.openPull(author);
     await w.observe();
-    assert.deepEqual(ids(w), [author.requestId, planned.requestId]);
+    assert(ids(w).includes(planned.requestId));
   });
   await t.test("a reviewer, while another one works", async (t) => {
     const w = await world(t);
@@ -558,7 +565,8 @@ test("After “Wait until it is finished”, only the task counts, not the first
     const agent = w.agent(first.requestId);
     const planned = await w.plan(agent);
     const mine = await w.launch(alone(w));
-    w.end(agent);
+    w.write(first);
+    w.openPull(first);
     await w.observe();
     await asks(w, planned);
     await w.post("plans", { type: "wait", id: planned.requestId });
@@ -569,8 +577,9 @@ test("After “Wait until it is finished”, only the task counts, not the first
       ...{ kind: "waiting", note: works },
     });
     w.end(agent);
+    w.end(review(first));
     await w.observe();
-    assert.equal(ids(w).at(-1), planned.requestId);
+    assert(ids(w).includes(planned.requestId));
   });
 });
 

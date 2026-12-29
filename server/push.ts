@@ -63,8 +63,10 @@ const agentAlerts: ActivityKind[] = [
   "plan-attention",
   "project-missing",
   "quota-waiting",
+  "result-ready",
   "roadmap-attention",
   "roadmap-proposed",
+  "task-completed",
   "workflow-asks",
   "workflow-merged",
   "workflow-ready",
@@ -130,8 +132,10 @@ export function messageFor(
       path: "/#overview",
     };
   const [{ kind, item, title, detail }] = alerts;
-  // The decisions of a merge are all worth reading. A push service takes 4 KB at most.
-  const limit = kind === "workflow-merged" ? 1000 : 200;
+  // Why Ducky merged or completed something is all worth reading. A push service takes 4 KB at most.
+  const limit = ["task-completed", "workflow-merged"].includes(kind)
+    ? 1000
+    : 200;
   const text = [title, detail].filter(Boolean).join(" · ");
   const number = kind.startsWith("pr-") ? "PR #" + item.split("#")[1] : "";
   return {

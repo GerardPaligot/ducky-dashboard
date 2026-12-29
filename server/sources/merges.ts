@@ -228,7 +228,7 @@ export function createMerges(read: Read) {
     }
     return files;
   }
-  // With `rerunChecks`, one of the two writes to GitHub. Without --admin, GitHub applies
+  // With `rerunChecks` and `closings.ts`, all that Ducky writes to GitHub. Without --admin, GitHub applies
   // its own rules too.
   async function mergePull(
     repository: string,

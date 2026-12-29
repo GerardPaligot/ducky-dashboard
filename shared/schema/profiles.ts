@@ -312,6 +312,20 @@ export const profiles = [
     shares: true,
   },
   {
+    // Only Ducky starts it, with the Chief of Staff, when an agent finished a task without a
+    // pull request.
+    id: "result-checker",
+    label: "Result check",
+    use: "Check a result",
+    description:
+      "Check if the result of a task without a pull request is good, and give Ducky one answer. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: true,
+  },
+  {
     // Only a workflow sends it, to the agent that was blocked. Its step says what it can do.
     // Also a message between who writes the design of a task and who builds it.
     id: "block-fixer",

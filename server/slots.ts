@@ -1,5 +1,6 @@
 import { sep } from "node:path";
 import { chiefOf, openBlock } from "../shared/blocked.ts";
+import { isOver } from "../shared/completions.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
@@ -214,6 +215,7 @@ export const heldUntil = (
 // workflows share them.
 export function createSlots({
   bots,
+  completions,
   designs,
   lessons,
   limits,
@@ -225,6 +227,7 @@ export function createSlots({
 }: Pick<
   Stores,
   | "bots"
+  | "completions"
   | "designs"
   | "lessons"
   | "limits"
@@ -240,6 +243,10 @@ export function createSlots({
     const design = designs.ofWork(work);
     return !!design && !decisionOn(design, projects);
   };
+  const isEnding = (id: string) => {
+    const found = completions.get(id);
+    return !!found?.events.length && !isOver(found);
+  };
   // An unconfirmed start keeps its place until the owner looked at it.
   const isOpen = ({ requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
@@ -247,6 +254,7 @@ export function createSlots({
       !!starts.startedBy(requestId) ||
       (!!run && !run.dismissed) ||
       (!!workflow && isUndecided(workflow)) ||
+      (!!workflow && isEnding(workflow)) ||
       lessons.get(requestId)?.state.kind === "working"
     );
   };
@@ -450,11 +458,24 @@ export function createSlots({
         const count = bot ? countOf(id, projectId, [bot.settings]) : 0;
         return [{ ...state.queue, id, createdAt, count, of: projectId }];
       });
+    // Each one starts one message at a time.
+    const ending = completions
+      .list()
+      .flatMap(({ createdAt, events, hold, id, projectId, restored }) => {
+        const last = events.at(-1);
+        const sent =
+          last?.kind === "checking" || last?.kind === "sent"
+            ? last.requestId
+            : undefined;
+        if (!sent || !hold?.queue || restored || projects.assignment(sent))
+          return [];
+        return [{ ...hold.queue, id, createdAt, count: 1, of: projectId }];
+      });
     // Several can begin to wait at once.
     const rank = (w: { since: string; createdAt: string; id: string }) =>
       w.since + w.createdAt + w.id;
-    return [...planned, ...designed, ...running, ...learning].sort((a, b) =>
-      rank(a) < rank(b) ? -1 : 1,
+    return [...planned, ...designed, ...running, ...learning, ...ending].sort(
+      (a, b) => (rank(a) < rank(b) ? -1 : 1),
     );
   }
 
