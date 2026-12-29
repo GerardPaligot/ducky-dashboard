@@ -61,6 +61,9 @@ const now = () => new Date().toISOString();
 // How long an answer of Git about an old commit counts.
 const rememberedFor = 60 * 60_000;
 
+// The same without a good answer, because the network can be the reason.
+const failedFor = 60_000;
+
 const gone = () =>
   refuse(404, "This test is not there any more. Refresh the page.");
 
@@ -77,13 +80,16 @@ export function createBugTests(
     stores;
 
   // What Git said about each commit. A start asks for many of them, and so does the page.
-  const said = new Map<string, { at: number; answer: Promise<unknown> }>();
+  const said = new Map<string, { until: number; answer: Promise<unknown> }>();
   function remembered<T>(key: string, ask: () => Promise<T>): Promise<T> {
     const before = said.get(key);
-    if (before && Date.now() - before.at < rememberedFor)
-      return before.answer as Promise<T>;
+    if (before && Date.now() < before.until) return before.answer as Promise<T>;
     const answer = ask();
-    said.set(key, { at: Date.now(), answer });
+    const kept = { until: Date.now() + rememberedFor, answer };
+    said.set(key, kept);
+    void answer.then((value) => {
+      if (!value) kept.until = Date.now() + failedFor;
+    });
     return answer;
   }
 

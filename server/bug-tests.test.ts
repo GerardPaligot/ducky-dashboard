@@ -112,11 +112,46 @@ test("A commit that is gone is not usable, and one that origin has is fetched", 
       return [bug.usable, bug.reason];
     }),
     [
-      [false, "Its commit cannot be read any more."],
+      [false, "Ducky cannot read its commit now."],
       [true, undefined],
     ],
   );
   assert.equal(missing, 0);
+});
+
+test("A commit is usable again soon after the network is back", async (t) => {
+  const b = await tested(t, { pulls: 9 });
+  const far = memory.commitOn(b.w.github, memory.id(b.w.github), "Far");
+  b.addBug(120, { commit: far });
+  const { git } = b.w.services;
+  const { fetchCommit } = git;
+  let asked = 0;
+  git.fetchCommit = async () => {
+    asked++;
+    throw Error("private");
+  };
+  assert.equal((await b.show()).missing, 1);
+  // The page does not ask again each time.
+  assert.equal((await b.show()).missing, 1);
+  assert.equal(asked, 1);
+  git.fetchCommit = fetchCommit;
+  b.w.pass(1);
+  assert.equal((await b.show()).missing, 0);
+  await b.begin();
+  // What origin gave is not asked again.
+  git.fetchCommit = () => assert.fail("It is known.");
+  assert.equal((await b.show()).missing, 0);
+});
+
+test("The change of a review in Ducky starts where its run says", async (t) => {
+  const b = await tested(t, { pulls: 9 });
+  const start = memory.commitOn(b.w.root, b.main, "Not of this task");
+  const commit = memory.commitOn(b.w.root, start, "The task");
+  const { launch } = b.addBug(120, { commit });
+  b.addRun(launch, { commit, start });
+  await b.begin({ pulls: 10 });
+  const one = b.test().cases.find((c) => c.pull === 120)!;
+  assert.deepEqual([one.commit, one.start], [commit, start]);
 });
 
 test("The start of a change is where it left its base, also after a merge commit", async (t) => {

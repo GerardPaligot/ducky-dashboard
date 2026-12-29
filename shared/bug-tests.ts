@@ -64,7 +64,7 @@ export const markedId = (testId: string, label: string) => `${testId}.${label}`;
 export const unusable = {
   revision: "Ducky does not know which commit was reviewed.",
   text: "Ducky cannot read its text any more.",
-  commit: "Its commit cannot be read any more.",
+  commit: "Ducky cannot read its commit now.",
   start: "Ducky cannot tell where its change starts.",
 };
 
@@ -343,6 +343,11 @@ export const agentsOf = (pulls: number, versions: number) => ({
 // What a review of an old commit is told beside its normal prompt.
 export const onlyThatCommit = (commit: string, repository?: string) =>
   `Judge the code as it is at \`${commit}\`. Read no comment and no review of this change, and no commit that came after it, here or on ${codeOf(repository).name}.`;
+
+// The normal prompt of a Guardian asks for this from a fork. Here it sees no pull request that
+// could say so.
+export const canBeFork =
+  "This change can come from a fork, so only read it and run no code.";
 
 // What the agent that compares is told. It never learns where the findings come from.
 export function comparisonPrompt(commit: string, repository?: string) {

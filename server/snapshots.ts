@@ -622,7 +622,7 @@ export function createSnapshots(
         history: historyOf(workflows.checked(), projects.list()),
       },
       lessons: showLessons(visible),
-      sameModel: findSameModel(stores),
+      sameModel: findSameModel(stores, work.assignments),
       limits: limits.get(),
       points: services.limits.status(),
       // Read last, so that a refresh after a change has them.

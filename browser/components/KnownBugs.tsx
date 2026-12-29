@@ -31,7 +31,7 @@ export function KnownBugs({
       <ul aria-label="Known bugs">
         {bugs.map(
           ({ findings, foundBy, pull, reason, takenOut, url, usable }) => (
-            <li key={findings.join()} className={takenOut ? "out" : undefined}>
+            <li key={findings.join()}>
               <PullLink url={url} number={pull} />
               <span>
                 {foundBy.length ? (

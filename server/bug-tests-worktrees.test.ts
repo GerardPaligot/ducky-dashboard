@@ -146,6 +146,24 @@ test("When Git does not answer, the next check tries again", async (t) => {
   assert.equal(b.jobs()[0].worktree, "removed");
 });
 
+test("A worktree stays while its tool cannot read the record of its agent", async (t) => {
+  let unread = true;
+  const { b, path, worktree } = await ended(t, (_, { w }) => {
+    w.services.records = { locate: async () => new Map() } as never;
+    for (const tool of w.services.orchestrators)
+      tool.records = async (ids) =>
+        unread
+          ? ids.map((agentId) => ({ agentId, unread: true as const }))
+          : [];
+    return w.restart();
+  });
+  assert.equal(worktree, undefined);
+  assert.equal(existsSync(path), true);
+  unread = false;
+  await b.next();
+  assert.equal(b.jobs()[0].worktree, "removed");
+});
+
 test("The cost is read before the worktree goes", async (t) => {
   const order: string[] = [];
   let down = true;

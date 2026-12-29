@@ -66,9 +66,14 @@ test("The model that agents really used says which bots share it", async (t) => 
   started("older", 5, { existingAgentId: "older" });
   started("other", 6, { orchestrator: "orca", model: "fake-two" });
   assert.deepEqual(await shown(), [{ botId: uuid(5), as: uuid(1) }]);
+  // The newest start with a known model counts, and one without a record does not.
+  costs.save([used("newer", "fake-two")]);
+  started("newer", 7);
+  started("unknown", 8);
+  assert.deepEqual(await shown(), [{ botId: uuid(2), as: uuid(1) }]);
   // One that does not review is not compared.
   await w.post("workflows", {
-    ...{ type: "save", workflow: { ...w.workflow, review: [uuid(2)] } },
+    ...{ type: "save", workflow: { ...w.workflow, review: [uuid(5)] } },
   });
   assert.deepEqual(await shown(), []);
 });

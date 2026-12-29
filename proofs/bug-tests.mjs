@@ -69,6 +69,7 @@ await proveDemo(async (demo) => {
     await only.getByRole("link").first().getAttribute("href"),
     "https://github.com/example/android/pull/8398#discussion_r83983",
   );
+  await last.getByRole("heading", { name: "Left out 1" }).waitFor();
   // What an agent wrote is only text.
   await last
     .getByText("**Dark** is saved before the <b>choice</b> is confirmed.")
@@ -90,7 +91,7 @@ await proveDemo(async (demo) => {
 
   // One can be taken out, and comes back.
   await bugs.locator("summary").click();
-  await bugs.getByText("Its commit cannot be read any more.").waitFor();
+  await bugs.getByText("Ducky cannot read its commit now.").waitFor();
   await bugs
     .getByRole("button", { name: /^Take out/ })
     .first()
@@ -114,6 +115,18 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert(await start.isDisabled());
   await form.getByText("Change the instructions or the model first.").waitFor();
+  // The fields look like those of the form of a bot: as wide, and dim when they are off.
+  const looks = (name) =>
+    form.getByRole("combobox", { name, exact: true }).evaluate((el) => {
+      const { color, width } = getComputedStyle(el);
+      return { color, width, off: el.disabled };
+    });
+  const [account, provider, level] = await Promise.all(
+    ["Account", "Provider", "Reasoning"].map(looks),
+  );
+  assert.equal(provider.width, account.width);
+  assert.equal(level.off, true);
+  assert.notEqual(level.color, account.color);
   await form.getByLabel("Pull requests").selectOption("3");
   await model.selectOption("demo-claude");
   await form.getByLabel("Instructions to test").fill("Read each line twice.");

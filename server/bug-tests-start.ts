@@ -6,10 +6,15 @@ import {
   fillApproved,
   reviewsArchitecture,
 } from "../shared/architecture.ts";
-import { comparisonPrompt, onlyThatCommit } from "../shared/bug-tests.ts";
+import {
+  canBeFork,
+  comparisonPrompt,
+  onlyThatCommit,
+} from "../shared/bug-tests.ts";
 import { kindRules } from "../shared/finding-kinds.ts";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { fillLocal } from "../shared/local.ts";
+import { reviewsSecurity } from "../shared/security.ts";
 import { type BotSettings } from "../shared/schema/bots.ts";
 import {
   type BugTest,
@@ -140,6 +145,8 @@ export async function startAgent(
           ...{ where: "ducky", corrects: "all" },
         }),
         onlyThatCommit(one.commit, repository),
+        // The branch of a workflow is in this repository. Ducky does not know the others.
+        ...(reviewsSecurity(test.use) && !one.runId ? [canBeFork] : []),
       ].join("\n");
     },
   };

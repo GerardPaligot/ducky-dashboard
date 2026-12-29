@@ -12,14 +12,13 @@
 .bug-test h4 {
   font-weight: 600;
 }
+/* The form has the fields of a dialog, inside another one. */
 .bug-test fieldset {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
+  width: auto;
+  max-height: none;
 }
-.bug-test fieldset > label {
-  width: 100%;
-  margin: 0;
+.bug-test fieldset > :is(p, .primary) {
+  margin-top: 12px;
 }
 .bug-test .pull-count {
   display: flex;
@@ -49,15 +48,13 @@
 .known-bugs small {
   display: block;
   color: var(--dim);
+  font-size: 12px;
 }
 .known-bugs > summary {
   font-weight: 600;
 }
 .known-bugs > p {
   margin-block: 8px;
-}
-.known-bugs .out > span {
-  opacity: 0.75;
 }
 .same-model {
   display: inline-flex;
@@ -92,9 +89,6 @@
   color: var(--text);
   background: var(--bg);
   text-overflow: ellipsis;
-}
-.bug-test fieldset > .grid {
-  width: 100%;
 }
 .bug-test fieldset small {
   color: var(--dim);

@@ -8,8 +8,8 @@ The owner sees if a reviewer finds more or fewer real bugs before they change it
 2. The commit of a bug comes from the launch of its review, and the start of its change from its run or from the base of its pull request. Never use the merge base with today's default branch. After a merge commit, it is the reviewed commit itself.
 3. `POST /api/bug-tests` with `start` only writes the record, with the request IDs of all its launches. `requestId` is the ID of the test, so a second click is the same test.
 4. `tick` runs after the lessons. It starts at most one agent for all the tests, and `held` in `server/slots.ts` holds it back like a [planned agent](plans.md). The `gate` of the launch sets the job to `working`. A job without an assignment goes back to `waiting`, so a restart never starts the same work twice.
-5. A review has the use `commit-reviewer`, with the prompt of the real use of the bot. Its launch has no bot, task, pull request or revision, so no other part of Ducky takes it for a review of that pull request.
-6. When all the reviews of a case were sent, one agent compares them, with the settings of the Assistant (`finding-matcher`).
+5. A review has the use `commit-reviewer`, with the prompt of the real use of the bot. Its launch has no bot, task, pull request or revision, so no other part of Ducky takes it for a review of that pull request. A Guardian also hears that the change can come from a fork, unless a workflow of Ducky made its branch.
+6. When all the reviews of a case were sent, one agent compares them, with the settings of the Assistant (`finding-matcher`). When no review has a finding, no agent starts, and the case is compared with no rows.
 7. A job that failed leaves its pull request out for each version.
 
 `change` in `server/storage/bug-tests.ts` is the only way to write a record. It reads and writes in one step, because the page, a tick and an agent can change the same test.
@@ -27,7 +27,7 @@ A review uses the access of a [review in Ducky](reviews.md), with `only: "test"`
 
 ## Worktrees and texts
 
-`clearWorktree` removes the worktree of a job that ended, once its cost was read and Git shows that nothing can be lost. It never forces, and says why it kept one. The rules of the page [Worktrees](worktrees.md) are not used here, because they keep a worktree for seven days.
+`clearWorktree` removes the worktree of a job that ended, once the whole record of its agent was read and Git shows that nothing can be lost. It never forces, and says why it kept one. The rules of the page [Worktrees](worktrees.md) are not used here, because they keep a worktree for seven days.
 
 `forgetTexts` removes the texts 90 days after the end of a test, but not those of a marked finding. The numbers stay.
 

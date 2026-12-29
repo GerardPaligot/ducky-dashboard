@@ -10,6 +10,7 @@ import {
 } from "../shared/schema/bug-tests.ts";
 import { type SentReview } from "../shared/schema/local.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import { found } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { openBugTests } from "./storage/bug-tests.ts";
@@ -90,6 +91,24 @@ export async function tested(
     results.judge(url, [{ id, importance: "bug", problem: id }], now());
     return { commit, launch };
   }
+  // The workflow of the task whose review in Ducky this was.
+  function addRun(launch: string, local: { commit: string; start: string }) {
+    const id = crypto.randomUUID();
+    const run: Run = {
+      ...{ id, projectId: w.project.id, taskId: "example/app#9", title: "Old" },
+      ...{ createdAt: now(), next: {}, local },
+      state: { kind: "ready", at: now(), open: 0 },
+      dismissed: true,
+    };
+    w.sql(
+      "INSERT INTO workflowRuns VALUES (?,?)",
+      ...[id, JSON.stringify(run)],
+    );
+    w.sql(
+      "UPDATE assignments SET record=json_set(record, '$.workflow', ?) WHERE requestId=?",
+      ...[id, launch],
+    );
+  }
   const commits = new Map<number, string>();
   for (let i = 1; i <= pulls; i++) commits.set(100 + i, addBug(100 + i).commit);
 
@@ -106,7 +125,7 @@ export async function tested(
 
   const keyIn = (prompt: string) => /Bearer ([\w-]{43})"/.exec(prompt)![1];
   const b = {
-    ...{ w, main, commits, projects, results, store, addBug },
+    ...{ w, main, commits, projects, results, store, addBug, addRun },
     async show(botId = reviewer): Promise<ShownBugTests> {
       const { status, body } = await w.get(
         `bug-tests?project=${w.project.id}&bot=${botId}`,

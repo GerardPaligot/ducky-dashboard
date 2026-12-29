@@ -164,13 +164,17 @@ export function openCosts(path: string) {
         inside: (row.inside as string | null) ?? undefined,
         fast: !!row.fast || undefined,
       })),
-    // The model that this agent used last, without those of its helpers.
-    lastModel(agentId: string): string | undefined {
+    // The model that the first of these agents with a known one used last, without those of
+    // its helpers. One query, because the page asks again and again.
+    lastModel(agentIds: string[]): string | undefined {
       const row = db
         .prepare(
-          "SELECT model FROM costMessages WHERE agentId=? AND inside IS NULL ORDER BY at DESC LIMIT 1",
+          `SELECT m.model FROM json_each(?) AS a CROSS JOIN costMessages AS m
+           ON m.rowid = (SELECT rowid FROM costMessages
+             WHERE agentId=a.value AND inside IS NULL ORDER BY at DESC LIMIT 1)
+           ORDER BY a.key LIMIT 1`,
         )
-        .get(agentId);
+        .get(JSON.stringify(agentIds));
       return row && z.string().parse(row.model);
     },
     // When its conversations were compacted. Undefined when that is not known.

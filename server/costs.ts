@@ -388,8 +388,9 @@ export function createCosts(
   }
 
   // Reads what is new in the records of these agents, and of those that they started.
-  async function read(agentIds: string[]) {
-    if (!records || !agentIds.length) return;
+  // Gives those without a whole answer.
+  async function read(agentIds: string[]): Promise<string[]> {
+    if (!records || !agentIds.length) return [];
     const found = (
       await Promise.all(
         orchestrators
@@ -409,7 +410,8 @@ export function createCosts(
         readFile(agentId, file).catch(() => void unread.add(agentId)),
     );
     save();
-    if (closed) return;
+    if (closed) return [];
+    const partly: string[] = [];
     const known = new Map(costs.agents().map((a) => [a.agentId, a]));
     const counted = costs.contexts();
     const states = new Map<string, ReadState | undefined>();
@@ -440,8 +442,10 @@ export function createCosts(
           ),
       });
       // Without a whole answer, what was known stays.
-      if (lost || unread.has(agentId) || places.some((p) => p.unlisted))
+      if (lost || unread.has(agentId) || places.some((p) => p.unlisted)) {
+        partly.push(agentId);
         continue;
+      }
       const isKnown = places
         .flatMap(({ files, missing }) => [
           ...files.flatMap((file) => (file.inside ? [] : file.key)),
@@ -455,6 +459,7 @@ export function createCosts(
       costs.setContext(agentId, isKnown);
       sums.delete(agentId);
     }
+    return partly;
   }
 
   // The tasks that were completed before Ducky noted the merges.
@@ -602,9 +607,10 @@ export function createCosts(
     // answer says if everything was read.
     async readLaunches(ids: string[]): Promise<boolean> {
       const isWanted = (t: Turn) => ids.includes(t.launch ?? "");
-      await read(agentsOf(isWanted));
+      const partly = await read(agentsOf(isWanted));
       return (
         !closed &&
+        !partly.length &&
         !ids.some((id) => silent.has(projects.assignment(id)?.orchestrator!))
       );
     },

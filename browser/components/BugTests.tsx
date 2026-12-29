@@ -177,7 +177,7 @@ function NewTest({
         <h3>New test</h3>
         <Explain of="bugTest" />
       </span>
-      <fieldset disabled={change.isPending}>
+      <fieldset className="launch-form" disabled={change.isPending}>
         <Choose
           name="What is tested?"
           options={[

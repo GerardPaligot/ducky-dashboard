@@ -45,7 +45,7 @@ export const bugs: KnownBug[] = [
   bug(8341, 1),
   bug(8333, 1, [architect.id]),
   bug(8320, 1, [reviewer.id], {
-    ...{ usable: false, reason: "Its commit cannot be read any more." },
+    ...{ usable: false, reason: "Ducky cannot read its commit now." },
   }),
 ];
 

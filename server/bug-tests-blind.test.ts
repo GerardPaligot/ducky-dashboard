@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approvedAs } from "../shared/architecture.ts";
-import { comparisonPath } from "../shared/bug-tests.ts";
+import { canBeFork, comparisonPath } from "../shared/bug-tests.ts";
 import { kindRules } from "../shared/finding-kinds.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { reviewPath } from "../shared/local.ts";
@@ -126,6 +126,36 @@ test("The prompt is the one of a review in Ducky, and one more sentence", async 
       `Judge the code as it is at \`${commit}\`. Read no comment and no review of this change, and no commit that came after it, here or on GitHub.`,
     ].join("\n"),
   );
+});
+
+test("A Guardian runs no code of a change that can come from a fork", async (t) => {
+  const b = await tested(t, { pulls: 9 });
+  const bot = { ...b.w.bots[1], id: crypto.randomUUID(), name: "Guard" };
+  await b.w.post("bots", {
+    type: "save",
+    bots: [{ ...bot, kind: "guardian", comments: false }],
+  });
+  const { commit, launch } = b.addBug(120);
+  b.addRun(launch, { commit, start: b.main });
+  await b.begin({ botId: bot.id, pulls: 2 });
+  await b.next();
+  await b.next();
+  // Ducky made the branch of the first one, and does not know that of the other one.
+  assert.deepEqual(
+    b.test().cases.map((c) => c.pull),
+    [120, 109],
+  );
+  assert.deepEqual(
+    b.launches().map((l) => l.prompt.includes(canBeFork)),
+    [false, true],
+  );
+});
+
+test("Only a Guardian has a rule about forks", async (t) => {
+  const b = await tested(t);
+  await b.begin({ pulls: 1 });
+  await b.next();
+  assert.equal(b.last().prompt.includes(canBeFork), false);
 });
 
 test("An Architect hears of the design of the old change, or that there is none", async (t) => {

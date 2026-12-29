@@ -144,7 +144,9 @@ export function BugTestResult({ project, bot, test, change }: Props) {
       {test.dropped && <p className="muted">You dropped this change.</p>}
       {leftOut.length > 0 && (
         <>
-          <h4>Left out</h4>
+          <h4>
+            Left out <code>{leftOut.length}</code>
+          </h4>
           <ul className="finding-list" aria-label="Pull requests left out">
             {leftOut.map(({ pull: number, reason }) => (
               <li key={number}>
