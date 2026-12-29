@@ -5,7 +5,11 @@ import {
   type Completion,
   type CompletionEvent,
 } from "../../shared/schema/completions.ts";
+import { type Goal } from "../../shared/schema/goals.ts";
 import { transaction } from "./transaction.ts";
+
+// How many times an agent can change what it understood before the first one goes.
+const mostGoals = 20;
 
 const parse = (row: Record<string, unknown>) =>
   completion.parse(JSON.parse(z.string().parse(row.record)));
@@ -72,6 +76,15 @@ export function openCompletions(path: string) {
         done = true;
       });
       return done;
+    },
+    // It says nothing about the end of the task, so it is no event.
+    addGoal(id: string, goal: Goal) {
+      const known = get(id);
+      if (known)
+        replace({
+          ...known,
+          goals: [...(known.goals ?? []), goal].slice(-mostGoals),
+        });
     },
     hold(
       id: string,

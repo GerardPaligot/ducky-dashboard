@@ -24,6 +24,7 @@ import { type Subject } from "../lib/stage-subject.ts";
 import { stageOf, type Stage } from "../lib/stage.ts";
 import { type Entry } from "../lib/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
+import { Goal } from "./Goal.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
@@ -224,6 +225,9 @@ export function TaskScreen({
           }}
         />
       </div>
+      {live.subject.goal && (
+        <Goal key={live.subject.goal.id} goal={live.subject.goal} />
+      )}
       <div className="task-lines">
         {lineChange.error && (
           <p role="alert" className="failed">

@@ -55,6 +55,7 @@ import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions.ts";
+import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on an answer about
@@ -635,6 +636,7 @@ export function createSnapshots(
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),
       completions,
+      goals: showGoals(stores, visible),
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible),
       screenshots,
