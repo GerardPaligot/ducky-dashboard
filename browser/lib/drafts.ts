@@ -4,7 +4,7 @@ import { lastCheck } from "../../shared/final.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { finalAnswer } from "../../shared/workflows.ts";
+import { finalAnswer } from "../../shared/workflows-runs.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { stored } from "./connection.ts";
 import { type Now } from "./stage-now.ts";

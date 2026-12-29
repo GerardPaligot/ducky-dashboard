@@ -9,7 +9,7 @@ import {
   type StepState,
 } from "./schema/roadmaps.ts";
 import { below } from "./stacks.ts";
-import { finishedHere } from "./workflows.ts";
+import { finishedHere } from "./workflows-words.ts";
 
 export const roadmapItem = (id: string) => "Roadmap:" + id;
 

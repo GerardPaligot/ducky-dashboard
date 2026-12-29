@@ -60,7 +60,7 @@ import { pausedReason } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
 import { hasCode, taskName } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
-import { workflowOf } from "../shared/workflows.ts";
+import { workflowOf } from "../shared/workflows-bots.ts";
 import { type JudgeKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { waitingDesigns } from "./decisions.ts";

@@ -5,7 +5,7 @@ import { launchBranch } from "../shared/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { endedAs } from "../shared/workflows.ts";
+import { endedAs } from "../shared/workflows-words.ts";
 import { hiddenIn } from "./linked.ts";
 import {
   isBehind,

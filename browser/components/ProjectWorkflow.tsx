@@ -15,13 +15,11 @@ import {
 } from "../../shared/schema/workflows.ts";
 import {
   apartFrom,
-  authorName,
   botsAt,
   comparesDesign,
   healerOf,
   misfit,
   noPlace,
-  stepNames,
   titleOf,
   triggers,
   triggersFor,
@@ -29,7 +27,8 @@ import {
   workersAt,
   workflowOf,
   type Trigger,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-bots.ts";
+import { authorName, stepNames } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useLimitChange } from "../lib/limits.ts";
 import { isTeam } from "../lib/team.ts";

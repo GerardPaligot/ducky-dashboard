@@ -2,7 +2,7 @@ import { isBeingFixed } from "../shared/findings.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
 import { conflictLimit, type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { restoredReason } from "../shared/workflows.ts";
+import { restoredReason } from "../shared/workflows-words.ts";
 import { authorWorks, undecided } from "./final.ts";
 import { hiddenIn } from "./linked.ts";
 import { toolErrors } from "./messages.ts";

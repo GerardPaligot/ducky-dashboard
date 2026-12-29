@@ -24,14 +24,12 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { provider } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
 import { tasksOf } from "../services/index.ts";
+import { botsAt, designerAt, designRequest } from "../shared/workflows-bots.ts";
 import {
-  botsAt,
   canFollow,
-  designerAt,
-  designRequest,
   stepsAfter,
   followedBy,
-} from "../shared/workflows.ts";
+} from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";

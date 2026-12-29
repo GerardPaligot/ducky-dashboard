@@ -73,7 +73,8 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { refusesFork } from "../../shared/testing.ts";
-import { canFollow, twoTools } from "../../shared/workflows.ts";
+import { twoTools } from "../../shared/workflows-bots.ts";
+import { canFollow } from "../../shared/workflows-steps.ts";
 
 // A launch, and the reviewers that review this task in any case.
 export type Sent = { request: ApprovedLaunch; always?: string[] };

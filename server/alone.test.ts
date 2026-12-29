@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { globalPrompt } from "../shared/launch.ts";
 import { startsInProject } from "../shared/tasks.ts";
-import { runLabel, stepState } from "../shared/workflows.ts";
+import { runLabel, stepState } from "../shared/workflows-words.ts";
 import { aloneWorld, type Alone } from "./alone.fixture.ts";
 import { type WorktreeList } from "../shared/schema/worktrees.ts";
 import { talkPath } from "../shared/talks.ts";

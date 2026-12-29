@@ -6,13 +6,10 @@ import { progressOf } from "../../shared/progress.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownRun, type StepId } from "../../shared/schema/workflows.ts";
 import { below } from "../../shared/stacks.ts";
-import {
-  botsAt,
-  finalAnswer,
-  mergerOf,
-  stepState,
-  workflowOf,
-} from "../../shared/workflows.ts";
+import { botsAt, workflowOf } from "../../shared/workflows-bots.ts";
+import { mergerOf } from "../../shared/workflows-deciders.ts";
+import { finalAnswer } from "../../shared/workflows-runs.ts";
+import { stepState } from "../../shared/workflows-words.ts";
 import { isStep } from "./planned.ts";
 import { afterMerge, type Need, type Now } from "./stage-now.ts";
 import { isLanded, live, starting, type Subject } from "./stage-subject.ts";

@@ -18,13 +18,13 @@ import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
+import { workflowOf } from "../../../shared/workflows-bots.ts";
 import {
   canResume,
   canReview,
   canStop,
   finalAnswer,
-  workflowOf,
-} from "../../../shared/workflows.ts";
+} from "../../../shared/workflows-runs.ts";
 import { reachOfTeam } from "../../lib/blocked.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";

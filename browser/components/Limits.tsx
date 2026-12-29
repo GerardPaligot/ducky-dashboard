@@ -5,7 +5,7 @@ import {
   type Limits,
   type Queue,
 } from "../../shared/schema/limits.ts";
-import { titleOf, triggers } from "../../shared/workflows.ts";
+import { titleOf, triggers } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";

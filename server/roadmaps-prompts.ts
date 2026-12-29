@@ -1,7 +1,7 @@
 import { type Bot } from "../shared/schema/bots.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
-import { stepNames } from "../shared/workflows.ts";
+import { stepNames } from "../shared/workflows-words.ts";
 
 // Every prompt that one step can send, in the order of the work.
 export function promptsOf(

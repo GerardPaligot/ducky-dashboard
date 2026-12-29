@@ -1,7 +1,7 @@
 import { lastCheck } from "../shared/final.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { handlesConflicts } from "../shared/workflows.ts";
+import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import { isSpent, mergeOf } from "./final.ts";
 import { unsentIn } from "./local.ts";
 import { type Services } from "./services.ts";

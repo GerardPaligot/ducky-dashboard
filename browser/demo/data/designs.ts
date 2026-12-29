@@ -10,7 +10,8 @@ import {
 } from "../../../shared/schema/launch.ts";
 import { type Task } from "../../../shared/schema/tasks.ts";
 import { type ShownRun } from "../../../shared/schema/workflows.ts";
-import { showRun, stepsAfter } from "../../../shared/workflows.ts";
+import { showRun } from "../../../shared/workflows-runs.ts";
+import { stepsAfter } from "../../../shared/workflows-steps.ts";
 import { ago } from "./basics.ts";
 import {
   bots,

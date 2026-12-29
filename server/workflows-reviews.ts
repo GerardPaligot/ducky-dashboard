@@ -9,12 +9,12 @@ import {
 } from "../shared/schema/launch.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type Reviewed, type Run } from "../shared/schema/workflows.ts";
+import { triggers } from "../shared/workflows-bots.ts";
 import {
   canReview,
   reviewersOfRun,
   resumedState,
-  triggers,
-} from "../shared/workflows.ts";
+} from "../shared/workflows-runs.ts";
 import { authorWorks } from "./final.ts";
 import { type Worktrees } from "./git.ts";
 import { readFiles } from "./reviews.ts";

@@ -4,7 +4,7 @@ import {
   type Tokens,
 } from "../../shared/schema/costs.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
-import { stepNames } from "../../shared/workflows.ts";
+import { stepNames } from "../../shared/workflows-words.ts";
 
 const dollars = new Intl.NumberFormat("en", {
   style: "currency",

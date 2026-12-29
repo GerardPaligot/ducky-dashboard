@@ -10,7 +10,8 @@ import { type Snapshot } from "./schema/snapshot.ts";
 import { type Bot } from "./schema/bots.ts";
 import { withServices } from "./services.ts";
 import { withoutList } from "./tasks.ts";
-import { firstWorkflow, stepsAfter } from "./workflows.ts";
+import { firstWorkflow } from "./workflows-bots.ts";
+import { stepsAfter } from "./workflows-steps.ts";
 
 // What the agents of a project without a code service read.
 

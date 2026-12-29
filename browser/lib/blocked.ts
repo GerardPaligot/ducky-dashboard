@@ -19,7 +19,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { teamName } from "../../shared/team.ts";
-import { workflowOf } from "../../shared/workflows.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
 import { folderName } from "./follow.ts";
 
 // What the page says about a blocked agent, and about who answers it.

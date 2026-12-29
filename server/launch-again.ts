@@ -2,7 +2,7 @@ import { authorReasons } from "../shared/launch.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { codeName } from "../services/index.ts";
-import { canShare } from "../shared/workflows.ts";
+import { canShare } from "../shared/workflows-steps.ts";
 import { findAuthor } from "./launch-agents.ts";
 import { error, type Launching } from "./launch-planning.ts";
 import { type CheckedPrompt } from "./launch-prompt.ts";

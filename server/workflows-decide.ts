@@ -1,6 +1,6 @@
 import { planDays } from "../shared/plans.ts";
 import { type Result, type Run } from "../shared/schema/workflows.ts";
-import { pullMerged, endedAs } from "../shared/workflows.ts";
+import { pullMerged, endedAs } from "../shared/workflows-words.ts";
 import { followLocal, unsentIn } from "./local.ts";
 import { heldUntil } from "./slots.ts";
 import {

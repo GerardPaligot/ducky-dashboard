@@ -21,7 +21,7 @@ import {
   useAt,
   workersAt,
   workflowOf,
-} from "./workflows.ts";
+} from "./workflows-bots.ts";
 
 export type WorkEdit = Extract<
   WorkflowRequest,

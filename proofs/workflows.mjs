@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { pausedNote } from "../shared/plans.ts";
-import { restoredReason, stepNames } from "../shared/workflows.ts";
+import { restoredReason, stepNames } from "../shared/workflows-words.ts";
 import { bot, mate } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";

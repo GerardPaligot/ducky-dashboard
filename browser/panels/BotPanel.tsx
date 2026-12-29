@@ -41,7 +41,7 @@ import {
   titleOf,
   triggers,
   workflowOf,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-bots.ts";
 
 type Props = {
   project: DuckyProject;

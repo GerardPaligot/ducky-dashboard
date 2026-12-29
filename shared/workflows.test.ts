@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ProfileId } from "./schema/profiles.ts";
+import { type ProfileId, profiles } from "./schema/profiles.ts";
 import { kindFor } from "./schema/kinds.ts";
 import {
   fillWorktree,
@@ -12,7 +12,6 @@ import {
 import { type Bot } from "./schema/bots.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
-import { profiles } from "./schema/profiles.ts";
 import {
   approvedLaunch,
   type LaunchRequest,
@@ -25,24 +24,22 @@ import {
 } from "./schema/workflows.ts";
 import {
   apartFrom,
-  approverOf,
   botsAt,
-  canFollow,
-  canShare,
-  conflictsNote,
   designerAt,
-  fillBlanks,
   firstWorkflow,
-  followedAs,
   misfit,
   noPlace,
-  runLabel,
-  settledSteps,
-  solvesConflicts,
-  startsNext,
+} from "./workflows-bots.ts";
+import { conflictsNote, solvesConflicts } from "./workflows-conflicts.ts";
+import { approverOf } from "./workflows-deciders.ts";
+import { followedAs, settledSteps, startsNext } from "./workflows-runs.ts";
+import {
+  canFollow,
+  canShare,
+  fillBlanks,
   stepsAfter,
-  stepState,
-} from "./workflows.ts";
+} from "./workflows-steps.ts";
+import { runLabel, stepState } from "./workflows-words.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

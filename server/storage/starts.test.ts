@@ -47,7 +47,7 @@ import { teamId } from "../../shared/schema/team.ts";
 import { talkPath } from "../../shared/talks.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { author } from "../../shared/schema/workflows.ts";
-import { approverOf } from "../../shared/workflows.ts";
+import { approverOf } from "../../shared/workflows-deciders.ts";
 import { backUp, restore } from "./backups.ts";
 import { formatOf } from "./format.ts";
 import { openStores } from "./index.ts";

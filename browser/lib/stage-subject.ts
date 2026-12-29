@@ -12,7 +12,9 @@ import { type ShownTalk } from "../../shared/schema/talks.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { talkJob, talkOfTask, talkOfWork } from "../../shared/talks.ts";
-import { agentsOf, mergerOf, pullMerged } from "../../shared/workflows.ts";
+import { mergerOf } from "../../shared/workflows-deciders.ts";
+import { agentsOf } from "../../shared/workflows-runs.ts";
+import { pullMerged } from "../../shared/workflows-words.ts";
 import { plansOf, stepsOf, type Planned } from "./planned.ts";
 import { designOf, runOf } from "./work.ts";
 

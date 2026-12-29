@@ -11,7 +11,7 @@ import {
 } from "../../shared/schema/checks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
-import { runItem } from "../../shared/workflows.ts";
+import { runItem } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { FinalCheck } from "./FinalChecks.tsx";

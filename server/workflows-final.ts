@@ -21,13 +21,10 @@ import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { canPost, type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Run, type WorkflowRequest } from "../shared/schema/workflows.ts";
-import {
-  pullMerged,
-  currentCheck,
-  restoredReason,
-  resumedState,
-  letsMerge,
-} from "../shared/workflows.ts";
+import { letsMerge } from "../shared/workflows-deciders.ts";
+import { resumedState } from "../shared/workflows-runs.ts";
+import { currentCheck } from "../shared/workflows-steps.ts";
+import { pullMerged, restoredReason } from "../shared/workflows-words.ts";
 import {
   asked,
   decideFinal,

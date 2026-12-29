@@ -1,7 +1,8 @@
 import { chiefOf } from "../../shared/blocked.ts";
 import { designJob, isOpen, needsReview } from "../../shared/designs.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { stepNames, workflowOf } from "../../shared/workflows.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
+import { stepNames } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { designEntry, projectFor } from "../lib/work.ts";
 import { needsYou, StepBot, StepRow, states } from "./Steps.tsx";

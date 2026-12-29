@@ -2,7 +2,7 @@ import { codeName } from "../services/index.ts";
 import { randomUUID } from "node:crypto";
 import { countFindings, secretNote, unansweredIn } from "../shared/local.ts";
 import { type Run, type WorkflowRequest } from "../shared/schema/workflows.ts";
-import { resumedState } from "../shared/workflows.ts";
+import { resumedState } from "../shared/workflows-runs.ts";
 import { failedNote } from "./local.ts";
 import { ok, refuse } from "./route.ts";
 import { type Stores } from "./storage/index.ts";

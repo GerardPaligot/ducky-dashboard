@@ -7,7 +7,7 @@ import {
   profiles,
   type ProfileId,
 } from "../../shared/schema/profiles.ts";
-import { firstWorkflow } from "../../shared/workflows.ts";
+import { firstWorkflow } from "../../shared/workflows-bots.ts";
 import { copyDatabase } from "./backups.ts";
 import { raiseFormat, withKinds } from "./format.ts";
 import { transaction } from "./transaction.ts";

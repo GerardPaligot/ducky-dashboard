@@ -35,7 +35,11 @@ import {
 } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { fillBlanks, fillBranch, opensItself } from "../shared/workflows.ts";
+import {
+  fillBlanks,
+  fillBranch,
+  opensItself,
+} from "../shared/workflows-steps.ts";
 import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
 import { type Planning } from "./launch-planning.ts";
 import { hashOf } from "./leads.ts";

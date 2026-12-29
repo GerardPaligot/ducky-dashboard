@@ -10,7 +10,7 @@ import {
 import { type BlockEvent } from "../shared/schema/blocks.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type WorkflowRequest } from "../shared/schema/workflows.ts";
-import { resumedState } from "../shared/workflows.ts";
+import { resumedState } from "../shared/workflows-runs.ts";
 import { whyOwner } from "./blocks.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";

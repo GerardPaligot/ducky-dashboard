@@ -6,7 +6,7 @@ import {
 import { reviewedHere } from "../shared/local.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { codeName } from "../services/index.ts";
-import { showRun } from "../shared/workflows.ts";
+import { showRun } from "../shared/workflows-runs.ts";
 import { changed, checkFindings, toSend } from "./findings.ts";
 import { error, type Launching } from "./launch-planning.ts";
 import { type Subject } from "./launch-subject.ts";

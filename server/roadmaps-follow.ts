@@ -11,7 +11,7 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
 import { codeOf } from "../services/index.ts";
-import { finalAnswer } from "../shared/workflows.ts";
+import { finalAnswer } from "../shared/workflows-runs.ts";
 import { endOf } from "./completions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";

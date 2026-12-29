@@ -11,7 +11,11 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { codeName } from "../services/index.ts";
-import { canFollow, stepsAfter, followedBy } from "../shared/workflows.ts";
+import {
+  canFollow,
+  stepsAfter,
+  followedBy,
+} from "../shared/workflows-steps.ts";
 import { error, type Launching } from "./launch-planning.ts";
 import {
   branchOf,

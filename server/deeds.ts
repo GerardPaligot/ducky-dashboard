@@ -27,7 +27,9 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { deedNames, isOfDucky, talkJob, talkPath } from "../shared/talks.ts";
-import { mergesItself, showRun, stepNames } from "../shared/workflows.ts";
+import { mergesItself } from "../shared/workflows-deciders.ts";
+import { showRun } from "../shared/workflows-runs.ts";
+import { stepNames } from "../shared/workflows-words.ts";
 import { type TalkKey } from "./access.ts";
 import { historyOf } from "./blocks.ts";
 import { type Context } from "./context.ts";

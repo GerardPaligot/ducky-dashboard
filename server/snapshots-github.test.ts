@@ -13,7 +13,8 @@ import {
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type RunState } from "../shared/schema/workflows.ts";
-import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
+import { firstWorkflow } from "../shared/workflows-bots.ts";
+import { stepsAfter } from "../shared/workflows-steps.ts";
 import { memory } from "./repositories.fixture.ts";
 import { questionOf } from "../services/github/github.fixture.ts";
 import { hub } from "../services/github/hub.fixture.ts";

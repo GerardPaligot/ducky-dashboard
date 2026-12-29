@@ -17,7 +17,7 @@ import {
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
 import { talkJob } from "../../../shared/talks.ts";
-import { runItem } from "../../../shared/workflows.ts";
+import { runItem } from "../../../shared/workflows-words.ts";
 import { ago, commitId, days } from "./basics.ts";
 import { withReports } from "./reports.ts";
 import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";

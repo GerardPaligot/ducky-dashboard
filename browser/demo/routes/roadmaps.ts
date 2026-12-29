@@ -17,7 +17,7 @@ import {
   type StepState,
 } from "../../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
-import { designerAt, workflowOf } from "../../../shared/workflows.ts";
+import { designerAt, workflowOf } from "../../../shared/workflows-bots.ts";
 import { ago } from "../data/basics.ts";
 import { pullOf } from "../data/roadmaps.ts";
 import { Refusal, type Call, type Route } from "../route.ts";

@@ -1,5 +1,5 @@
 import { openReturn } from "../shared/approval.ts";
-import { approverOf } from "../shared/workflows.ts";
+import { approverOf } from "../shared/workflows-deciders.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Projects } from "./services.ts";
 import { type Stores } from "./storage/index.ts";

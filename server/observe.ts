@@ -1,4 +1,5 @@
-import { needsLook, runItem } from "../shared/workflows.ts";
+import { needsLook } from "../shared/workflows-runs.ts";
+import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
 import { messageFor, type WentBack } from "./push.ts";

@@ -20,7 +20,7 @@ import {
   rule as ruleSchema,
   type Rule,
 } from "../../shared/schema/rules.ts";
-import { useAt } from "../../shared/workflows.ts";
+import { useAt } from "../../shared/workflows-bots.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isTeam } from "../lib/team.ts";

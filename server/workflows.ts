@@ -15,13 +15,13 @@ import {
   type StepId,
   type WorkflowRequest,
 } from "../shared/schema/workflows.ts";
+import { workflowOf } from "../shared/workflows-bots.ts";
 import {
   canResume,
   canStop,
   isWatching,
   showRun,
-  workflowOf,
-} from "../shared/workflows.ts";
+} from "../shared/workflows-runs.ts";
 import { type Agents } from "./agents.ts";
 import { mergeOf } from "./final.ts";
 import { createCompletions } from "./completions.ts";

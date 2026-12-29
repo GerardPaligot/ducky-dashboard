@@ -27,7 +27,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames, provider } from "../../shared/schema/tools.ts";
-import { goesOn } from "../../shared/workflows.ts";
+import { goesOn } from "../../shared/workflows-runs.ts";
 import { Status, Reason } from "./ui.tsx";
 
 const comments = (count: number) =>

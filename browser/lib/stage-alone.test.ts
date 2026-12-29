@@ -7,7 +7,7 @@ import {
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { agentsOff, withServices } from "../../shared/services.ts";
-import { stepState } from "../../shared/workflows.ts";
+import { stepState } from "../../shared/workflows-words.ts";
 import { project, run, task, workflow } from "../demo/data/alone.ts";
 import { usesCode } from "./services.ts";
 import { subjectOf } from "./stage-subject.ts";

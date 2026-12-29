@@ -12,7 +12,8 @@ import {
   type StepId,
   type LaterId,
 } from "../shared/schema/workflows.ts";
-import { fillBlanks, fillBranch, workflowOf } from "../shared/workflows.ts";
+import { workflowOf } from "../shared/workflows-bots.ts";
+import { fillBlanks, fillBranch } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
 import { type Planning } from "./launch-planning.ts";
 import { launch } from "./launch.ts";

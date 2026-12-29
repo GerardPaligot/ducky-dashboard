@@ -8,7 +8,11 @@ import { progressOf } from "../../shared/progress.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { author, type ShownRun } from "../../shared/schema/workflows.ts";
 import { below } from "../../shared/stacks.ts";
-import { agentsOf, canResume, finalAnswer } from "../../shared/workflows.ts";
+import {
+  agentsOf,
+  canResume,
+  finalAnswer,
+} from "../../shared/workflows-runs.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";

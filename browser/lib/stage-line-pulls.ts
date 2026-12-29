@@ -1,4 +1,4 @@
-import { handlesConflicts } from "../../shared/workflows.ts";
+import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
 import { codePlaces, emptyLabel, reviewLabel } from "./labels.ts";
 import { joined, type Said } from "./stage-line.ts";
 import { isLanded, type Subject, unreadPulls } from "./stage-subject.ts";

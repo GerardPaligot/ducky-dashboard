@@ -27,7 +27,9 @@ import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { talk } from "../../shared/schema/talks.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
-import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
+import { triggers } from "../../shared/workflows-bots.ts";
+import { canShare } from "../../shared/workflows-steps.ts";
+import { restoredReason } from "../../shared/workflows-words.ts";
 import {
   blockSince,
   canWaitLong,
