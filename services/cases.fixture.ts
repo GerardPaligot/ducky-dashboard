@@ -1,0 +1,49 @@
+import { type Orchestrator } from "../server/orchestrators/index.ts";
+import { type Home } from "../server/sources/roles.ts";
+import { type Read } from "../server/sources/run.ts";
+
+// What the tests of a contract need to know of one service. `services/<folder>/cases.fixture.ts`
+// has an entry for each role of the service. Every command here is false.
+export interface Cases {
+  agents?: AgentsCase;
+  tasks?: TasksCase;
+  code?: CodeCase;
+  crashes?: CrashesCase;
+}
+
+// An open task that the owner wrote, in the list of a project.
+export interface TasksCase {
+  home: Home;
+  id: string;
+  url: string;
+  // No task has this ID.
+  missing: string;
+  read: Read;
+}
+
+// An open pull request of the owner.
+export interface CodeCase {
+  // The address of `origin`.
+  remote: string;
+  repository: string;
+  number: number;
+  branch: string;
+  head: string;
+  read: Read;
+}
+
+// An app with one crash.
+export interface CrashesCase {
+  app: string;
+  read: Read;
+}
+
+type Run = (args: string[]) => Promise<unknown>;
+
+// A tool with one project and an agent at rest there.
+export interface AgentsCase {
+  create(run: Run): Orchestrator;
+  run: Run;
+  root: string;
+  agentId: string;
+}

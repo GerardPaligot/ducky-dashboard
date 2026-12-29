@@ -22,6 +22,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Quota } from "../shared/schema/quotas.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type TaskSource } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
@@ -89,12 +90,21 @@ export const untested = (mine = true): HealthState => ({
   rerun: true,
 });
 
+// Where the project of a world is, and what reads it. The fakes below stand for GitHub.
+const onGitHub = {
+  remote: "git@github.com:example/app.git",
+  tasks: { tracker: "github" } as TaskSource,
+  idOf: (number: number) => "example/app#" + number,
+  reads: {} as Partial<Services>,
+};
+
 // A project with its bots and a workflow. Its tools make worktrees, and record
 // what they are asked.
 export async function world(
   t: TestContext,
   settings: Partial<Workflow> = {},
   tool: OrchestratorId = "paseo",
+  home = onGitHub,
 ) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const now = () => new Date().toISOString();
@@ -103,7 +113,7 @@ export async function world(
   memory.commit(github, "base");
   const clone = (name: string) => {
     const path = folder(name);
-    memory.init(path, "git@github.com:example/app.git");
+    memory.init(path, home.remote);
     memory.connect(path, github);
     memory.fetch(path);
     memory.setDefault(path, "main");
@@ -391,7 +401,7 @@ export async function world(
       },
     );
   const tasks = [1, 2, 3, 4, 5, 6].map((n) => ({
-    ...{ id: "example/app#" + n, title: "Issue " + n, url: "" },
+    ...{ id: home.idOf(n), title: "Issue " + n, url: "" },
   }));
   const sources = async () => ({
     ...{
@@ -505,6 +515,7 @@ export async function world(
       state.pushed.push(message);
       return true;
     },
+    ...home.reads,
   };
 
   async function serve() {
@@ -554,7 +565,7 @@ export async function world(
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
   };
   await post("projects", {
-    ...{ sourceId: root, workspaceId: root, tasks: { tracker: "github" } },
+    ...{ sourceId: root, workspaceId: root, tasks: home.tasks },
   });
   const [project] = (await ducky.read()).projects!;
   const projects = [project];
@@ -627,7 +638,8 @@ export async function world(
       byYou?: true,
     ): ApprovedLaunch {
       const request: LaunchRequest = {
-        ...{ requestId: crypto.randomUUID(), orchestrator: tool, taskId },
+        ...{ requestId: crypto.randomUUID(), orchestrator: tool },
+        taskId: home.idOf(1),
         ...{ projectId: project.id, profile: "auto", provider: "codex" },
         ...{ account: "codex", instructions: "" },
         bot: { id: uuid(1), instructions: "Be brief." },
