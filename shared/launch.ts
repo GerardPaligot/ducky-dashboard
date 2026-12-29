@@ -115,7 +115,10 @@ function profilePrompt(
 // The prompt of a builder as it was when a design took the place of the skill. A start that
 // was approved then still has it.
 export const withoutSkill = (prompt: string) =>
-  prompt.replace(/^[/$]dstack:auto /, "").replace(designFirst + "\n", "");
+  [true, false].reduce(
+    (text, none) => text.replace(designFirst(none) + "\n", ""),
+    prompt.replace(/^[/$]dstack:auto /, ""),
+  );
 
 // Whether this use only says to follow instructions, and nobody gave any. A builder has
 // its design, or else its task, and a repair has its failed checks.
