@@ -865,7 +865,7 @@ export function createRepositories() {
       ask("fetchCommit", root, () => {
         const { remote } = remoteOf(root);
         if (!remote.commits.has(commit)) throw Error("git fetch failed");
-        copyObjects(remote, stores.get(store)!);
+        copyObjects(remote, stores.get(store) ?? find(dirname(store)).repo);
       }),
     openStore,
   };

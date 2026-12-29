@@ -117,7 +117,7 @@ export type Usage = {
 };
 
 // Claude Code adds the day of a version, or the size of the context, to some names.
-const nameOf = (model: string) =>
+export const nameOf = (model: string) =>
   model.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
 
 // In dollars. Undefined when a part of it has no known price.

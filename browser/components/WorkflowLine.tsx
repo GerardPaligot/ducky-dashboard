@@ -23,6 +23,7 @@ import { CompassEntry } from "./Compass.tsx";
 import { Learning } from "./Learning.tsx";
 import { ReviewerLimit } from "./Limits.tsx";
 import { ReviewRule } from "./ReviewRules.tsx";
+import { SameModel } from "./SameModel.tsx";
 import { WhatCorrected } from "./WhatCorrected.tsx";
 import { Summary, WhereReview } from "./WhereReview.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
@@ -157,6 +158,7 @@ function Missing({
 // One bot does this step, or nobody.
 function OneBot({
   id,
+  project,
   save,
   setup: { bots, saved, workflow },
 }: WorkflowLineProps & { id: Exclude<TriggerId, "review"> }) {
@@ -172,6 +174,9 @@ function OneBot({
       }}
       byAuthor={triggers.find((t) => t.id === id)!.author}
       none
+      more={(bot) =>
+        id === "final" && <SameModel project={project} bot={bot} />
+      }
     />
   );
 }
@@ -236,7 +241,12 @@ function Reviewers({
                 left.length < reviewers.length ? left : [...reviewers, bot];
               save({ review: next.length ? next.map((b) => b.id) : undefined });
             }}
-            more={(bot) => <ReviewRule {...{ project, bot, reviewers }} />}
+            more={(bot) => (
+              <>
+                <SameModel project={project} bot={bot} />
+                <ReviewRule {...{ project, bot, reviewers }} />
+              </>
+            )}
           />
           {reason && <small>{reason}</small>}
         </section>

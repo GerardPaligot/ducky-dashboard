@@ -311,6 +311,32 @@ export const howToFix = {
   ],
 };
 
+// What a reviewer reads before its work.
+export const reviewText = ({
+  start,
+  files,
+  base,
+  ...known
+}: {
+  commit: string;
+  base?: string;
+  // Absent when Git could not tell.
+  start?: string;
+  files: ChangedFile[] | string;
+  pullRequest: unknown;
+  earlierFindings: ReturnType<typeof describeFinding>[];
+}): Answer =>
+  ok(
+    withoutAddresses({
+      readAt: new Date().toISOString(),
+      ...{ commit: known.commit, base, startsAt: start, files },
+      pullRequest: known.pullRequest,
+      earlierFindings: known.earlierFindings,
+      ...{ data, how: howToReview },
+      only: `This key opens ${reviewPath} and nothing else.`,
+    }),
+  );
+
 export async function describeReview(
   ducky: Context,
   key: ReviewKey,
@@ -324,23 +350,18 @@ export async function describeReview(
   if (!found) return over();
   const { commit, run } = found;
   const change = await readChange(ducky, found).catch(() => undefined);
-  return ok(
-    withoutAddresses({
-      readAt: new Date().toISOString(),
-      ...{ commit, base: run.local!.base, startsAt: change?.start },
-      files:
-        change?.files ??
-        `Ducky could not list them. Compare with ${run.next.local?.stays ? "" : "origin/"}${run.local!.base} yourself.`,
-      pullRequest:
-        run.pull ??
-        (run.next.local?.stays
-          ? "None. This work stays on this Mac."
-          : "None yet."),
-      earlierFindings: ducky.local.findings(run.id).map(describeFinding),
-      ...{ data, how: howToReview },
-      only: `This key opens ${reviewPath} and nothing else.`,
-    }),
-  );
+  return reviewText({
+    ...{ commit, base: run.local!.base, start: change?.start },
+    files:
+      change?.files ??
+      `Ducky could not list them. Compare with ${run.next.local?.stays ? "" : "origin/"}${run.local!.base} yourself.`,
+    pullRequest:
+      run.pull ??
+      (run.next.local?.stays
+        ? "None. This work stays on this Mac."
+        : "None yet."),
+    earlierFindings: ducky.local.findings(run.id).map(describeFinding),
+  });
 }
 
 export type Problem = { at: string; problem: string };
@@ -385,6 +406,48 @@ export function repeated(known: string | undefined, digest: string) {
     : refuse(409, "Ducky already has another answer of this agent.");
 }
 
+// What is wrong with a review. `files` are those of the change and of its commit.
+export function problemsInReview(
+  value: SentReview,
+  files: string[],
+  titles: string[],
+  needsKind: boolean,
+): Problem[] {
+  const texts = [
+    ...value.findings.flatMap(({ file, proof, text }, i) => [
+      // The repository shows this name already.
+      ...(files.includes(file)
+        ? []
+        : [{ at: `findings.${i}.file`, text: file }]),
+      { at: `findings.${i}.text`, text },
+      ...(proof
+        ? [
+            { at: `findings.${i}.proof.how`, text: proof.how },
+            { at: `findings.${i}.proof.result`, text: proof.result },
+          ]
+        : []),
+    ]),
+    ...(value.note ? [{ at: "note", text: value.note }] : []),
+  ];
+  return [
+    ...texts.flatMap(({ at, text }) => {
+      const leak = leakOf(text, files, titles);
+      return leak ? [{ at, problem: `It has ${leak}. Leave that out.` }] : [];
+    }),
+    ...value.findings.flatMap((finding, i) =>
+      problemsOfFinding(finding, needsKind).map(({ at, problem }) => ({
+        ...{ at: `findings.${i}.${at}`, problem },
+      })),
+    ),
+  ];
+}
+
+export const refusedReview = (problems: Problem[]) =>
+  incorrect(
+    "Ducky did not take this review. Correct it and send it all again.",
+    ...([problems, howToReview] as const),
+  );
+
 export async function receiveReview(
   ducky: Context,
   key: ReviewKey,
@@ -412,31 +475,8 @@ export async function receiveReview(
   if (!titles) return uncheckedTitles();
   // The change has those that it removed.
   const files = [...(change?.files ?? []).map((f) => f.path), ...there];
-  const problems = [
-    ...value.findings.flatMap(({ file, proof, text }, i) => [
-      // The repository shows this name already.
-      ...(files.includes(file)
-        ? []
-        : [{ at: `findings.${i}.file`, text: file }]),
-      { at: `findings.${i}.text`, text },
-      ...(proof
-        ? [
-            { at: `findings.${i}.proof.how`, text: proof.how },
-            { at: `findings.${i}.proof.result`, text: proof.result },
-          ]
-        : []),
-    ]),
-    ...(value.note ? [{ at: "note", text: value.note }] : []),
-  ].flatMap(({ at, text }): Problem[] => {
-    const leak = leakOf(text, files, titles);
-    return leak ? [{ at, problem: `It has ${leak}. Leave that out.` }] : [];
-  });
-  problems.push(
-    ...value.findings.flatMap((finding, i) =>
-      problemsOfFinding(finding, !!first.launch.kinds).map(
-        ({ at, problem }) => ({ at: `findings.${i}.${at}`, problem }),
-      ),
-    ),
+  const problems = problemsInReview(
+    ...([value, files, titles, !!first.launch.kinds] as const),
   );
   if (work)
     problems.push(
@@ -444,11 +484,7 @@ export async function receiveReview(
         ...([ducky, work, first.project, report, titles, "review"] as const),
       )),
     );
-  if (problems.length)
-    return incorrect(
-      "Ducky did not take this review. Correct it and send it all again.",
-      ...([problems, howToReview] as const),
-    );
+  if (problems.length) return refusedReview(problems);
   // Something can have happened while the tools answered.
   const meanwhile = known();
   if (meanwhile) return meanwhile;

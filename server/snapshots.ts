@@ -45,6 +45,7 @@ import {
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
+import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { rowsOf } from "./reports.ts";
@@ -626,6 +627,7 @@ export function createSnapshots(
         history: historyOf(workflows.checked(), projects.list()),
       },
       ...showLearned(visible),
+      sameModel: findSameModel(stores, work.assignments),
       limits: limits.get(),
       points: services.limits.status(),
       ways: services.ways?.(),

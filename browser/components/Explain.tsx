@@ -38,7 +38,14 @@ export const Over = ({
 );
 
 // The icon beside a name that explains it.
-export function Explain({ of }: { of: ExplanationId }) {
+export function Explain({
+  of,
+  children,
+}: {
+  of: ExplanationId;
+  // What the owner can do about it.
+  children?: ReactNode;
+}) {
   const { chapter, name, text }: Explanation = explanations[of];
   return (
     <Over
@@ -55,6 +62,7 @@ export function Explain({ of }: { of: ExplanationId }) {
           Read the guide <ArrowUpRight />
         </a>
       )}
+      {children}
     </Over>
   );
 }

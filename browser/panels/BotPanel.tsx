@@ -1,3 +1,4 @@
+import { testUseOf } from "../../shared/bug-tests.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
 import { tasksIn } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
@@ -9,6 +10,7 @@ import { concurrency, Uses } from "../components/BotForm.tsx";
 import { BotSummary } from "../components/BotNumbers.tsx";
 import { BotState, setupKey } from "../components/BotState.tsx";
 import { BotResults } from "../components/BotResults.tsx";
+import { BugTests } from "../components/BugTests.tsx";
 import { BotPicture, useBotOf } from "../components/BotTag.tsx";
 import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
 import {
@@ -79,6 +81,8 @@ function BotPanel({ project, id, deleting, results }: Props) {
         {details}
       </>
     );
+  // Its known bugs come from pull requests.
+  const tested = hasCode(project) && testUseOf(bot);
   return (
     <>
       {title}
@@ -92,6 +96,7 @@ function BotPanel({ project, id, deleting, results }: Props) {
           <Tabs.Tab value="results" ref={resultsTab}>
             Results
           </Tabs.Tab>
+          {tested && <Tabs.Tab value="test">Test</Tabs.Tab>}
         </Tabs.List>
         <Tabs.Panel value="details">
           <BotSummary
@@ -106,6 +111,11 @@ function BotPanel({ project, id, deleting, results }: Props) {
           {details}
         </Tabs.Panel>
         <Tabs.Panel value="results">{numbers}</Tabs.Panel>
+        {tested && (
+          <Tabs.Panel value="test">
+            <BugTests project={project} bot={bot} />
+          </Tabs.Panel>
+        )}
       </Tabs.Root>
     </>
   );

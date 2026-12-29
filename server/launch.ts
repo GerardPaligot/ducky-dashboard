@@ -48,7 +48,7 @@ export async function launch(
   const job = jobOf(request, planning);
   const notAsked = refuseRequest(request, planning, job);
   if (notAsked) return notAsked;
-  const { applied, learns } = job;
+  const { applied, learns, tests } = job;
   const { talk } = planning;
 
   const project = findLinked(projects, everything, projectId);
@@ -77,7 +77,9 @@ export async function launch(
   const paused = pausedReason(
     project,
     ...(taskId ? (["tasks"] as const) : []),
-    ...(prNumber || planning.local || repair || learns || applied || talk
+    ...(prNumber ||
+    planning.local ||
+    [repair, learns, applied, talk, tests].some(Boolean)
       ? (["code"] as const)
       : []),
   );

@@ -444,6 +444,33 @@ export const profiles = [
     shares: false,
   },
   {
+    // Only the page of a bot starts it. It works on an old commit, whose review stays in
+    // Ducky. Its agent can see this name, so it does not say why somebody asked for it.
+    id: "commit-reviewer",
+    label: "Review of an old commit",
+    use: "Review an old commit",
+    description:
+      "Review one commit and send the findings to Ducky. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // It reads the findings of those reviews, without knowing who wrote them.
+    id: "finding-matcher",
+    label: "Comparison of findings",
+    use: "Compare findings",
+    description:
+      "Say which findings are about the same problem. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     // No bot has it any more. Older launches and plans do, and so does the message of a
     // plan of the project.
     id: "custom",

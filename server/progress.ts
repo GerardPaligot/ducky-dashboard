@@ -1,3 +1,4 @@
+import { jobsOf } from "../shared/bug-tests.ts";
 import { codeName } from "../services/index.ts";
 import { type Outcome } from "./sources/roles.ts";
 import { isAbsolute } from "node:path";
@@ -239,12 +240,19 @@ export function isOver(
 export function createProgress(
   services: Services,
   {
+    bugTests,
     compass,
     lessons,
     progress,
     projects,
-  }: Pick<Stores, "compass" | "lessons" | "progress" | "projects">,
+  }: Pick<Stores, "bugTests" | "compass" | "lessons" | "progress" | "projects">,
 ) {
+  // Whether Ducky needs nothing more of an agent of a test on known bugs.
+  const hasTested = (id: string) =>
+    !bugTests
+      .running()
+      .flatMap((test) => jobsOf(test))
+      .some((job) => job.id === id && job.state !== "sent");
   // Whether Ducky has the answer of an agent that works only for one. The use comes first, so
   // the others cost no read.
   function hasAnswered({ profile, projectId, requestId }: Assignment) {
@@ -269,6 +277,9 @@ export function createProgress(
           .some(
             ({ state }) => state.kind === "done" && state.launch === requestId,
           );
+      case "commit-reviewer":
+      case "finding-matcher":
+        return hasTested(requestId);
     }
     return false;
   }

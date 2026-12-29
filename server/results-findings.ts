@@ -1,10 +1,17 @@
 // What Ducky keeps of a finding, from the code service or from a review in Ducky.
+import { bugTestUses } from "../shared/bug-tests.ts";
+import { chatJobs } from "../shared/chat.ts";
 import { type Findings, type Thread } from "../shared/findings.ts";
 import { isHeld, resultKey } from "../shared/improvements.ts";
 import { type LocalFinding } from "../shared/schema/local.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type Fate } from "../shared/schema/results.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { talkJob } from "../shared/talks.ts";
 import { type SavedFinding } from "./storage/results.ts";
+
+// Conversations are no step of the work, and a test on known bugs is no work at all.
+export const noWork: ProfileId[] = [...chatJobs, talkJob, ...bugTestUses];
 
 // `unasked` is only for the page, because it changes with a click.
 export type Known = SavedFinding & { unasked?: true };

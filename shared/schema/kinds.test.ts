@@ -48,6 +48,8 @@ const table: Record<KindId, Uses> = {
       "compass-finder",
       "compass-writer",
       "compass-tester",
+      "commit-reviewer",
+      "finding-matcher",
     ],
   },
   chief: {
