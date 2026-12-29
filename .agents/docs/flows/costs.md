@@ -11,6 +11,15 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 
 `observe` reads the records of every agent each minute, in the background. A request for a cost first reads the agents that it is about. Reads of the same file follow each other, so the second one reads only what is new.
 
+## The largest context and the compactions
+
+- **The largest context** of an agent is the most tokens that one of its requests sent, with what it read from the cache and wrote in it. It comes from `costMessages`, so it is also known for older agents.
+- **A compaction** is a line `compact_boundary` of Claude Code, or `compacted` of Codex. Codex also writes an event `context_compacted` about the same one, which does not count. `costCompactions` has one row for each, with only its ID, its agent and its time.
+- **A helper agent** has a context of its own, so its messages and its compactions change neither number. This is also true for an agent that another one started in its tool.
+- **They are known or not.** `costContexts` has the agents whose compactions are all known: each of their files was read since its start by a Ducky that counts them, in the known format. A state without `compactions` in `costFiles` is from an older Ducky, so that file is read once more. For a record that is gone, the number stays unknown.
+- `contextOf` in `shared/costs.ts` gives both numbers of an agent, and `periodOf` the median and the average of the agents of a bot. An unknown number is absent, never 0, and is left out.
+- These are two tables, and not columns of an older one, because an older Ducky has to write in that one after a rollback.
+
 ## Whose cost it is
 
 - Ducky sends a launch or a message to an agent, and what the agent uses belongs to the last one before it. So an agent of two tasks counts once. What it did before the first one counts only if Ducky started it.

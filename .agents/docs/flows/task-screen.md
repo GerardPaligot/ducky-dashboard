@@ -1,6 +1,6 @@
 # The screen of a task
 
-A task, a workflow, a design and a [result](completions.md) have one screen, wherever they open. `browser/lib/stage.ts` decides everything that it says, without React. The components only show it.
+A task, a workflow, a design and a [result](completions.md) have one screen, wherever they open. `browser/lib/stage.ts` and [its parts](../architecture.md#the-parts-of-the-long-features) decide everything that it says, without React. The components only show it.
 
 1. `subjectOf` gathers what is known about one piece of work: its task, workflow, design, agents, pull requests, plans and launches without an agent. `task` is absent when no list has it.
 2. `stageOf` gives the path, the subject of the card (`Now`), its words, what else needs the owner, and the lines.
@@ -30,9 +30,9 @@ A new state of a workflow is not a new kind. It goes in `RunCard`.
 ## A new line
 
 1. Add its name to `lineIds` in `browser/lib/navigation.ts`. This is also its name in the address, `#projects/<id>/tasks/<task>/<line>`.
-2. Add its result to `said` in `linesOf`. Return nothing when it has nothing to say.
+2. Give it a file, `browser/lib/stage-line-<line>.ts`, and add its result to `said` in `linesOf`. Return nothing when it has nothing to say.
 3. Add it to each part of `order`. The types do not ask for this one, and a line that is not there never shows.
 4. Add its title and its content to `lines` in `TaskLines.tsx`. The content mounts when the owner first opens the line, so a request for it belongs there.
 5. Each line makes the screen higher. Before a line is open, no task of the demo can be higher than 900 pixels on a computer and 1200 on a phone. `highest` in `proofs/stages.mjs` has these limits, and `npm run proof -- stages` checks them.
 
-`open(entry, line)` of `useDucky` opens a task at a line. More history of a decision is not a new line. It goes in `DecisionsLine`, and in the result of `decisionsLine`. Both show what the workflow and the result of the task have, so another source needs a field in `Subject`.
+`open(entry, line)` of `useDucky` opens a task at a line. More history of a decision is not a new line. It goes in `DecisionsLine`, and in the result of `decisionsLine` in `browser/lib/stage-line-decisions.ts`. Both show what the workflow and the result of the task have, so another source needs a field in `Subject`.

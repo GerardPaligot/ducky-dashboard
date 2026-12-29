@@ -19,7 +19,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 | Table                        | `server/storage/<topic>.ts`                                                                    | `server/storage/index.ts`                                        |
 | Page                         | `browser/pages/<Name>.tsx`, with a `View`                                                      | `browser/pages/index.ts`, in the order of the menu               |
 | Dialog                       | `browser/panels/<Name>.tsx`, with a `Popup`: its form, request, error and message              | `browser/panels/index.ts`                                        |
-| Card or line of a task       | A component in `browser/components/`, and its words in `browser/lib/stage.ts`                  | See [the screen of a task](flows/task-screen.md)                 |
+| Card or line of a task       | A component in `browser/components/`, and its words in `browser/lib/stage-line-<line>.ts`      | See [the screen of a task](flows/task-screen.md)                 |
 | Style                        | `browser/styles/<topic>.css`                                                                   | `browser/styles/index.css`                                       |
 | Answers of the demo          | `browser/demo/routes/<feature>.ts`, for the same addresses, and `browser/demo/data/<topic>.ts` | `browser/demo/routes/index.ts`                                   |
 | Tests                        | `<name>.test.ts` beside the code                                                               |                                                                  |
@@ -30,6 +30,86 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 - `browser/lib/connection.ts` makes every request of the page: `read` for data, `send` for a change. In the demo, `browser/demo/server.ts` answers instead of the server, so a page or a dialog does not need to know.
 - `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs. The address alone holds the tab of a project, the task over it and the line to open there, and `projectRoute` in `browser/lib/navigation.ts` reads it. Do not keep a copy in a component.
 - Import from the file that defines something. No other file exports it again.
+
+## The parts of the long features
+
+A code file has at most 800 lines. `npm run lengths` [refuses a longer one](quality.md#the-length-of-a-file). When a feature needs more, each subject gets a file named `<feature>-<subject>.ts`, so that a change opens only the files of its subject. The file with the name of the feature alone puts its parts together, if there is one.
+
+| `shared/workflows-…` | What it has                                                     |
+| -------------------- | --------------------------------------------------------------- |
+| `bots.ts`            | Which bot does each step, and what starts it                    |
+| `steps.ts`           | The approved steps, their prompts and what comes after them     |
+| `runs.ts`            | What the page shows of a workflow, and what can be done with it |
+| `conflicts.ts`       | Who handles the conflicts of a pull request                     |
+| `deciders.ts`        | Who merges, answers and approves                                |
+| `words.ts`           | The names and the sentences about a step or a workflow          |
+
+| `server/workflows….ts` | What it has                                                              |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `workflows.ts`         | The check of each minute, `advance`, and what the page asks for          |
+| `-types.ts`            | The facts, the decisions and `Round`, which is one check of one workflow |
+| `-states.ts`           | Small pieces that several steps use                                      |
+| `-decide.ts`           | `decide`, which asks each step in its order                              |
+| `-facts.ts`            | `readFacts`, everything that one check has to know                       |
+| `-agents.ts`           | What an agent does now                                                   |
+| `-starts.ts`           | Every start of an agent and every message, with the limits               |
+| `-pulls.ts`            | The steps of the code and of its pull request                            |
+| `-here.ts`             | The work that is only on this Mac                                        |
+| `-reviews.ts`          | The reviewers                                                            |
+| `-findings.ts`         | The fix of the findings                                                  |
+| `-conflicts.ts`        | The fix of the conflicts                                                 |
+| `-final.ts`            | The final check and its merge                                            |
+| `-questions.ts`        | The questions of the agents                                              |
+| `-watch.ts`            | The workflows that ended, or that are ready                              |
+
+| `server/launch….ts` | What it has                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `launch.ts`         | `launch`, with the calls below in their order. The first refusal is the one that the page shows |
+| `-planning.ts`      | What the caller decides, and what stays the same during one launch                              |
+| `-request.ts`       | What the launch is, and the refusals that need no project                                       |
+| `-steps.ts`         | The next steps of its workflow                                                                  |
+| `-subject.ts`       | The task, the pull request or the work that it is about                                         |
+| `-prompt.ts`        | The approved prompt, compared with the one of now                                               |
+| `-again.ts`         | What is checked again just before the start                                                     |
+| `-start.ts`         | The start of the agent, or the message                                                          |
+| `-context.ts`       | The task and the pull requests for the form                                                     |
+| `-accounts.ts`      | The account and the model                                                                       |
+| `-agents.ts`        | The agents that can get a message, and their names                                              |
+
+| `server/roadmaps….ts` | What it has                                                               |
+| --------------------- | ------------------------------------------------------------------------- |
+| `roadmaps.ts`         | The plans of the leads, as the page and the check of each minute use them |
+| `-shape.ts`           | Whether a plan can work                                                   |
+| `-prompts.ts`         | Every prompt that a step can send                                         |
+| `-prepare.ts`         | The launch of each step, before the approval and again before its start   |
+| `-follow.ts`          | An approved plan, step by step                                            |
+| `-answers.ts`         | What the lead proposes, and what the owner answers                        |
+
+| `server/cleanup-…` | What it has                                |
+| ------------------ | ------------------------------------------ |
+| `git.ts`           | What Git and the folders say of a worktree |
+| `groups.ts`        | The group of a worktree, and why           |
+| `list.ts`          | The list of the page                       |
+| `remove.ts`        | The removal, and what the owner keeps      |
+
+| `server/sources/sources….ts` | What it has                                            |
+| ---------------------------- | ------------------------------------------------------ |
+| `sources.ts`                 | `createSources`, the reads that the rest of Ducky uses |
+| `-reads.ts`                  | The services, their limits, and how a failure is shown |
+| `-tasks.ts`                  | The tasks and what they link to                        |
+| `-overview.ts`               | The read of all the projects                           |
+| `-projects.ts`               | The read of one project                                |
+
+| `browser/lib/stage….ts` | What it has                                          |
+| ----------------------- | ---------------------------------------------------- |
+| `stage.ts`              | `stageOf`, everything that the screen of a task says |
+| `-subject.ts`           | What is known about one piece of work                |
+| `-now.ts`               | The card, and what else needs the owner              |
+| `-words.ts`             | The words of the card                                |
+| `-path.ts`              | The path                                             |
+| `-lines.ts`             | Which lines show, and their order                    |
+| `-line.ts`              | What a line is                                       |
+| `-line-<line>.ts`       | The words of one line, such as `-line-agents.ts`     |
 
 ## The services
 
@@ -62,7 +142,7 @@ Ducky uses a service for a role. The four roles are **agents**, **tasks**, **cod
 ## A refresh
 
 1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents of the role agents, and merges the tools by checkout path. A page reads `view()`, where the last known answer replaces a missing one.
-2. `server/sources/index.ts` asks the other roles for tasks, pull requests and crash reports. Each service keeps its own caches. It reads only [what the projects use](flows/services.md).
+2. `server/sources/sources.ts` asks the other roles for tasks, pull requests and crash reports. Each service keeps its own caches. It reads only [what the projects use](flows/services.md).
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
 5. `queue` in `browser/lib/work.ts` decides [what needs the owner](flows/needs.md).
