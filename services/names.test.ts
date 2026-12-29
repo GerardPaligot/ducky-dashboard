@@ -26,7 +26,7 @@ const allowed: Record<string, { why: string; says: string[] }> = {
   },
   "browser/components/TrackerLogo.tsx": {
     why: "The logos of the tasks, with their licence.",
-    says: ["github"],
+    says: ["asana", "github"],
   },
   "server/index.ts": {
     why: "Ducky itself comes from GitHub, whatever its projects use.",
