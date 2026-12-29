@@ -1,5 +1,5 @@
-// The short check: the format, the types, the build and the tests near the change.
-// `npm run check -- all` runs every test, and `npm run check -- types build` only these
+// The short check: the format, the lengths, the types, the build and the tests near the
+// change. `npm run check -- all` runs every test, and `npm run check -- types build` only these
 // two. Prints one line for each check, and output only for failures.
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -7,7 +7,15 @@ import { nearChanges } from "./choose.mjs";
 import { known, record } from "./reuse.mjs";
 import { mark, say } from "./say.mjs";
 
-const names = ["format", "types", "test", "build"];
+// One name on each line, so that two branches can each add one.
+// prettier-ignore
+const names = [
+  "format",
+  "lengths",
+  "types",
+  "test",
+  "build",
+];
 const given = process.argv.slice(2);
 // `npm test` gets the options, and refuses those that it does not know.
 const options = given.filter((arg) => arg.startsWith("-"));
@@ -47,7 +55,7 @@ if (everything) {
   const others = tests && known("check");
   if (others) {
     say(
-      `nothing ran again, and dist/ was not built again. The tests passed with the same files ${tests}. The format, the types and the build passed ${others}. \`--again\` runs everything.`,
+      `nothing ran again, and dist/ was not built again. The tests passed with the same files ${tests}. The format, the lengths, the types and the build passed ${others}. \`--again\` runs everything.`,
     );
     process.exit();
   }
