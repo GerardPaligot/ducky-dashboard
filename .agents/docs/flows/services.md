@@ -9,6 +9,17 @@
 3. `isUsed` says which agent tools are asked. A folder without tasks uses every tool that has it. The costs also ask a tool where Ducky started an agent before (`wasUsed`). What starts, sends, merges or removes something asks every tool for its agents. `seenBy` then leaves out the tools that the project does not use and that did not answer, except in the cleanup of the worktrees, which removes nothing in doubt.
 4. `servicesOf` in `server/used.ts` makes `uses` for the snapshot: the service, the time of its last good read and its problem. The page makes the column of the project and **Sources** from it, in `browser/lib/services.ts`.
 
+## The Asana workspace
+
+An account can have several workspaces, and Ducky reads one. `services/asana/workspace.ts` finds it, in this order:
+
+1. `DUCKY_ASANA_WORKSPACE`.
+2. The saved one, in `settings.json`.
+3. The only one of the account. It is not saved, because the account can get another one.
+4. The one that all the lists in Ducky are in. It is saved. A paused list counts only when all are paused. A list that is gone does not count. One that does not answer is a failure, and saves nothing.
+
+Otherwise the search is refused, and the form asks the owner through `/api/task-places`. The choice is refused while a list uses the workspace. `places` in `lists` of a service gives this line its label, so another service can have it too.
+
 ## A change
 
 `changeServices` in `server/project-services.ts` makes every check before the first change, and again after the last wait.

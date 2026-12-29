@@ -411,6 +411,16 @@ export const projects: Route[] = [
   },
   {
     method: "GET",
+    path: "/api/task-places",
+    answer: () => ({
+      places: [{ id: "1", name: "Sample" }],
+      ...{ chosen: "1", fixed: true },
+    }),
+  },
+  // There is only one, so the form does not ask.
+  { method: "POST", path: "/api/task-places", answer: () => {} },
+  {
+    method: "GET",
     path: "/api/projects/:id",
     answer: ({ params }) => view(projectOf(params.id)),
   },

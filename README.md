@@ -46,7 +46,7 @@ services/           One folder for each service: Asana, GitHub, Play Console, Pa
 shared/             Schemas, prompts and link rules used by both sides
 proofs/             Browser checks with sample data, one file for each topic
 evals/              Answers of a real agent to invented work, run by hand
-deploy/             Mac services, releases and VPS gateway
+deploy/             Mac services, releases and access from other devices
 .agents/            Docs and skills for Claude Code and Codex
 ```
 
@@ -56,7 +56,7 @@ deploy/             Mac services, releases and VPS gateway
 
 | Command                | What it does                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------- |
-| `npm run check`        | Formatting, types, build and the tests close to your change                           |
+| `npm run check`        | Formatting, types, build, private values and the tests close to your change           |
 | `npm run check -- all` | The same, with every test                                                             |
 | `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
 | `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |

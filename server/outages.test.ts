@@ -890,6 +890,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/accounts", `/api/accounts?${tool}&run=${task}`],
       ["/api/answer", "/api/answer?id=" + agent],
       ["/api/task-lists", "/api/task-lists?tracker=asana&q=Tasks"],
+      ["/api/task-places", "/api/task-places?tracker=asana"],
       ["/api/changes", "/api/changes?id=" + agent],
       ["/api/check", "/api/check", key],
       ["/api/check/screenshots/:id", "/api/check/screenshots/" + image, key],

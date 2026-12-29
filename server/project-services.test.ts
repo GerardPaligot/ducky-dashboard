@@ -375,6 +375,28 @@ test("The search of Asana says why it does not work", async (t) => {
   assert.doesNotMatch(body.error, /Internal|private/);
 });
 
+test("Only a service with several places lets the owner choose one", async (t) => {
+  const w = await world(t);
+  const chosen: string[][] = [];
+  const places = [{ id: "1", name: "One" }];
+  w.services.readPlaces = async () => ({ places, fixed: false });
+  w.services.choosePlace = async (...of) => void chosen.push(of);
+  await w.restart();
+  assert.deepEqual((await w.get("task-places?tracker=asana")).body, {
+    places,
+    fixed: false,
+  });
+  const choice = { tracker: "asana", id: "1" };
+  assert.equal((await w.post("task-places", choice)).status, 200);
+  for (const tracker of ["github", "unknown"]) {
+    assert.equal((await w.get("task-places?tracker=" + tracker)).status, 400);
+    const refused = await w.post("task-places", { ...choice, tracker });
+    assert.equal(refused.status, 400);
+  }
+  assert.equal((await w.post("task-places", { tracker: "asana" })).status, 400);
+  assert.deepEqual(chosen, [["asana", "1"]]);
+});
+
 test("An agent about a crash starts in the project of the crash", async (t) => {
   const w = await world(t);
   const other = await w.addProject();

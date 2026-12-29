@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
+  sameRepository,
   type Progress,
   type UpdateRequest,
   type UpdateStatus,
@@ -25,11 +26,13 @@ import {
   readProgress,
   recordFailedPreparation,
   releaseDate,
+  releaseRepository,
   servicePlist,
   servicesCommands,
   updateLabel,
   writeProgress,
 } from "./storage/release.ts";
+import { UnreadableSettings, type OpenSettings } from "./storage/settings.ts";
 
 // One commit of the main branch of Ducky itself, with the state of its checks.
 export interface MainCommit {
@@ -41,6 +44,8 @@ export interface MainCommit {
   services?: string;
   gateway?: string;
 }
+
+type Version = NonNullable<UpdateStatus["offer"]>;
 
 const short = (commit: string) => commit.slice(0, 7);
 const finished = (step: Progress["step"]) =>
@@ -123,6 +128,9 @@ export type Updates = NonNullable<ReturnType<typeof openUpdates>>;
 // Only the live release can be updated. A server started from a workspace has none.
 export function openUpdates({
   readMain,
+  own,
+  urlOf,
+  settings,
   limits,
   start = startJob,
   prepare = startPreparation,
@@ -131,7 +139,12 @@ export function openUpdates({
   folder = join(homedir(), ".ducky"),
   app = fileURLToPath(new URL("..", import.meta.url)),
 }: {
-  readMain: () => Promise<MainCommit[]>;
+  readMain: (repository: string) => Promise<MainCommit[]>;
+  // The repository of the updates while the settings name none.
+  own: string;
+  // Where Git gets a repository.
+  urlOf: (repository: string) => string;
+  settings: OpenSettings;
   limits?: Pick<AllLimits, "level">;
   start?: (folder: string, args: string[]) => Promise<unknown>;
   prepare?: (folder: string, args: string[]) => Preparation;
@@ -150,15 +163,35 @@ export function openUpdates({
   }
   const live = current;
   const gateway = gitId(join(root, "deploy/gateway"));
-  const main = cached(readMain, 120);
+  // Where the updates come from. A new object replaces it, so that an answer that still runs
+  // cannot mix two repositories.
+  const sourceOf = (repository: string, first?: MainCommit[]) => {
+    let given = first;
+    const main = cached(async () => {
+      const known = given;
+      given = undefined;
+      return known ?? readMain(repository);
+    }, 120);
+    return { repository, main };
+  };
+  type Source = ReturnType<typeof sourceOf>;
+  let source: Source | undefined;
+  // Throws when the settings cannot be read, because nobody knows then where the updates
+  // come from.
+  function sourceNow() {
+    const repository = settings.read().updates?.repository ?? own;
+    if (!source || !sameRepository(source.repository, repository))
+      source = sourceOf(repository);
+    return source;
+  }
   let sending = 0;
   let starting = false;
   let preparation: { commit: string; stop(): void } | undefined;
 
   // The script of the live release, for the job and for a preparation.
-  const script = (type: string, commit: string, date?: string) => [
+  const script = (type: string, commit: string, ...from: string[]) => [
     join(realpathSync(root), "deploy/release.mjs"),
-    ...[type, commit, ...(date ? [date] : [])],
+    ...[type, commit, ...from],
   ];
 
   function stopPreparation() {
@@ -168,7 +201,10 @@ export function openUpdates({
   }
 
   // Gets the files, the packages and the page, so that the update only restarts.
-  function prepareOffer(offer: NonNullable<UpdateStatus["offer"]>) {
+  function prepareOffer(
+    offer: Pick<Version, "commit" | "ready" | "commands"> & { date: string },
+    repository: string,
+  ) {
     const { commit, date } = offer;
     const run = lastRun();
     if (starting || run?.active || offer.ready || offer.commands) return;
@@ -177,13 +213,16 @@ export function openUpdates({
     if (run?.step === "failed" && run.commit === commit) return;
     if (limits && limits.level() !== "normal") return;
     stopPreparation();
-    const { ended, stop } = prepare(folder, script("prepare", commit, date));
-    const own = { commit, stop };
-    preparation = own;
+    const { ended, stop } = prepare(
+      folder,
+      script("prepare", commit, date, repository),
+    );
+    const mine = { commit, stop };
+    preparation = mine;
     ended
       .then((worked) => {
         // Ducky stopped it for another version.
-        if (preparation !== own) return;
+        if (preparation !== mine) return;
         preparation = undefined;
         if (!worked) recordFailedPreparation(folder, commit);
       })
@@ -213,17 +252,22 @@ export function openUpdates({
     };
   }
 
-  function describe(commits: MainCommit[]) {
+  function describe(commits: MainCommit[], repository: string, other: boolean) {
     const known = commits.find((c) => c.commit === live);
     const date = releaseDate(folder, live) ?? known?.date;
-    // A commit that was released from this Mac may not be on main.
+    // A commit that was released from this Mac may not be on main. The dates of another
+    // repository say nothing about this version.
     const newer = known
       ? commits.slice(0, commits.indexOf(known))
-      : commits.filter((c) => !date || Date.parse(c.date) > Date.parse(date));
+      : other
+        ? commits
+        : commits.filter((c) => !date || Date.parse(c.date) > Date.parse(date));
     const index = newer.findIndex((c) => c.ci === "passed");
     const found = newer[index];
     const brought = new Map(
-      newer.slice(index).map((c) => [c.url ?? c.commit, c]),
+      other && !known
+        ? []
+        : newer.slice(index).map((c) => [c.url ?? c.commit, c]),
     );
     const head = newer[0];
     return {
@@ -243,22 +287,39 @@ export function openUpdates({
         commands:
           found.services === installedServices(folder)
             ? undefined
-            : servicesCommands(publicOrigin),
+            : servicesCommands(
+                publicOrigin,
+                other || !sameRepository(repository, own)
+                  ? { repository, url: urlOf(repository) }
+                  : undefined,
+              ),
         ready: isReady(folder, found.commit) || undefined,
       },
     };
   }
 
   // With few points left, a page shows the last answer.
-  function readCommits(needed: boolean) {
+  function readCommits({ main }: Source, needed: boolean) {
     const known = main.peek();
     return known && !needed && limits?.level() === "reserve" ? known : main();
   }
 
   async function status(needed = false): Promise<UpdateStatus> {
     const run = lastRun();
+    let taken: Source | undefined;
+    let unreadable: string | undefined;
+    try {
+      taken = sourceNow();
+    } catch (error) {
+      if (!(error instanceof UnreadableSettings)) throw error;
+      unreadable = error.message;
+    }
+    const from = releaseRepository(folder, live);
+    const other = !!taken && !!from && !sameRepository(from, taken.repository);
     const base = {
       live: { commit: live, date: releaseDate(folder, live) },
+      repository: taken?.repository,
+      other: other || undefined,
       run,
       sending,
     };
@@ -280,9 +341,19 @@ export function openUpdates({
             services: otherServices(folder, before) || undefined,
           }
         : undefined;
+    if (!taken)
+      return {
+        ...{ ...base, previous, preparing: preparing() },
+        problem: unreadable,
+      };
+    const { repository } = taken;
     try {
-      const found = describe(await readCommits(needed));
-      if (found.offer) prepareOffer(found.offer);
+      const commits = await readCommits(taken, needed);
+      const found = describe(commits, repository, other);
+      // The preparation already runs the code of the repository, so the first version from
+      // another one waits for the owner.
+      if (found.offer && !other && taken === source)
+        prepareOffer(found.offer, repository);
       return { ...base, previous, ...found, preparing: preparing() };
     } catch {
       return {
@@ -295,9 +366,32 @@ export function openUpdates({
     }
   }
 
+  const busy = "An update is already running.";
+
   return {
     status,
     lastRun,
+    // Changes where the updates come from, and installs nothing. Resolves with the reason
+    // when it does not change.
+    async follow(wanted: string | null) {
+      const repository =
+        wanted === null || sameRepository(wanted, own) ? own : wanted;
+      let commits;
+      try {
+        commits = await readMain(repository);
+      } catch {
+        return `Ducky cannot read ${repository}. Check the name and gh auth status. Nothing changed.`;
+      }
+      // After the read, because an update can start meanwhile.
+      if (starting || lastRun()?.active) return busy;
+      settings.change(({ updates, ...others }) =>
+        repository === own
+          ? others
+          : { ...others, updates: { ...updates, repository } },
+      );
+      stopPreparation();
+      source = sourceOf(repository, commits);
+    },
     // Marks a request that a restart must wait for. Refused once the restart began.
     hold() {
       const run = lastRun();
@@ -306,8 +400,7 @@ export function openUpdates({
       return () => void sending--;
     },
     // Resolves with the reason when it does not start.
-    async begin({ type, commit }: UpdateRequest) {
-      const busy = "An update is already running.";
+    async begin({ type, commit, repository }: UpdateRequest) {
       if (starting) return busy;
       starting = true;
       try {
@@ -317,6 +410,12 @@ export function openUpdates({
         const target = type === "update" ? now.offer : now.previous;
         if (target?.commit !== commit)
           return "This version is not offered any more. Check Updates again.";
+        if (
+          type === "update" &&
+          (now.other || repository) &&
+          !sameRepository(repository ?? "", now.repository ?? "")
+        )
+          return "Confirm the repository of this version. Check Updates again.";
         if (now.offer?.commands && type === "update")
           return "This update changes the macOS services. Install it on your Mac.";
         // A preparation of this version goes on, and the update waits for it.
@@ -324,8 +423,8 @@ export function openUpdates({
           stopPreparation();
         writeProgress(folder, commit, "start");
         try {
-          const date = type === "update" ? target.date : undefined;
-          await start(folder, script(type, commit, date));
+          const from = type === "update" ? [target.date!, now.repository!] : [];
+          await start(folder, script(type, commit, ...from));
         } catch {
           const message = "macOS did not start the update. Nothing changed.";
           writeProgress(folder, commit, "failed", {

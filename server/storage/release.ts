@@ -13,7 +13,11 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { progress, type Progress } from "../../shared/schema/updates.ts";
+import {
+  progress,
+  repositoryName,
+  type Progress,
+} from "../../shared/schema/updates.ts";
 
 export const updateLabel = "local.ducky.update";
 export const servicePlist = (label: string) =>
@@ -102,6 +106,23 @@ export function releaseDate(folder: string, commit: string) {
     .parse(JSON.parse(readFileSync(file, "utf8"))).date;
 }
 
+const readObject = (file: string): Record<string, unknown> =>
+  existsSync(file)
+    ? z.looseObject({}).parse(JSON.parse(readFileSync(file, "utf8")))
+    : {};
+
+// Where a version comes from. One from before this was recorded says it in its
+// package.json, with the name of the service in front. Undefined when nothing says it,
+// such as for a commit of this Mac, and then nobody can call it another repository.
+export function releaseRepository(folder: string, commit: string) {
+  const at = (name: string) =>
+    readObject(join(folder, "releases", commit, name)).repository;
+  const own = at("release.json") ?? at("package.json");
+  return typeof own === "string"
+    ? repositoryName.safeParse(own.replace(/^\w+:/, "")).data
+    : undefined;
+}
+
 // The ID that Git gives to a file or a folder, to compare it with the code service's.
 export function gitId(path: string): string {
   const folder = statSync(path).isDirectory();
@@ -159,8 +180,14 @@ export function otherServices(folder: string, commit: string) {
   return !!own && own !== installedServices(folder);
 }
 
-export const servicesCommands = (origin = "https://ducky.example.com") => [
-  "git switch main && git pull && npm ci",
+// `other` is for a repository that the Ducky folder may not have as its origin.
+export const servicesCommands = (
+  origin = "https://ducky.example.com",
+  other?: { repository: string; url: string },
+) => [
+  other
+    ? `git fetch ${other.url} main && git switch --detach FETCH_HEAD && npm ci`
+    : "git switch main && git pull && npm ci",
   `npm run remote:setup -- ${origin} user@server`,
-  "npm run release",
+  other ? `npm run release -- latest ${other.repository}` : "npm run release",
 ];

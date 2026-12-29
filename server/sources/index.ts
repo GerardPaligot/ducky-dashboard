@@ -36,6 +36,7 @@ import { adapters } from "../adapters.ts";
 import { repository as followedFolder } from "../config.ts";
 import { type Git } from "../git.ts";
 import { Refusal } from "../refusal.ts";
+import { openSettings, type OpenSettings } from "../storage/settings.ts";
 import { byKey, cached, keeps, quietly, type Late } from "./cache.ts";
 import { Paused, createGate } from "./gate.ts";
 import { createLimits } from "./limits.ts";
@@ -135,6 +136,7 @@ export function createSources(
   git: Pick<Git, "originUrl">,
   log?: FailureLog,
   limits = createLimits(),
+  settings: OpenSettings = openSettings(),
 ) {
   const gate = createGate();
   const pace = createPace(limits);
@@ -187,6 +189,17 @@ export function createSources(
         inFlight--;
       }
     };
+  const workspaceOf = (folder: string): Tools["workspace"] => ({
+    get: () => settings.read().services?.[folder]?.workspace,
+    save: (workspace) =>
+      settings.change((now) => ({
+        ...now,
+        services: {
+          ...now.services,
+          [folder]: { ...now.services?.[folder], workspace },
+        },
+      })),
+  });
   // The stores open after this.
   let written: Tools["written"] = () => [];
   const made = new Map(
@@ -195,6 +208,7 @@ export function createSources(
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
         followed: () => repo(quietly),
         written: () => written(),
+        workspace: workspaceOf(folder),
       });
       return reads ? [[folder, reads] as const] : [];
     }),
@@ -961,6 +975,8 @@ export function createSources(
         .map(toTask),
     checkApp: (app: string) => crashesFor(app).check(app),
     // A list that nobody can read is refused. The name comes from the list, if it has one.
+    choosePlace: async (tracker: string, id: string) =>
+      readsIn({ tracker }).places!.choose(id),
     checkTasks: (home: Home) => readsIn(home.tasks).check(home),
     closeTask: async (id: string) => completing(id).close(id),
     commentTask: async (id: string, body: string) =>
@@ -983,6 +999,8 @@ export function createSources(
     readTaskToClose: async (id: string) => completing(id).read(id),
     // Throws for a report that no list has.
     readTrace: (app: string, id: string) => samples(app + " " + id),
+    // Absent for a service without a choice of places.
+    readPlaces: (tracker: string) => readsIn({ tracker }).places?.list(),
     searchTasks: async (tracker: string, query: string) =>
       (await readsIn({ tracker }).search?.(query)) ?? [],
     settleClosing,

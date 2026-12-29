@@ -358,6 +358,14 @@ const relink = prove(async (tools) => {
       sent.push(request.postDataJSON());
       return answer({ error: "Proof" }, 409);
     }
+    if (pathname === "/api/task-places")
+      return answer({
+        places: [
+          { id: "1", name: "Sample" },
+          { id: "2", name: "Other" },
+        ],
+        ...{ chosen: "1", fixed: true },
+      });
     if (pathname === "/api/task-lists")
       return works
         ? answer({ lists: [{ id: "7", name: "App", kind: "project" }] })
@@ -393,6 +401,12 @@ const relink = prove(async (tools) => {
   await shot("asana-problem-dark");
   works = true;
   await button("Retry").click();
+  await dialog.getByRole("button", { name: /^App Project/ }).waitFor();
+  // A project uses the workspace, so there is no choice.
+  assert.equal(
+    await dialog.getByRole("combobox", { name: "Asana workspace" }).count(),
+    0,
+  );
   await dialog.getByRole("button", { name: /^App Project/ }).click();
   await line("Crashes").getByText("com.example.app").waitFor();
   await shot("relink-dark");

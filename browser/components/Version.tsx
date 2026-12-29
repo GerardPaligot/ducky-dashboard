@@ -1,9 +1,11 @@
 import { Download, Undo2 } from "lucide-react";
 import {
+  gatewayNote,
   type Progress,
   type Step,
   type UpdateStatus,
 } from "../../shared/schema/updates.ts";
+import { remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { short } from "../lib/update.ts";
 import { Empty, Status } from "./ui.tsx";
@@ -35,8 +37,11 @@ const heldReasons = {
   none: "It has no CI result, so Ducky does not offer it.",
 };
 
-export const gatewayNote =
-  "This update changes deploy/gateway. The VPS needs its own release.";
+// What the owner should know about the first version from another repository.
+const isOlder = ({ live, offer }: UpdateStatus) =>
+  !!live.date &&
+  !!offer?.date &&
+  Date.parse(offer.date) < Date.parse(live.date);
 
 export function Version() {
   const { show, update } = useDucky();
@@ -58,6 +63,7 @@ export function Version() {
     );
   const { live, previous, offer, held, problem, run, sending, preparing } =
     status;
+  const { other, repository } = status;
   return (
     <>
       <h2>
@@ -117,6 +123,22 @@ export function Version() {
             <span>
               <b>Update available · {short(offer.commit)}</b>
               <small>{day(offer.date)}</small>
+              {other && (
+                <>
+                  <small className="waiting">
+                    The first version from {repository}
+                  </small>
+                  {!offer.changes.length && (
+                    <small>
+                      Ducky cannot list the changes, because the two
+                      repositories have no commit in common.
+                    </small>
+                  )}
+                  {isOlder(status) && (
+                    <small>It is older than your version.</small>
+                  )}
+                </>
+              )}
               <Changes offer={offer} />
               {offer.gateway && (
                 <small className="waiting">{gatewayNote}</small>
@@ -153,7 +175,9 @@ export function Version() {
         {held && (
           <div className="row">
             <span>
-              <b>{short(held.commit)} is newer</b>
+              <b>
+                {short(held.commit)} is {other ? "the latest there" : "newer"}
+              </b>
               <small>{heldReasons[held.ci]}</small>
             </span>
             <Status tone={held.ci}>CI</Status>
@@ -164,6 +188,22 @@ export function Version() {
             <span>
               <small className="waiting">{problem}</small>
             </span>
+          </div>
+        )}
+        {repository && (
+          <div className="row">
+            <span>
+              Updates come from <code>{repository}</code>
+            </span>
+            {!remote && !run?.active && (
+              <button
+                className="secondary"
+                aria-label="Change where the updates come from"
+                onClick={() => show({ kind: "repository" })}
+              >
+                Change
+              </button>
+            )}
           </div>
         )}
         {previous && (

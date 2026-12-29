@@ -210,7 +210,7 @@ test("A run that waited for the same files does not run them again", async () =>
   assert.equal(f.runs(), 1);
 });
 
-const others = ["build", "format", "types"];
+const others = ["build", "format", "private", "types"];
 
 // An npm where only `npm test` is the real script. It fails the check that has a file with
 // its name.
@@ -254,9 +254,19 @@ test("A full check is reused only with the result of its tests", () => {
   assert.equal(f.runs(), 1);
 
   const text = check(f.other, "all");
-  assert.match(text, /^Full run: nothing ran again, and dist\/ was not built/);
+  assert.match(
+    text,
+    /^Full run: only `private` runs again, and dist\/ was not/,
+  );
   assert.ok(text.includes(f.app));
-  assert.deepEqual(f.ran(), []);
+  // The private words are outside these files, so they can have changed.
+  assert.deepEqual(f.ran(), ["private"]);
+  f.has("private");
+  assert.equal(f.other.run("check.mjs", ["all"]).status, 1);
+  f.hasNot("private");
+  // That failure says nothing of the others.
+  check(f.other, "all");
+  assert.deepEqual(f.ran(), ["private"]);
 
   check(f, "all", "--again");
   assert.deepEqual(f.ran(), others);

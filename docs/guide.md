@@ -10,19 +10,25 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win. How man
 | ----------------------- | ------------------------------------------------------------- |
 | `DUCKY_REPOSITORY`      | Required. The Git checkout whose project gets the global runs |
 | `DUCKY_ORCHESTRATORS`   | `paseo`, `orca` or both, separated by a comma. Default: both  |
-| `DUCKY_ASANA_WORKSPACE` | Numeric workspace GID, if discovery is ambiguous              |
+| `DUCKY_ASANA_WORKSPACE` | Numeric workspace GID. It wins over the choice in the page    |
 | `DUCKY_DB`              | Database path. Default: `~/.ducky/projects.sqlite`            |
 | `DUCKY_PORT`            | Local port. Default: 4179                                     |
 | `DUCKY_PUBLIC_ORIGIN`   | Public address for paired devices. Turns the second port on   |
 | `DUCKY_REMOTE_PORT`     | Port for paired devices. Default: 4180                        |
 | `ORCA_CLI_COMMAND`      | Orca's command, if it has another name or path                |
 
+### What Ducky keeps in `settings.json`
+
+`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), the [repository of the updates](#change-where-the-updates-come-from) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
+
+Without this file, Ducky uses its defaults. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
+
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
 - **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky only reads and drives the local Orca, not paired environments or SSH hosts.
 - **Both**. Configure Codex or Claude Code with the dstack skills on your approved account. In the followed checkout, verify that `git rev-parse --verify origin/develop` succeeds before starting a global run.
-- **Asana**. Set up the `asana-cli` skill at `~/.agents/skills/asana-cli`. Run its `scripts/doctor` check. The approved `scripts/asana-agent` launcher uses your macOS Keychain. Set `DUCKY_ASANA_WORKSPACE` to a numeric workspace GID if discovery is ambiguous.
+- **Asana**. Set up the `asana-cli` skill at `~/.agents/skills/asana-cli`. Run its `scripts/doctor` check. The approved `scripts/asana-agent` launcher uses your macOS Keychain. With several workspaces, Ducky can ask you [which one to read](#choose-the-asana-workspace).
 - **GitHub**. In the followed checkout, check `git remote get-url origin` and `gh auth status`. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
 - **Play Console**. Install the `android-vitals` skill at `~/.agents/skills/android-vitals` and follow its `references/setup.md`. Install `uv` and configure Application Default Credentials with read access to Android vitals for each app that [a project uses](#choose-the-services-of-a-project).
 
@@ -73,8 +79,8 @@ A project is in Ducky because you added its folder. Paseo and Orca keep their ow
    - If macOS does not let Ducky read a folder, allow it on your Mac in **System Settings**, under **Privacy & Security**, then **Files and Folders**. The other folders still work.
 3. Check the summary. Under **Services**, it has one line for each [service of the project](#choose-the-services-of-a-project). Choose **Change** on a line to choose something else.
    - **Agents**. If Paseo or Orca already has the folder, Ducky uses it and adds the folder to no other tool. If none has it, Ducky adds it to your default orchestrator, or to the other one when the default is not available. Under **Change**, you can take Paseo, Orca or both. Paseo projects need unique names, because Paseo reports only the project name of a workspace. Ducky does not add a second project with the same name there. With **None**, the project [starts no agent](#without-an-agent-tool).
-   - **Tasks**. Ducky suggests Asana for DuckDuckGo repositories, GitHub Issues for others, and **None** without a GitHub origin. With **None**, you [write the work yourself](#write-the-work-yourself). You can also choose **Choose later**, then **Choose tasks** later on its card.
-     - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
+   - **Tasks**. Ducky suggests what most of your other projects of the same GitHub owner use. Without such a project, it suggests GitHub Issues, and **None** without a GitHub origin. With **None**, you [write the work yourself](#write-the-work-yourself). You can also choose **Choose later**, then **Choose tasks** later on its card.
+     - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task. If Ducky asks for the workspace, [choose it](#choose-the-asana-workspace) first.
      - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
    - **Code**. It is GitHub, with the repository of the origin of the folder, or **None**. Without a GitHub origin, **None** is the only choice, and the form says what this changes.
    - **Crashes**. It is **None** until you choose **Play Console** and enter the ID of the app, such as `com.example.app`. Ducky checks that it can read this app before it adds the project. If it cannot, the form gives the reason.
@@ -98,6 +104,12 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. The first start with [kinds of bots](#after-the-update-that-brought-the-kinds) copies it to `projects.sqlite.before-kinds`. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Removing a project keeps its links. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
 Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, choose **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects), then **android**. Under **Tasks**, select **Asana** and enter `9001`. Then choose **Change** under **Workspace**, select **Use existing workspace** and choose **Privacy**. To try a folder that no agent tool has, choose **garden**. The demo also has a repository with two projects, a folder without tasks and one that no agent tool has. Demo choices reset on reload.
+
+### Choose the Asana workspace
+
+Ducky reads one Asana workspace. It finds it by itself when your account has only one, or when all the Asana lists in Ducky are in the same one. Otherwise, the form of a project has the choice **Asana workspace**, above the search. Nothing is searched before you choose.
+
+You can change the choice until a project uses Asana. After that, it is fixed. `DUCKY_ASANA_WORKSPACE` in `.env` wins over it, and the form then does not ask.
 
 ### Find a project
 
@@ -1521,9 +1533,16 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 ## Use Ducky from other devices
 
-Ducky stays on your Mac, next to your agents and credentials. A web server you control forwards its page through an SSH tunnel that the Mac opens, so nothing connects to the Mac from outside. The page shows work data and can start agents. Publish it only on a private network, and check that your employer allows it.
+Ducky stays on your Mac, next to your agents and credentials. A server that you control forwards its page through an SSH tunnel that the Mac opens, so nothing connects to the Mac from outside. The page shows work data and can start agents. Publish it only on a private network, and check that your employer allows it.
 
-1. Run the setup.
+A request goes through these parts. `ducky.example.com` stands for your own name.
+
+1. **The HTTPS server** has the certificate of `ducky.example.com`. It can be on the same server as the gateway, or on another one.
+2. **The gateway** is a small nginx in Docker. It accepts only the callers that you name, and shows an offline page when the Mac does not answer. It is optional: an HTTPS server on the same machine as the tunnel can do this itself.
+3. **The tunnel** listens on `127.0.0.1:4180` of the server. The Mac opens it.
+4. **The Mac** answers on its own port 4180, to paired devices only.
+
+5. Run the setup.
 
    ```sh
    npm run remote:setup -- https://ducky.example.com user@server
@@ -1531,11 +1550,30 @@ Ducky stays on your Mac, next to your agents and credentials. A web server you c
 
    It creates a dedicated SSH key and two macOS services, starts nothing, and prints the remaining steps. Connect to the server over SSH once before, so that its host key is known.
 
-2. On the server, forward the address to `127.0.0.1:4180` over HTTPS. Pass the public name as `Host`. When the Mac does not answer, return status 503, with an offline page for page requests. Ducky's own page then shows that the Mac is offline and recovers when it returns.
-3. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
-4. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
+6. On the server, choose one of the two:
+   - **With the gateway**, [write its files](#write-the-files-of-the-gateway), copy them to the server and start them with Docker Compose. Then forward `https://ducky.example.com` to the address that you gave as `--listen`.
+   - **Without it**, forward the address to `127.0.0.1:4180` over HTTPS. Pass the public name as `Host`. When the Mac does not answer, return status 503, with an offline page for page requests. Ducky's own page then shows that the Mac is offline and recovers when it returns.
+7. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
+8. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
 The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
+
+### Write the files of the gateway
+
+The project has only templates of these files, in `deploy/gateway`. Your values go in a folder of yours, outside every copy of Ducky:
+
+```sh
+npm run remote:setup -- gateway https://ducky.example.com user@server \
+  --folder ~/my-server --listen 192.0.2.10:8080 --allow 192.0.2.20
+```
+
+- `--folder` is where the files go. They are in `deploy/gateway` of that folder.
+- `--listen` is the IPv4 address and the port of the server where the gateway waits for the HTTPS server.
+- `--allow` is the address of the HTTPS server, as the gateway sees it. Everybody else is refused. Repeat it for each caller.
+
+The word `gateway` writes only these files. Without it, the same command also does the setup of the Mac. It never contacts the server. If a value is missing or wrong, it names it and writes nothing.
+
+Ducky keeps the values in [`settings.json`](#what-ducky-keeps-in-settingsjson), so the next time `npm run remote:setup -- gateway` is enough. For each file, it says `written`, or `same` when nothing changed.
 
 ### Update Ducky
 
@@ -1568,9 +1606,10 @@ If the Mac restarts during an update from the page, the update continues after y
 The same actions work in a terminal, in this folder:
 
 ```sh
-npm run release               # installs the latest commit of main that passed its CI
-npm run release -- rollback   # returns to the previous release
-npm run release -- local      # installs the current local commit, for an emergency
+npm run release                        # installs the latest commit of main that passed its CI
+npm run release -- latest owner/name   # the same, from the repository that you name
+npm run release -- rollback            # returns to the previous release
+npm run release -- local               # installs the current local commit, for an emergency
 ```
 
 The terminal shows the details itself. If the Mac restarts during one of these commands, run it again. Only `local` uses your local commits, and it refuses uncommitted changes. It runs every check and every test first, because CI may not have tested that commit. Ducky keeps the live release, the previous one, and at most one that is ready to install.
@@ -1578,7 +1617,20 @@ The terminal shows the details itself. If the Mac restarts during one of these c
 Two kinds of update need more:
 
 - **The macOS services change.** Ducky does not install this update, from the page or with `npm run release`, until you run the setup of that version. Both show the commands to run on your Mac. A rollback keeps the current services and tells you when the older version was made for others. After a change in `.env`, run the setup again too, then the release.
-- **`deploy/gateway/` changes.** The page says that the VPS needs its own release.
+- **The gateway changes.** The page and the terminal say so. If you use the gateway, run `npm run remote:setup -- gateway` in this folder on your Mac, after a `git pull`. Then copy the files to your server, if one of them says `written`.
+
+### Change where the updates come from
+
+**Updates** shows the GitHub repository that the updates come from. At first, it is the one in `package.json`. To follow another one, such as your own copy:
+
+1. On your Mac, open [Updates](http://127.0.0.1:4179/#updates) and choose **Change**. A paired device shows the repository, but cannot change it.
+2. Enter the repository as `owner/name`, or nothing to return to the default one. Ducky reads it with your `gh` account. If it cannot, nothing changes.
+3. Ducky offers the latest version there that passed its CI, even if it is older than yours. It says that it is **the first version from** that repository, and does not prepare it in the background.
+4. Choose **Update**, and check the name in the confirmation. A version can run any code on your Mac. A paired device can confirm it too.
+
+Your database, projects, bots and paired devices stay, and **Return to the previous version** works as before. The next versions from there are normal updates.
+
+In the terminal, `npm run release` does not install the first version from another repository. Name it, as in `npm run release -- latest owner/name`. This does not change the repository that the page follows.
 
 ### Restore the database
 
