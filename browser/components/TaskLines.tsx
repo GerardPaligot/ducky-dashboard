@@ -40,6 +40,7 @@ import { Conflicts } from "./Conflicts.tsx";
 import { DesignHistory } from "./DesignHistory.tsx";
 import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
+import { PullImprovements } from "./Improvements.tsx";
 import { Findings } from "./Findings.tsx";
 import { Line } from "./Line.tsx";
 import { LocalFindings } from "./LocalFindings.tsx";
@@ -179,6 +180,7 @@ function CommentsLine({ change, project, source, subject }: Props) {
       {run?.local && (
         <LocalFindings run={{ ...run, local: run.local }} change={change} />
       )}
+      {run && !run.local && <PullImprovements run={run} />}
       <Findings prs={prs} data={view} project={project} from={from} />
       {prs.map(
         (pr) =>

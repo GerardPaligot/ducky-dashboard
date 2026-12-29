@@ -155,7 +155,10 @@ export function createPreparing(
       local: inDucky ? { summary: place.summary } : undefined,
       base: branchOf(base),
       assignments: projects.allAssignments(),
-      rules: workflows.rules(),
+      ...{
+        rules: workflows.rules(),
+        corrects: place.corrects ?? ("all" as const),
+      },
     };
   }
 
@@ -324,6 +327,7 @@ export function createPreparing(
       url: task?.url ?? known?.url ?? "",
       digest: task?.digest ?? known?.digest,
       rules: rulesFor(launch, ground),
+      corrects: ground.corrects,
       changes: [],
       state: { kind: "waiting" },
       since: new Date().toISOString(),
@@ -377,6 +381,10 @@ export function createPreparing(
         "The steps that follow it changed. They come from the workflow of the project.",
       digest(before.rules) !== digest(now.rules) &&
         "The conditions of its reviewers changed.",
+      // One from before the choice has none, and nothing changed for it.
+      before.corrects &&
+        before.corrects !== now.corrects &&
+        "What is corrected after the review changed.",
       !teammateChanged &&
         !designChanged &&
         !nextChanged &&

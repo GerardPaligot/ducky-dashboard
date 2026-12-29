@@ -4,6 +4,7 @@ import {
   authorOf,
   enoughPulls,
   fateNames,
+  outcomeOf,
   importanceNames,
   isEnough,
   notEnough,
@@ -108,7 +109,7 @@ export function FindingList({
             <PullLink url={f.url} number={f.pull} />
             <span>
               {f.importance ? importanceNames[f.importance] : unjudged} ·{" "}
-              {fateNames[f.fate]}
+              {fateNames[outcomeOf(f)]}
               <small>
                 {[dayText(f.at), fixed(f)].filter(Boolean).join(" · ")}
               </small>

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { commitId, oneLineOf, resourceId, text, visible } from "./basics.ts";
+import { findingKind } from "./finding-kinds.ts";
+import { proof } from "./proofs.ts";
 import { localReport, sentReport } from "./reports.ts";
 
 // The review of a task in Ducky, before its pull request. Its findings stay on this Mac.
@@ -17,6 +19,8 @@ export const reviewPlace = z.object({
   in: z.enum(reviewPlaces),
   // Whether the pull request says what a review in Ducky found.
   summary: z.boolean(),
+  // Which findings the author gets by itself. Absent for all of them.
+  corrects: z.literal("bugs").optional(),
 });
 
 export type ReviewPlace = z.infer<typeof reviewPlace>;
@@ -64,7 +68,13 @@ const found = {
 // What the agent of a reviewer sends to Ducky, once. Without a finding, the list is empty.
 export const sentReview = z.strictObject({
   findings: z
-    .array(z.strictObject({ ...found, secret: z.boolean().optional() }))
+    .array(
+      z.strictObject({
+        ...{ ...found, secret: z.boolean().optional() },
+        // Only an older prompt does not ask for the kind.
+        ...{ kind: findingKind.optional(), proof: proof.optional() },
+      }),
+    )
     .max(mostFound),
   // What it could not check, such as a product that does not start.
   // The prompts from before the reports ask for it.
@@ -110,6 +120,13 @@ export const localFinding = z.object({
   file: text.optional(),
   line: z.number().optional(),
   text: text.optional(),
+  proof: proof.optional(),
+  // Absent for one from before the kinds, which is corrected as a bug.
+  kind: findingKind.optional(),
+  // Its project corrects only the bugs and the missing tests. Nobody gets this one before
+  // the owner asks for it.
+  toRead: z.literal(true).optional(),
+  askedAt: at.optional(),
   // A secret is in a commit. It stays open until the owner replaced it.
   secret: z.literal(true).optional(),
   replacedAt: at.optional(),
@@ -200,8 +217,13 @@ export const findingCounts = z.object({
   found: count,
   fixed: count,
   refused: count,
-  // Without an answer.
+  // Without an answer. One that nobody asked for is only to read.
   open: count,
+  toRead: count.default(0),
+  // Of the fixed ones that have a kind.
+  fixedBugs: count.default(0),
+  fixedTests: count.default(0),
+  fixedImprovements: count.default(0),
   // How many are about a secret that the owner did not replace yet.
   secrets: count,
 });

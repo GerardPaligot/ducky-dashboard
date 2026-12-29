@@ -18,13 +18,13 @@ import {
   repairsSomething,
   resultsOf,
   reviewersIn,
-  toCsv,
   toResultCheck,
   typeOf,
   versionsOf,
   workedFor,
   workflowIn,
 } from "./results.ts";
+import { toCsv } from "./results-csv.ts";
 import { type Check } from "./schema/checks.ts";
 import { type ProjectCosts } from "./schema/costs.ts";
 import {
@@ -361,7 +361,7 @@ test("The export has a line for each fact, and no cell that a sheet would run", 
   assert.match(step, /"He said ""no"", twice"/);
   assert.match(one, /^finding,1,Reviewer,.*,open,.*,bug,/);
   assert.match(two, /^finding,2,Unknown,/);
-  assert.match(problem, /^problem,.*,1$/);
+  assert.match(problem, /^problem,.*,1,$/);
   const width = head.split(",").length;
   assert.equal(one.split(",").length, width);
 });

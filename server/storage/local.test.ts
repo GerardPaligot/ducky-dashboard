@@ -12,6 +12,7 @@ const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const at = "2026-01-02T00:00:00.000Z";
 const commit = "a".repeat(40);
+const proof = { way: "run", how: "npm test", result: "It fails." } as const;
 
 test("The counts of every task are those of its findings", (t) => {
   const store = openLocal(join(folder("local"), "ducky.sqlite"));
@@ -31,6 +32,12 @@ test("The counts of every task are those of its findings", (t) => {
     ...[{}, { answer: fixed }, { answer: fixed }, { answer: refused }],
     ...[{ secret: true as const, answer: fixed }, { secret: true as const }],
     { secret: true, replacedAt: at },
+    ...(["bug", "test", "improvement"] as const).map((kind) => ({
+      ...{ kind, answer: fixed },
+    })),
+    { kind: "improvement", toRead: true },
+    { kind: "improvement", toRead: true, askedAt: at },
+    { kind: "improvement", toRead: true, askedAt: at, answer: fixed },
   ]);
   review(2, [{ answer: refused }]);
   review(3, []);
@@ -40,7 +47,8 @@ test("The counts of every task are those of its findings", (t) => {
       counts.get(uuid(run)),
       countFindings(store.findings(uuid(run))),
     );
-  assert.equal(counts.get(uuid(1))!.secrets, 2);
+  const { fixedImprovements, secrets, toRead } = counts.get(uuid(1))!;
+  assert.deepEqual([fixedImprovements, secrets, toRead], [2, 2, 1]);
   // Without a finding, there is no row to count.
   assert.equal(counts.size, 2);
 });
@@ -55,6 +63,7 @@ test("The texts of a report go away, and its state and its commit stay", (t) => 
     checked: [{ what: "The order", how: "npm test", result: "It passes." }],
     notChecked: [{ what: "The page", why: "No browser." }],
     criteria: [{ number: 1, about: "The order", state: "met" }],
+    said: [{ number: 1, kind: "bug", about: "The list is empty.", proof }],
   });
   const [first, other] = [report(10, 1), report(20, 2)];
   assert.equal(store.addReport(first, "one"), true);
@@ -63,8 +72,8 @@ test("The texts of a report go away, and its state and its commit stay", (t) => 
   store.addReport(other, "other");
   assert.equal(store.reportDigest(first.id), "one");
   assert.deepEqual(store.reports(uuid(1)), [first]);
-  const { checked, criteria, notChecked, ...head } = first;
-  assert.ok(checked && criteria && notChecked);
+  const { checked, criteria, notChecked, said, ...head } = first;
+  assert.ok(checked && criteria && notChecked && said);
   assert.deepEqual(store.reportHeads().get(uuid(1)), [head]);
   assert.deepEqual(store.withText().toSorted(), [uuid(1), uuid(2)]);
   store.forget(uuid(1));
@@ -72,4 +81,21 @@ test("The texts of a report go away, and its state and its commit stay", (t) => 
   assert.deepEqual(store.reports(uuid(2)), [other]);
   assert.deepEqual(store.withText(), [uuid(2)]);
   assert.equal(store.reportDigest(first.id), "one");
+});
+
+test("No proof is left once the texts went away, and the kind stays", (t) => {
+  const store = openLocal(join(folder("local"), "ducky.sqlite"));
+  t.after(() => store.close());
+  const of = { runId: uuid(1), at, commit };
+  const id = uuid(10);
+  store.addReview({ ...of, id }, "digest", [
+    {
+      ...{ ...of, id: id + ".1", reviewer: id, type: "fix" },
+      ...{ text: "The list is empty.", kind: "bug", proof },
+    },
+  ]);
+  store.forget(uuid(1));
+  const [finding] = store.findings(uuid(1));
+  assert.equal(finding.kind, "bug");
+  assert.deepEqual([finding.text, finding.proof], [undefined, undefined]);
 });

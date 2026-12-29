@@ -193,6 +193,30 @@ export function currentCheck(
   };
 }
 
+// What the owner asked the author to do with improvements, once the workflow ended. It goes to
+// who fixes the findings, with the rules of this release. The prompt has a blank for what is
+// asked.
+export function improvementStep(
+  { id, next }: Pick<Run, "id" | "next">,
+  linked: DuckyProject,
+  base = "",
+  tasks?: Task[],
+): Omit<ApprovedLaunch, "requestId"> {
+  const { prompt: _, requestId: __, ...fix } = next.fix!;
+  const step = { ...fix, profile: "final-fixer" as const };
+  return {
+    ...step,
+    prompt: promptWithBlanks(
+      { ...step, requestId: id },
+      {
+        ...{ project: asStarted(next, linked), base, tasks },
+        branch: launchBranch(id),
+        existingAgentId: step.bot ? undefined : "author",
+      },
+    ),
+  };
+}
+
 // The project of some work, as it was when the work started. The work ends in the way that it
 // started, also after the project got a code service.
 export const asStarted = (

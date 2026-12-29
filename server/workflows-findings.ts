@@ -19,10 +19,15 @@ import {
   type Round,
 } from "./workflows-types.ts";
 
-const outcome = ({ inText, unresolved }: Found, reviews: Review[]) => ({
+const outcome = (
+  { fixedKinds, inText, toRead, unresolved }: Found,
+  reviews: Review[],
+) => ({
   kind: "ready" as const,
   // Without a thread, zero would say that the review found nothing.
   open: inText && !unresolved ? undefined : unresolved,
+  ...(toRead?.length && { toRead }),
+  ...(Object.values(fixedKinds ?? {}).some(Boolean) && { fixedKinds }),
   note:
     [
       inText &&

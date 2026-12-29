@@ -8,11 +8,11 @@ import {
   notEnough,
   orphansIn,
   resultPeriods,
-  toCsv,
   unjudged,
   type ResultDays,
   type Reviewer,
 } from "../../shared/results.ts";
+import { toCsv } from "../../shared/results-csv.ts";
 import {
   type Fate,
   type Importance,

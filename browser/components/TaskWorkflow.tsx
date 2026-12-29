@@ -22,7 +22,11 @@ import {
   startsNext,
 } from "../../shared/workflows-runs.ts";
 import { opensItself } from "../../shared/workflows-steps.ts";
-import { runLabel, stepNames } from "../../shared/workflows-words.ts";
+import {
+  runLabel,
+  stepNames,
+  uncorrected,
+} from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { stepOf } from "../lib/stage-path.ts";
@@ -332,7 +336,13 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
         )}
         {run.steps.map((step) => {
           const { id, by, reason, requestId, review, use } = step;
-          const look = asksYou(step) ? needsYou : stateOf(run, step);
+          const nothing = id === "fix" ? uncorrected(run) : undefined;
+          const look = asksYou(step)
+            ? needsYou
+            : {
+                ...stateOf(run, step),
+                ...(nothing && { label: nothing.label }),
+              };
           return (
             <StepRow key={requestId ?? id} look={look} title={stepNames[id]}>
               <small>
@@ -343,6 +353,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
                 />
               </small>
               {review && <Place requestId={requestId} inDucky={!!local} />}
+              {nothing && <small>{nothing.detail}</small>}
               {reason && <small>Skipped: {reason}</small>}
               {reason && requestId && canReview(run) && (
                 <button

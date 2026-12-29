@@ -1,3 +1,4 @@
+import { withFindings } from "./asked.ts";
 import { toolOf } from "../../services/index.ts";
 import { withEdit } from "../../shared/edits.ts";
 import { prReasons, readyLabel } from "../../shared/attention.ts";
@@ -378,10 +379,8 @@ export function withWorkflow(
     runs: runs.map((run): ShownRun => {
       if (run.id !== request.id) return run;
       const { local, state } = run;
-      if (request.type === "replaced")
-        return local
-          ? { ...run, local: { ...local, secrets: local.secrets - 1 } }
-          : run;
+      if (request.type === "improve" || request.type === "replaced")
+        return withFindings(run, request);
       if (request.type === "resend" || request.type === "anyway") {
         if (!local) return run;
         if (request.type === "anyway" && request.head)

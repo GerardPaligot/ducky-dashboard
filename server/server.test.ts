@@ -712,7 +712,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
   );
   assert.equal(runs.length, 1);
   const run = runs[0];
-  assert.equal(run.at(-1), launch.prompt);
+  assert.ok(run.at(-1)!.startsWith(launch.prompt + "\n"));
   assert.equal(run[run.indexOf("--provider") + 1], "claude-personal");
   assert.equal(run[run.indexOf("--model") + 1], request.model);
   assert.equal(run[run.indexOf("--thinking") + 1], "off");

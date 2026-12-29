@@ -76,6 +76,7 @@ Each bot of a run sends one report: its commit, what it checked with the way and
 - `POST /api/review` with such a key takes only `{ report }`. The key ends with the turn of its agent, or with the report. The same report again is a success, and another one is refused.
 - Ducky refuses a reviewer that names another commit, a report on GitHub without the number of findings, a Tester without criteria, and a text that a [review in Ducky](reviews.md#the-findings) cannot have. A request without a report still counts, because an earlier prompt does not ask for one.
 - `reportRows` is pure. A row is there once the report came or the bot ended, so a bot at work is not **No report**. A dismissed run without any report has no row.
+- On GitHub, the report of a reviewer lists its findings by the number in their marks, with the kind and the proof. The proof is only there, and never on GitHub. The list does not count in the limit of the report.
 - The snapshot has only the states. The page reads the texts with `GET /api/workflows/:id/findings`. They go away with the texts of the findings.
 - A report is what an agent says. `checkMethod` tells the check to compare it with the code and CI, and that nothing without a way and a result counts.
 

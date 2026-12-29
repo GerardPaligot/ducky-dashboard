@@ -88,3 +88,66 @@
   color: var(--accent);
   text-decoration: underline;
 }
+.finding-kind {
+  font-weight: 600;
+}
+.proof summary {
+  width: fit-content;
+  padding-right: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.proof dl {
+  margin-block: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--stroke);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.proof dt {
+  color: var(--dim);
+}
+.proof dd {
+  margin: 0 0 6px;
+  color: var(--mid);
+}
+/* What the owner can send to the author. */
+.improvements {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.improvements h4 {
+  font-weight: 600;
+}
+.improvements h4:focus:not(:focus-visible) {
+  outline: none;
+}
+.improvements li {
+  padding-block: 10px;
+  border-top: 1px solid var(--stroke);
+}
+.improvements label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding-block: 4px;
+  color: var(--text);
+  font-size: 13px;
+}
+.improvements input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 3px 0 0;
+}
+.improvements .finding-head {
+  margin-top: 6px;
+}
+@media (max-width: 670px) {
+  .improvements label,
+  .proof summary {
+    min-height: 42px;
+    padding-block: 10px;
+  }
+}

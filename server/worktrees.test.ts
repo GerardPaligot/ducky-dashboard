@@ -26,7 +26,7 @@ for (const orchestrator of tools)
     const { status, body } = await s.launch(value);
     assert.equal(status, 200);
     assert.deepEqual(
-      f.state.writes,
+      f.state.writes.map((w) => w.with(-1, w.at(-1)!.split("\nRules for")[0])),
       orchestrator === "paseo"
         ? [
             [
@@ -791,7 +791,7 @@ test("A review is posted only as the account and to the readers of the form", as
   assert.equal(status, 200);
   assert.equal(body.assignment.status, "started");
   assert.equal(f.state.writes.length, 1);
-  assert.equal(f.state.writes[0].at(-1), value.prompt);
+  assert.ok(f.state.writes[0].at(-1)!.startsWith(value.prompt + "\n"));
   // The other review that can post has the same checks.
   f.state.commenter = { ...shown, account: "sample-other" };
   const measuring = await s.request({
@@ -801,7 +801,7 @@ test("A review is posted only as the account and to the readers of the form", as
   f.state.commenter = shown;
   assert.equal((await s.launch(measuring)).status, 200);
   const { length } = f.state.writes;
-  assert.equal(f.state.writes[length - 1].at(-1), measuring.prompt);
+  assert.ok(f.state.writes[length - 1].at(-1)!.startsWith(measuring.prompt));
   // The answer of a launch that started does not depend on the account.
   f.state.commenter = undefined;
   assert.equal((await s.launch(value)).status, 200);

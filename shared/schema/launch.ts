@@ -226,6 +226,8 @@ export const assignment = z.object({
   // Only for a review that posts: whether its prompt asks for the mark of
   // `shared/marker.ts`. One that was approved before an update does not.
   marked: z.boolean().optional(),
+  // Whether its agent got the rules about the kind and the proof of a finding.
+  kinds: z.literal(true).optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

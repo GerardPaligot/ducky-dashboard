@@ -4,6 +4,7 @@ import {
   costOfBot,
   endNames,
   fateNames,
+  outcomes,
   importanceNames,
   resultPeriods,
   resultsOf,
@@ -13,7 +14,6 @@ import {
   type ResultDays,
 } from "../../shared/results.ts";
 import {
-  fate,
   importance,
   stepEnd,
   type ResultFinding,
@@ -191,6 +191,16 @@ function Numbers({
                       findings: own.only,
                       note: "No other bot reported the same problem. Only judged findings count.",
                     },
+                    {
+                      name: "Said bug, judged less",
+                      findings: own.saidBug,
+                      note: "The bot said that it is a bug, and the final check or you said less.",
+                    },
+                    {
+                      name: "Judged bug, said less",
+                      findings: own.missedBug,
+                      note: "The bot said that it is less than a bug, and the final check or you said that it is one.",
+                    },
                   ]}
                 />
                 <dl className="facts">
@@ -209,10 +219,12 @@ function Numbers({
                 <h3>What happened to them</h3>
                 <Counts
                   results={results}
-                  groups={fate.options.map((id) => ({
-                    name: fateNames[id],
-                    findings: own.fates[id],
-                  }))}
+                  groups={outcomes
+                    .filter((id) => id !== "unasked" || own.fates[id].length)
+                    .map((id) => ({
+                      name: fateNames[id],
+                      findings: own.fates[id],
+                    }))}
                 />
                 <p className="muted">
                   The author fixes almost every finding, so this says nothing

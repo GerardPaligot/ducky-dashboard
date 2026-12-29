@@ -14,7 +14,7 @@ import {
 } from "./edits.ts";
 import { answererOf, choiceOf } from "./blocked.ts";
 import { mergingOf } from "./final.ts";
-import { placeNames, reviewPlaceOf } from "./local.ts";
+import { placeDifferences, reviewPlaceOf } from "./local.ts";
 import { limitsOf, reviewersName } from "./limits.ts";
 import { conditionOf } from "./rules.ts";
 import { fitsKind, type Bot } from "./schema/bots.ts";
@@ -253,20 +253,7 @@ export function workDifferences(
           ? [{ what }]
           : [{ what, before: was.says, after: is.says }];
     }),
-    ...(stays
-      ? []
-      : only(
-          "Where the bots review",
-          placeNames[a.place.in],
-          placeNames[b.place.in],
-        )),
-    ...(!stays && b.place.in === "ducky" && a.place.in === "ducky"
-      ? only(
-          "Add a summary to the pull request",
-          yes(a.place.summary),
-          yes(b.place.summary),
-        )
-      : []),
+    ...placeDifferences(a.place, b.place, stays),
   ];
 }
 

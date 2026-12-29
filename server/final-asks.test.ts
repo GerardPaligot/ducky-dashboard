@@ -67,7 +67,10 @@ test("A reviewer that is asked for a proof reports it, and another check decides
   // Another agent can work in the worktree of the first review since.
   assert.ok(record.workspaceId!.endsWith(requestId));
   const said = reportOf(record.revision, {
-    ...{ findings: 0, checked: [{ what: "Time", how: "curl", result: "1 s" }] },
+    ...{
+      findings: [],
+      checked: [{ what: "Time", how: "curl", result: "1 s" }],
+    },
   });
   assert.equal((await sendsReport(w, prompt, said)).status, 200);
   // It still works, so nothing follows yet.

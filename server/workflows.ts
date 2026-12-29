@@ -3,6 +3,7 @@ import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
 import { lastCheck } from "../shared/final.ts";
 import { chiefOf, choiceOf, noChief } from "../shared/blocked.ts";
+import { isImproving } from "../shared/improvements.ts";
 import { type WorkEdit } from "../shared/edits.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -29,6 +30,7 @@ import { undecided as openDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
+import { createImprovements, improvedOnce } from "./improvements.ts";
 import { createReturns } from "./returns.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -137,6 +139,7 @@ export function createWorkflows(
     final;
 
   const returns = createReturns(services, stores);
+  const improving = createImprovements(services, stores, starts);
 
   const unblock = createUnblock(services, stores, {
     ...{ launchFor, start, turnOf, address, talking },
@@ -305,6 +308,7 @@ export function createWorkflows(
           again: undefined,
         }),
         ...(result && { late: undefined }),
+        ...(result && improvedOnce(run, facts)),
       });
     if (blocked || decision.kind === "note") return blocked && change(blocked);
     const round: Round = {
@@ -383,10 +387,12 @@ export function createWorkflows(
             : decision.step === "conflicts"
               ? nextFix(run)
               : undefined;
-        const next = await startStep(
-          ...([run, decision, approved] as const),
-          ...([facts.branch!, catalog, checkedAt] as const),
-        );
+        const next = await (isImproving(run) && decision.step === "fix"
+          ? improving.start(round, decision.pull)
+          : startStep(
+              ...([run, decision, approved] as const),
+              ...([facts.branch!, catalog, checkedAt] as const),
+            ));
         return change(
           (next.kind !== "ready" && (await unblocked(next))) || next,
         );
@@ -600,6 +606,10 @@ export function createWorkflows(
           endHere(workflows.run(id)!, "you"),
         );
       if (type === "replaced") return setReplaced(id, request.finding);
+      if (type === "improve")
+        return alone("workflow " + id, async () =>
+          improving.ask(id, request.findings),
+        );
       if (type === "resend" || type === "anyway")
         return alone("workflow " + id, async () => goOnWithout(id, request));
       // After a check that runs, which knows nothing of it and could start a merge.

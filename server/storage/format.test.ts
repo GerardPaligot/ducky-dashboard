@@ -82,6 +82,14 @@ for (const [name, store] of Object.entries(inDucky))
     assert.equal(s.version(), 19);
   });
 
+test("The choice of what to correct needs no newer release", async (t) => {
+  const { s, needsCopy } = await project(t, 1);
+  await setPlace(s, { in: "github", corrects: "bugs" });
+  await s.launch();
+  assert.equal(needsCopy(), false);
+  assert.equal(s.version(), 8);
+});
+
 const withGuardian: Record<string, (s: Studio) => Promise<unknown>> = {
   "The workflow of a task": (s) => s.launch(),
   "A planned agent": (s) => s.plan("before", s.approved()),

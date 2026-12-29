@@ -1,6 +1,8 @@
 import { planDays } from "../shared/plans.ts";
 import { type Result, type Run } from "../shared/schema/workflows.ts";
 import { pullMerged, endedAs } from "../shared/workflows-words.ts";
+import { isImproving } from "../shared/improvements.ts";
+import { followImproved, lastAsked } from "./improvements.ts";
 import { followLocal, unsentIn } from "./local.ts";
 import { heldUntil } from "./slots.ts";
 import {
@@ -41,10 +43,13 @@ export function decide(run: Run, facts: Facts): Decided {
     // The owner asked for it after the others ended, which can be much later.
     !run.late &&
     at !== "conflicts" &&
+    // Only the findings say when the owner last asked for an improvement in Ducky.
+    !(next.local && !facts.local) &&
     facts.now -
       Math.max(
         ...[Date.parse(createdAt), heldUntil(run, facts.now)],
         facts.resumed ?? 0,
+        lastAsked(run, facts.local?.findings),
       ) >
       planDays * 86_400_000
   )
@@ -98,11 +103,13 @@ export function decide(run: Run, facts: Facts): Decided {
     last && pull && !byOwner && fixing(run, last, turns.conflicts, pull);
   if (fix) return only(fix);
   const solved = !!last && !pull?.conflicts && pull?.head !== last.head;
-  // Another review of this task can find more after the others.
+  // Another review of this task can find more after the others, and the owner can want an
+  // improvement.
   const more =
-    !!facts.local &&
     !isAtWork(turns.final) &&
-    unsentIn(run, facts.local.findings).length > 0;
+    (facts.local
+      ? unsentIn(run, facts.local.findings).length > 0
+      : isImproving(run));
   const line: Decision =
     result && !more
       ? { kind: "ready", ...result, ...(solved && { solved }) }
@@ -146,6 +153,8 @@ export function decide(run: Run, facts: Facts): Decided {
 // The steps in their order, up to a task that is ready.
 function follow(run: Run, facts: Facts): Decision {
   const { reviewed, reviews, turns } = facts;
+  if (isImproving(run))
+    return followImproved(facts, () => followFix(run, facts));
   // No late reviewer started yet, and the others ended.
   if (run.late && !reviewed) return followLate(run, facts);
   if (turns.fix.kind !== "none" && !(run.late && facts.fixAsked))

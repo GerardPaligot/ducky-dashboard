@@ -18,9 +18,15 @@ import { automatic, uuid, world, type World } from "./workflows.fixture.ts";
 
 type Found = SentReview["findings"][number];
 
-// What a reviewer found, in short.
+export const proof: NonNullable<Found["proof"]> = {
+  ...{ way: "code", how: "Read the loop with an empty list." },
+  result: "It returns nothing, so the page stays blank.",
+};
+
+// What a reviewer found, in short. A bug, unless it says something else.
 export const found = (text: string, more: Partial<Found> = {}): Found => ({
-  ...{ file: "src/app.ts", line: 3, type: "fix", text },
+  ...{ file: "src/app.ts", line: 3, type: "fix", text, kind: "bug" },
+  ...((more.kind ?? "bug") === "bug" && !more.secret && { proof }),
   ...more,
 });
 

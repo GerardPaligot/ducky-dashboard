@@ -935,6 +935,29 @@ If the author cannot take them, the page says why and offers **Start another age
 
 Ducky reads the pull request again before it sends. If it has a new commit or other robot comments, nothing is sent. Look at the pull request again first. Two clicks, or two devices, send the message once. If a message is not confirmed, Ducky never sends it again. Check the agent in Paseo or Orca.
 
+### Choose what the author corrects
+
+A reviewer says what each finding is:
+
+| Kind             | What it is                                                    | Example                                           |
+| ---------------- | ------------------------------------------------------------- | ------------------------------------------------- |
+| **Bug**          | Something goes wrong, and the bot proves it                   | A song of one hour shows 0:00                     |
+| **Missing test** | The code can be right, but no test would see that it breaks   | No test has a song without a length               |
+| **Improvement**  | All the rest, also a rule of the project that is not followed | Two functions that round the seconds could be one |
+
+Open a project, choose **Workflow**, open the line **Findings** and look at **What does it correct?**.
+
+- **Correct everything** is the usual choice. The author gets every finding.
+- **Correct bugs and missing tests** leaves the improvements for you. Nobody corrects them, and they hold nothing back: the work gets ready, and Ducky can merge it. If a review has only improvements, no agent starts, and the step says **Nothing to correct**.
+
+A task keeps the choice that the project had when it started, or when its design was approved. [My team](#set-up-your-team-once) has this choice too, for the projects that follow it.
+
+**Read the improvements.** They are on the task, under **Review comments**, in **Improvements to read**. Select the ones that you want, then choose **Send to the author**. The bot that fixes the findings corrects them, and a final check follows if the project has one. If the author cannot start now, the page says why. On GitHub, an improvement is in the text of the review and not on a line of the code. Without a report of its bot, Ducky shows its number and a link to the pull request. Once the pull request is merged, you can send nothing more.
+
+**Read a proof.** A bug has **Proof**: what the bot ran, the steps that it did or the path that it read in the code, and the result. In a review in Ducky, it is on the finding. On GitHub, it is only in the [report](#read-the-reports-of-the-bots) of the bot, because everybody who can read the repository could read it there. **Without a proof** means that the bot gave none. Ducky refuses such a bug in a review in Ducky, but it cannot stop a comment on GitHub. A secret in a commit is always a bug and needs no proof.
+
+An agent writes the kind and the proof, and both can be wrong. Findings from before this choice have no kind, and the author gets them all. Try it in the sample project: [in Ducky](http://127.0.0.1:4179/?demo#projects/songs/tasks/example%2Fsongs%2367) or [on GitHub](http://127.0.0.1:4179/?demo#projects/recipes/tasks/example%2Frecipes%2343).
+
 ### Let the bots continue the work of each other
 
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/workflow).
@@ -1283,8 +1306,8 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
-3. The bot that fixes the findings gets all of them in one message. It fixes each one and names the commit, or refuses it and gives the reason.
-4. The pull request opens when every finding has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
+3. The bot that fixes the findings gets them in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason.
+4. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
 You can also choose **Open PR** while the bots review, as long as nobody changed the worktree since the commit. The review goes on in Ducky and no second pull request opens. While a bot fixes the findings, wait until it ends.
 
@@ -1294,7 +1317,7 @@ If you rebase or squash the work yourself, the pull request does not have the co
 
 #### Read the findings
 
-The line **Review comments** of the task has **Findings**, with those that wait for something first. Each one has its bot, its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. What a bot could not check is in its [report](#read-the-reports-of-the-bots). The texts are from agents, so Ducky shows them as plain text, without links or images.
+The line **Review comments** of the task has **Findings**, with those that wait for something first. Each one has its bot, its [kind and its proof](#choose-what-the-author-corrects), its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. What a bot could not check is in its [report](#read-the-reports-of-the-bots). The texts are from agents, so Ducky shows them as plain text, without links or images.
 
 If the bot ends without an answer to each finding, the task needs you:
 

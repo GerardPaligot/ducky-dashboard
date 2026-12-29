@@ -80,6 +80,10 @@ export type Found = {
   answered: boolean;
   // The text of the review has some, which have no thread.
   inText: boolean;
+  // The improvements in the text of a review, when nobody was asked to correct them.
+  toRead?: string[];
+  // The findings whose answer names a commit, by their kind.
+  fixedKinds?: Result["fixedKinds"];
 };
 
 // "unread" when the code service did not answer.

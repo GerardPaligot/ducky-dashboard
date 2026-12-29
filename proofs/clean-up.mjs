@@ -33,7 +33,7 @@ await proveDemo(async (demo) => {
 
   await button("Worktrees").click();
   await page.reload();
-  await shows(4, 6, 26);
+  await shows(4, 6, 27);
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   // Measured after the list.
   await row("worktrees/notes-search").getByText("96 MB").waitFor();
@@ -62,10 +62,10 @@ await proveDemo(async (demo) => {
   await page
     .getByText("Demo · Not kept any more. Find it under Ready to clean.")
     .waitFor();
-  await shows(5, 6, 25);
+  await shows(5, 6, 26);
   await button("Keep · Compare two ways to search in notes").click();
   await page.getByText("Demo · Kept. Find it under In use.").waitFor();
-  await shows(4, 6, 26);
+  await shows(4, 6, 27);
 
   await all.check();
   await map.getByLabel("perf/startup-trace").check();
@@ -130,7 +130,7 @@ await proveDemo(async (demo) => {
   await section("Ready to clean")
     .getByText("No worktree is ready to clean.")
     .waitFor();
-  await shows(0, 5, 25);
+  await shows(0, 5, 26);
   await map.evaluate((el) => el.scrollTo(0, 0));
   await shot("result-dark");
   await map.getByText("Show the removed worktrees").click();
@@ -143,7 +143,7 @@ await proveDemo(async (demo) => {
   await shot("result-light");
   await button("Dismiss").click();
   // The one that stayed is now in use.
-  await shows(0, 5, 26);
+  await shows(0, 5, 27);
   await page.reload();
   await all.check();
   await bar.getByText("4 selected · 6.8 GB").waitFor();
@@ -257,9 +257,9 @@ await proveDemo(async (demo) => {
   await shows(2, 2, 4);
   assert.equal(await button("Show all").count(), 0);
   await nav.getByRole("button", { name: "Worktrees", exact: true }).click();
-  await shows(4, 6, 26);
+  await shows(4, 6, 27);
   await page.evaluate(() => (location.hash = "#worktrees/task/%zz"));
-  await shows(4, 6, 26);
+  await shows(4, 6, 27);
   assert.equal(await button("Show all").count(), 0);
 
   // Its result is in its own view.
@@ -295,12 +295,12 @@ await proveDemo(async (demo) => {
   await shot("overview-mobile");
   await wide();
   await button("Clean up").click();
-  await shows(3, 6, 26);
+  await shows(3, 6, 27);
   assert(page.url().endsWith("#worktrees"));
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   // One that the owner keeps leaves the line.
   await button("Keep · Compare two ways to search in notes").click();
-  await shows(2, 6, 27);
+  await shows(2, 6, 28);
   await nav.getByRole("button", { name: "Overview", exact: true }).click();
   await map.getByText("2 worktrees to remove · 6.3 GB").waitFor();
 });

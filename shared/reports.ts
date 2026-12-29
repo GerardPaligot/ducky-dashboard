@@ -1,6 +1,7 @@
 // What each bot of a workflow says that it checked: what it is told, and what became of it.
 import { quotedLines } from "./final.ts";
 import { fixesPath, localBlanks, reviewPath } from "./local.ts";
+import { findingKind } from "./schema/finding-kinds.ts";
 import { canPost, type ProfileId } from "./schema/profiles.ts";
 import {
   lineLimit,
@@ -11,6 +12,7 @@ import {
   type SentReport,
   type ShownReport,
 } from "./schema/reports.ts";
+import { proofWay } from "./schema/proofs.ts";
 import { type Run, type StepId } from "./schema/workflows.ts";
 import { testsProduct } from "./testing.ts";
 
@@ -43,7 +45,15 @@ export const reportFormat = (way: ReportWay, profile: ProfileId) => ({
   ...(testsProduct(profile) && {
     criteria: [{ number: 1, about: "…", state: "met, not met or not checked" }],
   }),
-  ...(way === "alone" && canPost(profile) && { findings: 0 }),
+  ...(way === "alone" &&
+    canPost(profile) && {
+      findings: [
+        {
+          ...{ number: 1, kind: findingKind.options.join(" or "), about: "…" },
+          proof: { way: proofWay.options.join(" or "), how: "…", result: "…" },
+        },
+      ],
+    }),
 });
 
 export const reportLimits = (profile: ProfileId) => [
@@ -72,8 +82,13 @@ export function reportRules(way: ReportWay, profile: ProfileId) {
     way === "alone" ? `{"report":${report}}` : `"report":${report}`,
     "The final check reads it and runs nothing again. So say what you really checked, with the command or the way and its result, and what you did not check and why.",
     reviews
-      ? `The commit is the one that you reviewed.${way === "alone" ? " `findings` is how many you reported." : ""} Ducky needs the report also without a finding.`
+      ? `The commit is the one that you reviewed.${way === "alone" ? " `findings` has each one that you want to post, and is `[]` without one. Only a bug has a `proof`." : ""} Ducky needs the report also without a finding.`
       : "The commit is your last one. If you end your turn with a question, or cannot finish, send no report.",
+    ...(reviews && way === "alone"
+      ? [
+          'Send the report before you post your review. Post only the findings that Ducky took, with the same numbers and kinds. `about` says the finding in a few words. For a secret, add `"secret":true`, and name only its file and its kind.',
+        ]
+      : []),
     ...reportLimits(profile),
     way === "alone"
       ? "Ducky takes one report. If it refuses it, correct what it names and send it again. That key is for this report only: never show it, write it in a file or give it to an agent, and use it for nothing else."
@@ -109,7 +124,17 @@ export type Reporter = {
 
 // Whether its bot ended, from what the workflow remembers.
 function hasEnded(
-  { checks = [], done, local, next, pull, reviews, settled = 0, state }: Run,
+  {
+    checks = [],
+    done,
+    improved = [],
+    local,
+    next,
+    pull,
+    reviews,
+    settled = 0,
+    state,
+  }: Run,
   { id, step }: Reporter,
 ) {
   switch (step) {
@@ -124,7 +149,9 @@ function hasEnded(
       return next.local
         ? !("step" in state && state.step === step) ||
             local?.sends?.at(-1)?.requestId !== id
-        : !!done?.includes(step);
+        : improved.some((i) => i.requestId === id)
+          ? improved.some((i) => i.requestId === id && i.done)
+          : !!done?.includes(step);
     case "conflicts":
       return (next.conflicts?.requestIds.indexOf(id) ?? -1) < settled;
     case "final": {

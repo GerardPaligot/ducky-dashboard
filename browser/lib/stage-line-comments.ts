@@ -1,3 +1,5 @@
+import { kindsLine } from "../../shared/finding-kinds.ts";
+import { toReadOf } from "../../shared/improvements.ts";
 import { unresolvedLabel } from "./labels.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { isOver } from "./stage-path.ts";
@@ -23,11 +25,21 @@ export function commentsLine({ overview, prs, run }: Subject): Said {
   const { local, steps = [] } = run ?? {};
   const reviewed = steps.some((s) => s.review === "done");
   const ended = steps.some((s) => isOver(s.review) && s.review !== "skipped");
+  // Findings from before the kinds have none.
+  const none = { bug: 0, test: 0, improvement: 0 };
+  const fixed = local
+    ? {
+        ...{ bug: local.fixedBugs, test: local.fixedTests },
+        improvement: local.fixedImprovements,
+      }
+    : (run?.result?.fixedKinds ?? none);
+  const kinds = run && kindsLine(fixed, toReadOf(run));
   const parts = [
+    kinds,
     ...(local && (local.found || ended)
       ? [
           local.found
-            ? counted(local.found, "finding")
+            ? !kinds && counted(local.found, "finding")
             : reviewed
               ? "Nothing found"
               : "No review yet",
