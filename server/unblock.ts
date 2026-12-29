@@ -54,7 +54,7 @@ import {
   type Next,
   type Starting,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 
 // How long Ducky tries to read the last answer of an agent.
 const readsFor = 10 * 60_000;

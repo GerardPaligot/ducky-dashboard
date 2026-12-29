@@ -9,7 +9,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
-import { type Turn } from "./workflows.ts";
+import { type Turn } from "./workflows-types.ts";
 
 // How long Ducky tries to read the last answer of a builder before its work goes on.
 const readsFor = 10 * 60_000;

@@ -38,7 +38,7 @@ import {
   type Next,
   type Starting,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 
 // Who gets a message there: the agent, and the launch that says its tool and its provider.

@@ -80,7 +80,7 @@ import {
   type Next,
   type Starting,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;

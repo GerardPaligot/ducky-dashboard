@@ -33,7 +33,8 @@ import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { heardBy, toTalk, type Launcher } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { isAtWork } from "./turns.ts";
-import { type createWorkflows, type Next } from "./workflows.ts";
+import { type Next } from "./workflows-types.ts";
+import { type createWorkflows } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
 
 // How long a start or a message can meet only errors before the owner decides.

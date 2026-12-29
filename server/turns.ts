@@ -9,7 +9,7 @@ import {
   type Stopped,
   type Turn,
   type Waiting,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 
 export const wait = (step: StepId, note?: string, you?: true): Waiting => ({
   ...{ kind: "waiting", step, note },
