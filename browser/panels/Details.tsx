@@ -582,7 +582,7 @@ const About = ({
     <button
       className="inline-action"
       onClick={() => {
-        location.hash = taskHash(projectId, taskId);
+        location.hash = taskHash(projectId, taskId, "agents");
       }}
     >
       {title}

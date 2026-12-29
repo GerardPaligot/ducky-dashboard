@@ -111,7 +111,8 @@ export function subjectOf(
         !!taskId &&
         a.taskId === taskId &&
         !talks.has(a.requestId) &&
-        !(a.agentId && talks.has(a.agentId)) &&
+        // A message that nobody confirmed has only the second one.
+        ![a.agentId, a.existingAgentId].some((id) => id && talks.has(id)) &&
         !agents.some(({ id }) => id === a.agentId) &&
         // Its plan says more about a start that is not confirmed.
         !plans.some((p) => p.id === a.requestId),

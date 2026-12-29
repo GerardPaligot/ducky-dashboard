@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { approvedChief } from "./talks.ts";
 import { commitId, resourceId, text } from "./basics.ts";
 import { answererChoice, answering, block, questionLimit } from "./blocks.ts";
 import {
@@ -227,6 +228,8 @@ export const shownRun = run
     conflicts: z
       .object({ by: worker, requestIds: z.array(z.uuid()) })
       .optional(),
+    // Absent without a final check.
+    chief: approvedChief.optional(),
     // The owner merges this one, whatever its project says.
     byYou: z.literal(true).optional(),
     // What each bot that ended says that it checked, in the order of the work.

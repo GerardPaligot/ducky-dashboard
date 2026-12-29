@@ -10,7 +10,7 @@ A task, a workflow, a design and a [result](completions.md) have one screen, whe
    - `silenceOf` says that the tool of the work does not answer, so the card can be old.
    - `resultPath` is the path of a task without a pull request: its work, its final check and its end.
    - `order` has the order of the lines for each part of the path.
-   - The [conversation of the task](talks.md) is `talk`, and its agent is `talker`, never one of `agents`. A permission that it waits for is a card. Its button is in `More`, and what the owner asked for there is in `DecisionsLine`.
+   - The [conversation of the task](talks.md) is `talk`, and its agent is `talker`, never one of `agents`. It is the first row of the line `agents`, from `conversationOf` in `browser/lib/talks.ts`, and `agentsLine` names it only while it works or when it is alone. A permission that it waits for is also a card. What the owner asked for there is in `DecisionsLine`.
 3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `Line` is the closed or open line itself, and a workflow uses it too. `TaskDetails` in `panels/Details.tsx` uses it for a task, a workflow, a design and a result. `locate` in `browser/lib/snapshots.ts` shows the result of a task that is completed while its panel is open, because no list has that task any more. `panels/TaskPanel.tsx` shows the task that the address names with it. `RunCard` has the card of a workflow at each of its states, and `ResultCard` the one of a result.
 4. `TaskScreen` also holds what a refresh must not take away:
    - The open lines. `settle` keeps their order while one is open or has the focus, because a node that moves loses the focus.

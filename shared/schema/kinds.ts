@@ -87,7 +87,9 @@ export const kinds = [
     own: ["project-chat", "lesson-finder"],
   },
   {
-    ...{ id: "chief", name: "Chief of Staff", picture: "duck" },
+    // Not spread, because `requestNames` finds its uses by the type of this ID.
+    id: "chief",
+    ...{ name: "Chief of Staff", picture: "duck" },
     task: [],
     pull: [],
     own: [
