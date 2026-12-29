@@ -17,7 +17,13 @@ A task can start with a design. A bot writes it, the owner or the Chief of Staff
 
 ## The two parts
 
-`defaultFormat` asks for a part for who approves, then for one under the heading `Steps for the builder`. `partsOf` cuts a text there. `countWords` counts the first part only. A format of the owner is never changed: `hasSteps` lets its form say that it has no second part, and `withSteps` adds it after a click. The builder gets the whole file. Its prompt has no method of its own profile, so it does not compare approaches again.
+`defaultFormat` asks for a part for who approves, then for one under the heading `Steps for the builder`. `partsOf` cuts a text there. `countWords` counts the first part only. A format of the owner is never changed: `hasSteps` lets its form say that it has no second part, and `withSteps` adds it after a click. The builder gets the whole file.
+
+## The skill of the builder
+
+A builder whose use has a skill, which is `auto` or `perf-improver`, starts with `dstack:auto`, with or without a design. The skill has its own steps for a design, for several versions and for other agents, so `designFirst` in `shared/designs.ts` says that the rules of the design come first. A new version of the design is a message to the same agent, without the skill.
+
+A planned start or a step that was approved before this rule has a prompt without the skill. `withoutSkill` in `shared/launch.ts` makes that prompt again, so `server/launch.ts` accepts it and still sees every other change.
 
 ## Without a click
 

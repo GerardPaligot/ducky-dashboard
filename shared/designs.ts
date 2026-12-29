@@ -136,11 +136,16 @@ export function whyStuck(answer: string) {
   );
 }
 
+// The skill has its own steps for a design, for several versions and for other agents.
+export const designFirst =
+  "The rules of this message come before those of the skill dstack:auto. The design takes the place of its steps that look for a design, compare several or give the code to another agent. Do yourself what it gives to another agent. Its steps to check the work stay, and so do those to open the pull request, once you may open one.";
+
 // Where the builder works, and what it follows. Without the last option, Git replaces an
 // ignored file when the default branch has one with the same name.
 export const buildMethod = (
   repository: string | undefined,
   follow: boolean,
+  skill: boolean,
 ) => {
   const where = codeOf(repository).none
     ? "your answer or a commit"
@@ -157,6 +162,7 @@ export const buildMethod = (
           "Do not compare approaches again, and start no other agent. You can make a small choice that the design does not cover. Name each one in " +
             where +
             ".",
+          ...(skill ? [designFirst] : []),
           `If the design cannot work, build nothing else instead. Leave your work in this worktree, and end your turn with a line that begins with "${cannotWork}" and says why, with what you found.`,
           "Never name or link this file in " +
             where +
