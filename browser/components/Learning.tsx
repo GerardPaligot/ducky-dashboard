@@ -2,12 +2,7 @@ import { ArrowUpRight, GraduationCap, Plus, RotateCcw, X } from "lucide-react";
 import { type ReactNode } from "react";
 import { agentIdOf } from "../../shared/launches.ts";
 import { acceptedIn, learnerOf, noLearner } from "../../shared/lessons.ts";
-import {
-  cameBack,
-  mostPulls,
-  weeklyPulls,
-  type Lesson,
-} from "../../shared/schema/lessons.ts";
+import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { unwritten, writerOf } from "../lib/lessons.ts";
@@ -23,9 +18,10 @@ import {
 import { LimitLink } from "./Limits.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { BotTag } from "./BotTag.tsx";
+import { Choose } from "./Choose.tsx";
+import { Explain } from "./Explain.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { Failed } from "./Lesson.tsx";
-import { useKeptFocus } from "./useKeptFocus.ts";
 import { useLessonChange, type LessonChange } from "./useLessons.ts";
 
 const recently = (date: string) => ago(date).replace(/^now$/, "just now");
@@ -35,7 +31,6 @@ export function Learning({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
   const change = useLessonChange(project.id);
   const { act, busy, failed, lesson, weekly } = change;
-  const focus = useKeptFocus<HTMLElement>("h2");
   const learner = learnerOf(data.bots, project.sourceId);
   const problem = projectProblem(project, data);
   const reason = !learner
@@ -46,91 +41,61 @@ export function Learning({ project }: { project: DuckyProject }) {
         ? "Decide about the proposals first, or close them."
         : ((lesson && unwritten(lesson, data)) ?? problem);
   return (
-    <section
-      className="learning"
-      aria-label="Learn from the reviews"
-      {...focus}
-    >
-      <h2 tabIndex={-1}>Learn from the reviews</h2>
-      <div className="panel">
-        <div className="learning-part">
-          <p>
-            One agent reads the robot comments of the pull requests that were
-            merged since the last time, {mostPulls} at most. It proposes rules
-            for the mistakes that came back in {cameBack} of them and were
-            fixed. It changes nothing, and you decide about each rule.
-          </p>
-          <div className="learning-start">
-            <button
-              className="primary"
-              disabled={!learner || !!reason}
-              // A disabled button would lose the focus.
-              aria-disabled={busy || !learner || !!reason}
-              onClick={() => act({ type: "learn", projectId: project.id })}
-            >
-              <GraduationCap />
-              Learn from the reviews
-            </button>
-            {learner && <BotTag bot={learner} />}
-          </div>
-          <Reason>{reason}</Reason>
-          {!learner && (
-            <p className="missing-bot">
-              {noLearner}{" "}
-              <button
-                className="secondary"
-                onClick={() =>
-                  show({ kind: "editBot", project, kinds: ["assistant"] })
-                }
-              >
-                <Plus />
-                Create an Assistant
-              </button>
-            </p>
-          )}
-          {failed?.request.type === "learn" && <Failed {...{ failed }} />}
-        </div>
-        {lesson && (
-          <div
-            className="learning-part"
-            role="group"
-            aria-label="The last time"
-          >
-            <Last lesson={lesson} change={change} />
-            {(failed?.request.type === "close" ||
-              failed?.request.type === "reopen") && <Failed {...{ failed }} />}
-          </div>
-        )}
-        <label className="row select-project learning-weekly">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={weekly}
-            // One that is on can always be turned off.
-            disabled={!learner && !weekly}
-            onChange={(e) =>
-              act({
-                ...{ type: "weekly", projectId: project.id },
-                on: e.target.checked,
-              })
-            }
-          />
-          <span>
-            <b>Every week</b>
-            <small>
-              Ducky starts it by itself, once {weeklyPulls} pull requests were
-              merged since the last time. It counts in the limits of agents, and
-              waits for a free place and for its account.
-            </small>
-          </span>
-        </label>
-        {failed?.request.type === "weekly" && (
-          <div className="learning-part">
-            <Failed {...{ failed }} />
-          </div>
-        )}
+    <div className="learning">
+      <div className="learning-start">
+        <button
+          className="primary"
+          disabled={!learner || !!reason}
+          // A disabled button would lose the focus.
+          aria-disabled={busy || !learner || !!reason}
+          onClick={() => act({ type: "learn", projectId: project.id })}
+        >
+          <GraduationCap />
+          Learn from the reviews
+        </button>
+        {learner && <BotTag bot={learner} />}
       </div>
-    </section>
+      <Reason>{reason}</Reason>
+      {!learner && (
+        <p className="missing-bot">
+          {noLearner}{" "}
+          <button
+            className="secondary"
+            onClick={() =>
+              show({ kind: "editBot", project, kinds: ["assistant"] })
+            }
+          >
+            <Plus />
+            Create an Assistant
+          </button>
+        </p>
+      )}
+      {failed?.request.type === "learn" && <Failed {...{ failed }} />}
+      {lesson && (
+        <div className="learning-last" role="group" aria-label="The last time">
+          <Last lesson={lesson} change={change} />
+          {(failed?.request.type === "close" ||
+            failed?.request.type === "reopen") && <Failed {...{ failed }} />}
+        </div>
+      )}
+      <Choose
+        name="When does it learn?"
+        explain={<Explain of="weekly" />}
+        options={[
+          { value: "ask", name: "When I ask" },
+          // One that is on can always be turned off.
+          { value: "week", name: "Every week", disabled: !learner && !weekly },
+        ]}
+        value={weekly ? "week" : "ask"}
+        choose={(value) =>
+          act({
+            ...{ type: "weekly", projectId: project.id },
+            on: value === "week",
+          })
+        }
+      />
+      {failed?.request.type === "weekly" && <Failed {...{ failed }} />}
+    </div>
   );
 }
 

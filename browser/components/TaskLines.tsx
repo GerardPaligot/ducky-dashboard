@@ -24,7 +24,7 @@ import {
   runWords,
   screensOf,
   workOf,
-  type Line,
+  type Line as TaskLineState,
 } from "../lib/stage.ts";
 import {
   age,
@@ -43,6 +43,7 @@ import { DesignHistory } from "./DesignHistory.tsx";
 import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
 import { Findings } from "./Findings.tsx";
+import { Line } from "./Line.tsx";
 import { LocalFindings } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Overlaps } from "./Overlaps.tsx";
@@ -60,7 +61,6 @@ import { TaskRelations } from "./TaskState.tsx";
 import { TaskResults } from "./TaskResults.tsx";
 import { byHandOn, RunNotes, RunSteps } from "./TaskWorkflow.tsx";
 import { Reason, Status } from "./ui.tsx";
-import { useKeptFocus } from "./useKeptFocus.ts";
 
 type Props = PartProps & {
   drafts: Drafts;
@@ -113,8 +113,7 @@ const lines: Record<LineId, Shown> = {
   history: { title: "History", Content: HistoryLine },
 };
 
-// One line of a task. Its content is there from the first time that it opens, so that
-// nothing in it is lost once it is closed again.
+// One line of a task.
 export function TaskLine({
   id,
   line,
@@ -125,34 +124,21 @@ export function TaskLine({
 }: Props & {
   id: LineId;
   // Absent once an open line has nothing to say any more.
-  line?: Line;
+  line?: TaskLineState;
   open: boolean;
   // It was open before.
   read: boolean;
   toggle: () => void;
 }) {
-  const area = useKeptFocus<HTMLDetailsElement>("summary");
   const { title, Content } = lines[id];
   return (
-    <details className="task-line" data-line={id} open={open} {...area}>
-      <summary
-        onClick={(e) => {
-          e.preventDefault();
-          toggle();
-        }}
-      >
-        <ChevronRight aria-hidden />
-        <h3>{title}</h3>
-        <span className={line?.tone}>
-          {line?.result ?? "Nothing to show now"}
-        </span>
-      </summary>
-      {(open || read) && (
-        <div role="region" aria-label={title}>
-          <Content {...props} />
-        </div>
-      )}
-    </details>
+    <Line
+      {...{ id, open, read, title, toggle }}
+      result={line?.result ?? "Nothing to show now"}
+      tone={line?.tone}
+    >
+      <Content {...props} />
+    </Line>
   );
 }
 

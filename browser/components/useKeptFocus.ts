@@ -11,7 +11,10 @@ export function useKeptFocus<T extends HTMLElement>(target: string) {
     const now = document.activeElement;
     // A button that was just disabled has the focus for one more moment.
     if (focused.current && (now === document.body || now?.matches(":disabled")))
-      ref.current?.querySelector<HTMLElement>(target)?.focus();
+      // An answer does not move the page that the owner reads.
+      ref.current
+        ?.querySelector<HTMLElement>(target)
+        ?.focus({ preventScroll: true });
   });
   return {
     ref,

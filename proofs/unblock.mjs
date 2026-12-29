@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // The demo plays the server, so nothing here starts an agent or sends it a message.
 const answered = "Read the weather of my town";
@@ -22,28 +23,27 @@ await proveDemo(async (demo) => {
   };
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
-  const setting = page.getByRole("combobox", {
-    name: "Who answers a blocked agent?",
-  });
-  const box = map.getByRole("listitem").filter({ has: setting });
+  const blockedLine = workflowIn(page).line("Blocked agent");
+  const setting = blockedLine.choice("Who answers a blocked agent?");
+  const box = blockedLine.at;
   const workflowOf = async (project) => {
     await visit("projects/" + project);
     await tabs.getByText("Workflow").click();
-    await setting.waitFor();
+    await blockedLine.open();
   };
 
   // A project does as My team until the owner changes it, and My team says You.
   await workflowOf("recipes");
-  assert.equal(await setting.inputValue(), "team");
-  assert.deepEqual(await setting.locator("option").allTextContents(), [
+  await setting.is("Same as My team");
+  assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
     ...["Same as My team", "You", "Chief of Staff"],
   ]);
   await box.getByText("My team says You.").waitFor();
-  await box.getByText("you answer its agent").waitFor();
+  await blockedLine.stateIs("You");
   await area("setting-team", box);
   const chooseLead = async () => {
-    await setting.focus();
-    await keyboard.press("C");
+    await setting.value("Chief of Staff").focus();
+    await keyboard.press("Enter");
     await dialog
       .getByRole("heading", {
         name: "Let the Chief of Staff answer in recipes?",
@@ -61,22 +61,23 @@ await proveDemo(async (demo) => {
   await button("Cancel").focus();
   await keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
-  assert.equal(await setting.inputValue(), "team");
-  assert(await focused(setting));
+  await setting.is("Same as My team");
+  assert(await focused(setting.value("Chief of Staff")));
   await chooseLead();
   await button("Let it answer").focus();
   await keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
   await said("The Chief of Staff answers from now on");
-  assert.equal(await setting.inputValue(), "lead");
-  assert(await focused(setting));
+  await setting.is("Chief of Staff");
+  assert(await focused(setting.value("Chief of Staff")));
   await area("setting", box);
   // The way back asks nothing.
-  await keyboard.press("Y");
+  await setting.value("You").focus();
+  await keyboard.press("Enter");
   await said("You answer from now on");
   assert.equal(await dialog.count(), 0);
-  assert.equal(await setting.inputValue(), "you");
-  await setting.selectOption("team");
+  await setting.is("You");
+  await setting.value("Same as My team").click();
   await said("Same as My team from now on");
   assert.equal(await dialog.count(), 0);
 
@@ -88,10 +89,9 @@ await proveDemo(async (demo) => {
   await button("Delete bot").click();
   await dialog.waitFor({ state: "detached" });
   await tabs.getByText("Workflow").click();
+  await blockedLine.open();
   await box.getByText("This project has no Chief of Staff.").waitFor();
-  assert(
-    await setting.locator("option", { hasText: "Chief of Staff" }).isDisabled(),
-  );
+  assert(await setting.value("Chief of Staff").isDisabled());
   await area("no-bot", box);
   await box.getByRole("button", { name: "Create a bot" }).click();
   await button("Create bot").click();

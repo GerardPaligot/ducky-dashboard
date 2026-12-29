@@ -12,6 +12,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, openLine, pairedDevice } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 import { useTheme, viewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const start = "Start with a design";
 
@@ -323,10 +324,11 @@ await proveDemo(async (demo) => {
   // Here the owner chose to approve the designs.
   await visit("projects/recipes");
   await tabs.getByText("Workflow").click();
-  await map
-    .getByRole("combobox", { name: "Who approves the design?" })
-    .selectOption({ label: "You" });
-  await map.getByText("You approve each design.").waitFor();
+  const workflow = workflowIn(page);
+  await workflow.line("Design").open();
+  const approver = workflow.choice("Who approves the design?");
+  await approver.value("You").click();
+  await approver.is("You");
   await tabs.getByText("Tasks", { exact: false }).first().click();
   await map.getByText("Plan the meals of a week").click();
   await openLine("Design");

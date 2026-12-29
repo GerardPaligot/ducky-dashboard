@@ -8,6 +8,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { press, teamOf, touchable } from "./lib/team.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const starts =
   "After you start a bot, the workflow opens the pull request, starts 2 reviews, asks for the fix of the findings, and starts a final check by itself. You merge.";
@@ -116,8 +117,9 @@ const careful = proveDemo(async (demo) => {
 
   // Here the Chief of Staff merges after the final check, which is off.
   await openTab("plants", "workflow");
-  await map.getByRole("switch", { name: /Use this workflow/ }).click();
-  await map.getByText("Off", { exact: true }).waitFor();
+  const { onOff, toggle } = workflowIn(demo.page);
+  await toggle.click();
+  await onOff("Off");
   await openTab("plants");
   const count = await bots.count();
   await button("Follow My team").click();
@@ -169,7 +171,7 @@ const adding = proveDemo(async (demo) => {
   await views("add-own");
   await button("Change bots").click();
   await picked("Judge").uncheck();
-  await says("“Everything else ended” loses Judge, becomes empty");
+  await says("“Final check” loses Judge, becomes empty");
   await narrow();
   await touchable(dialog.locator(".picked-bot"));
   await wide();
@@ -180,8 +182,10 @@ const adding = proveDemo(async (demo) => {
   await bot("Builder").waitFor();
   assert.equal(await bot("Judge").count(), 0);
   await tabs.getByText("Workflow").click();
-  await map.getByText("On", { exact: true }).waitFor();
-  assert.equal(await map.getByLabel("Who merges?").inputValue(), "you");
+  const { line, onOff } = workflowIn(page);
+  await onOff("On");
+  await line("Merge").open();
+  await line("Merge").choice("Who merges?").is("You");
   await button("My team").click();
   await followers.filter({ hasText: "pantry" }).waitFor();
 

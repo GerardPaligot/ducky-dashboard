@@ -149,7 +149,7 @@ A folder that is not on GitHub works like any other project, until its last step
 For example, you have a folder `clock` with a small web page. It was never pushed.
 
 1. Choose **Add project**, then the folder `clock`. **Code** and **Tasks** are **None** already. Choose **Add**.
-2. In the **Team** tab, create a bot that writes the code and one that reviews it. A **Chief of Staff** is needed only for the final check. In the **Workflow** tab, choose who reviews, put the Chief of Staff under **Everything else ended**, then turn on **Use this workflow**.
+2. In the **Team** tab, create a bot that writes the code and one that reviews it. A **Chief of Staff** is needed only for the final check. In the **Workflow** tab, open **Review** and choose who reviews, open **Final check** and choose the Chief of Staff, then turn the workflow on.
 3. In the **Overview** tab, choose **New work**. Write a title, such as "Show the time in two cities", and what the agent must do. Choose **Start**.
 4. The bot commits its work in a worktree of its own. The reviewers read it, their findings are fixed, and the Chief of Staff checks the result. All of this [happens in Ducky](#review-in-ducky-before-the-pull-request).
 5. You get one notification, and the task is in **Needs you** as **Finished on this Mac**. It has the name of the branch, its last commit, the files that changed and the answer of the final check.
@@ -499,7 +499,7 @@ When you delete a bot, the second choice is **Leave it out here**. The other pro
 
 To add some words for one project, open the bot, choose **Change** and write them in **More instructions for this project**. They come after the instructions of My team, and the bot still follows. This asks nothing. Both texts together have the same limit as the instructions of one bot.
 
-The tabs **Team** and **Workflow** say what is the project's own, what is different, and what is left out. **Use My team again** shows the differences, then brings back the version of My team. A bot that comes back has its earlier history. **My team** shows the exceptions of all the projects in one list.
+The tab **Team** says what is the project's own, what is different, and what is left out. At the top of the tab **Workflow**, **Follows My team** or **Changed here** says the same about the workflow, with a button that shows the differences. **Use My team again** shows the differences, then brings back the version of My team. A bot that comes back has its earlier history. **My team** shows the exceptions of all the projects in one list.
 
 **Stop following** keeps the bots and the workflow that the project has now. A change of My team does not change it any more.
 
@@ -544,7 +544,7 @@ For a task that needs thought, a bot first writes a short tech design. Nothing i
 To start:
 
 1. Open a task, choose **Start**, or **New agent** under **More**, and choose the bot that builds it. It must write code from a task, such as an **Implementer** that writes the code.
-2. Turn on **Start with a design**. It is already on if the workflow has a bot at [**A task starts**](#start-each-task-with-a-design), and you can turn it off for this task. Below, you see who writes the design, who approves it, and who builds from it. If the project has no **Architect**, choose **Create a bot**. The form keeps what you wrote. If it has several, choose one.
+2. Turn on **Start with a design**. It is already on if the workflow has a bot in its line [**Design**](#start-each-task-with-a-design), and you can turn it off for this task. Below, you see who writes the design, who approves it, and who builds from it. If the project has no **Architect**, choose **Create a bot**. The form keeps what you wrote. If it has several, choose one.
 3. Under **Which direction should Sage take?**, where Sage is the name of your bot, write the approach that you expect or one to avoid. You can leave it empty. The bot then compares two approaches and recommends one. If you turn the switch off, the form gives back what you wrote before.
 4. Choose **Start Sage**. The two bots work in the same worktree, one after the other, so they need the same tool. If they do not have it, the form says so, and **Details** changes one of them for this time. With **Start later** in **Details**, the start [waits](#plan-an-agent-for-later) like any other. Its card says who writes the design and who approves it.
 
@@ -586,24 +586,24 @@ In a run without a project, a bot does not write a file. **Write the design** th
 
 You can choose once that every task of a project starts with a design. It does not matter who starts the task: you in the form, a planned agent, or a step of a plan of the Chief of Staff.
 
-1. Open the project, choose **Workflow**, and add an **Architect** to **A task starts**. This trigger takes one bot. It is empty at first, and nothing changes while it is empty.
-2. Turn **Use this workflow** on. While it is off, as it is at first, each task starts with the code.
+1. Open the project, choose **Workflow**, open the line **Design** and choose an **Architect**. This step takes one bot. It is on **Nobody** at first, and each task then starts with the code.
+2. Turn the workflow on. While it is off, as it is at first, each task starts with the code.
 3. Under **Who approves the design?**, look at [who approves](#choose-who-approves-a-design).
-4. If the Architect and a bot that writes the code do not use the same tool, the trigger says so. Change the tool of one of them, because they work in the same worktree.
+4. If the Architect and a bot that writes the code do not use the same tool, the line says **Cannot work** and why. Change the tool of one of them, because they work in the same worktree.
 
 - The steps of a task then show the design and its approval before the code, with the bot of each one. They are in the line **Design** until the code starts, and then in the line **Steps**.
 - In the form, turn **Start with a design** off for a task that does not need one. The task then says **Without a design** and why.
 - The Chief of Staff can leave out the design of a small task in [its plan](#read-change-and-approve-a-plan), with a reason.
 - A task that waits for this one waits for its code or its merge. The end of the design does not count.
 - The bot of the design and the one that reads it count in [the agents at the same time](#choose-how-many-agents-run-at-the-same-time) and wait for [an account that is almost used](#wait-for-an-account-that-is-almost-used), like other work.
-- The trigger is in [My team](#set-up-your-team-once) too.
+- The line is in [My team](#set-up-your-team-once) too. Each project chooses who approves.
 - A change applies to the next tasks. One that already started keeps its steps.
 
 **Use a strong model for the design, and a cheaper one for the code.** The second part of a design leaves few choices open, so the bot that follows it can have a weaker model. Give the **Architect** your best model and a high reasoning level, and give the **Implementer** a cheaper model. Each bot keeps its own model, and Ducky never changes it. Then look at [the costs with and without a design](#see-what-the-work-costs) to know if it helps in your project. Nobody can promise that it does.
 
 ### Choose who approves a design
 
-In **Workflow**, the box **A task starts** has **Who approves the design?**. Until you choose, it is the **Chief of Staff** if the project has one, and **You** otherwise. The page says which one applies. It does not depend on [**Who merges?**](#let-ducky-merge). While the workflow is off, you approve.
+In **Workflow**, the line **Design** has **Who approves the design?** once an Architect is there. Until you choose, it is the **Chief of Staff** if the project has one, and **You** otherwise. The page shows which one applies. It does not depend on [**Who merges?**](#let-ducky-merge). While the workflow is off, you approve.
 
 The Chief of Staff reads the task, the design and the code that the design is about. It runs no test, no build and nothing else of the project. It answers the open questions of the design itself. Then it gives one answer with its reason:
 
@@ -719,7 +719,7 @@ The agent needs a way to take an image. If the project does not explain one, wri
 
 ### Review the interface
 
-A **Designer** looks at the screens that a pull request changes. Before you merge, it finds what does not look or behave like the rest of the screen and the rest of the app. Its method is in the prompt, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot**, then choose **Review interface** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other). There, **When does it review?** can [limit it to the files of the interface](#skip-a-reviewer-that-the-change-does-not-need).
+A **Designer** looks at the screens that a pull request changes. Before you merge, it finds what does not look or behave like the rest of the screen and the rest of the app. Its method is in the prompt, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot**, then choose **Review interface** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other). There, its rule can [limit it to the files of the interface](#skip-a-reviewer-that-the-change-does-not-need).
 
 It does not write the technical design of a task. That is the work of an [Architect](#start-a-task-with-a-design).
 
@@ -939,15 +939,32 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/workflow).
 
-1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
-   - **A task starts** takes an Architect, which [writes a design](#start-each-task-with-a-design) before the code. It is empty at first.
-   - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request): a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can be of the same kind, because their instructions can differ. The same bot cannot be there twice. Each one can review always, or [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
-   - **A review has findings** takes **The bot that wrote the code**, or an Implementer. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
-   - **A pull request has conflicts** takes **The bot that wrote the code**, or an Implementer. It is not a step, because conflicts can come at any time. It is empty at first.
-   - **Everything else ended** takes a Chief of Staff, for a [final check](#end-with-a-final-check) of the work. It is empty at first.
-   - An empty trigger starts nothing.
-2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
-3. Turn the workflow of the project on. It is off at first.
+1. Open a project and choose **Workflow**. The page has one line for each step, in the order of the work. The mark of a line says if the step is on, off or needs you, and the text at its end says who does it now. Select a line to open it and to change it.
+
+   | Line             | What you choose there                                                                                                                                                                                                                                                                  |
+   | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | **Design**       | An Architect, which [writes a design](#start-each-task-with-a-design) before the code, and who approves it. It is on **Nobody** at first.                                                                                                                                              |
+   | **Code**         | Nothing. You choose this bot when you start a task.                                                                                                                                                                                                                                    |
+   | **Pull request** | If it opens **By itself** or if **You open it**. By itself, Ducky asks the bot that wrote the code. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you. |
+   | **Review**       | The bots that review, [when each one does](#skip-a-reviewer-that-the-change-does-not-need), [how many can](#choose-how-many-bots-review-a-pull-request), and [where they review](#review-in-ducky-before-the-pull-request).                                                            |
+   | **Findings**     | Who gets them: **The bot that wrote the code**, an Implementer or nobody. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The line names those that cannot.                                                                                    |
+   | **Final check**  | A Chief of Staff that [checks the work at the end](#end-with-a-final-check), and who fixes a failed CI. It is on **Nobody** at first.                                                                                                                                                  |
+   | **Merge**        | [Who merges](#let-ducky-merge), and the files that always ask you.                                                                                                                                                                                                                     |
+
+   Three more lines are under **At any time**, because they are not steps:
+
+   | Line                       | What you choose there                                                                                                               |
+   | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+   | **Conflicts**              | Who fixes the conflicts of a pull request: **The bot that wrote the code**, an Implementer or nobody. It is on **Nobody** at first. |
+   | **Blocked agent**          | [Who answers an agent](#let-the-chief-of-staff-answer-a-blocked-agent) that failed or that stopped before its step is done.         |
+   | **Rules from the reviews** | An agent that [learns from the reviews](#ask-an-agent-to-learn).                                                                    |
+   - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
+   - A change is saved at once. If Ducky refuses it, the line says why and shows the earlier choice again.
+   - The icon beside a name explains it in a few words, with a link to its part of this guide. It opens with the mouse, the keyboard or a tap, and Escape closes it.
+   - A step that cannot work says **Cannot work**. Open its line to read why, and to solve it. If a bot got another kind that does not fit any more, choose **Remove it here**.
+
+2. Beside the title, choose [how many agents run at the same time](#choose-how-many-agents-run-at-the-same-time) in this project.
+3. Turn the workflow on, with the switch beside the title. It is off at first. While it is off, no bot starts by itself after another one, none fixes conflicts, and Ducky merges nothing, also for a task that already started. The lines stay readable, and you can change them.
 4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. A bot that reviews the architecture is selected only while **Start with a design** is on. If you select it or leave it out yourself, your choice stays. Without any reviewer, there is no review, and the task is ready once its pull request is open. The form says so before you start. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
 5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it. When a bot starts, Ducky also adds how to send its [report](#read-the-reports-of-the-bots).
 
@@ -965,7 +982,7 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow**, under **More**, ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. A Guardian with [an older security problem](#what-is-never-public) still sends its own. **Dismiss**, in the same place, only takes a ready task out of **Needs you**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
-- A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
+- A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its step, which can then be on **Nobody**.
 - When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. It also waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow, and every design that waits for the Chief of Staff, for a message or for its builder. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
@@ -993,7 +1010,7 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 
 The Chief of Staff can check at the end that the work is really finished. You then do not have to look for a comment that nobody answered. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/board): one task was sent back, one asks you with an answer that is ready to send, one asks you and recommends to merge, one is ready to merge after you answered its question, and one was merged by Ducky and has something to try yourself.
 
-Open a project, choose **Workflow**, then choose a teammate under **Everything else ended**. Only a **Chief of Staff** fits. If there is none, the page offers to create it. A task that already started does not get this step.
+Open a project, choose **Workflow**, open the line **Final check** and choose a teammate. Only a **Chief of Staff** fits. If there is none, the page offers to create it. A task that already started does not get this step.
 
 - The check starts when every other step ended, the pull request has no conflict and its CI ended, also when CI failed.
 - Each check is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), which has the instructions and the model of this teammate. It reads the whole change again each time, and none of its earlier answers counts as a proof. While it checks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
@@ -1004,7 +1021,7 @@ Open a project, choose **Workflow**, then choose a teammate under **Everything e
 It gives one answer, for one commit, with a reason and with [what it decided](#what-the-chief-of-staff-decides-alone):
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
-- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **If CI failed** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
+- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
 - **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule left out](#skip-a-reviewer-that-the-change-does-not-need). Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
 
@@ -1102,13 +1119,13 @@ A task or a plan that you approved before these rules gets them at its next fina
 
 ### Let Ducky merge
 
-In **Workflow**, the last box has **Who merges?**. It is **You** until you change it. With **Chief of Staff**, Ducky merges the pull request after the answer **Merge**. The agent never merges. Ducky does it, after its own checks.
+In **Workflow**, the line **Merge** has **Who merges?**. It is **You** until you change it. **Chief of Staff** needs a bot in the line **Final check**. With **Chief of Staff**, Ducky merges the pull request after the answer **Merge**. The agent never merges. Ducky does it, after its own checks.
 
 Ducky also [completes an issue](#complete-a-task-that-needs-no-pull-request) whose result needs no pull request.
 
-**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is already selected. If your project had this setting before, the box offers it once, but only if you never chose who answers a blocked agent, in the project or in **My team**.
+**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is already selected. If your project had this setting before, the line offers it once, but only if you never chose who answers a blocked agent, in the project or in **My team**.
 
-The box helps you decide. It shows the last ten answers with their decisions, how many were decided without you, and how many times you merged after **Merge** without asking for a change.
+To help you decide, **See the last answers of the final check** leads to the tab [**Results**](#see-how-the-work-of-a-project-goes). It has the last ten answers with their decisions, how many were decided without you, and how many times you merged after **Merge** without asking for a change.
 
 - **To go back**, choose **You**, or remove the bot of the final check. No merge starts after that, also when the answer was already given. Ducky cannot take back a merge that GitHub already received.
 - **For one task**, select **I merge this one myself** when you start it.
@@ -1187,7 +1204,7 @@ Where **Who merges?** is **Chief of Staff**, Ducky starts an agent of a workflow
 This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, and the bot that builds it after the approval of the Chief of Staff. An agent that waits for your input counts, and so does one whose tool does not answer. One that waits inside its turn with a question that [its task handles](#when-an-agent-asks) does not count until its answer goes out, because it would hold back the one that answers. So you can see more open agents than the limit. An agent that you start with a click never waits and never counts.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
-- **For one project**, open the project, choose **Workflow**, then **Agents at the same time**. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
+- **For one project**, open the project, choose **Workflow**, then **Agents at the same time** beside the title. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
 
 When several starts wait, the one that has waited the longest goes first, in all the projects together. A start that waits only for the limit of its project does not hold back the other projects.
 
@@ -1215,8 +1232,8 @@ A start that waits says which account and how much it used, for example **The Cl
 
 Each reviewer uses your subscription, and the task waits for it. A reviewer can start only when the change needs it. For example, a bot that looks for slow pages has nothing to say about a change of the documentation.
 
-1. Open a project and choose **Workflow**. Under **A pull request opens**, each reviewer has **When does it review?**. It is **Always** until you change it.
-2. Choose **Only when**. Write the files and folders that this reviewer is for, one on each line, or choose **Everything except documentation**. You can also write how many lines must change at least. With a list and a number, both must be true.
+1. Open a project, choose **Workflow** and open the line **Review**. Beside each reviewer, you see its rule, such as **Always**, **Not for documentation** or **20 lines or more**. It is **Always** until you change it.
+2. Select the rule, then **Only when**. Write the files and folders that this reviewer is for, one on each line, or choose **Everything except documentation**. You can also write how many lines must change at least. With a list and a number, both must be true.
 3. Look at the example under the form. **It would have skipped 5 of the last 50 merged pull requests** follows what you write, with some files that are in the list and some that are not.
 4. Choose **Save**.
 
@@ -1226,7 +1243,7 @@ Each reviewer uses your subscription, and the task waits for it. A reviewer can 
 | `*.sql`          | Every SQL file, in any folder.                                      |
 | `!docs/`         | Takes this folder away. Without another kind of line, all is added. |
 
-- One reviewer always reviews, so that no work goes without a review. It is the first one of the kind **Reviewer**, or the first of the list. This also counts for one task, among the reviewers that you keep.
+- One reviewer always reviews, so that no work goes without a review. Its rule cannot change. It is the first one of the kind **Reviewer**, or the first of the list. This also counts for one task, among the reviewers that you keep.
 - A renamed file counts with its old and its new name. A deleted file counts too. The number is the added and the removed lines together.
 - Ducky decides just before the first review, and again if the pull request gets a new commit before it. If GitHub does not give every file, all the reviewers start.
 - A skipped reviewer starts no agent and takes no place. Under **Steps**, the task says **Skipped: only documentation changed**, and offers **Start it anyway**.
@@ -1241,7 +1258,7 @@ If you go back to a release of Ducky without this setting, every reviewer starts
 
 By default, the pull request opens first and the bots review it on GitHub. A project can do it the other way around: the bots review and fix the work on this Mac, and GitHub gets one finished pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/songs/tasks).
 
-Open a project, choose **Workflow**, then **Where do the bots review?** under **A pull request opens**, or under **The work is committed** when it is **In Ducky first**. It is **On GitHub** until you change it. In a project [without GitHub](#use-a-project-without-github), the bots always review in Ducky, and no pull request follows.
+Open a project, choose **Workflow**, open the line **Review** and look at **Where do the bots review?**. It is **On GitHub** until you change it. With **In Ducky first**, the lines **Review** and **Findings** come before **Pull request**. In a project [without GitHub](#use-a-project-without-github), the bots always review in Ducky, and no pull request follows.
 
 |                            | On GitHub                                                      | In Ducky first                                                |
 | -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -1264,7 +1281,7 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
 3. The bot that fixes the findings gets all of them in one message. It fixes each one and names the commit, or refuses it and gives the reason.
-4. The pull request opens when every finding has an answer. If you did not select **Open the pull request without asking me**, the task waits until you choose **Open PR**.
+4. The pull request opens when every finding has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
 You can also choose **Open PR** while the bots review, as long as nobody changed the worktree since the commit. The review goes on in Ducky and no second pull request opens. While a bot fixes the findings, wait until it ends.
 
@@ -1283,7 +1300,7 @@ If the bot ends without an answer to each finding, the task needs you:
 
 #### The summary in the pull request
 
-With **Add a summary to the pull request**, the description says how many findings were fixed, and lists each one that was not fixed with its reason. If they are too long for the description, Ducky shortens them. When there are too many, the last line says how many are only in Ducky. Of a refused finding about a secret, it does not give the reason. It names no bot. Everyone who can read the repository can read it. Turn it off if the pull request must not say that bots reviewed it.
+With **Add a summary to the pull request**, in the line **Pull request** of the workflow, the description says how many findings were fixed, and lists each one that was not fixed with its reason. If they are too long for the description, Ducky shortens them. When there are too many, the last line says how many are only in Ducky. Of a refused finding about a secret, it does not give the reason. It names no bot. Everyone who can read the repository can read it. Turn it off if the pull request must not say that bots reviewed it.
 
 #### A secret in a commit
 
@@ -1297,9 +1314,9 @@ A finding about a secret stays **Open** after its fix, because the secret is sti
 
 ### Choose how many bots review a pull request
 
-Open a project, choose **Workflow**, then **Reviewers for one task**, from 1 to 10. It is 6 until you change it.
+Open a project, choose **Workflow**, open the line **Review**, then choose **Reviewers for one task**, from 1 to 10. It is 6 until you change it.
 
-- When **A pull request opens** has this number of bots, it is full. Remove a bot, or choose a higher number.
+- When this number of bots review, the other bots cannot be selected, and the line says why. Remove a bot, or choose a higher number.
 - You cannot choose a number below the bots that are there. The menu says how many to remove first.
 - A new number applies to the next tasks. A workflow that already runs, and a planned agent, keep the reviewers that you approved.
 - This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. Ducky still sends the findings of all of them once.
@@ -1472,7 +1489,7 @@ An agent of a workflow can fail, or stop before its step is done, often with a s
 
 You choose this once for all your projects. In **My team**, **Who answers a blocked agent?** is **You** until you choose **Chief of Staff**. The change counts at once in each project that does as My team. Ducky asks you to confirm it, and names those projects and the ones where nothing changes.
 
-A project can do something else. Open it and choose **Workflow**. The box **An agent stops before its step is done** has the same question:
+A project can do something else. Open it, choose **Workflow** and open the line **Blocked agent**. It has the same question:
 
 - **Same as My team**, until you choose something else. The page says who answers then. This is also so in a project that has its own bots.
 - **You** or **Chief of Staff** stays when My team changes.
@@ -1718,7 +1735,9 @@ Each number says how much it changed since the period before, with the same numb
 
 **The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none. When Ducky counts for less than these days, the page says since when, because the older steps and their cost are missing there.
 
-**The Chief of Staff** says how many final checks ended with **Merge**, **Send back**, **Ask a reviewer** or **Ask you**. **Decided without you** uses the same rule as the [history of the setting](#let-ducky-merge). A check without an answer decided nothing. An answer that you had changed in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task) counts as one more, and not as decided without you. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
+**The Chief of Staff** says how many final checks ended with **Merge**, **Send back**, **Ask a reviewer** or **Ask you**. **Decided without you** uses the same rule as the last answers below. A check without an answer decided nothing. An answer that you had changed in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task) counts as one more, and not as decided without you. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
+
+Below, **The last answers** has the ten last final checks, whatever days you chose. Open one to read its reason, its decisions and what happened next, and to go to its task. They help you to choose [who merges](#let-ducky-merge).
 
 ### What each number means
 
@@ -1797,11 +1816,11 @@ Open a project and choose **Results**. At the end, **What the reviewers bring** 
 
 ### Ask an agent to learn
 
-The project needs an [Assistant](#create-the-bots-of-a-project). Without one, the page offers to create it. In the tab **Workflow**, choose **Learn from the reviews**.
+The project needs an [Assistant](#create-the-bots-of-a-project). Without one, the page offers to create it. In the tab **Workflow**, open the line **Rules from the reviews** and choose **Learn from the reviews**.
 
 One new agent starts with the settings of the Assistant. It is not your conversation with it, and it counts in no limit. It reads the pull requests that were merged since the last time, 50 at most. At least three must be new. It proposes at most five rules, and only for a mistake that came back in at least three pull requests and was fixed there. It can also propose to remove a rule that nobody needs any more. When nothing is worth a rule, the page says so.
 
-Turn on **Every week** if Ducky must start it by itself. It is off until you choose it. It then starts when seven days passed since the last time and ten pull requests were merged since. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. While it waits, the page says why. It also waits while [fewer than 500 GitHub points are left](#when-few-github-requests-are-left). A click on **Learn from the reviews** still works then.
+Under **When does it learn?**, choose **Every week** if Ducky must start it by itself. It is **When I ask** until you change it. It then starts when seven days passed since the last time and ten pull requests were merged since. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. While it waits, the page says why. It also waits while [fewer than 500 GitHub points are left](#when-few-github-requests-are-left). A click on **Learn from the reviews** still works then.
 
 If the agent ends without an answer, or its tool does not show the project any more, the project says so under **Needs you**, with the reason. Open it, choose **Close**, then ask again. Nothing is lost, because the next agent reads the same pull requests. An agent at work can be closed only while its tool does not answer. Otherwise, stop the agent first.
 
@@ -1823,7 +1842,7 @@ Choose **Apply** when you decided about each rule and accepted at least one. The
 
 The agent writes the rules, shows that each new test or check finds the mistake, and opens one pull request. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, it goes on from there. **Only you merge this pull request**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge), because every later agent follows these rules.
 
-The tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
+The line **Rules from the reviews** in the tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
 
 ### What the agent can read and do
 

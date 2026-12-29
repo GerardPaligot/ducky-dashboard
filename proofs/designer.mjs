@@ -3,6 +3,7 @@ import { profileOf } from "../shared/schema/profiles.ts";
 import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // The bot that looks at the screens, from its form to its answer.
 await proveDemo(async (demo) => {
@@ -52,32 +53,29 @@ await proveDemo(async (demo) => {
 
   // It reviews with the others, and only when a file of the interface changed.
   await tabs.getByText("Workflow").click();
-  const opens = map.getByRole("listitem", {
-    name: "A pull request opens",
-    exact: true,
-  });
-  const adding = opens.getByRole("combobox", { name: /^Add a bot/ });
-  const chosen = opens.locator(".chosen-bot");
-  await adding.selectOption({ label: "Reviewer" });
-  await chosen.first().waitFor();
+  const reviewing = workflowIn(page).line("Review");
+  await reviewing.open();
+  await reviewing.bot("Reviewer").click();
   // The page takes no other change of the workflow until then.
   await page.getByText("Workflow saved").waitFor();
-  await adding.focus();
-  await page.keyboard.press("E");
-  await chosen.nth(1).waitFor();
-  assert.match(await chosen.nth(1).innerText(), /^Eye · Review the interface/);
+  await later(page.locator(".toast"), { state: "hidden" });
+  await reviewing.bot("Eye").focus();
+  await page.keyboard.press("Enter");
+  await reviewing.rule("Eye").waitFor();
+  await reviewing.bot("Eye").and(page.locator(":focus")).waitFor();
   await later(page.locator(".toast"), { state: "hidden" });
   const rule = map.getByRole("region", { name: "When Eye reviews" });
-  await rule.getByLabel("When does it review?").focus();
-  await page.keyboard.press("O");
+  await reviewing.rule("Eye").focus();
+  await page.keyboard.press("Enter");
+  await rule.getByRole("button", { name: "Only when" }).focus();
+  await page.keyboard.press("Enter");
   await rule.getByLabel("A changed file is in this list").focus();
   await page.keyboard.type("app/src/main/res/");
   await rule.getByRole("button", { name: "Save", exact: true }).focus();
   await page.keyboard.press("Enter");
   await page.getByText("Choice saved").waitFor();
-  await rule.getByText(/It reviews only when a changed file/).waitFor();
-  await views("workflow", map, opens);
-  await views("workflow-rule", map, rule);
+  await reviewing.rule("Eye").getByText("Files in its list").waitFor();
+  await views("workflow", map, reviewing.at);
 
   // Its button on a pull request. The method comes before the words of the bot.
   await visit("projects/browser/tasks/1000");

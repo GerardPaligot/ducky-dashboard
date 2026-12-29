@@ -15,16 +15,13 @@
   justify-content: space-between;
   margin-block: 0 8px;
 }
-.lesson-part,
-.learning-part {
+.lesson-part {
   padding: 14px 16px;
   overflow-wrap: anywhere;
 }
 .lesson ol,
 .lesson ol > li + li,
-.lesson ol + .lesson-part,
-.learning-part + *,
-.learning-weekly {
+.lesson ol + .lesson-part {
   border-top: 1px solid var(--stroke);
 }
 .lesson b.name {
@@ -68,10 +65,9 @@
 .lesson-actions,
 .learning-start {
   gap: 8px;
-  margin-top: 12px;
 }
-.learning-start + small {
-  margin-top: 8px;
+.lesson-actions {
+  margin-top: 12px;
 }
 .lesson-actions + small {
   margin-top: 10px;
@@ -88,24 +84,12 @@
   padding-left: 0;
   color: var(--accent);
 }
-.lesson .failed,
-.learning .failed,
-.learning .missing-bot {
+.lesson .failed {
   margin-top: 10px;
 }
-.learning-part > p + *,
-.learning-part > .status + * {
-  margin-top: 10px;
-}
-.learning-weekly {
-  align-items: start;
-}
-/* What it does must be read before it is on. */
-.learning-weekly :is(b, small) {
-  white-space: normal;
-}
-.learning > h2:focus {
-  outline: none;
+.learning-last {
+  display: grid;
+  gap: 8px;
 }
 /* Under the zeros of the other rows. */
 .brought .finding-count {
@@ -137,8 +121,7 @@
     background-repeat: no-repeat;
   }
   .lesson-actions > button,
-  .lesson-unsaved > button,
-  .learning .run-actions > * {
+  .lesson-unsaved > button {
     min-height: 40px;
   }
 }

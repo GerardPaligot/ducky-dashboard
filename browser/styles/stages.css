@@ -174,7 +174,7 @@
   width: 14px;
   height: 14px;
 }
-.task-line[open] > summary > svg {
+.task-line[open] > summary > svg:first-child {
   transform: rotate(90deg);
 }
 .task-line > summary:hover {
@@ -187,7 +187,7 @@
   font-size: 13px;
   font-weight: 560;
 }
-.task-line > summary > span {
+.task-line > summary > span:last-child {
   overflow: hidden;
   min-width: 0;
   margin-left: auto;

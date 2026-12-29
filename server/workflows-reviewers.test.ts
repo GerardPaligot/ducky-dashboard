@@ -561,10 +561,7 @@ test("One reviewer more than the project allows is refused, and so is a number b
 
   const low = await allow(4);
   assert.equal(low.status, 409);
-  assert.equal(
-    low.body.error,
-    "“A pull request opens” has 6 bots. Remove 2 first.",
-  );
+  assert.equal(low.body.error, "“Review” has 6 bots. Remove 2 first.");
   assert.equal((await save(6)).status, 200);
   // Two of them get another kind, so they do not review any more.
   const others = w.bots

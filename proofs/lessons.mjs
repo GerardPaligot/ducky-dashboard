@@ -5,6 +5,7 @@ import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, contrast, useTheme, viewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const parts = (demo) => {
   const { page, map } = demo;
@@ -29,8 +30,10 @@ const parts = (demo) => {
     });
   return {
     brought: area("What the reviewers bring"),
-    learning: area("Learn from the reviews"),
-    learn: area("Learn from the reviews").getByRole("button", {
+    learning: area(title),
+    // Its line in the workflow.
+    line: workflowIn(page).line(title),
+    learn: area(title).getByRole("button", {
       name: "Learn from the reviews",
     }),
     card,
@@ -73,7 +76,11 @@ await proveDemo(async (demo) => {
   const { page, map, nav, dialog, button, tabs, narrow, wide, fits, shot } =
     demo;
   const { brought, learning, learn, card, rule, text, choose } = parts(demo);
-  const { inCard, tab, enter, focused } = parts(demo);
+  const { inCard, tab, enter, focused, line } = parts(demo);
+  const workflow = async () => {
+    await tab("Workflow");
+    await line.open();
+  };
   const { asked, opened, openCard, leaveCard, board } = parts(demo);
   const area = areaViewsOf(demo);
   const goTo = (address) =>
@@ -140,16 +147,17 @@ await proveDemo(async (demo) => {
   await area("numbers-comments", map, brought);
 
   // One reads at a time, and the proposals wait first.
-  await tab("Workflow");
+  await workflow();
   await learning.getByText("Decide about the proposals first").waitFor();
   assert(await learn.isDisabled());
   await learning.getByText("3 proposals for you").waitFor();
-  const weekly = learning.getByRole("switch", { name: /Every week/ });
-  assert.equal(await weekly.isChecked(), false);
-  await weekly.focus();
+  await line.stateIs("3 proposals for you");
+  const weekly = line.choice("When does it learn?");
+  await weekly.is("When I ask");
+  await weekly.value("Every week").focus();
   await page.keyboard.press("Space");
   await page.getByText("Demo · It learns every week").waitFor();
-  assert(await weekly.isChecked());
+  await weekly.is("Every week");
   await readable(learning);
   await area("learning", map, learning);
 
@@ -286,7 +294,7 @@ await proveDemo(async (demo) => {
   await page.clock.runFor(1000);
   assert.equal(await dialog.count(), 0);
   assert.equal(await asked.count(), 0);
-  await tab("Workflow");
+  await workflow();
   await learning.getByText("An agent writes the 2 accepted rules").waitFor();
 
   // Its agent stopped, so the rules wait for the owner before the next lesson.
@@ -302,9 +310,8 @@ await proveDemo(async (demo) => {
   await learning.getByRole("button", { name: "Close" }).waitFor();
   await area("left", map, learning);
   await enter(learning.getByRole("button", { name: /^Show the proposals/ }));
-  const heading = learning.getByRole("heading");
   await learning.getByText("3 proposals for you").waitFor();
-  await focused(heading);
+  await focused(line.summary);
   await tab("Overview");
   await openCard();
   await card.getByText("Ready to apply").waitFor();
@@ -313,7 +320,7 @@ await proveDemo(async (demo) => {
   await demo.pickBot("Gardener");
   await button("Start Gardener").click();
   await dialog.waitFor({ state: "hidden" });
-  await tab("Workflow");
+  await workflow();
   await learning.getByText("An agent writes the 2 accepted rules").waitFor();
   await area("writing", map, learning);
   await later(learning.getByText("#95 has the 2 accepted rules"));
@@ -328,7 +335,7 @@ await proveDemo(async (demo) => {
   // The next one reads only what was merged since, and finds nothing.
   await enter(learn);
   await learning.getByText(/An agent reads \d merged pull requests/).waitFor();
-  await focused(heading);
+  await focused(line.summary);
   await area("reading", map, learning);
   await later(learning.getByText("Nothing was worth a rule"));
   await area("nothing", map, learning);
@@ -342,10 +349,10 @@ await proveDemo(async (demo) => {
 
   // Without an Assistant nothing can start, and the page says what is missing.
   await goTo("projects/recipes");
-  await tab("Workflow");
+  await workflow();
   await learning.getByText("This project has no Assistant.").waitFor();
   assert(await learn.isDisabled());
-  assert(await weekly.isDisabled());
+  assert(await weekly.value("Every week").isDisabled());
   await area("no-assistant", map, learning);
   await button("Create an Assistant").click();
   await dialog.waitFor();
@@ -428,6 +435,7 @@ await proveDemo(async (demo) => {
 await prove(async (demo) => {
   const { page, base, map, nav, dialog, button, shot } = demo;
   const { brought, learning, learn, card, rule, text, choose } = parts(demo);
+  const { line } = parts(demo);
   const { inCard, tab, enter, focused } = parts(demo);
   const { asked, opened, openCard, leaveCard, dropped } = parts(demo);
   const { board, needs } = parts(demo);
@@ -667,7 +675,7 @@ await prove(async (demo) => {
     await openCard();
     await enter(inCard("Open Workflow"));
     await card.waitFor({ state: "detached" });
-    await learning.waitFor();
+    await line.stateIs("Stopped");
     await tab("Overview");
   }
   await demo.wide();
@@ -685,6 +693,8 @@ await prove(async (demo) => {
   await page.evaluate((value) => {
     location.hash = value;
   }, link);
+  await line.stateIs("Waits to start");
+  await line.open();
   await learning.getByText("Codex is over its limit.").waitFor();
   assert.equal(new URL(page.url()).hash, `#projects/${projectId}/workflow`);
   assert.equal(await dialog.count(), 0);
@@ -694,14 +704,15 @@ await prove(async (demo) => {
   await brought.getByText(/Ducky counts since /).waitFor();
   await brought.getByRole("row").filter({ hasText: "Builder" }).waitFor();
   await tab("Workflow");
-  const weekly = learning.getByRole("switch", { name: /Every week/ });
+  await line.open();
+  const weekly = line.choice("When does it learn?");
   answers.push(refuse("This project is not in Ducky any more."));
-  await weekly.click();
+  await weekly.value("Every week").click();
   await learning
     .getByRole("alert")
     .getByText("This project is not in Ducky any more.")
     .waitFor();
-  assert.equal(await weekly.isChecked(), false);
+  await weekly.is("When I ask");
 
   // The rules that nobody wrote. GitHub does not answer, then a pull request has them.
   const launchId = crypto.randomUUID();
@@ -785,7 +796,7 @@ await prove(async (demo) => {
   say();
   await refresh();
   await learning.getByText("This project has no Assistant.").waitFor();
-  assert(await weekly.isDisabled());
+  assert(await weekly.value("Every week").isDisabled());
   assert(await learn.isDisabled());
   await tab("Results");
   await brought.getByText("1", { exact: true }).first().waitFor();
