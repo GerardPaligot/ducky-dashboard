@@ -20,9 +20,7 @@ import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Health } from "../shared/schema/health.ts";
-import { type Queue } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { lessonItem } from "../shared/lessons.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -30,6 +28,7 @@ import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
+import { waitingForAccount } from "../shared/waiting.ts";
 import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import {
   finalAnswer,
@@ -121,46 +120,6 @@ const withoutReset = 24 * 60 * 60 * 1000;
 // What the owner reads about a merge: what was decided without them.
 const detailOf = ({ answer }: Check) =>
   answer?.decisions?.length ? answer.decisions.join(" ") : answer?.reason;
-
-// The starts that wait for an account that is almost used, the longest first.
-function waitingForAccount({
-  lessons,
-  plans,
-  roadmaps = [],
-  workflows,
-}: Snapshot) {
-  const waits = (
-    state: { kind: string; note?: string; queue?: Queue },
-    item: string,
-    title: string,
-  ) =>
-    state.kind === "waiting" && state.queue?.account
-      ? [
-          {
-            ...{ account: state.queue.account, since: state.queue.since },
-            ...{ item, title, detail: state.note },
-          },
-        ]
-      : [];
-  return [
-    ...(plans?.list ?? []).flatMap(({ id, state, title }) =>
-      waits(state, planItem(id), title),
-    ),
-    ...(workflows?.runs ?? []).flatMap(({ id, state, title }) =>
-      waits(state, runItem(id), title),
-    ),
-    ...(lessons?.list ?? []).flatMap(({ projectId, state }) =>
-      waits(state, lessonItem(projectId), profileOf("lesson-finder").use),
-    ),
-    ...roadmaps
-      .filter((r) => r.state.kind === "running")
-      .flatMap(({ id, steps }) =>
-        steps.flatMap(({ state, title }) =>
-          waits(state, roadmapItem(id), title),
-        ),
-      ),
-  ].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
-}
 
 // What a new answer about a default branch changes, and what to tell the owner. From the
 // first red commit to the next one that passed, the owner hears of it once.

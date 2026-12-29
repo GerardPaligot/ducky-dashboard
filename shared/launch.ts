@@ -51,6 +51,7 @@ import {
   type Provider,
 } from "./schema/tools.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
+import { skills } from "./skills.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { codeName, codeOf, tasksOf } from "../services/index.ts";
@@ -92,14 +93,6 @@ export const reviews: ProfileId[] = profiles
 // The name that a tool shows for a launch.
 export const launchName = (profile: ProfileId) =>
   profile === "challenger" ? "interrogate" : profile;
-
-// The uses that start with a skill of dstack.
-const skills: Partial<Record<ProfileId, string>> = {
-  auto: "auto",
-  "perf-improver": "auto",
-  architect: "architect",
-  challenger: "interrogate",
-};
 
 function profilePrompt(
   {
