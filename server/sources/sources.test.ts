@@ -1692,6 +1692,20 @@ test("the overview and the page of a project share one read of a linked Asana ta
   assert.equal(reads, 1);
 });
 
+test("a linked Asana task that was withheld is read again soon", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let name = "SILO private";
+  const { readSources } = linkedSources(async (command, args) => {
+    if (args[0] !== "tasks" || args[1] !== "get") return fixture(command, args);
+    return { data: { ...task, gid: "81", name, workspace: { gid: "1" } } };
+  });
+  const linked = async () => (await readSources(["81"])).tasks[1]?.title;
+  assert.equal(await linked(), undefined);
+  name = "Open";
+  t.mock.timers.tick(15_000);
+  assert.equal(await linked(), "Open");
+});
+
 test("a related task that cannot be read does not reload the list or the other related tasks", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const refs = Array.from({ length: 40 }, (_, i) => ({ gid: String(100 + i) }));

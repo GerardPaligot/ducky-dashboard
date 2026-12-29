@@ -335,12 +335,17 @@ describe("setup", { concurrency: 6, skip }, () => {
       "127.0.0.1:4180:127.0.0.1:" + port,
       "user@server",
     ];
+    // What the owner added stays while the port does.
+    const file = f.plist("tunnel");
+    const own = readFileSync(file, "utf8").replace("=8<", "=9<");
+    writeFileSync(file, own);
     for (const port of ["4180", "4190"]) {
       const done = await f.setup([], { DUCKY_REMOTE_PORT: port });
       assert.ok(done.ok, done.text);
       // What runs, and not only what the file says.
       assert.deepEqual(f.told("tunnel").args.slice(-2), forward(port));
       assert.equal(f.told("server").env.DUCKY_REMOTE_PORT, port);
+      assert.equal(readFileSync(file, "utf8") === own, port === "4180");
     }
     assert.deepEqual(f.loaded().sort(), labels);
   });
@@ -371,8 +376,10 @@ describe("setup", { concurrency: 6, skip }, () => {
     assert.ok((await f.setup([], { DUCKY_DB: db })).ok);
     note(db, "kept");
     f.tunnel();
-    // It also starts the access from other devices again.
+    // It also starts the access from other devices again, with a file that it did not write.
+    const tunnel = readFileSync(f.plist("tunnel"), "utf8");
     assert.ok((await f.setup()).ok);
+    assert.equal(readFileSync(f.plist("tunnel"), "utf8"), tunnel);
     assert.deepEqual(f.loaded().sort(), labels);
     const removed = await f.setup(["remove"]);
     assert.ok(removed.ok, removed.text);
