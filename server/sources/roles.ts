@@ -1,3 +1,4 @@
+import { type Issue } from "../../shared/schema/issues.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
 import { Refusal } from "../refusal.ts";
@@ -140,6 +141,16 @@ export interface TasksReads {
   kept: Kept & { name: string };
 }
 
+export interface CrashesReads {
+  // The latest reports of one kind about an app.
+  reports(app: string, kind: Issue["kind"]): Promise<Issue[]>;
+  // One sample of a report.
+  trace(report: Issue): Promise<string>;
+  // An app that nobody can read is refused, before a project uses it.
+  check(app: string): Promise<void>;
+  explain(error: unknown, what?: string, readAt?: number): string;
+}
+
 // What a service gets to do its roles.
 export interface Tools {
   // Every command goes through it.
@@ -159,5 +170,9 @@ export interface Tools {
 
 // What the server half of a service exports. `services/index.ts` has the other half.
 export interface Adapter {
-  create(tools: Tools): { tasks?: TasksReads; code?: GitHubCode };
+  create(tools: Tools): {
+    tasks?: TasksReads;
+    code?: GitHubCode;
+    crashes?: CrashesReads;
+  };
 }

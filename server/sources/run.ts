@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { services } from "../../services/index.ts";
 import { repository } from "../config.ts";
 
 // The names are in lower case.
@@ -14,7 +15,6 @@ export type Read = (
   heard?: (headers: Headers) => void,
 ) => Promise<unknown>;
 
-const vitals = join(homedir(), ".agents/skills/android-vitals");
 const execute = promisify(execFile);
 
 // With --include, gh prints the headers, an empty line and the body.
@@ -40,11 +40,12 @@ export const run: Read = async (command, args, heard) => {
     heard?.(headers);
     return body;
   };
+  const { runsIn } = services.find((s) => s.runs(command)) ?? {};
   const { stdout } = await execute(
     command,
     included ? [...args, "--include"] : args,
     {
-      cwd: command === "uv" ? vitals : repository,
+      cwd: runsIn ? join(homedir(), runsIn) : repository,
       timeout: 18000,
       maxBuffer: 8388608,
       encoding: "utf8",

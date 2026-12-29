@@ -2,7 +2,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ServiceStatus } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../shared/schema/tools.ts";
-import { tasksIn } from "../../services/index.ts";
+import { crashesOf, tasksIn } from "../../services/index.ts";
 import { ago } from "./data/basics.ts";
 import { read } from "./state.ts";
 
@@ -34,7 +34,7 @@ export function servicesOf(
     ...(crashes
       ? [
           {
-            ...({ id: "playConsole", role: "crashes" } as const),
+            ...{ id: crashesOf(crashes.app).id, role: "crashes" as const },
             ...lastRead(crashes.pausedAt),
           },
         ]

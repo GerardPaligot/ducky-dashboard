@@ -1,4 +1,5 @@
 import { appId } from "../../shared/schema/services.ts";
+import { crashesOf } from "../../services/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 export const issues: Routes = ({ services }) => [
@@ -13,10 +14,7 @@ export const issues: Routes = ({ services }) => [
       try {
         return ok({ trace: await services.readTrace(app.data, id) });
       } catch {
-        return refuse(
-          502,
-          "Issue details unavailable. Refresh Android vitals.",
-        );
+        return refuse(502, crashesOf(app.data).unread);
       }
     },
   },

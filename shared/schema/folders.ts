@@ -56,7 +56,7 @@ export const folderCheck = z.object({
       workspaceName: text,
       // Its workspace or its repository is not there any more.
       gone: z.boolean(),
-      // Its app in Play Console.
+      // The app whose crashes it shows.
       app: appId.optional(),
     }),
   ),

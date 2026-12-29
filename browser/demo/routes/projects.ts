@@ -24,7 +24,11 @@ import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { withTalks } from "./talks.ts";
-import { usesTool, withServices } from "../../../shared/services.ts";
+import {
+  crashesOff,
+  usesTool,
+  withServices,
+} from "../../../shared/services.ts";
 
 function search(term: string): FoundList[] {
   const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;
@@ -333,11 +337,7 @@ export const projects: Route[] = [
     answer({ value: { paused, projectId, role } }: Call<PauseRequest>) {
       const project = projectOf(projectId);
       const service = project.services[role];
-      if (!service)
-        throw new Refusal(
-          409,
-          "This project does not use Play Console any more.",
-        );
+      if (!service) throw new Refusal(409, crashesOff());
       const pausedAt = paused ? new Date().toISOString() : undefined;
       save({
         ...project,

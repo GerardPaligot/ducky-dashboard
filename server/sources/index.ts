@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  crashesOf,
   services,
   tasksIn,
   tasksOf,
@@ -33,7 +34,6 @@ import { type Git } from "../git.ts";
 import { byKey, cached, keeps, quietly, type Late } from "./cache.ts";
 import { Paused, createGate } from "./gate.ts";
 import { createPace } from "./pace.ts";
-import { checkApp, issues, summary } from "./play-console.ts";
 import { explain, type FailureLog, type Service } from "./problems.ts";
 import {
   Withheld,
@@ -157,6 +157,7 @@ export function createSources(
   const readsIn = (source: TaskSource) => readsOf(tasksIn(source));
   const readsFor = (id: string) => readsOf(tasksOf(id));
   const code = made.get("github")!.code!;
+  const crashesFor = (app: string) => made.get(crashesOf(app).folder)!.crashes!;
   const taskStates = byKey(
     (id: string) => {
       const service = tasksOf(id);
@@ -167,14 +168,14 @@ export function createSources(
     1024,
   );
   // The key is the app, a space and the kind of its reports.
-  const vitals = byKey(
-    watchedBy("Play Console")("reports", async (key: string) => {
-      const [app, kind] = key.split(" ");
+  const vitals = byKey((key: string) => {
+    const [app, kind] = key.split(" ");
+    const load = async () => {
       gate.check("crashes", app);
-      return issues(read, app, issue.shape.kind.parse(kind));
-    }),
-    900,
-  );
+      return crashesFor(app).reports(app, issue.shape.kind.parse(kind));
+    };
+    return watchedBy(crashesOf(app).name)("reports " + key, load)();
+  }, 900);
   // One sample of each report, by its app and its ID.
   const samples = byKey(
     async (key: string) => {
@@ -184,7 +185,7 @@ export function createSources(
         .flatMap((kind) => vitals.peek(app + " " + kind) ?? [])
         .find((report) => report.id === id);
       if (!found) throw Error("Unknown issue");
-      return summary(read, app, found);
+      return crashesFor(app).trace(found);
     },
     300,
     undefined,
@@ -492,8 +493,10 @@ export function createSources(
       } else if (list) found.push(list);
     return found;
   }
-  const readApp = (app: string, reading: Reading) =>
-    follow(
+  const readApp = (app: string, reading: Reading) => {
+    const { errors: place } = crashesOf(app);
+    const { explain } = crashesFor(app);
+    return follow(
       ...([reading, "crashes", app] as const),
       () => {
         const times = kinds.flatMap(
@@ -507,17 +510,19 @@ export function createSources(
             kinds.map((kind) =>
               vitals(
                 app + " " + kind,
-                lateIn(own, "vitals", (error, readAt) =>
-                  explain("Play Console", error, { readAt, what: app }),
+                lateIn(own, place, (error, readAt) =>
+                  explain(error, app, readAt),
                 ),
               ).catch((error: unknown) => {
-                own.vitals ??= failed("Play Console", error, app);
+                if (!(error instanceof Paused))
+                  own[place] ??= explain(error, app);
                 return [];
               }),
             ),
           )
         ).flat(),
     );
+  };
   async function readSources(
     agentTaskIds: string[] = [],
     hints?: AgentHints,
@@ -882,7 +887,7 @@ export function createSources(
         if (readAt !== undefined && value !== undefined)
           caches.get(name)?.restore(key, value, readAt);
     },
-    checkApp: (app: string) => checkApp(read, app),
+    checkApp: (app: string) => crashesFor(app).check(app),
     // A list that nobody can read is refused. The name comes from the list, if it has one.
     checkTasks: (home: Home) => readsIn(home.tasks).check(home),
     closeTask: async (id: string) => completing(id).close(id),

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { type Issue } from "../../shared/schema/issues.ts";
-import { namespaceOf } from "../../shared/services.ts";
-import { Refusal } from "../refusal.ts";
-import { explain } from "./problems.ts";
-import { type Read } from "./run.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { explain } from "../../server/sources/problems.ts";
+import { type Read } from "../../server/sources/run.ts";
+import { namespaceOf } from "./index.ts";
 
 const bucket = z.enum(["0", "1-9", "10-99", "100+"]).nullish();
 

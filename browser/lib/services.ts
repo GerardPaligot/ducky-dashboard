@@ -1,4 +1,4 @@
-import { taskServices } from "../../services/index.ts";
+import { crashServices, taskServices } from "../../services/index.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { serviceIds, type ServiceId } from "../../shared/schema/services.ts";
@@ -12,7 +12,7 @@ export const noticeOf: Record<ServiceId, string> = {
   orca: "orca",
   ...Object.fromEntries(taskServices().map((s) => [s.id, s.errors])),
   github: "github",
-  playConsole: "vitals",
+  ...Object.fromEntries(crashServices().map((s) => [s.id, s.errors])),
 };
 
 const isTool = (id: ServiceId) => orchestratorId.safeParse(id).success;

@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { appId } from "../../shared/schema/services.ts";
-import { tasksIn } from "../../services/index.ts";
+import { crashServices, tasksIn } from "../../services/index.ts";
 import { foundList, type FoundList } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
@@ -223,7 +223,7 @@ export const CodeChoice = ({ repository }: { repository: string }) => (
   />
 );
 
-// The app that the owner typed, or undefined for a project without Play Console.
+// The app that the owner typed, or undefined for a project without crashes.
 export type Crashes = string | undefined;
 
 export const crashesReady = (crashes: Crashes) =>
@@ -236,6 +236,7 @@ export function CrashesChoice({
   onChange,
 }: Line & { value: Crashes; onChange: (value: Crashes) => void }) {
   const app = value?.trim();
+  const [{ example, name }] = crashServices();
   const wrong = !!app && !crashesReady(app);
   return (
     <Choice
@@ -247,7 +248,7 @@ export function CrashesChoice({
           <b>None</b>
         ) : (
           <>
-            <b>Play Console</b>
+            <b>{name}</b>
             <small className={app && !wrong ? "" : "waiting"}>
               {app && !wrong ? app : "Enter the ID of the app."}
             </small>
@@ -259,7 +260,7 @@ export function CrashesChoice({
         {(
           [
             ["None", undefined],
-            ["Play Console", value ?? ""],
+            [name, value ?? ""],
           ] as const
         ).map(([label, next]) => (
           <label key={label}>
@@ -278,7 +279,7 @@ export function CrashesChoice({
           <input
             aria-label="ID of the app"
             aria-invalid={wrong}
-            placeholder="com.example.app"
+            placeholder={example}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -287,7 +288,7 @@ export function CrashesChoice({
           />
           {wrong ? (
             <small role="alert">
-              This is not the ID of an app. It looks like com.example.app.
+              This is not the ID of an app. It looks like {example}.
             </small>
           ) : (
             <small>

@@ -18,7 +18,6 @@ type Known = Pick<Source, "access" | "command" | "name" | "tool">;
 // Everything that Ducky reads from, with the name that the page gives it.
 const all = (): Known[] => [
   ...services,
-  { name: "Play Console", command: "uv", access: "Check Play ADC access." },
   {
     name: "Paseo",
     command: "paseo",
@@ -243,9 +242,7 @@ export function createFailureLog(
 export type FailureLog = ReturnType<typeof createFailureLog>;
 
 const serviceOf = (command: string): Service | undefined =>
-  command === "uv"
-    ? "Play Console"
-    : services.find((s) => s.runs(command))?.name;
+  services.find((s) => s.runs(command))?.name;
 
 const poolOf = ([first, second]: string[]): Pool =>
   first === "api" && second !== "graphql" ? "core" : "graphql";

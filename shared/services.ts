@@ -1,4 +1,4 @@
-import { taskServices } from "../services/index.ts";
+import { crashServices, taskServices } from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import {
   type ProjectServices,
@@ -19,7 +19,7 @@ export const serviceNames: Record<ServiceId, string> = {
   ...orchestratorNames,
   ...Object.fromEntries(taskServices().map((s) => [s.id, s.label])),
   github: "GitHub",
-  playConsole: "Play Console",
+  ...Object.fromEntries(crashServices().map((s) => [s.id, s.name])),
 };
 
 // A project with the services that its tasks and its repository say.
@@ -49,13 +49,6 @@ export const concerns = (project: With, tool: OrchestratorId) =>
 // Why no new agent of a project can be in this tool.
 export const toolOff = (tool: OrchestratorId) =>
   `This project does not use ${orchestratorNames[tool]} any more. Choose another agent tool, or turn it on in the services of the project.`;
-
-// Its reports have the names of the classes of the app, which often start with less than
-// the ID, such as "com.example" for "com.example.browser".
-export const namespaceOf = (app: string) =>
-  app.split(".").slice(0, 2).join(".");
-
-export const playConsoleHome = "https://play.google.com/console";
 
 const paused = (role: "Code" | "Tasks") =>
   `${role} ${role === "Code" ? "is" : "are"} paused in this project. Turn ${role === "Code" ? "it" : "them"} on in the services of the project.`;
@@ -94,3 +87,12 @@ export function statusLine(status: ServiceStatus[]) {
     .filter(Boolean)
     .join(", ");
 }
+
+const crashNames = () =>
+  crashServices()
+    .map((s) => s.name)
+    .join(" or ");
+
+// Why the crashes of a project cannot be paused.
+export const crashesOff = () =>
+  `This project does not use ${crashNames()} any more.`;

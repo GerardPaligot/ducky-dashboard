@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { taskServices } from "../../services/index.ts";
+import { crashServices, taskServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
@@ -14,10 +14,10 @@ export const pausable = role.exclude(["agents"]);
 
 export type Pausable = z.infer<typeof pausable>;
 
-// The ID of an Android app, such as "com.example.app".
-export const appId = text
-  .max(255)
-  .regex(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/);
+// The ID of an app, in the form of the service that has its crashes.
+export const appId = text.refine((id) =>
+  crashServices().some((s) => s.isApp(id)),
+);
 
 // `resumedAt` keeps a wait from counting the time of the last pause.
 const pause = {
@@ -40,7 +40,7 @@ export const projectServices = z.object({
     ...pause,
   }),
   code: z.object({ repository: text, ...pause }),
-  // Absent when the project does not use Play Console.
+  // Absent when the project shows no crashes.
   crashes: z.object({ app: appId, ...pause }).optional(),
 });
 
@@ -51,7 +51,8 @@ export type ProjectServices = z.infer<typeof projectServices>;
 export const serviceIds = [
   ...orchestratorId.options,
   ...taskServices().map((s) => s.id),
-  ...["github", "playConsole"],
+  "github",
+  ...crashServices().map((s) => s.id),
 ];
 
 export type ServiceId = string;

@@ -22,11 +22,28 @@ export interface Service {
   runs(command: string): boolean;
   // It is an app on this computer, so its failures say nothing about the network.
   tool?: true;
+  // Where its command runs, below the home folder. Without it, in the checkout of Ducky.
+  runsIn?: string;
   tasks?: TasksWords;
+  crashes?: CrashesWords;
 }
 
 // A project, for what depends on its list and on its repository.
 type Home = Pick<DuckyProject, "repository" | "tasks">;
+
+export interface CrashesWords {
+  id: string;
+  errors: string;
+  // Whether this is the ID of an app there.
+  isApp(app: string): boolean;
+  example: string;
+  // What its list has.
+  shows: string;
+  // Why the page has no details of a report.
+  unread: string;
+  // The start of the instructions of an agent about a report.
+  prompt(kind: string, id: string): string;
+}
 
 export interface TasksWords {
   // What the page calls the service of this role, and its ID there.

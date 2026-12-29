@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { taskServices } from "../../services/index.ts";
+import { crashServices, taskServices } from "../../services/index.ts";
 import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
@@ -49,7 +49,8 @@ const errors: z.ZodType<Problems> = z.object(
       "findings",
       // The checks of a default branch, when Ducky never read them.
       "health",
-      ...["vitals", "screenshots", "backup"],
+      ...crashServices().map((s) => s.errors),
+      ...["screenshots", "backup"],
     ].map((place) => [place, text.optional()]),
   ),
 );

@@ -1,3 +1,4 @@
+import { crashesOf } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -373,7 +374,8 @@ function Details({
         v.url &&
         /^https:\/\//.test(v.url) && (
           <a href={v.url} rel="noreferrer" target="_blank">
-            Open {entry.kind === "PR" ? "GitHub" : "Play Console"}{" "}
+            Open{" "}
+            {entry.kind === "PR" ? "GitHub" : crashesOf(entry.value.app).name}{" "}
             <ArrowUpRight />
           </a>
         )}

@@ -7,6 +7,7 @@ import {
 } from "../shared/schema/services.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { usesTool } from "../shared/services.ts";
+import { crashesOff } from "../shared/services.ts";
 import { isRepositoryList, sameSource, shortName } from "../shared/tasks.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import { type Context } from "./context.ts";
@@ -210,8 +211,7 @@ export function pauseService(
   const project = projects.list().find((p) => p.id === projectId);
   if (!project) return refuse(404, notInDucky);
   const service = project.services[role];
-  if (!service)
-    return refuse(409, "This project does not use Play Console any more.");
+  if (!service) return refuse(409, crashesOff());
   // A second click changes nothing.
   if (!!service.pausedAt === paused) return ok();
   const at = new Date().toISOString();
