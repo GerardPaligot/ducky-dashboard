@@ -16,8 +16,6 @@ export interface Service {
   // The command that asks it, as the owner knows it, and what to check when it fails.
   command: string;
   access: string;
-  // Where its site begins.
-  home: string;
   // Whether this is the command of the service.
   runs(command: string): boolean;
   // It is an app on this computer, so its failures say nothing about the network.
@@ -36,6 +34,7 @@ export interface Service {
     // It answered that something is not there, which is not a failure.
     absent?: RegExp;
   };
+  agents?: AgentsWords;
   tasks?: TasksWords;
   code?: CodeWords;
   crashes?: CrashesWords;
@@ -44,10 +43,40 @@ export interface Service {
 // A project, for what depends on its list and on its repository.
 type Home = Pick<DuckyProject, "repository" | "tasks">;
 
+// An app on this computer that runs the agents. `server/orchestrators/index.ts` has its half
+// that runs commands.
+export interface AgentsWords {
+  // Its ID, which is stored. Also the key of its failed reads in the snapshot.
+  id: string;
+  // What Ducky stored before it knew a second tool is from this one.
+  first?: true;
+  // It always shows the main checkout. Any other needs a workspace for it.
+  listsCheckout?: true;
+  // It can show a file of a worktree.
+  opensFiles?: true;
+  // A launch changes the account that it uses for the next agents, also for those that the
+  // owner starts there by hand. So nobody knows the account of an agent that Ducky did not
+  // send work to.
+  activeAccount?: true;
+  // An agent that has no chat there takes no message.
+  onlyChats?: true;
+  // The launch ID of an agent comes from the branch of its worktree, so every agent there
+  // has the same one.
+  launchFromBranch?: true;
+  // Two projects with the same name hide the workspaces of both.
+  uniqueNames?: true;
+  // It removes a worktree that has submodules, which Git does not.
+  removesSubmodules?: true;
+  // How the address of an agent begins, for a tool that opens it from any device.
+  link?: string;
+}
+
 // The repository, its pull requests, their checks and comments, and the merge.
 export interface CodeWords {
   // Its ID on the page.
   id: string;
+  // Where its site begins.
+  home: string;
   // The keys of its failed reads in the snapshot. `account` is for not knowing who the
   // owner is there.
   errors: string;
@@ -120,6 +149,8 @@ export interface TasksWords {
   // What the page calls the service of this role, and its ID there.
   id: string;
   label: string;
+  // Where its site begins.
+  home: string;
   // The key of its failed reads in the snapshot, and their name in the menu.
   errors: string;
   // The name of the service in a project, which is stored.

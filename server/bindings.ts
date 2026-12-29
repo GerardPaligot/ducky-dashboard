@@ -1,3 +1,4 @@
+import { chooseTools } from "../shared/services.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   type DuckyProject,
@@ -78,7 +79,7 @@ export async function bindProject(
   const problem = missing.find((t) => t.problem)?.problem;
   if (problem) return refuse(409, problem + " Nothing was changed.");
   if (!missing.length && !tools.some((t) => t.known))
-    return notListed(catalog, "Choose Paseo, Orca or both.", 400);
+    return notListed(catalog, chooseTools(), 400);
   const add = async () => {
     if (!missing.length) return folder.source!;
     const added = await register(

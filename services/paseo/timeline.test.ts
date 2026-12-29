@@ -4,8 +4,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createOrca } from "./orca.ts";
-import { createPaseo } from "./paseo.ts";
+import { createOrca } from "../orca/server.ts";
+import { createPaseo } from "./server.ts";
 
 type Row = [
   type: string,

@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { requestStart } from "../../server/orchestrators/index.ts";
 
 // Paseo's local record of every conversation. It is only read.
 export const openTimeline = () =>
@@ -62,4 +63,22 @@ export function askedLast(db: DatabaseSync, agentId: string) {
   return row?.type === "user_message" && typeof row.text === "string"
     ? row.text
     : undefined;
+}
+
+// How each conversation began. The CLI cuts the titles that it makes before the ID of a
+// task, so this reads the start of the first request, and never a later message or the
+// output of a tool.
+export function firstRequests(db: DatabaseSync, agentIds: string[]) {
+  const first = db.prepare(`
+    SELECT substr(json_extract(row, '$.item.text'), 1, ${requestStart}) AS prefix
+    FROM timeline_rows
+    WHERE scope_id = (SELECT id FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL)
+      AND retired_by IS NULL AND item_type = 'user_message'
+    ORDER BY seq_start LIMIT 1`);
+  return new Map(
+    agentIds.flatMap((id): [string, string][] => {
+      const prefix = first.get(id)?.prefix;
+      return typeof prefix === "string" ? [[id, prefix]] : [];
+    }),
+  );
 }

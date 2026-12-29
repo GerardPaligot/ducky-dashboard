@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { firstRequests } from "../services/paseo/timeline.ts";
 import { connect as connectAll, requestLinks } from "./connections.ts";
 import { agentPR, workspaceLinks, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -180,7 +181,7 @@ test("Paseo request lookup keeps only an unambiguous initial reference from elig
     ])
       insert.run(scope, seq, JSON.stringify({ item: { text } }));
     const refs = requestLinks(
-      db,
+      (ids) => firstRequests(db, ids),
       [agent, { ...agent, id: "b" }, { ...agent, id: "c", branch: undefined }],
       () => true,
     );
@@ -247,7 +248,13 @@ test("A PR on the first line survives a related Asana link in a later sentence",
       }),
     );
     assert.deepEqual(
-      [...requestLinks(db, [agent], () => true)],
+      [
+        ...requestLinks(
+          (ids) => firstRequests(db, ids),
+          [agent],
+          () => true,
+        ),
+      ],
       [["a", { prUrl }]],
     );
   } finally {
@@ -281,7 +288,11 @@ test("An issue on the first line, or on its own labelled line, links the agent",
     db.prepare(
       "INSERT INTO timeline_rows VALUES (1,1,'user_message',NULL,?)",
     ).run(JSON.stringify({ item: { text } }));
-    const refs = requestLinks(db, [agent], (id) => !id.startsWith("else/"));
+    const refs = requestLinks(
+      (ids) => firstRequests(db, ids),
+      [agent],
+      (id) => !id.startsWith("else/"),
+    );
     assert.deepEqual(refs.get("a"), reference, text);
     db.close();
   }

@@ -32,8 +32,8 @@ import {
 } from "../shared/schema/worktrees.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "../services/orca/server.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { realGit, type Git } from "./git.ts";
 import { realAuthor, run } from "./real-git.fixture.ts";
 import { memory, type Author } from "./repositories.fixture.ts";

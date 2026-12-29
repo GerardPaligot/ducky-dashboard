@@ -1,4 +1,4 @@
-import { codeName } from "../services/index.ts";
+import { codeName, toolOf } from "../services/index.ts";
 import { realpath } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { type FolderCheck, type FolderTool } from "../shared/schema/folders.ts";
@@ -133,7 +133,7 @@ export async function examine(
 
 export type Folder = Awaited<ReturnType<typeof examine>>;
 
-// Paseo cannot tell which project has a workspace when two have the same name.
+// Such a tool cannot tell which project has a workspace when two have the same name.
 function sameName(
   id: OrchestratorId,
   tool: Orchestrator | undefined,
@@ -141,7 +141,8 @@ function sameName(
   { sources }: Catalog,
 ) {
   const name = source?.handles[id]?.name ?? basename(root);
-  return tool?.uniqueNames &&
+  return tool &&
+    toolOf(id).uniqueNames &&
     sources.some((s) => s.project.id !== root && s.handles[id]?.name === name)
     ? `${orchestratorNames[id]} already has another project with the name ${name}. Rename that one there first.`
     : undefined;

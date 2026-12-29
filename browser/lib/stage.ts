@@ -88,10 +88,11 @@ import {
   taskEntry,
   taskState,
   toolProblem,
+  toolsProblem,
   unhandled,
   unhandledLabel,
-  type Entry,
   worksBeside,
+  type Entry,
   type QueueItem,
   type TaskState,
 } from "./work.ts";
@@ -456,9 +457,8 @@ function restOf(subject: Subject): Now {
     if (subject.completion)
       return { kind: "result", completion: subject.completion };
   }
-  const { paseo, orca } = view.errors;
   const state = task && taskState(task, view, busy);
-  const reason = paseo ?? orca ?? pullsProblem(view.errors);
+  const reason = toolsProblem(view.errors) ?? pullsProblem(view.errors);
   return !state && reason
     ? { kind: "unread", reason }
     : { kind: "start", state };

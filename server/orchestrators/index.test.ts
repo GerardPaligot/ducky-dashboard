@@ -6,7 +6,7 @@ import { renameSync } from "node:fs";
 import { memory } from "../repositories.fixture.ts";
 import { toolErrors } from "../messages.ts";
 import { discover } from "./index.ts";
-import { createPaseo } from "./paseo.ts";
+import { createPaseo } from "../../services/paseo/server.ts";
 
 test("An action that holds its catalog sees what Git says now, and a page shows one moment", async () => {
   const read = async (catalog: Awaited<ReturnType<typeof discover>>) => {

@@ -23,7 +23,11 @@ import {
 } from "../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../shared/schema/tasks.ts";
-import { codeServices, taskServices } from "../services/index.ts";
+import {
+  agentServices,
+  codeServices,
+  taskServices,
+} from "../services/index.ts";
 import { inProject, listKey, ownsTask } from "../shared/tasks.ts";
 import {
   approverOf,
@@ -93,8 +97,12 @@ export const howToPropose = (automatic: boolean, designs = false) => ({
 
 // Nothing that Ducky read about another project, and no name of an account.
 const sources = (): Record<string, string> => ({
-  paseo: "Paseo did not answer, so its agents can be missing or old.",
-  orca: "Orca did not answer, so its agents can be missing or old.",
+  ...Object.fromEntries(
+    agentServices().map(({ id, name }) => [
+      id,
+      `${name} did not answer, so its agents can be missing or old.`,
+    ]),
+  ),
   ...Object.fromEntries(
     taskServices().map(({ errors, prompts }) => [errors, prompts.partial]),
   ),

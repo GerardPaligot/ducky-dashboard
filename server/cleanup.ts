@@ -1,4 +1,4 @@
-import { codeName } from "../services/index.ts";
+import { codeName, toolOf } from "../services/index.ts";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
@@ -681,7 +681,11 @@ async function checkRepository(
       .filter(Number.isFinite);
     if (updates.length)
       facts.activeAt = Math.max(facts.activeAt ?? 0, ...updates);
-    if (facts.submodules && !facts.missing && facts.manager?.id !== "paseo")
+    if (
+      facts.submodules &&
+      !facts.missing &&
+      !(facts.manager && toolOf(facts.manager.id).removesSubmodules)
+    )
       facts.keep ??= "It has submodules, so Git does not remove it.";
   });
   const heads = all.filter((f) => f.commits).map((f) => f.head);

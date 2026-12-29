@@ -79,7 +79,7 @@ export type ServiceStatus = z.infer<typeof serviceStatus>;
 
 // What the form of a project sends. Its code always comes from the origin of the folder.
 export const chosenServices = z.strictObject({
-  tools: z.array(orchestratorId).min(1).max(2),
+  tools: z.array(orchestratorId).min(1).max(orchestratorId.options.length),
   tasks: taskSource,
   app: appId.optional(),
 });

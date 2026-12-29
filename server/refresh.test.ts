@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { keepInventories, type Inventory } from "./orchestrators/index.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { createChanges, share } from "./refresh.ts";
 import { createDucky } from "./server.ts";
 import { githubAnswer } from "../services/github/github.fixture.ts";

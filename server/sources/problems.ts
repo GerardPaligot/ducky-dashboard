@@ -1,33 +1,13 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { type Service as Source } from "../../services/contract.ts";
 import { services } from "../../services/index.ts";
 import { repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
 
-type Known = Pick<Source, "access" | "command" | "name" | "says" | "tool">;
-
-// Everything that Ducky reads from, with the name that the page gives it.
-const all = (): Known[] => [
-  ...services,
-  {
-    name: "Paseo",
-    command: "paseo",
-    access: "Check the local Paseo daemon and CLI.",
-    tool: true,
-  },
-  {
-    name: "Orca",
-    command: "orca",
-    access: "Check the local Orca app and CLI.",
-    tool: true,
-  },
-];
-
 // The name of a service.
 export type Service = string;
 
-const known = (name: Service) => all().find((s) => s.name === name)!;
+const known = (name: Service) => services.find((s) => s.name === name)!;
 
 // What the log calls each reason.
 const reasons = {

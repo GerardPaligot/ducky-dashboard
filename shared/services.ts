@@ -1,4 +1,5 @@
 import {
+  agentServices,
   codeServices,
   crashServices,
   taskServices,
@@ -49,6 +50,12 @@ export const usesTool = ({ services }: With, tool: OrchestratorId) =>
 // Also a tool that the owner removed, while its agents still work.
 export const concerns = (project: With, tool: OrchestratorId) =>
   usesTool(project, tool) || !!project.services.agents.leaving?.includes(tool);
+
+// What to do in a form without a tool, such as "Choose Paseo, Orca or both."
+export function chooseTools() {
+  const names = agentServices().map((s) => s.name);
+  return `Choose ${names.join(", ")} or ${names.length === 2 ? "both" : "several"}.`;
+}
 
 // Why no new agent of a project can be in this tool.
 export const toolOff = (tool: OrchestratorId) =>

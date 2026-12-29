@@ -287,6 +287,7 @@ export function createSnapshots(
       }),
     );
     const refs = localReferences(
+      services.orchestrators,
       rows.filter((a) => !a.launchId),
       isTask,
     );

@@ -6,7 +6,7 @@ import { appLink, toolProblem } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-// Asks the Mac to show an agent in its tool. Orca shows only its folder.
+// Asks the Mac to show an agent in its tool, which can show only its folder.
 export function useOpening() {
   const { notify, report } = useDucky();
   return useMutation({
@@ -40,11 +40,10 @@ export function AgentLink({
   if (link)
     return (
       <a className="agent-link" href={link}>
-        {open} in Paseo <ArrowUpRight />
+        {open} in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
       </a>
     );
-  // Ducky opens the others with a command on the Mac. Orca's phone app cannot
-  // be sent to an agent: each phone names the Mac with an ID of its own.
+  // Ducky opens the others with a command on the Mac, so not from another device.
   if (remote || !agent.canOpen) return null;
   return (
     <button

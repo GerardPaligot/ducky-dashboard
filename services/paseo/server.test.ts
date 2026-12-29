@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { memory } from "../repositories.fixture.ts";
-import { createPaseo, paseo } from "./paseo.ts";
-import { describeAgents, discover } from "./index.ts";
+import { memory } from "../../server/repositories.fixture.ts";
+import { createPaseo, paseo } from "./server.ts";
+import { describeAgents, discover } from "../../server/orchestrators/index.ts";
 import { queue } from "../../browser/lib/work.ts";
 
 const root = "/ducky-test/project";

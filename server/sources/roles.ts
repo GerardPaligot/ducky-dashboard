@@ -11,6 +11,7 @@ import {
   type MergedChanges,
 } from "../../shared/schema/rules.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
+import { type Orchestrator } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
 import { type Late } from "./cache.ts";
 import { type Gate } from "./gate.ts";
@@ -354,7 +355,9 @@ export interface Limits {
 
 // What the server half of a service exports. `services/index.ts` has the other half.
 export interface Adapter {
-  create(tools: Tools): {
+  // For the role agents, which reads nothing with these tools.
+  agents?(): Orchestrator;
+  create?(tools: Tools): {
     tasks?: TasksReads;
     code?: CodeReads;
     crashes?: CrashesReads;

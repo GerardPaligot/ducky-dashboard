@@ -1,4 +1,5 @@
-import { codeOf, tasksIn } from "../../services/index.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { codeOf, firstTool, tasksIn } from "../../services/index.ts";
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
 import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
@@ -73,8 +74,8 @@ export function ProjectDetail({
             <span>{project.repository}</span>
             <button className="textbtn" onClick={toggleOutage}>
               {project.outage
-                ? "Simulate: Paseo answers again"
-                : "Simulate: Paseo does not answer"}
+                ? `Simulate: ${orchestratorNames[firstTool()]} answers again`
+                : `Simulate: ${orchestratorNames[firstTool()]} does not answer`}
             </button>
           </>
         ) : (

@@ -1,3 +1,4 @@
+import { firstTool } from "../../services/index.ts";
 import { z } from "zod";
 import { accountId } from "./accounts.ts";
 import { commitId, id, resourceId, text } from "./basics.ts";
@@ -171,8 +172,8 @@ export const always = z.array(z.uuid()).max(mostReviewers).optional();
 export const assignment = z.object({
   ...launchFields,
   botId: z.uuid().optional(),
-  // Records saved before this field existed were all launched in Paseo.
-  orchestrator: orchestratorId.default("paseo"),
+  // Records saved before this field existed are of the first tool.
+  orchestrator: orchestratorId.default(firstTool()),
   status: z.enum(["pending", "started", "uncertain", "failed"]),
   createdAt: text,
   // When the owner asked for it. `createdAt` moves while a launch waits its turn.

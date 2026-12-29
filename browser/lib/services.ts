@@ -1,4 +1,5 @@
 import {
+  agentServices,
   codeServices,
   crashServices,
   taskServices,
@@ -12,8 +13,7 @@ import { serviceNames } from "../../shared/services.ts";
 
 // The notice that a page has for each service.
 export const noticeOf: Record<ServiceId, string> = {
-  paseo: "paseo",
-  orca: "orca",
+  ...Object.fromEntries(agentServices().map((s) => [s.id, s.id])),
   ...Object.fromEntries(taskServices().map((s) => [s.id, s.errors])),
   ...Object.fromEntries(codeServices().map((s) => [s.id, s.errors])),
   ...Object.fromEntries(crashServices().map((s) => [s.id, s.errors])),

@@ -1,9 +1,9 @@
 import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
-import { paseoProviders } from "../fixture.ts";
-import { fakeServices } from "../services.fixture.ts";
-import { unfilled } from "../workflows.fixture.ts";
-import { memory } from "../repositories.fixture.ts";
+import { paseoProviders } from "../../server/fixture.ts";
+import { fakeServices } from "../../server/services.fixture.ts";
+import { unfilled } from "../../server/workflows.fixture.ts";
+import { memory } from "../../server/repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -15,10 +15,10 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { createDucky } from "../server.ts";
-import { createPaseo } from "./paseo.ts";
-import { NotStarted } from "./index.ts";
-import { createOrca, orca } from "./orca.ts";
+import { createDucky } from "../../server/server.ts";
+import { createPaseo } from "../paseo/server.ts";
+import { NotStarted } from "../../server/orchestrators/index.ts";
+import { createOrca, orca } from "./server.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;

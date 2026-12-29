@@ -1,3 +1,4 @@
+import { toolOf } from "../../services/index.ts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
@@ -80,13 +81,23 @@ export function useAccount({
   };
 }
 
-// Launching or reusing an agent changes the active account of Orca.
-export const OrcaNote = ({ provider }: { provider: Provider }) => (
+// For a tool with one active account.
+export const ActiveAccountNote = ({
+  orchestrator,
+  provider,
+}: {
+  orchestrator: OrchestratorId;
+  provider: Provider;
+}) => (
   <small>
-    Orca also uses this account for the next {providerNames[provider]} agents
-    that you start there by hand.
+    {orchestratorNames[orchestrator]} also uses this account for the next{" "}
+    {providerNames[provider]} agents that you start there by hand.
   </small>
 );
+
+// For an agent of such a tool that Ducky sent no work to.
+export const mayUseActive = (tool: OrchestratorId) =>
+  `${orchestratorNames[tool]} may use its active account.`;
 
 // What to say about the account that a form cannot use.
 export function accountProblem({
@@ -197,7 +208,9 @@ export function AccountField({
           )}
         </small>
       )}
-      {orchestrator === "orca" && <OrcaNote provider={provider} />}
+      {toolOf(orchestrator).activeAccount && (
+        <ActiveAccountNote {...{ orchestrator, provider }} />
+      )}
       {query.data.sourceId && (
         <div className="defaults">
           <span role="status">
@@ -265,8 +278,8 @@ export function AgentAccount({ agent }: { agent: Agent }) {
   return (
     <>
       Account · {name}
-      {/* Orca does not tell when a chat moves to another account. */}
-      {orchestrator === "orca" && " · when Ducky last sent it work"}
+      {/* The tool does not tell when a chat moves to another account. */}
+      {toolOf(orchestrator).activeAccount && " · when Ducky last sent it work"}
     </>
   );
 }

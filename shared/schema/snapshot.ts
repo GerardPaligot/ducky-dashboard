@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  agentServices,
   codeServices,
   crashServices,
   taskServices,
@@ -43,7 +44,7 @@ type Problems = Partial<Record<string, string>>;
 const errors: z.ZodType<Problems> = z.object(
   Object.fromEntries(
     [
-      ...["paseo", "orca"],
+      ...agentServices().map((s) => s.id),
       ...taskServices().map((s) => s.errors),
       // The pull requests.
       ...codeServices().map((s) => s.errors),

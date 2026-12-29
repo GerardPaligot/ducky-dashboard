@@ -1,4 +1,4 @@
-import { codeName } from "../services/index.ts";
+import { codeName, toolOf } from "../services/index.ts";
 import { createHash } from "node:crypto";
 import { publishPrompt } from "../shared/publish.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -80,8 +80,8 @@ function whyBlocked(
   const crowded =
     readers && catalog.agents.find((a) => a.id === agent.id)?.crowded;
   if ((!agent.reusable && !crowded) || !id.safeParse(agent.id).success)
-    return agent.orchestrator === "orca"
-      ? "Orca sends messages to chat agents only."
+    return toolOf(agent.orchestrator).onlyChats
+      ? `${tool} sends messages to chat agents only.`
       : `${tool} cannot send a message to this agent.`;
 }
 

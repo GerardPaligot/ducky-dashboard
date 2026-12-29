@@ -1,3 +1,4 @@
+import { orchestratorId } from "../shared/schema/tools.ts";
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import {
   asksOwner,
@@ -217,7 +218,8 @@ export async function compare(
   const repositories = new Set(doubted.map((p) => p.repository.toLowerCase()));
   // A project that is not found hides its agents too.
   const silent =
-    !!data.errors.paseo || !!data.errors.orca || doubted.length > 0;
+    orchestratorId.options.some((tool) => data.errors[tool]) ||
+    doubted.length > 0;
   const next: Seen = {
     agents: silent ? Object.fromEntries(missing.slice(-agentLimit)) : {},
     prs: {},

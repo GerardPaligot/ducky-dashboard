@@ -275,7 +275,9 @@ export function createContext(
   };
   const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
     giveEnd(stores, address(), task, prompt);
-  const agents = createAgents(projects, mark, () => reviewedIn(stores));
+  const agents = createAgents(projects, services.orchestrators, mark, () =>
+    reviewedIn(stores),
+  );
   const overlaps = createOverlaps(services);
   const images = createScreenshots(services, stores);
   const designEngine = createDesigns(

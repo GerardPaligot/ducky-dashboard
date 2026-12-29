@@ -1,3 +1,4 @@
+import { toolNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { inOrder } from "../../shared/roadmaps.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
@@ -88,7 +89,7 @@ function Stuck({
       {"reason" in state && <p className="waiting">{state.reason}</p>}
       {state.kind === "unconfirmed" && (
         <p>
-          An agent may be running already. Look in Paseo or Orca before you
+          An agent may be running already. Look in {toolNames("or")} before you
           continue.
         </p>
       )}

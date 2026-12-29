@@ -13,7 +13,6 @@ export const playConsole: Service = {
   name: "Play Console",
   command: "uv",
   access: "Check Play ADC access.",
-  home: "https://play.google.com/console",
   runs: (command) => command === "uv",
   runsIn: ".agents/skills/android-vitals",
   says: { signedOut: /ADC unavailable/i },

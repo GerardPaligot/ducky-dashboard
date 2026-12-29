@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { folder } from "../../testing/folder.ts";
-import { createOrca } from "./orca.ts";
+import { createOrca } from "./server.ts";
 
 // The database of Orca, with the parts of it that hold a conversation.
 function orca(rows: Record<string, unknown> = {}) {

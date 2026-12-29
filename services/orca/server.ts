@@ -11,8 +11,9 @@ import {
   providerNames,
   type Provider,
 } from "../../shared/schema/tools.ts";
-import { removeTimeout } from "../git.ts";
-import { Refusal } from "../refusal.ts";
+import { removeTimeout } from "../../server/git.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { type Adapter } from "../../server/sources/roles.ts";
 import {
   NotStarted,
   createTimeout,
@@ -25,7 +26,7 @@ import {
   type Orchestrator,
   type SourceRef,
   type FoundRecord,
-} from "./index.ts";
+} from "../../server/orchestrators/index.ts";
 
 export async function orca(args: string[]): Promise<unknown> {
   // Orca's variables identify the calling chat. Ducky must never act as it.
@@ -747,3 +748,5 @@ export function createOrca(
     },
   };
 }
+
+export default { agents: () => createOrca() } satisfies Adapter;

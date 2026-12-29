@@ -1,3 +1,4 @@
+import { firstTool } from "../../services/index.ts";
 import {
   orchestratorId,
   orchestratorNames,
@@ -10,10 +11,11 @@ const defaultKey = stored("orchestrator");
 export function defaultOrchestrator(): OrchestratorId {
   try {
     return (
-      orchestratorId.safeParse(localStorage.getItem(defaultKey)).data ?? "paseo"
+      orchestratorId.safeParse(localStorage.getItem(defaultKey)).data ??
+      firstTool()
     );
   } catch {
-    return "paseo";
+    return firstTool();
   }
 }
 

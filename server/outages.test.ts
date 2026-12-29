@@ -95,7 +95,7 @@ async function world(
     acted: [] as string[],
     sent: [] as Message[],
   };
-  const tool = (id: OrchestratorId): Orchestrator => ({
+  const tool = (id: "orca" | "paseo"): Orchestrator => ({
     id,
     async inventory() {
       if (state[id] === "fails") throw Error("private");

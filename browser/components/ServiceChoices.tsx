@@ -1,3 +1,4 @@
+import { chooseTools } from "../../shared/services.ts";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -89,7 +90,7 @@ export function AgentsChoice({
         <small role="alert">
           {tools.every((t) => t.problem)
             ? "No agent tool is available now."
-            : "Choose Paseo, Orca or both."}
+            : chooseTools()}
         </small>
       )}
     </Choice>

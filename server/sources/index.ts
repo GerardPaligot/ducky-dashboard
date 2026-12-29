@@ -185,13 +185,13 @@ export function createSources(
       }
     };
   const made = new Map(
-    services.map(({ folder, name }) => [
-      folder,
-      adapters.get(folder)!.create({
+    services.flatMap(({ folder, name }) => {
+      const reads = adapters.get(folder)!.create?.({
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
         followed: () => repo(quietly),
-      }),
-    ]),
+      });
+      return reads ? [[folder, reads] as const] : [];
+    }),
   );
   // The reads of the role for one service.
   const readsOf = ({ folder }: { folder: string }): TasksReads =>

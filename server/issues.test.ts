@@ -15,7 +15,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
+import { createPaseo } from "../services/paseo/server.ts";
 import { createDucky } from "./server.ts";
 import {
   githubAnswer,

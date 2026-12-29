@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { folder } from "../../testing/folder.ts";
-import { createPaseo } from "./paseo.ts";
+import { createPaseo } from "./server.ts";
 
 const minute = 60_000;
 

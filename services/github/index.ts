@@ -51,7 +51,6 @@ export const github: Service = {
   name: "GitHub",
   command: "gh",
   access: "Check gh auth status.",
-  home: site,
   runs: (command) => command === "gh",
   env: { GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
   headers: ([first]) => (first === "api" ? ["--include"] : undefined),
@@ -61,6 +60,7 @@ export const github: Service = {
     absent: /could not resolve to an? (?!repository)|has disabled issues/i,
   },
   code: {
+    home: site,
     ...{ id: "github", errors: "github", account: "githubAccount" },
     owns: (repository) => !repository.includes(":"),
     isRepository,
@@ -101,6 +101,7 @@ export const github: Service = {
   },
   tasks: {
     ...{ id: "githubIssues", label: "GitHub Issues", tracker: "github" },
+    home: site,
     errors: "githubTasks",
     source: z.strictObject({ tracker: z.literal("github") }),
     toText: () => "github",

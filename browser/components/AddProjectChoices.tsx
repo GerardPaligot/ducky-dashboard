@@ -24,7 +24,7 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
-import { tasksIn } from "../../services/index.ts";
+import { agentServices, tasksIn, toolOf } from "../../services/index.ts";
 import {
   listServices,
   sameSource,
@@ -203,9 +203,10 @@ export function AddProjectChoices({
   const sourceName = (tasks: TaskSource) =>
     sourceLink({ tasks, repository }).label;
   const noTasks = kept.length ? "No other tasks" : "No tasks for now";
-  // Orca always shows the main checkout. Paseo needs a workspace for it.
   const opens =
-    !workspaces.some((w) => w.id === folder.id) && !usable.includes("orca");
+    !workspaces.some((w) => w.id === folder.id) &&
+    !usable.some((tool) => toolOf(tool).listsCheckout);
+  const opener = agentServices().find((s) => !s.listsCheckout);
   // The two forms below have the same keys, so what the owner chose stays when the
   // project is added and the rest fails.
   const teamLine = (
@@ -399,8 +400,10 @@ export function AddProjectChoices({
               place === "main" ? (
                 <>
                   <b>Main checkout</b>
-                  {opens && (
-                    <small>Ducky opens it as a workspace in Paseo.</small>
+                  {opens && opener && (
+                    <small>
+                      Ducky opens it as a workspace in {opener.name}.
+                    </small>
                   )}
                 </>
               ) : place === "new" ? (

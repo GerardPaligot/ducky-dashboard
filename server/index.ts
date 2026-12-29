@@ -4,12 +4,12 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
+import { adapters } from "./adapters.ts";
 import { dbPath, repository } from "./config.ts";
 import { realGit as git } from "./git.ts";
 import { createDucky } from "./server.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
-import { createOrca } from "./orchestrators/orca.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
 import { readMain } from "../services/github/main.ts";
@@ -29,17 +29,16 @@ const chosen = z
   .array(orchestratorId)
   .min(1)
   .safeParse(
-    (process.env.DUCKY_ORCHESTRATORS || "paseo,orca")
+    (process.env.DUCKY_ORCHESTRATORS || orchestratorId.options.join())
       .split(",")
       .map((name) => name.trim()),
   );
 if (!chosen.success) {
   process.stderr.write(
-    "DUCKY_ORCHESTRATORS accepts paseo and orca, separated by commas.\n",
+    `DUCKY_ORCHESTRATORS accepts ${orchestratorId.options.join(" and ")}, separated by commas.\n`,
   );
   process.exit(1);
 }
-const create = { paseo: createPaseo, orca: createOrca };
 const port = Number(process.env.DUCKY_PORT || 4179);
 const remotePort = Number(process.env.DUCKY_REMOTE_PORT || 4180);
 const publicOrigin = process.env.DUCKY_PUBLIC_ORIGIN || undefined;
@@ -65,7 +64,9 @@ const services = {
   dbPath,
   home: homedir(),
   records: openRecords(),
-  orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
+  orchestrators: [...new Set(chosen.data)].map((id) =>
+    adapters.get(toolOf(id).folder)!.agents!(),
+  ),
   sendPush,
   updates: openUpdates({
     readMain: () => readMain(read),

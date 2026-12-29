@@ -1,3 +1,5 @@
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolOf } from "../../services/index.ts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
@@ -127,7 +129,7 @@ function useFile(design: ShownDesign) {
 
 // Sends what the owner decided. `read` then reads the design again.
 function useChange(
-  { builder, designer }: { builder: string; designer: string },
+  { builder, designer, tool }: Record<"builder" | "designer" | "tool", string>,
   read: () => Promise<void>,
 ) {
   const { notify, refresh, report } = useDucky();
@@ -151,7 +153,7 @@ function useChange(
               approve: "Version approved",
               skip: builder + " started",
               stop: "Design stopped",
-              open: "Opened in Orca",
+              open: "Opened in " + tool,
               send: "Sent to " + designer,
               change: "Sent to " + designer,
             }[request.type],
@@ -188,7 +190,11 @@ export function DesignReview({ design }: { design: ShownDesign }) {
   const { file, opinion, state, ...reading } = useFile(design);
   const { shown, newer, showLatest, readAgain } = reading;
   const { error, busy, asked, act } = useChange(
-    { builder: nameOf(builder.botId)?.name ?? "Builder", designer: name },
+    {
+      builder: nameOf(builder.botId)?.name ?? "Builder",
+      designer: name,
+      tool: orchestratorNames[designer.orchestrator],
+    },
     readAgain,
   );
   const copyText = useCopy("Design copied");
@@ -243,7 +249,7 @@ export function DesignReview({ design }: { design: ShownDesign }) {
     ?.filter((a) => a.approved?.design === id)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const actions: ReactNode[] = [
-    here && !demoMode && designer.orchestrator === "orca" && (
+    here && !demoMode && toolOf(designer.orchestrator).opensFiles && (
       <button
         key="file"
         className="secondary"
@@ -251,11 +257,11 @@ export function DesignReview({ design }: { design: ShownDesign }) {
         onClick={() => act({ type: "open", id })}
       >
         <ArrowUpRight />
-        Open the file in Orca
+        Open the file in {orchestratorNames[designer.orchestrator]}
       </button>
     ),
     agent && <AgentLink key="agent" agent={agent} name={name} />,
-    here && designer.orchestrator === "paseo" && (
+    here && !toolOf(designer.orchestrator).opensFiles && (
       <button key="path" className="secondary" onClick={() => copyPath(place)}>
         <Copy />
         Copy the path

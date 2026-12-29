@@ -1,3 +1,4 @@
+import { toolOf } from "../../services/index.ts";
 import { withEdit } from "../../shared/edits.ts";
 import { prReasons, readyLabel } from "../../shared/attention.ts";
 import {
@@ -196,8 +197,7 @@ export function taskState(
   const blocked = blockers(task);
   if (blocked) return { kind: "blocked", count: blocked.count };
   // Without its agents and pull requests, a task may have started.
-  const { paseo, orca } = data.errors;
-  if (paseo || orca || pullsProblem(data.errors)) return;
+  if (toolsProblem(data.errors) || pullsProblem(data.errors)) return;
   if (busy.has(task.id) || taskPRs(task.id, data).length) return;
   // A linked pull request that is not in the list may be open.
   if (task.prUrls?.length) return;
@@ -784,13 +784,19 @@ export function projectProblem(
   return outage?.blocked ? outage.reason : undefined;
 }
 
+// Why some agents can be missing in a list.
+export const toolsProblem = (errors: Snapshot["errors"]) =>
+  orchestratorId.options.flatMap((tool) => errors[tool] ?? [])[0];
+
 // Why nothing can be asked to an agent of this tool now.
 export const toolProblem = (tool: OrchestratorId, overview: Snapshot) =>
   overview.errors[tool] && `${orchestratorNames[tool]} does not answer now.`;
 
-// The address that opens an agent in Paseo, from any device.
-export const appLink = ({ url }: Agent) =>
-  url?.startsWith("paseo://h/") ? url : undefined;
+// The address that opens an agent in its tool, from any device.
+export const appLink = ({ orchestrator, url }: Agent) => {
+  const { link } = toolOf(orchestrator);
+  return link && url?.startsWith(link) ? url : undefined;
+};
 
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {

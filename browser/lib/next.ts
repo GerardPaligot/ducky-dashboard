@@ -1,3 +1,4 @@
+import { orchestratorId } from "../../shared/schema/tools.ts";
 import { codePlaces } from "./labels.ts";
 import { taskServices } from "../../services/index.ts";
 import { taskPRs } from "../../shared/links.ts";
@@ -67,7 +68,7 @@ export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
         ].join(" · ") || "Next in its project",
       overdue: left !== undefined && left < 0,
     }));
-  const places = ["paseo", "orca", ...codePlaces()];
+  const places = [...orchestratorId.options, ...codePlaces()];
   places.push(...taskServices().map((s) => s.errors));
   return {
     ready,

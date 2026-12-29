@@ -1,4 +1,5 @@
-import { codeName } from "../../services/index.ts";
+import { mayUseActive } from "./Accounts.tsx";
+import { codeName, toolOf } from "../../services/index.ts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, Send } from "lucide-react";
 import { holding, isHeld } from "../lib/client.ts";
@@ -153,9 +154,9 @@ function Offer({
       <p>
         It can push to this pull request, answer the robot comments and resolve
         them, with your {codeName()} account. It never answers a person.
-        {agent.orchestrator === "orca" &&
+        {toolOf(agent.orchestrator).activeAccount &&
           !agent.account &&
-          " Orca may use its active account."}
+          " " + mayUseActive(agent.orchestrator)}
       </p>
       <details>
         <summary>

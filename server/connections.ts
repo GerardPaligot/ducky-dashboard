@@ -1,4 +1,3 @@
-import { type DatabaseSync } from "node:sqlite";
 import {
   agentPR,
   linksTask,
@@ -10,7 +9,7 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { codeServices, taskServices } from "../services/index.ts";
-import { openTimeline } from "./orchestrators/timeline.ts";
+import { requestStart, type Orchestrator } from "./orchestrators/index.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
 
@@ -31,18 +30,10 @@ function headingOf(all: ReturnType<typeof taskServices>) {
 }
 
 export function requestLinks(
-  db: DatabaseSync,
+  read: (agentIds: string[]) => Map<string, string>,
   agents: Agent[],
   isTask: (id: string) => boolean,
 ): References {
-  // The CLI truncates auto-generated titles before the task ID. Read only the
-  // first request prefix for this checkout, never later messages or tool output.
-  const first = db.prepare(`
-    SELECT substr(json_extract(row, '$.item.text'), 1, 1025) AS prefix
-    FROM timeline_rows
-    WHERE scope_id = (SELECT id FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL)
-      AND retired_by IS NULL AND item_type = 'user_message'
-    ORDER BY seq_start LIMIT 1`);
   const refs: References = new Map();
   // Those whose tasks are not in the repository first, because nobody mentions one of them
   // without a reason.
@@ -50,12 +41,13 @@ export function requestLinks(
     (a, b) => Number(!!a.repositoryOf) - Number(!!b.repositoryOf),
   );
   const heading = headingOf(named);
-  for (const a of agents) {
-    if (!a.branch || a.taskId || a.prNumber) continue;
-    const prefix = first.get(a.id)?.prefix;
-    if (typeof prefix !== "string") continue;
+  const open = agents.filter((a) => a.branch && !a.taskId && !a.prNumber);
+  const requests = read(open.map((a) => a.id));
+  for (const a of open) {
+    const prefix = requests.get(a.id);
+    if (prefix === undefined) continue;
     const complete =
-      prefix.length >= 1025
+      prefix.length >= requestStart
         ? prefix.slice(0, prefix.lastIndexOf("\n") + 1)
         : prefix;
     const lines = complete.trimStart().split(/\r?\n/, 5);
@@ -92,24 +84,24 @@ export function requestLinks(
   return refs;
 }
 
+// The references in the requests that a tool keeps on this Mac.
 export function localReferences(
+  tools: Orchestrator[],
   agents: Agent[],
   isTask: (id: string) => boolean,
 ): References {
-  // The timeline database is Paseo's.
-  const known = agents.filter((a) => a.orchestrator === "paseo" && !a.chat);
-  if (process.env.PASEO_HOST || !known.length) return new Map();
-  try {
-    const db = openTimeline();
+  const refs: References = new Map();
+  for (const { firstRequests, id } of tools) {
+    const own = agents.filter((a) => a.orchestrator === id && !a.chat);
+    if (!firstRequests || !own.length) continue;
     try {
-      return requestLinks(db, known, isTask);
-    } finally {
-      db.close();
+      for (const [agent, ref] of requestLinks(firstRequests, own, isTask))
+        refs.set(agent, ref);
+    } catch {
+      // A tool can have no record of its conversations here.
     }
-  } catch {
-    // Older daemons and remote-only setups may have no local timeline index.
-    return new Map();
   }
+  return refs;
 }
 
 export function connect(

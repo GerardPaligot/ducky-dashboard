@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { z } from "zod";
-import { expandHome } from "../config.ts";
+import { expandHome } from "../../server/config.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import { type QuotaWindow } from "../../shared/schema/quotas.ts";
@@ -10,13 +10,15 @@ import {
   provider as knownProvider,
   type Provider,
 } from "../../shared/schema/tools.ts";
-import { taskServices, tasksOf } from "../../services/index.ts";
-import { removeTimeout } from "../git.ts";
-import { byKey } from "../sources/cache.ts";
-import { Refusal } from "../refusal.ts";
+import { taskServices, tasksOf } from "../index.ts";
+import { removeTimeout } from "../../server/git.ts";
+import { byKey } from "../../server/sources/cache.ts";
+import { Refusal } from "../../server/refusal.ts";
+import { type Adapter } from "../../server/sources/roles.ts";
 import {
   askedLast,
   canReadAtRest,
+  firstRequests,
   openTimeline,
   turnCompleted,
 } from "./timeline.ts";
@@ -32,7 +34,7 @@ import {
   type Orchestrator,
   type SourceRef,
   type FoundRecord,
-} from "./index.ts";
+} from "../../server/orchestrators/index.ts";
 
 export async function paseo(args: string[]): Promise<unknown> {
   // Paseo treats an inherited caller as the parent even with an explicit workspace.
@@ -776,8 +778,16 @@ export function createPaseo(
         if (notInstalled(error)) return [];
         throw error;
       }),
-    uniqueNames: true,
     ...(!process.env.PASEO_HOST && {
+      // Older daemons may have no local record of the conversations.
+      firstRequests(agentIds: string[]) {
+        const db = openTimeline();
+        try {
+          return firstRequests(db, agentIds);
+        } finally {
+          db.close();
+        }
+      },
       async addProject(root: string) {
         z.object({ projectId: z.string().min(1) }).parse(
           await run(["project", "create", root, "--json"]),
@@ -951,3 +961,5 @@ export function createPaseo(
     },
   };
 }
+
+export default { agents: () => createPaseo() } satisfies Adapter;

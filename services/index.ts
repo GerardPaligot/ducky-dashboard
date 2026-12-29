@@ -1,11 +1,14 @@
 import { asana } from "./asana/index.ts";
 import type {
+  AgentsWords,
   CodeWords,
   CrashesWords,
   Service,
   TasksWords,
 } from "./contract.ts";
 import { github } from "./github/index.ts";
+import { orca } from "./orca/index.ts";
+import { paseo } from "./paseo/index.ts";
 import { playConsole } from "./play-console/index.ts";
 
 // Every service. To add one: its folder, and one line here. The page shows them in this
@@ -14,21 +17,29 @@ export const services: Service[] = [
   asana, //
   github,
   playConsole,
+  paseo,
+  orca,
 ];
 
-type Tasks = TasksWords & Pick<Service, "folder" | "home" | "name">;
+type Agents = AgentsWords & Pick<Service, "folder" | "name">;
 
-export const taskServices = (): Tasks[] =>
-  services.flatMap(({ folder, home, name, tasks }) =>
-    tasks ? [{ ...tasks, folder, home, name }] : [],
+export const agentServices = (): Agents[] =>
+  services.flatMap(({ agents, folder, name }) =>
+    agents ? [{ ...agents, folder, name }] : [],
   );
 
-export type Code = CodeWords &
-  Pick<Service, "command" | "folder" | "home" | "name">;
+type Tasks = TasksWords & Pick<Service, "folder" | "name">;
+
+export const taskServices = (): Tasks[] =>
+  services.flatMap(({ folder, name, tasks }) =>
+    tasks ? [{ ...tasks, folder, name }] : [],
+  );
+
+export type Code = CodeWords & Pick<Service, "command" | "folder" | "name">;
 
 export const codeServices = (): Code[] =>
-  services.flatMap(({ code, command, folder, home, name }) =>
-    code ? [{ ...code, command, folder, home, name }] : [],
+  services.flatMap(({ code, command, folder, name }) =>
+    code ? [{ ...code, command, folder, name }] : [],
   );
 
 type Crashes = CrashesWords & Pick<Service, "folder" | "name">;
@@ -42,6 +53,21 @@ const known = <T>(found: T | undefined, what: string): T => {
   if (!found) throw Error("No service has " + what);
   return found;
 };
+
+export const toolOf = (id: string): Agents =>
+  known(
+    agentServices().find((s) => s.id === id),
+    "these agents",
+  );
+
+// The tool that everything is from that Ducky stored before it knew a second one.
+export const firstTool = () => agentServices().find((s) => s.first)!.id;
+
+// Every agent tool in a sentence, such as "Paseo or Orca".
+export const toolNames = (word: "and" | "or") =>
+  agentServices()
+    .map((s) => s.name)
+    .join(` ${word} `);
 
 // The service of a task, by the form of its ID.
 export const tasksOf = (id: string): Tasks =>
