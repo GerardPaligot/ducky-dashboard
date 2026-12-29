@@ -21,6 +21,7 @@ import {
   raiseForSteps,
   repairs,
 } from "./format.ts";
+import { moveEarly } from "./early.ts";
 import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
@@ -67,6 +68,10 @@ function moveOf({ dismissed, state }: Run): Pick<Move, "step" | "kind"> {
 const work = `coalesce(record ->> '$.taskId',
   iif(record ->> '$.repair' IS NOT NULL, 'repair ' || (record ->> '$.projectId'),
     iif(record ->> '$.lessons' IS NOT NULL, 'lessons ' || (record ->> '$.lessons'), id)))`;
+
+// A task whose branch still has code of other ones that is not merged.
+const startedEarly =
+  "record ->> '$.early' IS NOT NULL AND record ->> '$.early.end' IS NULL";
 
 const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
   taskId ??
@@ -116,6 +121,8 @@ export function openWorkflows(path: string) {
       step TEXT, kind TEXT NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS runMovesOf ON runMoves(runId, seq);
+    -- Nearly always empty, so each check can ask for them.
+    CREATE INDEX IF NOT EXISTS earlyRuns ON workflowRuns(id) WHERE ${startedEarly};
   `);
   // Older releases cannot read several reviewers.
   raiseFormat(db, 3);
@@ -344,6 +351,17 @@ export function openWorkflows(path: string) {
       if (known && !known.dismissed && known.state.kind !== "stopped")
         replace({ ...known, ...value });
     },
+    // Every one that started early and does not have the merged code yet. In no order, which
+    // would read the whole table.
+    early: (): Run[] =>
+      db
+        .prepare(`SELECT record FROM workflowRuns WHERE ${startedEarly}`)
+        .all()
+        .map(toRun),
+    // The earlier step started again, so its launch has another ID. What a later one started
+    // from stays the same.
+    moveEarly: (from: string, to: string) =>
+      moveEarly(db, "workflowRuns", from, to),
     // Every one with an answer of its final check, the latest first, and without its
     // prompts.
     checked: (): Checked[] =>

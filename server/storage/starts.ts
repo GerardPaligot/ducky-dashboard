@@ -8,6 +8,7 @@ import { checkLaunches } from "../../shared/final.ts";
 import { completion } from "../../shared/schema/completions.ts";
 import { firstOf } from "../../shared/launch.ts";
 import { design, type Design } from "../../shared/schema/designs.ts";
+import { early, type Early } from "../../shared/schema/early.ts";
 import { type ApprovedLaunch, assignment } from "../../shared/schema/launch.ts";
 import {
   localFinding,
@@ -34,6 +35,7 @@ import {
   blockSince,
   canWaitLong,
   designs as designFormat,
+  early as earlyFormat,
   endings,
   formatOf,
   knowsLaunch,
@@ -165,8 +167,14 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
     // Its project was added after the copy, so no page can show its plan.
     if (!linked.includes(value.projectId))
       lost ||= value.state.kind === "running";
-    // The older release cannot read a use that it does not know.
-    else if (!value.steps.every(({ launch }) => knowsLaunch(format, launch)))
+    // The older release cannot read a use or a wait that it does not know.
+    else if (
+      !value.steps.every(
+        ({ after, launch }) =>
+          knowsLaunch(format, launch) &&
+          (format >= earlyFormat || after.every((a) => a.until !== "code")),
+      )
+    )
       lost ||= value.state.kind === "running";
     else if (isOlder && canWaitLong(value.steps)) {
       const short = shortened(value);
@@ -336,7 +344,7 @@ function pause(db: DatabaseSync) {
 // second start.
 function unsureOf(
   db: DatabaseSync,
-  { local, next, pull, result, skipped, state }: Run,
+  { early, local, next, pull, result, skipped, state }: Run,
 ) {
   const asked = (table: Proofs, id: string) =>
     has(db, table) && !!proofOf(db, table, id);
@@ -350,6 +358,8 @@ function unsureOf(
     !asked("publications", next.local.requestId)
   )
     found.push("commit");
+  // Each message has its own ID here too.
+  if (early && !early.end && !over) found.push("update");
   if (open && !over && !pull && !asked("publications", open.requestId))
     found.push("open");
   if (
@@ -503,6 +513,7 @@ const idsOf = (
   { designer, requestId, workflow = {} }: Work,
   { sends = [] }: LocalWork = {},
   improved: Run["improved"] = [],
+  updates: Early["sends"] = [],
 ) => {
   const { local, open, review = [], fix, conflicts } = workflow;
   return [
@@ -513,7 +524,7 @@ const idsOf = (
       open?.requestId,
       fix?.requestId,
     ],
-    ...[...sends, ...improved].map((s) => s.requestId),
+    ...[...sends, ...improved, ...updates].map((s) => s.requestId),
     ...review.map((r) => r.requestId),
     ...(conflicts?.requestIds ?? []),
   ].filter((step) => step !== undefined);
@@ -530,8 +541,8 @@ const localIds = z.object({
   next: z.object({ review: z.array(z.object({ requestId: z.uuid() })) }),
 });
 
-// The messages about the findings, and the reviewers that started again, got their IDs since
-// the copy. Without them, nothing tells that they started.
+// The messages about the findings and the merged code, and the reviewers that started again,
+// got their IDs since the copy. Without them, nothing tells that they started.
 function takeLocalIds(db: DatabaseSync, theirs: DatabaseSync) {
   for (const { id, next } of liveRuns(db)) {
     if (!next.local) continue;
@@ -540,13 +551,13 @@ function takeLocalIds(db: DatabaseSync, theirs: DatabaseSync) {
       .get(id);
     if (!row) continue;
     const since = z
-      .object({ local: localWork.optional() })
+      .object({ local: localWork.optional(), early: early.optional() })
       .parse(recordOf(row));
     const ids = localIds.safeParse(recordOf(row)).data?.next.review ?? [];
     const review = next.review?.map((step, i) => ({ ...step, ...ids[i] }));
     db.prepare(
       "UPDATE workflowRuns SET record=json_patch(record, ?) WHERE id=?",
-    ).run(JSON.stringify({ local: since.local, next: { review } }), id);
+    ).run(JSON.stringify({ ...since, next: { review } }), id);
   }
 }
 
@@ -624,8 +635,8 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...designs.map((d) => d.build),
   ];
   const steps = [
-    ...runs.map(({ id, improved, next, local }) =>
-      idsOf({ requestId: id, workflow: next }, local, improved),
+    ...runs.map(({ early, id, improved, next, local }) =>
+      idsOf({ requestId: id, workflow: next }, local, improved, early?.sends),
     ),
     // Only the replaced database knows the checks since the copy.
     ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),

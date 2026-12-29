@@ -8,6 +8,7 @@ export const withGit: Record<string, string> = {
   "deploy/release.test.ts": "releases a commit of a repository",
   "server/changes.test.ts": "reads the changes of an agent as Git writes them",
   "server/cleanup.test.ts": "removes worktrees without losing work",
+  "server/git-joins.test.ts": "joins and replays the work of tasks",
   "server/git.test.ts": "compares the repository in memory with Git",
   "server/overlaps.test.ts": "merges the work of tasks",
   "server/specs.test.ts": "hides a design from Git",

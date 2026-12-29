@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
 import { hasCode } from "./tasks.ts";
 import { pullAt } from "./links.ts";
@@ -125,7 +126,10 @@ function promptWithBlanks(
     parts,
     project,
     tasks = [],
+    updates,
   }: {
+    // It brings merged code into the branch, before the pull request.
+    updates?: true;
     project: DuckyProject;
     // The task, when only Ducky has its text.
     tasks?: Task[];
@@ -160,6 +164,7 @@ function promptWithBlanks(
   const alone =
     !!inDucky &&
     (!hasCode(project) ||
+      updates ||
       canPost(step.profile) ||
       ["findings-fixer", "review-fixer"].includes(step.profile));
   const filled = {
@@ -243,6 +248,24 @@ export function followedBy(
     : { ...firstWorkflow(project.sourceId), on: true };
 }
 
+// Why no step of this project can wait for code that is not merged yet.
+export const whyNoCodeWait = (
+  project: Pick<DuckyProject, "repository" | "sourceId">,
+  {
+    bots,
+    inDucky,
+    workflows,
+  }: { bots?: Bot[]; inDucky: boolean; workflows?: Workflow[] },
+) => {
+  if (!hasCode(project))
+    return "This project has no code service, so nothing can wait for the code of a step.";
+  if (!inDucky)
+    return `This project reviews on ${codeName()}, so a step cannot wait for code that is not merged. Wait for the merge instead.`;
+  const workflow = followedBy(project, workflows);
+  if (!workflow.on || !botsAt("review", workflow, bots).length)
+    return "Nobody reviews in this project, so Ducky does not know when the code is ready. Wait for the merge instead.";
+};
+
 // The steps that follow a launch, as the form shows them and the server checks them.
 export function stepsAfter(
   request: LaunchRequest,
@@ -278,6 +301,8 @@ export function stepsAfter(
       final?: { byYou?: boolean };
       // The bots among the reviewers that only an approved design starts.
       withDesign?: string[];
+      // Whether this task can start from code that is not merged yet.
+      update?: boolean;
     };
   },
 ): NextSteps {
@@ -290,10 +315,14 @@ export function stepsAfter(
   const parts = partsFor(reviewers.map((bot) => reviewUse(workflow, bot)));
   const stays = !hasCode(project);
   const inDucky = stays || (local && reviewers.length > 0) ? branch : undefined;
-  const prompted = (step: LaunchRequest, existingAgentId?: string) => ({
+  const prompted = (
+    step: LaunchRequest,
+    existingAgentId?: string,
+    updates?: true,
+  ) => ({
     ...step,
     prompt: promptWithBlanks(step, {
-      ...{ project, branch, base, inDucky, existingAgentId, tasks },
+      ...{ project, branch, base, inDucky, existingAgentId, tasks, updates },
       ...{ fix: ids.fix, parts },
     }),
   });
@@ -302,24 +331,29 @@ export function stepsAfter(
     bot: Bot,
     profile: ProfileId,
     more?: Partial<LaunchRequest>,
+    updates?: true,
   ) =>
-    prompted({
-      requestId,
-      projectId: request.projectId,
-      taskId: request.taskId,
-      profile,
-      ...bot.settings,
-      bot: { id: bot.id, instructions: bot.instructions },
-      includeRelated: false,
-      instructions: "",
-      ...more,
-    });
+    prompted(
+      {
+        requestId,
+        projectId: request.projectId,
+        taskId: request.taskId,
+        profile,
+        ...bot.settings,
+        bot: { id: bot.id, instructions: bot.instructions },
+        includeRelated: false,
+        instructions: "",
+        ...more,
+      },
+      undefined,
+      updates,
+    );
   const [fixer] = botsAt("fix", workflow, bots);
   const [solver] = botsAt("conflicts", workflow, bots);
   const [lead] = ids.final ? botsAt("final", workflow, bots) : [];
   const healer = healerOf(workflow, bots);
   // The agent that writes the code. It keeps its own setup.
-  const byAuthor = (requestId: string, profile: ProfileId) =>
+  const byAuthor = (requestId: string, profile: ProfileId, updates?: true) =>
     prompted(
       {
         requestId,
@@ -330,6 +364,7 @@ export function stepsAfter(
         instructions: "",
       },
       "author",
+      updates,
     );
   // Stands for the ID of a step that gets one at each start.
   const finish = (bot: Bot) =>
@@ -352,6 +387,21 @@ export function stepsAfter(
         ...(stays && { stays: true as const }),
       },
     }),
+    ...(ids.update &&
+      inDucky &&
+      !stays && {
+        update: {
+          author: anyTime(byAuthor(request.requestId, "conflict-fixer", true)),
+          fixer:
+            solver &&
+            anyTime(
+              byBot(
+                ...([request.requestId, solver, "conflict-fixer"] as const),
+                ...([{}, true] as const),
+              ),
+            ),
+        },
+      }),
     open:
       workflow.openPR && !stays
         ? {

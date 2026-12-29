@@ -19,9 +19,10 @@ export const reasonLimit = 300;
 // The name that the lead gives to a step, so that other steps can wait for it.
 export const stepKey = text.regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
 
-// "finished" is the end of the agent that does the task. "merged" is the merge of its pull
+// From the weakest to the strictest. "finished" is the end of the agent that does the task.
+// "code" is its committed work, which can still change. "merged" is the merge of its pull
 // request, which can be open later than the approval.
-export const until = z.enum(["finished", "merged"]);
+export const until = z.enum(["finished", "code", "merged"]);
 
 export type Until = z.infer<typeof until>;
 

@@ -39,7 +39,7 @@ import { type Agents } from "./agents.ts";
 import { isGone } from "./cleanup-git.ts";
 import { approverIn, decisionOn, returning } from "./decisions.ts";
 import { readyAgents } from "./launch-agents.ts";
-import { type Planning } from "./launch-planning.ts";
+import { type HowDesigned, type Planning } from "./launch-planning.ts";
 import { stepIds } from "./launch-steps.ts";
 import { launch } from "./launch.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
@@ -112,22 +112,6 @@ const withoutDesign = (
   workflow: build.workflow && settledSteps(build.workflow, false),
   instructions,
 });
-
-// What differs for a design that no click started.
-export type HowDesigned = Pick<
-  Planning,
-  | "always"
-  | "approvedBot"
-  | "approvedSteps"
-  | "asApproved"
-  | "askedAt"
-  | "corrects"
-  | "fillReview"
-  | "gate"
-  | "planned"
-  | "readyAt"
-  | "rules"
->;
 
 // Starts a task with a design, and its builder after the approval. `approvals.ts` decides
 // when the Chief of Staff gives it. Without it, only a click does.
@@ -414,6 +398,7 @@ export function createDesigns(
       corrects: __________,
       rules: ______,
       hold: _______,
+      early: ___________,
       waits: ________,
       restored: _________,
       blocks,
@@ -537,6 +522,7 @@ export function createDesigns(
         projects.allAssignments(),
         projects.publications(),
         !hasCode(project),
+        design.early?.start,
       );
       if (!("reason" in found)) return;
       switch (found.reason) {
@@ -778,6 +764,7 @@ export function createDesigns(
     const design: Design = {
       ...{ id, projectId, taskId: taskId!, title, path, build, always, rules },
       corrects: how.corrects ?? workflows.placeOf(sourceId).corrects ?? "all",
+      early: how.early,
       // The empty list lets the Chief of Staff approve it.
       ...{ checks: [], createdAt: askedAt, bots: botsIn(build) },
       direction: request.instructions,
@@ -1048,7 +1035,7 @@ export function createDesigns(
         {
           ...{ asApproved: true, approvedBot: true, approvedSteps: true },
           ...{ always: design.always, askedAt, rules: design.rules },
-          corrects: design.corrects,
+          ...{ corrects: design.corrects, early: design.early },
           ...(lead && { ...lead, planned: true }),
           design: {
             file: design.path,

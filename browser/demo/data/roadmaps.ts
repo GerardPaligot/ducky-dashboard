@@ -202,6 +202,8 @@ const started = (id?: string) => recipes.tasks.find((t) => t.id === id)!;
 export const spaceQuestion =
   "Can the app delete the photos that are older than one year?";
 
+export const earlyNote = `Its code is ready. It waits for the merge of “${photo.title}”.`;
+
 export const roadmaps: ShownRoadmap[] = [
   roadmap(
     "browser",
@@ -313,7 +315,10 @@ export const roadmaps: ShownRoadmap[] = [
       after: [{ step: "weather", until: "merged" }],
     }),
     step("timeline", timeline, gardener, "It shows what the photos are for.", {
-      after: [{ step: "photo", until: "merged" }],
+      after: [{ step: "photo", until: "code" }],
+      // It started before that merge, as `early-start.ts` says.
+      state: { kind: "review", note: earlyNote },
+      finished: true,
     }),
     step("frost", frost, botanist, "It reads the same weather.", {
       after: [{ step: "weather", until: "merged" }],
@@ -322,7 +327,7 @@ export const roadmaps: ShownRoadmap[] = [
       after: [{ step: "rain", until: "merged" }],
     }),
     step("album", album, gardener, "It prints what the timeline shows.", {
-      after: [{ step: "timeline", until: "finished" }],
+      after: [{ step: "timeline", until: "merged" }],
     }),
     step("feed", feed, gardener, "It copies the reminders, once all is calm.", {
       after: [

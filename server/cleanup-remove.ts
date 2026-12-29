@@ -10,6 +10,7 @@ import {
 import { isGone, listRows } from "./cleanup-git.ts";
 import { type Checked, isIdle } from "./cleanup-groups.ts";
 import { check, type Ducky, findAgents, openPlaces } from "./cleanup-list.ts";
+import { dropStarts } from "./early.ts";
 import { type Git } from "./git.ts";
 import { uncheckedTools } from "./messages.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -138,6 +139,8 @@ export function removeWorktree(
       const gone = await isGone(path);
       if (!listed && gone) {
         ducky.kept.forget(row.id);
+        // Another removal, or the next early start, does it again.
+        await dropStarts(ducky.services, ducky, root).catch(() => {});
         return { state: "removed" };
       }
       if (listed && !gone && !(await isWhole(git, row.id)))

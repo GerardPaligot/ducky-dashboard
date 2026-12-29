@@ -15,6 +15,7 @@ import { type SentReview } from "../shared/schema/local.ts";
 import { type CompareKey, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
+import { readFiles } from "./own-changes.ts";
 import { Refusal } from "./refusal.ts";
 import {
   filesAt,
@@ -22,7 +23,6 @@ import {
   isAlive,
   over,
   problemsInReview,
-  readFiles,
   refusedReview,
   repeated,
   reviewText,

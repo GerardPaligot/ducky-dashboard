@@ -4,7 +4,13 @@ import { agentGone } from "../messages.ts";
 import { describeAgents } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const changes: Routes = ({ services, view }) => [
+export const changes: Routes = ({
+  designs,
+  projects,
+  services,
+  view,
+  workflows,
+}) => [
   {
     method: "GET",
     path: "/api/changes",
@@ -17,10 +23,21 @@ export const changes: Routes = ({ services, view }) => [
       const cwd = expandHome(agent.cwd);
       const root = catalog.workspaces.get(agent.workspace?.id ?? "")?.root;
       const alone = catalog.sources.find((s) => s.project.id === root)?.alone;
+      // The designer and the builder of a task share a worktree.
+      const early = [
+        ...workflows.early(),
+        // Once the builder started, only its run knows if the branch has the merged code.
+        ...designs.early().filter((d) => !workflows.run(d.build.requestId)),
+      ].find(
+        ({ id }) =>
+          agent.workspace &&
+          projects.assignment(id)?.workspaceId === agent.workspace.id,
+      )?.early;
+      const known = { alone, early };
       const changes = await (
         file
-          ? readPatch(services.git, cwd, file, alone)
-          : readChanges(services.git, cwd, alone)
+          ? readPatch(services.git, cwd, file, known)
+          : readChanges(services.git, cwd, known)
       ).catch(() => null);
       if (changes === null)
         return refuse(502, "Git could not read this agent's checkout.");

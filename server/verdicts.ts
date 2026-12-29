@@ -306,6 +306,18 @@ export async function showImage(
     : refuse(404, "This check has no such image.");
 }
 
+// How the merged code came into a task that started before the merge of other ones.
+const describeEarly = ({ early }: Run) =>
+  early?.end && {
+    tasks: early.from.map(({ taskId, title }) => ({ id: taskId, title })),
+    updatedBy:
+      early.end.way === "pull"
+        ? "the pull request"
+        : (early.sends?.at(-1)?.by ?? "somebody by hand"),
+    filesWithConflict: early.end.conflicts,
+    note: "This task started from code that was not merged yet. Check that it fits the merged code.",
+  };
+
 export async function describeCheck(
   ducky: Context,
   key: CheckKey,
@@ -439,10 +451,14 @@ export async function describeCheck(
         return { ...finding, onlyToRead, resolved, answered };
       }),
       ...{ design, reports },
+      startedEarly: describeEarly(run),
       skippedReviewers: describeSkipped(ducky, run),
       canAsk: describeAsks(ducky, run, pr?.ci),
       reviewedCommit:
-        lastReview?.revision ?? "No reviewer of the workflow read it.",
+        // The branch can have it under another ID since.
+        (run.early?.end && run.local?.commit) ??
+        lastReview?.revision ??
+        "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(describeEarlier),
       how: howToAnswer,
     }),

@@ -944,14 +944,13 @@ export function createResults(
 // The step of the workflow that a launch belongs to.
 function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
   const { conflicts, fix, review } = run.next;
-  const { sends = [] } = run.local ?? {};
+  const isIn = (sent: { requestId: string }[] = []) =>
+    sent.some((s) => s.requestId === requestId);
   if (requestId === run.id) return "code";
   if (requestId === fix?.requestId) return "fix";
-  if (
-    [...sends, ...(run.improved ?? [])].some((s) => s.requestId === requestId)
-  )
-    return "fix";
-  if (review?.some((r) => r.requestId === requestId)) return "review";
+  if (isIn(run.local?.sends) || isIn(run.improved)) return "fix";
+  if (isIn(run.early?.sends)) return "update";
+  if (isIn(review)) return "review";
   if (conflicts?.requestIds.includes(requestId)) return "conflicts";
   return "final";
 }

@@ -35,7 +35,7 @@ export function jobOf(request: ApprovedLaunch, planning: Planning) {
   const findings = profile === "findings-fixer" && !local;
   // Who works on the branch of a task that has no pull request yet.
   const fixesHere = !!local && profileOf(profile).edits;
-  const conflicts = profile === "conflict-fixer";
+  const conflicts = profile === "conflict-fixer" && !local;
   // A workflow reads the pull request again and decides again, instead of asking the
   // owner to do it.
   const solving =

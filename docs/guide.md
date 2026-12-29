@@ -615,7 +615,7 @@ To review, open the task and choose **Read the design**. This opens the line **D
 - If the run of the bot failed, the task says **Design failed**. Its design may not be complete.
 - If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that Git ignores in the worktree, except those that your main checkout has too.
 
-The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, then reads the design. It follows the steps in their order, with its own model and its own instructions. A bot that writes the code, or that improves its performance, starts with `dstack:auto`, as without a design. The design comes before the skill: the bot does not compare approaches again and starts no other agent. The skill helps it to build and to check the work. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
+The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, except in a step that [starts from the code of another one](#what-a-step-can-wait-for), where it keeps the start of the designer. Then it reads the design. It follows the steps in their order, with its own model and its own instructions. A bot that writes the code, or that improves its performance, starts with `dstack:auto`, as without a design. The design comes before the skill: the bot does not compare approaches again and starts no other agent. The skill helps it to build and to check the work. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
 
 After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the Architect is done. The builder is not told about it. The lines **Design** and **History** say who approved, when and why. If you later stop a new design of the same task, you can still read the one that you approved.
 
@@ -988,7 +988,7 @@ The label is in the line **Same files as another task** of a task. In the panels
 
 - Ducky compares your open pull requests, and the branches of agents that have no pull request yet. Work that is not committed counts too. Files that Git ignores do not.
 - For a pull request, Ducky compares the commit on GitHub. If its worktree has newer work, Ducky compares that work and the panel says so.
-- Only work with the same base branch is compared. Pull requests of the same stack are not compared with each other.
+- Only work with the same base branch is compared. Pull requests of the same stack are not compared with each other. A task that [started from the code of another one](#what-a-step-can-wait-for) is not compared with that one until its branch has the merged code, and the code below it does not count as its own.
 
 These places list the other tasks, with the files in conflict and the time of the comparison. Select a task to open it. When one of the two changed since, the panel says that a new comparison is on its way. The confirmation of a [merge](#merge-a-pull-request) names the tasks that will then have conflicts. You can still merge.
 
@@ -1401,13 +1401,28 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
 3. The bot that fixes the findings gets them in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason.
-4. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
+4. Only a task that [started from code that was not merged yet](#what-a-step-can-wait-for) then has the step **Get the merged code**.
+5. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
 You can also choose **Open PR** while the bots review, as long as nobody changed the worktree since the commit. The review goes on in Ducky and no second pull request opens. While a bot fixes the findings, wait until it ends.
 
 When you start another review of this pull request by hand, it writes in Ducky too, and the form says so. It cannot start before the author committed the work. If it finds something after the final check, Ducky does another final check before it merges.
 
 If you rebase or squash the work yourself, the pull request does not have the commits that the bots read, so the task waits for you. Check that the pull request has all the work, then choose **Go on with this pull request**. This counts for its last commit only. After another push, Ducky asks again.
+
+#### Get the merged code
+
+A task of a plan can start from the code of another one, before its merge. Once its own review ended, its row says **Its code is ready**, and which merge it waits for. **Open PR** is refused until then.
+
+After that merge, the bot that wrote the code brings the merged code into its branch, and checks that its work still fits. If Ducky expects a conflict and your workflow has a bot for conflicts, that bot goes first. The pull request then has only the changes of the task. Nobody pushes with force. If you brought the merged code in yourself, no agent gets a message.
+
+The task needs you in these cases, and keeps its work:
+
+- The pull request of the other task was closed or merged into another branch, you left its step out, or you stopped it before it had a pull request. The task contains its code, so merge that pull request, or stop the task. Without a pull request, there is nothing to merge. Open one from the branch of the other task and merge it, or stop this task.
+- The branch does not have the merged code after the agent ended. Read its answer, then choose **Resume**, and Ducky sends the message again. You can also bring the code in yourself first.
+- There is a conflict and nobody fixes conflicts in the project. The reason names the files and the command to run.
+
+The final check knows that the task started this way, and which files had a conflict.
 
 #### Read the findings
 
@@ -1571,17 +1586,37 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 
 - A plan has at most 30 steps that are not over. A step is over when it is done or left out. If the plan is too long, Ducky refuses it and tells the Chief of Staff how many steps to remove.
 - Each step has one row, with the same columns as the list of the tasks: **Task**, **Agents** and **Pull request · CI**. In a plan to approve, a step that did not start shows its bots as **Planned**, with a dashed circle. If the task starts with a design, the bot that writes it is the first one.
-- Below each row of a plan to approve, you read why the task is in the plan, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet. For example, the row says **After step 7 is merged**.
-- The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
-- **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
+- Below each row of a plan to approve, you read why the task is in the plan, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done, as [What a step can wait for](#what-a-step-can-wait-for) says. For example, the row says **After step 7 is merged**.
+- The card names the steps that wait for a merge, at their start or before their pull request, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
+- **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow. A step that starts [from the code of another one](#what-a-step-can-wait-for) also gets the names of these tasks, and is told not to redo their code, fetch or push.
 - If a reviewer starts [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need), the step says so.
 - In a project where [each task starts with a design](#start-each-task-with-a-design), each step shows who writes it, or says **Without a design** and the reason. **Change** adds the design or leaves it out.
-- **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
+- **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. If it waited for the code of a step, they wait for the merge of that step, unless they already waited for its code themselves. Nothing starts when you save.
 - A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
 - If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
 - Two clicks, or two devices, never start a step twice.
 - Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project has one running plan at a time.
+
+#### What a step can wait for
+
+With **Change**, you choose one of these for each step that another one waits for:
+
+| Wait                           | The step starts                                                                                                      | Use it when                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Its agent finishes**         | When the agent of the other step ends, from the latest default branch. It does not have the code of the other step.  | The two tasks only share a teammate.                 |
+| **Its code is ready**          | When the agent of the other step committed its work, before the review ends. The new worktree starts from that code. | The two tasks change the same code.                  |
+| **Its pull request is merged** | After the merge, from the latest default branch.                                                                     | The task needs the finished result of the other one. |
+
+**Its code is ready** makes the plan end sooner, and skips nothing. The task gets its own review, of its own changes only. Its pull request opens after the merge of the other one, once its branch [has the merged code](#get-the-merged-code). Then CI, the final check and the merge follow as usual.
+
+You cannot choose it everywhere. A choice that is off says why when you point at it, or Ducky says it when you save:
+
+- The bots of the project must [review in Ducky](#review-in-ducky-before-the-pull-request), and both teammates must write code.
+- Two tasks where one blocks the other in Asana or GitHub Issues need the merge. The same applies when Ducky cannot read these links.
+- A step that started this way is itself waited for until its merge. So three tasks in a row do not all start early.
+
+If the code of two steps conflicts, or if the other step needs you, the step waits and says why.
 
 ### Follow a plan, or stop it
 
@@ -1608,8 +1643,8 @@ Below the plan, **Not in the plan** lists the other tasks of the project. A task
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
 - A step that waits stops after 14 days, and then needs you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, but the time that it waits for a place does. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
-  - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
-  - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
+  - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay. A step that already started from the earlier code keeps that code, and now waits for the merge of the new attempt.
+  - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done. A step that already started from its code needs you instead, as [Get the merged code](#get-the-merged-code) says.
 - **Stop**, beside the title, starts nothing new. The card says how many agents still work, and the rows lead to them. They go on unless you stop them. You cannot start the same plan again.
 - You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. It can also add steps as others end: a plan of 10 steps with 4 that are over can get up to 24 more. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
@@ -2185,7 +2220,7 @@ You cannot answer from Ducky. Open the agent in Paseo or Orca.
 
 ## Review an agent's changes
 
-Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
+Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. For a task that [started from the code of another one](#what-a-step-can-wait-for), it lists only its own changes. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
 
 ## Find forgotten work and clean up worktrees
 

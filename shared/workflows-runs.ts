@@ -111,6 +111,7 @@ export function showRun(
     talks: ______,
     again: _______,
     blocks,
+    early,
     local,
     ...run
   }: Run,
@@ -130,6 +131,12 @@ export function showRun(
     ...run,
     ...(next.local && {
       local: showLocal(run.state, local, counts, next.local.stays),
+    }),
+    ...(early && {
+      updates: {
+        ids: (early.sends ?? []).map((s) => s.requestId),
+        ...(early.end && { done: true as const }),
+      },
     }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
     chief: chiefOfSteps(next),
@@ -175,6 +182,18 @@ export function showRun(
                     ? ("done" as const)
                     : ("now" as const),
                 }),
+            },
+          ]
+        : []),
+      ...(early
+        ? [
+            {
+              id: "update" as const,
+              by:
+                early.sends?.at(-1)?.by === "fixer"
+                  ? next.update?.fixer?.bot?.id
+                  : author,
+              requestId: early.sends?.at(-1)?.requestId,
             },
           ]
         : []),
@@ -287,10 +306,11 @@ export function agentsOf(
     blocks,
     improved,
     local,
+    updates,
   }: Pick<ShownRun, "steps"> &
     Pick<
       Partial<ShownRun>,
-      "conflicts" | "checks" | "blocks" | "improved" | "local"
+      "conflicts" | "checks" | "blocks" | "improved" | "local" | "updates"
     >,
   assignments: Assignment[] = [],
 ) {
@@ -298,6 +318,7 @@ export function agentsOf(
     ...steps.map((s) => s.requestId),
     ...(conflicts?.requestIds ?? []),
     ...(local?.sends ?? []),
+    ...(updates?.ids ?? []),
     ...(improved ?? []).map((i) => i.requestId),
     ...checkLaunches({ checks }),
     ...blockLaunches({ blocks }),

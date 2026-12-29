@@ -584,6 +584,80 @@ test("A store lasts a day, or until macOS removes it, and none is left at the en
   assert.deepEqual(s.stores(), []);
 });
 
+test("A task that started early overlaps only with its own changes", async (t) => {
+  const f = repository();
+  const first = f.commit("a", { "shared.txt": text({ 3: "from a" }) });
+  git(f.tree("b"), "reset", "-q", "--hard", first);
+  f.commit("b", { "own.txt": "from b\n" });
+  // The earlier task changes the line again, which the update of the other one solves.
+  const last = f.commit("a", {
+    ...{ "shared.txt": text({ 3: "later" }), "own.txt": "from a\n" },
+  });
+  f.commit("c", { "shared.txt": text({ 3: "from c" }) });
+  const s = start(t, f);
+  s.state.prs = [pull("a", last)];
+  s.state.agents = [agentIn(f, "b"), agentIn(f, "c")];
+  const from = [
+    {
+      ...{ id: crypto.randomUUID(), taskId: issue("a"), title: "Task" },
+      commit: first,
+    },
+  ];
+  const found = async () => summary(await s.compared()).sort();
+  assert.deepEqual(await found(), [
+    "a b: own.txt",
+    "a c: shared.txt",
+    "b c: shared.txt",
+  ]);
+  s.state.early.b = { start: first, depth: 1, from };
+  assert.deepEqual(await found(), ["a c: shared.txt"]);
+  // The order of the two changes nothing.
+  s.state.early = {
+    a: { start: first, depth: 1, from: [{ ...from[0], taskId: issue("b") }] },
+  };
+  assert.ok((await found()).every((pair) => !pair.startsWith("a b")));
+  s.state.early = { b: { start: first, depth: 1, from } };
+  // A third task that changes the same file as the task itself.
+  f.commit("c", { "own.txt": "from c\n" });
+  const both = ["a c: own.txt shared.txt", "b c: own.txt"];
+  assert.deepEqual(await found(), both);
+  // The branch has the merged code since, without the commit that it started from.
+  git(f.tree("b"), "rebase", "-q", "--onto", "main", first);
+  assert.deepEqual(await found(), both);
+  // Git can remove that commit then.
+  s.state.early.b = { start: "f".repeat(40), depth: 1, from };
+  assert.deepEqual(await found(), both);
+});
+
+test("Two tasks that started from the same code can change it in two ways", async (t) => {
+  const f = repository();
+  const first = f.commit("a", { "new.txt": text({}) });
+  const later = f.commit("a", { "other.txt": "from a\n" });
+  const s = start(t, f);
+  s.state.agents = [agentIn(f, "b"), agentIn(f, "c")];
+  const early = (commit: string) => ({
+    ...{ start: commit, depth: 1 },
+    from: [
+      { id: crypto.randomUUID(), taskId: issue("a"), title: "Task", commit },
+    ],
+  });
+  const found = async () => summary(await s.compared());
+  for (const [one, two] of [
+    [first, first],
+    [first, later],
+    [later, first],
+  ]) {
+    git(f.tree("b"), "reset", "-q", "--hard", one);
+    git(f.tree("c"), "reset", "-q", "--hard", two);
+    s.state.early = { b: early(one), c: early(two) };
+    f.commit("b", { "new.txt": text({ 3: "from b" }) });
+    f.commit("c", { "new.txt": text({ 9: "from c" }) });
+    assert.deepEqual(await found(), []);
+    f.commit("c", { "new.txt": text({ 3: "from c" }) });
+    assert.deepEqual(await found(), ["b c: new.txt"]);
+  }
+});
+
 test("The snapshot of the page has the overlaps", async (t) => {
   const f = fixture();
   const other = join(f.tree, "..", "other");

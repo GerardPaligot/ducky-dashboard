@@ -7,6 +7,7 @@ import {
   type After,
   type ShownStep,
   type StepState,
+  until,
 } from "./schema/roadmaps.ts";
 import { below } from "./stacks.ts";
 import { finishedHere } from "./workflows-words.ts";
@@ -49,15 +50,24 @@ export function circle(steps: Node[]): string[] | undefined {
 const strictest = (after: After): After =>
   [...new Set(after.map((a) => a.step))].map((step) => ({
     step,
-    until: after.some((a) => a.step === step && a.until === "merged")
-      ? "merged"
-      : "finished",
+    until: until.options.findLast((event) =>
+      after.some((a) => a.step === step && a.until === event),
+    )!,
   }));
 
 // Without a step, what waited for it waits for what it waited for. Otherwise a later step
 // could start before work that it needs.
 export function withoutStep<T extends Node>(steps: T[], key: string): T[] {
   const gone = steps.find((s) => s.key === key);
+  // Nobody checked that this step can start from the code of that one, which can block its
+  // task. So it needs the merge, unless it waited for that code itself.
+  const inherited = (own: After): After =>
+    (gone?.after ?? []).map((a) =>
+      a.until === "code" &&
+      !own.some((o) => o.step === a.step && o.until === "code")
+        ? { ...a, until: "merged" }
+        : a,
+    );
   return steps
     .filter((s) => s.key !== key)
     .map((s) =>
@@ -66,7 +76,7 @@ export function withoutStep<T extends Node>(steps: T[], key: string): T[] {
             ...s,
             after: strictest([
               ...s.after.filter((a) => a.step !== key),
-              ...(gone?.after ?? []),
+              ...inherited(s.after),
             ]),
           }
         : s,
@@ -103,14 +113,6 @@ export const needsOwner = ({ kind }: StepState) =>
 
 export const isOver = ({ kind }: StepState) =>
   kind === "done" || kind === "left";
-
-// The steps whose merge another step waits for.
-export const mergesFirst = (steps: Pick<ShownStep, "key" | "after">[]) =>
-  new Set(
-    steps.flatMap((s) =>
-      s.after.filter((a) => a.until === "merged").map((a) => a.step),
-    ),
-  );
 
 // The pull request of a step, and why Ducky does not merge it now. Nothing when the lists
 // of the code service do not hold it.

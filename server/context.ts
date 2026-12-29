@@ -29,7 +29,13 @@ import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
 import { findLead } from "./leads.ts";
-import { findFix, findReview, giveKey, reviewedIn } from "./reviews.ts";
+import {
+  findFix,
+  findReview,
+  giveKey,
+  reviewedIn,
+  startsNow,
+} from "./reviews.ts";
 import { findCheck } from "./verdicts.ts";
 import {
   findLinked,
@@ -338,7 +344,7 @@ export function createContext(
   const agents = createAgents(projects, services.orchestrators, mark, () =>
     reviewedIn(stores),
   );
-  const overlaps = createOverlaps(services);
+  const overlaps = createOverlaps(services, () => startsNow(stores));
   const images = createScreenshots(services, stores);
   const designEngine = createDesigns(
     services,

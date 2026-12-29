@@ -6,6 +6,7 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { endedAs } from "../shared/workflows-words.ts";
+import { type EarlyReader } from "./early-updates.ts";
 import { hiddenIn } from "./linked.ts";
 import {
   isBehind,
@@ -36,6 +37,7 @@ export function createHere(
   services: Services,
   stores: Stores,
   { branchesFor, openingByHand }: Pick<Pulls, "branchesFor" | "openingByHand">,
+  { readEarlier, readUpdate }: Pick<EarlyReader, "readEarlier" | "readUpdate">,
 ) {
   const { projects, workflows } = stores;
 
@@ -47,11 +49,12 @@ export function createHere(
   async function localFacts(
     run: Run,
     facts: Facts,
-    { repository, sourceId }: DuckyProject,
+    project: DuckyProject,
     catalog: Catalog,
   ): Promise<LocalFacts> {
+    const { repository, sourceId } = project;
     const { git } = services;
-    const { late, local, next, result } = run;
+    const { early, late, local, next, result } = run;
     const { branch, reviewed, turns } = facts;
     const code = projects.assignment(run.id);
     const findings = stores.local.findings(run.id);
@@ -60,6 +63,12 @@ export function createHere(
     const { stays } = next.local!;
     if (stays) found.stays = true;
     if (pull && pull.state !== "OPEN") return found;
+    const agents = [
+      ...Object.values(turns),
+      ...facts.reviews.map((r) => r.turn),
+    ];
+    if (early && !early.end && !agents.some(isAtWork))
+      found.early = { below: await readEarlier(early, project) };
     const place = { git, sourceId, path: code?.workspaceId, branch };
     const agent = catalog.agents.find((a) => a.id === code?.agentId);
     // It was seen to end well, so its turn does not say it.
@@ -74,7 +83,7 @@ export function createHere(
     const isLate = !!local?.commit && !!late && !reviewed;
     if (isLate || (!local?.commit && (isAsked || pull)))
       found.ready = await readReady(place, {
-        ...{ isLate, pull, stays },
+        ...{ isLate, pull, stays, early: run.early },
         answer:
           isAsked && agent
             ? async () => {
@@ -96,6 +105,19 @@ export function createHere(
     )
       return found;
     const unsent = unsentIn(run, findings);
+    const below = found.early?.below;
+    const isMerged = typeof below === "object" && below.kind === "merged";
+    if (isMerged && !pull && !unsent.length)
+      found.early!.update = await readUpdate(run, below, project, branch!);
+    const { update } = found.early ?? {};
+    // Once it is solved, Git does not tell any more.
+    if (
+      typeof update === "object" &&
+      update.hadConflict.length > (early!.conflicts?.length ?? 0)
+    )
+      workflows.change(run.id, {
+        early: { ...early!, conflicts: update.hadConflict },
+      });
     const last = local.sends?.at(-1);
     if (!pull && !stays)
       found.opening = await openingByHand(run, code, catalog);
@@ -103,10 +125,14 @@ export function createHere(
       unsent.length ||
       (last && turns.fix.kind === "none") ||
       (stays && !result) ||
+      update ||
       // While the owner is asked, nothing changes what Ducky does.
       (!pull && next.open && turns.open.kind === "none")
     )
-      found.tree = await readTree(place, run, pull);
+      found.tree = await readTree(
+        ...([place, run, pull] as const),
+        typeof update === "object" && update.isDone,
+      );
     if (pull && !result && !unsent.length)
       found.behind = await isBehind(
         ...([place, run, findings, pull.head!] as const),

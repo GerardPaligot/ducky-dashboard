@@ -2,6 +2,7 @@ import {
   type ApprovedLaunch,
   type Assignment,
 } from "../shared/schema/launch.ts";
+import { type EarlyStart } from "../shared/schema/early.ts";
 import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
 import { type Completion } from "../shared/schema/completions.ts";
@@ -36,6 +37,8 @@ export type Planning = {
   rules?: ReviewRule[];
   // The same for what its workflow corrects.
   corrects?: Corrects;
+  // Its new worktree starts from code that is not merged yet, in place of the default branch.
+  early?: EarlyStart;
   // Ducky starts it without a click.
   planned?: true;
   // The workflow that starts it, and the branch of its pull request. No task has to
@@ -106,6 +109,23 @@ export type Planning = {
     keep: () => () => void;
   };
 };
+// What differs for a design that no click started.
+export type HowDesigned = Pick<
+  Planning,
+  | "always"
+  | "approvedBot"
+  | "approvedSteps"
+  | "asApproved"
+  | "askedAt"
+  | "corrects"
+  | "early"
+  | "fillReview"
+  | "gate"
+  | "planned"
+  | "readyAt"
+  | "rules"
+>;
+
 export const error = (status: number, error: string) => ({
   status,
   body: { error },

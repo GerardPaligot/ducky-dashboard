@@ -260,6 +260,7 @@ export function createRechecks(
               others(),
               projects.publications(),
               !hasCode(project),
+              planning.early?.start,
             );
   return { checkAuthor, checkPull, findAgain, findPlace, others, share };
 }

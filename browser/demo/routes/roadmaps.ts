@@ -70,8 +70,17 @@ const start = (data: Snapshot, roadmap: ShownRoadmap, step: ShownStep) =>
 
 const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
   const { state, finished } = steps.find((s) => s.key === step) ?? {};
-  return !state || isOver(state) || (until === "finished" && finished === true);
+  if (!state || isOver(state)) return true;
+  return until === "code"
+    ? state.kind === "review" || state.kind === "ready"
+    : until === "finished" && finished === true;
 };
+
+// Its review ended, and it opens its pull request after the merge of the code under it.
+const canOpen = ({ after, pull, state }: ShownStep, steps: ShownStep[]) =>
+  state.kind === "review" &&
+  !pull &&
+  after.every((a) => steps.some((s) => s.key === a.step && isOver(s.state)));
 
 // What the server sees of a step that started.
 function seen({ launchId, pull, state }: ShownStep, data: Snapshot): StepState {
@@ -142,9 +151,9 @@ export const advance = (id: string) =>
     const steps = inOrder(roadmap.steps);
     const at = (kind: StepState["kind"]) =>
       steps.find((s) => s.state.kind === kind);
-    const inReview = at("working") ? undefined : at("review");
-    if (inReview) return checked(data, roadmap, inReview);
-    const working = at("working");
+    const working = at("working") ?? steps.find((s) => canOpen(s, steps));
+    const inReview = steps.find((s) => s.state.kind === "review" && s.pull);
+    if (!working && inReview) return checked(data, roadmap, inReview);
     if (!working) {
       const url = at("ready")?.pull?.url;
       // The owner answers the blocked agent once nothing else goes on.
@@ -183,6 +192,9 @@ export const advance = (id: string) =>
             ...withBlock(run, { kind: "over", at: ago(0), how: "on" }),
             pull: { number, url: pr.url },
             state: { kind: "ready", at: ago(0) },
+            ...(run.updates && {
+              updates: { ...run.updates, done: true as const },
+            }),
           })),
           prs: [pr, ...data.prs],
           agents: data.agents.map((a) =>

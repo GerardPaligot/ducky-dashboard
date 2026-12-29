@@ -7,7 +7,7 @@ import { askReason, inTalk, words } from "./checks.ts";
 // Where its agent stopped. With `code`, it left no work to send. With `design`, no design.
 export const blockedStep = z.enum([
   ...["design", "code", "commit", "review", "fix"],
-  ...["open", "conflicts", "final"],
+  ...["update", "open", "conflicts", "final"],
 ] as const);
 
 export type BlockedStep = z.infer<typeof blockedStep>;

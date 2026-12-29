@@ -142,6 +142,12 @@ export const nextSteps = z.strictObject({
   ),
   // Without a bot, it goes to the agent that wrote the code.
   fix: launchRequest.extend({ prompt }).optional(),
+  // Only for a task that can start from code that is not merged yet: the messages that bring
+  // the merged code into its branch. The author gets one, and first who fixes the conflicts
+  // when that is a bot.
+  update: z
+    .strictObject({ author: repeated, fixer: repeated.optional() })
+    .optional(),
   // Checks the finished work. It can send it back to who fixes the findings or CI.
   // Without a bot for that, and for what the owner writes, the author gets it.
   final: z

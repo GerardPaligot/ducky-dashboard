@@ -45,9 +45,12 @@ export type Ducky = Pick<
   | "directory"
   | "kept"
   | "linkedAgents"
+  | "plans"
   | "progress"
   | "projects"
+  | "roadmaps"
   | "services"
+  | "workflows"
 >;
 
 // `silent` has the projects for which an agent tool or the code service did not answer,

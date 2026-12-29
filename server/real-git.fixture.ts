@@ -101,6 +101,11 @@ export const realAuthor: Author = {
     return run(cwd, "rev-parse", "HEAD");
   },
   reset: (cwd, name) => void run(cwd, "reset", "-q", "--hard", name),
+  join: (cwd, name) => realAuthor.merge(cwd, name),
+  replay(cwd, onto, start) {
+    run(cwd, "rebase", "-q", "--onto", onto, start);
+    return run(cwd, "rev-parse", "HEAD");
+  },
   textOf: (cwd, id) =>
     execFileSync("git", ["cat-file", "blob", id], { cwd, encoding: "utf8" }),
 };

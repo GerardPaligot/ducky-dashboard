@@ -179,8 +179,8 @@ export async function readWork(
   }: {
     late?: LateIn;
     // For a request that is about to be sent. It must not block itself. With `stays`, it is
-    // about a commit, and the work stays on this Mac.
-    sending?: { requestId: string; stays?: boolean };
+    // about a commit, and the work stays on this Mac. With `commits`, it sends nothing.
+    sending?: { requestId: string; stays?: boolean; commits?: boolean };
   },
 ) {
   const { git } = services;
@@ -288,7 +288,9 @@ export async function readWork(
               !changes && head === here?.readers?.commit
                 ? here.readers.agents
                 : undefined,
-            ) ?? here?.blocked),
+            ) ??
+            here?.blocked ??
+            (sending?.commits ? undefined : here?.early)),
     });
   });
   return { unsent, sent };
@@ -327,6 +329,8 @@ export async function publish(
     branch: string;
     // For the commit of work that stays on this Mac.
     stays?: boolean;
+    // It asks for the commit only, and not for a pull request.
+    commits?: boolean;
     gate: () => string | undefined;
   },
   // Completes the prompt just before the message. What it adds is only for the agent.
@@ -389,7 +393,12 @@ export async function publish(
       rows.filter((a) => a.workspace?.id === path),
       workTaskOf,
       reviewedIn,
-      { sending: { requestId, stays: workflow?.stays } },
+      {
+        sending: {
+          ...{ requestId, stays: workflow?.stays },
+          commits: workflow?.commits,
+        },
+      },
     );
     const unsent = work.unsent.get(agentId);
     if (!unsent)

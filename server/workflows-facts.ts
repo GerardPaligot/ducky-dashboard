@@ -6,6 +6,7 @@ import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { foundIn, lastAsked } from "./improvements.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { whyNotAgain, whyOwner } from "./blocks.ts";
+import { type EarlyReader } from "./early-updates.ts";
 import { accessTo } from "./linked.ts";
 import { heard } from "./local.ts";
 import { type Catalog } from "./orchestrators/index.ts";
@@ -32,6 +33,7 @@ export function createFacts(
   { hereOf, localFacts }: Pick<Here, "hereOf" | "localFacts">,
   reviewing: Reviews,
   { factsOf }: Pick<Final, "factsOf">,
+  { lastSent }: Pick<EarlyReader, "lastSent">,
 ) {
   const { projects } = stores;
   const { branchesFor, readPull, workOf } = pulls;
@@ -104,6 +106,8 @@ export function createFacts(
     ]);
     if (next.local)
       turns.commit = await turn("commit", committingOf(run, projects));
+    const updating = !run.early?.end && lastSent(run);
+    if (updating) turns.update = await turnOf(of(updating), catalog);
     const fixes = fixesOf(run);
     facts.fixes = fixes.map((f) => ({
       head: f.revision,

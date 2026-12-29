@@ -3,6 +3,7 @@ import { devNull } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { isNumbered } from "../shared/launch.ts";
+import { fields, joinsOf, lines, plainDiff } from "./git-joins.ts";
 import { parseWorktrees } from "./git-parse.ts";
 import { atMost } from "./sources/cache.ts";
 
@@ -45,18 +46,9 @@ const careful: Way = {
 // A deletion that is stopped halfway leaves a part of the folder.
 export const removeTimeout = 600_000;
 
-const plainDiff = [
-  "--no-ext-diff",
-  "--no-textconv",
-  "--no-renames",
-  "--no-color",
-];
-
 // Nobody is there to type a password.
 const withoutPassword = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
 
-const fields = (output: string) => output.split("\0").filter(Boolean);
-const lines = (output: string) => output.split("\n").filter(Boolean);
 const withoutEnd = (output: string) => output.replace(/\n$/, "");
 
 // Git also gives the refs below a name that does not end with a slash.
@@ -431,29 +423,6 @@ export function createGit(patience = 1) {
           ),
         ),
       ),
-    // The same commits as `from..to` in the log, the latest first.
-    commitsBetween: async (cwd: string, from: string, to: string) =>
-      lines(
-        await ask(
-          ...([cwd, forChanges, "log", "--format=%H %s"] as const),
-          ...["--end-of-options", `${from}..${to}`],
-        ),
-      ).map((row) => ({ id: row.slice(0, 40), title: row.slice(41) })),
-    // A commit by its ID, which can be short, and how many lines it adds and removes.
-    async sizeOf(cwd: string, commit: string) {
-      const shown = await ask(
-        ...([cwd, forChanges, "show", ...plainDiff] as const),
-        ...["--diff-merges=first-parent", "--numstat", "--format=%H"],
-        ...["--end-of-options", commit],
-      );
-      return {
-        id: shown.slice(0, 40),
-        lines: [...shown.matchAll(/^(\d+)\t(\d+)\t/gm)].reduce(
-          (sum, [, added, removed]) => sum + Number(added) + Number(removed),
-          0,
-        ),
-      };
-    },
     mergeBase: async (cwd: string, ref: string, head = "HEAD") =>
       (await ask(cwd, forChanges, "merge-base", head, ref)).trim(),
     changedSince: async (cwd: string, commit: string) =>
@@ -685,6 +654,8 @@ export function createGit(patience = 1) {
       ]);
     },
 
+    ...joinsOf((cwd, args, env) => run(cwd, forChanges, args, env)),
+
     fetchCommit,
     openStore: (root: string, store: string, signal: AbortSignal) =>
       openStore(compare, root, store, signal),
@@ -914,13 +885,21 @@ function openStore(
       return stdout.trim();
     },
     // The merged files, and the paths where Git found a conflict. With `ours`, the first
-    // side wins where the lines conflict. The attributes come from `base`.
-    async merge(base: string, a: string, b: string, ours = false) {
+    // side wins where the lines conflict. The attributes come from `base`. Without `common`,
+    // Git finds the commit that both sides come from.
+    async merge(
+      base: string,
+      a: string,
+      b: string,
+      ours = false,
+      common?: string,
+    ) {
       // Exit code 1 means a conflict.
       const { stdout } = await inside(
         [
           ...["--attr-source=" + base, "merge-tree", "--write-tree", "-z"],
           ...["--name-only", "--no-messages", ...(ours ? ["-X", "ours"] : [])],
+          ...(common ? ["--merge-base=" + common] : []),
           ...[a, b],
         ],
         [0, 1],

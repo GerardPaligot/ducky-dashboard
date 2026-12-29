@@ -5,7 +5,6 @@ import {
   hasStarted,
   inOrder,
   isOver,
-  mergesFirst,
   stepLabel,
   type StepLabel,
 } from "../../shared/roadmaps.ts";
@@ -164,11 +163,13 @@ export type Names = ReturnType<typeof namesOf>;
 
 const events: Record<Until, (name: string) => string> = {
   finished: (name) => `the agent of ${name} finishes`,
+  code: (name) => `the code of ${name} is ready`,
   merged: (name) => `the work of ${name} is merged`,
 };
 
 const manyEvents: typeof events = {
   finished: (name) => `the agents of ${name} finish`,
+  code: (name) => `the code of ${name} is ready`,
   merged: (name) => `the work of ${name} is merged`,
 };
 
@@ -190,6 +191,13 @@ export function waitsUntil(after: After, names: Names) {
 export const startsWhen = (after: After, names: Names) =>
   after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
 
+// What a row says about one step, and about several.
+const rows: Record<Until, [string, string]> = {
+  finished: ["finishes", "finish"],
+  code: ["is ready", "are ready"],
+  merged: ["is merged", "are merged"],
+};
+
 const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
   const before = steps.find((s) => s.key === step);
   return (
@@ -207,10 +215,9 @@ export function afterSteps(
   const left = after.filter((a) => !isMet(a, steps));
   const parts = until.options.toReversed().flatMap((event) => {
     const own = left.filter((a) => a.until === event);
-    const many = own.length > 1;
     return own.length
       ? [
-          `${listed(own.map((a) => names(a.step)))} ${event === "merged" ? (many ? "are merged" : "is merged") : many ? "finish" : "finishes"}`,
+          `${listed(own.map((a) => names(a.step)))} ${rows[event][own.length > 1 ? 1 : 0]}`,
         ]
       : [];
   });
@@ -225,29 +232,43 @@ export function overNote(over: ShownStep[]) {
   return `${counted(done)} done${left ? `, ${left} left out` : ""}`;
 }
 
-// The steps that wait for a merge, and who does it. `byDucky` when the project lets
-// Ducky merge after the final check.
+// The steps that wait for a merge, at their start or before their pull request, and who does
+// it. `byDucky` when the project lets Ducky merge after the final check.
 export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
   // A step still names what it waited for once that is merged.
   const over = new Set(steps.filter((s) => isOver(s.state)).map((s) => s.key));
-  const waiting = steps.filter(
-    (s) =>
-      !hasStarted(s.state) &&
-      !over.has(s.key) &&
-      s.after.some((a) => a.until === "merged" && !over.has(a.step)),
-  );
-  if (!waiting.length) return;
-  const merged = mergesFirst(waiting);
-  const own = steps.map((s) => s.key).filter((key) => merged.has(key));
-  const first = [...new Set([...own, ...merged])]
-    .filter((key) => !over.has(key))
-    .map(names);
-  const work = `the work of ${first.length > nameLimit ? `${first.length} steps` : listed(first)}`;
-  const subject = listed(shortened(waiting.map((s) => names(s.key))));
-  const waits = `${subject[0].toUpperCase()}${subject.slice(1)} ${waiting.length > 1 ? "wait" : "waits"}`;
-  return byDucky
-    ? `${waits} for the merge of ${work}. Ducky merges after the final check, or asks you.`
-    : `${waits} until you merge ${work}. Only you can merge.`;
+  const waitingFor = (event: Until) => {
+    const left = ({ after }: ShownStep) =>
+      after.flatMap((a) =>
+        a.until === event && !over.has(a.step) ? [a.step] : [],
+      );
+    const waiting = steps.filter(
+      (s) => !hasStarted(s.state) && !over.has(s.key) && left(s).length,
+    );
+    if (!waiting.length) return;
+    const wanted = new Set(waiting.flatMap(left));
+    const own = steps.map((s) => s.key).filter((key) => wanted.has(key));
+    const first = [...new Set([...own, ...wanted])].map(names);
+    const subject = listed(shortened(waiting.map((s) => names(s.key))));
+    return {
+      who: `${subject[0].toUpperCase()}${subject.slice(1)}`,
+      several: waiting.length > 1,
+      work: `the work of ${first.length > nameLimit ? `${first.length} steps` : listed(first)}`,
+    };
+  };
+  const merged = waitingFor("merged");
+  const code = waitingFor("code");
+  if (!merged && !code) return;
+  const parts = [
+    merged &&
+      `${merged.who} ${merged.several ? "wait" : "waits"} ${byDucky ? "for the merge of" : "until you merge"} ${merged.work}.`,
+    code &&
+      `${code.who} can start before the merge of ${code.work}, but ${code.several ? "their pull requests open" : "its pull request opens"} after it.`,
+    byDucky
+      ? "Ducky merges after the final check, or asks you."
+      : "Only you can merge.",
+  ];
+  return parts.filter(Boolean).join(" ");
 }
 
 // Why the owner cannot approve it as it is.

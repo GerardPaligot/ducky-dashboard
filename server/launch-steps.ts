@@ -50,7 +50,8 @@ async function checkSteps(
   // The task, when only Ducky has its text.
   tasks: Task[],
 ): Promise<{ status: number; error: string } | undefined> {
-  const { local, open, review, fix, final, conflicts } = request.workflow!;
+  const { local, open, review, fix, final, conflicts, update } =
+    request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
   const base = await defaultBranch(services.git, project.sourceId);
   if (!base) return refuse(409, noDefaultBranch(hasCode(project)));
@@ -88,6 +89,7 @@ async function checkSteps(
       fix: fix?.requestId ?? "",
       conflicts: conflicts?.requestIds ?? [],
       final: final && { byYou: final.byYou },
+      update: !!update,
     },
   });
   // Without the fields that are absent.

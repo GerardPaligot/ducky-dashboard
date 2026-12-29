@@ -6,8 +6,11 @@ import {
   type Design,
   type DesignEnd,
 } from "../../shared/schema/designs.ts";
+import { moveEarly } from "./early.ts";
 import { blockSince, raiseFormat, raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
+
+const startedEarly = "record ->> '$.early' IS NOT NULL";
 
 // The designs of the tasks, each with the copy that the owner approved.
 export function openDesigns(path: string) {
@@ -16,6 +19,7 @@ export function openDesigns(path: string) {
     CREATE TABLE IF NOT EXISTS designs (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS earlyDesigns ON designs(id) WHERE ${startedEarly};
   `);
   const parse = (row: Record<string, unknown>) =>
     design.parse(JSON.parse(z.string().parse(row.record)));
@@ -59,6 +63,12 @@ export function openDesigns(path: string) {
         )
         .all()
         .map(parse),
+    // Every one that started from code that was not merged yet.
+    early: (): Design[] =>
+      db
+        .prepare(`SELECT record FROM designs WHERE ${startedEarly}`)
+        .all()
+        .map(parse),
     // Takes the place of the open ones of the task. The answer undoes it, for a launch
     // that started nothing.
     add(value: Design, isOpen: (design: Design) => boolean) {
@@ -84,6 +94,8 @@ export function openDesigns(path: string) {
           others.forEach(replace);
         });
     },
+    // The builder starts from the same code as its designer.
+    moveEarly: (from: string, to: string) => moveEarly(db, "designs", from, to),
     // Without an end, nobody decided.
     setEnd(id: string, end?: DesignEnd) {
       const known = get(id);

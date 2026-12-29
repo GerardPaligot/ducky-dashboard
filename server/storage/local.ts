@@ -216,6 +216,28 @@ export function openLocal(path: string) {
         )
         .all()
         .map((row) => z.string().parse(row.runId)),
+    // The branch of the task was replayed, so its commits have other IDs. All, or none.
+    moveCommits(runId: string, moved: Map<string, string>) {
+      const now = (commit: string) => moved.get(commit) ?? commit;
+      transaction(db, () => {
+        for (const known of this.findings(runId))
+          save({
+            ...{ ...known, commit: now(known.commit) },
+            ...(known.answer?.kind === "fixed" && {
+              answer: { ...known.answer, commit: now(known.answer.commit) },
+            }),
+          });
+        for (const [table, records] of [
+          ["localReviews", this.reviews(runId)],
+          ["localReports", this.reports(runId)],
+        ] as const)
+          for (const known of records)
+            db.prepare(`UPDATE ${table} SET record=? WHERE id=?`).run(
+              JSON.stringify({ ...known, commit: now(known.commit) }),
+              known.id,
+            );
+      });
+    },
     // Keeps only the numbers, the types and what became of each finding.
     forget(runId: string) {
       transaction(db, () => {

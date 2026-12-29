@@ -3,12 +3,21 @@ import { join } from "node:path";
 import { type AgentChanges, type FilePatch } from "../shared/schema/changes.ts";
 import { type Git } from "./git.ts";
 import { defaultBranch, forkHere } from "./orchestrators/index.ts";
+import { ownStart, type OwnWork } from "./own-changes.ts";
 
 const fileLimit = 300;
 
 const patchLimit = 200_000;
 
-async function locate(git: Git, cwd: string, alone = false) {
+// What the caller knows about the work of a worktree.
+type Known = {
+  // Its folder has no code service.
+  alone?: boolean;
+  // It started from code that was not merged yet.
+  early?: OwnWork["early"];
+};
+
+async function locate(git: Git, cwd: string, { alone, early }: Known) {
   const root = await git.topFolder(cwd);
   if (alone) {
     const fork = await forkHere(git, root, "HEAD");
@@ -19,7 +28,14 @@ async function locate(git: Git, cwd: string, alone = false) {
   }
   const branch = await defaultBranch(git, root);
   // Without a default branch, only work that is not committed can be shown.
-  const commit = branch ? await git.mergeBase(root, branch) : "HEAD";
+  const commit = !branch
+    ? "HEAD"
+    : early
+      ? await ownStart(git, root, {
+          ...{ commit: "HEAD", early },
+          base: branch.slice("origin/".length),
+        })
+      : await git.mergeBase(root, branch);
   return { root, commit, base: branch ?? "the last commit" };
 }
 
@@ -46,10 +62,9 @@ const states = { A: "added", D: "deleted" } as const;
 export async function readChanges(
   git: Git,
   cwd: string,
-  // Its folder has no code service.
-  alone?: boolean,
+  known: Known = {},
 ): Promise<AgentChanges> {
-  const { root, commit, base } = await locate(git, cwd, alone);
+  const { root, commit, base } = await locate(git, cwd, known);
   const [changed, totals, created] = await Promise.all([
     git.statusSince(root, commit),
     git.linesSince(root, commit),
@@ -86,9 +101,9 @@ export async function readPatch(
   git: Git,
   cwd: string,
   path: string,
-  alone?: boolean,
+  known: Known = {},
 ): Promise<FilePatch | undefined> {
-  const { root, commit } = await locate(git, cwd, alone);
+  const { root, commit } = await locate(git, cwd, known);
   let patch = await git.patchSince(root, commit, path);
   if (!patch) {
     if (!(await git.untracked(root)).includes(path)) return;

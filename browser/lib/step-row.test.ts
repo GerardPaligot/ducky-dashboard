@@ -169,6 +169,20 @@ test("a step that failed or that needs the owner says why", () => {
   ]);
 });
 
+test("a step that started early says which merge it waits for", () => {
+  const own = step({ kind: "review" });
+  const note = "Its code is ready. It waits for the merge of “Before”.";
+  const local = { sends: [] } as unknown as ShownRun["local"];
+  const data = (step: "update" | "open", more = {}) =>
+    withRun({ local, state: { kind: "waiting", step, ...more } });
+  assert.deepEqual(says(own, data("update", { note })), [
+    ...["In review on this Mac", "running", note],
+  ]);
+  // Its agent gets the merged code.
+  assert.equal(now(own, data("update")).why, "Getting the merged code.");
+  assert.equal(now(own, data("open", { note })).why, undefined);
+});
+
 test("a step in a design or in a workflow has the words of the list", () => {
   const own = step({ kind: "review" });
   assert.equal(now(own, withDesign({})).text, "Writing the design");

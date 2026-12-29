@@ -24,6 +24,7 @@ import {
 } from "../../../shared/schema/workflows.ts";
 import { withServices } from "../../../shared/services.ts";
 import { ago, commitId } from "./basics.ts";
+import { found as early } from "./early-start.ts";
 import { work } from "./folders.ts";
 import { review as largest } from "./largest.ts";
 
@@ -403,6 +404,7 @@ export const reviews = new Map<string, Omit<TaskReview, "reports">>(
 
 reviews.set(...largest);
 reviews.set(...alone);
+reviews.set(...early);
 
 export const runs = started.map(
   ({ id, pull, reviewers, sends, state, task }): ShownRun => {

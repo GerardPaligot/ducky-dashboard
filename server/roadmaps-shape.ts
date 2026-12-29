@@ -14,6 +14,8 @@ import {
   type Step,
 } from "../shared/schema/roadmaps.ts";
 import { tasksOf } from "../services/index.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { whyNoCodeWait } from "../shared/workflows-steps.ts";
 import { twoTools } from "../shared/workflows-bots.ts";
 import { type Stores } from "./storage/index.ts";
 
@@ -36,7 +38,9 @@ export const isFixed = (
 const stepIdsOf = ({ designer, requestId, workflow }: ApprovedLaunch) => [
   requestId,
   ...(designer ? [designer.requestId] : []),
-  ...[workflow?.open, workflow?.fix].flatMap((s) => s?.requestId ?? []),
+  ...[workflow?.local, workflow?.open, workflow?.fix].flatMap(
+    (s) => s?.requestId ?? [],
+  ),
   ...(workflow?.review ?? []).map((r) => r.requestId),
   ...(workflow?.conflicts?.requestIds ?? []),
 ];
@@ -83,6 +87,16 @@ export const apart = (designer: Bot, bot: Bot) => {
   );
 };
 
+// Why no step of this project can wait for code that is not merged yet.
+export const notEarlyIn = (
+  project: Pick<DuckyProject, "repository" | "sourceId">,
+  { bots, workflows }: Pick<Stores, "bots" | "workflows">,
+) =>
+  whyNoCodeWait(project, {
+    ...{ bots: bots.list(), workflows: workflows.list() },
+    inDucky: workflows.placeOf(project.sourceId).in === "ducky",
+  });
+
 type Waiting = Pick<ProposedStep, "key" | "after">;
 
 // Whether a step comes after another one, also through others.
@@ -98,11 +112,11 @@ const comesAfter = (steps: Waiting[], key: string, other: string) => {
   return walk(key);
 };
 
-// The same, when one of the waits in between is for the merge of the other one.
+// The same, when one of the waits in between can end with the merge of the other one.
 const comesAfterMerge = (steps: Waiting[], key: string, other: string) =>
   steps.some(
     (s) =>
-      s.after.some((a) => a.step === other && a.until === "merged") &&
+      s.after.some((a) => a.step === other && a.until !== "finished") &&
       (s.key === key || comesAfter(steps, key, s.key)),
   );
 
@@ -115,6 +129,8 @@ export function misshaped(
     "key" | "after" | "botId" | "launch" | "state" | "taskId"
   >[],
   bots: Bot[],
+  // Why no step of this project can wait for code that is not merged yet.
+  notEarly?: string,
 ): Problem[] {
   const count =
     steps.length + fixed.filter(({ state }) => !isOver(state)).length;
@@ -135,6 +151,17 @@ export function misshaped(
     const bot = bots.find((b) => b.id === step?.botId);
     const use = bot && stepUse(bot.kind, step?.use);
     return use && profileOf(use);
+  };
+  const whyNotCode = (key: string, before: string) => {
+    if (notEarly) return notEarly;
+    if (workOf(before)?.edits === false)
+      return `It waits for the code of “${before}”, whose teammate writes no code.`;
+    // Nothing would bring the merged code into its worktree later.
+    if (workOf(key)?.edits === false)
+      return `Its teammate writes no code, so it cannot start from the code of “${before}”. Wait for the merge instead.`;
+    const known = fixed.find((s) => s.key === before);
+    if (known && !known.launch.workflow?.local)
+      return `The bots do not review “${before}” in Ducky, so Ducky does not know when its code is ready. Wait for the merge instead.`;
   };
   // One that the owner tried again still waits.
   const waiting = [
@@ -159,6 +186,10 @@ export function misshaped(
           key,
           `It waits for the merge of “${step}”, whose teammate writes no code.`,
         );
+      else if (until === "code") {
+        const problem = whyNotCode(key, step);
+        if (problem) add(key, problem);
+      }
     }
     for (const other of [
       // The owner left it out, so another one can do its task.

@@ -1,6 +1,7 @@
 import { compassNames, readsCompass } from "../shared/launch-compass.ts";
 import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { isFixing } from "../shared/conflicts.ts";
+import { fillEarly } from "../shared/early.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
   fillWorktree,
@@ -165,17 +166,21 @@ export async function startAgent(
         : undefined;
     const { file, opinion } = planning.design ?? {};
     // The owner saw the prompt with a design, so nothing else has the one without.
+    const { early } = planning;
     const seen =
       request.design?.kind === "without"
         ? expected
         : share
           ? fillWorktree(prompt, place ? "shared" : "new")
           : prompt;
-    const complete = design
+    const known = design
       ? fillApproved(seen, design.how)
       : file === undefined
         ? seen
         : fillOpinion(fillFile(seen, file), opinion ?? "");
+    const complete = early
+      ? fillEarly(known, early, project.repository)
+      : known;
     // Not every step of a workflow has its task.
     const run = planning.workflow
       ? workflows.run(planning.workflow)
@@ -362,7 +367,8 @@ export async function startAgent(
         workspaceId: place,
       });
     } else {
-      const base = await defaultBranch(services.git, source.project.id);
+      const base =
+        early?.start ?? (await defaultBranch(services.git, source.project.id));
       if (!base) return error(409, noDefaultBranch(hasCode(project)));
       start = () =>
         orchestrator.launch(
@@ -447,6 +453,7 @@ export async function startAgent(
             project.sourceId,
             planning.always,
           ),
+          early,
           corrects:
             planning.corrects ??
             workflows.placeOf(project.sourceId).corrects ??

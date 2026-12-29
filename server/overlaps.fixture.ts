@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type EarlyStart } from "../shared/schema/early.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { realGit, type Git } from "./git.ts";
@@ -153,15 +154,18 @@ export function start(
   },
 ) {
   const before = new Set(stores());
-  const overlaps = createOverlaps({
-    git: { ...realGit, fetchCommit },
-  });
+  const overlaps = createOverlaps(
+    { git: { ...realGit, fetchCommit } },
+    () => (_, branch) => state.early[branch],
+  );
   t.after(() => overlaps.close());
   const state = {
     prs: [] as PR[],
     agents: [] as Agent[],
     more: {} as Partial<Snapshot>,
     over: [] as string[],
+    // How a task started from the code of others, by its branch.
+    early: {} as Record<string, EarlyStart | undefined>,
   };
   const show = () =>
     overlaps.show(

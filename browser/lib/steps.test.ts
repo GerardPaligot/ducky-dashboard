@@ -153,6 +153,26 @@ test("the merges that a plan waits for are in the order of the steps", () => {
   assert.equal(mergeNote(later, namesOf(later)), undefined);
 });
 
+test("a step that starts early still names the merge before its pull request", () => {
+  const code = (key: string) => ({ step: key, until: "code" as const });
+  const one = [step("a"), step("b", { after: [code("a")] })];
+  assert.equal(
+    mergeNote(one, namesOf(one)),
+    "Step 2 can start before the merge of the work of step 1, but its pull request opens after it. Only you can merge.",
+  );
+  const both = [
+    ...one,
+    step("c", { after: [code("a")] }),
+    step("d", { after: [merged("b")] }),
+  ];
+  assert.equal(
+    mergeNote(both, namesOf(both), true),
+    "Step 4 waits for the merge of the work of step 2. Step 2 and step 3 can start before the merge of the work of step 1, but their pull requests open after it. Ducky merges after the final check, or asks you.",
+  );
+  const over = [{ ...one[0], state: { kind: "done" as const } }, one[1]];
+  assert.equal(mergeNote(over, namesOf(over)), undefined);
+});
+
 test("a long plan is summed up with numbers", () => {
   const chain = (count: number) =>
     Array.from({ length: count }, (_, i) =>

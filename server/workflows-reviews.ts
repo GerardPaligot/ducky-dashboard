@@ -18,8 +18,8 @@ import {
 } from "../shared/workflows-runs.ts";
 import { authorWorks } from "./final.ts";
 import { type Worktrees } from "./git.ts";
-import { readFiles } from "./reviews.ts";
-import { heard, type Work } from "./local.ts";
+import { ownChange, ownWork } from "./own-changes.ts";
+import { heard } from "./local.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -321,13 +321,16 @@ export function createReviews(
 
   // The same before there is a pull request, from Git.
   async function findSkippedHere(
-    { projectId, rules = {} }: Run,
-    { commit, start }: Pick<Work, "commit" | "start">,
+    run: Run,
+    commit: string,
   ): Promise<Run["skipped"]> {
+    const { projectId, rules = {} } = run;
     const { sourceId } = projects.list().find((p) => p.id === projectId)!;
     const reasons: [string, string][] = [];
     try {
-      const files = await readFiles(services.git, sourceId, start, commit);
+      const { files } = await ownChange(
+        ...([services.git, sourceId, ownWork(run, commit)] as const),
+      );
       for (const [id, rule] of Object.entries(rules)) {
         const reason = whySkipped(rule, files);
         if (reason) reasons.push([id, reason]);
@@ -377,13 +380,13 @@ export function createReviews(
   async function reviewHere(round: Round) {
     const { catalog, change, checkedAt, facts, now, reviews } = round;
     change({ ...wait("review"), queue: queueAt(round.run, "review") });
-    const { commit = "", start = "" } = round.run.local ?? {};
+    const { commit = "" } = round.run.local ?? {};
     if (
       Object.keys(round.run.rules ?? {}).length &&
       !facts.reviews.some(isStarted) &&
       round.run.skipped?.commit !== commit
     ) {
-      const skipped = await findSkippedHere(round.run, { commit, start });
+      const skipped = await findSkippedHere(round.run, commit);
       workflows.change(round.run.id, { skipped });
       round.run = workflows.run(round.run.id)!;
     }

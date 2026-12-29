@@ -1,3 +1,4 @@
+import { type Early, type EarlySend } from "../shared/schema/early.ts";
 import { type BlockedStep } from "../shared/schema/blocks.ts";
 import { type CheckEvent } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -96,9 +97,11 @@ export type Facts = {
   project?: Doubt;
   // For the conflicts, the turn of the latest fix, unless it is over. For the final
   // check, the one of the last agent that it started.
-  turns: Record<Exclude<StepId, "review" | "commit">, Turn> & {
+  turns: Record<Exclude<StepId, "review" | "commit" | "update">, Turn> & {
     // Only for a task that is reviewed in Ducky.
     commit?: Turn;
+    // Only for one that started from code that was not merged yet: the last message about it.
+    update?: Turn;
     // Only before the workflow, while its design is written.
     design?: Turn;
   };
@@ -172,6 +175,16 @@ export type Decision =
   // The reviewers, or the message about these findings, before the pull request.
   | { kind: "local"; step: "review" }
   | { kind: "local"; step: "fix"; findings: string[]; commit: string }
+  // The message that brings the merged code into the branch of a task that started early.
+  | {
+      kind: "local";
+      step: "update";
+      by: EarlySend["by"];
+      commit: string;
+      next: Pick<EarlySend, "onto" | "way" | "conflicts">;
+    }
+  // The branch has that code.
+  | { kind: "updated"; end: Omit<NonNullable<Early["end"]>, "at"> }
   // What the final check needs next.
   | { kind: "check" | "send" | "merge"; pull: Pull }
   | ({ kind: "note"; event: CheckEvent } & Blockable)
