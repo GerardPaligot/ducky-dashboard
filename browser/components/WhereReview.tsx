@@ -19,7 +19,7 @@ export function PlaceChoice({
   choose,
 }: {
   place: ReviewPlace["in"];
-  // In a form that already says what a review on GitHub is.
+  // In a form that already says what a review on the pull request is.
   short?: boolean;
   choose: (place: ReviewPlace["in"]) => void;
 }) {

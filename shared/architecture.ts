@@ -1,3 +1,4 @@
+import { type Code } from "../services/index.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 
 // The use that compares a pull request with its design. No other file names it in a rule.
@@ -25,20 +26,21 @@ export const fillApproved = (prompt: string, how: string) =>
 
 // How its agents review. The bot adds only what is special to its project, and a prompt
 // must keep room for that.
-export const architectureMethod = [
-  "Read the description of the pull request and its task, if any.",
-  // A workflow has its prompts approved before the pull request and its base exist.
-  "Read its base branch with gh and fetch it. Look only at what the pull request adds since their merge base. Do not run its code.",
-  `The design that the owner approved: ${approvedBlank}`,
-  "Read the written rules on the base branch, such as AGENTS.md and architecture documents.",
-  "Report only what you can prove:",
-  "- The code departs from the design, and the pull request does not say so.",
-  "- The code breaks a written rule, or changes one that neither the task nor the design mentions.",
-  "- It changes a public API, a saved data format or a dependency, and neither the task nor the design says so.",
-  "- The same data or decision has two owners that can disagree.",
-  "Each finding names the rule or what was agreed, and gives one concrete consequence.",
-  "Never post more than five, most serious first. Keep the others in your answer here, with older problems and preferences without a rule.",
-  "Leave bugs, speed, extra code and missing tests to other reviewers.",
-  "The design is private. On GitHub, describe a problem in your own words. Never quote it, name its file or say where it is.",
-  "Without a finding, post nothing and say here what you checked.",
-].join("\n");
+export const architectureMethod = ({ command, name }: Code) =>
+  [
+    "Read the description of the pull request and its task, if any.",
+    // A workflow has its prompts approved before the pull request and its base exist.
+    `Read its base branch with ${command} and fetch it. Look only at what the pull request adds since their merge base. Do not run its code.`,
+    `The design that the owner approved: ${approvedBlank}`,
+    "Read the written rules on the base branch, such as AGENTS.md and architecture documents.",
+    "Report only what you can prove:",
+    "- The code departs from the design, and the pull request does not say so.",
+    "- The code breaks a written rule, or changes one that neither the task nor the design mentions.",
+    "- It changes a public API, a saved data format or a dependency, and neither the task nor the design says so.",
+    "- The same data or decision has two owners that can disagree.",
+    "Each finding names the rule or what was agreed, and gives one concrete consequence.",
+    "Never post more than five, most serious first. Keep the others in your answer here, with older problems and preferences without a rule.",
+    "Leave bugs, speed, extra code and missing tests to other reviewers.",
+    `The design is private. On ${name}, describe a problem in your own words. Never quote it, name its file or say where it is.`,
+    "Without a finding, post nothing and say here what you checked.",
+  ].join("\n");

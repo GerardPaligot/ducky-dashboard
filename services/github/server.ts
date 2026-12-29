@@ -12,18 +12,20 @@ import { Paused, unlessPaused } from "../../server/sources/gate.ts";
 import {
   NotThere,
   type Adapter,
+  type CodeReads,
   type Linked,
   type Listed,
   type TasksReads,
   type Tools,
 } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
-import { readCommenter, validRepository, wrote } from "./api.ts";
+import { readCommenter, repositoryIn } from "./api.ts";
+import { isRepository, issueReferences, partsOf } from "./index.ts";
+import { wrote } from "../../server/sources/roles.ts";
 import { createBranches } from "./branches.ts";
 import { createClosings, issueDigest } from "./closings.ts";
 import { createFindings, readThreads } from "./findings.ts";
 import { createHealth, healthReader } from "./health.ts";
-import { issueReferences, partsOf } from "./index.ts";
 import {
   findIssue,
   isMine,
@@ -36,9 +38,10 @@ import {
   toTask,
 } from "./issues.ts";
 import { readMerged, readMergedTimes } from "./merged.ts";
-import { createMerges } from "./merges.ts";
+import { createMerges, whyRefused } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
-import { createPulls, openPull, type Marks, type Open } from "./pulls.ts";
+import { createGitHubLimits } from "./limits.ts";
+import { createPulls, openPull, type Marks } from "./pulls.ts";
 import { createWriters } from "./writers.ts";
 
 const answersSoon = 15;
@@ -61,8 +64,8 @@ const homeOf = (id: string) => partsOf(id).repository;
 // what Ducky knows of it.
 function create({ gate, linked, pace, read, watched }: Tools) {
   // Every read about a repository goes through one of these two.
-  const readCode = gate.forCode(read);
-  const readIssue = gate.forIssues(read);
+  const readCode = gate.forCode(read, repositoryIn);
+  const readIssue = gate.forIssues(read, repositoryIn);
   const readGitHub: Read = async (...command) => {
     if (!gate.reads("github")) throw new Paused("code");
     return read(...command);
@@ -310,7 +313,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     repository: string,
     number: number,
   ): Promise<PR | undefined> {
-    if (!validRepository(repository)) return;
+    if (!isRepository(repository)) return;
     const found = await pulls.readOne(repository, number);
     if (!found) return;
     return {
@@ -332,15 +335,15 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     (key, _, readAt) => pace.rest(key.split("#", 1)[0], readAt, "pulls"),
   );
 
-  const code = {
+  const code: CodeReads = {
     ...branches,
     ...findings,
     ...merges,
+    whyRefused,
     // Who the owner is there.
     me,
     // The open pull requests of everybody.
-    listPulls: (repository: string, late?: Late): Promise<Open[]> =>
-      openPulls(repository, late),
+    listPulls: (repository: string, late?: Late) => openPulls(repository, late),
     // The last answer, without a read.
     lastPulls: (repository: string) => openPulls.last(repository),
     // When the list of a repository was read. Without a read.
@@ -350,11 +353,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     readCommenter: (repository: string) => readCommenter(readCode, repository),
     // A pull request of an agent that no list holds, if it is open. One that ended is
     // asked for again after some minutes, because it can open again.
-    async readAssignedPR(
-      repository: string,
-      number: number,
-      late: Late,
-    ): Promise<PR | undefined> {
+    async readAssignedPR(repository: string, number: number, late: Late) {
       const [found] = await readOutcomes(repository, [number], late).get(
         number,
       )!;
@@ -393,6 +392,4 @@ function create({ gate, linked, pace, read, watched }: Tools) {
   return { tasks, code };
 }
 
-export type GitHubCode = ReturnType<typeof create>["code"];
-
-export default { create } satisfies Adapter;
+export default { create, limits: createGitHubLimits } satisfies Adapter;

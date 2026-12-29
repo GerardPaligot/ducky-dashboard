@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { crashServices, taskServices } from "../../services/index.ts";
+import {
+  codeServices,
+  crashServices,
+  taskServices,
+} from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
@@ -51,7 +55,7 @@ export type ProjectServices = z.infer<typeof projectServices>;
 export const serviceIds = [
   ...orchestratorId.options,
   ...taskServices().map((s) => s.id),
-  "github",
+  ...codeServices().map((s) => s.id),
   ...crashServices().map((s) => s.id),
 ];
 

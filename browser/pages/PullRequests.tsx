@@ -1,7 +1,7 @@
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { MergeButton } from "../components/Merge.tsx";
-import { emptyLabel, reviewLabel } from "../lib/labels.ts";
+import { codePlaces, emptyLabel, reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../../shared/stacks.ts";
@@ -68,7 +68,9 @@ function Pull({
 const none = "No pull requests here.";
 
 const None = ({ data }: { data: Snapshot }) => (
-  <Empty>{data.prs.length ? none : emptyLabel(none, data, "github")}</Empty>
+  <Empty>
+    {data.prs.length ? none : emptyLabel(none, data, ...codePlaces())}
+  </Empty>
 );
 
 export function Pulls(props: List) {

@@ -24,12 +24,83 @@ export interface Service {
   tool?: true;
   // Where its command runs, below the home folder. Without it, in the checkout of Ducky.
   runsIn?: string;
+  // What its command finds in its environment.
+  env?: Record<string, string>;
+  // What to add to a command, so that the headers of the answer come before its body.
+  headers?(args: string[]): string[] | undefined;
+  // What its command writes when it fails, beside the usual words about a sign-in, a
+  // refused access or the network.
+  says?: {
+    signedOut?: RegExp;
+    denied?: RegExp;
+    // It answered that something is not there, which is not a failure.
+    absent?: RegExp;
+  };
   tasks?: TasksWords;
+  code?: CodeWords;
   crashes?: CrashesWords;
 }
 
 // A project, for what depends on its list and on its repository.
 type Home = Pick<DuckyProject, "repository" | "tasks">;
+
+// The repository, its pull requests, their checks and comments, and the merge.
+export interface CodeWords {
+  // Its ID on the page.
+  id: string;
+  // The keys of its failed reads in the snapshot. `account` is for not knowing who the
+  // owner is there.
+  errors: string;
+  account: string;
+  // The form of the names. A new service puts its own name in front, as in
+  // "name:owner/repository", so that `owns` can tell. `isRepository` is strict.
+  owns(repository: string): boolean;
+  isRepository(repository: string): boolean;
+  // The repository at an address of Git, such as the one of `origin`.
+  atRemote(address: string): string | undefined;
+  // The person or the organization that has a repository.
+  ownerOf(repository: string): string;
+  url(repository: string): string;
+  commitUrl(repository: string, commit: string): string;
+  // Addresses of pull requests. Each one ends with its number.
+  pull: {
+    url(repository: string, number: number | string): string;
+    // Whether this is one, and nothing more.
+    isUrl(url: string): boolean;
+    // The repository of one, in lower case.
+    repositoryOf(url: string): string | undefined;
+    // Those in a text, and whether it has the start of one.
+    references(text: string): string[];
+    isIn(text: string): boolean;
+    // Where a comment on a line and a review are.
+    comment(url: string, id: number | string): string;
+    review(url: string, id: number | string): string;
+  };
+  // Only the owner merges a change in this folder, because it decides what CI does.
+  guarded: string;
+  // Commands of `Service.command` for the prompts of the agents.
+  commands: {
+    // Prints the account of the owner.
+    account: string;
+    // Prints the name of the default branch.
+    defaultBranch(repository: string): string;
+    // Prints the last commit of a pull request and whether it has conflicts, and what it
+    // prints while the service does not know.
+    conflicts: { command: string; unknown: string };
+    // Sends a review with all its comments, and what it needs. `body` says what its text
+    // may hold.
+    review(
+      repository: string | undefined,
+      number: number | undefined,
+      commit: string | undefined,
+      body: string,
+    ): string;
+    // Reads the comments of a pull request that the account wrote and that end with 🤖.
+    ownComments(repository: string, account: string): string;
+    // How to read a long list to its end.
+    paginate: string;
+  };
+}
 
 export interface CrashesWords {
   id: string;
@@ -67,6 +138,7 @@ export interface TasksWords {
   // The repository that an ID names. Only when the list of a project is the one of its
   // repository, so that the project also has every pull request there.
   repositoryOf?(id: string): string;
+  idIn?(repository: string, number: number): string;
   // The key of a list. Projects with the same list have the same key.
   keyOf(home: Home): string;
   // Whether the list of a project has this task.
@@ -109,7 +181,8 @@ export interface TasksWords {
   // For a list that another project of the folder has already, in the form and at the end.
   taken: { chosen: string; linked: string };
   words: {
-    link(home: Home): { label: string; url: string };
+    // `create` is where the owner writes a new one.
+    link(home: Home): { label: string; url: string; create?: string };
     // Short names of a task, with and without its title.
     label(id: string): string;
     name(id: string): string;

@@ -32,14 +32,14 @@ import {
   toolOff,
   usesTool,
 } from "../shared/services.ts";
-import { tasksIn, tasksOf } from "../services/index.ts";
+import { codeName, codeOf, tasksIn, tasksOf } from "../services/index.ts";
 import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { type Planning } from "./launch.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
-import { toolNames, uncheckedGitHub } from "./messages.ts";
+import { toolNames, unanswered } from "./messages.ts";
 import {
   defaultBranch,
   fetchDefault,
@@ -142,12 +142,9 @@ export function createPlanner(
 ) {
   const { git } = services;
   const starts = createStarts({ plans, roadmaps });
-  const unchecked = (name: string) =>
-    wait(
-      name.startsWith("GitHub")
-        ? uncheckedGitHub(services, name)
-        : `Ducky cannot check ${name}.`,
-    );
+  const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
+  const unreadCode = ({ repository }: DuckyProject) =>
+    wait(unanswered(services, codeOf(repository)));
   // The fetches that did not begin yet. Plans that are ready together share one,
   // and Git refuses two at the same time.
   const queued = new Map<string, ReturnType<typeof fetchDefault>>();
@@ -215,7 +212,7 @@ export function createPlanner(
       if (error instanceof Withheld) return stop(error.message);
       if (error instanceof NotThere)
         return stop(`A task is no longer in ${tasksOf(id).name}.`);
-      return unchecked(tasksOf(id).name);
+      return wait(unanswered(services, tasksOf(id)));
     }
   }
 
@@ -252,7 +249,7 @@ export function createPlanner(
       pr = await once(answers, ["open", project.repository, prNumber], () =>
         services.readOpenPR(project.repository, prNumber),
       ).catch(() => null);
-      if (pr === null) return answer(unchecked("GitHub"));
+      if (pr === null) return answer(unreadCode(project));
       if (!pr) return answer(stop("Its pull request is no longer open."));
       title = `#${prNumber} · ${pr.title}`;
       if (revision && pr.headRefOid !== revision)
@@ -346,7 +343,7 @@ export function createPlanner(
         // One that writes code ends with a pull request, or says that nothing has to change.
         if (launch && !ending) {
           const opened = await hasPull(launch, agent, catalog);
-          if (opened === undefined) return answer(unchecked("GitHub"), title);
+          if (opened === undefined) return answer(unreadCode(project), title);
           if (!opened)
             return answer(
               wait(
@@ -373,7 +370,7 @@ export function createPlanner(
         ["merge", project.repository, number],
         () => services.readMerge(project.repository, number),
       ).catch(() => null);
-      if (!pr) return answer(unchecked("GitHub"));
+      if (!pr) return answer(unreadCode(project));
       if (pr.state === "OPEN") return answer(wait(), pr.title);
       if (pr.state === "CLOSED")
         return answer(
@@ -401,7 +398,9 @@ export function createPlanner(
       return answer(
         pr.commit
           ? { kind: "ready", commits: [pr.commit] }
-          : wait("GitHub does not name the merge commit yet."),
+          : wait(
+              `${codeName(project.repository)} does not name the merge commit yet.`,
+            ),
         pr.title,
       );
     }
@@ -475,7 +474,9 @@ export function createPlanner(
       const latest = await update(sourceId);
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
-      return wait("Ducky cannot get the latest default branch from GitHub.");
+      return wait(
+        `Ducky cannot get the latest default branch from ${codeName()}.`,
+      );
     }
   }
 
@@ -662,7 +663,7 @@ export function createPlanner(
         return services.readProjectSources(tasks, repository);
       });
     } catch {
-      return unchecked(tasksIn(tasks).name);
+      return wait(unanswered(services, tasksIn(tasks)));
     }
     // Only what is true after these waits counts.
     const checkedAt = Date.now();
@@ -678,7 +679,9 @@ export function createPlanner(
     if (main === undefined) return unchecked("Git");
     for (const commit of verdict.commits ?? [])
       if (!(main && (await git.contains(project.sourceId, main, commit))))
-        return wait("The merge is not in the default branch on GitHub yet.");
+        return wait(
+          `The merge is not in the default branch on ${codeName(project.repository)} yet.`,
+        );
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return wait("Ducky is restarting for an update.");
     try {
@@ -714,14 +717,15 @@ export function createPlanner(
       if (full) return queue(plan, full);
       if (late) return wait(late);
       if (others) return others;
-      if (services.points.held()) return unchecked("GitHub");
+      if (services.limits.held(codeOf(project.repository)))
+        return unreadCode(project);
       const error = errorIn(answer) ?? "The start was refused.";
       return answer.status === 502 ? wait(error) : stop(error);
     } catch {
       if (settle(plan)) return;
-      return unchecked(
-        services.points.held() ? "GitHub" : "everything it needs",
-      );
+      return services.limits.held(codeOf(project.repository))
+        ? unreadCode(project)
+        : unchecked("everything it needs");
     } finally {
       release();
     }

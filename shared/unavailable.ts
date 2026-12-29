@@ -1,22 +1,23 @@
+import { codeName } from "../services/index.ts";
 import { type UnavailableProject } from "./schema/projects.ts";
 
 export type Reason = UnavailableProject["reason"];
 
 // What Git answered about the origin of a checkout. An address can hold a password, so
-// only the name of a GitHub repository is kept of it.
+// only the name of a repository is kept of it.
 export type Address =
-  | { kind: "github"; repository: string }
-  // Not one that Ducky knows as an address of GitHub.
+  | { kind: "known"; repository: string }
+  // Not one that a service of Ducky has.
   | { kind: "other" }
   | { kind: "none" };
 
 const readAs = (address?: Address) =>
   !address
     ? "The agent tool does not list the folder of this project as a Git folder"
-    : address.kind === "github"
-      ? `Git says that the GitHub repository of this project is ${address.repository}`
+    : address.kind === "known"
+      ? `Git says that the ${codeName(address.repository)} repository of this project is ${address.repository}`
       : address.kind === "other"
-        ? "Git gave an address that is not on GitHub for this project"
+        ? `Git gave an address that is not on ${codeName()} for this project`
         : "Git gave no address for this project";
 
 // Why a linked project cannot be used, and what the owner can do about it.

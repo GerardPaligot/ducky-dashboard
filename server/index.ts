@@ -1,3 +1,5 @@
+import { guard } from "./sources/guard.ts";
+import { createLimits } from "./sources/limits.ts";
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,9 +12,8 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
-import { createPoints } from "../services/github/points.ts";
 import { readMain } from "../services/github/main.ts";
-import { createFailureLog, guard } from "./sources/problems.ts";
+import { createFailureLog } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/index.ts";
@@ -54,10 +55,10 @@ if (
   process.exit(1);
 }
 const failures = createFailureLog();
-const points = createPoints();
-const read = guard(run, failures, points);
+const limits = createLimits();
+const read = guard(run, failures, limits);
 const services = {
-  ...createSources(read, git, failures, points),
+  ...createSources(read, git, failures, limits),
   git,
   failures,
   shared: true,
@@ -68,7 +69,7 @@ const services = {
   sendPush,
   updates: openUpdates({
     readMain: () => readMain(read),
-    points,
+    limits,
     dbPath,
     publicOrigin,
   }),

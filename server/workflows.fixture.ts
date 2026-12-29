@@ -37,6 +37,7 @@ import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
+import { type createGitHubLimits } from "../services/github/limits.ts";
 import { type Pool } from "../services/github/points.ts";
 
 export const uuid = (n: number) =>
@@ -597,7 +598,9 @@ export async function world(
             : undefined;
       };
       refuse(true);
-      const { limits } = services.points;
+      const { limits } = services.limits.all.get("github") as ReturnType<
+        typeof createGitHubLimits
+      >;
       limits.set(pool, { until, ends: until, wait: minute });
       t.after(() => limits.clear());
       return () => {

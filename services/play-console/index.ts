@@ -16,6 +16,7 @@ export const playConsole: Service = {
   home: "https://play.google.com/console",
   runs: (command) => command === "uv",
   runsIn: ".agents/skills/android-vitals",
+  says: { signedOut: /ADC unavailable/i },
   crashes: {
     ...{ id: "playConsole", errors: "vitals" },
     isApp: (app) => app.length <= 255 && appId.test(app),

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { endOf, launchesOn } from "../shared/launches.ts";
-import { repositoryOf } from "../shared/links.ts";
+import { pullAt, repositoryOf } from "../shared/links.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -241,7 +241,7 @@ export function createScreenshots(
         recent.flatMap(({ prNumber, projectId }) => {
           const project = work.projects.find((p) => p.id === projectId);
           if (!project) return [];
-          const url = `https://github.com/${project.repository}/pull/${prNumber}`;
+          const url = pullAt(project.repository, prNumber!);
           return [[url.toLowerCase(), { url, number: prNumber! }] as const];
         }),
       );

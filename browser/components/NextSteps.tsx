@@ -6,7 +6,7 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
-import { type ReviewPlace } from "../../shared/schema/local.ts";
+import { reviewPlaces, type ReviewPlace } from "../../shared/schema/local.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -119,11 +119,11 @@ export function useNextSteps(
     planned?.workflow?.review?.length
       ? planned.workflow.local
         ? "ducky"
-        : "github"
+        : reviewPlaces[0]
       : undefined,
   );
   const place = here ?? saved.in;
-  // A repair and the rules of the project stay on GitHub.
+  // A repair and the rules of the project get their review on the pull request.
   const placeable =
     on && wanted.length > 0 && !request.repair && !request.lessons;
   const inDucky = placeable && place === "ducky";

@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { validRepository } from "./api.ts";
+import { isRepository, issueReferences, partsOf } from "./index.ts";
 import { type Read } from "../../server/sources/run.ts";
-import { issueReferences, partsOf } from "./index.ts";
 
 // What Ducky reads and writes to complete an issue whose work needed no pull request.
 
@@ -34,7 +33,7 @@ export const issueDigest = (title: string, body?: string | null) =>
 
 const checked = (id: string) => {
   const { number, repository } = partsOf(id);
-  if (!validRepository(repository) || !/^\d+$/.test(number ?? ""))
+  if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
     throw Error("Invalid issue");
   return { repository, number };
 };

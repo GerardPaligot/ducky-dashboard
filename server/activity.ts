@@ -14,7 +14,7 @@ import {
 } from "../shared/completions.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { healthItem } from "../shared/health.ts";
-import { repositoryOf } from "../shared/links.ts";
+import { pullsProblem, repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
@@ -386,7 +386,7 @@ export async function compare(
       read.set(key, !!read.get(key) || (!code.problem && !code.pausedAt));
   }
   const isUnread = (url: string) =>
-    !(read.get(repositoryOf(url) ?? "") ?? !data.errors.github);
+    !(read.get(repositoryOf(url) ?? "") ?? !pullsProblem(data.errors));
   for (const [item, pr] of Object.entries(seen?.prs ?? {})) {
     if (next.prs[item]) continue;
     const state = isUnread(pr.url)

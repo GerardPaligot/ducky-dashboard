@@ -1,4 +1,8 @@
-import { crashServices, taskServices } from "../services/index.ts";
+import {
+  codeServices,
+  crashServices,
+  taskServices,
+} from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import {
   type ProjectServices,
@@ -18,7 +22,7 @@ export const roleNames: Record<Role, string> = {
 export const serviceNames: Record<ServiceId, string> = {
   ...orchestratorNames,
   ...Object.fromEntries(taskServices().map((s) => [s.id, s.label])),
-  github: "GitHub",
+  ...Object.fromEntries(codeServices().map((s) => [s.id, s.name])),
   ...Object.fromEntries(crashServices().map((s) => [s.id, s.name])),
 };
 

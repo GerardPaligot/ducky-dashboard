@@ -13,7 +13,7 @@ import {
 } from "../shared/schema/updates.ts";
 import { cached } from "./sources/cache.ts";
 import { type MainCommit } from "../services/github/main.ts";
-import { type Points } from "../services/github/points.ts";
+import { type AllLimits } from "./sources/limits.ts";
 import { copyNeeded } from "./storage/backups.ts";
 import {
   gitId,
@@ -113,7 +113,7 @@ export type Updates = NonNullable<ReturnType<typeof openUpdates>>;
 // Only the live release can be updated. A server started from a workspace has none.
 export function openUpdates({
   readMain,
-  points,
+  limits,
   start = startJob,
   prepare = startPreparation,
   dbPath,
@@ -122,7 +122,7 @@ export function openUpdates({
   app = fileURLToPath(new URL("..", import.meta.url)),
 }: {
   readMain: () => Promise<MainCommit[]>;
-  points?: Pick<Points, "level">;
+  limits?: Pick<AllLimits, "level">;
   start?: (folder: string, args: string[]) => Promise<unknown>;
   prepare?: (folder: string, args: string[]) => Preparation;
   dbPath: string;
@@ -165,7 +165,7 @@ export function openUpdates({
     if (preparation?.commit === commit || preparationFailed(folder, commit))
       return;
     if (run?.step === "failed" && run.commit === commit) return;
-    if (points && points.level() !== "normal") return;
+    if (limits && limits.level() !== "normal") return;
     stopPreparation();
     const { ended, stop } = prepare(folder, script("prepare", commit, date));
     const own = { commit, stop };
@@ -242,7 +242,7 @@ export function openUpdates({
   // With few points left, a page shows the last answer.
   function readCommits(needed: boolean) {
     const known = main.peek();
-    return known && !needed && points?.level() === "reserve" ? known : main();
+    return known && !needed && limits?.level() === "reserve" ? known : main();
   }
 
   async function status(needed = false): Promise<UpdateStatus> {

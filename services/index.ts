@@ -1,5 +1,10 @@
 import { asana } from "./asana/index.ts";
-import type { CrashesWords, Service, TasksWords } from "./contract.ts";
+import type {
+  CodeWords,
+  CrashesWords,
+  Service,
+  TasksWords,
+} from "./contract.ts";
 import { github } from "./github/index.ts";
 import { playConsole } from "./play-console/index.ts";
 
@@ -16,6 +21,14 @@ type Tasks = TasksWords & Pick<Service, "folder" | "home" | "name">;
 export const taskServices = (): Tasks[] =>
   services.flatMap(({ folder, home, name, tasks }) =>
     tasks ? [{ ...tasks, folder, home, name }] : [],
+  );
+
+export type Code = CodeWords &
+  Pick<Service, "command" | "folder" | "home" | "name">;
+
+export const codeServices = (): Code[] =>
+  services.flatMap(({ code, command, folder, home, name }) =>
+    code ? [{ ...code, command, folder, home, name }] : [],
   );
 
 type Crashes = CrashesWords & Pick<Service, "folder" | "name">;
@@ -43,6 +56,30 @@ export const tasksIn = ({ tracker }: { tracker: string }): Tasks =>
     taskServices().find((s) => s.tracker === tracker),
     "this list",
   );
+
+// The service that has a repository, by the form of its name.
+export const codeOf = (repository = ""): Code =>
+  known(
+    codeServices().find((s) => s.owns(repository)),
+    "this repository",
+  );
+
+const joined = (all: { name: string }[]) => all.map((s) => s.name).join(" or ");
+
+// Names a service in a sentence: the one of a repository, or every one, such as "GitHub".
+export const codeName = (repository?: string) =>
+  repository === undefined ? joined(codeServices()) : codeOf(repository).name;
+
+// What Ducky can complete itself, such as "GitHub issue".
+export const closedNames = () =>
+  taskServices()
+    .filter((s) => s.completes)
+    .map((s) => `${s.name} ${s.words.noun}`)
+    .join(" or ");
+
+// The services whose tasks nothing outside may show, such as "Asana".
+export const privateNames = () =>
+  joined(taskServices().filter((s) => s.private));
 
 // The service that has the crashes of an app, by the form of its ID.
 export const crashesOf = (app: string): Crashes =>

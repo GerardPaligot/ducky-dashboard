@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import {
   pausedReason,
   resumedAt,
@@ -135,7 +136,7 @@ import {
 import {
   notInDucky,
   toolErrors,
-  uncheckedGitHub,
+  unanswered,
   uncheckedTools,
 } from "./messages.ts";
 import {
@@ -168,7 +169,7 @@ import {
   beforeLate,
   blockedAt,
   git,
-  github,
+  noCode,
   hasEnded,
   hasFailed,
   isAtWork,
@@ -426,7 +427,7 @@ function fixing(
         "The conflicts are still there, and the agent pushed nothing. Read its answer.",
       ),
     );
-  if (!pull.base) return still(run, step, github);
+  if (!pull.base) return still(run, step, noCode);
   if (pull.base === base)
     return blockedAt(
       step,
@@ -471,7 +472,7 @@ function solve(
       step,
       "The conflicts are still there after the fix that you started.",
     );
-  if (!pull.base) return wait(step, github);
+  if (!pull.base) return wait(step, noCode);
   if (fixes.some((f) => f.head === pull.head && f.base === pull.base))
     return stop(step, "Ducky already tried to solve these conflicts.");
   const { length } = run.next.conflicts!.requestIds;
@@ -565,10 +566,10 @@ export function decide(run: Run, facts: Facts): Decided {
   if (pull === "unread")
     return only(
       !ready
-        ? still(run, at, github)
+        ? still(run, at, noCode)
         : next.final
           ? { kind: "same" }
-          : wait(at, github),
+          : wait(at, noCode),
     );
   if (pull?.state === "MERGED")
     return only({
@@ -654,14 +655,14 @@ function follow(run: Run, facts: Facts): Decision {
       beforeLate(run, facts) ??
       (pull
         ? { kind: "start", step: "review", pull, findings: [] }
-        : wait("review", github))
+        : wait("review", noCode))
     );
   }
   if (turns.fix.kind !== "none" && !(run.late && facts.fixAsked)) {
     const held = pending(run, "fix", turns.fix);
     if (held) return held;
     if (turns.fix.kind === "done" && !turns.fix.rested) return wait("fix");
-    if (!findings || findings === "unread") return wait("fix", github);
+    if (!findings || findings === "unread") return wait("fix", noCode);
     return { ...outcome(findings, reviews), fixed: true };
   }
 
@@ -680,7 +681,7 @@ function follow(run: Run, facts: Facts): Decision {
     if (!reviews.every(isStarted))
       return pull
         ? { kind: "start", step: "review", pull, findings: [] }
-        : wait(step, github);
+        : wait(step, noCode);
     if (held) return held;
     if (changes === "unread")
       return still(
@@ -702,7 +703,7 @@ function follow(run: Run, facts: Facts): Decision {
     const posting = reviews.filter((r) => r.posts);
     if (!posting.length)
       return { kind: "ready", note: unposted(reviews).join(" ") };
-    if (!pull || !findings || findings === "unread") return wait(step, github);
+    if (!pull || !findings || findings === "unread") return wait(step, noCode);
     if (findings.head !== reviewed) return moved;
     const { open } = findings;
     // GitHub can show a new comment late. With several reviewers, those of one do not
@@ -717,7 +718,7 @@ function follow(run: Run, facts: Facts): Decision {
       return {
         kind: "ready",
         note: [
-          "The review that you started has no open finding on GitHub. Read the answer of its agent.",
+          `The review that you started has no open finding on ${codeName()}. Read the answer of its agent.`,
           ...unposted(reviews),
         ].join(" "),
       };
@@ -836,7 +837,7 @@ export type Starting = {
   talk?: true;
   launcher: Launcher;
   // Absent for a blocked agent, whose start reads nothing from GitHub.
-  readsGitHub?: true;
+  readsCode?: true;
   // It shares the worktree of its design, whose branch exists already.
   placed?: true;
   // Whether what it belongs to still goes on, when that is not a workflow.
@@ -892,7 +893,7 @@ export function createWorkflows(
   // does not count as a wait that lasts too long.
   const heldAt = new Map<string, number>();
 
-  const unchecked = () => uncheckedGitHub(services);
+  const unchecked = () => unanswered(services);
 
   // The launch of each fix of conflicts, in their order.
   const fixesOf = ({ next }: Run) =>
@@ -1682,7 +1683,7 @@ export function createWorkflows(
   ): Promise<Next> {
     const { agentId, launcher, orchestrator, requestId, step } = starting;
     const { begin, hold, off, wasStarted } = starting;
-    const isLimited = () => starting.readsGitHub && services.points.held();
+    const isLimited = () => starting.readsCode && services.limits.held();
     const message = agentId !== undefined;
     const everywhere = message && !starting.talk;
     const tool = orchestratorNames[orchestrator];
@@ -1848,7 +1849,7 @@ export function createWorkflows(
       );
     };
     const starting: Starting = {
-      ...{ step, requestId, orchestrator, readsGitHub: true },
+      ...{ step, requestId, orchestrator, readsCode: true },
       agentId: to?.agentId ?? (message ? (code.agentId ?? "") : undefined),
       talk: to && true,
       launcher: to
@@ -1964,7 +1965,7 @@ export function createWorkflows(
           : [];
       return { commit, reasons: Object.fromEntries(reasons) };
     } catch {
-      return services.points.held() ? undefined : { commit, reasons: {} };
+      return services.limits.held() ? undefined : { commit, reasons: {} };
     }
   }
 
@@ -2321,7 +2322,7 @@ export function createWorkflows(
     }
     const facts = await readFacts(run, catalog);
     // The time until GitHub answers again does not count as a wait that lasts too long.
-    if (services.points.held()) heldAt.set(run.id, checkedAt);
+    if (services.limits.held()) heldAt.set(run.id, checkedAt);
     let { decision, result }: Decided =
       back && !facts.pull && !facts.project
         ? {
@@ -2409,7 +2410,7 @@ export function createWorkflows(
       workflows.change(run.id, {
         state: withTime(
           ranked(
-            next.kind === "waiting" && next.note === github
+            next.kind === "waiting" && next.note === noCode
               ? { ...next, note: unchecked() }
               : next,
           ),
@@ -2589,7 +2590,7 @@ export function createWorkflows(
           ...([facts.final!, facts.branch!, catalog, checkedAt] as const),
         );
         if (ended !== "merged") {
-          if (services.points.held()) return change(wait("final", github));
+          if (services.limits.held()) return change(wait("final", noCode));
           return "asks" in ended ? ask(ended.asks) : change(ended.wait);
         }
         const now = workflows.run(run.id)!;
@@ -2616,8 +2617,8 @@ export function createWorkflows(
               return change(
                 wait(
                   "review",
-                  services.points.held()
-                    ? github
+                  services.limits.held()
+                    ? noCode
                     : "The pull request changed. Ducky checks it again.",
                 ),
               );

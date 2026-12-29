@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 // How the projects follow My team. Their bots and their workflow stay in the usual tables,
 // so nothing that starts an agent knows about this. A change of My team computes them all
 // again, and the page, the server and the demo share this computation: what the page shows
@@ -166,7 +167,7 @@ export function botDifferences(a: Bot, b: Bot): Difference[] {
       to.reasoning ?? "Default",
     ),
     ...text("Instructions", a.instructions, b.instructions),
-    ...only("Posts on GitHub", yes(a.comments), yes(b.comments)),
+    ...only("Posts on " + codeName(), yes(a.comments), yes(b.comments)),
     ...only("Can create issues", yes(a.createsIssues), yes(b.createsIssues)),
     ...text("Format of the design", a.format, b.format),
   ];

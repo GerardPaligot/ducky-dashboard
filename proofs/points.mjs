@@ -10,7 +10,7 @@ await prove(async ({ page, base, map, button, shot, narrow, wide, fits }) => {
   const { synthetic, scoped, projectId } = await answerProject(page);
   synthetic.errors = {};
   const until = inMinutes(30);
-  const use = { limit: 5000, until, used: 640 };
+  const use = { service: "GitHub", limit: 5000, until, used: 640 };
   const at = await page.evaluate(
     (date) =>
       new Date(date).toLocaleTimeString([], {
@@ -19,7 +19,7 @@ await prove(async ({ page, base, map, button, shot, narrow, wide, fits }) => {
       }),
     until,
   );
-  synthetic.github = { ...use, level: "normal", left: 3000 };
+  synthetic.points = [{ ...use, level: "normal", left: 3000 }];
   await page.goto(base + "/");
   await map.getByRole("heading", { level: 1 }).waitFor();
   const notice = map.getByRole("status").filter({ hasText: "GitHub" });
@@ -30,7 +30,7 @@ await prove(async ({ page, base, map, button, shot, narrow, wide, fits }) => {
     ["reserve", 410, `only for workflows, plans, merges and your clicks until`],
     ["reached", 0, `Ducky can ask GitHub again at ${at}.`],
   ]) {
-    synthetic.github = { ...use, level, left };
+    synthetic.points = [{ ...use, level, left }];
     await button("Refresh").click();
     await notice.getByText(text).waitFor();
     assert.equal(await page.getByRole("alert").count(), 0);
@@ -53,7 +53,7 @@ await prove(async ({ page, base, map, button, shot, narrow, wide, fits }) => {
   await shot("refresh");
 
   // It goes away with the end of the hour.
-  synthetic.github = { ...use, level: "normal", left: 5000 };
+  synthetic.points = [{ ...use, level: "normal", left: 5000 }];
   await button("Refresh").click();
   await notice.waitFor({ state: "detached" });
 

@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import {
   ArrowUpRight,
   CircleDashed,
@@ -107,10 +108,12 @@ function Repairing({ repair }: { repair: Repair }) {
 
 function Actions({ health, project }: { health: Health; project: string }) {
   const { data, show } = useDucky();
-  const { branch, state } = health;
+  const { branch, repository, state } = health;
   const problem = projectProblem({ id: project }, data);
   if (state.kind === "untested" && !state.rerun)
-    return <p className="muted">GitHub cannot run them again.</p>;
+    return (
+      <p className="muted">{codeName(repository)} cannot run them again.</p>
+    );
   return (
     <>
       <div className="health-actions">
@@ -170,13 +173,13 @@ export function BranchHealth({ project }: { project: DuckyProject }) {
           <Icon className={tone} aria-hidden />
           {label}
           <a href={health.url} target="_blank" rel="noreferrer">
-            GitHub <ArrowUpRight />
+            {codeName(project.repository)} <ArrowUpRight />
           </a>
         </h2>
         <Failure red={red} />
         {health.late && (
           <p className="waiting">
-            GitHub does not answer. Ducky read this{" "}
+            {codeName(project.repository)} does not answer. Ducky read this{" "}
             {age(health.readAt) === "now"
               ? "less than a minute ago"
               : ago(health.readAt)}

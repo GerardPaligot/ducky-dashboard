@@ -1,3 +1,4 @@
+import { codeServices } from "../../services/index.ts";
 import { ArrowRight, Boxes, FolderGit2 } from "lucide-react";
 import { Fragment } from "react";
 import { demoMode } from "../lib/connection.ts";
@@ -18,10 +19,10 @@ import { Status } from "./ui.tsx";
 const noServices = [
   "backup",
   "findings",
-  "githubAccount",
+  ...codeServices().map((s) => s.account),
   "health",
   "screenshots",
-] as const;
+];
 
 function Starred({ cards }: { cards: ProjectCard[] }) {
   const { go, projectId } = useDucky();

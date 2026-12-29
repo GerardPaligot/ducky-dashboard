@@ -36,6 +36,7 @@ export const asana: Service = {
   access: "Check asana-cli and its Keychain access.",
   home: "https://app.asana.com/",
   runs: (command) => command.endsWith("/asana-agent"),
+  says: { absent: /Asana API returned HTTP 40[34]\b/i },
   tasks: {
     ...{ id: "asana", label: "Asana", errors: "asana", tracker: "asana" },
     source: asanaTasks,

@@ -78,7 +78,7 @@ test("Every message that permits a push says not to wait for CI with conflicts",
   const names = (has: (text: string) => boolean) =>
     [...all].filter(([, text]) => has(text)).map(([name]) => name);
   // The rule speaks of a push too, so it is not a proof of the permission.
-  const permitted = names((text) => permitsPush(text.replace(afterPush, "")));
+  const permitted = names((text) => permitsPush(text.replace(afterPush(), "")));
   assert.deepEqual(permitted, [
     ...["publish, new", "publish, draft", "publish, open"],
     ...["new", "reused", "shared"].map((place) => "docs-updater, " + place),
@@ -88,13 +88,13 @@ test("Every message that permits a push says not to wait for CI with conflicts",
     ...["new", "reused", "shared"].map((place) => "final-fixer, " + place),
   ]);
   assert.deepEqual(
-    names((text) => text.includes(afterPush)),
+    names((text) => text.includes(afterPush())),
     permitted,
   );
 });
 
 test("The rule after a push ends every wait that has no run", () => {
-  const [, rule] = afterPush.split("\n");
+  const [, rule] = afterPush().split("\n");
   for (const part of [
     /gh pr view NUMBER --json headRefOid,mergeable/,
     /UNKNOWN, or is about another head .* one minute at most/,

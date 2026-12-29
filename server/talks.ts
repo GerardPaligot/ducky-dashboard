@@ -1,4 +1,5 @@
 // Which agent is the conversation of which task, and what the pages see of it.
+import { codeName } from "../services/index.ts";
 import { isOver as hasEnded } from "../shared/completions.ts";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -12,7 +13,7 @@ import { accessTo } from "./linked.ts";
 import { silence } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
-import { type Outcome } from "../services/github/outcomes.ts";
+import { type Outcome } from "./sources/roles.ts";
 import { type Stores } from "./storage/index.ts";
 import { workAt } from "./works.ts";
 
@@ -67,8 +68,7 @@ export function liveTalk(stores: Known, work: string) {
   return talk && !isOver(stores, talk) ? talk : undefined;
 }
 
-export const notChecked =
-  "Ducky could not check on GitHub if this task is over. Try again in a minute.";
+export const notChecked = `Ducky could not check on ${codeName()} if this task is over. Try again in a minute.`;
 
 const isMerged = (found: Outcome[]) =>
   found.some((p) => p.state === "MERGED") &&

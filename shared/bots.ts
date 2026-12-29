@@ -1,3 +1,4 @@
+import { repositoryList } from "./tasks.ts";
 import { designs, formatOf } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
 import { type Bot, type KeepRequest, type Suggestion } from "./schema/bots.ts";
@@ -153,10 +154,11 @@ export function formatExcess(
   const profile = usesOf(kind).find(designs);
   if (!profile) return 0;
   const projectId = "";
+  const list = repositoryList();
   const prompt = launchPrompt(
     {
       ...{ requestId: "", projectId, profile, instructions: "" },
-      taskId: repository.toLowerCase() + "#1000000",
+      taskId: list.idIn(repository, 1000000),
       provider: settings.provider,
       orchestrator: settings.orchestrator,
       bot: { id: "", instructions },
@@ -168,7 +170,7 @@ export function formatExcess(
       projects: [
         withServices({
           ...{ id: projectId, sourceId: "", workspaceId: "", name: "" },
-          ...{ workspaceName: "", tasks: { tracker: "github" }, repository },
+          ...{ workspaceName: "", tasks: list.source, repository },
         }),
       ],
     },

@@ -1,3 +1,4 @@
+import { codePlaces } from "./labels.ts";
 import { taskServices } from "../../services/index.ts";
 import { taskPRs } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -66,7 +67,7 @@ export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
         ].join(" · ") || "Next in its project",
       overdue: left !== undefined && left < 0,
     }));
-  const places = ["paseo", "orca", "github"];
+  const places = ["paseo", "orca", ...codePlaces()];
   places.push(...taskServices().map((s) => s.errors));
   return {
     ready,

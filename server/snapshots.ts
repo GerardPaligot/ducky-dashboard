@@ -1,3 +1,4 @@
+import { codeOf } from "../services/index.ts";
 import { countFindings } from "../shared/local.ts";
 import { visibleActivity } from "../shared/attention.ts";
 import {
@@ -11,7 +12,12 @@ import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import { historyOf } from "../shared/final.ts";
 import { settledFinish, settledSend } from "../shared/findings.ts";
 import { heldBy } from "../shared/held.ts";
-import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
+import {
+  assignedTaskIds,
+  codeNameAt,
+  repositoryOf,
+  taskPRs,
+} from "../shared/links.ts";
 import { type WorkflowEngine } from "./workflows.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -47,8 +53,9 @@ import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions.ts";
 import { type Talks } from "./talks.ts";
 
-// The repositories where the next step of a workflow or of a plan depends on GitHub.
-function waitingForGitHub({ plans, projects, roadmaps, workflows }: Stores) {
+// The repositories where the next step of a workflow or of a plan depends on an answer about
+// the code.
+function waitingForCode({ plans, projects, roadmaps, workflows }: Stores) {
   const ids = new Set([
     ...workflows
       .runs()
@@ -150,21 +157,22 @@ export function createSnapshots(
         )
       )
         return;
+      const code = codeOf(branchRepository);
       try {
         const urls = await services.readBranchPRs(
           branchRepository,
           branch,
           (error, readAt) => {
-            errors.github ??= explain("GitHub", error, { readAt });
+            errors[code.errors] ??= explain(code.name, error, { readAt });
           },
         );
         if (urls.length) agents[i] = { ...agent, branchPRs: urls };
       } catch (error) {
         unchecked.add(agent.id);
         if (error instanceof Paused) return;
-        errors.github ??=
+        errors[code.errors] ??=
           "Could not check the pull requests of some agents. " +
-          explain("GitHub", error);
+          explain(code.name, error);
       }
     });
     return { data: { ...data, agents, errors }, unchecked };
@@ -337,7 +345,7 @@ export function createSnapshots(
           ? project.repository
           : [],
       ),
-      waiting: waitingForGitHub(stores),
+      waiting: waitingForCode(stores),
     });
     const requests = projects.publications();
     const references = [...refs.values()];
@@ -401,9 +409,10 @@ export function createSnapshots(
             .readAssignedPR(a.prRepository!, a.prNumber!, late)
             .catch((error: unknown) => {
               if (error instanceof Paused) return;
-              data.errors.github ??=
+              const { errors: place, name } = codeOf(a.prRepository);
+              data.errors[place] ??=
                 "Some pull requests assigned to agents could not be loaded. " +
-                explain("GitHub", error);
+                explain(name, error);
             }),
         ),
     );
@@ -452,7 +461,7 @@ export function createSnapshots(
       ])
         if (settled) projects.confirm(settled);
     let lateFindings: string | undefined;
-    // The repositories where GitHub did not answer about some comments.
+    // The repositories where some comments could not be read.
     const unread = new Set<string>();
     const findings = await readFindings(
       services,
@@ -460,14 +469,14 @@ export function createSnapshots(
       work,
       (pr) => (error, readAt) => {
         unread.add(repositoryOf(pr.url)!);
-        lateFindings ??= explain("GitHub", error, { readAt });
+        lateFindings ??= explain(codeNameAt(pr.url), error, { readAt });
       },
       (error, pr) => {
         if (error instanceof Paused) return;
         unread.add(repositoryOf(pr.url)!);
         data.errors.findings ??=
           "The robot comments of some pull requests could not be read. " +
-          explain("GitHub", error);
+          explain(codeNameAt(pr.url), error);
       },
     );
     data.errors.findings ??= lateFindings;
@@ -595,7 +604,7 @@ export function createSnapshots(
       },
       lessons: showLessons(visible),
       limits: limits.get(),
-      github: services.points.status(),
+      points: services.limits.status(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),

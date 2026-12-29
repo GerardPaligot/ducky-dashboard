@@ -70,6 +70,17 @@ export const sameSource = (a: TaskSource, b: TaskSource) =>
 export const isRepositoryList = (source: TaskSource) =>
   !!tasksIn(source).repositoryOf;
 
+// The list of the issues of a repository, for what needs one before there is a project.
+export function repositoryList() {
+  const { fromText, idIn, prompts, source } = listServices().find(
+    (s) => s.idIn && s.prompts.create,
+  )!;
+  return {
+    ...{ idIn: idIn!, create: prompts.create! },
+    source: source.parse(fromText([])),
+  };
+}
+
 // Whether a task is in the project's repository. Only an ID that names one can say it.
 export const ownsTask = ({ tasks, repository }: Home, id: string) =>
   tasksOf(id).tracker === tasks.tracker &&

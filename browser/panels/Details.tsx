@@ -66,7 +66,7 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
-import { linksTask, repositoryOf } from "../../shared/links.ts";
+import { codeNameAt, linksTask, repositoryOf } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -375,7 +375,9 @@ function Details({
         /^https:\/\//.test(v.url) && (
           <a href={v.url} rel="noreferrer" target="_blank">
             Open{" "}
-            {entry.kind === "PR" ? "GitHub" : crashesOf(entry.value.app).name}{" "}
+            {entry.kind === "PR"
+              ? codeNameAt(entry.value.url)
+              : crashesOf(entry.value.app).name}{" "}
             <ArrowUpRight />
           </a>
         )}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { codeServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 
 const ci = z.enum(["pending", "passed", "failed", "unknown"]);
@@ -52,7 +53,7 @@ export const pr = z.object({
 
 export const pullUrl = text
   .max(2048)
-  .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/);
+  .refine((url) => codeServices().some(({ pull }) => pull.isUrl(url)));
 
 export const quietRequest = z.strictObject({
   url: pullUrl,

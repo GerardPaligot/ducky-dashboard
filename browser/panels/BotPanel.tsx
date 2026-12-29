@@ -1,3 +1,4 @@
+import { tasksIn } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { Pencil, Trash2 } from "lucide-react";
@@ -178,7 +179,7 @@ function Details({
       ) : (
         <p>
           {canCreateIssues(project, bot)
-            ? "It can create an issue on GitHub, each after you say yes to its text."
+            ? `It can create an ${tasksIn(project.tasks).words.noun} on ${tasksIn(project.tasks).name}, each after you say yes to its text.`
             : "It creates no issue or task. It gives you the text."}
         </p>
       )}

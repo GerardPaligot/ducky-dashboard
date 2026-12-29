@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { ChevronRight, SquaresIntersect } from "lucide-react";
 import { type Side } from "../../shared/schema/overlaps.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -38,8 +39,7 @@ function useItems() {
 const nameOf = ({ taskIds }: Side) =>
   taskIds.map(taskName).join(", ") || "Another task";
 
-const newer =
-  "Ducky compared its worktree, which is newer than the commit on GitHub.";
+const newer = `Ducky compared its worktree, which is newer than the commit on ${codeName()}.`;
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (!items.length) return null;
@@ -145,7 +145,7 @@ export function MergeOverlaps({ pr }: { pr: PR }) {
       {list.some((seen) => seen.mine.local) && (
         <p>
           Ducky compared the worktree of this pull request, which is newer than
-          the commit on GitHub. The merge leaves out that newer work.
+          the commit on {codeName()}. The merge leaves out that newer work.
         </p>
       )}
       {list.some((seen) => seen.outdated) && (

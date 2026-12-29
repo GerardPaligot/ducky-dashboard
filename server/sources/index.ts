@@ -1,5 +1,8 @@
 import { z } from "zod";
 import {
+  codeName,
+  codeOf,
+  codeServices,
   crashesOf,
   services,
   tasksIn,
@@ -7,14 +10,12 @@ import {
   taskServices,
 } from "../../services/index.ts";
 import {
-  matchesRepo,
-  repository,
-  validRepository,
-  wrote,
-} from "../../services/github/api.ts";
-import { type Open } from "../../services/github/pulls.ts";
-import { createPoints } from "../../services/github/points.ts";
-import { repositoryOf, taskPRs } from "../../shared/links.ts";
+  isAt,
+  numberOf,
+  repositoryAt,
+  repositoryOf,
+  taskPRs,
+} from "../../shared/links.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { issue } from "../../shared/schema/issues.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -30,20 +31,51 @@ import {
 } from "../../shared/schema/tasks.ts";
 import { isRepositoryList, listKey } from "../../shared/tasks.ts";
 import { adapters } from "../adapters.ts";
+import { repository as followedFolder } from "../config.ts";
 import { type Git } from "../git.ts";
+import { Refusal } from "../refusal.ts";
 import { byKey, cached, keeps, quietly, type Late } from "./cache.ts";
 import { Paused, createGate } from "./gate.ts";
+import { createLimits } from "./limits.ts";
 import { createPace } from "./pace.ts";
 import { explain, type FailureLog, type Service } from "./problems.ts";
 import {
   Withheld,
+  wrote,
+  type CodeReads,
   type Home,
   type Kept,
   type Linked,
   type Listed,
+  type Open,
   type TasksReads,
 } from "./roles.ts";
 import { type Read } from "./run.ts";
+
+// What the rest of Ducky asks about one repository. Those that are missing here take an
+// address, or are only for this file.
+const repositoryReads = [
+  "mergePull",
+  "pullsReadAt",
+  "readAssignedPR",
+  "readBranch",
+  "readBranchPRs",
+  "readChangedFiles",
+  "readCommenter",
+  "readFindings",
+  "readHealth",
+  "readMerge",
+  "readMergeFacts",
+  "readMergedFiles",
+  "readMergedTimes",
+  "readOpenPR",
+  "readOutcomes",
+  "readPublished",
+  "rerunChecks",
+  "wrotePull",
+] as const satisfies (keyof CodeReads)[];
+
+type RepositoryRead = (typeof repositoryReads)[number];
 
 // What decides where the tasks, the code and the crashes of a project are read.
 type Used = Home & {
@@ -99,10 +131,10 @@ export function createSources(
   read: Read,
   git: Pick<Git, "originUrl">,
   log?: FailureLog,
-  points = createPoints(),
+  limits = createLimits(),
 ) {
   const gate = createGate();
-  const pace = createPace(points);
+  const pace = createPace(limits);
   const reading = new Set<Promise<unknown>>();
   let landed = false;
   // An answer can also be wrong without a command that fails.
@@ -130,7 +162,17 @@ export function createSources(
       );
       return value;
     };
-  const repo = cached(() => repository(git), 60);
+  // The repository of the checkout that Ducky follows.
+  const repo = cached(async () => {
+    const remote = await git.originUrl(followedFolder, 18_000);
+    const found = repositoryAt(remote);
+    if (!found)
+      throw new Refusal(
+        409,
+        `The checkout that Ducky follows has no ${codeName()} origin.`,
+      );
+    return found;
+  }, 60);
   let inFlight = 0;
   const linked =
     <T>(load: (key: string) => Promise<T>) =>
@@ -156,7 +198,20 @@ export function createSources(
     made.get(folder)!.tasks!;
   const readsIn = (source: TaskSource) => readsOf(tasksIn(source));
   const readsFor = (id: string) => readsOf(tasksOf(id));
-  const code = made.get("github")!.code!;
+  const codeFor = (repository: string): CodeReads =>
+    made.get(codeOf(repository).folder)!.code!;
+  // The same function of the service that has the repository, which comes first.
+  const byRepository = <Name extends RepositoryRead>(name: Name) =>
+    ((repository: string, ...more: unknown[]) =>
+      (codeFor(repository)[name] as (...all: unknown[]) => unknown)(
+        repository,
+        ...more,
+      )) as CodeReads[Name];
+  const codeAt = (url: string) => {
+    const repository = repositoryOf(url);
+    return repository === undefined ? undefined : codeFor(repository);
+  };
+  const isMerged = (url: string) => !!codeAt(url)?.isMerged(url);
   const crashesFor = (app: string) => made.get(crashesOf(app).folder)!.crashes!;
   const taskStates = byKey(
     (id: string) => {
@@ -211,7 +266,7 @@ export function createSources(
     );
   const latePulls = (errors: Snapshot["errors"], place: string, what: string) =>
     lateIn(errors, place, (error, readAt) =>
-      explain("GitHub", error, { readAt, what }),
+      explain(codeOf(what).name, error, { readAt, what }),
     );
   // What a page says of a failure. A pause is none.
   const failed = (service: Service, error: unknown, what?: string) =>
@@ -305,7 +360,9 @@ export function createSources(
     return taskStates(id);
   }
   const stateOf = async (repository: string, number: number) =>
-    (await code.readOutcomes(repository, [number]).get(number)!).at(0)?.state;
+    (
+      await codeFor(repository).readOutcomes(repository, [number]).get(number)!
+    ).at(0)?.state;
   // A link to a pull request that was merged or closed says nothing about the
   // work that is left. One that cannot be read may be open.
   async function withoutClosedPRs(tasks: Task[], prs: Pick<PR, "url">[]) {
@@ -318,12 +375,11 @@ export function createSources(
     // All at once, so that they share a call.
     await Promise.all(
       [...new Set(urls)].slice(0, 64).map(async (url) => {
-        const state = code.isMerged(url)
+        const state = isMerged(url)
           ? "MERGED"
-          : await stateOf(
-              repositoryOf(url)!,
-              Number(url.split("/").at(-1)),
-            ).catch(() => undefined);
+          : await stateOf(repositoryOf(url)!, numberOf(url)).catch(
+              () => undefined,
+            );
         if (state === "MERGED" || state === "CLOSED") closed.add(url);
         else if (state) open.add(url);
       }),
@@ -343,28 +399,33 @@ export function createSources(
     prs: PR[],
     selected?: number,
   ): Promise<{ prs: PR[]; partial: boolean; problem?: string }> {
-    if (!validRepository(repository)) return { prs: [], partial: false };
+    if (!codeOf(repository).isRepository(repository))
+      return { prs: [], partial: false };
     const linked = selected
       ? []
       : taskPRs(task.id, { tasks: [task], prs }).filter((pr) =>
-          matchesRepo(pr, repository),
+          isAt(pr, repository),
         );
     const missing = selected
       ? [selected]
       : (task.prUrls ?? [])
           .filter((url) => repositoryOf(url) === repository.toLowerCase())
-          .map((url) => Number(url.split("/").at(-1)))
+          .map(numberOf)
           .filter((number) => !linked.some((pr) => pr.number === number))
           .slice(0, 4);
     const results = await Promise.allSettled(
-      missing.map((number) => code.readOpenPR(repository, number)),
+      missing.map((number) =>
+        codeFor(repository).readOpenPR(repository, number),
+      ),
     );
     for (const result of results)
       if (result.status === "fulfilled" && result.value)
         linked.push(result.value);
     const failed = results.find((result) => result.status === "rejected");
     return {
-      ...(failed && { problem: explain("GitHub", failed.reason) }),
+      ...(failed && {
+        problem: explain(codeOf(repository).name, failed.reason),
+      }),
       prs: taskPRs(task.id, { tasks: [task], prs: linked }),
       partial: !!failed,
     };
@@ -391,33 +452,32 @@ export function createSources(
       errors[place] ??= problem;
     return value;
   }
-  const notMerged = (prs: Open[]) =>
-    prs.filter(({ pr }) => !code.isMerged(pr.url));
+  const notMerged = (prs: Open[]) => prs.filter(({ pr }) => !isMerged(pr.url));
   // The open ones of everybody, from the list that the pages also use.
   const readOpenPRs = async (repository: string): Promise<PR[]> =>
-    (await code.listPulls(repository)).map(({ pr }) => pr);
+    (await codeFor(repository).listPulls(repository)).map(({ pr }) => pr);
   // One repository that fails hides only its own pull requests.
   const readPersonalPRs = async (repositories: string[], reading: Reading) => {
     const lists = await Promise.all(
-      repositories.map((repository) =>
-        follow(
+      repositories.map((repository) => {
+        const { errors: place, name } = codeOf(repository);
+        const reads = codeFor(repository);
+        return follow(
           ...([reading, "code", repository] as const),
-          () => code.pullsReadAt(repository),
+          () => reads.pullsReadAt(repository),
           (own) =>
-            code
-              .listPulls(repository, latePulls(own, "github", repository))
-              .then(
-                (found) =>
-                  notMerged(found)
-                    .filter((p) => p.authored || p.pr.reviewRequestedFromMe)
-                    .map(({ pr, authored }) => ({ ...pr, mine: authored })),
-                (error: unknown) => {
-                  own.github = failed("GitHub", error, repository);
-                  return [];
-                },
-              ),
-        ),
-      ),
+            reads.listPulls(repository, latePulls(own, place, repository)).then(
+              (found) =>
+                notMerged(found)
+                  .filter((p) => p.authored || p.pr.reviewRequestedFromMe)
+                  .map(({ pr, authored }) => ({ ...pr, mine: authored })),
+              (error: unknown) => {
+                own[place] = failed(name, error, repository);
+                return [];
+              },
+            ),
+        );
+      }),
     );
     return lists.flat();
   };
@@ -426,12 +486,14 @@ export function createSources(
     errors: Snapshot["errors"],
   ): Promise<Health[]> {
     const found = await Promise.all(
-      repositories.filter(validRepository).map(async (repository) => {
+      repositories.map(async (repository) => {
+        const { isRepository, name } = codeOf(repository);
+        if (!isRepository(repository)) return;
         const older: Pick<Health, "late"> = {};
-        const now = await code
+        const now = await codeFor(repository)
           .readHealth(repository, () => (older.late = true))
           .catch((error: unknown) => {
-            const problem = failed("GitHub", error);
+            const problem = failed(name, error);
             if (problem)
               errors.health ??=
                 `Ducky could not read the checks of the default branch of ${repository}. ` +
@@ -554,8 +616,8 @@ export function createSources(
         ),
       ).then((lists) => lists.flat()),
     ]);
-    // GitHub does not answer at all, which one notice says.
-    if (errors.github) delete errors.health;
+    // The code does not answer at all, which one notice says.
+    if (codeServices().some((s) => errors[s.errors])) delete errors.health;
     const prTasks = new Set(prs.flatMap((pr) => pr.taskIds ?? []));
     const agentPrTasks = prs
       .filter(
@@ -661,7 +723,7 @@ export function createSources(
 
   // After a merge, the next read shows what it changed.
   function settleMerge(url: string, closes: { id: string; open: boolean }[]) {
-    code.settleMerge(repositoryOf(url)!, url);
+    codeAt(url)!.settleMerge(repositoryOf(url)!, url);
     for (const { id, open } of closes) settleClosing(id, open);
   }
 
@@ -711,9 +773,9 @@ export function createSources(
         .filter((task) => !own.some((t) => t.id === task.id))
         .map((task) => ({ ...task, linkedOnly: true })),
     ];
-    const found = code.lastPulls(repository);
+    const found = codeFor(repository).lastPulls(repository);
     const open = notMerged(found ?? []).filter(({ pr }) =>
-      matchesRepo(pr, repository),
+      isAt(pr, repository),
     );
     return {
       tasks,
@@ -742,8 +804,9 @@ export function createSources(
     // missing for absent.
     const isPause = (error: unknown) => older && error instanceof Paused;
     const taskPlace = service.errors;
-    const valid = validRepository(repository);
-    if (!valid) errors.github = "Invalid GitHub repository.";
+    const { account, errors: place, isRepository, name } = codeOf(repository);
+    const valid = isRepository(repository);
+    if (!valid) errors[place] = `Invalid ${name} repository.`;
     const [list, prs] = await Promise.all([
       reads
         .list(home, older ? lateTasks(errors, service, repository) : undefined)
@@ -753,21 +816,17 @@ export function createSources(
           return undefined;
         }),
       valid
-        ? code
+        ? codeFor(repository)
             .listPulls(
               repository,
-              older ? latePulls(errors, "github", repository) : undefined,
+              older ? latePulls(errors, place, repository) : undefined,
             )
             .then(
               (found) =>
-                notMerged(found).filter(({ pr }) =>
-                  matchesRepo(pr, repository),
-                ),
+                notMerged(found).filter(({ pr }) => isAt(pr, repository)),
               (error: unknown) => {
                 if (!isPause(error))
-                  errors.github = explain("GitHub", error, {
-                    what: repository,
-                  });
+                  errors[place] = explain(name, error, { what: repository });
                 return [];
               },
             )
@@ -803,14 +862,12 @@ export function createSources(
     if (list?.missing) errors[taskPlace] ??= list.missing.text;
     const chosen = pullsOf(source, prs, tasks, hints);
     const login = chosen.some(({ author }) => author)
-      ? await code
-          .me(
-            older ? latePulls(errors, "githubAccount", repository) : undefined,
-          )
+      ? await codeFor(repository)
+          .me(older ? latePulls(errors, account, repository) : undefined)
           .catch((error: unknown) => {
-            errors.githubAccount =
+            errors[account] =
               "Ducky cannot tell which pull requests are yours. " +
-              explain("GitHub", error);
+              explain(name, error);
             return undefined;
           })
       : undefined;
@@ -842,16 +899,11 @@ export function createSources(
     if (!completes) throw Error("Ducky cannot complete this task");
     return completes;
   };
-  const {
-    kept: _kept,
-    listPulls: _list,
-    lastPulls: _last,
-    me: _me,
-    ...pulls
-  } = code;
   // A new read gets a file of its own, and one line here in alphabetical order.
   return {
-    ...pulls,
+    ...(Object.fromEntries(
+      repositoryReads.map((name) => [name, byRepository(name)]),
+    ) as Pick<CodeReads, RepositoryRead>),
     // Waits for what is read in the background. Whether something new was read since
     // the last call, which an earlier refresh may not show.
     async arrived() {
@@ -865,7 +917,11 @@ export function createSources(
       projects.flatMap((project) => {
         const { code: pulls, crashes, tasks } = project.services ?? {};
         const wanted: [string, string][] = [];
-        if (pulls?.pausedAt) wanted.push([code.kept.name, project.repository]);
+        if (pulls?.pausedAt)
+          wanted.push([
+            codeFor(project.repository).kept.name,
+            project.repository,
+          ]);
         if (tasks?.pausedAt)
           wanted.push([readsIn(project.tasks).kept.name, listKey(project)]);
         if (crashes?.pausedAt)
@@ -896,9 +952,10 @@ export function createSources(
     forgetTasks,
     gate,
     lastListed,
+    limits,
     pace,
-    points,
     readOpenPRs,
+    readPRState: async (url: string) => codeAt(url)!.readPRState(url),
     readProjectSources,
     readSources,
     readTaskComments: async (id: string, since: string) =>
@@ -914,6 +971,7 @@ export function createSources(
       (await readsIn({ tracker }).search?.(query)) ?? [],
     settleClosing,
     settleMerge,
+    whyRefused: (url: string, error: unknown) => codeAt(url)!.whyRefused(error),
     // Whether the owner wrote everything that an agent reads there.
     wroteTask: (id: string) => readsFor(id).wrote(id),
   };

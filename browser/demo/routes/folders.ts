@@ -116,7 +116,7 @@ export const folders: Route[] = [
     path: "/api/folder/commenter",
     answer({ query }) {
       const { repository, unchecked } = examine(query.get("path")!);
-      if (unchecked) throw new Refusal(502, unreadCommenter);
+      if (unchecked) throw new Refusal(502, unreadCommenter());
       return commenterOf(repository);
     },
   },

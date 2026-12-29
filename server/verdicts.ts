@@ -1,4 +1,5 @@
 // What the agent of a final check reads, and its one answer.
+import { codeName } from "../services/index.ts";
 import { isDeepStrictEqual } from "node:util";
 import { howToAsk } from "../shared/asking.ts";
 import {
@@ -273,7 +274,8 @@ export async function describeCheck(
     .flatMap((r) => projects.assignment(r.requestId) ?? [])
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const notRead = [
-    !pr && "Ducky could not read the pull request on GitHub.",
+    !pr &&
+      `Ducky could not read the pull request on ${codeName(project.repository)}.`,
     pr?.ci === "unknown" && "Ducky could not read the result of CI.",
     pr &&
       pr.unresolved === undefined &&

@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { realpath } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { type FolderCheck, type FolderTool } from "../shared/schema/folders.ts";
@@ -125,7 +126,7 @@ export async function examine(
   if (!repository)
     throw new Refusal(
       400,
-      "This repository has no GitHub origin. Set the remote origin to its GitHub address, then try again.",
+      `This repository has no ${codeName()} origin. Set the remote origin to its ${codeName()} address, then try again.`,
     );
   return { root, moved, repository, source: find(root) };
 }

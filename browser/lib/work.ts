@@ -33,6 +33,7 @@ import {
   linksTask,
   onBranch,
   prAgents,
+  pullsProblem,
   repositoryOf,
   taskIds,
   taskPRs,
@@ -195,8 +196,8 @@ export function taskState(
   const blocked = blockers(task);
   if (blocked) return { kind: "blocked", count: blocked.count };
   // Without its agents and pull requests, a task may have started.
-  const { paseo, orca, github } = data.errors;
-  if (paseo || orca || github) return;
+  const { paseo, orca } = data.errors;
+  if (paseo || orca || pullsProblem(data.errors)) return;
   if (busy.has(task.id) || taskPRs(task.id, data).length) return;
   // A linked pull request that is not in the list may be open.
   if (task.prUrls?.length) return;

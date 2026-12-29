@@ -6,7 +6,7 @@ import { needsDecision } from "../shared/lessons.ts";
 import { type WorktreePlace } from "../shared/schema/worktrees.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
-import { GithubNotice } from "./components/GithubUse.tsx";
+import { PointsNotice } from "./components/PointsLeft.tsx";
 import { Header } from "./components/Header.tsx";
 import { NeedsYou, NewNeeds } from "./components/NeedsYou.tsx";
 import { ProjectChats } from "./components/ProjectChat.tsx";
@@ -20,7 +20,7 @@ import { useAway } from "./lib/away.ts";
 import { isHeld } from "./lib/client.ts";
 import { demoMode, Refused, remote, Unreachable } from "./lib/connection.ts";
 import { DuckyContext, type Ducky } from "./lib/ducky.ts";
-import { againAt } from "./lib/github.ts";
+import { againAt } from "./lib/points.ts";
 import { sources } from "./lib/labels.ts";
 import { useMedia } from "./lib/media.ts";
 import {
@@ -364,10 +364,11 @@ export function App() {
               live.isFetching || detail.isFetching || worktrees.checking
             }
             refresh={() => {
-              // The server also sends nothing to GitHub before.
-              if (data.github?.level === "reached")
+              // The server also asks this service for nothing before.
+              const reached = data.points?.find((p) => p.level === "reached");
+              if (reached)
                 notice.notify(
-                  "The limit of GitHub is reached. " + againAt(data.github),
+                  `The limit of ${reached.service} is reached. ${againAt(reached)}`,
                 );
               void refresh(true);
               void worktrees.refresh();
@@ -416,7 +417,7 @@ export function App() {
                 <button onClick={() => live.refetch()}>Retry</button>
               </div>
             )}
-            {live.data && <GithubNotice use={data.github} />}
+            {live.data && <PointsNotice all={data.points} />}
             {live.data && <Age readAt={snapshots.oldest} />}
             {errors.length > 0 && (
               <details className="warning">

@@ -1,5 +1,7 @@
 // What the comments of the reviewers teach. An agent reads those of the merged pull
 // requests and proposes rules, Ducky checks and counts them, and the owner decides.
+import { pullAt } from "../shared/links.ts";
+import { codeName, codeOf, privateNames } from "../services/index.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import {
@@ -46,7 +48,7 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type Held, type Slots } from "./slots.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Merged } from "../services/github/merged.ts";
+import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
@@ -83,14 +85,9 @@ export const howToTeach = {
   ],
 };
 
-// Only comments that end with 🤖 and that the account of the owner wrote, so the text of
-// other people never reaches the agent.
-const readWith = (repository: string, account: string) =>
-  `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.login == "${account}" and (.body | test("🤖\\\\s*\\\\z"))) | {id, answerTo: .in_reply_to_id, path, line, body}'`;
-
 type Known = LessonComment & {
   result: ReturnType<typeof fateOf>;
-  // Only for one of a review in Ducky, because GitHub does not have it.
+  // Only for one of a review in Ducky, because the service of the code does not have it.
   finding?: LocalFinding;
 };
 
@@ -258,7 +255,7 @@ export function createLessons(
       throw new Refusal(
         502,
         "Ducky could not check if a pull request has the accepted rules. " +
-          explain("GitHub", error),
+          explain(codeName(project.repository), error),
       );
     }
   }
@@ -301,7 +298,7 @@ export function createLessons(
       throw new Refusal(
         502,
         "Ducky could not read the merged pull requests. " +
-          explain("GitHub", error),
+          explain(codeName(project.repository), error),
       );
     });
     if (pulls.length < cameBack)
@@ -409,7 +406,7 @@ export function createLessons(
   async function tick() {
     const weekly = new Set(
       // The last points of the hour are for work that somebody waits for.
-      services.points.level() === "reserve" ? [] : lessons.weekly(),
+      services.limits.level() === "reserve" ? [] : lessons.weekly(),
     );
     const due = projects
       .list()
@@ -513,7 +510,7 @@ export function createLessons(
       throw new Refusal(
         502,
         "Ducky could not read all the comments. Ask again in a minute. " +
-          explain("GitHub", error),
+          explain(codeName(project.repository), error),
       );
     });
     // It becomes a part of a command.
@@ -525,11 +522,10 @@ export function createLessons(
       withoutAddresses({
         readAt: now(),
         repository,
-        read: readWith(repository, account),
+        read: codeOf(repository).commands.ownComments(repository, account),
         // Only where there is one, so that the other projects read what they always did.
         ...(comments.some((c) => c.finding) && {
-          inDucky:
-            "A comment with a `text` here is from a review in Ducky. GitHub does not have it, so read it here.",
+          inDucky: `A comment with a \`text\` here is from a review in Ducky. ${codeName(repository)} does not have it, so read it here.`,
         }),
         pullRequests: value.pulls.flatMap(({ number }) => {
           const own = byPull.get(number);
@@ -537,7 +533,7 @@ export function createLessons(
             ? [
                 {
                   number,
-                  url: `https://github.com/${repository}/pull/${number}`,
+                  url: pullAt(repository, number),
                   comments: own.map(({ finding, id, result }) => ({
                     ...{ id, result, fixed: result === "fixed" },
                     ...(finding && {
@@ -680,7 +676,7 @@ export function createLessons(
       const hidden = await titles(project).catch(() => {
         throw new Refusal(
           502,
-          "Ducky could not compare this rule with the titles in Asana. Try again.",
+          `Ducky could not compare this rule with the titles in ${privateNames()}. Try again.`,
         );
       });
       const leak = leakIn(text, hidden);

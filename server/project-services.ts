@@ -135,7 +135,7 @@ export async function changeServices(
   });
   if (folder.repository !== repository) {
     const { fact, help } = whyUnavailable("repository", repository, {
-      kind: "github",
+      kind: "known",
       repository: folder.repository,
     });
     return refuse(409, `${fact} ${help}${unchanged}`);

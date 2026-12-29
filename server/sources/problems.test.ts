@@ -6,7 +6,9 @@ import { setImmediate } from "node:timers/promises";
 import { githubAnswer } from "../../services/github/github.fixture.ts";
 import { hub } from "../../services/github/hub.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
-import { createFailureLog, explain, guard } from "./problems.ts";
+import { guard } from "./guard.ts";
+import { createLimits } from "./limits.ts";
+import { createFailureLog, explain } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 const said = (stderr: string, more: object = {}) =>
@@ -92,7 +94,7 @@ function world(t: TestContext) {
     return args[0] === "pr" ? pulls : githubAnswer(args, { pulls });
   };
   const log = createFailureLog((line) => lines.push(line));
-  const sources = sourcesOf(guard(run, log), undefined, log);
+  const sources = sourcesOf(guard(run, log, createLimits()), undefined, log);
   const refresh = async () => {
     const read = () =>
       sources.readSources([], undefined, [
@@ -195,6 +197,7 @@ test("Without the end of the limit, Ducky waits longer each time", async (t) => 
       throw said(limit);
     },
     createFailureLog(() => {}),
+    createLimits(),
   );
   const times: number[] = [];
   for (let second = 0; second < 1000; second += 10) {
@@ -247,6 +250,7 @@ test("An answer from before a new limit does not end it", async (t) => {
       return call.promise;
     },
     createFailureLog(() => {}),
+    createLimits(),
   );
   // Two that ask the same at once would share one answer.
   let asked = 0;
@@ -347,6 +351,7 @@ test("The next request comes at the end that GitHub gives, wherever it gives it"
           return {};
         },
         createFailureLog(() => {}),
+        createLimits(),
       );
       const ask = () =>
         read("gh", [
@@ -371,7 +376,11 @@ test("A limit that comes back in the next hour is a new one", async (t) => {
   github.add("example/app", 5, 10);
   const lines: string[] = [];
   const log = createFailureLog((line) => lines.push(line));
-  const sources = sourcesOf(guard(github.run, log), undefined, log);
+  const sources = sourcesOf(
+    guard(github.run, log, createLimits()),
+    undefined,
+    log,
+  );
   const read = () =>
     sources.readProjectSources({ tracker: "github" }, "example/app");
   for (const hour of [1, 2]) {

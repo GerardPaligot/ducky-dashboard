@@ -1,4 +1,4 @@
-import { repositoryOf } from "../shared/links.ts";
+import { codeNameAt, repositoryOf } from "../shared/links.ts";
 import { mergeRefusal, willPass } from "../shared/merge.ts";
 import {
   mergeOffer,
@@ -8,7 +8,6 @@ import {
 import { type PR } from "../shared/schema/pulls.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
-import { mergeRefused } from "../services/github/merges.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
@@ -34,7 +33,7 @@ const settle = (services: Services, { url, closes }: Facts) =>
 // Reads GitHub again and decides if Ducky can merge what it finds there.
 async function check(services: Services, url: string, facts: Facts) {
   if (facts.state === "CLOSED") throw closed();
-  const pr = await services.readOpenPR(...target(url)).catch(unreadable);
+  const pr = await services.readOpenPR(...target(url)).catch(unreadable(url));
   // Something happened between the two reads.
   if (pr?.headRefOid !== facts.head || pr.baseRefName !== facts.base)
     throw changed();
@@ -51,30 +50,35 @@ async function check(services: Services, url: string, facts: Facts) {
   return pr;
 }
 
-function unreadable(error: unknown): never {
-  throw new NotYet(
-    502,
-    "Ducky could not read this pull request on GitHub. " +
-      explain("GitHub", error) +
-      nothing,
-  );
-}
+const unreadable =
+  (url: string) =>
+  (error: unknown): never => {
+    throw new NotYet(
+      502,
+      `Ducky could not read this pull request on ${codeNameAt(url)}. ` +
+        explain(codeNameAt(url), error) +
+        nothing,
+    );
+  };
 
 // Why a pull request is not merged after Ducky asked for it.
-function notMerged({ state }: Facts, error: unknown) {
+function notMerged(services: Services, { state, url }: Facts, error: unknown) {
   if (state === "CLOSED") return closed();
-  const reason = mergeRefused(error);
-  if (reason?.startsWith("Head branch was modified")) return changed();
+  const name = codeNameAt(url);
+  const refused = services.whyRefused(url, error);
+  if (!refused)
+    return new NotYet(
+      502,
+      `${name} did not confirm the merge. The pull request is still open. Check it again in a minute.`,
+    );
+  const { moved, reason } = refused;
+  if (moved === "head") return changed();
   // Another merge was just before it.
-  const Kind = reason?.startsWith("Base branch was modified")
-    ? NotYet
-    : Refusal;
-  return reason
-    ? new Kind(409, `GitHub refused: ${reason.replace(/\.$/, "")}.` + nothing)
-    : new NotYet(
-        502,
-        "GitHub did not confirm the merge. The pull request is still open. Check it again in a minute.",
-      );
+  const Kind = moved === "base" ? NotYet : Refusal;
+  return new Kind(
+    409,
+    `${name} refused: ${reason.replace(/\.$/, "")}.` + nothing,
+  );
 }
 
 export async function offerMerge(
@@ -82,7 +86,9 @@ export async function offerMerge(
   merges: Stores["merges"],
   url: string,
 ): Promise<MergeOffer> {
-  const facts = await services.readMergeFacts(...target(url)).catch(unreadable);
+  const facts = await services
+    .readMergeFacts(...target(url))
+    .catch(unreadable(url));
   if (facts.state === "MERGED") {
     settle(services, facts);
     throw new Refusal(409, "This pull request is already merged.");
@@ -120,7 +126,7 @@ export const merge = (
     };
     const facts = await services
       .readMergeFacts(...target(url))
-      .catch(unreadable);
+      .catch(unreadable(url));
     if (isMerged(facts)) return;
     if (facts.head !== head || facts.base !== base) throw changed();
     const [pr, own] = await Promise.all([
@@ -142,12 +148,12 @@ export const merge = (
       const now = await services.readMergeFacts(...target(url)).catch(() => {
         throw new NotYet(
           502,
-          "GitHub did not confirm the merge. Check the pull request before you try again.",
+          `${codeNameAt(url)} did not confirm the merge. Check the pull request before you try again.`,
         );
       });
       // Its issues can be closed already, and they were open before.
       if (!isMerged({ ...now, closes: facts.closes }))
-        throw notMerged(now, error);
+        throw notMerged(services, now, error);
     }
     merges.rememberMethod(repositoryOf(url)!, method);
   });

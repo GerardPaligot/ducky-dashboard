@@ -2,8 +2,8 @@ import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { shortName } from "../../shared/tasks.ts";
 import { Refusal } from "../../server/refusal.ts";
-import { graphql, nodesOf, validRepository } from "./api.ts";
-import { issueId, issueReferences } from "./index.ts";
+import { graphql, nodesOf } from "./api.ts";
+import { isRepository, issueId, issueReferences } from "./index.ts";
 import { explain } from "../../server/sources/problems.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -117,7 +117,7 @@ export async function listIssues(
   repository: string,
   expected = 100,
 ) {
-  if (!validRepository(repository)) throw Error("Invalid repository");
+  if (!isRepository(repository)) throw Error("Invalid repository");
   const open: Issue[] = [];
   const closed: Issue[] = [];
   let after = "";

@@ -32,7 +32,7 @@ import {
 } from "../shared/completions.ts";
 import { justLaunched, launchPrompt } from "../shared/launch.ts";
 import { agentIdOf } from "../shared/launches.ts";
-import { taskPRs } from "../shared/links.ts";
+import { pullsProblem, taskPRs } from "../shared/links.ts";
 import { leakOf } from "../shared/local.ts";
 import { markerOf } from "../shared/marker.ts";
 import { pausedNote } from "../shared/plans.ts";
@@ -74,7 +74,7 @@ import { heardBy, silent, toTalk } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { readTitles } from "./titles.ts";
-import { github, isAtWork, wait } from "./turns.ts";
+import { noCode, isAtWork, wait } from "./turns.ts";
 import {
   type Holder,
   type Next,
@@ -671,12 +671,13 @@ export function createCompletions(
     const paused = pausedReason(project, "code");
     if (paused) return { note: paused };
     const data = await recent().catch(() => undefined);
-    if (!data || data.errors.github) return { note: github };
+    if (!data || pullsProblem(data.errors, project.repository))
+      return { note: noCode };
     // The pages leave out the ones of other people.
     const open = await services
       .readOpenPRs(project.repository)
       .catch(() => undefined);
-    if (!open) return { note: github };
+    if (!open) return { note: noCode };
     const [pull] = taskPRs(taskId, {
       tasks: data.tasks,
       prs: [...data.prs, ...open],
@@ -918,7 +919,7 @@ export function createCompletions(
     const commenter = await services
       .readCommenter(repository)
       .catch(() => undefined);
-    if (!commenter) return { wait: github };
+    if (!commenter) return { wait: noCode };
     if (commenter.audience === "public")
       return found("This repository is public, so you read the comment first.");
   }
@@ -943,12 +944,12 @@ export function createCompletions(
         queue: { since: value.hold?.queue?.since ?? now(), by: "switch" },
       });
     const issue = await services.readTaskToClose(taskId).catch(() => undefined);
-    if (!issue) return hold(value, { note: github });
+    if (!issue) return hold(value, { note: noCode });
     const by = approved ? "you" : "ducky";
     const found = await services
       .readTaskComments(taskId, value.createdAt)
       .catch(() => undefined);
-    if (!found) return hold(value, { note: github });
+    if (!found) return hold(value, { note: noCode });
     const own = found.filter((c) => c.body.includes(markerOf(id)));
     if (!issue.open) {
       if (complete(value, tried ? by : "elsewhere", own.at(-1)?.url) && tried)
@@ -986,7 +987,7 @@ export function createCompletions(
       const commenter = await services
         .readCommenter(project.repository)
         .catch(() => undefined);
-      if (!commenter) return hold(value, { note: github });
+      if (!commenter) return hold(value, { note: noCode });
       written = found.find(
         (c) => c.url === result.comment && c.by === commenter.account,
       )?.url;
@@ -1027,7 +1028,7 @@ export function createCompletions(
       }
     } catch {
       hold(completions.get(id)!, {
-        note: "GitHub did not confirm that the issue is completed. Ducky checks it again.",
+        note: `${tasksOf(taskId).name} did not confirm that the ${tasksOf(taskId).words.noun} is completed. Ducky checks it again.`,
       });
     } finally {
       release();

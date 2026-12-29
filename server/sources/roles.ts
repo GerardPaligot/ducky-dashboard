@@ -1,11 +1,20 @@
+import { type Findings } from "../../shared/findings.ts";
+import { type Commenter } from "../../shared/schema/comments.ts";
+import { type Health } from "../../shared/schema/health.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
+import { type MergeMethod } from "../../shared/schema/merges.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Points } from "../../shared/schema/points.ts";
+import {
+  type ChangedFile,
+  type MergedChanges,
+} from "../../shared/schema/rules.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
 import { Refusal } from "../refusal.ts";
-import { type GitHubCode } from "../../services/github/server.ts";
 import { type Late } from "./cache.ts";
 import { type Gate } from "./gate.ts";
-import { type Pace } from "./pace.ts";
+import { type Level, type Pace } from "./pace.ts";
 import { type Read } from "./run.ts";
 
 // What each role does, whatever the service. `services/<folder>/server.ts` does it for one
@@ -141,6 +150,165 @@ export interface TasksReads {
   kept: Kept & { name: string };
 }
 
+// An open pull request, whoever opened it.
+export type Open = {
+  pr: PR & { taskIds: string[] };
+  author?: string;
+  // This account opened it.
+  authored: boolean;
+};
+
+// The open pull request of a branch, and whether the service has a commit.
+export type Branch = { prNumber?: number; pushed: boolean };
+
+// The names of accounts ignore case. Undefined when one of them is not known.
+export const wrote = (author?: string, me?: string) =>
+  author && me ? author.toLowerCase() === me.toLowerCase() : undefined;
+
+type PullState = "OPEN" | "CLOSED" | "MERGED";
+
+type Known = {
+  number: number;
+  title: string;
+  url: string;
+  state: PullState;
+  isCrossRepository: boolean;
+};
+
+// What became of a pull request. `taskIds` holds the tasks that it names.
+export type Outcome = Known & { closedAt?: string | null; taskIds?: string[] };
+
+// A branch that contained the commit in the last fetch, and where it was then.
+export type Push = { head: string; branch: string; tip: string };
+
+export interface Published {
+  // The pull requests that contain each commit. Empty when the service does not have it.
+  heads: Map<string, (Known & { headRefOid: string })[]>;
+  // The open pull requests from each branch name, which can be in a fork.
+  branches: Map<string, (Known & { headRefOid: string })[]>;
+  // The commits that a branch there still contains.
+  pushed: Set<string>;
+}
+
+export type Merged = { number: number; mergedAt: string };
+
+// What a merge depends on.
+export type MergeFacts = {
+  url: string;
+  number: number;
+  title: string;
+  state: PullState;
+  head: string;
+  base: string;
+  commits: number;
+  files: number;
+  // The tasks that the merge completes there.
+  closes: { id: string; title: string; open: boolean }[];
+  // The pull request to merge before this one.
+  first?: { number: number };
+  methods: MergeMethod[];
+  deletesBranch: boolean;
+};
+
+// Every function rejects when the service did not answer. "fresh" is for a decision that
+// must not rest on an old answer.
+export interface CodeReads {
+  // The open pull requests of everybody.
+  listPulls(repository: string, late?: Late): Promise<Open[]>;
+  // The last answer, and when it was read. Without a read.
+  lastPulls(repository: string): Open[] | undefined;
+  pullsReadAt(repository: string): number | undefined;
+  // One pull request, if it is open. Never cached.
+  readOpenPR(repository: string, number: number): Promise<PR | undefined>;
+  // One of an agent that no list holds, if it is open.
+  readAssignedPR(
+    repository: string,
+    number: number,
+    late: Late,
+  ): Promise<PR | undefined>;
+  // The pull requests from a branch, or the one with a number, also when they ended. The
+  // ones that are wanted together share a call.
+  readOutcomes(
+    repository: string,
+    wanted: (string | number)[],
+    late?: Late | "fresh",
+  ): Map<string | number, Promise<Outcome[]>>;
+  readPRState(url: string): Promise<PullState>;
+  // Ducky merged it, so an older answer that calls it open is wrong.
+  isMerged(url: string): boolean;
+  // The addresses of the open pull requests from a branch.
+  readBranchPRs(
+    repository: string,
+    branch: string,
+    late?: Late,
+  ): Promise<string[]>;
+  readBranch(
+    repository: string,
+    branch: string,
+    commit: string,
+    late?: Late | "fresh",
+  ): Promise<Branch>;
+  // What the service has now of these commits and branches.
+  readPublished(
+    repository: string,
+    wanted: { heads: string[]; branches: string[]; pushes: Push[] },
+  ): Promise<Published>;
+  // Who the owner is there.
+  me(late?: Late): Promise<string>;
+  // The same, and who can read a comment. Never cached.
+  readCommenter(repository: string): Promise<Commenter>;
+  // Whether the owner wrote everything that an agent reads there. Never cached.
+  wrotePull(repository: string, number: number): Promise<boolean>;
+  // The review threads. `stamp` holds what changes with them, so that nothing else costs
+  // a call.
+  readFindings(
+    repository: string,
+    number: number,
+    stamp: string,
+    late: Late | "fresh",
+  ): Promise<Findings>;
+  // The checks of the default branch. Undefined for a repository without a commit.
+  readHealth(
+    repository: string,
+    late?: Late | "fresh",
+  ): Promise<Health | undefined>;
+  rerunChecks(repository: string, commit: string): Promise<void>;
+  readMergedFiles(repository: string): Promise<MergedChanges>;
+  readMergedTimes(repository: string): Promise<Merged[]>;
+  // Never cached, because a planned agent starts on this answer. `base` is a branch name.
+  // `commit` is what the merge added to it.
+  readMerge(
+    repository: string,
+    number: number,
+  ): Promise<{
+    title: string;
+    state: PullState;
+    base: string;
+    commit?: string;
+  }>;
+  // Never cached, because a merge cannot be undone.
+  readMergeFacts(repository: string, number: number): Promise<MergeFacts>;
+  // The files that a pull request changes. The list can be cut, so compare their number
+  // with the one of the pull request.
+  readChangedFiles(repository: string, number: number): Promise<ChangedFile[]>;
+  // Only if `head` is still its last commit. The service applies its own rules too.
+  mergePull(
+    repository: string,
+    number: number,
+    method: MergeMethod,
+    head: string,
+  ): Promise<void>;
+  // Why the service refused a merge, in its words. `moved` is the branch that changed
+  // just before. Undefined when it did not say.
+  whyRefused(
+    error: unknown,
+  ): { reason: string; moved?: "base" | "head" } | undefined;
+  // After a merge, the next read shows what it changed.
+  settleMerge(repository: string, url: string): void;
+  // Its lists in the table of the paused answers. The name is stored.
+  kept: Kept & { name: string };
+}
+
 export interface CrashesReads {
   // The latest reports of one kind about an app.
   reports(app: string, kind: Issue["kind"]): Promise<Issue[]>;
@@ -168,11 +336,29 @@ export interface Tools {
   followed(): Promise<string | undefined>;
 }
 
+// What the owner has left at one service that counts the requests of an account.
+export interface Limits {
+  // Refuses a command while the limit holds it.
+  check(args: string[]): void;
+  // Runs the commands, and hears in their answers what is left.
+  through(run: Read): Read;
+  // The limit that holds the requests now. `until` is absent when the service does not say
+  // when it ends.
+  held(): { until?: number } | undefined;
+  level(): Level;
+  // What the page shows.
+  status(): Points;
+  // One line for each hour, or nothing before it ended.
+  hourly(): string | undefined;
+}
+
 // What the server half of a service exports. `services/index.ts` has the other half.
 export interface Adapter {
   create(tools: Tools): {
     tasks?: TasksReads;
-    code?: GitHubCode;
+    code?: CodeReads;
     crashes?: CrashesReads;
   };
+  // Only for a service that counts what the owner asks it.
+  limits?(): Limits;
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { codeOf } from "../services/index.ts";
 import { withServices } from "../shared/services.ts";
 import { architectureMethod } from "../shared/architecture.ts";
 import { bot } from "./lib/bots.mjs";
@@ -242,7 +243,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await views("architecture-launch", dialog);
   const review = await readPrompt();
-  assert(review.includes(architectureMethod));
+  assert(review.includes(architectureMethod(codeOf())));
   assert(review.endsWith("\nThe rules of the kitchen are in `docs/rules.md`."));
   await button("See the full prompts").click();
   assert.deepEqual(

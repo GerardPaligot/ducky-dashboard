@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { mergedBots } from "../../shared/bots.ts";
 import { type Bot, type KeepRequest } from "../../shared/schema/bots.ts";
@@ -131,8 +132,8 @@ function Alike({
               {comments && (
                 <small className="block">
                   {bot.comments
-                    ? "Posts its reviews on GitHub"
-                    : "Does not post its reviews on GitHub"}
+                    ? `Posts its reviews on ${codeName()}`
+                    : `Does not post its reviews on ${codeName()}`}
                 </small>
               )}
               {issues && (

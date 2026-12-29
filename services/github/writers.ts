@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { graphql, nodesOf, validRepository, wrote } from "./api.ts";
-import { partsOf } from "./index.ts";
+import { graphql, nodesOf } from "./api.ts";
+import { isRepository, partsOf } from "./index.ts";
+import { wrote } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
 
 // Whether the owner wrote everything that an agent reads there. A bot is somebody else too.
@@ -54,7 +55,7 @@ async function wroteAll(
   about: "issue" | "pullRequest",
   number: number,
 ) {
-  if (!validRepository(repository)) throw Error("Invalid repository");
+  if (!isRepository(repository)) throw Error("Invalid repository");
   // The lists that have more, and where the next page of each one starts.
   let left: [List, string?][] =
     about === "issue" ? [["comments"]] : [["comments"], ["reviews"]];

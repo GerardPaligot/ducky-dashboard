@@ -9,7 +9,7 @@ import {
 import { type Agent } from "../shared/schema/agents.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { taskServices } from "../services/index.ts";
+import { codeServices, taskServices } from "../services/index.ts";
 import { openTimeline } from "./orchestrators/timeline.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
@@ -60,7 +60,8 @@ export function requestLinks(
         : prefix;
     const lines = complete.trimStart().split(/\r?\n/, 5);
     const line = lines[0];
-    const pull = /github\.com\/[\w.-]+\/[\w.-]+\/pull\//i;
+    const hasPull = (text: string) =>
+      codeServices().some(({ pull }) => pull.isIn(text));
     const find = (references: (text: string) => string[]) => {
       const request = lines.find(
         (l, i) =>
@@ -76,19 +77,16 @@ export function requestLinks(
     let found: ReturnType<typeof find>;
     for (const service of named)
       found ??=
-        service.repositoryOf && pull.test(line)
+        service.repositoryOf && hasPull(line)
           ? undefined
           : find((text) => service.references(text).filter(isTask));
     if (found) {
-      if (found.tasks.length === 1 && !pull.test(found.request))
+      if (found.tasks.length === 1 && !hasPull(found.request))
         refs.set(a.id, { taskId: found.tasks[0] });
       continue;
     }
     if (line.length > 512) continue;
-    const prs =
-      line.match(
-        /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b/gi,
-      ) ?? [];
+    const prs = codeServices().flatMap(({ pull }) => pull.references(line));
     if (prs.length === 1 && prs[0]) refs.set(a.id, { prUrl: prs[0] });
   }
   return refs;

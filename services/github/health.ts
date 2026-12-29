@@ -4,7 +4,9 @@ import { commitId } from "../../shared/schema/basics.ts";
 import { type Health, type HealthState } from "../../shared/schema/health.ts";
 import { Refusal } from "../../server/refusal.ts";
 import { byKey, quietly, type Late } from "../../server/sources/cache.ts";
-import { graphql, validRepository, wrote } from "./api.ts";
+import { graphql } from "./api.ts";
+import { isRepository } from "./index.ts";
+import { wrote } from "../../server/sources/roles.ts";
 import { explain } from "../../server/sources/problems.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -502,7 +504,7 @@ export async function readHealth(
   repository: string,
   over = new Map<string, Rollup>(),
 ): Promise<Reading | undefined> {
-  if (!validRepository(repository)) throw Error("Invalid GitHub repository");
+  if (!isRepository(repository)) throw Error("Invalid GitHub repository");
   const ask = async (commits: number) =>
     historyAnswer.parse(
       await graphql(read, repository, historyQuery(commits), "Health"),

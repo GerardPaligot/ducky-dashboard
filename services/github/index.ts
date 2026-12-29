@@ -35,6 +35,17 @@ const issuesOf = (repository: string) => site + repository + "/issues";
 const isIn = (id: string, repository: string) =>
   partsOf(id).repository === repository.toLowerCase();
 
+const isPull = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/;
+
+const pulls = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b/gi;
+
+export const isRepository = (repository: string) =>
+  /^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i.test(repository) &&
+  !/\/\.{1,2}$/.test(repository);
+
+export const pullUrl = (repository: string, number: number | string) =>
+  `${site}${repository}/pull/${number}`;
+
 export const github: Service = {
   folder: "github",
   name: "GitHub",
@@ -42,6 +53,52 @@ export const github: Service = {
   access: "Check gh auth status.",
   home: site,
   runs: (command) => command === "gh",
+  env: { GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
+  headers: ([first]) => (first === "api" ? ["--include"] : undefined),
+  says: {
+    signedOut: /gh auth login/i,
+    denied: /could not resolve to a repository|SAML/i,
+    absent: /could not resolve to an? (?!repository)|has disabled issues/i,
+  },
+  code: {
+    ...{ id: "github", errors: "github", account: "githubAccount" },
+    owns: (repository) => !repository.includes(":"),
+    isRepository,
+    atRemote: (address) =>
+      address.match(
+        /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
+      )?.[1],
+    ownerOf: (repository) => repository.split("/")[0],
+    url: (repository) => site + repository,
+    commitUrl: (repository, commit) => `${site}${repository}/commit/${commit}`,
+    pull: {
+      url: pullUrl,
+      isUrl: (url) => isPull.test(url),
+      repositoryOf: (url) =>
+        url
+          .match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//i)?.[1]
+          ?.toLowerCase(),
+      references: (text) => text.match(pulls) ?? [],
+      isIn: (text) => /github\.com\/[\w.-]+\/[\w.-]+\/pull\//i.test(text),
+      comment: (url, id) => `${url}#discussion_r${id}`,
+      review: (url, id) => `${url}#pullrequestreview-${id}`,
+    },
+    guarded: ".github/",
+    commands: {
+      account: "gh api user --jq .login",
+      defaultBranch: (repository) =>
+        `gh repo view ${repository} --json defaultBranchRef`,
+      conflicts: {
+        command: "gh pr view NUMBER --json headRefOid,mergeable",
+        unknown: "UNKNOWN",
+      },
+      review: (repository, number, commit, body) =>
+        `\`gh api --method POST repos/${repository}/pulls/${number}/reviews --input -\`: commit_id ${commit}, event COMMENT, the comments with path, line, side and body, and ${body}`,
+      ownComments: (repository, account) =>
+        `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.login == "${account}" and (.body | test("🤖\\\\s*\\\\z"))) | {id, answerTo: .in_reply_to_id, path, line, body}'`,
+      paginate: "Paginate gh api and GraphQL as needed.",
+    },
+  },
   tasks: {
     ...{ id: "githubIssues", label: "GitHub Issues", tracker: "github" },
     errors: "githubTasks",
@@ -52,6 +109,7 @@ export const github: Service = {
     isId: (id) => taskId.test(id),
     references: issueReferences,
     repositoryOf: (id) => partsOf(id).repository,
+    idIn: issueId,
     keyOf: ({ repository }) => repository.toLowerCase(),
     holds: ({ id }, { repository }) => isIn(id, repository),
     closedByMerge: true,
@@ -72,6 +130,7 @@ export const github: Service = {
       link: ({ repository }) => ({
         label: "GitHub Issues",
         url: issuesOf(repository),
+        create: issuesOf(repository) + "/new",
       }),
       label: (id) => id,
       name: (id) => id,

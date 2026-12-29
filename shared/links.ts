@@ -1,14 +1,52 @@
+import type { CodeWords } from "../services/contract.ts";
+import { codeName, codeOf, codeServices } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type Task } from "./schema/tasks.ts";
-import { inProject } from "./tasks.ts";
+import { inProject, isRepositoryList } from "./tasks.ts";
 
+const firstOf = <T>(find: (code: CodeWords) => T | undefined) => {
+  for (const code of codeServices()) {
+    const found = find(code);
+    if (found !== undefined) return found;
+  }
+};
+
+// The repository of a pull request, by its address and in lower case.
 export const repositoryOf = (url: string) =>
-  url
-    .match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//i)?.[1]
-    ?.toLowerCase();
+  firstOf(({ pull }) => pull.repositoryOf(url));
+
+// The service of a pull request, as a sentence names it.
+export const codeNameAt = (url: string) => codeName(repositoryOf(url));
+
+export const numberOf = (url: string) => Number(url.split("/").at(-1));
+
+export const pullAt = (repository: string, number: number | string) =>
+  codeOf(repository).pull.url(repository, number);
+
+export const isPullUrl = (url: string) =>
+  codeServices().some(({ pull }) => pull.isUrl(url));
+
+// Whether this is a pull request of the repository, also after it got another name.
+export const isAt = (
+  { number, url }: Pick<PR, "number" | "url">,
+  repository: string,
+) => url.toLowerCase() === pullAt(repository, number).toLowerCase();
+
+// The repository at an address of Git.
+export const repositoryAt = (address: string) =>
+  firstOf(({ atRemote }) => atRemote(address));
+
+// Why the pull requests were not read: of one repository, or of any.
+export const pullsProblem = (
+  errors: Snapshot["errors"],
+  ...repositories: string[]
+) =>
+  (repositories.length ? repositories.map(codeOf) : codeServices())
+    .map((code) => errors[code.errors])
+    .find(Boolean);
 
 // One that merges such a branch is a release, not a change to build on.
 export const longLived = new Set(["main", "master", "develop"]);
@@ -138,7 +176,7 @@ export const isTaskOf = (
     project,
   );
 
-// A project of GitHub Issues holds every pull request of its repository.
+// A project with the tasks of its repository holds every pull request there.
 export const isPullOf = (
   project: DuckyProject,
   pr: PR,
@@ -146,7 +184,7 @@ export const isPullOf = (
   data: Pick<Snapshot, "tasks">,
 ) =>
   repositoryOf(pr.url) === project.repository.toLowerCase() &&
-  (project.tasks.tracker === "github" ||
+  (isRepositoryList(project.tasks) ||
     taskIds.some((id) => isTaskOf(project, id, data)));
 
 type Project = NonNullable<Task["projects"]>[number];

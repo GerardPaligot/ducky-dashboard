@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, Send } from "lucide-react";
 import { holding, isHeld } from "../lib/client.ts";
@@ -151,7 +152,7 @@ function Offer({
       </button>
       <p>
         It can push to this pull request, answer the robot comments and resolve
-        them, with your GitHub account. It never answers a person.
+        them, with your {codeName()} account. It never answers a person.
         {agent.orchestrator === "orca" &&
           !agent.account &&
           " Orca may use its active account."}

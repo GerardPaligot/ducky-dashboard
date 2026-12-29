@@ -1,4 +1,8 @@
-import { crashServices, taskServices } from "../../services/index.ts";
+import {
+  codeServices,
+  crashServices,
+  taskServices,
+} from "../../services/index.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
@@ -7,14 +11,21 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 export const sources: Record<string, string> = {
   ...orchestratorNames,
   ...Object.fromEntries(taskServices().map((s) => [s.errors, s.label])),
-  github: "GitHub",
-  githubAccount: "GitHub account",
+  ...Object.fromEntries(
+    codeServices().flatMap((s) => [
+      [s.errors, s.name],
+      [s.account, s.name + " account"],
+    ]),
+  ),
   findings: "Robot comments",
   health: "Checks of the default branch",
   ...Object.fromEntries(crashServices().map((s) => [s.errors, s.name])),
   screenshots: "Images of tests",
   backup: "Database backup",
 };
+
+// The places of the notices about the pull requests.
+export const codePlaces = () => codeServices().map((s) => s.errors);
 
 // An empty list is no proof that nothing exists when its source has a notice. The
 // notice can also be about a part of the source, or a list that was cut.

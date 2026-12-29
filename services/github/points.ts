@@ -1,3 +1,4 @@
+import { type Level } from "../../server/sources/pace.ts";
 import { type Headers } from "../../server/sources/run.ts";
 
 // GitHub counts the requests of its two interfaces apart.
@@ -11,8 +12,6 @@ const hour = 3_600_000;
 // Below the first one, only what nobody waits for is read less often. Below the second
 // one, the rest is for the agents and the workflows.
 const thresholds = { saving: 1500, reserve: 500 };
-
-export type Level = "normal" | keyof typeof thresholds;
 
 // The same end can differ by a second between two answers.
 const sameEnd = 5_000;
@@ -87,7 +86,7 @@ export function createPoints() {
         level: limit ? ("reached" as const) : level(),
         left: counter?.left,
         limit: counter?.limit,
-        until: until && new Date(until).toISOString(),
+        until: until ? new Date(until).toISOString() : undefined,
         used: usedSince((counter?.until ?? Date.now()) - hour),
       };
     },

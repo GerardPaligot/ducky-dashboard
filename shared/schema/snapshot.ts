@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { crashServices, taskServices } from "../../services/index.ts";
+import {
+  codeServices,
+  crashServices,
+  taskServices,
+} from "../../services/index.ts";
 import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
@@ -9,7 +13,6 @@ import { shownCompletion } from "./completions.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
-import { githubUse } from "./github.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
 import { issue } from "./issues.ts";
@@ -23,6 +26,7 @@ import {
   sourceProject,
   unavailableProject,
 } from "./projects.ts";
+import { pointsLeft } from "./points.ts";
 import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
@@ -42,9 +46,9 @@ const errors: z.ZodType<Problems> = z.object(
       ...["paseo", "orca"],
       ...taskServices().map((s) => s.errors),
       // The pull requests.
-      "github",
+      ...codeServices().map((s) => s.errors),
       // The lists were read, but not whose pull requests they hold.
-      "githubAccount",
+      ...codeServices().map((s) => s.account),
       // The robot comments. The lists of pull requests are complete without them.
       "findings",
       // The checks of a default branch, when Ducky never read them.
@@ -76,8 +80,6 @@ export const snapshot = z.object({
   fixes: z.array(fix).optional(),
   // The checkouts that follow My team. Only the overview has them.
   follows: z.array(following).optional(),
-  // Only the overview has it.
-  github: githubUse.optional(),
   // One for each repository of a linked project that GitHub answered about. Only the
   // overview has them.
   health: z.array(health).optional(),
@@ -114,6 +116,8 @@ export const snapshot = z.object({
   starred: z.array(text).optional(),
   // What a new bot starts with. Only the overview has them.
   suggestions: z.array(suggestion).optional(),
+  // What the owner has left at each service that counts it. Only the overview has them.
+  points: z.array(pointsLeft).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.
   refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
   // The last one of each task. Only the overview has them.

@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { basename, join } from "node:path";
 import { type Assignment } from "../shared/schema/launch.ts";
 import {
@@ -279,7 +280,7 @@ const answers: Record<Exclude<Reason, "removed">, string> = {
 };
 
 const addresses: Record<Address["kind"], string> = {
-  github: "an address on GitHub",
+  known: `an address on ${codeName()}`,
   other: "another address",
   none: "no address",
 };

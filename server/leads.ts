@@ -23,7 +23,7 @@ import {
 } from "../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../shared/schema/tasks.ts";
-import { taskServices } from "../services/index.ts";
+import { codeServices, taskServices } from "../services/index.ts";
 import { inProject, listKey, ownsTask } from "../shared/tasks.ts";
 import {
   approverOf,
@@ -98,9 +98,15 @@ const sources = (): Record<string, string> => ({
   ...Object.fromEntries(
     taskServices().map(({ errors, prompts }) => [errors, prompts.partial]),
   ),
-  github:
-    "The pull requests were not read completely, so some can be missing or old.",
-  githubAccount: "Ducky does not know which pull requests are of the owner.",
+  ...Object.fromEntries(
+    codeServices().flatMap(({ account, errors }) => [
+      [
+        errors,
+        "The pull requests were not read completely, so some can be missing or old.",
+      ],
+      [account, "Ducky does not know which pull requests are of the owner."],
+    ]),
+  ),
   findings: "The review comments were not read completely.",
 });
 

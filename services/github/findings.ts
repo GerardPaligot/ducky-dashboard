@@ -3,7 +3,8 @@ import { type Findings, type Thread } from "../../shared/findings.ts";
 import { launchesIn } from "../../shared/marker.ts";
 import { typeOf } from "../../shared/results.ts";
 import { byKey, type Late } from "../../server/sources/cache.ts";
-import { graphql, validRepository } from "./api.ts";
+import { graphql } from "./api.ts";
+import { isRepository } from "./index.ts";
 import { type Pace } from "../../server/sources/pace.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -91,7 +92,7 @@ export async function readThreads(
   repository: string,
   number: number,
 ): Promise<Findings> {
-  if (!validRepository(repository)) throw Error("Invalid GitHub repository");
+  if (!isRepository(repository)) throw Error("Invalid GitHub repository");
   const threads: Thread[] = [];
   const inText: string[] = [];
   let more: Pick<Findings, "texts" | "pull"> = {};

@@ -4,8 +4,9 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { hub } from "../../services/github/hub.fixture.ts";
 import { createSources } from "./index.ts";
-import { createPoints } from "../../services/github/points.ts";
-import { createFailureLog, guard } from "./problems.ts";
+import { guard } from "./guard.ts";
+import { createLimits } from "./limits.ts";
+import { createFailureLog } from "./problems.ts";
 
 const app = "example/app";
 const other = "example/other";
@@ -20,13 +21,13 @@ function world(t: TestContext) {
   const github = hub();
   github.add(app, 5, 30);
   github.add(other, 5, 30);
-  const points = createPoints();
+  const limits = createLimits();
   const log = createFailureLog(() => {});
   const sources = createSources(
-    guard(github.run, log, points),
+    guard(github.run, log, limits),
     { originUrl: async () => `https://github.com/${app}.git` },
     log,
-    points,
+    limits,
   );
   const now = { working: [] as string[], waiting: [] as string[] };
   const refresh = async () => {
@@ -39,7 +40,7 @@ function world(t: TestContext) {
     return data;
   };
   return {
-    ...{ github, now, points, refresh, sources },
+    ...{ github, now, limits, refresh, sources },
     pass: (seconds: number) => t.mock.timers.tick(seconds * 1000),
     // How often the pull requests of a repository, or its issues, are read in so many
     // minutes.
@@ -136,13 +137,13 @@ test("A quiet project that opens shows its last data at once, and is read again"
 });
 
 test("Few points slow down only what nobody waits for, until the hour starts again", async (t) => {
-  const { github, now, pass, points, reads, refresh, sources } = world(t);
+  const { github, now, pass, limits, reads, refresh, sources } = world(t);
   const open = () => sources.pace.opened(app);
   await refresh();
   github.hour.left = 1400;
   now.waiting = [other.toUpperCase()];
   await reads(app, 2, open);
-  assert.equal(points.level(), "saving");
+  assert.equal(limits.level(), "saving");
   assert.equal(await reads(app, 20, open), 10);
   assert.equal(await reads(other, 4, open), 4);
   now.waiting = [];
@@ -151,7 +152,7 @@ test("Few points slow down only what nobody waits for, until the hour starts aga
   github.hour.left = 400;
   now.waiting = [other];
   await reads(other, 2, open);
-  assert.equal(points.level(), "reserve");
+  assert.equal(limits.level(), "reserve");
   assert.equal(await reads(app, 5, open), 0);
   assert.equal(await reads(other, 5, open), 5);
   // A click of the owner is work too.
@@ -166,17 +167,17 @@ test("Few points slow down only what nobody waits for, until the hour starts aga
 
   now.waiting = [];
   pass(15 * 60);
-  assert.equal(points.level(), "normal");
+  assert.equal(limits.level(), "normal");
   assert.ok((await reads(app, 5, open)) >= 4);
 });
 
 test("With few points, what an agent opened just before its end is not late", async (t) => {
-  const { github, now, points, reads, refresh } = world(t);
+  const { github, now, limits, reads, refresh } = world(t);
   await refresh();
   github.hour.left = 1400;
   now.working = [app];
   await reads(app, 2);
-  assert.equal(points.level(), "saving");
+  assert.equal(limits.level(), "saving");
   assert.equal(await reads(app, 10), 5);
   now.working = [];
   assert.equal(await reads(app, 4), 2);
@@ -204,12 +205,12 @@ test("A click reads again also what changed too little to be read by itself", as
 });
 
 test("An action reads again whatever the level is", async (t) => {
-  const { github, pass, points, refresh, sources } = world(t);
+  const { github, pass, limits, refresh, sources } = world(t);
   await refresh();
   github.hour.left = 400;
   pass(301);
   await refresh();
-  assert.equal(points.level(), "reserve");
+  assert.equal(limits.level(), "reserve");
   pass(61);
   github.open(app, "new", "c".repeat(40));
   const { prs } = await sources.readProjectSources({ tracker: "github" }, app);

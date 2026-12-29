@@ -1,3 +1,4 @@
+import { repositoryAt } from "../../shared/links.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -272,12 +273,10 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
     ),
     git.sharedFolder(root),
   ]);
-  const repository = remote.match(
-    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
-  )?.[1];
+  const repository = repositoryAt(remote);
   return {
     address: repository
-      ? { kind: "github", repository }
+      ? { kind: "known", repository }
       : { kind: remote ? "other" : "none" },
     code,
     folder,
@@ -285,7 +284,7 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
 }
 
 export const repositoryIn = (origin?: Origin) =>
-  origin?.address.kind === "github" ? origin.address.repository : undefined;
+  origin?.address.kind === "known" ? origin.address.repository : undefined;
 
 const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
 

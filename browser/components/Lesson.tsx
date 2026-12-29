@@ -1,3 +1,5 @@
+import { pullAt } from "../../shared/links.ts";
+import { codeOf } from "../../services/index.ts";
 import { Check, Rocket, Save, Undo2, X } from "lucide-react";
 import { useId, useState } from "react";
 import { acceptedIn, applyProblem, pullsOf } from "../../shared/lessons.ts";
@@ -348,11 +350,14 @@ function Avoided({
           <li key={id}>
             {typeof id === "number" ? (
               <PullLink
-                url={`https://github.com/${repository}/pull/${pull}#discussion_r${id}`}
+                url={codeOf(repository).pull.comment(
+                  pullAt(repository, pull),
+                  id,
+                )}
                 number={pull}
               />
             ) : (
-              // It is a finding of a review in Ducky, so GitHub has no comment.
+              // It is a finding of a review in Ducky, so the pull request has no comment.
               <span className="muted">#{pull}, in Ducky</span>
             )}
           </li>

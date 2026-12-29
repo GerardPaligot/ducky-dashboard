@@ -1,4 +1,5 @@
 // The repair of a default branch, before it starts.
+import { codeName } from "../services/index.ts";
 import { repairOf, repairsSince } from "../shared/health.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { type Health } from "../shared/schema/health.ts";
@@ -20,7 +21,7 @@ export async function readBroken(
       throw new Refusal(
         502,
         "Ducky could not read the checks of the default branch. " +
-          explain("GitHub", error),
+          explain(codeName(repository), error),
       );
     },
   );

@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { createHash } from "node:crypto";
 import { publishPrompt } from "../shared/publish.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -250,7 +251,7 @@ export async function readWork(
         blocked: seen.errors.length
           ? uncheckedTools(seen)
           : !remote
-            ? unreadBranch
+            ? unreadBranch(repository)
             : (whyBlocked(
                 ...([agent, path, catalog, assignments, publications] as const),
                 // The push changes nothing of what they read.
@@ -268,7 +269,8 @@ const nothing = " Ducky sent nothing.";
 
 export const nothingToSend = "This agent has no work to send." + nothing;
 
-const unreadBranch = "Ducky could not check the branch on GitHub.";
+const unreadBranch = (repository: string) =>
+  `Ducky could not check the branch on ${codeName(repository)}.`;
 
 const occupied = "Another agent is working in this worktree.";
 
@@ -366,7 +368,9 @@ export async function publish(
     if (unsent.blocked)
       throw new NotStarted(
         unsent.blocked + nothing,
-        [unreadBranch, occupied, unread].includes(unsent.blocked),
+        [unreadBranch(unsent.repository), occupied, unread].includes(
+          unsent.blocked,
+        ),
       );
     if (
       workflow

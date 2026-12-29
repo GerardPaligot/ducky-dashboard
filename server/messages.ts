@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
@@ -11,19 +12,20 @@ import { clock, help } from "./sources/problems.ts";
 export const toolSilent = (id: OrchestratorId) =>
   `${orchestratorNames[id]} did not answer. ${help(orchestratorNames[id])}`;
 
-// Why something that needs GitHub does not go on now. With its limit, it goes on by itself.
-export function uncheckedGitHub(
-  { points }: Pick<Services, "points">,
-  name = "GitHub",
+// Why something that needs a service does not go on now. With its limit, it goes on by
+// itself. Without a service, it is about the code of any repository.
+export function unanswered(
+  { limits }: Pick<Services, "limits">,
+  service?: { folder: string; name: string },
 ) {
-  const limit = points.held();
+  const { name = codeName() } = service ?? {};
+  const limit = limits.held(service);
   return limit
-    ? `Ducky waits for GitHub, because its limit is reached${limit.until ? " until " + clock(limit.until) : ""}. It goes on by itself.`
+    ? `Ducky waits for ${name}, because its limit is reached${limit.until ? " until " + clock(limit.until) : ""}. It goes on by itself.`
     : `Ducky cannot check ${name}.`;
 }
 
-export const unreadOrigin =
-  "Git could not read the GitHub address of this project.";
+export const unreadOrigin = `Git could not read the ${codeName()} address of this project.`;
 
 export const notInDucky = "Add this project to Ducky first.";
 

@@ -1,3 +1,4 @@
+import { pullAt } from "./links.ts";
 import { reviewsArchitecture } from "./architecture.ts";
 import {
   answererOf,
@@ -418,7 +419,7 @@ function promptWithBlanks(
     existingAgentId?: string;
   },
 ) {
-  const url = `https://github.com/${project.repository}/pull/${unknown.prNumber}`;
+  const url = pullAt(project.repository, unknown.prNumber);
   const data = {
     agents: [],
     errors: {},

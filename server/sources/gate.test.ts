@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { type ProjectServices } from "../../shared/schema/services.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { withServices } from "../../shared/services.ts";
-import { repositoryIn } from "./gate.ts";
+import { repositoryIn } from "../../services/github/api.ts";
 import { hub } from "../../services/github/hub.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 

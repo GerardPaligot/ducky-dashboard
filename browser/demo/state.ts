@@ -73,13 +73,6 @@ let data = team.withFollowers({
   ],
   completions: ended.completions,
   errors: {},
-  github: {
-    level: "normal",
-    left: 3850,
-    limit: 5000,
-    until: ago(-35),
-    used: 240,
-  },
   health,
   issues,
   lessons: { list: learned.lessons, weekly: [] },
@@ -91,6 +84,12 @@ let data = team.withFollowers({
     ...plans!,
     list: [...plans!.list, ...planned.plans, ...limited.plans],
   },
+  points: [
+    {
+      ...{ service: "GitHub", level: "normal", left: 3850, limit: 5000 },
+      ...{ until: ago(-35), used: 240 },
+    },
+  ],
   projects: [
     ...projects,
     ...[recipes.project, plants.project, songs.project, team.project],

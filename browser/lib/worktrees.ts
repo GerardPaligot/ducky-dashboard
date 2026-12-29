@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import {
   keepPreviousData,
   useIsFetching,
@@ -121,7 +122,7 @@ export const are = (count: number, one: string) =>
 function riskOf({ files = 0, commits = 0 }: Worktree) {
   const lost = [
     files && are(files, "file") + " not committed",
-    commits && are(commits, "commit") + " not on GitHub",
+    commits && are(commits, "commit") + " not on " + codeName(),
   ].filter(Boolean);
   const them = files + commits === 1 ? "it" : "them";
   const save = files ? "Commit and push" : "Push";

@@ -1,3 +1,4 @@
+import { codeOf } from "../services/index.ts";
 // The conversation of a task with the Chief of Staff: what its agent is told, what it can do
 // when the owner asks, and which one a task has.
 import { fillLead, leadBlanks } from "./chat.ts";
@@ -39,7 +40,7 @@ export const talkPrompt = (
       requestId,
       "It opens your conversation about one task, from its start to its merge.",
     ),
-    `The project is ${project?.name}, in the GitHub repository ${project?.repository}. Another agent writes the code. You follow this task only, and both the owner and Ducky write to you here.`,
+    `The project is ${project?.name}, in the ${codeOf(project?.repository).name} repository ${project?.repository}. Another agent writes the code. You follow this task only, and both the owner and Ducky write to you here.`,
     taskId
       ? readTask(taskId)
       : `This work has no task. \`${call}\` says what it is for.`,
@@ -102,7 +103,7 @@ export const talkMessage = (
 
 // Where the agent of a check or a look works.
 export const talkPlace = (repository: string | undefined) =>
-  `Your worktree is the one of this conversation. ${ownPlace} Fetch, then read the change with \`git show\`, \`git diff\` and gh in ${repository}. To run something, use a temporary copy at the commit, outside every worktree, and delete it when you finish.`;
+  `Your worktree is the one of this conversation. ${ownPlace} Fetch, then read the change with \`git show\`, \`git diff\` and ${codeOf(repository).command} in ${repository}. To run something, use a temporary copy at the commit, outside every worktree, and delete it when you finish.`;
 
 export const deedNames = {
   send: "Sent a message to the agent",

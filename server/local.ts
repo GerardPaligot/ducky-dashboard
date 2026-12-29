@@ -18,7 +18,7 @@ import {
   beforeLate,
   blockedAt,
   git as unreadGit,
-  github,
+  noCode,
   hasEnded,
   isAtWork,
   isStarted,
@@ -210,7 +210,7 @@ function toOpen(run: Run, facts: Facts): Decision {
   const pull = openPull(facts);
   if (pull) {
     if (behind === undefined || behind === "unread")
-      return still(run, step, github);
+      return still(run, step, noCode);
     if (behind)
       return {
         ...wait(
@@ -449,7 +449,7 @@ export async function isBehind(
   { local }: Run,
   findings: LocalFinding[],
   head: string,
-  isOnGitHub: (commit: string) => Promise<boolean>,
+  isPublished: (commit: string) => Promise<boolean>,
 ): Promise<LocalFacts["behind"]> {
   const commits = new Set([
     local!.commit!,
@@ -463,7 +463,7 @@ export async function isBehind(
     for (const commit of commits)
       if (
         !(await git.contains(sourceId, head, commit)) &&
-        !(await isOnGitHub(commit))
+        !(await isPublished(commit))
       )
         return true;
     return false;

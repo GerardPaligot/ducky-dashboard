@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
@@ -39,7 +40,7 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 import { readSpec } from "./specs.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Published, type Push } from "../services/github/api.ts";
+import { type Published, type Push } from "./sources/roles.ts";
 import { explain, isRefused } from "./sources/problems.ts";
 import { alone, busy } from "./worktrees.ts";
 
@@ -416,10 +417,10 @@ async function readCommits(
   return Math.max(1, (await count("--remotes=origin")) || (ahead ?? 0));
 }
 
-function isPublished({ head }: Facts, github: Published) {
+function isPublished({ head }: Facts, there: Published) {
   return (
-    github.pushed.has(head) ||
-    github.heads
+    there.pushed.has(head) ||
+    there.heads
       .get(head)
       ?.some(
         (pr) =>
@@ -429,12 +430,12 @@ function isPublished({ head }: Facts, github: Published) {
   );
 }
 
-function openPR({ head, names }: Facts, github: Published) {
+function openPR({ head, names }: Facts, there: Published) {
   return (
     names
-      .flatMap((name) => github.branches.get(name) ?? [])
+      .flatMap((name) => there.branches.get(name) ?? [])
       .find((pr) => !pr.isCrossRepository || pr.headRefOid === head) ??
-    github.heads.get(head)?.find((pr) => pr.state === "OPEN")
+    there.heads.get(head)?.find((pr) => pr.state === "OPEN")
   );
 }
 
@@ -563,8 +564,8 @@ async function findAgents({ agents }: Catalog) {
       .map(({ agent }) => agent);
 }
 
-const unreadPulls =
-  "Ducky could not read some pull requests on GitHub, so a worktree can lack its own. Refresh the page later to check again.";
+const unreadPulls = (repository?: string) =>
+  `Ducky could not read some pull requests on ${codeName(repository)}, so a worktree can lack its own. Refresh the page later to check again.`;
 
 async function checkRepository(
   context: Check,
@@ -603,7 +604,7 @@ async function checkRepository(
       ? `Git could not list the worktrees of ${unlisted.join(", ")}, and one can be inside it. Run git worktree list in ${unlisted.length > 1 ? "each project" : "that project"} to see why.`
       : repository
         ? undefined
-        : "Its project has no GitHub origin, so Ducky cannot check its commits. Set origin to its GitHub address, then refresh the page.";
+        : `Its project has no ${codeName()} origin, so Ducky cannot check its commits. Set origin to its ${codeName()} address, then refresh the page.`;
   const agentsOf = await findAgents(catalog);
   const base = await defaultBranch(git, root).catch(() => null);
   const own = await real(followed);
@@ -686,7 +687,7 @@ async function checkRepository(
   const heads = all.filter((f) => f.commits).map((f) => f.head);
   const branches = all.flatMap((f) => f.names);
   let failure: unknown;
-  const github = !repository
+  const there = !repository
     ? undefined
     : await services
         .readPublished(repository, {
@@ -720,17 +721,17 @@ async function checkRepository(
   const checked = all.map((facts) => {
     facts.owners = owners.get(facts.id);
     if (decides(facts)) facts.standing = facts.owners?.standing;
-    if (!github) {
+    if (!there) {
       // A missing folder with a branch loses nothing, whatever GitHub has.
       if (!facts.missing)
         facts.problem ??=
-          explain("GitHub", failure, { what: repository }) +
+          explain(codeName(repository), failure, { what: repository }) +
           " Refresh the page later to check again.";
       // The last fetch is no proof of what GitHub has now.
       if (facts.commits) facts.commits = undefined;
     } else {
-      if (isPublished(facts, github)) facts.commits = 0;
-      facts.pr = openPR(facts, github);
+      if (isPublished(facts, there)) facts.commits = 0;
+      facts.pr = openPR(facts, there);
     }
     if (facts.commits !== undefined) facts.commits += facts.hidden;
     const { activeAt, manager, missing } = facts;
@@ -765,14 +766,20 @@ async function checkRepository(
   const isPartial = [...owners.values()].some((o) => o.silent);
   const isSilent =
     down.length > 0 ||
-    (failure !== undefined && !isRefused("GitHub", failure)) ||
+    (failure !== undefined && !isRefused(codeName(repository), failure)) ||
     isPartial;
   return {
     rows: checked,
     silent: isSilent ? sourceIds : [],
     // A worktree in use does not say it itself.
     partial: isPartial
-      ? [{ project: source.project.name, sourceIds, reason: unreadPulls }]
+      ? [
+          {
+            project: source.project.name,
+            sourceIds,
+            reason: unreadPulls(repository),
+          },
+        ]
       : [],
   };
 }
@@ -900,7 +907,7 @@ function refusal(row: Checked, { head, group }: WorktreeRemoval) {
   }
   if (row.note) return row.note;
   if (row.files) return "It has files that are not committed.";
-  if (row.commits) return "It has commits that are not on GitHub.";
+  if (row.commits) return `It has commits that are not on ${codeName()}.`;
   if (row.pr) return "Its pull request is open.";
   if (row.doubt) return row.doubt;
   return group === "recent" ? usedThisHour : usedThisWeek;

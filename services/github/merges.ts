@@ -3,8 +3,8 @@ import { longLived } from "../../shared/links.ts";
 import { commitId } from "../../shared/schema/basics.ts";
 import { mergeMethod, type MergeMethod } from "../../shared/schema/merges.ts";
 import { type ChangedFile } from "../../shared/schema/rules.ts";
-import { issueReferences } from "./index.ts";
-import { graphql, matchesRepo, validRepository } from "./api.ts";
+import { issueReferences, isRepository } from "./index.ts";
+import { graphql, matchesRepo } from "./api.ts";
 import { type Read } from "../../server/sources/run.ts";
 
 const state = z.enum(["MERGED", "CLOSED", "OPEN"]);
@@ -96,16 +96,21 @@ const factsQuery = (number: number) => `repository(owner: $owner, name: $name) {
 
 // The sentence that GitHub gives for a merge that it refused. Nothing else of the
 // output of gh may reach the page.
-export function mergeRefused(error: unknown) {
+export function whyRefused(error: unknown) {
   if (!(error instanceof Error && "stderr" in error)) return;
   const said = String(error.stderr);
   const sentence =
     said.match(/GraphQL: ([^]+?) \(mergePullRequest\)/)?.[1] ??
     said.match(/is not mergeable: (.+)/)?.[1];
-  return sentence
+  const reason = sentence
     ?.replace(/[\s\x00-\x1f]+/g, " ")
     .trim()
     .slice(0, 300);
+  if (!reason) return;
+  const moved = (["head", "base"] as const).find((branch) =>
+    reason.toLowerCase().startsWith(branch + " branch was modified"),
+  );
+  return { reason, moved };
 }
 
 export function createMerges(read: Read) {
@@ -117,7 +122,7 @@ export function createMerges(read: Read) {
   }
   // Never cached, because a planned agent starts on this answer.
   async function readMerge(repository: string, number: number): Promise<Merge> {
-    if (!validRepository(repository)) throw Error("Invalid repository");
+    if (!isRepository(repository)) throw Error("Invalid repository");
     const row = z
       .object({
         number: z.int(),
@@ -151,7 +156,7 @@ export function createMerges(read: Read) {
   }
   // What a merge depends on. Never cached, because a merge cannot be undone.
   async function readMergeFacts(repository: string, number: number) {
-    if (!validRepository(repository)) throw Error("Invalid repository");
+    if (!isRepository(repository)) throw Error("Invalid repository");
     const { pullRequest: pr, ...allowed } = factsAnswer.parse(
       await graphql(read, repository, factsQuery(number), "MergeFacts"),
     ).data.repository;
@@ -212,7 +217,7 @@ export function createMerges(read: Read) {
     repository: string,
     number: number,
   ): Promise<ChangedFile[]> {
-    if (!validRepository(repository)) throw Error("Invalid repository");
+    if (!isRepository(repository)) throw Error("Invalid repository");
     const files: ChangedFile[] = [];
     for (let page = 1; page <= 30; page++) {
       const rows = z
@@ -236,7 +241,7 @@ export function createMerges(read: Read) {
     method: MergeMethod,
     head: string,
   ) {
-    if (!validRepository(repository)) throw Error("Invalid repository");
+    if (!isRepository(repository)) throw Error("Invalid repository");
     await read("gh", [
       ...["pr", "merge", String(number), "--repo", repository],
       ...["--" + method, "--match-head-commit", head],

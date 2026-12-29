@@ -1,3 +1,5 @@
+import { codeName } from "../services/index.ts";
+import { type Outcome } from "./sources/roles.ts";
 import { isAbsolute } from "node:path";
 import { launchBranch } from "../shared/launch.ts";
 import { agentIdOf, endOf, settledAfter } from "../shared/launches.ts";
@@ -5,6 +7,7 @@ import {
   agentPR,
   assignedTaskIds,
   prAgents,
+  pullsProblem,
   repositoryOf,
 } from "../shared/links.ts";
 import { withProgress, type Facts } from "../shared/progress.ts";
@@ -22,7 +25,6 @@ import { real, type Catalog } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
-import { type Outcome } from "../services/github/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 
 // `state` changes when the work in the worktree does.
@@ -166,7 +168,7 @@ async function readWorktrees(
             : undefined,
         worktreeProblem:
           pushed === undefined
-            ? "Ducky could not check on GitHub the commits of its worktree."
+            ? `Ducky could not check on ${codeName(repository)} the commits of its worktree.`
             : undefined,
       });
     } catch {
@@ -506,7 +508,8 @@ export function createProgress(
           completed: tasks.length > 0 && tasks.every((t) => t?.completed),
           pull,
           pullProblem:
-            !open.length && (known.failed || (!pull && data.errors.github))
+            !open.length &&
+            (known.failed || (!pull && pullsProblem(data.errors)))
               ? "Ducky could not check its pull requests."
               : undefined,
         });

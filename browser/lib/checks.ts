@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { answerNames } from "../../shared/final.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 
@@ -47,7 +48,7 @@ export function eventText(event: CheckEvent, name?: string) {
     case "outdated":
       return "The pull request has a new commit, so this answer does not count any more.";
     case "merging":
-      return "Ducky asked GitHub to merge it.";
+      return `Ducky asked ${codeName()} to merge it.`;
     case "merged":
       return event.by === "ducky" ? "Ducky merged it." : "You merged it.";
   }

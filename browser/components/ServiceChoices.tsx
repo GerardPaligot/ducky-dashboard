@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { appId } from "../../shared/schema/services.ts";
-import { crashServices, tasksIn } from "../../services/index.ts";
+import { codeName, crashServices, tasksIn } from "../../services/index.ts";
 import { foundList, type FoundList } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
@@ -216,7 +216,7 @@ export const CodeChoice = ({ repository }: { repository: string }) => (
     name="Code"
     text={
       <>
-        <b>GitHub</b>
+        <b>{codeName(repository)}</b>
         <small>{repository}, from the origin of the folder.</small>
       </>
     }

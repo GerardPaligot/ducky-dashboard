@@ -1,3 +1,4 @@
+import { codeName } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -236,7 +237,7 @@ export function LaunchDetails({
     ...(postable && bot!.posting !== (bot!.live ?? bot!.picked)!.comments
       ? [
           {
-            text: bot!.posting ? "Posts on GitHub" : "Does not post on GitHub",
+            text: `${bot!.posting ? "Posts" : "Does not post"} on ${codeName()}`,
             changed: true,
           },
         ]

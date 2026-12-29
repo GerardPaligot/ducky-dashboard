@@ -1,3 +1,5 @@
+import { numberOf, pullAt, repositoryOf } from "../../shared/links.ts";
+import { codeOf } from "../../services/index.ts";
 import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
 import { type pages } from "../pages/index.ts";
@@ -102,8 +104,6 @@ export function taskHash(projectId: string, taskId: string, line?: LineId) {
   return projectHash(projectId, { taskId, line, tab });
 }
 
-const github = "https://github.com/";
-
 // The task or the pull request whose worktrees are on screen, on the page Worktrees or in
 // the tab Code of a project. Without one, the list has all of them.
 export function worktreeRoute(): Omit<WorktreePlace, "projectId"> {
@@ -113,17 +113,16 @@ export function worktreeRoute(): Omit<WorktreePlace, "projectId"> {
     ) ?? [];
   if (kind === "task")
     return { taskId: item.includes("/") ? undefined : taskFromPath(item) };
-  const [, repository, number] =
-    item?.match(/^([\w.-]+\/[\w.-]+)\/(\d+)$/) ?? [];
-  return repository
-    ? { pull: `${github}${repository}/pull/${number}`.toLowerCase() }
+  const [, repository, number] = item?.match(/^(.+)\/(\d+)$/) ?? [];
+  return repository && codeOf(repository).isRepository(repository)
+    ? { pull: pullAt(repository, number).toLowerCase() }
     : {};
 }
 
 export function worktreeHash({ projectId, taskId, pull }: WorktreePlace) {
   const item =
     (taskId ? "/task/" + encodeURIComponent(taskId) : "") +
-    (pull ? "/pull/" + pull.slice(github.length).replace("/pull/", "/") : "");
+    (pull ? `/pull/${repositoryOf(pull)}/${numberOf(pull)}` : "");
   if (!projectId) return "#worktrees" + item;
   return (
     projectHash(projectId, { tab: "code" }) + (item && "/worktrees" + item)

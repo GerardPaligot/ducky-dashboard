@@ -5,13 +5,8 @@ import {
   quietly,
   type Late,
 } from "../../server/sources/cache.ts";
-import {
-  graphql,
-  matchesRepo,
-  notFoundAnswer,
-  prTaskIds,
-  validRepository,
-} from "./api.ts";
+import { graphql, matchesRepo, notFoundAnswer, prTaskIds } from "./api.ts";
+import { isRepository } from "./index.ts";
 import { RepositoryRenamed } from "../../server/sources/problems.ts";
 import { type Pace } from "../../server/sources/pace.ts";
 import { type Read } from "../../server/sources/run.ts";
@@ -127,7 +122,7 @@ export function createOutcomes(
   ): Map<Item, Promise<Outcome[]>> =>
     new Map(
       [...new Set(wanted)].map((item) => {
-        if (!validRepository(repository))
+        if (!isRepository(repository))
           return [item, Promise.reject(Error("Invalid repository"))];
         const key = keyOf(repository, item);
         if (late !== "fresh") return [item, known(key, late)];

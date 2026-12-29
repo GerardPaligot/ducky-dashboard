@@ -8,8 +8,8 @@ import {
   nodesOf,
   notFoundAnswer,
   prTaskIds,
-  validRepository,
 } from "./api.ts";
+import { isRepository } from "./index.ts";
 import { type Read } from "../../server/sources/run.ts";
 
 const page = z.object({
@@ -494,7 +494,7 @@ export function createPulls(read: Read) {
   // The open pull requests of a repository, those of this account also when there are
   // too many, and what tells whether its other lists changed.
   async function readOpen(repository: string): Promise<OpenPulls> {
-    if (!validRepository(repository)) throw Error("Invalid repository");
+    if (!isRepository(repository)) throw Error("Invalid repository");
     const name = repository.toLowerCase();
     // A few more, so that a new one does not cost another request.
     const known = sizes.get(name);

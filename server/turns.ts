@@ -1,4 +1,5 @@
 // Where a workflow is, in a few words.
+import { codeName } from "../services/index.ts";
 import { type BlockedStep } from "../shared/schema/blocks.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import {
@@ -50,7 +51,8 @@ export const hasFailed = (turn: Turn) => turn.kind === "lost" && !!turn.failed;
 // Whether its agent is there, at rest, and nobody stopped it.
 export const canGoOn = (turn: Turn) => turn.kind === "done" || hasFailed(turn);
 
-export const github = "Ducky cannot check GitHub.";
+// Why nothing about the pull requests is known now.
+export const noCode = `Ducky cannot check ${codeName()}.`;
 
 export const git = "Ducky cannot check Git.";
 

@@ -3,10 +3,10 @@ import { byKey, quietly, type Late } from "../../server/sources/cache.ts";
 import {
   readBranch as fetchBranch,
   readPublished as fetchPublished,
-  validRepository,
-  type Branch,
-  type Push,
 } from "./api.ts";
+import { isRepository } from "./index.ts";
+import { type Branch } from "../../server/sources/roles.ts";
+import { type Push } from "../../server/sources/roles.ts";
 import { type Pace } from "../../server/sources/pace.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -60,7 +60,7 @@ export function createBranches(
     branch: string,
     late: Late = quietly,
   ): Promise<string[]> =>
-    validRepository(repository)
+    isRepository(repository)
       ? branchLists(repository + ":" + branch, late)
       : [];
   // Whether GitHub has this commit, and the open pull request of the branch.

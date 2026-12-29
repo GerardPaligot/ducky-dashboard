@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { codeServices } from "../../services/index.ts";
 import { commitId, text } from "./basics.ts";
 
-const link = text.max(2048).regex(/^https:\/\/github\.com\//);
+const link = text
+  .max(2048)
+  .refine((url) => codeServices().some(({ home }) => url.startsWith(home)));
 
 // What came into the default branch: the merge of a pull request, or a commit without
 // one.

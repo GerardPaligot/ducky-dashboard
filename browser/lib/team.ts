@@ -1,3 +1,4 @@
+import { repositoryList } from "../../shared/tasks.ts";
 import { useMutation } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -23,7 +24,7 @@ export const myTeam: DuckyProject = withServices({
   ...{ id: teamId, sourceId: teamId, workspaceId: teamId },
   ...{ name: teamName, workspaceName: teamName, repository: "" },
   // Its Assistants can have the right to create issues.
-  tasks: { tracker: "github" },
+  tasks: repositoryList().source,
 });
 
 export const isTeam = ({ sourceId }: Pick<DuckyProject, "sourceId">) =>

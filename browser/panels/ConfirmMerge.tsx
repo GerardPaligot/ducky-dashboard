@@ -13,7 +13,7 @@ import { useGone } from "../lib/gone.ts";
 import { unresolvedLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
 import { label, prEntry, type Entry } from "../lib/work.ts";
-import { prAgents, repositoryOf } from "../../shared/links.ts";
+import { codeNameAt, prAgents, repositoryOf } from "../../shared/links.ts";
 import {
   mergeOffer,
   type MergeMethod,
@@ -134,14 +134,16 @@ function ConfirmMerge({ pr, source }: Props) {
           )}
           <p>
             {offer.deletesBranch
-              ? "GitHub deletes the branch."
+              ? `${codeNameAt(pr.url)} deletes the branch.`
               : "The branch stays."}{" "}
             Its worktrees stay until you remove them. After the merge, Ducky
             offers to do it when it is safe.
           </p>
         </>
       )}
-      {!offer && checking && <p className="muted">Reading GitHub…</p>}
+      {!offer && checking && (
+        <p className="muted">Reading {codeNameAt(pr.url)}…</p>
+      )}
       {error && !checking && (
         <p role="alert" className="failed">
           {error.message}

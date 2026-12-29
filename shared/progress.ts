@@ -1,3 +1,4 @@
+import { codeName } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Progress, type Unpushed } from "./schema/progress.ts";
 
@@ -41,14 +42,14 @@ export function decide(
   if (status === "waiting" && asksInTask) return { kind: "followed", note };
   if (status === "waiting" || (status === "failed" && !cleared))
     return { kind: "answer", note };
-  // Nothing else says it: not GitHub, not its workflow, and not a merge.
+  // Nothing else says it: not the pull request, not its workflow, and not a merge.
   if (facts.older && status === "done" && unread)
     return {
       kind: "needs-you",
       note:
         facts.older === "unread"
-          ? "Ducky could not read its last message. It can name a security problem that is already in the default branch, and nothing about it is on GitHub. Open it in its tool."
-          : "It found a security problem that is already in the default branch, or did not say if there is one. Nothing about it is on GitHub. Read its last message.",
+          ? `Ducky could not read its last message. It can name a security problem that is already in the default branch, and nothing about it is on ${codeName()}. Open it in its tool.`
+          : `It found a security problem that is already in the default branch, or did not say if there is one. Nothing about it is on ${codeName()}. Read its last message.`,
     };
   if (facts.followed === "next") return { kind: "followed", note };
   if (facts.unpushed) return { kind: "not-pushed", note };

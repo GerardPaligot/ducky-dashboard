@@ -1,9 +1,10 @@
+import { codeName } from "../services/index.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import { longLived, repositoryOf } from "../shared/links.ts";
 import { type WorktreeReason } from "../shared/schema/worktrees.ts";
 import { type Context } from "./context.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type Outcome } from "../services/github/outcomes.ts";
+import { type Outcome } from "./sources/roles.ts";
 import { isRefused } from "./sources/problems.ts";
 
 type Ducky = Pick<Context, "progress" | "projects" | "services">;
@@ -190,7 +191,7 @@ export async function readOwners(
             .get(item)!
             .catch((error: unknown) => {
               unread = true;
-              silent ||= !isRefused("GitHub", error);
+              silent ||= !isRefused(codeName(repository), error);
               return [];
             }),
         ),

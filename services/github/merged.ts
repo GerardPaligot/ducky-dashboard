@@ -4,7 +4,8 @@ import {
   type MergedChanges,
 } from "../../shared/schema/rules.ts";
 import { atMost } from "../../server/sources/cache.ts";
-import { graphql, validRepository } from "./api.ts";
+import { graphql } from "./api.ts";
+import { isRepository } from "./index.ts";
 import { type createMerges } from "./merges.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -41,7 +42,7 @@ async function readLatest<Row extends Merged>(
   row: z.ZodType<Row>,
   fields = "",
 ): Promise<Row[]> {
-  if (!validRepository(repository)) throw Error("Invalid repository");
+  if (!isRepository(repository)) throw Error("Invalid repository");
   const query = `repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes { number mergedAt ${fields} }

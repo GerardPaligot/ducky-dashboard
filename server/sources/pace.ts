@@ -1,4 +1,10 @@
-import { type Level, type Points } from "../../services/github/points.ts";
+import { codeOf } from "../../services/index.ts";
+
+// Below "normal", only what nobody waits for is read less often. In "reserve", the rest is
+// for the agents and the workflows.
+export const levels = ["normal", "saving", "reserve"] as const;
+
+export type Level = (typeof levels)[number];
 
 // A page asks more often than this while it is open.
 const pageOpen = 40_000;
@@ -20,9 +26,11 @@ type Reading = "pulls" | "step" | "page";
 
 const nameOf = (repository: string) => repository.toLowerCase();
 
-// Slows down what Ducky reads from GitHub only to show it. A workflow, a plan, a merge
+// Slows down what Ducky reads of the code only to show it. A workflow, a plan, a merge
 // and every other action read without it.
-export function createPace(points: Pick<Points, "level">) {
+export function createPace(limits: {
+  level(service: { folder: string }): Level;
+}) {
   const opened = new Map<string, number>();
   const worked = new Map<string, number>();
   let waiting = new Set<string>();
@@ -40,7 +48,8 @@ export function createPace(points: Pick<Points, "level">) {
     // The page of this project is open.
     opened: (repository: string) =>
       void opened.set(nameOf(repository), Date.now()),
-    // Where agents work now, and where a step of a workflow or of a plan waits for GitHub.
+    // Where agents work now, and where a step of a workflow or of a plan waits for an answer
+    // about the code.
     follow(now: { working: string[]; waiting: string[] }) {
       told = true;
       waiting = new Set(now.waiting.map(nameOf));
@@ -57,7 +66,7 @@ export function createPace(points: Pick<Points, "level">) {
       const name = nameOf(repository);
       const waits = waiting.has(name);
       if (reading !== "page" && waits) return least;
-      const level = points.level();
+      const level = limits.level(codeOf(repository));
       const { shown, quiet } = rests[level];
       const isShown =
         !told ||

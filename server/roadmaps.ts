@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { designLabel, needsReview } from "../shared/designs.ts";
-import { firstOf, launchPrompt } from "../shared/launch.ts";
+import { firstOf, launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
 import {
   circle,
@@ -42,7 +42,7 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames, provider } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
-import { tasksOf } from "../services/index.ts";
+import { codeOf, tasksOf } from "../services/index.ts";
 import {
   botsAt,
   canFollow,
@@ -60,7 +60,7 @@ import { decisionOn, waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { noDefaultBranch, readyAgents } from "./launch.ts";
 import { accessTo, findLinked, seenBy } from "./linked.ts";
-import { uncheckedGitHub, uncheckedTools } from "./messages.ts";
+import { unanswered, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
   type Catalog,
@@ -353,7 +353,7 @@ export function createRoadmaps(
     const comments =
       !inDucky && reviewers.some((b) => b.comments)
         ? await services.readCommenter(project.repository).catch(() => {
-            throw new Unread("Ducky could not read your GitHub account.");
+            throw new Unread(unreadCommenter(project.repository));
           })
         : undefined;
     // The same facts as just before the start, or a step could stop for what the owner
@@ -1173,9 +1173,12 @@ export function createRoadmaps(
         return {
           ...{ finished, pull: step.pull },
           state:
-            services.points.held() &&
+            services.limits.held(codeOf(access.project.repository)) &&
             (state.kind === "working" || state.kind === "review")
-              ? { ...state, note: uncheckedGitHub(services) }
+              ? {
+                  ...state,
+                  note: unanswered(services, codeOf(access.project.repository)),
+                }
               : state,
         };
       }

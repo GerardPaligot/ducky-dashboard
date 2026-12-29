@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { commenter, type Commenter } from "../../shared/schema/comments.ts";
-import { repository as followed } from "../../server/config.ts";
-import { type Git } from "../../server/git.ts";
-import { Refusal } from "../../server/refusal.ts";
+import {
+  type Branch,
+  type Published,
+  type Push,
+} from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
 import { taskServices } from "../index.ts";
+import { isRepository, pullUrl } from "./index.ts";
 
 // The first line of a service that names itself says which tasks are meant. An issue that
 // the description only mentions is not a link.
@@ -21,9 +24,21 @@ export function prTaskIds(row: {
   });
 }
 
-// GitHub names ignore case.
-export const wrote = (author?: string, me?: string) =>
-  author && me ? author.toLowerCase() === me.toLowerCase() : undefined;
+// The repository that a command of gh is about.
+export function repositoryIn(args: string[]) {
+  const variable = (name: string) =>
+    args.find((arg) => arg.startsWith(name + "="))?.slice(name.length + 1);
+  const owner = variable("owner");
+  if (owner) return `${owner}/${variable("name")}`.toLowerCase();
+  const flag = args.indexOf("--repo");
+  if (flag >= 0) return args[flag + 1].toLowerCase();
+  for (const arg of args) {
+    const found = arg.match(
+      /^(?:repos\/|https:\/\/github\.com\/)([\w.-]+\/[\w.-]+)/,
+    );
+    if (found) return found[1].toLowerCase();
+  }
+}
 
 export const nodesOf = <Row extends z.ZodType>(row: Row) =>
   z.object({ nodes: z.array(row) });
@@ -99,27 +114,6 @@ export async function readCommenter(
   });
 }
 
-// The one of the checkout that Ducky follows.
-export async function repository(git: Pick<Git, "originUrl">) {
-  const remote = await git.originUrl(followed, 18_000);
-  const repo = remote.match(
-    /^(?:https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
-  )?.[1];
-  if (!repo)
-    throw new Refusal(
-      409,
-      "The checkout that Ducky follows has no GitHub origin.",
-    );
-  return repo;
-}
-
-export function validRepository(repository: string) {
-  return (
-    /^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i.test(repository) &&
-    !/\/\.{1,2}$/.test(repository)
-  );
-}
-
 const published = z.object({
   number: z.number().int(),
   title: z.string(),
@@ -134,25 +128,13 @@ const publishedList = z.object({ nodes: z.array(published) });
 const publishedFields =
   "nodes { number title url state headRefOid isCrossRepository }";
 
-export interface Published {
-  // The pull requests that contain each commit. Empty when GitHub does not have it.
-  heads: Map<string, z.infer<typeof published>[]>;
-  // The open pull requests from each branch name, which can be in a fork.
-  branches: Map<string, z.infer<typeof published>[]>;
-  // The commits that a branch on GitHub still contains.
-  pushed: Set<string>;
-}
-
-// A branch that contained the commit in the last fetch, and where it was then.
-export type Push = { head: string; branch: string; tip: string };
-
 // What GitHub has now of these commits and branches. Throws when any part failed.
 export async function readPublished(
   read: Read,
   repository: string,
   wanted: { heads: string[]; branches: string[]; pushes: Push[] },
 ): Promise<Published> {
-  if (!validRepository(repository)) throw Error("Invalid repository");
+  if (!isRepository(repository)) throw Error("Invalid repository");
   const found: Published = {
     heads: new Map(),
     branches: new Map(),
@@ -242,10 +224,7 @@ export function matchesRepo(
   row: { url: string; number: number },
   repo: string,
 ) {
-  return (
-    row.url.toLowerCase() ===
-    `https://github.com/${repo.toLowerCase()}/pull/${row.number}`
-  );
+  return row.url.toLowerCase() === pullUrl(repo, row.number).toLowerCase();
 }
 
 const branchAnswer = z.object({
@@ -278,7 +257,7 @@ export async function readBranch(
   branch: string,
   commit: string,
 ): Promise<Branch> {
-  if (!validRepository(repository)) throw Error("Invalid GitHub repository");
+  if (!isRepository(repository)) throw Error("Invalid GitHub repository");
   const { pullRequests, object } = branchAnswer.parse(
     await graphql(read, repository, branchFields, "Branch", {
       branch: { type: "String!", value: branch },
@@ -290,5 +269,3 @@ export async function readBranch(
     pushed: !!object,
   };
 }
-
-export type Branch = { prNumber?: number; pushed: boolean };
