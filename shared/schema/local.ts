@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { commitId, resourceId, text } from "./basics.ts";
+import { commitId, oneLineOf, resourceId, text, visible } from "./basics.ts";
+import { localReport, sentReport } from "./reports.ts";
 
 // The review of a task in Ducky, before its pull request. Its findings stay on this Mac.
 
@@ -34,18 +35,7 @@ export const findingId = text.regex(
   /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.\d{1,2}$/,
 );
 
-// No control and no invisible character, such as one that turns the direction of the text.
-// Only an emoji can join two of its parts.
-const visible = String.raw`(?:[^\p{Cc}\p{Cf}\u2028\u2029]|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))`;
-
-const oneLine = text
-  .trim()
-  .min(1)
-  .max(findingLimit)
-  .regex(
-    RegExp(`^${visible}*$`, "u"),
-    "Use one line without control or invisible characters.",
-  );
+const oneLine = oneLineOf(findingLimit);
 
 export const findingType = z.enum([
   ...["fix", "feat", "perf", "refactor", "test", "docs"],
@@ -77,7 +67,9 @@ export const sentReview = z.strictObject({
     .array(z.strictObject({ ...found, secret: z.boolean().optional() }))
     .max(mostFound),
   // What it could not check, such as a product that does not start.
+  // The prompts from before the reports ask for it.
   note: oneLine.optional(),
+  report: sentReport.optional(),
 });
 
 export type SentReview = z.infer<typeof sentReview>;
@@ -99,6 +91,7 @@ export const sentFixes = z.strictObject({
     )
     .min(1)
     .max(1000),
+  report: sentReport.optional(),
 });
 
 export type SentFixes = z.infer<typeof sentFixes>;
@@ -148,6 +141,7 @@ export const taskReview = z.object({
   reviews: z.array(localReview),
   // The oldest first.
   findings: z.array(localFinding),
+  reports: z.array(localReport),
 });
 
 export type TaskReview = z.infer<typeof taskReview>;

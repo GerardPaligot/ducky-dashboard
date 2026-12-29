@@ -1,5 +1,5 @@
 import { codeName } from "../../services/index.ts";
-import { answerNames } from "../../shared/final.ts";
+import { answerNameOf, askOf } from "../../shared/final.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 
 // What the page says about the final check of a workflow.
@@ -9,7 +9,10 @@ const tones = { merge: "passed", back: "running", ask: "waiting" };
 // The answer of a check, in a few words.
 export function answerLabel({ answer, events }: Check) {
   if (answer)
-    return { tone: tones[answer.kind], label: answerNames[answer.kind] };
+    return {
+      tone: askOf({ answer }) ? "running" : tones[answer.kind],
+      label: answerNameOf(answer),
+    };
   return events.length
     ? { tone: "waiting", label: "No answer" }
     : { tone: "running", label: "Checking" };
@@ -46,6 +49,8 @@ export function eventText(event: CheckEvent, name?: string) {
         ? `You asked ${name ?? targets.check} for a new final check: “${event.text}”`
         : "You asked for a new final check.";
     case "outdated":
+      if (event.reported)
+        return "Its agent ended, so a new final check follows.";
       return "The work has a new commit, so this answer does not count any more.";
     case "merging":
       return `Ducky asked ${codeName()} to merge it.`;

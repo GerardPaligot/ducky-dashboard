@@ -1,0 +1,102 @@
+import { z } from "zod";
+import { commitId, oneLineOf, text } from "./basics.ts";
+import { profiles } from "./profiles.ts";
+
+// What a bot of a workflow says that it checked, and what it did not check. Ducky gets one for
+// each launch, whether the bot works on the code service or in Ducky.
+
+// How long one can be, as JSON.
+export const reportLimit = 4000;
+
+export const lineLimit = 300;
+
+const line = oneLineOf(lineLimit);
+
+const checked = z.strictObject({ what: line, how: line, result: line });
+
+const notChecked = z.strictObject({ what: line, why: line });
+
+const criterion = z.strictObject({
+  number: z.int().min(1).max(100),
+  // In its own words, never a quote of the task.
+  about: line,
+  state: z.enum(["met", "not met", "not checked"]),
+});
+
+export type Criterion = z.infer<typeof criterion>;
+
+const lengthOf = (report: object) => JSON.stringify(report).length;
+
+export const sentReport = z
+  .strictObject({
+    commit: commitId,
+    checked: z.array(checked).max(20),
+    notChecked: z.array(notChecked).max(20),
+    criteria: z.array(criterion).max(40).optional(),
+    findings: z.int().min(0).max(1000).optional(),
+  })
+  .refine((r) => r.checked.length + r.notChecked.length > 0, {
+    message: "Say at least what you checked, or what you did not check.",
+  })
+  .refine((r) => lengthOf(r) <= reportLimit, {
+    error: ({ input }) =>
+      `A report has at most ${reportLimit} characters, and this one has ${lengthOf(input as object)}. Shorten it.`,
+  });
+
+export type SentReport = z.infer<typeof sentReport>;
+
+// `partly` when something was not checked, and `unchecked` when nothing was.
+export const reportState = z.enum(["checked", "partly", "unchecked"]);
+
+export type ReportState = z.infer<typeof reportState>;
+
+const use = z.enum(profiles.map((p) => p.id));
+
+export const localReport = z.object({
+  // The launch of its bot, or the message that asked for the commit or the pull request.
+  id: z.uuid(),
+  runId: z.uuid(),
+  botId: z.uuid().optional(),
+  profile: use,
+  at: z.iso.datetime(),
+  commit: commitId,
+  state: reportState,
+  // Only for a reviewer.
+  findings: z.number().optional(),
+  // These are removed with the texts of the findings.
+  checked: z
+    .array(z.object({ what: text, how: text, result: text }))
+    .optional(),
+  notChecked: z.array(z.object({ what: text, why: text })).optional(),
+  criteria: z
+    .array(
+      z.object({
+        number: z.number(),
+        about: text,
+        state: criterion.shape.state,
+      }),
+    )
+    .optional(),
+});
+
+export type LocalReport = z.infer<typeof localReport>;
+
+// The same for a list, without a text.
+export const reportHead = localReport.omit({
+  ...{ checked: true, notChecked: true, criteria: true },
+});
+
+export type ReportHead = z.infer<typeof reportHead>;
+
+// What the page shows for one bot of a workflow. "missing" when it ended without a report.
+export const shownReport = z.object({
+  id: z.uuid(),
+  // Absent when no bot started it.
+  by: z.uuid().optional(),
+  use,
+  state: z.enum([...reportState.options, "missing"]),
+  commit: commitId.optional(),
+  findings: z.number().optional(),
+});
+
+export type ShownReport = z.infer<typeof shownReport>;

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { findingDays, fixesPath, reviewPath } from "../shared/local.ts";
-import { ask, checking, checkers, keyOf } from "./final.fixture.ts";
+import { ask, checking, checkers, keyOf, reportOf } from "./final.fixture.ts";
 import { found, inFix, inReview, local, type Local } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
@@ -157,7 +157,7 @@ test("A task never takes the review of another one", async (t) => {
   const other = await l.launch(l.approved({ taskId: "example/app#2" }));
   assert.equal((await l.sends(list, key)).status, 200);
   const { body } = await l.get(`workflows/${other.requestId}/findings`);
-  assert.deepEqual(body, { reviews: [], findings: [] });
+  assert.deepEqual(body, { reviews: [], findings: [], reports: [] });
   assert.equal((await l.findings())[0].runId, l.request.requestId);
 });
 
@@ -363,4 +363,49 @@ test("The texts of a task that goes on stay", async (t) => {
   l.pass((findingDays + 9) * 24 * 60);
   await l.observe();
   assert.equal((await l.findings())[0].text, "The list is empty.");
+});
+
+test("A review and its report are kept together, or not at all", async (t) => {
+  const l = await inReview(t);
+  const key = await l.reviewKey();
+  const { commit } = (await l.reads(key)).body;
+  const report = reportOf(commit);
+  const [checked] = report.checked;
+  const leak = { ...checked, how: "Read /Users/somebody/app" };
+  const send = (body: object) => ask(l, body, key, reviewPath);
+  const wrong = await send({
+    findings: list,
+    report: { ...report, checked: [leak] },
+  });
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.body.problems[0].at, "report.checked.0.how");
+  const refused = await send({
+    ...{ findings: [found("In /Users/somebody/app")], report },
+  });
+  assert.equal(refused.status, 400);
+  assert.deepEqual(await l.panel(), { findings: [], reports: [], reviews: [] });
+  assert.equal((await send({ findings: list, report })).status, 200);
+  assert.equal((await send({ findings: list, report })).status, 200);
+  assert.equal((await send({ findings: list })).status, 409);
+  const { findings, reports } = await l.panel();
+  assert.deepEqual([findings.length, reports.length], [1, 1]);
+  assert.deepEqual(reports[0].checked, report.checked);
+});
+
+test("The answers and their report are kept together, or not at all", async (t) => {
+  const l = await inFix(t);
+  l.change();
+  const commit = l.commit("Fix it");
+  const answers = await fixed(l, commit);
+  const [checked] = reportOf(commit).checked;
+  const leak = { ...checked, how: "Read /Users/somebody/app" };
+  const send = (report: object) =>
+    ask(l, { answers, report }, l.fixKey(), fixesPath);
+  const wrong = await send(reportOf(commit, { checked: [leak] }));
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.body.problems[0].at, "report.checked.0.how");
+  assert.equal((await l.findings())[0].answer, undefined);
+  assert.equal((await send(reportOf(commit))).status, 200);
+  assert.equal((await l.findings())[0].answer!.kind, "fixed");
+  assert.equal((await l.panel()).reports.length, 1);
 });

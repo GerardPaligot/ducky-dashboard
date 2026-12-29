@@ -11,6 +11,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import {
+  askOf,
+  checkBlanks,
   checkState,
   fillCheck,
   fillMissing,
@@ -22,6 +24,7 @@ import {
 import { isBeingFixed, openThreads } from "../shared/findings.ts";
 import { holdsMerges } from "../shared/health.ts";
 import {
+  fillWorktree,
   isLaunchBranch,
   justLaunched,
   isNumbered,
@@ -36,6 +39,7 @@ import {
   unansweredIn,
 } from "../shared/local.ts";
 import { pausedNote, planDays } from "../shared/plans.ts";
+import { pointsText, type ReportWay } from "../shared/reports.ts";
 import { whySkipped } from "../shared/rules.ts";
 import {
   askingBlock,
@@ -57,7 +61,7 @@ import {
   type Assignment,
 } from "../shared/schema/launch.ts";
 import { type Design } from "../shared/schema/designs.ts";
-import { type ProfileId } from "../shared/schema/profiles.ts";
+import { canPost, type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -116,7 +120,8 @@ import { undecided as openDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { type Worktrees } from "./git.ts";
 import { launch, type Planning } from "./launch.ts";
-import { giveKey, readFiles } from "./reviews.ts";
+import { giveReport } from "./reports.ts";
+import { readFiles } from "./reviews.ts";
 import { hashOf } from "./leads.ts";
 import {
   accessTo,
@@ -162,6 +167,7 @@ import { type Services } from "./services.ts";
 import {
   askedIn,
   committingOf,
+  reviewerAsked,
   heldUntil,
   openingOf,
   heardBy,
@@ -1814,7 +1820,12 @@ export function createWorkflows(
 
   // What only the agent of a final check gets, so nothing that Ducky keeps holds it: a
   // new key, or what is missing.
-  function fillFinal(runId: string, requestId: string, prompt: string) {
+  function fillFinal(
+    runId: string,
+    requestId: string,
+    prompt: string,
+    profile: ProfileId,
+  ) {
     const run = workflows.run(runId)!;
     const last = lastCheck(run)!;
     if (last.requestId === requestId) {
@@ -1826,13 +1837,40 @@ export function createWorkflows(
       );
     }
     const state = checkState(last);
-    return fillMissing(
-      prompt,
-      state.kind === "sent" && state.text !== undefined
-        ? { by: state.talk ? "talk" : "owner", text: state.text }
-        : { by: "check", text: last.answer!.reason },
-    );
+    const asks =
+      state.kind === "sent" && state.text === undefined
+        ? askOf(last)
+        : undefined;
+    if (asks && canPost(profile)) {
+      const way = run.next.local ? "review" : "alone";
+      return [
+        reporting(runId, requestId, prompt, profile, way),
+        pointsText(asks, "reviewer"),
+      ].join("\n");
+    }
+    const filled = asks
+      ? prompt.replaceAll(checkBlanks.missing, () => pointsText(asks, "fixer"))
+      : fillMissing(
+          prompt,
+          state.kind === "sent" && state.text !== undefined
+            ? { by: state.talk ? "talk" : "owner", text: state.text }
+            : { by: "check", text: last.answer!.reason },
+        );
+    return reporting(runId, requestId, filled, profile);
   }
+
+  // The prompt of an agent, and how it sends its report.
+  const reporting = (
+    runId: string,
+    requestId: string,
+    prompt: string,
+    profile: ProfileId,
+    way?: ReportWay,
+  ) =>
+    giveReport(
+      ...([stores, address(), prompt] as const),
+      ...([{ requestId, runId, profile, way }] as const),
+    );
 
   // Every start of a workflow, for a step or for a blocked agent, with the same limits.
   async function start(
@@ -2012,6 +2050,7 @@ export function createWorkflows(
           ...{ projectId: run.projectId, tool: orchestrator },
           ...{ branch, gate, stays },
         },
+        (prompt) => reporting(run.id, requestId, prompt, code.profile),
       );
     };
     const starting: Starting = {
@@ -2051,21 +2090,22 @@ export function createWorkflows(
             ? { local: { branch, title: run.title, place: code.workspaceId } }
             : { branch, sending: findings }),
           baseRevision: step === "conflicts" ? pull.base : undefined,
-          fill:
+          fill: (prompt) =>
             step === "final"
-              ? (prompt) => fillFinal(run.id, requestId, prompt)
-              : undefined,
+              ? fillFinal(run.id, requestId, prompt, approved!.profile)
+              : reporting(run.id, requestId, prompt, approved!.profile),
         });
       },
     };
     return start(run, starting, catalog, checkedAt);
   }
 
-  // A reviewer that writes in Ducky, or the message about its findings. What only its agent
-  // gets is added just before the start, so nothing that Ducky keeps holds it.
+  // A reviewer that writes in Ducky, also for a final check, or the message about its
+  // findings. What only its agent gets is added just before the start, so nothing that Ducky
+  // keeps holds it.
   function startLocal(
     run: Run,
-    { commit, step }: { step: "review" | "fix"; commit: string },
+    { commit, step }: { step: "review" | "fix" | "final"; commit: string },
     approved: ApprovedLaunch,
     branch: string,
     catalog: Catalog,
@@ -2078,8 +2118,9 @@ export function createWorkflows(
       ...{ step, requestId, orchestrator },
       agentId: message ? (code.agentId ?? "") : undefined,
       launcher: approved.bot && withOwner(run, requestId, approved),
-      hold: (note) => still(run, step, note),
-      off: () => undefined,
+      hold: (note) =>
+        step === "final" ? wait(step, note) : still(run, step, note),
+      off: (sourceId) => whyOff(sourceId, step),
       wasStarted: () => !!wasStarted(step, requestId),
       begin: (gate) =>
         launchFor(
@@ -2096,7 +2137,13 @@ export function createWorkflows(
             ...{ gate, workflow: run.id },
             local: { branch, title: run.title, place: code.workspaceId },
             fill: (prompt) =>
-              giveKey(stores, address(), requestId, prompt, run.id),
+              step === "final"
+                ? fillFinal(run.id, requestId, prompt, approved.profile)
+                : reporting(
+                    ...([run.id, requestId, prompt] as const),
+                    ...([approved.profile] as const),
+                    step === "review" ? "review" : "fixes",
+                  ),
           },
         ),
     };
@@ -2761,13 +2808,37 @@ export function createWorkflows(
           if (!workflows.note(run.id, last!, sent)) return;
         }
         if (sent?.kind !== "sent") return;
+        const asks = sent.text === undefined ? askOf(last!) : undefined;
+        const reviewer = reviewerAsked(run, last!, sent);
+        if (reviewer) {
+          const failed = "Ducky could not ask the reviewer.";
+          const approved = {
+            ...{ ...reviewer, requestId: sent.requestId },
+            // It never shares a worktree, where another agent can work since.
+            prompt: fillWorktree(reviewer.prompt, "new"),
+          };
+          const { requestId, ...step } = approved;
+          if (!run.next.local)
+            return startFinal(step, requestId, decision.pull, failed);
+          const next = await startLocal(
+            run,
+            { step: "final", commit: decision.pull.head! },
+            approved,
+            ...([facts.branch!, catalog, checkedAt] as const),
+          );
+          return next.kind === "stopped"
+            ? ask(`${failed} ${next.reason}`)
+            : change(next);
+        }
         return startFinal(
           final![sent.to] ?? final!.author,
           sent.requestId,
           decision.pull,
-          sent.text === undefined
-            ? "Ducky could not send the work back."
-            : "Ducky could not send your answer.",
+          asks
+            ? "Ducky could not ask for the proof."
+            : sent.text === undefined
+              ? "Ducky could not send the work back."
+              : "Ducky could not send your answer.",
         );
       }
       case "merge": {
@@ -3177,7 +3248,7 @@ export function createWorkflows(
     { id, reviews = {}, ...run }: Run,
     idle: Set<string>,
   ) {
-    const { late, next, rules = {}, skipped } = run;
+    const { checks, late, next, rules = {}, skipped } = run;
     const renewed = new Map([...idle].map((r) => [r, randomUUID()] as const));
     if (!renewed.size) return;
     const now = (requestId: string) => renewed.get(requestId) ?? requestId;
@@ -3203,6 +3274,20 @@ export function createWorkflows(
         reasons: byLaunch(skipped.reasons),
         anyway: skipped.anyway?.map(now),
       },
+      // The check that asked for a proof still names its reviewer.
+      ...(checks && {
+        checks: checks.map((check) =>
+          check.answer?.reviewer
+            ? {
+                ...check,
+                answer: {
+                  ...check.answer,
+                  reviewer: now(check.answer.reviewer),
+                },
+              }
+            : check,
+        ),
+      }),
     });
   }
 

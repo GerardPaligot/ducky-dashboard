@@ -1,7 +1,7 @@
 import { sep } from "node:path";
 import { chiefOf, openBlock } from "../shared/blocked.ts";
 import { isOver } from "../shared/completions.ts";
-import { checkState, lastCheck } from "../shared/final.ts";
+import { askOf, checkState, lastCheck } from "../shared/final.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
@@ -12,6 +12,7 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type Block } from "../shared/schema/blocks.ts";
+import { type Check } from "../shared/schema/checks.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type Queue } from "../shared/schema/limits.ts";
@@ -180,7 +181,13 @@ export function toStart(
       if (at?.kind === "checking")
         return missing(last!) ? [next.final!.check] : [];
       return at?.kind === "sent" && missing(at)
-        ? [launcherOf(next.final![at.to] ?? next.final!.author)]
+        ? [
+            launcherOf(
+              reviewerAsked(run, last!, at) ??
+                next.final![at.to] ??
+                next.final!.author,
+            ),
+          ]
         : [];
     }
     case "conflicts": {
@@ -192,6 +199,17 @@ export function toStart(
     }
   }
 }
+
+// The reviewer that a final check asked for a proof. What the owner wrote goes to who fixes
+// the work.
+export const reviewerAsked = (
+  { next }: Pick<Run, "next">,
+  check: Check,
+  { text }: { text?: string },
+) => {
+  const id = text === undefined ? askOf(check)?.reviewer : undefined;
+  return id ? next.review?.find((r) => r.requestId === id) : undefined;
+};
 
 // Without a bot, the step is a message to the agent that wrote the code.
 export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);

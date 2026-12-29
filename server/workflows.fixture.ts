@@ -56,6 +56,10 @@ export const unfilled = (prompt: string) =>
     .replace(/Bearer [\w-]{43}"/g, `Bearer ${endBlanks.key}"`)
     .replace(/http:\/\/127\.0\.0\.1:\d+/g, endBlanks.address);
 
+// The part of a prompt that the owner approved, without how its agent sends its report.
+export const approvedPart = (prompt: string) =>
+  prompt.split("\n\nYour report to Ducky:")[0];
+
 export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...{ id, resolved: false, comments: 1, answered: false, robot: true },
   ...more,

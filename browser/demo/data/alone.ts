@@ -112,7 +112,7 @@ const check: Check = {
 
 const read = commitId("d0c10c");
 
-export const review: [string, TaskReview] = [
+export const review: [string, Omit<TaskReview, "reports">] = [
   finished,
   {
     reviews: [

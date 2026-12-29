@@ -2,6 +2,7 @@
 // Ducky does by itself.
 import { codeName } from "../services/index.ts";
 import {
+  askOf,
   checkLimit,
   checksInRow,
   checkState,
@@ -9,6 +10,7 @@ import {
   lastCheck,
   restartedCheck,
   sendBacks,
+  timesAsked,
   timesSent,
 } from "../shared/final.ts";
 import { codeNameAt, numberOf, repositoryOf } from "../shared/links.ts";
@@ -181,7 +183,11 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (isSpent(run)) return { kind: "ready" };
   if (checksInRow(run) >= checkLimit && state?.kind === "outdated")
     return ask(
-      `Ducky already did ${checkLimit} final checks, and each time a new commit came. Look who pushes them.`,
+      `Ducky already did ${checkLimit} final checks, and each time ${
+        timesAsked(run)
+          ? "a new commit or an answer came. Read what they asked for."
+          : "a new commit came. Look who pushes them."
+      }`,
     );
   if (
     !state ||
@@ -228,6 +234,12 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
         : ask(reason);
     }
     case "sent":
+      // Its report says what it found, and no report says it too. Another check decides.
+      if (askOf(last) && state.text === undefined)
+        return note({
+          ...{ kind: "outdated", reported: true },
+          at: new Date(now).toISOString(),
+        });
       return {
         kind: "note",
         event: asked(
@@ -238,7 +250,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
         ...(canGoOn(turn) && { blocked: true }),
       };
     case "back":
-      return !last.answer!.talk && timesSent(run) >= sendBacks
+      return !last.answer!.talk && !askOf(last) && timesSent(run) >= sendBacks
         ? ask(
             `Ducky already sent this work back ${sendBacks} times, and something is still missing. ${state.reason}`,
           )

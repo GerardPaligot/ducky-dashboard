@@ -28,6 +28,7 @@ import {
 import { reachOfTeam } from "../../lib/blocked.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
+import { reports } from "../data/reports.ts";
 import { link, pullFor, reviews } from "../data/reviews.ts";
 import { merged } from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -366,7 +367,10 @@ export const workflows: Route[] = [
     answer({ params: { id } }): TaskReview {
       if (!read().workflows?.runs.some((r) => r.id === id))
         throw new Refusal(404, "This workflow is no longer available.");
-      return reviews.get(id) ?? { reviews: [], findings: [] };
+      return {
+        ...(reviews.get(id) ?? { reviews: [], findings: [] }),
+        reports: reports.get(id) ?? [],
+      };
     },
   },
   {

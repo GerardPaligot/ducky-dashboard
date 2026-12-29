@@ -440,6 +440,14 @@ export function createGit(patience = 1) {
           ),
         ),
       ),
+    // The same commits as `from..to` in the log, the latest first.
+    commitsBetween: async (cwd: string, from: string, to: string) =>
+      lines(
+        await ask(
+          ...([cwd, forChanges, "log", "--format=%H %s"] as const),
+          ...["--end-of-options", `${from}..${to}`],
+        ),
+      ).map((row) => ({ id: row.slice(0, 40), title: row.slice(41) })),
     // A commit by its ID, which can be short, and how many lines it adds and removes.
     async sizeOf(cwd: string, commit: string) {
       const shown = await ask(

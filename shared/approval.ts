@@ -2,6 +2,7 @@
 // next.
 import { askRules } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
+import { runNothing } from "./final.ts";
 import { reasonLimit } from "./schema/checks.ts";
 import {
   type Design,
@@ -29,7 +30,8 @@ export const fillApproval = (prompt: string, address: string, key: string) =>
 export function approveMethod() {
   const call = `curl -sS -H "Authorization: Bearer ${blanks.key}" ${blanks.address}${approvePath}`;
   return [
-    "An Architect wrote the design of a task of this project. Nothing is built before its approval, and then another agent follows it, often with a weaker model.",
+    "An Architect wrote the design of a task of this project. Nothing is built before its approval, and then another agent follows it, often with a weaker model. " +
+      runNothing,
     `1. Read what Ducky knows with \`${call}\`: the task, the whole design with its version, the path of its worktree, and your earlier answers about it.`,
     "2. Read the task and the rules of the project, such as AGENTS.md or CLAUDE.md. Then read the code that the design is about. Check that what it says about the code is true, and that its steps are complete and in a possible order.",
     "3. Answer the open questions of the design yourself. If the recommended answers are right, they count with your approval. If another one is right, ask for changes, so that the design says it.",

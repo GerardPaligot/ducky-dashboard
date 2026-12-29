@@ -168,7 +168,8 @@ export const resultCheck = z.object({
   botId: z.uuid().optional(),
   at,
   // Absent until its agent answered, and when it gave no answer.
-  answer: z.enum(["merge", "back", "ask"]).optional(),
+  // "review" when it asked for a proof.
+  answer: z.enum(["merge", "back", "ask", "review"]).optional(),
   // It was decided without the owner, as the history of the setting counts it.
   alone: z.literal(true).optional(),
   // An agent got the work back, from the check or from the owner.

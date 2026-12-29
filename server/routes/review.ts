@@ -1,7 +1,14 @@
-import { type ZodError } from "zod";
+import { z, type ZodError } from "zod";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { sentFixes, sentReview } from "../../shared/schema/local.ts";
+import { sentReport } from "../../shared/schema/reports.ts";
 import { type Access } from "../access.ts";
+import {
+  describeReport,
+  howToReport,
+  receiveReport,
+  workOf,
+} from "../reports.ts";
 import {
   describeFixes,
   describeReview,
@@ -16,6 +23,8 @@ const reviews: Access = { only: "review" };
 
 const fixes: Access = { only: "fix" };
 
+const onlyReport = z.strictObject({ report: sentReport });
+
 const unreadable = ({ issues }: ZodError, how: object): Answer => ({
   status: 400,
   body: {
@@ -28,20 +37,32 @@ const unreadable = ({ issues }: ZodError, how: object): Answer => ({
   },
 });
 
-// All that the agents of a review in Ducky can do there. A new right is a new line here,
-// and needs a decision of the owner.
+// All that the agents of a review in Ducky can do there, and those that only send a report. A
+// new right is a new line here, and needs a decision of the owner.
 export const review: Routes = (ducky) => [
   {
     method: "GET",
     path: reviewPath,
     access: reviews,
-    answer: ({ review }) => describeReview(ducky, review!),
+    answer: ({ review }) =>
+      review!.only
+        ? describeReport(ducky, review!)
+        : describeReview(ducky, review!),
   },
   {
     method: "POST",
     path: reviewPath,
     access: reviews,
     answer({ review, value }) {
+      if (review!.only) {
+        const { data, error } = onlyReport.safeParse(value);
+        return data
+          ? receiveReport(ducky, review!, data.report)
+          : unreadable(
+              error,
+              howToReport(workOf(ducky, review!.requestId)!.profile),
+            );
+      }
       const { data, error } = sentReview.safeParse(value);
       return data
         ? receiveReview(ducky, review!, data)

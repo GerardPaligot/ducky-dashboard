@@ -1,5 +1,6 @@
 import "../../testing/setup.ts";
 import {
+  approvedPart,
   automatic,
   byHand,
   lead,
@@ -256,7 +257,9 @@ test("Without the replaced database, a workflow names its steps, and Resume brin
   await w.observe();
   assert.equal((await w.run()).unsure, undefined);
   const asked = (n: number) => w.state.sent[n];
-  assert.deepEqual(asked(1), asked(0));
+  // Each message has its own key for the report.
+  assert.equal(approvedPart(asked(1).prompt), approvedPart(asked(0).prompt));
+  assert.notEqual(asked(1).prompt, asked(0).prompt);
   w.end(writer);
   w.openPull(request, { conflicts: false });
   await w.observe();

@@ -106,3 +106,18 @@ test("a merged workflow says who merged it, and not that it stopped", () => {
   assert.deepEqual(over("you"), ["passed", "Merged by you", merge.reason]);
   assert.deepEqual(status(), ["waiting", "Workflow stopped", "It is over."]);
 });
+
+test("a check that asked for a proof says so, and what comes after", () => {
+  const answer = { kind: "back", at, reason: "Nobody measured it." } as const;
+  assert.equal(answerLabel(check({ answer })).label, "Send back");
+  assert.deepEqual(
+    answerLabel(check({ answer: { ...answer, points: ["One second."] } })),
+    { tone: "running", label: "Ask a reviewer" },
+  );
+  const over: CheckEvent = { kind: "outdated", at };
+  assert.match(eventText(over), /has a new commit/);
+  assert.equal(
+    eventText({ ...over, reported: true }),
+    "Its agent ended, so a new final check follows.",
+  );
+});

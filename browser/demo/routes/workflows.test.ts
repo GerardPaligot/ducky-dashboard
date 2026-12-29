@@ -38,7 +38,7 @@ test("the demo shows one task for each end of a final check, with an answer for 
   const { workflows }: Snapshot = await response.json();
   const [history] = workflows!.history!;
   assert.equal(history.last.length, 10);
-  assert.deepEqual([history.merge, history.agreed], [5, 3]);
+  assert.deepEqual([history.merge, history.agreed], [6, 3]);
   // The owner answered the question of an earlier check of the same commit.
   const [asked, now] = runOn(99).checks!;
   assert.deepEqual([asked.answer?.kind, asked.head], ["ask", now.head]);

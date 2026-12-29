@@ -160,7 +160,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 4px;
+  /* Nine lines and a long question still fit on a small computer. */
+  padding: 5.5px 4px;
   color: var(--dim);
   font-size: 12px;
   line-height: 20px;
@@ -208,6 +209,9 @@
   .task-now {
     margin-block: 12px;
     padding: 10px 12px;
+  }
+  .task-line > summary {
+    padding-block: 7px;
   }
   .task-line > [role="region"] {
     padding-left: 4px;

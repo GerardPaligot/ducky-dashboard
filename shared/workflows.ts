@@ -14,7 +14,13 @@ import {
   withUnsent,
 } from "./blocked.ts";
 import { botsOf } from "./bots.ts";
-import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
+import {
+  askOf,
+  checkLaunches,
+  checkState,
+  lastCheck,
+  mergingOf,
+} from "./final.ts";
 import { designJob, formatOf } from "./designs.ts";
 import { type Findings } from "./findings.ts";
 import {
@@ -51,7 +57,7 @@ import {
   type LocalWork,
   type ShownLocal,
 } from "./schema/local.ts";
-import { type Approving } from "./schema/checks.ts";
+import { type Approving, type Check } from "./schema/checks.ts";
 import {
   canPost,
   profileOf,
@@ -59,6 +65,7 @@ import {
   type ProfileId,
 } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import { type ShownReport } from "./schema/reports.ts";
 import { type Task } from "./schema/tasks.ts";
 import { orchestratorNames, type OrchestratorId } from "./schema/tools.ts";
 import { type PR } from "./schema/pulls.ts";
@@ -758,6 +765,8 @@ export function showRun(
   started: (requestId: string) => boolean = () => false,
   // Only for a review in Ducky.
   counts?: FindingCounts,
+  // What its bots say that they checked.
+  reports: ShownReport[] = [],
 ): ShownRun {
   const { open, review, fix, final, conflicts } = next;
   const opening = {
@@ -771,6 +780,7 @@ export function showRun(
     }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
     ...(final?.byYou && { byYou: true as const }),
+    ...(reports.length && { reports }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
       requestIds: conflicts.requestIds.filter(started),
@@ -1256,7 +1266,9 @@ export function runLabel(run: ShownRun): {
         fix: "Fixing the findings",
         final:
           checking === "sent"
-            ? "Finishing the work"
+            ? isAsked(last!)
+              ? "Asking a reviewer"
+              : "Finishing the work"
             : checking === "merge" || checking === "merging"
               ? // Ducky merges nothing there.
                 run.local?.stays
@@ -1292,6 +1304,12 @@ export function runLabel(run: ShownRun): {
     }
   }
 }
+
+// Whether its agent only looks for a proof. A text of the owner is other work.
+const isAsked = (check: Check) => {
+  const state = checkState(check);
+  return !!askOf(check) && state.kind === "sent" && state.text === undefined;
+};
 
 // What each step of a workflow became.
 export function stepState(run: ShownRun, id: StepId) {

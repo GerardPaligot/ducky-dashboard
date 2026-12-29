@@ -329,6 +329,8 @@ export async function publish(
     stays?: boolean;
     gate: () => string | undefined;
   },
+  // Completes the prompt just before the message. What it adds is only for the agent.
+  fill = (prompt: string) => prompt,
 ) {
   const error = (status: number, error: string) => ({
     status,
@@ -448,10 +450,14 @@ export async function publish(
     if (!projects.reservePublication(record, digest))
       return replay() ?? error(409, "This agent already has a request.");
     try {
-      const { account } = await orchestrator.send(agent, prompt, async () => {
-        await check();
-        pass();
-      });
+      const { account } = await orchestrator.send(
+        agent,
+        fill(prompt),
+        async () => {
+          await check();
+          pass();
+        },
+      );
       const confirmed: Publication = { ...record, status: "started" };
       projects.savePublication(confirmed);
       projects.rememberAccount(agentId, account);

@@ -34,6 +34,7 @@ import { type Context } from "./context.ts";
 import { designHistory } from "./design-checks.ts";
 import { withoutAddresses } from "./leads.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { describeReports, describeSkipped } from "./reports.ts";
 import { describeFinding } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { lastMessage, liveTalk, notChecked, wasMerged } from "./talks.ts";
@@ -228,6 +229,14 @@ export async function describeTalk(
     catalog.errors.length > 0 &&
       `Ducky could not list the agents of ${catalog.errors.map((id) => orchestratorNames[id]).join(" and ")}.`,
   ].filter((text) => typeof text === "string");
+  const reports =
+    run &&
+    (await describeReports(
+      ...([ducky, run, project] as const),
+      pr?.headRefOid ?? lastCheck(run)?.head ?? run.local?.commit,
+    ).catch(() => undefined));
+  if (run && !reports)
+    notRead.push("Ducky could not read the reports of the bots.");
   const { address } = ducky;
   return ok(
     withoutAddresses({
@@ -271,6 +280,8 @@ export async function describeTalk(
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
       findings: run?.next.local && local.findings(run.id).map(describeFinding),
+      reports,
+      skippedReviewers: run && describeSkipped(ducky, run),
       finalChecks: run?.checks?.map(describeEarlier),
       blockedAgents:
         blocks &&
@@ -420,6 +431,11 @@ async function perform(
           409,
           "The owner is here. Ask them, then send merge or back.",
         );
+      if (answer.answer === "review")
+        return refuse(
+          409,
+          "Only a final check can ask a reviewer. Send back what is missing, or ask for a new check.",
+        );
       if (!waits || !last!.answer)
         return refuse(
           409,
@@ -537,7 +553,10 @@ export const act = (ducky: Context, key: TalkKey, request: TalkRequest) =>
       ...{ at: new Date().toISOString(), do: request.do, once: request.once },
       text: textOf(request),
       ...(request.do === "answer" &&
-        request.answer.answer !== "ask" && { answer: request.answer.answer }),
+        request.answer.answer !== "ask" &&
+        request.answer.answer !== "review" && {
+          answer: request.answer.answer,
+        }),
     });
     return ok(done);
   });

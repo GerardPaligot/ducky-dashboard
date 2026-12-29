@@ -2,7 +2,7 @@
 // export share this, so a number is the same everywhere.
 import { hasCode } from "./tasks.ts";
 import { addCosts } from "./costs.ts";
-import { isAlone } from "./final.ts";
+import { askOf, isAlone } from "./final.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Check } from "./schema/checks.ts";
 import { type BotCost, type Cost, type ProjectCosts } from "./schema/costs.ts";
@@ -476,7 +476,8 @@ export function projectResults(
 export const toResultCheck = (
   check: Check,
 ): Omit<ResultCheck, "projectId" | "runId" | "botId"> => ({
-  ...{ id: check.requestId, at: check.at, answer: check.answer?.kind },
+  ...{ id: check.requestId, at: check.at },
+  answer: askOf(check) ? "review" : check.answer?.kind,
   alone: isAlone(check) || undefined,
   sent: check.events.some((e) => e.kind === "sent") || undefined,
   merged: check.events.flatMap((e) => (e.kind === "merged" ? e.by : [])).at(-1),
@@ -503,11 +504,12 @@ export function decisionsIn(
   const having = (answer?: ResultCheck["answer"]) =>
     all.filter((c) => c.answer === answer);
   const [merge, back, ask] = [having("merge"), having("back"), having("ask")];
+  const { length: review } = having("review");
   const { length: unanswered } = having();
   return {
     checks: all.length,
     ...{ merge: merge.length, back: back.length, ask: ask.length },
-    unanswered,
+    ...{ review, unanswered },
     answered: all.length - unanswered,
     alone: all.filter((c) => c.alone).length,
     // Each task once.

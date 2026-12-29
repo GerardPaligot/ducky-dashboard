@@ -3,14 +3,18 @@ import { codeName } from "../services/index.ts";
 import { isDeepStrictEqual } from "node:util";
 import { howToAsk } from "../shared/asking.ts";
 import {
+  askOf,
   checkPath,
   checkState,
   lastCheck,
   repairGoal,
+  reviewAsks,
+  timesAsked,
 } from "../shared/final.ts";
 import { acceptedIn, lessonsGoal } from "../shared/lessons.ts";
 import {
   decisionLimits,
+  pointLimits,
   reasonLimit,
   type Check,
   type Verdict,
@@ -21,8 +25,10 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { countFindings } from "../shared/local.ts";
 import { type CheckKey } from "./access.ts";
 import { type Context } from "./context.ts";
+import { decisionOn } from "./decisions.ts";
 import { stampOf } from "./findings.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
+import { describeAsks, describeReports, describeSkipped } from "./reports.ts";
 import { describeFinding } from "./reviews.ts";
 import { ok, refuse, type Answer, type Picture } from "./route.ts";
 import { type Catalog } from "./orchestrators/index.ts";
@@ -46,6 +52,10 @@ const always = { commit: "<commit>", reason: "…", decisions: ["…"] };
 export const howToAnswer = {
   send: "One of these as JSON, once.",
   merge: { answer: "merge", ...always },
+  review: {
+    ...{ answer: "review", points: ["…"], ...always },
+    reviewer: "<id of `canAsk`>",
+  },
   back: { answer: "back", to: '"findings" or "ci"', ...always },
   ask: {
     ...{ answer: "ask", because: howToAsk.because },
@@ -55,6 +65,9 @@ export const howToAnswer = {
   because: howToAsk.reasons,
   more: {
     message: "In recommend, only with send: what the author gets.",
+    points: `With review: ${pointLimits.count} at most, of ${pointLimits.length} characters. Each one says what to check and how it would be proved.`,
+    reviewer:
+      "With review: who checks the points. Without it, the bot that fixes the findings gets them, else the author. Ducky takes this answer only while `canAsk` is there.",
     question: "With back, for the owner once nothing is left to fix.",
     toTry:
       "With merge or ask, what you could not check and only the owner can, such as on a phone. Leave it out for a doubt or a choice, which goes in decisions.",
@@ -62,7 +75,7 @@ export const howToAnswer = {
   findings: [{ ids: ["<id>"], value: importance.options.join(" or ") }],
   rules: [
     "The commit is the head of the pull request that you checked.",
-    "Ducky refuses ask without one of the reasons in `because`. For anything else, decide yourself with merge or back.",
+    "Ducky refuses ask without one of the reasons in `because`. For anything else, decide yourself with one of the others.",
     `Each text has at most ${reasonLimit} characters. \`decisions\` has at most ${decisionLimits.count} sentences of ${decisionLimits.length} characters, and is empty if you decided nothing.`,
     "The images show the change as a test took them. Download each one with the same header to a temporary folder outside the worktree, then delete it. They prove nothing alone, and those of another commit can be wrong.",
     'Judge each finding by the problem in the code and not by what became of it. The value is "bug" for a real bug, "test" for a missing test, "improvement" for a small improvement, or "none" for no value. One row is one problem, with the IDs of every finding about it, also from another reviewer.',
@@ -124,20 +137,33 @@ function wasAlive(ducky: Context, key: CheckKey, catalog?: Catalog) {
   return alive;
 }
 
-// The answer as Ducky keeps it. What the findings are worth is kept elsewhere.
+// The answer as Ducky keeps it. What the findings are worth is kept elsewhere. An older
+// release reads the points for a reviewer as work that goes back.
 export const wordsOf = ({
   answer: kind,
   commit: _,
   findings: __,
   ...words
-}: Verdict) => ({
-  kind,
-  ...words,
-});
+}: Verdict) =>
+  kind === "review"
+    ? { ...words, kind: "back" as const, to: "findings" as const }
+    : { ...words, kind };
 
 function sameAnswer({ answer, head }: Check, value: Verdict) {
   const { at: _, ...known } = answer!;
   return value.commit === head && isDeepStrictEqual(known, wordsOf(value));
+}
+
+// What the code service has now. Undefined also when it does not answer.
+async function pullOf(
+  { projects, services }: Context,
+  { projectId, pull }: Run,
+) {
+  const project = projects.list().find((p) => p.id === projectId);
+  if (!pull || !project) return;
+  return services
+    .readOpenPR(project.repository, pull.number)
+    .catch(() => undefined);
 }
 
 export async function receiveVerdict(
@@ -156,7 +182,13 @@ export async function receiveVerdict(
   };
   const before = known();
   if (before) return before;
-  if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
+  const waits = waitingFor(ducky, key);
+  if (!waits || !(await isAlive(ducky, key))) return over();
+  // CI can fail after the check read it.
+  const ci =
+    value.answer === "review"
+      ? (await pullOf(ducky, waits.run))?.ci
+      : undefined;
   // Something can have happened while the tools answered.
   const meanwhile = known();
   if (meanwhile) return meanwhile;
@@ -167,6 +199,25 @@ export async function receiveVerdict(
       409,
       `This check is about the commit ${found.check.head}. Ducky did not take the answer.`,
     );
+  if (value.answer === "review") {
+    const { reviewer } = value;
+    if (ci === "failed")
+      return refuse(
+        409,
+        'CI failed, so nobody is asked for a proof. Send the work back with `"to":"ci"`, or ask the owner.',
+      );
+    if (timesAsked(found.run) >= reviewAsks)
+      return refuse(
+        409,
+        `The final checks of this work already asked ${reviewAsks} times for a proof. Decide with merge, back or ask, and name in \`decisions\` what is not checked.`,
+      );
+    const asks = describeAsks(ducky, found.run, ci);
+    if (reviewer && !asks?.reviewers.some((r) => r.id === reviewer))
+      return refuse(
+        409,
+        "This reviewer is not in `canAsk`. Take an ID from there, or leave it out.",
+      );
+  }
   const { findings } = value;
   try {
     if (findings !== undefined) ducky.resultEngine.judge(found.run, findings);
@@ -182,7 +233,8 @@ export async function receiveVerdict(
 
 export const describeEarlier = ({ head, answer, events }: Check) => ({
   commit: head,
-  answer: answer?.kind ?? "none",
+  answer: askOf({ answer }) ? "review" : (answer?.kind ?? "none"),
+  points: answer?.points,
   ...{ reason: answer?.reason, question: answer?.question },
   ...{ because: answer?.because, decisions: answer?.decisions },
   // Without another check, after what the owner said there.
@@ -199,9 +251,22 @@ export const describeEarlier = ({ head, answer, events }: Check) => ({
         ? event.reason
         : event.kind === "again"
           ? event.failed
-          : undefined,
+          : event.kind === "outdated" && event.reported
+            ? "The agent that was asked ended its turn."
+            : undefined,
   })),
 });
+
+// The approved design that the code follows. Undefined when Ducky cannot read it.
+function designOf({ designs, projects }: Context, { id }: Run) {
+  try {
+    const design = designs.ofWork(id);
+    const end = design && decisionOn(design, projects);
+    return end?.kind === "approved" ? { text: end.text } : "none";
+  } catch {
+    return;
+  }
+}
 
 const imagesPath = checkPath + "/screenshots/";
 
@@ -254,20 +319,29 @@ export async function describeCheck(
   const stays = run?.next.local?.stays;
   if (!run || !(run.pull || stays) || !check || !project) return over();
   const { pull } = run;
-  const pr =
-    pull &&
-    (await services
-      .readOpenPR(project.repository, pull.number)
-      .catch(() => undefined));
+  const pr = await pullOf(ducky, run);
   const work = {
     ...{ agents: catalog.agents, errors: {} },
     ...{ assignments: projects.allAssignments(), projects: projects.list() },
   };
+  // The code service has the text of the findings. Ducky only says what became of each one.
+  const found =
+    pull &&
+    (await services
+      .readFindings(project.repository, pull.number, "", "fresh")
+      .catch(() => undefined));
+  const threads = found && new Map(found.threads.map((t) => [String(t.id), t]));
   const findings =
     pull &&
     (await ducky.resultEngine
-      .toJudge(pull, project, pr && stampOf(pr, work))
+      .toJudge(pull, project, pr && stampOf(pr, work), found)
       .catch(() => undefined));
+  const reports = await describeReports(
+    ...([ducky, run, project, check.head] as const),
+  ).catch(() => undefined);
+  const isUnread = reports?.some(
+    ({ report }) => report !== "No report" && report.commitsAfter === "unread",
+  );
   let images: ReturnType<typeof describeImages> | "unread";
   try {
     images = pull && describeImages(ducky, pull.url, check.head);
@@ -278,7 +352,16 @@ export async function describeCheck(
   const [lastReview] = (run.next.review ?? [])
     .flatMap((r) => projects.assignment(r.requestId) ?? [])
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const design = designOf(ducky, run);
   const notRead = [
+    design === undefined &&
+      "Ducky could not read the design. Do not take it as work without one.",
+    !reports &&
+      "Ducky could not read the reports of the bots. Do not take it as no report.",
+    isUnread && "Ducky could not list the commits after a report.",
+    pull &&
+      !threads &&
+      "Ducky could not read which findings are resolved or answered.",
     pull &&
       !pr &&
       `Ducky could not read the pull request on ${codeName(project.repository)}.`,
@@ -339,7 +422,13 @@ export async function describeCheck(
         findings: ducky.local.findings(run.id).map(describeFinding),
         notes: ducky.local.reviews(run.id).flatMap((r) => r.note ?? []),
       },
-      findings,
+      findings: findings?.map((finding) => {
+        const { answered, resolved } = threads?.get(finding.id) ?? {};
+        return { ...finding, resolved, answered };
+      }),
+      ...{ design, reports },
+      skippedReviewers: describeSkipped(ducky, run),
+      canAsk: describeAsks(ducky, run, pr?.ci),
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(describeEarlier),

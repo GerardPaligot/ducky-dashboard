@@ -219,11 +219,15 @@ test("A review by hand of the same pull request writes in Ducky too", () => {
     ...{ baseRefName: "develop", headRefOid: sha("a") },
     review: "unknown" as const,
   };
-  const prompt = (runs: ShownRun[], number = 13) =>
+  const prompt = (
+    runs: ShownRun[],
+    number = 13,
+    profile: "reviewer" | "tester" = "reviewer",
+  ) =>
     launchPrompt(
       {
         ...{ requestId: uuid(50), projectId: project.id, orchestrator: "orca" },
-        ...{ profile: "reviewer", provider: "codex", instructions: "" },
+        ...{ profile, provider: "codex", instructions: "" },
         ...{ prNumber: number, revision: sha("a") },
       },
       {
@@ -234,6 +238,14 @@ test("A review by hand of the same pull request writes in Ducky too", () => {
     );
   assert.ok(prompt([run]).includes(localBlanks.key));
   assert.match(prompt([run]), /Fetch the PR head and check it out detached/);
+  // It sends no report, so its answer says what it did not check. A step has its report.
+  assert.match(prompt([run]), /could not check a part, add `"note"`/);
+  assert.match(
+    prompt([run], 13, "tester"),
+    /criteria were not tested.*add `"note"`/,
+  );
+  for (const profile of ["reviewer", "tester"] as const)
+    assert.doesNotMatch(steps([bot(2, profile)]).review![0].prompt, /"note"/);
   for (const other of [
     prompt([]),
     prompt([run], 14),
@@ -523,9 +535,13 @@ test("In Ducky, a review of the interface sends its answer also when nothing vis
   assert.doesNotMatch(text, /post nothing/);
 });
 
-test("In Ducky, a review of the app says which part it did not see", () => {
-  const said = (profile: ProfileId) =>
-    reviewRules({ profile, prNumber: 7, revision: "a".repeat(40) })
+test("In Ducky, a review of the app by hand says which part it did not see", () => {
+  // In a workflow, its report says it.
+  const said = (profile: ProfileId, byHand = true) =>
+    reviewRules(
+      { profile, prNumber: 7, revision: "a".repeat(40) },
+      ...([undefined, byHand] as const),
+    )
       .split("\n")
       .find((line) => line.includes('"note"'));
   assert.equal(
@@ -536,4 +552,5 @@ test("In Ducky, a review of the app says which part it did not see", () => {
     said("tester"),
     'If criteria were not tested, also because the product does not start, add `"note"`: how many and why, in one sentence.',
   );
+  assert.equal(said("interface-reviewer", false), undefined);
 });

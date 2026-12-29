@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { runNothing } from "./final.ts";
 import { lists, messages, rareMessages } from "./prompts.fixture.ts";
 
 // The messages of each use, in every place where it can start, as they were before a bot
@@ -14,7 +15,7 @@ const before: Record<string, string> = {
   "ci-fixer": "ec5f4d593a5e03e0",
   "conflict-fixer": "fdeb5413c05fce71",
   custom: "613f724799a9ac7d",
-  "final-checker": "e76b1efc78ffc425",
+  "final-checker": "51f8398190cd66f8",
   "final-fixer": "b7f404e3e513c913",
   "findings-fixer": "62e33b5251cc5242",
   investigator: "65a4f827b4e260f6",
@@ -47,12 +48,12 @@ const unblocking = {
 // The conversation of a task, where the final checks, the looks and the checks of a result
 // are messages.
 const talking = {
-  "task-lead": "a70fb79f977d1313",
-  "result-checker": "f074591c447f09cb",
+  "task-lead": "ae8f079b3d8faf0b",
+  "result-checker": "b1f3c5faf996ac97",
 };
 
 // The message about a design, in the same conversation.
-const approving = { "design-checker": "86b8e991bde1a6b4" };
+const approving = { "design-checker": "559bcd090b8fb12e" };
 
 // The use that learns from the reviews.
 const learning = { "lesson-finder": "05d6105a1be4bbb5" };
@@ -92,9 +93,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since.
 const everything = {
-  "GitHub Issues": "10f73555345bb269",
-  "Asana project": "207692ff6d2c0dd9",
-  "Asana parent task": "4b05b6c688115966",
+  "GitHub Issues": "b08a0dd8566f3e6d",
+  "Asana project": "d19fd70297c02cff",
+  "Asana parent task": "ff479c09ff3c10b1",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -107,4 +108,26 @@ test("Every message stays the same for each kind of task list", () => {
     ),
     everything,
   );
+});
+
+// The uses that only read what others did.
+const deciding = ["design-checker", "final-checker", "result-checker"];
+
+test("Who decides about work or a design is never asked to run something", () => {
+  const seen = new Set<string>();
+  for (const list of lists)
+    for (const [name, text] of [...messages(list), ...rareMessages(list)]) {
+      const [use, place] = name.split(", ");
+      // Each one is a message in the conversation of its task, so it never starts alone in a
+      // worktree of other agents, or outside a project.
+      if (!deciding.includes(use) || /^(global|shared)$/.test(place)) continue;
+      seen.add(use);
+      assert.ok(text.includes(runNothing), name);
+      assert.doesNotMatch(
+        text.replace(runNothing, ""),
+        /run (a|the|your) (test|check|build)|temporary copy|believe no report|to run something, use/i,
+        name,
+      );
+    }
+  assert.equal(seen.size, deciding.length);
 });

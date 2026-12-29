@@ -256,11 +256,12 @@ function TheWorkflow({ results, project, days }: Shown) {
 function TheChief({ results, project, days }: Shown) {
   const found = decisionsIn(results, project.id, days);
   const { agreed, alone, answered, ask, back, checks } = found;
-  const { merge, merged, unanswered } = found;
+  const { merge, merged, review, unanswered } = found;
   const code = hasCode(project);
   const facts: [string, ReactNode, string?][] = [
     [code ? "Merge" : "Finished", merge],
     ["Send back", back],
+    ...(review ? [["Ask a reviewer", review] as [string, number]] : []),
     [
       "Ask you",
       ask,

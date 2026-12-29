@@ -43,14 +43,14 @@ A reviewer that the owner starts later waits for whoever fixes the findings, and
 ## The keys
 
 - `launch` writes a new key in the prompt just before the start, as for a [final check](workflows.md#the-key-of-a-check). Only its hash is stored.
-- The key of a reviewer opens `/api/review`. The key of who fixes opens `/api/fixes`. Each works only on this Mac, for its own launch, while that agent works. The page token opens neither.
-- The key of a reviewer that is a step also needs the run at `review`. The one of a review that the owner started by hand works at any step. The key of who fixes works while its message is the last one, whatever the step is, because a later reviewer can start meanwhile. Neither works after the owner ended the workflow.
+- The key of a reviewer opens `/api/review`, and so does the key of each bot that only sends a [report](workflows.md#the-reports). A reviewer in Ducky sends its report beside its findings. The key of who fixes opens `/api/fixes`. Each works only on this Mac, for its own launch, while that agent works. The page token opens neither.
+- The key of a reviewer that is a step also needs the run at `review`. The one of a review that the owner started by hand, or that the last final check asked for, works at any step. The key of who fixes works while its message is the last one, whatever the step is, because a later reviewer can start meanwhile. Neither works after the owner ended the workflow.
 - The first answer counts. The same one again is a success, and another one is refused.
 - **Known limit.** It is not a sandbox. The agent runs with the rights of the owner. Ducky gives it no way to comment on GitHub, and only its prompt forbids it to go around that.
 
 ## What else reads them
 
-- The [final check](workflows.md#the-final-check) gets each finding with its answer.
+- The [final check](workflows.md#the-final-check) gets each finding with its answer. It gets the `note` of a review too, which only a prompt from before the reports asks for.
 - The [results](results.md) and the [lessons](lessons.md) read them beside the comments of GitHub, once the pull request is known. The ID of a comment on GitHub is a number, and the one of a finding is a text.
 - A [blocked agent](unblock.md) can also be at `commit`, `review` or `fix`. `placeOf` needs to know if the run is in Ducky, because the step after `code` is another one.
 - An older release cannot read these runs, so the first one raises the format of the database to 19.

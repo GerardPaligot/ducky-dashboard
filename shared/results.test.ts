@@ -620,13 +620,14 @@ test("The final checks of a project say how each one ended, and what the owner s
     checked(7, { answer: "merge", merged: "you", runId: uuid(51) }),
     checked(8),
     checked(9, { at: ago(8), answer: "back", alone: true }),
+    checked(10, { answer: "review", alone: true, sent: true }),
   ];
   const found = of({ checks });
   assert.deepEqual(decisionsIn(found, project, 7, now), {
-    ...{ checks: 8, merge: 3, back: 1, ask: 3, unanswered: 1 },
-    ...{ answered: 7, alone: 3, merged: 1, agreed: 1 },
+    ...{ checks: 9, merge: 3, back: 1, ask: 3, review: 1, unanswered: 1 },
+    ...{ answered: 8, alone: 4, merged: 1, agreed: 1 },
   });
-  assert.equal(decisionsIn(found, project, 30, now).checks, 9);
+  assert.equal(decisionsIn(found, project, 30, now).checks, 10);
   assert.equal(decisionsIn(found, uuid(8), 30, now).checks, 0);
 });
 

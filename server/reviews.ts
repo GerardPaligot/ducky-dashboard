@@ -5,6 +5,7 @@ import { pullAt } from "../shared/links.ts";
 import { privateNames, tasksIn } from "../services/index.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { randomBytes } from "node:crypto";
+import { lastCheck } from "../shared/final.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import {
   countFindings,
@@ -26,6 +27,7 @@ import {
   type SentFixes,
   type SentReview,
 } from "../shared/schema/local.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
@@ -34,6 +36,7 @@ import { type FixKey, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { type Git } from "./git.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
+import { problemsIn, toReport, workOf } from "./reports.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles, titlesOfRuns } from "./titles.ts";
@@ -41,13 +44,22 @@ import { isAtWork } from "./turns.ts";
 
 type Keys = Pick<Stores, "checks" | "projects" | "workflows">;
 
-// The task that this launch reviews: as one of its steps, or from its pull request.
+// Whether the last final check asked this launch for a proof.
+const isAsked = (run: Run, id: string) =>
+  !!lastCheck(run)?.events.some((e) => e.kind === "sent" && e.requestId === id);
+
+// The task that this launch reviews: as one of its steps, for a point of its last final check,
+// or from its pull request.
 function runOf({ projects, workflows }: Omit<Keys, "checks">, id: string) {
   const runs = workflows.runs().filter((r) => r.next.local);
   const own = runs.find((r) => r.next.review?.some((s) => s.requestId === id));
   if (own) return { run: own, isStep: true };
   const launch = projects.assignment(id);
-  if (!launch || launch.workflow || !canPost(launch.profile)) return;
+  if (!launch || !canPost(launch.profile)) return;
+  if (launch.workflow) {
+    const run = runs.find((r) => r.id === launch.workflow);
+    return run && isAsked(run, id) ? { run, isStep: false } : undefined;
+  }
   const project = projects.list().find((p) => p.id === launch.projectId);
   const run =
     project && runOfPull(pullAt(project.repository, launch.prNumber!), runs);
@@ -56,8 +68,13 @@ function runOf({ projects, workflows }: Omit<Keys, "checks">, id: string) {
 
 export function findReview(stores: Keys, key: string): ReviewKey | undefined {
   const requestId = stores.checks.ownerOf(hashOf(key));
-  const found = requestId && runOf(stores, requestId);
-  return found ? { runId: found.run.id, requestId } : undefined;
+  if (!requestId) return;
+  const found = runOf(stores, requestId);
+  if (found) return { runId: found.run.id, requestId };
+  const run = workOf(stores, requestId)?.run;
+  // The answers to the findings have an address of their own.
+  if (!run || run.local?.sends?.some((s) => s.requestId === requestId)) return;
+  return { runId: run.id, requestId, only: "report" };
 }
 
 // Only the last message has a key. Another one takes its place.
@@ -157,7 +174,7 @@ export function forgetTexts({
 
 export type ReviewedIn = () => ReturnType<typeof reviewedIn>;
 
-const over = () =>
+export const over = () =>
   refuse(401, "This step is over, so its answer changes nothing. Stop here.");
 
 const unchecked = (what: string) =>
@@ -171,8 +188,7 @@ const isReviewing = ({ dismissed, state }: Run) =>
   !dismissed && "step" in state && state.step === "review";
 
 // Whoever has the key of an agent that ended is not that agent.
-async function isAlive(ducky: Context, requestId: string) {
-  const record = ducky.projects.assignment(requestId);
+export async function isAlive(ducky: Context, record?: Assignment) {
   const catalog = await ducky.directory();
   return isAtWork(await ducky.workflowEngine.turnOf(record, catalog));
 }
@@ -263,6 +279,7 @@ export const howToReview = {
     },
   ],
   note: "…",
+  report: "Only if your first message asks for it, in its form.",
   rules: [
     `At most ${mostFound} findings, each with one problem. Without a finding, send an empty list.`,
     `A text and the note have one line and at most ${findingLimit} characters. The note, the line and secret are optional.`,
@@ -276,6 +293,7 @@ export const howToFix = {
     { id: "<id>", answer: "fixed", commit: "<full SHA of your commit>" },
     { id: "<id>", answer: "refused", reason: "…" },
   ],
+  report: "Only if your first message asks for it, in its form.",
   rules: [
     "One answer for each finding of this list, all in the same request.",
     "The commit is on the branch of the work, and came after the review.",
@@ -288,7 +306,10 @@ export async function describeReview(
   ducky: Context,
   key: ReviewKey,
 ): Promise<Answer> {
-  if (!reviewed(ducky, key) || !(await isAlive(ducky, key.requestId)))
+  if (
+    !reviewed(ducky, key) ||
+    !(await isAlive(ducky, ducky.projects.assignment(key.requestId)))
+  )
     return over();
   const found = reviewed(ducky, key);
   if (!found) return over();
@@ -313,16 +334,16 @@ export async function describeReview(
   );
 }
 
-type Problem = { at: string; problem: string };
+export type Problem = { at: string; problem: string };
 
-const incorrect = (error: string, problems: Problem[], how: object) => ({
+export const incorrect = (error: string, problems: Problem[], how: object) => ({
   status: 400,
   body: { error, problems, how },
 });
 
 // The titles of private tasks, which a pull request must not show. Without a code service,
 // only the owner reads the findings.
-const titlesFor = async (ducky: Context, project: DuckyProject) => {
+export const titlesFor = async (ducky: Context, project: DuckyProject) => {
   if (!hasCode(project)) return [];
   return tasksIn(project.tasks).private
     ? readTitles(
@@ -332,12 +353,12 @@ const titlesFor = async (ducky: Context, project: DuckyProject) => {
     : titlesOfRuns(ducky);
 };
 
-const uncheckedTitles = () =>
+export const uncheckedTitles = () =>
   unchecked(`the titles of the tasks in ${privateNames()}`);
 
 // The files that this commit has. Without an answer of Git, a name can only look more like
 // a secret.
-const filesAt = (
+export const filesAt = (
   { services }: Context,
   { sourceId }: DuckyProject,
   commit: string,
@@ -348,7 +369,7 @@ const filesAt = (
     .catch((): string[] => []);
 
 // The first answer counts. The same one again is a retry after a lost response.
-function repeated(known: string | undefined, digest: string) {
+export function repeated(known: string | undefined, digest: string) {
   if (!known) return;
   return known === digest
     ? ok()
@@ -366,8 +387,11 @@ export async function receiveReview(
   const before = known();
   if (before) return before;
   const first = reviewed(ducky, key);
-  if (!first || !(await isAlive(ducky, requestId))) return over();
-  const texts = value.findings.length > 0 || !!value.note;
+  if (!first || !(await isAlive(ducky, ducky.projects.assignment(requestId))))
+    return over();
+  const { report } = value;
+  const work = report && workOf(ducky, requestId);
+  const texts = value.findings.length > 0 || !!value.note || !!work;
   const [change, there, titles] = await Promise.all([
     readChange(ducky, first).catch(() => undefined),
     filesAt(
@@ -392,6 +416,12 @@ export async function receiveReview(
     const leak = leakOf(text, files, titles);
     return leak ? [{ at, problem: `It has ${leak}. Leave that out.` }] : [];
   });
+  if (work)
+    problems.push(
+      ...(await problemsIn(
+        ...([ducky, work, first.project, report, titles, "review"] as const),
+      )),
+    );
   if (problems.length)
     return incorrect(
       "Ducky did not take this review. Correct it and send it all again.",
@@ -415,6 +445,7 @@ export async function receiveReview(
       ...{ ...finding, id: `${requestId}.${i + 1}`, reviewer: requestId },
       ...(secret && { secret }),
     })),
+    work && toReport(requestId, work, report, value.findings.length),
   );
   return ok();
 }
@@ -435,7 +466,11 @@ export async function describeFixes(
   ducky: Context,
   key: FixKey,
 ): Promise<Answer> {
-  if (!asked(ducky, key) || !(await isAlive(ducky, key.send))) return over();
+  if (
+    !asked(ducky, key) ||
+    !(await isAlive(ducky, ducky.projects.assignment(key.send)))
+  )
+    return over();
   const found = asked(ducky, key);
   if (!found) return over();
   const { findings, run, send } = found;
@@ -493,14 +528,16 @@ export async function receiveFixes(
   const before = known();
   if (before) return before;
   const found = asked(ducky, key);
-  if (!found || !(await isAlive(ducky, key.send))) return over();
-  const { answers } = value;
+  if (!found || !(await isAlive(ducky, ducky.projects.assignment(key.send))))
+    return over();
+  const { answers, report } = value;
   const { project, run } = found;
+  const work = report && workOf(ducky, key.send);
   // Also those that the change removed.
   const commits = new Set(found.findings.map((f) => f.commit));
   if (run.local?.start) commits.add(run.local.start);
   const [titles, ...there] = await Promise.all([
-    answers.some((a) => a.answer === "refused")
+    work || answers.some((a) => a.answer === "refused")
       ? titlesFor(ducky, project).catch(() => undefined)
       : [],
     ...[...commits].map((commit) =>
@@ -527,6 +564,12 @@ export async function receiveFixes(
   for (const { id } of found.findings)
     if (!answers.some((a) => a.id === id))
       problems.push({ at: "answers", problem: `${id} has no answer.` });
+  if (work)
+    problems.push(
+      ...(await problemsIn(
+        ...([ducky, work, project, report, titles, "fixes"] as const),
+      )),
+    );
   try {
     problems.push(...(await checkCommits(ducky, found, value)));
   } catch {
@@ -540,6 +583,9 @@ export async function receiveFixes(
   const meanwhile = known();
   if (meanwhile) return meanwhile;
   if (!asked(ducky, key)) return over();
-  ducky.local.answer(key.send, digest, value);
+  ducky.local.answer(
+    ...([key.send, digest, value] as const),
+    work && toReport(key.send, work, report),
+  );
   return ok();
 }

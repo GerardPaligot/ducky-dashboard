@@ -3,7 +3,7 @@ import { privateNames, tasksOf } from "../services/index.ts";
 // the task is, and what Ducky writes on the issue.
 import { askRules, howToAsk } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
-import { quotedLines } from "./final.ts";
+import { quotedLines, runNothing } from "./final.ts";
 import { agentIdOf } from "./launches.ts";
 import { markerOf } from "./marker.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -126,7 +126,8 @@ export const goOnPrompt = (
 export function judgeMethod() {
   const read = `curl -sS -H "Authorization: Bearer ${judgeBlanks.key}" ${judgeBlanks.address}${judgePath}`;
   return [
-    "The agent of this task says that it finished, without a pull request. The task can be completed after your answer, so check the result yourself and believe no report.",
+    "The agent of this task says that it finished, without a pull request. The task can be completed after your answer, so compare what it says with the task and with what you read yourself. " +
+      runNothing,
     `1. Read what Ducky knows with \`${read}\`: the result, and the earlier answers.`,
     "2. Read the task and list its success criteria. If it has none, take them from its text.",
     "3. Compare the result with each criterion. Check its evidence in the code or where it says it is.",

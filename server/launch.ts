@@ -44,7 +44,12 @@ import { startsOnPull } from "../shared/schema/kinds.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
 import { type ReviewPlace } from "../shared/schema/local.ts";
 import { type Completion } from "../shared/schema/completions.ts";
-import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
+import {
+  canPost,
+  profileOf,
+  profiles,
+  type ProfileId,
+} from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
@@ -424,6 +429,13 @@ export type Planning = {
   local?: { branch: string; title: string; place?: string };
   // Completes the prompt of a review of the owner that writes in Ducky, for this task.
   fillReview?: (requestId: string, prompt: string, runId: string) => string;
+  // Adds to the prompt how its agent reports, for the first launch of a repair or of rules.
+  // Its agent also opens the pull request.
+  fillReport?: (
+    requestId: string,
+    prompt: string,
+    profile: ProfileId,
+  ) => string;
   // The commit of the base branch, for a fix of conflicts.
   baseRevision?: string;
   // The robot comments that its prompt names.
@@ -1334,6 +1346,9 @@ export async function launch(
     const filled =
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
+      (request.workflow && (repair || lessons)
+        ? planning.fillReport?.(requestId, complete, profile)
+        : undefined) ??
       complete;
     const input = {
       ...request,

@@ -23,7 +23,8 @@ export type Access =
   | { only: "design" }
   // Only the conversation of a task with the Chief of Staff, on this Mac, in the same way.
   | { only: "talk" }
-  // Only a reviewer of a task that is reviewed in Ducky, on this Mac, in the same way.
+  // Only a reviewer of a task that is reviewed in Ducky, or a bot that sends its report, on
+  // this Mac, in the same way.
   | { only: "review" }
   // Only who fixes the findings of that review, on this Mac, in the same way.
   | { only: "fix" }
@@ -47,8 +48,9 @@ export type DesignKey = { designId: string; checkId: string };
 // The conversation that a key belongs to, and the work that it is about.
 export type TalkKey = { talkId: string; work: string };
 
-// The review that a key belongs to.
-export type ReviewKey = { runId: string; requestId: string };
+// The review that a key belongs to. With `only`, it takes nothing but the report of a bot of a
+// workflow, which can also be one that writes code.
+export type ReviewKey = { runId: string; requestId: string; only?: "report" };
 
 // The message about the findings of a review that a key belongs to.
 export type FixKey = { runId: string; send: string };
@@ -95,7 +97,7 @@ export interface Gate {
   findDesignCheck(key: string): DesignKey | undefined;
   // The conversation of a task that has this key.
   findTalk(key: string): TalkKey | undefined;
-  // The review that this key can read about and send.
+  // The review that this key can read about and send, or the report that it can send.
   findReview(key: string): ReviewKey | undefined;
   // The findings that this key can read and answer.
   findFix(key: string): FixKey | undefined;
@@ -210,7 +212,7 @@ export async function admit(
               : findTalk(key)
                 ? "This key can only read about its task, and do there what the owner asks. Only the owner can do the rest, on the page."
                 : findReview(key)
-                  ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
+                  ? "This key can only send its review or report. Only the owner can do the rest, on the page."
                   : findFix(key)
                     ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
                     : findEnd(key)
@@ -259,7 +261,7 @@ export async function admit(
   if (reviews && !review)
     return refuse(
       401,
-      "This key is not valid any more. This review is over, so stop here.",
+      "This key is not valid any more. This review or report is over, so stop here.",
     );
   const fix = fixes && key ? findFix(key) : undefined;
   if (fixes && !fix)

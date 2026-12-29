@@ -371,14 +371,14 @@ await prove(async (demo) => {
   await found.getByRole("alert").getByText("could not read").waitFor();
   assert.equal(await found.getByRole("listitem").count(), 0);
   await shot("failed");
-  answer = { reviews: [], findings: [] };
+  answer = { reports: [], reviews: [], findings: [] };
   await found.getByRole("button", { name: "Retry" }).focus();
   await page.keyboard.press("Enter");
   await found.getByText("No bot has sent its review yet.").waitFor();
   await dialog.locator(".local-findings:focus").waitFor();
   assert.equal(await found.getByRole("alert").count(), 0);
   const review = { id: reviewer, runId: id, botId: listener.id, at, commit };
-  answer = { reviews: [review], findings: [] };
+  answer = { reports: [], reviews: [review], findings: [] };
   await reload();
   // Another bot can still find something.
   await found.getByText("Nothing found yet.").waitFor();
@@ -391,7 +391,7 @@ await prove(async (demo) => {
     ...{ id: reviewer + ".1", runId: id, reviewer, botId: listener.id },
     ...{ at, commit, type: "fix", file: "app/a.ts", text: "It never ends." },
   };
-  answer = { reviews: [review], findings: [problem] };
+  answer = { reports: [], reviews: [review], findings: [problem] };
   const note = "1 finding has no answer. Nobody fixes them in this project.";
   show({
     state: { kind: "waiting", step: "fix", you: true, note },
@@ -417,7 +417,7 @@ await prove(async (demo) => {
     ...{ id: reviewer + ".0", runId: id, reviewer, botId: listener.id },
     ...{ at, commit, type: "fix", answer: { kind: "fixed", at, commit } },
   };
-  answer = { reviews: [review], findings: [old] };
+  answer = { reports: [], reviews: [review], findings: [old] };
   await reload();
   await found.getByText("removes the texts 90 days after").waitFor();
   await found.getByText("Fixed", { exact: true }).waitFor();

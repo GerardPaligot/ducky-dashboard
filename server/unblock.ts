@@ -17,9 +17,10 @@ import {
   turnAnswer,
   wasRestarted,
 } from "../shared/blocked.ts";
-import { checkState, fillMissing, lastCheck } from "../shared/final.ts";
+import { askOf, checkState, fillMissing, lastCheck } from "../shared/final.ts";
 import { fillWorktree, launchPrompt } from "../shared/launch.ts";
 import { fillLocal, reviewSummary } from "../shared/local.ts";
+import { type ReportWay } from "../shared/reports.ts";
 import { hasRested } from "../shared/launches.ts";
 import {
   questionLimit,
@@ -40,7 +41,7 @@ import { type Planning } from "./launch.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
-import { giveKey } from "./reviews.ts";
+import { giveReport, reportersOf } from "./reports.ts";
 import { type Services } from "./services.ts";
 import { answeredBy, heardBy, silent, toTalk } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
@@ -360,13 +361,31 @@ export function createUnblock(
   ): string | undefined {
     const { conflicts, final, fix, local, open, review } = run.next;
     if (step === "code" || step === "design") return;
-    if (step === "commit") return fillBranch(local!.prompt, run.id, branch!);
-    // The key of its first message ended with its turn.
-    const again = (id: string, commit: string, prompt: string) =>
-      giveKey(
-        ...([stores, address(), id] as const),
+    // The key of its first message ended with its turn, so it gets another one.
+    const reporting = (id: string, prompt: string, way?: ReportWay) => {
+      const { use } = reportersOf(stores, run).find((r) => r.id === id) ?? {};
+      return use
+        ? giveReport(
+            ...([stores, address(), prompt] as const),
+            ...([{ requestId: id, runId: run.id, profile: use, way }] as const),
+          )
+        : prompt;
+    };
+    const again = (
+      id: string,
+      commit: string,
+      prompt: string,
+      way: ReportWay,
+    ) =>
+      reporting(
+        id,
         fillBranch(fillLocal(prompt, { commit }), run.id, branch!),
-        run.id,
+        way,
+      );
+    if (step === "commit")
+      return reporting(
+        local!.requestId,
+        fillBranch(local!.prompt, run.id, branch!),
       );
     const work = typeof here === "object" ? here.pull : pull;
     const { number, head } = (typeof work === "object" ? work : {}) as Pull;
@@ -381,40 +400,59 @@ export function createUnblock(
       );
     if (step === "fix" && !local) {
       const { findings } = projects.assignment(fix!.requestId)!;
-      return fill(
-        fix!.prompt,
-        findings?.map((f) => f.id),
+      return reporting(
+        fix!.requestId,
+        fill(
+          fix!.prompt,
+          findings?.map((f) => f.id),
+        ),
       );
     }
     if (step === "review" && !local) {
       const { worktreeId } = projects.assignment(launch!)!;
       const { prompt } = review!.find((r) => r.requestId === launch)!;
-      return fill(fillWorktree(prompt, worktreeId ? "shared" : "new"));
+      return reporting(
+        launch!,
+        fill(fillWorktree(prompt, worktreeId ? "shared" : "new")),
+      );
     }
     if (step === "fix") {
       const { commit, requestId } = run.local!.sends!.at(-1)!;
-      return again(requestId, commit, fix!.prompt);
+      return again(requestId, commit, fix!.prompt, "fixes");
     }
     if (step === "review") {
       const { revision, worktreeId } = projects.assignment(launch!)!;
       const { prompt } = review!.find((r) => r.requestId === launch)!;
       const seen = fillWorktree(prompt, worktreeId ? "shared" : "new");
-      return again(launch!, revision!, seen);
+      return again(launch!, revision!, seen, "review");
     }
     if (step === "open")
-      return fillLocal(fillBranch(open!.prompt, run.id, branch!), {
-        summary: local && reviewSummary(stores.local.findings(run.id)),
-      });
-    if (step === "conflicts") return fill(conflicts!.prompt);
+      return reporting(
+        open!.requestId,
+        fillLocal(fillBranch(open!.prompt, run.id, branch!), {
+          summary: local && reviewSummary(stores.local.findings(run.id)),
+        }),
+      );
+    if (step === "conflicts") {
+      const id = conflicts!.requestIds.findLast((id) =>
+        projects.assignment(id),
+      );
+      return reporting(id!, fill(conflicts!.prompt));
+    }
     const last = lastCheck(run)!;
     const state = checkState(last);
     if (state.kind !== "sent") return;
+    // It only looks for a proof, and another check follows without it.
+    if (askOf(last) && state.text === undefined) return;
     const { prompt } = final![state.to] ?? final!.author;
-    return fillMissing(
-      fill(prompt),
-      state.text === undefined
-        ? { by: "check", text: last.answer!.reason }
-        : { by: state.talk ? "talk" : "owner", text: state.text },
+    return reporting(
+      state.requestId,
+      fillMissing(
+        fill(prompt),
+        state.text === undefined
+          ? { by: "check", text: last.answer!.reason }
+          : { by: state.talk ? "talk" : "owner", text: state.text },
+      ),
     );
   }
 

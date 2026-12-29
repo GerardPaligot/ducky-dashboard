@@ -9,6 +9,12 @@ import {
   type LocalReview,
   type SentFixes,
 } from "../../shared/schema/local.ts";
+import {
+  localReport,
+  reportHead,
+  type LocalReport,
+  type ReportHead,
+} from "../../shared/schema/reports.ts";
 import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
@@ -36,6 +42,12 @@ export function openLocal(path: string) {
     CREATE TABLE IF NOT EXISTS localFixes (
       id TEXT PRIMARY KEY, digest TEXT NOT NULL
     ) STRICT;
+    -- What each bot of a workflow says that it checked, also on the code service.
+    CREATE TABLE IF NOT EXISTS localReports (
+      id TEXT PRIMARY KEY, runId TEXT NOT NULL, digest TEXT NOT NULL,
+      record TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS localReportsOf ON localReports(runId);
   `);
   const save = (value: LocalFinding) =>
     void db
@@ -48,15 +60,47 @@ export function openLocal(path: string) {
     return row && toFinding(row);
   };
   const digestOf = (
-    table: "localReviews" | "localFixes",
+    table: "localReviews" | "localFixes" | "localReports",
     id: string,
   ): string | undefined => {
     const row = db.prepare(`SELECT digest FROM ${table} WHERE id=?`).get(id);
     return row && z.string().parse(row.digest);
   };
+  // The first report of a launch counts.
+  const insertReport = (report: LocalReport, digest: string) =>
+    db
+      .prepare(
+        "INSERT INTO localReports VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+      )
+      .run(report.id, report.runId, digest, JSON.stringify(report)).changes ===
+    1;
   return {
+    // False when its launch has one already.
+    addReport: insertReport,
+    reportDigest: (id: string) => digestOf("localReports", id),
+    reports: (runId: string): LocalReport[] =>
+      db
+        .prepare("SELECT record FROM localReports WHERE runId=? ORDER BY rowid")
+        .all(runId)
+        .map((row) => localReport.parse(recordOf(row))),
+    // Those of every run at once, without reading the texts.
+    reportHeads(): Map<string, ReportHead[]> {
+      const heads = db
+        .prepare(
+          `SELECT json_remove(record, '$.checked', '$.notChecked', '$.criteria')
+            AS record FROM localReports ORDER BY rowid`,
+        )
+        .all()
+        .map((row) => reportHead.parse(recordOf(row)));
+      return Map.groupBy(heads, (r) => r.runId);
+    },
     // What a reviewer sent, once. False when it is here already.
-    addReview(review: LocalReview, digest: string, findings: LocalFinding[]) {
+    addReview(
+      review: LocalReview,
+      digest: string,
+      findings: LocalFinding[],
+      report?: LocalReport,
+    ) {
       const { id, runId } = review;
       if (digestOf("localReviews", id)) return false;
       transaction(db, () => {
@@ -67,13 +111,19 @@ export function openLocal(path: string) {
           db.prepare("INSERT INTO localFindings VALUES (?,?,?)").run(
             ...([value.id, runId, JSON.stringify(value)] as const),
           );
+        if (report) insertReport(report, digest);
       });
       return true;
     },
     reviewDigest: (id: string) => digestOf("localReviews", id),
     fixDigest: (id: string) => digestOf("localFixes", id),
     // The answers to one message, once.
-    answer(send: string, digest: string, { answers }: SentFixes) {
+    answer(
+      send: string,
+      digest: string,
+      { answers }: Pick<SentFixes, "answers">,
+      report?: LocalReport,
+    ) {
       if (digestOf("localFixes", send)) return false;
       const at = new Date().toISOString();
       transaction(db, () => {
@@ -91,6 +141,7 @@ export function openLocal(path: string) {
                 : { kind: "refused", at, reason: given.reason },
           });
         }
+        if (report) insertReport(report, digest);
       });
       return true;
     },
@@ -137,7 +188,8 @@ export function openLocal(path: string) {
       db
         .prepare(
           `SELECT runId FROM localFindings WHERE record ->> '$.text' IS NOT NULL
-          UNION SELECT runId FROM localReviews WHERE record ->> '$.note' IS NOT NULL`,
+          UNION SELECT runId FROM localReviews WHERE record ->> '$.note' IS NOT NULL
+          UNION SELECT runId FROM localReports WHERE record -> '$.checked' IS NOT NULL`,
         )
         .all()
         .map((row) => z.string().parse(row.runId)),
@@ -149,6 +201,9 @@ export function openLocal(path: string) {
         ).run(runId);
         db.prepare(
           "UPDATE localReviews SET record=json_remove(record, '$.note') WHERE runId=?",
+        ).run(runId);
+        db.prepare(
+          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria') WHERE runId=?",
         ).run(runId);
       });
     },

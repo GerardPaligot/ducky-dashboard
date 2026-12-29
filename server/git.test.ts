@@ -825,6 +825,7 @@ const calls: {
   blame: (git, cwd, head) => git.blame(cwd, head, "one.txt", ["1,1"]),
   mainline: (git, cwd) => git.mainline(cwd, "main"),
   after: (git, cwd, head) => git.after(cwd, head, "main"),
+  commitsBetween: (git, cwd, head) => git.commitsBetween(cwd, head, "main"),
   sizeOf: (git, cwd, head) => git.sizeOf(cwd, head),
   changedSince: (git, cwd, head) => git.changedSince(cwd, head),
   statusSince: (git, cwd, head) => git.statusSince(cwd, head),
@@ -1013,6 +1014,38 @@ test("The repository in memory answers every other question of the real Git", ()
     [],
   );
 });
+
+both(
+  "The commits between two others, the latest first",
+  async (side) => {
+    const { git } = side;
+    const root = side.at("between");
+    side.init(root);
+    const first = side.save(root, { "a.txt": "1" });
+    const [second, third] = ["Fix: the list | now", "Fix the name"].map(
+      (title, i) => {
+        side.write(root, { "a.txt": String(i + 2) });
+        side.add(root);
+        return side.commit(root, title);
+      },
+    );
+    return {
+      all: await git.commitsBetween(root, first, third),
+      one: await git.commitsBetween(root, second, third),
+      none: await git.commitsBetween(root, third, first),
+      unknown: await outcome(() =>
+        git.commitsBetween(root, "f".repeat(40), third),
+      ),
+    };
+  },
+  ({ all, none, one }) => {
+    assert.deepEqual(
+      all.map((c: { title: string }) => c.title),
+      ["Fix the name", "Fix: the list | now"],
+    );
+    assert.deepEqual([one.length, none], [1, []]);
+  },
+);
 
 both("The commits of a branch, and the size of each one", async (side) => {
   const { git } = side;

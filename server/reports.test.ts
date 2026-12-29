@@ -1,0 +1,388 @@
+import "../testing/setup.ts";
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test, type TestContext } from "node:test";
+import { fixesPath, reviewPath } from "../shared/local.ts";
+import { publishPrompt } from "../shared/publish.ts";
+import { type SentReport } from "../shared/schema/reports.ts";
+import {
+  ask,
+  back,
+  checkers,
+  answer,
+  checking,
+  keyOf,
+  mergeable,
+  reportOf,
+  sendsReport,
+  setMerger,
+} from "./final.fixture.ts";
+import { found, inFix, inReview, local } from "./local.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
+import { createDucky } from "./server.ts";
+import {
+  approvedPart,
+  automatic,
+  broken,
+  byHand,
+  lead,
+  mainAt,
+  unfilled,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
+
+const reviewing = { ...automatic, review: [uuid(2)] };
+
+const rows = async (w: Pick<World, "run">, id?: string) =>
+  ((await w.run(id)).reports ?? []).map(({ state, use }) => [use, state]);
+
+const takes = async (
+  w: Pick<World, "page" | "state">,
+  prompt: string,
+  report: SentReport,
+) => {
+  const { body, status } = await sendsReport(w, prompt, report);
+  assert.equal(status, 200, JSON.stringify(body));
+};
+
+// Until the review on GitHub, after the author opened the pull request.
+async function onGitHub(t: TestContext, settings = {}) {
+  const w = await world(t, { ...reviewing, ...settings });
+  const request = await w.reviewing(mergeable);
+  const [{ requestId: reviewer }] = request.workflow!.review!;
+  return Object.assign(w, { request, reviewer });
+}
+
+const promptOf = (w: World, id: string) =>
+  w.state.started.find((s) => s.requestId === id)!.prompt;
+
+test("Each bot of a workflow on GitHub sends one report", async (t) => {
+  const w = await world(t, reviewing);
+  const request = await w.launch();
+  w.write(request);
+  await w.observe();
+  // The first message has no key, because the author reports when it opens the pull request.
+  assert.equal(unfilled(w.state.started[0].prompt), request.prompt);
+  const opening = w.state.sent[0].prompt;
+  assert.ok(opening.startsWith(approvedPart(opening)));
+  assert.deepEqual(await rows(w), []);
+  w.openPull(request, mergeable);
+  const head = w.state.pull!.headRefOid;
+  await takes(w, opening, reportOf(head));
+  w.end(w.agent(request.requestId));
+  await w.observe();
+  const [{ requestId }] = request.workflow!.review!;
+  const review = promptOf(w, requestId);
+  assert.match(review, /`findings` is how many you reported/);
+  await takes(w, review, reportOf(head, { findings: 1 }));
+  assert.deepEqual(await rows(w), [
+    ["auto", "checked"],
+    ["reviewer", "checked"],
+  ]);
+  const [author, reviewer] = (await w.run()).reports!;
+  assert.deepEqual([author.by, reviewer.by], [uuid(1), uuid(2)]);
+  assert.deepEqual([author.findings, reviewer.findings], [undefined, 1]);
+});
+
+test("Each bot of a review in Ducky sends its report beside its answer", async (t) => {
+  const l = await local(t);
+  await l.writes();
+  const commit = l.commit();
+  await takes(l, l.state.sent[0].prompt, reportOf(commit));
+  l.says("Ready for review: " + commit);
+  await l.observe();
+  const review = await l.reviewKey();
+  const list = { findings: [found("The list is empty.")] };
+  // The commit that it reviewed, and no other one.
+  const wrong = { ...list, report: reportOf("f".repeat(40)) };
+  const refused = await ask(l, wrong, review, reviewPath);
+  assert.equal(refused.status, 400);
+  assert.equal(refused.body.problems[0].at, "report.commit");
+  assert.equal((await l.findings()).length, 0);
+  const sent = { ...list, report: reportOf(commit) };
+  assert.equal((await ask(l, sent, review, reviewPath)).status, 200);
+  l.end(l.agent(l.reviewers[0].requestId));
+  await l.observe();
+  const [{ id }] = await l.findings();
+  l.change();
+  const fix = l.commit("Fix it");
+  const answers = [{ id, answer: "fixed", commit: fix }];
+  const report = reportOf(fix, { checked: [], notChecked: [notRun] });
+  const body = { answers, report };
+  assert.equal((await ask(l, body, l.fixKey(), fixesPath)).status, 200);
+  l.end(l.author);
+  await l.observe();
+  const opening = l.state.sent.at(-1)!.prompt;
+  await takes(l, opening, reportOf(fix));
+  assert.deepEqual(await rows(l), [
+    ["auto", "checked"],
+    ["reviewer", "checked"],
+    ["findings-fixer", "unchecked"],
+    ["auto", "checked"],
+  ]);
+  // Ducky counts the findings itself.
+  const { reports } = await l.panel();
+  assert.deepEqual(
+    reports.map((r) => r.findings),
+    [undefined, 1, undefined, undefined],
+  );
+  assert.deepEqual(reports[1].checked, sent.report.checked);
+});
+
+const notRun = { what: "The page", why: "The browser does not start." };
+
+test("The author reports also after Open PR by hand", async (t) => {
+  const w = await world(t, { ...reviewing, openPR: false });
+  const request = await w.launch();
+  w.write(request);
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  const { agents } = await w.read();
+  const { id, unsent, updatedAt } = agents.find((a) => a.unsent)!;
+  const requestId = crypto.randomUUID();
+  const prompt = publishPrompt(unsent!, false);
+  const sent = { requestId, agentId: id, updatedAt, draft: false, prompt };
+  assert.equal((await w.post("publish", sent)).status, 200);
+  const [message] = w.state.sent;
+  assert.equal(approvedPart(message.prompt), approvedPart(prompt));
+  assert.notEqual(message.prompt, prompt);
+  w.openPull(request, mergeable);
+  await takes(w, message.prompt, reportOf(w.state.pull!.headRefOid));
+  assert.deepEqual(await rows(w), [["auto", "checked"]]);
+});
+
+test("Outside a workflow, a message and a review have no key", async (t) => {
+  const w = await world(t, { ...reviewing, openPR: false });
+  const request = await w.launch({ ...w.approved(), workflow: undefined });
+  w.write(request);
+  await w.observe();
+  const { agents } = await w.read();
+  const { id, unsent, updatedAt } = agents.find((a) => a.unsent)!;
+  const prompt = publishPrompt(unsent!, false);
+  const sent = { requestId: crypto.randomUUID(), agentId: id, updatedAt };
+  await w.post("publish", { ...sent, draft: false, prompt });
+  assert.equal(w.state.sent[0].prompt, prompt);
+  assert.ok(!promptOf(w, request.requestId).includes("Your report to Ducky"));
+});
+
+test("The first agent of a repair has its key at the start", async (t) => {
+  const w = await world(t, automatic);
+  w.state.health = mainAt("c", broken());
+  const request = await w.launch(w.repair());
+  const { prompt } = w.state.started[0];
+  assert.equal(approvedPart(prompt), request.prompt);
+  w.write(request);
+  w.set(w.agent(request.requestId), { status: "running" });
+  w.openPull(request, mergeable);
+  await takes(w, prompt, reportOf(w.state.pull!.headRefOid));
+  assert.deepEqual(await rows(w), [["auto", "checked"]]);
+});
+
+test("Who gets the work back reports too", async (t) => {
+  const w = await checking(t);
+  await answer(w, back);
+  await w.observe();
+  const { prompt } = w.state.sent.at(-1)!;
+  await takes(w, prompt, reportOf(w.state.pull!.headRefOid));
+  assert.deepEqual(await rows(w), [["final-fixer", "checked"]]);
+});
+
+test("Ducky refuses a report that it cannot keep, and says what to correct", async (t) => {
+  const w = await onGitHub(t);
+  const prompt = promptOf(w, w.reviewer);
+  const right = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  const secret = "ghp_" + "a1B2".repeat(9);
+  const [checked] = right.checked;
+  const cases: [Partial<SentReport>, string | undefined][] = [
+    [{ commit: "f".repeat(40) }, "report.commit"],
+    [{ findings: undefined }, "report.findings"],
+    [{ checked: [{ ...checked, how: secret }] }, "report.checked.0.how"],
+    [
+      { notChecked: [{ what: "All", why: "In /Users/somebody/app" }] },
+      "report.notChecked.0.why",
+    ],
+    [{ checked: [] }, undefined],
+    [{ checked: Array(20).fill({ ...checked, how: "x".repeat(299) }) }, ""],
+  ];
+  for (const [more, at] of cases) {
+    const { body, status } = await sendsReport(w, prompt, {
+      ...{ ...right, ...more },
+    });
+    assert.equal(status, 400, JSON.stringify(more).slice(0, 200));
+    assert.ok(body.how.rules.length);
+    if (at) assert.equal(body.problems[0].at, at);
+    assert.ok(!JSON.stringify(body).includes(secret));
+  }
+  assert.deepEqual(await rows(w), [["auto", "missing"]]);
+  // No finding is a good answer.
+  await takes(w, prompt, right);
+  assert.deepEqual((await rows(w)).at(-1), ["reviewer", "checked"]);
+});
+
+test("Only a file that Git has can look like a secret in a report", async (t) => {
+  const w = await world(t, reviewing);
+  const request = await w.launch();
+  const tree = join(w.trees, request.requestId);
+  const [kept, none] = ["users", "none"].map(
+    (name) => `db/20240101120000_${name}.sql`,
+  );
+  mkdirSync(join(tree, "db"));
+  writeFileSync(join(tree, kept), "1");
+  memory.add(tree);
+  memory.commit(tree, "Work");
+  w.end(w.agent(request.requestId));
+  w.openPull(request, mergeable);
+  await w.observe();
+  await w.observe();
+  const [{ requestId }] = request.workflow!.review!;
+  const about = (file: string) =>
+    reportOf(w.state.pull!.headRefOid, {
+      ...{ findings: 0 },
+      checked: [{ what: "The table", how: `Read ${file}:12.`, result: "Good" }],
+    });
+  const prompt = promptOf(w, requestId);
+  assert.equal((await sendsReport(w, prompt, about(none))).status, 400);
+  await takes(w, prompt, about(kept));
+});
+
+test("A Tester gives one line for each criterion", async (t) => {
+  const w = await world(t, reviewing);
+  const tester = { ...w.bots[1], kind: "tester" as const };
+  await w.post("bots", { type: "save", bots: [tester] });
+  w.bots[1] = tester;
+  const request = await w.reviewing(mergeable);
+  const [{ requestId }] = request.workflow!.review!;
+  const prompt = promptOf(w, requestId);
+  assert.match(prompt, /`criteria` has one line for each success criterion/);
+  const report = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  const { body, status } = await sendsReport(w, prompt, report);
+  assert.equal(status, 400);
+  assert.equal(body.problems[0].at, "report.criteria");
+  const criteria = [
+    { number: 1, about: "The order", state: "met" as const },
+    { number: 2, about: "On a phone", state: "not checked" as const },
+  ];
+  await takes(w, prompt, { ...report, criteria });
+  assert.deepEqual((await rows(w)).at(-1), ["tester", "partly"]);
+});
+
+test("The same report again is a success, and another one is not", async (t) => {
+  const w = await onGitHub(t);
+  const prompt = promptOf(w, w.reviewer);
+  const report = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  await takes(w, prompt, report);
+  await takes(w, prompt, report);
+  const other = await sendsReport(w, prompt, { ...report, findings: 2 });
+  assert.equal(other.status, 409);
+  // It has nothing more to read, and the end of its agent changes nothing.
+  const read = await ask(w, undefined, keyOf(prompt), reviewPath);
+  assert.equal(read.status, 401);
+  w.end(w.agent(w.reviewer));
+  w.pass(3);
+  await takes(w, prompt, report);
+});
+
+test("The key of a report ends with its agent", async (t) => {
+  const w = await onGitHub(t);
+  const prompt = promptOf(w, w.reviewer);
+  const read = () => ask(w, undefined, keyOf(prompt), reviewPath);
+  const { body, status } = await read();
+  assert.equal(status, 200);
+  assert.equal(body.commit, w.state.pull!.headRefOid);
+  assert.ok(body.how.report && body.how.rules.length);
+  w.end(w.agent(w.reviewer));
+  w.pass(3);
+  const report = reportOf(w.state.pull!.headRefOid, { findings: 0 });
+  assert.equal((await sendsReport(w, prompt, report)).status, 401);
+  assert.equal((await read()).status, 401);
+  await w.observe();
+  assert.deepEqual((await rows(w)).at(-1), ["reviewer", "missing"]);
+});
+
+test("The key of a report opens nothing else, and no review", async (t) => {
+  const w = await onGitHub(t);
+  const key = keyOf(promptOf(w, w.reviewer));
+  const { routes } = createDucky(w.services);
+  for (const { method, path } of routes) {
+    if (path === reviewPath) continue;
+    const body = method === "POST" ? {} : undefined;
+    const own = path.replace(/:\w+/, w.request.requestId);
+    const { status } = await ask(w, body, key, own);
+    // These take a key too, but another one.
+    const other =
+      /^\/api\/(blocked|check|design-check|end|fixes|judge|lead|lesson|talk)(\/|$)/;
+    assert.equal(status, other.test(path) ? 401 : 403, `${method} ${path}`);
+  }
+  const review = { findings: [found("The list is empty.")] };
+  assert.equal((await ask(w, review, key, reviewPath)).status, 400);
+});
+
+test("The Chief of Staff and a review of the owner have no report", async (t) => {
+  const w = await checking(t);
+  const [{ prompt }] = checkers(w);
+  assert.doesNotMatch(prompt, /Your report to Ducky/);
+  const second = await byHand(w, "reviewer");
+  assert.doesNotMatch(promptOf(w, second.requestId), /Your report to Ducky/);
+  assert.deepEqual(await rows(w), []);
+});
+
+test("Neither the key nor how to report is in what Ducky keeps", async (t) => {
+  for (const start of [inFix, onGitHub]) {
+    const { dbPath, state } = await start(t);
+    const reporting = [...state.started, ...state.sent]
+      .map((s) => s.prompt)
+      .filter((p) => p.includes("Your report to Ducky"));
+    assert.ok(reporting.length);
+    const db = new DatabaseSync(dbPath);
+    for (const { name } of db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+      .all()) {
+      const rows = JSON.stringify(db.prepare(`SELECT * FROM ${name}`).all());
+      assert.ok(!rows.includes("Your report to Ducky"), String(name));
+      for (const prompt of reporting)
+        assert.ok(!rows.includes(keyOf(prompt)), String(name));
+    }
+    db.close();
+    t.mock.timers.reset();
+  }
+});
+
+test("A bot that ends without a report has a row, and one at work has none", async (t) => {
+  const l = await inReview(t);
+  assert.deepEqual(await rows(l), [["auto", "missing"]]);
+  await l.reviews([found("The list is empty.")]);
+  await l.observe();
+  assert.deepEqual((await rows(l)).slice(1), [["reviewer", "missing"]]);
+  await l.fixes();
+  await l.observe();
+  assert.deepEqual((await rows(l)).slice(2), [["findings-fixer", "missing"]]);
+});
+
+test("An agent that starts again has a new key, unless its report came before", async (t) => {
+  for (const reports of [false, true]) {
+    const w = await world(t, { ...reviewing, final: lead });
+    const request = await w.launch();
+    w.write(request);
+    await w.observe();
+    await setMerger(w, "lead");
+    const [{ prompt }] = w.state.sent;
+    const commit = memory.id(join(w.trees, request.requestId), "HEAD");
+    if (reports) await takes(w, prompt, reportOf(commit));
+    // Ducky starts an agent that failed once more.
+    w.end(w.agent(request.requestId), { status: "failed" });
+    w.pass(3);
+    for (const _ of [1, 2, 3]) await w.observe();
+    assert.equal(w.state.sent.length, 2, JSON.stringify(await w.run()));
+    const again = w.state.sent[1].prompt;
+    assert.equal(again.includes("Your report to Ducky"), !reports);
+    if (!reports) {
+      assert.notEqual(keyOf(again), keyOf(prompt));
+      await takes(w, again, reportOf(commit));
+    }
+    t.mock.timers.reset();
+  }
+});

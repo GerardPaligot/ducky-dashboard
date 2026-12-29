@@ -13,6 +13,7 @@ import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type ShownReport } from "../../shared/schema/reports.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -27,6 +28,7 @@ import { read } from "../demo/state.ts";
 import { overviewOf } from "./held.ts";
 import { type LineId } from "./navigation.ts";
 import {
+  lastCommitOf,
   settle,
   stageOf,
   stepOf,
@@ -985,4 +987,64 @@ test("every task of the demo says on its screen what the lists say", () => {
     }
   }
   assert.ok(seen.size > 5, [...seen].join(", "));
+});
+
+test("the reports have one line after the decisions, once a bot ended", () => {
+  const report = (n: number, state: ShownReport["state"]): ShownReport => ({
+    ...{ id: "00000000-0000-4000-8000-00000000001" + n, state },
+    use: "reviewer",
+  });
+  const having = (...states: ShownReport["state"][]) =>
+    shown({
+      ...{ agents: [agent], prs: [pull] },
+      run: run(ready, {
+        ...{ checks: checked({}), reports: states.map((s, i) => report(i, s)) },
+      }),
+    });
+  assert.equal(line(having(), "reports"), undefined);
+  assert.equal(line(having("checked"), "reports"), "1 report");
+  assert.equal(
+    line(having("checked", "partly", "unchecked", "missing"), "reports"),
+    "3 reports · 1 not all checked · 1 with nothing checked · 1 without a report",
+  );
+  assert.equal(line(having("missing"), "reports"), "1 without a report");
+  const order = lines(having("checked"));
+  assert.equal(order.indexOf("reports"), order.indexOf("decisions") + 1);
+});
+
+test("the last commit is the one of the pull request, else the one in Ducky", () => {
+  const url = pull.url;
+  const lastOf = (more: Partial<ShownRun>, prs: PR[] = []) =>
+    lastCommitOf({ prs, run: run(ready, more) } as unknown as Parameters<
+      typeof lastCommitOf
+    >[0]);
+  const head = { ...pull, headRefOid: "b".repeat(40) };
+  const local = { commit, sends: [] as string[] } as ShownRun["local"];
+  assert.equal(lastOf({ local, pull: undefined }), commit);
+  assert.equal(
+    lastOf({ local, pull: { number: 7, url } }, [head]),
+    "b".repeat(40),
+  );
+  // The page does not have the pull request, so it does not guess.
+  assert.equal(lastOf({ local, pull: { number: 7, url } }), undefined);
+  // The commit of the review does not move after a fix, but the check knows the new one.
+  const fixing = { commit, sends: [agent.id] } as unknown as typeof local;
+  assert.equal(lastOf({ local: fixing, pull: undefined }), undefined);
+  const [check] = checked({});
+  const after = (...kinds: string[]) =>
+    [
+      { ...check, events: kinds.map((kind) => ({ kind })) },
+    ] as unknown as Check[];
+  assert.equal(
+    lastOf({ local: fixing, pull: undefined, checks: after() }),
+    check.head,
+  );
+  // The pull request was merged, so it is not in the list any more.
+  const merged = { local, pull: { number: 7, url } };
+  assert.equal(
+    lastOf({ ...merged, checks: after("merging", "merged") }),
+    check.head,
+  );
+  for (const kind of ["sent", "outdated"])
+    assert.equal(lastOf({ ...merged, checks: after(kind) }), undefined);
 });
