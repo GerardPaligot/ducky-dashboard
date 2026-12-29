@@ -31,6 +31,7 @@ const table: Record<KindId, Uses> = {
   simplifier: { task: ["code-simplifier"], pull: ["simplifier"] },
   reviewer: { pull: ["reviewer"] },
   tester: { pull: ["tester"] },
+  designer: { pull: ["interface-reviewer"] },
   documenter: {
     task: ["docs-writer"],
     pull: ["docs-reviewer", "docs-updater"],

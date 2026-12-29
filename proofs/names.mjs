@@ -64,6 +64,7 @@ await proveDemo(async (demo) => {
 
   await agentsOf("browser");
   assert.deepEqual((await titles()).sort(), [
+    "Add shortcuts to the… · Designer",
     "Add shortcuts to the… · Guardian",
     "Add shortcuts to the… · Implementer",
     "Assistant",

@@ -61,4 +61,29 @@ The rules are in the [guide to focus](https://developer.android.com/develop/ui/v
 
 Older problems: some
 `,
+  // The parts that the prompt of a review of the interface asks for.
+  "demo-designer": `## Findings
+
+1. **fix(downloads): use the icon of the other shortcuts.** On the **Downloads** screen, the new entry of the menu has a plus. The same action on the **Bookmarks** screen has \`ic_shortcut_24\`, and a plus there means a new folder. Use \`ic_shortcut_24\`.
+2. **fix(downloads): confirm like the other screens.** On the **Downloads** screen, a toast says that the shortcut was added. The **Bookmarks** screen says it in a snackbar with **Undo**. Use the same snackbar.
+
+## The design
+
+- I compared the change with “Downloads menu” in Figma, which the task names.
+- The task also names “Downloads on a tablet”. I could not open it, because my account has no access to that file. On a tablet, I compared with the app only.
+- **For you to choose:** “Downloads menu” puts the new entry first. The app puts it last on **Bookmarks** and **History**. The change follows the design, so this is not a finding.
+
+## What I saw
+
+| Screen | Sizes | Themes |
+| --- | --- | --- |
+| Downloads, with files and empty | Phone and tablet | Light and dark |
+| The menu of Downloads | Phone and tablet | Light and dark |
+
+I compared them with the same screens of the base branch, and with **Bookmarks** and **History**.
+
+## What I did not see
+
+- The message when the launcher refuses a shortcut. The launcher of the emulator always accepts.
+`,
 };

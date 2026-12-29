@@ -36,7 +36,7 @@ import {
   type About,
 } from "../shared/results.ts";
 import { talkJob } from "../shared/talks.ts";
-import { testsProduct } from "../shared/testing.ts";
+import { gapOf } from "../shared/testing.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -686,10 +686,10 @@ export function createResults(
           .sort((a, b) => parseFloat(a.id) - parseFloat(b.id)),
       ]) {
         const step = launch ? stepOfId.get(launch) : undefined;
-        // Anybody can copy a mark, so it has to fit. The text of a test is about what it
-        // did not try.
+        // Anybody can copy a mark, so it has to fit. The text of some reviews is about
+        // what they did not try or see.
         const fits = step?.pull === number && canPost(step.use);
-        if (fits && review && testsProduct(step.use)) continue;
+        if (fits && review && gapOf(step.use)) continue;
         const { byYou, importance, problem } = settled.get(id) ?? {};
         findings.push({
           ...{ id, pull: number, at, fate, commit, lines, importance, problem },
@@ -819,7 +819,7 @@ export function createResults(
       }
       return findingsOf(key).flatMap(({ id, launch, review }) => {
         const use = launch && projects.assignment(launch)?.profile;
-        return review && use && testsProduct(use)
+        return review && use && gapOf(use)
           ? []
           : {
               id,

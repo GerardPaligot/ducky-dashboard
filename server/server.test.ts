@@ -1601,11 +1601,12 @@ test("A Guardian reviews a PR from a fork with comments, and does nothing else o
   ]);
 });
 
-test("A PR from a fork is never tested or simplified, because the agent runs its code", async (t) => {
+test("A PR from a fork is never tested, looked at or simplified, because the agent runs its code", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
-  const launch = async (profile: "tester" | "simplifier", taskId?: string) => {
+  const uses = ["tester", "interface-reviewer", "simplifier"] as const;
+  const launch = async (profile: (typeof uses)[number], taskId?: string) => {
     const detail = await f.get("projects/" + project.id);
     const request: LaunchRequest = {
       requestId: crypto.randomUUID(),
@@ -1625,7 +1626,7 @@ test("A PR from a fork is never tested or simplified, because the agent runs its
   // Without an answer about its origin, it can be a fork.
   for (const isCrossRepository of [true, undefined]) {
     Object.assign(f.toolsPR, { isCrossRepository });
-    for (const profile of ["tester", "simplifier"] as const)
+    for (const profile of uses)
       for (const taskId of [undefined, "42"]) {
         const refused = await launch(profile, taskId);
         assert.equal(refused.status, 409);
@@ -1634,10 +1635,10 @@ test("A PR from a fork is never tested or simplified, because the agent runs its
   }
   assert.deepEqual(f.titles, []);
   f.toolsPR.isCrossRepository = false;
-  assert.equal((await launch("tester")).status, 200);
-  assert.equal((await launch("simplifier")).status, 200);
+  for (const profile of uses) assert.equal((await launch(profile)).status, 200);
   assert.deepEqual(f.titles, [
     "Bound work · Test the change",
+    "Bound work · Review the interface",
     "Bound work · Find the code to remove",
   ]);
 });

@@ -424,6 +424,26 @@ test("A tester works next to a reviewer, and its findings go to the fix", () => 
   assert.equal(next.fix!.profile, "findings-fixer");
 });
 
+test("A Designer reviews next to the others, also for a task without a design", () => {
+  const looking = bot(5, "interface-reviewer", { comments: true });
+  const next = steps(saved({ review: [reviewer.id, looking.id] }), [
+    reviewer,
+    looking,
+  ]);
+  assert.deepEqual(
+    next.review!.map((r) => [r.profile, r.withDesign]),
+    [
+      ["reviewer", undefined],
+      ["interface-reviewer", undefined],
+    ],
+  );
+  assert.match(
+    next.review![1].prompt,
+    /each changed screen[\s\S]*You may publish[\s\S]*a changed screen was not seen/,
+  );
+  assert.equal(next.fix!.profile, "findings-fixer");
+});
+
 test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", reviewer), undefined);
   assert.equal(misfit("fix", fixer), undefined);
@@ -437,11 +457,12 @@ test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "simplifier")), undefined);
   assert.equal(misfit("review", bot(5, "tester")), undefined);
+  assert.equal(misfit("review", bot(5, "interface-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "docs-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "security-reviewer")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Documenter or Guardian. Bot 5 is a Challenger.",
+    "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Designer, Documenter or Guardian. Bot 5 is a Challenger.",
   );
 });
 

@@ -71,6 +71,9 @@ export const endings = 24;
 // Until this format, every project had an agent tool, a list of tasks and a code service.
 export const onThisMac = 25;
 
+// Until this format, no bot looked at the interface.
+const screens = 26;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ answer, asked, events, step }: Block) =>
@@ -97,10 +100,14 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "task-lead": talks,
   "design-checker": designs,
   "result-checker": endings,
+  "interface-reviewer": screens,
 };
 
 // The same for each kind, without those that came with the kinds.
-const kindsSince: Partial<Record<KindId, number>> = { guardian: security };
+const kindsSince: Partial<Record<KindId, number>> = {
+  guardian: security,
+  designer: screens,
+};
 
 export const raiseForBot = (db: DatabaseSync, { kind }: { kind: KindId }) =>
   raiseFormat(db, kindsSince[kind] ?? withKinds);

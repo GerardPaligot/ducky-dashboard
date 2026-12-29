@@ -99,6 +99,20 @@ for (const [name, store] of Object.entries(withGuardian))
     assert.equal(s.version(), 18);
   });
 
+test("A review of the interface needs a newer release, in a workflow and alone", () => {
+  const alone = { profile: "interface-reviewer", prompt: "" } as ApprovedLaunch;
+  const next = { profile: "auto", prompt: "", workflow: { review: [alone] } };
+  for (const launch of [alone, next as ApprovedLaunch]) {
+    const db = new DatabaseSync(":memory:");
+    raiseForLaunch(db, launch);
+    assert.equal(formatOf(db), 26);
+    db.close();
+    // A restore leaves it out of the copy of the release before.
+    assert.equal(knowsLaunch(25, launch), false);
+    assert.equal(knowsLaunch(26, launch), true);
+  }
+});
+
 const fixesIt = { profile: "security-fixer", bot: undefined } as const;
 
 const ofGuardian: Record<string, (s: Studio) => Promise<unknown>> = {

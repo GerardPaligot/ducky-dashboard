@@ -116,6 +116,22 @@ const downloadsPatches: Record<string, Patches> = {
 +}
 `,
   },
+  // The same for these two.
+  "demo-designer": {
+    "app/src/main/res/menu/downloads_with_shortcuts.xml": `@@ -0,0 +1,6 @@
++<menu xmlns:android="http://schemas.android.com/apk/res/android">
++    <item
++        android:id="@+id/add_shortcut"
++        android:icon="@drawable/ic_add_24"
++        android:title="@string/downloads_add_shortcut" />
++</menu>
+`,
+    [downloads + "ShortcutMenu.kt"]: `@@ -0,0 +1,3 @@
++fun DownloadsActivity.confirmShortcut() {
++    Toast.makeText(this, R.string.shortcut_added, Toast.LENGTH_SHORT).show()
++}
+`,
+  },
 };
 
 function list(patches: Patches): AgentChanges {

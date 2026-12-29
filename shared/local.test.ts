@@ -12,6 +12,7 @@ import {
   reviewSummary,
   secretNote,
   unansweredIn,
+  reviewRules,
 } from "./local.ts";
 import { type Bot } from "./schema/bots.ts";
 import { kindFor } from "./schema/kinds.ts";
@@ -511,4 +512,28 @@ test("What refuses a bot names the trigger as the project knows it", () => {
   assert.match(removeFirst(4, 3, true), /^“The work is committed” has 4/);
   // The others have the same name everywhere.
   assert.match(misfit("fix", reviewer, true)!, /“A review has findings” needs/);
+});
+
+test("In Ducky, a review of the interface sends its answer also when nothing visible changed", () => {
+  const [{ prompt: text }] = steps([bot(2, "interface-reviewer")]).review!;
+  assert.match(text, /If nothing is visible, start and report nothing/);
+  // Ducky waits for an empty list, and "post" means "send to Ducky" there.
+  assert.match(text, /"post" means "send to Ducky"/);
+  assert.match(text, /Without a finding, send `\{"findings":\[\]\}`/);
+  assert.doesNotMatch(text, /post nothing/);
+});
+
+test("In Ducky, a review of the app says which part it did not see", () => {
+  const said = (profile: ProfileId) =>
+    reviewRules({ profile, prNumber: 7, revision: "a".repeat(40) })
+      .split("\n")
+      .find((line) => line.includes('"note"'));
+  assert.equal(
+    said("interface-reviewer"),
+    'If a changed screen was not seen, also if the app does not start, add `"note"`: which and why, in one sentence.',
+  );
+  assert.equal(
+    said("tester"),
+    'If criteria were not tested, also because the product does not start, add `"note"`: how many and why, in one sentence.',
+  );
 });

@@ -33,7 +33,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { talkJob } from "../../shared/talks.ts";
 import { teamName } from "../../shared/team.ts";
-import { testsProduct } from "../../shared/testing.ts";
+import { reviewsInterface, testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
@@ -367,6 +367,13 @@ export function BotForm({
           <small>
             If the project does not explain how to start the app with test data
             and how to take a screenshot of it, write it here.
+          </small>
+        )}
+        {usesOf(kind).some(reviewsInterface) && (
+          <small>
+            It looks at the screens of the app. The technical design of a task
+            comes from an Architect. If the project does not explain how to
+            start the app with test data, write it here.
           </small>
         )}
         {chats && (

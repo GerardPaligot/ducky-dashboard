@@ -6,7 +6,7 @@ import { type ProfileId } from "./schema/profiles.ts";
 export const reviewsArchitecture = (profile?: ProfileId) =>
   profile === "architecture-reviewer";
 
-// Stands for how its agent gets the approved design, which Ducky knows only at the start.
+// Stands for how the agent of a review gets the approved design, which Ducky knows only at the start.
 export const approvedBlank = "<how to read the approved design>";
 
 const others = "Check the other points";
