@@ -1,0 +1,530 @@
+import { hasCode } from "../shared/tasks.ts";
+import { randomUUID } from "node:crypto";
+import { botsOf } from "../shared/bots.ts";
+import { firstOf, launchPrompt, unreadCommenter } from "../shared/launch.ts";
+import { occupiedBy } from "../shared/occupied.ts";
+import { inOrder, stepUse } from "../shared/roadmaps.ts";
+import { rulesOf } from "../shared/rules.ts";
+import { taskIds } from "../shared/links.ts";
+import { type Bot } from "../shared/schema/bots.ts";
+import {
+  approvedLaunch,
+  type ApprovedLaunch,
+  type LaunchRequest,
+} from "../shared/schema/launch.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
+import {
+  roadmap as schema,
+  type Proposal,
+  type ProposedStep,
+  type Roadmap,
+  type Step,
+} from "../shared/schema/roadmaps.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { provider } from "../shared/schema/tools.ts";
+import { pausedReason } from "../shared/services.ts";
+import { tasksOf } from "../services/index.ts";
+import {
+  botsAt,
+  canFollow,
+  designerAt,
+  designRequest,
+  stepsAfter,
+  followedBy,
+} from "../shared/workflows.ts";
+import { type Agents } from "./agents.ts";
+import { waitingDesigns } from "./decisions.ts";
+import { type DesignEngine } from "./designs.ts";
+import { readyAgents } from "./launch.ts";
+import { findLinked, seenBy } from "./linked.ts";
+import { uncheckedTools } from "./messages.ts";
+import {
+  defaultBranch,
+  type Catalog,
+  noDefaultBranch,
+  branchOf,
+} from "./orchestrators/index.ts";
+import { Refusal } from "./refusal.ts";
+import { readOthers } from "./others.ts";
+import {
+  apart,
+  digest,
+  isFixed,
+  keepsOldUse,
+  misshaped,
+  wantedOf,
+} from "./roadmaps-shape.ts";
+import { errorIn } from "./route.ts";
+import { type Services } from "./services.ts";
+import { NotThere, Withheld } from "./sources/roles.ts";
+import { inBatches } from "./sources/cache.ts";
+import { type Stores } from "./storage/index.ts";
+
+// A source that does not answer. It says nothing about the plan.
+export class Unread extends Error {}
+
+// How often a proposal is compared with its tasks and its teammates while it waits.
+// Opening its prompts and approving it always compare.
+const checkedEvery = 5 * 60_000;
+
+const taskChanged = "Its task changed.";
+
+// Checks each step of a plan, and prepares its launch.
+export function createPreparing(
+  services: Services,
+  stores: Stores,
+  linkedAgents: Agents["linkedAgents"],
+  start: DesignEngine["start"],
+) {
+  const { bots, plans, projects, roadmaps, workflows } = stores;
+
+  const checkedAt = new Map<string, number>();
+
+  // Everything that the launch form also checks. A failed read is no answer.
+  async function check(
+    value: ApprovedLaunch,
+    catalog: Catalog,
+    // Its bot was compared already.
+    approvedBot?: boolean,
+  ) {
+    const answer = await start(value, catalog, { check: true, approvedBot });
+    const error = errorIn(answer);
+    if (answer.status === 502) throw new Unread(error);
+    return error;
+  }
+
+  async function readTask(taskId: string, project: DuckyProject) {
+    try {
+      const task = await services.readTaskDetail(
+        taskId,
+        project.repository,
+        project.tasks,
+      );
+      return {
+        task,
+        problem: task.completed ? "Its task is already done." : undefined,
+      };
+    } catch (error) {
+      if (error instanceof NotThere) return { problem: error.task };
+      if (
+        error instanceof Withheld ||
+        (error instanceof Refusal && error.status !== 502)
+      )
+        return { problem: error.message };
+      throw new Unread(`Ducky cannot check ${tasksOf(taskId).name}.`);
+    }
+  }
+
+  // What is the same for every step of a plan.
+  async function readGround(
+    project: DuckyProject,
+    catalog: Catalog,
+    // The tasks of the steps that can still start.
+    tasks: string[],
+  ) {
+    const paused = pausedReason(project, "code", "tasks");
+    if (paused) throw new Unread(paused);
+    const seen = seenBy(project, catalog);
+    if (seen.errors.length) throw new Unread(uncheckedTools(seen));
+    const base = await defaultBranch(services.git, project.sourceId).catch(
+      () => {
+        throw new Unread("Ducky cannot check Git.");
+      },
+    );
+    if (!base) throw new Refusal(409, noDefaultBranch(hasCode(project)));
+    const workflow = followedBy(project, workflows.list());
+    const designer = designerAt(workflow, bots.list());
+    const reviewers = workflow.on
+      ? botsAt("review", workflow, bots.list())
+      : [];
+    const place = workflows.placeOf(project.sourceId);
+    const inDucky = !hasCode(project) || place.in === "ducky";
+    const comments =
+      !inDucky && reviewers.some((b) => b.comments)
+        ? await services.readCommenter(project.repository).catch(() => {
+            throw new Unread(unreadCommenter(project.repository));
+          })
+        : undefined;
+    // The same facts as just before the start, or a step could stop for what the owner
+    // did not see here.
+    const others = await readOthers(
+      ...[services, linkedAgents(catalog), catalog, project, tasks],
+    );
+    if ("unread" in others) throw new Unread(others.unread);
+    return {
+      ...{ project, catalog, workflow, reviewers, comments, seen: others },
+      designer,
+      local: inDucky ? { summary: place.summary } : undefined,
+      base: branchOf(base),
+      assignments: projects.allAssignments(),
+      rules: workflows.rules(),
+    };
+  }
+
+  type Ground = Awaited<ReturnType<typeof readGround>>;
+
+  const promptFor = (request: LaunchRequest, project: DuckyProject) =>
+    launchPrompt(request, {
+      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      projects: [project],
+    });
+
+  // The launch that the owner approves. It keeps its IDs, so the same plan stays the same.
+  function launchFor(
+    { taskId, direction, without }: ProposedStep,
+    bot: Bot,
+    profile: ProfileId,
+    ground: Ground,
+    known?: ApprovedLaunch,
+  ): ApprovedLaunch {
+    const { base, comments, local, project, reviewers, workflow } = ground;
+    const work: LaunchRequest = {
+      requestId: known?.requestId ?? randomUUID(),
+      ...{ projectId: project.id, taskId, profile },
+      ...bot.settings,
+      bot: { id: bot.id, instructions: bot.instructions },
+      ...{ includeRelated: false, instructions: direction },
+    };
+    const designs = canFollow(work) ? ground.designer : undefined;
+    const designer =
+      designs && !without
+        ? designRequest(
+            ...([work, designs, direction] as const),
+            known?.designer?.requestId ?? randomUUID(),
+          )
+        : undefined;
+    // The design holds the direction of the lead then.
+    const request: LaunchRequest = designer
+      ? { ...work, instructions: "", design: { kind: "follow" } }
+      : work;
+    const { open, review, fix, conflicts } = known?.workflow ?? {};
+    return approvedLaunch.parse({
+      ...request,
+      prompt: promptFor(request, project),
+      designer: designer && {
+        ...designer,
+        prompt: promptFor(designer, project),
+      },
+      undesigned: designs && without,
+      workflow:
+        workflow.on && canFollow(request)
+          ? stepsAfter(request, {
+              ...{ workflow, bots: bots.list(), project, base, comments },
+              local,
+              ids: {
+                commit: known?.workflow?.local?.requestId ?? randomUUID(),
+                open: open?.requestId ?? randomUUID(),
+                review: Object.fromEntries(
+                  reviewers.map(({ id }) => [
+                    id,
+                    review?.find((r) => r.bot?.id === id)?.requestId ??
+                      randomUUID(),
+                  ]),
+                ),
+                fix: fix?.requestId ?? randomUUID(),
+                conflicts:
+                  conflicts?.requestIds ??
+                  [1, 2, 3].map(() => randomUUID() as string),
+                final: {},
+              },
+            })
+          : undefined,
+    });
+  }
+
+  // When its reviewers are needed. By their bots, because another try gets new IDs.
+  function rulesFor(
+    { workflow }: ApprovedLaunch,
+    { project: { sourceId }, rules }: Ground,
+  ) {
+    const reviewers = workflow?.review ?? [];
+    const found = rulesOf(reviewers, rules, sourceId);
+    return (
+      found &&
+      reviewers.flatMap(({ bot, requestId }) =>
+        found[requestId]
+          ? [{ sourceId, botId: bot!.id, ...found[requestId] }]
+          : [],
+      )
+    );
+  }
+
+  // Why its task cannot get one more agent. `own` are the launches of this plan.
+  function takenBy(
+    taskId: string,
+    { assignments, seen }: Ground,
+    own: Set<string>,
+  ) {
+    // The card of its plan asks about a start that was not confirmed.
+    const unconfirmed = assignments
+      .filter((a) => a.status !== "started")
+      .map((a) => a.requestId);
+    const occupied = occupiedBy(taskId, {
+      ...{ ...seen, assignments, runs: workflows.runs() },
+      own: new Set([...own, ...unconfirmed]),
+      ...{ bots: bots.list(), projects: projects.list() },
+      publications: projects.publications(),
+      designs: waitingDesigns(stores),
+    });
+    if (occupied) return occupied;
+    if (plans.list().some((p) => p.request.taskId === taskId))
+      return "An agent is already planned for this task.";
+    // Its agent can work without a trace. The owner looks, then removes the old plan.
+    if (
+      roadmaps
+        .list()
+        .some((r) =>
+          r.steps.some(
+            (s) =>
+              s.taskId === taskId &&
+              s.state.kind === "unconfirmed" &&
+              !own.has(s.launch.requestId),
+          ),
+        )
+    )
+      return "Ducky does not know if an earlier step started an agent on this task.";
+  }
+
+  async function prepareStep(
+    wanted: ProposedStep,
+    ground: Ground,
+    own: Set<string>,
+    known?: Step,
+  ): Promise<Step> {
+    const { catalog, project } = ground;
+    const { key, taskId, botId, direction, reason, after } = wanted;
+    const { task, problem: taskProblem } = await readTask(taskId, project);
+    const bot = botsOf(bots.list(), project.sourceId).find(
+      (b) => b.id === botId,
+    );
+    const old = !!bot && keepsOldUse(bot, wanted, known);
+    const use = old ? wanted.use : bot && stepUse(bot.kind, wanted.use);
+    const launch =
+      bot && use
+        ? launchFor(wanted, bot, use, ground, known?.launch)
+        : known?.launch;
+    // Nothing can be made for a teammate that nobody knows. `propose` says it.
+    if (!launch) throw new Refusal(409, "This teammate is not in the project.");
+    const problem =
+      taskProblem ??
+      (!bot
+        ? "Its teammate is not in this project any more."
+        : !use
+          ? `What ${bot.name} does cannot be planned.`
+          : undefined) ??
+      (launch.designer && bot && ground.designer
+        ? apart(ground.designer, bot)
+        : undefined) ??
+      // First whether the task is of this project, so that nothing says what else is.
+      (await check(launch, catalog, old)) ??
+      takenBy(taskId, ground, own);
+    const step: Step = {
+      ...{ key, taskId, botId, direction, reason, after, launch, problem },
+      // Kept for when the project has an Architect again.
+      without: wanted.without,
+      title: task?.title ?? known?.title ?? taskId,
+      url: task?.url ?? known?.url ?? "",
+      digest: task?.digest ?? known?.digest,
+      rules: rulesFor(launch, ground),
+      changes: [],
+      state: { kind: "waiting" },
+      since: new Date().toISOString(),
+    };
+    if (known) {
+      const found = [
+        ...known.changes,
+        ...changesBetween(known, step, bot?.name),
+      ];
+      // What the owner changed is not news for the owner. Its task still is.
+      const edited =
+        known.botId !== botId ||
+        // A teammate that got another kind can do something else by itself.
+        (wanted.use !== undefined && wanted.use !== known.launch.profile) ||
+        known.direction !== direction ||
+        known.without !== step.without;
+      step.changes = [
+        ...new Set(found.filter((c) => !edited || c === taskChanged)),
+      ];
+    }
+    return step;
+  }
+
+  function changesBetween(before: Step, now: Step, teammate = "The teammate") {
+    const agentOf = ({ launch }: Step) => {
+      const { bot, profile, orchestrator, provider, model } = launch;
+      const { account, reasoning } = launch;
+      return digest([
+        ...[bot, profile, orchestrator, provider, model],
+        ...[account, reasoning],
+      ]);
+    };
+    const teammateChanged = agentOf(before) !== agentOf(now);
+    const [had, has] = [before, now].map((s) => s.launch.designer);
+    const designChanged = digest(had) !== digest(has);
+    const nextChanged =
+      !designChanged &&
+      digest(before.launch.workflow) !== digest(now.launch.workflow);
+    return [
+      (before.title !== now.title || before.digest !== now.digest) &&
+        taskChanged,
+      teammateChanged && `${teammate} changed.`,
+      designChanged &&
+        (had && has
+          ? "Who designs it changed."
+          : has
+            ? "It starts with a design now."
+            : "It starts without a design now."),
+      !teammateChanged &&
+        nextChanged &&
+        "The steps that follow it changed. They come from the workflow of the project.",
+      digest(before.rules) !== digest(now.rules) &&
+        "The conditions of its reviewers changed.",
+      !teammateChanged &&
+        !designChanged &&
+        !nextChanged &&
+        before.launch.prompt !== now.launch.prompt &&
+        "Its prompt changed.",
+    ].filter((change) => typeof change === "string");
+  }
+
+  async function prepareMessage(
+    { agentId, text, reason }: NonNullable<Proposal["message"]>,
+    { assignments, catalog, project, seen: { rows } }: Ground,
+    // The tasks of the steps that did not start.
+    tasks: string[],
+    known?: Roadmap["message"],
+  ): Promise<NonNullable<Roadmap["message"]>> {
+    const row = rows.find((a) => a.id === agentId);
+    const tool = provider.safeParse(row?.provider.split("/")[0]).data;
+    const ready = await readyAgents(projects, project, catalog, assignments);
+    const request: LaunchRequest | undefined = row &&
+      tool && {
+        requestId: known?.launch.requestId ?? randomUUID(),
+        ...{ projectId: project.id, taskId: row.taskId, profile: "custom" },
+        ...{ orchestrator: row.orchestrator, provider: tool },
+        ...{ existingAgentId: agentId, includeRelated: false },
+        instructions: text,
+      };
+    const launch = request
+      ? approvedLaunch.parse({
+          ...request,
+          prompt: promptFor(request, project),
+        })
+      : known?.launch;
+    if (!launch) throw new Refusal(409, "This agent is not in the project.");
+    return {
+      ...{ agentId, text, reason, launch },
+      title: row?.title ?? known?.title ?? agentId,
+      problem: !row?.taskId
+        ? "This agent has no task in this project."
+        : !ready.some((a) => a.id === agentId)
+          ? "This agent is not at rest, or cannot get a message now."
+          : taskIds(row, { assignments }).some((id) => tasks.includes(id))
+            ? "Its agent has the task of a step, which cannot start while that agent works."
+            : await check(launch, catalog),
+      state: { kind: "waiting" },
+    };
+  }
+
+  const versionOf = ({ message, steps }: Roadmap, fixed: Step[]) =>
+    digest([
+      steps.map(({ since: _, changes: __, state: ___, ...step }) => step),
+      message && [message.launch, message.problem],
+      fixed.map((s) => s.launch.requestId),
+    ]);
+
+  const revisedBy = ({ projectId, state }: Roadmap) => {
+    const { approved } = roadmaps.of(projectId);
+    return state.kind === "proposed" && approved?.id === state.revises
+      ? approved
+      : undefined;
+  };
+
+  // Also a step that the owner tried again, unless the owner then stopped the plan.
+  const fixedIn = (value?: Roadmap) =>
+    (value?.steps ?? []).filter(
+      (s) =>
+        isFixed(s, stores) ||
+        (value?.state.kind === "running" &&
+          s.state.kind === "waiting" &&
+          s.again),
+    );
+
+  // The proposal as it would start now. `wanted` is what the owner or the lead asks for.
+  async function prepare(
+    value: Roadmap,
+    catalog: Catalog,
+    wanted: { steps: ProposedStep[]; message?: Proposal["message"] } = {
+      ...value,
+      steps: value.steps.map((s) => wantedOf(s)),
+    },
+  ): Promise<Roadmap> {
+    const project = findLinked(projects, catalog, value.projectId);
+    if ("status" in project) {
+      if (project.status === 502) throw new Unread(project.body.error);
+      throw new Refusal(project.status, project.body.error);
+    }
+    const ground = await readGround(
+      ...[project, catalog],
+      wanted.steps.map((s) => s.taskId),
+    );
+    const fixed = fixedIn(revisedBy(value));
+    const own = new Set(
+      fixed
+        .flatMap((s) => [s.launch, firstOf(s.launch)])
+        .map((l) => l.requestId),
+    );
+    // One of them can have started since.
+    const left = wanted.steps.filter(
+      (s) => !fixed.some((f) => f.key === s.key),
+    );
+    const steps = new Map<string, Step>();
+    await inBatches(left, async (step) => {
+      steps.set(
+        step.key,
+        await prepareStep(
+          ...[step, ground, own],
+          value.steps.find((s) => s.key === step.key),
+        ),
+      );
+    });
+    // What started since the proposal can make it impossible.
+    const wrong = misshaped(left, fixed, bots.list());
+    const problemOf = (key: string) =>
+      wrong.find((p) => (p.step ?? left.at(-1)?.key) === key)?.problem;
+    const waiting = fixed.filter((s) => s.state.kind === "waiting");
+    const tasks = [...left, ...waiting].map((s) => s.taskId);
+    const next: Roadmap = schema.parse({
+      ...value,
+      steps: inOrder(left.map((s) => steps.get(s.key)!)).map((s) => ({
+        ...s,
+        problem: s.problem ?? problemOf(s.key),
+      })),
+      message:
+        wanted.message &&
+        (await prepareMessage(wanted.message, ground, tasks, value.message)),
+    });
+    return { ...next, version: versionOf(next, fixed) };
+  }
+
+  // Compares a proposal with what is true now, and keeps the new version.
+  async function renew(value: Roadmap, catalog: Catalog) {
+    // Also when it fails, so that a source that is down is not asked at each check.
+    checkedAt.set(value.id, Date.now());
+    const next = await prepare(value, catalog);
+    // Without a wait since the last read, and never over another decision.
+    const now = roadmaps.get(value.id);
+    if (now?.version === value.version && now.state.kind === "proposed") {
+      // All of it started from the plan that it changes.
+      if (!next.steps.length && !next.message) roadmaps.remove(value.id);
+      else if (next.version !== value.version) roadmaps.save(next);
+    }
+    return next;
+  }
+
+  const isDue = (id: string) =>
+    Date.now() - (checkedAt.get(id) ?? 0) >= checkedEvery;
+  return { checkedAt, fixedIn, isDue, prepare, renew, revisedBy, versionOf };
+}
+
+export type Preparing = ReturnType<typeof createPreparing>;
