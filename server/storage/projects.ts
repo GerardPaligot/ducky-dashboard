@@ -14,7 +14,7 @@ import { publication, type Publication } from "../../shared/schema/publish.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { hasAgents } from "../../shared/services.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
-import { onThisMac, raiseFormat, raiseForUse } from "./format.ts";
+import { onThisMac, raiseFormat, raiseForUse, toolSince } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
 // A checkout path, possibly prefixed with its host. Anything else is an old
@@ -169,12 +169,10 @@ export function openProjects(path: string) {
             .all(),
         );
     },
-    reserveGlobal(
-      { requestId, taskId, profile }: GlobalRequest,
-      digest: string,
-      askedAt: string,
-    ) {
+    reserveGlobal(request: GlobalRequest, digest: string, askedAt: string) {
+      const { requestId, taskId, profile } = request;
       raiseForUse(db, profile);
+      raiseFormat(db, toolSince(request));
       return (
         db
           .prepare(
@@ -233,6 +231,7 @@ export function openProjects(path: string) {
     },
     reserve(record: Assignment, digest: string) {
       raiseForUse(db, record.profile);
+      raiseFormat(db, toolSince(record));
       // An interrupted process cannot know whether the command was accepted.
       return (
         db
@@ -387,6 +386,7 @@ export function openProjects(path: string) {
     },
     preferAccount(value: AccountDefault) {
       const { sourceId, orchestrator, provider, account } = value;
+      if (account) raiseFormat(db, toolSince(value));
       if (account)
         db.prepare(
           "INSERT OR REPLACE INTO accountDefaults VALUES (?,?,?,?)",

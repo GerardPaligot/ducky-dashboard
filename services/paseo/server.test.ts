@@ -540,15 +540,19 @@ test("Paseo gives the number of Codex only when there is one login", async () =>
     assert.deepEqual(await accountsOf(withUsage(logins, reports)), []);
 });
 
-test("Paseo's windows of one model are left out, and the time is that of the numbers", async () => {
+test("Paseo's windows of some models are groups, and the time is that of the numbers", async () => {
   const report = usage(
     "claude:me.org-a",
     [
       {},
       { id: "weekly", resetsAt: null },
       { id: "extra_usage_monthly", usedPct: 99.9 },
-      { id: "weekly_model_fable", usedPct: 100 },
-      { id: "limit:x:weekly", usedPct: 100 },
+      { id: "weekly_model_fable", label: "Weekly · Fable", usedPct: 100 },
+      { id: "limit:x:weekly", label: "Small · fast · Weekly", usedPct: 90 },
+      { id: "limit:x:five_hour", label: "Small · fast · 5h", usedPct: 80 },
+      { id: "limit:y:weekly", usedPct: 70 },
+      // Of a surface.
+      { id: "weekly_surface_web", label: "Weekly · Web", usedPct: 100 },
       { id: "five_hour", usedPct: null },
     ],
     { successfulAt: "2026-05-01T11:00:00.000Z" },
@@ -564,8 +568,30 @@ test("Paseo's windows of one model are left out, and the time is that of the num
         { kind: "week", used: 18, resetsAt: undefined },
         { kind: "month", used: 99.9, resetsAt },
       ],
+      groups: [
+        { name: "Fable", windows: [{ kind: "week", used: 100, resetsAt }] },
+        {
+          name: "Small · fast",
+          windows: [
+            { kind: "week", used: 90, resetsAt },
+            { kind: "session", used: 80, resetsAt },
+          ],
+        },
+        { name: "y", windows: [{ kind: "week", used: 70, resetsAt }] },
+      ],
     },
   ]);
+  const codex = usage("codex:me", [
+    { id: "limit:small:weekly", label: "Small · Weekly", usedPct: 3 },
+  ]);
+  const [only] = await withUsage({ codex: { base: "Codex" } }, [
+    codex,
+  ]).quotas();
+  assert.deepEqual(only.windows, []);
+  assert.deepEqual(
+    only.groups?.map((g) => g.name),
+    ["Small"],
+  );
 });
 
 test("An unknown shape of the usage in Paseo is a failure, except for another provider", async () => {

@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { approvedPart, unfilled } from "./workflows.fixture.ts";
 import { folder } from "../testing/folder.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
@@ -129,6 +129,7 @@ async function world(
         busy: [],
       };
     },
+    tools: usualTools,
     accounts: async () => [
       {
         id: "codex",

@@ -22,7 +22,7 @@ import {
 } from "../shared/schema/roadmaps.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Task } from "../shared/schema/tasks.ts";
-import { provider } from "../shared/schema/tools.ts";
+import { providerOf } from "../shared/tool-names.ts";
 import { pausedReason } from "../shared/services.ts";
 import { tasksOf } from "../services/index.ts";
 import { botsAt, designerAt, designRequest } from "../shared/workflows-bots.ts";
@@ -428,16 +428,18 @@ export function createPreparing(
     known?: Roadmap["message"],
   ): Promise<NonNullable<Roadmap["message"]>> {
     const row = rows.find((a) => a.id === agentId);
-    const tool = provider.safeParse(row?.provider.split("/")[0]).data;
+    const tool = row ? providerOf(row) : undefined;
     const ready = await readyAgents(projects, project, catalog, assignments);
-    const request: LaunchRequest | undefined = row &&
-      tool && {
-        requestId: known?.launch.requestId ?? randomUUID(),
-        ...{ projectId: project.id, taskId: row.taskId, profile: "custom" },
-        ...{ orchestrator: row.orchestrator, provider: tool },
-        ...{ existingAgentId: agentId, includeRelated: false },
-        instructions: text,
-      };
+    const request: LaunchRequest | undefined =
+      !row || !tool
+        ? undefined
+        : {
+            requestId: known?.launch.requestId ?? randomUUID(),
+            ...{ projectId: project.id, taskId: row.taskId, profile: "custom" },
+            ...{ orchestrator: row.orchestrator, provider: tool },
+            ...{ existingAgentId: agentId, includeRelated: false },
+            instructions: text,
+          };
     const launch = request
       ? approvedLaunch.parse({
           ...request,

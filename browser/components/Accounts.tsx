@@ -7,11 +7,10 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import {
   orchestratorNames,
-  provider as knownProvider,
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
-import { toolName } from "../../shared/tool-names.ts";
+import { providerOf, toolName } from "../../shared/tool-names.ts";
 import { read, send } from "../lib/connection.ts";
 
 // Where the default account comes from: a checkout, or wherever a run starts. My team and
@@ -269,9 +268,7 @@ export function useAccountName({
 
 export function AgentAccount({ agent }: { agent: Agent }) {
   const { orchestrator, account } = agent;
-  const { data: provider } = knownProvider.safeParse(
-    agent.provider.split("/")[0].toLowerCase(),
-  );
+  const provider = providerOf(agent);
   const { name, problem } = useAccountName({ orchestrator, provider, account });
   if (!name) return <>{problem}</>;
   return (

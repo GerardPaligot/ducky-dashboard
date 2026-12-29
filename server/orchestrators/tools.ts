@@ -1,0 +1,37 @@
+import { type Provider } from "../../shared/schema/tools.ts";
+import { NotStarted } from "./index.ts";
+
+// A tool that an orchestrator can start now.
+export type FoundTool = {
+  id: Provider;
+  name: string;
+  // The orchestrator could not say what this one is, so it is not in the list, and
+  // nothing may say that it is gone.
+  unread?: true;
+};
+
+// Why a tool has no chat: it only opens in a terminal, its command is too old, or the
+// orchestrator misses what runs its chat.
+export type NoChat = "terminal" | "old" | "runtime";
+
+// Nothing was started, because this tool has no chat there.
+export class WithoutChat extends NotStarted {
+  readonly why: NoChat;
+  constructor(why: NoChat) {
+    // It can work once the tool has a chat, and Ducky holds the start until then.
+    super("This tool has no chat there. Nothing was started.", true);
+    this.why = why;
+  }
+}
+
+// An agent started in a terminal, so nobody can read its answer.
+export class OpenedTerminal extends Error {
+  // Absent when the orchestrator did not say why, so the next start can have a chat.
+  readonly why?: NoChat;
+  readonly workspaceId?: string;
+  constructor(why?: NoChat, workspaceId?: string) {
+    super("An agent opened in a terminal");
+    this.why = why;
+    this.workspaceId = workspaceId;
+  }
+}

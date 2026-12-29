@@ -87,6 +87,26 @@ const testChecks = 29;
 // Until this format, no step of a plan started from code that was not merged yet.
 export const early = 30;
 
+// Until this format, a bot had one of two tools, and the ID of a model named no place.
+export const anyTool = 31;
+
+// What older releases can read. It is a fact about them, not a list of the tools.
+const olderTools = ["claude", "codex"];
+const olderOption = /^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/;
+
+// The first format that can read each tool, model and level of reasoning in a value.
+export function toolSince(value: unknown): number {
+  if (typeof value !== "object" || value === null) return 0;
+  const { provider, model, reasoning } = value as Record<string, unknown>;
+  const isNew =
+    typeof provider === "string" &&
+    (!olderTools.includes(provider) ||
+      [model, reasoning].some(
+        (id) => typeof id === "string" && !olderOption.test(id),
+      ));
+  return isNew ? anyTool : Math.max(0, ...Object.values(value).map(toolSince));
+}
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ answer, asked, events, step }: Block) =>
@@ -130,8 +150,11 @@ const kindsSince: Partial<Record<KindId, number>> = {
   designer: screens,
 };
 
-export const raiseForBot = (db: DatabaseSync, { kind }: { kind: KindId }) =>
-  raiseFormat(db, kindsSince[kind] ?? withKinds);
+export const raiseForBot = (
+  db: DatabaseSync,
+  { kind, settings }: { kind: KindId; settings?: unknown },
+) =>
+  raiseFormat(db, Math.max(kindsSince[kind] ?? withKinds, toolSince(settings)));
 
 // Whether a release that wrote this format knows a use.
 export const knowsUse = (format: number, use: ProfileId) =>
@@ -142,6 +165,7 @@ export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
   const { designer, profile, undesigned, workflow } = launch;
   return (
     promptsSince(launch) <= format &&
+    toolSince(launch) <= format &&
     ((!designer && !undesigned) || format >= designs) &&
     (!workflow?.update || format >= early) &&
     (!workflow?.local ||
@@ -177,6 +201,7 @@ const stepsSince = (steps: Steps = {}) => {
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
     promptsSince(steps),
+    toolSince(steps),
     uses ? testChecks : 0,
     // The bots of a workflow raised it themselves.
     ...review.map((step) =>
@@ -205,6 +230,7 @@ export const raiseForLaunch = (
             design: launch.designer ?? launch.undesigned,
           }),
           promptsSince(launch),
+          toolSince(launch),
         ),
       ),
     ),

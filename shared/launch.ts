@@ -46,10 +46,10 @@ import { type GlobalRequest } from "./schema/runs.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
   orchestratorNames,
-  provider,
   type OrchestratorId,
   type Provider,
 } from "./schema/tools.ts";
+import { providerOf } from "./tool-names.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
 import { openingOf } from "./skills.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
@@ -325,9 +325,9 @@ export function eligibleAgents(
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return [];
   return data.agents.flatMap((agent) => {
-    const parsed = provider.safeParse(agent.provider.split("/")[0]);
+    const tool = providerOf(agent);
     if (
-      !parsed.success ||
+      !tool ||
       !id.safeParse(agent.id).success ||
       !agent.workspace ||
       !!agent.chat ||
@@ -344,7 +344,7 @@ export function eligibleAgents(
       occupied(data, agent.workspace.id)
     )
       return [];
-    return [{ ...agent, provider: parsed.data }];
+    return [{ ...agent, provider: tool }];
   });
 }
 

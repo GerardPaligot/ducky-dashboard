@@ -1,5 +1,5 @@
 import { folder } from "../testing/folder.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { kindFor } from "../shared/schema/kinds.ts";
@@ -319,6 +319,7 @@ export async function world(
           ),
       };
     },
+    tools: usualTools,
     accounts: async () => [
       { id: "codex", name: "Codex", usable: state.accounts },
       // As in the real tools, a name can be an email address.

@@ -27,6 +27,7 @@ import { type Late } from "../sources/cache.ts";
 import { explain, type FailureLog } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
 import { createMemory, remember, type Memory } from "./memory.ts";
+import { type FoundTool } from "./tools.ts";
 
 export const execute = promisify(execFile);
 
@@ -66,6 +67,7 @@ export type InventoryAgent = Pick<
   | "launchId"
   | "taskId"
   | "account"
+  | "unknownTool"
   // No tool knows these. `server/chats.ts` and `server/talks.ts` add them.
   | "chat"
   | "talk"
@@ -140,6 +142,8 @@ export interface Orchestrator {
   // null when the CLI is not installed; throws when installed but not answering.
   // With `late`, a page can get the last answer when the tool fails.
   inventory(late?: Late): Promise<Inventory | null>;
+  // Those that it can start now. Rejects when it does not answer.
+  tools(): Promise<FoundTool[]>;
   accounts(provider: Provider): Promise<Account[]>;
   models(provider: Provider, account?: string): Promise<LaunchModel[]>;
   // Registers a main checkout, given as a real path. The tool can do it and still

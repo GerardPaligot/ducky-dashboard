@@ -281,7 +281,7 @@ export function createPaseo(
   // Where Paseo keeps its data.
   home = process.env.PASEO_HOME || join(homedir(), ".paseo"),
 ): Orchestrator {
-  const { accounts, baseOf, placeOf, quotas } = createProviders(run);
+  const { accounts, baseOf, placeOf, quotas, tools } = createProviders(run);
 
   const savedFiles: SavedFiles = new Map();
   async function records(agentIds: string[]): Promise<FoundRecord[]> {
@@ -499,6 +499,7 @@ export function createPaseo(
               title.length === 60 ? title.replace(/\d+$/, "") : title,
             provider: [base ?? account, ...model].join("/"),
             account: base ? account : undefined,
+            ...(!base && { unknownTool: true as const }),
             updatedAt,
             cwd,
             path: onHost(
@@ -543,6 +544,7 @@ export function createPaseo(
         throw error;
       }),
     accounts,
+    tools,
     async models(provider, account = provider) {
       return launchModels.parse(
         await run(["provider", "models", account, "--json"]),

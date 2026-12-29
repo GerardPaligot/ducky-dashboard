@@ -41,7 +41,7 @@ export const lists: { name: string; tasks: TaskSource; taskId: string }[] = [
 // Every message that Ducky can send to an agent, by name.
 export function messages(
   { taskId, tasks } = lists[0],
-  provider: "claude" | "codex" = "codex",
+  provider: LaunchRequest["provider"] = "codex",
 ) {
   const uuid = "11111111-1111-4111-8111-111111111111";
   const revision = "a".repeat(40);

@@ -26,7 +26,9 @@ import {
   type SourceRef,
   type FoundRecord,
 } from "../../server/orchestrators/index.ts";
+import { OpenedTerminal } from "../../server/orchestrators/tools.ts";
 import { accountState, describeAccounts, quotasIn } from "./accounts.ts";
+import { refusalOf, refusedStart, whyNoChat } from "./refusals.ts";
 
 export async function orca(args: string[]): Promise<unknown> {
   // Orca's variables identify the calling chat. Ducky must never act as it.
@@ -120,22 +122,8 @@ const conversation = z.object({
   ),
 });
 
-// Orca answered that it cannot give this conversation. Its command then fails, with
-// the reason in its output.
-const unreadable = z.object({
-  error: z.object({
-    code: z.enum(["agent_unknown", "agent_no_transcript", "agent_invalid_id"]),
-  }),
-});
-
-function cannotRead(error: unknown) {
-  try {
-    const { stdout } = z.object({ stdout: z.string() }).parse(error);
-    return unreadable.safeParse(JSON.parse(stdout)).success;
-  } catch {
-    return false;
-  }
-}
+// Orca answered that it cannot give this conversation.
+const unreadable = ["agent_unknown", "agent_no_transcript", "agent_invalid_id"];
 
 const created = z.object({
   id: z.string().min(1),
@@ -145,11 +133,38 @@ const created = z.object({
 
 const launched = z.object({
   worktreeId: z.string(),
-  outcome: z.object({
-    kind: z.literal("structured"),
-    sessionId: z.string().min(1),
-  }),
+  outcome: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("structured"),
+      sessionId: z.string().min(1),
+    }),
+    z.object({ kind: z.literal("terminal") }),
+  ]),
+  // Why Orca chose this kind.
+  receipt: z.object({ reason: z.string().nullish() }).nullish(),
 });
+
+// The conversation that started. Orca can open a terminal in place of a chat.
+function chatOf(
+  { outcome, receipt }: z.infer<typeof launched>,
+  workspaceId?: string,
+) {
+  if (outcome.kind === "terminal")
+    throw new OpenedTerminal(
+      whyNoChat(receipt?.reason ?? undefined),
+      workspaceId,
+    );
+  return outcome.sessionId;
+}
+
+// The only account of a tool whose accounts Orca does not list: the one that it uses now.
+const active = {
+  ...{ id: "active", name: "Active account", usable: true },
+  unlisted: true as const,
+};
+
+// Several agents, which Ducky cannot follow.
+const teams = "claude-agent-teams";
 
 const agentOptions = (request: LaunchInput) => [
   "--surface",
@@ -228,6 +243,12 @@ export function createOrca(
   folder = process.env.ORCA_USER_DATA_PATH ||
     join(homedir(), "Library/Application Support/orca"),
 ): Orchestrator {
+  // A start that Orca refuses for sure can be sent again.
+  const begin = (args: string[]) =>
+    run(args).catch((error) => {
+      throw refusedStart(error) ?? error;
+    });
+
   const readAccounts = async (provider: Provider) =>
     describeAccounts(
       accountState.parse(await run(["account", "list", "--agent", provider])),
@@ -238,11 +259,13 @@ export function createOrca(
   const turns = new Map<Provider, Promise<unknown>>();
   // Orca can go on with a launch after its command failed or timed out.
   const unsettled = new Map<Provider, number>();
-  function withAccount<T extends object>(
+  async function withAccount<T extends object>(
     provider: Provider,
     account: string,
     start: () => Promise<T>,
   ): Promise<T & { account?: string }> {
+    // Nobody can choose another one, so there is nothing to check.
+    if (account === active.id) return { ...(await start()), account };
     const name = toolName({ orchestrator: "orca", provider });
     const turn = (turns.get(provider) ?? Promise.resolve()).then(async () => {
       const before = await readAccounts(provider).catch(() => {
@@ -384,7 +407,7 @@ export function createOrca(
         ...["agent", "read", "orca_session_id:" + agentId],
         ...["--limit", "100"],
       ]).catch((error) => {
-        if (!cannotRead(error)) throw error;
+        if (!unreadable.includes(refusalOf(error)?.code ?? "")) throw error;
         throw new Refusal(
           409,
           "Orca cannot give the messages of this agent. Open it in Orca.",
@@ -418,8 +441,34 @@ export function createOrca(
         if (notInstalled(error)) return null;
         throw error;
       }),
-    accounts: async (provider) => (await readAccounts(provider)).accounts,
+    async tools() {
+      const { agents } = z
+        .object({
+          agents: z.array(z.object({ id: z.string(), name: z.string() })),
+        })
+        .parse(await run(["agent", "installed"]));
+      return agents
+        .filter(({ id }) => id !== teams)
+        .map(({ id, name }) => ({ id, name }));
+    },
+    accounts: (provider) =>
+      readAccounts(provider).then(
+        ({ accounts }) => accounts,
+        (error) => {
+          // Orca lists the accounts of some tools only.
+          if (refusalOf(error)?.code === "invalid_argument") return [active];
+          throw error;
+        },
+      ),
     async models(provider) {
+      const answer = await run(["agent", "models", "--agent", provider]).catch(
+        (error) => {
+          // It has no list of models, which is no failure.
+          if (refusalOf(error)?.code === "capability_unsupported")
+            return { models: [] };
+          throw error;
+        },
+      );
       const { models } = z
         .object({
           models: z.array(
@@ -430,7 +479,7 @@ export function createOrca(
             }),
           ),
         })
-        .parse(await run(["agent", "models", "--agent", provider]));
+        .parse(answer);
       return launchModels.parse(
         models.map((m) => ({
           id: m.id,
@@ -474,7 +523,7 @@ export function createOrca(
             }),
           })
           .parse(
-            await run([
+            await begin([
               ...create(
                 source,
                 base,
@@ -486,20 +535,18 @@ export function createOrca(
               ...agentOptions(request),
             ]),
           );
-        return {
-          agentId: launch.outcome.sessionId,
-          workspaceId: await real(
-            launch.worktreeId.slice(source.handle.length + 2),
-          ),
-        };
+        const workspaceId = await real(
+          launch.worktreeId.slice(source.handle.length + 2),
+        );
+        return { agentId: chatOf(launch, workspaceId), workspaceId };
       }),
     launchIn: (workspace, request, ready) =>
       withAccount(request.provider, request.account, async () => {
         // Another launch can take minutes before this turn.
         await ready();
         // Unlike `worktree create`, this command returns the launch itself.
-        const { outcome } = launched.parse(
-          await run([
+        const answer = launched.parse(
+          await begin([
             "agent",
             "launch",
             "--agent",
@@ -509,7 +556,7 @@ export function createOrca(
             ...agentOptions(request),
           ]),
         );
-        return { agentId: outcome.sessionId };
+        return { agentId: chatOf(answer) };
       }),
     async send(agent, prompt, ready) {
       const deliver = async () => {

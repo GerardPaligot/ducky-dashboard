@@ -213,7 +213,7 @@ export function AgentFields({
               value={provider}
               onChange={(e) =>
                 change({
-                  provider: e.target.value === "claude" ? "claude" : "codex",
+                  provider: e.target.value,
                 })
               }
             >

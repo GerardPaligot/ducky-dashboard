@@ -1,4 +1,5 @@
-import { type OrchestratorId, type Provider } from "./schema/tools.ts";
+import { type Agent } from "./schema/agents.ts";
+import { provider, type Provider, type ToolRef } from "./schema/tools.ts";
 
 export type ToolNames = Record<string, Record<string, string>>;
 
@@ -12,15 +13,18 @@ export const setToolNames = (all: ToolNames) => {
 };
 
 // Before the first list, or for a tool that is gone, its ID says enough.
-export function toolName({
-  orchestrator,
-  provider,
-}: {
-  orchestrator: OrchestratorId;
-  provider: Provider;
-}): string {
+export function toolName({ orchestrator, provider }: ToolRef): string {
   const known = names[orchestrator] ?? {};
   return Object.hasOwn(known, provider)
     ? known[provider]
     : provider.charAt(0).toUpperCase() + provider.slice(1);
 }
+
+// The tool of an agent, whose `provider` can also name its model. Undefined when nobody
+// knows it, because an account must never pass for a tool.
+export const providerOf = (
+  agent: Pick<Agent, "provider" | "unknownTool">,
+): Provider | undefined =>
+  agent.unknownTool
+    ? undefined
+    : provider.safeParse(agent.provider.split("/")[0]).data;

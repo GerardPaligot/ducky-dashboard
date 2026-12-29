@@ -41,3 +41,9 @@ export const fakeServices: Services = {
   orchestrators: [],
   home: folder("home"),
 };
+
+// The tools of an orchestrator for tests.
+export const usualTools = async () => [
+  { id: "claude", name: "Claude" },
+  { id: "codex", name: "Codex" },
+];

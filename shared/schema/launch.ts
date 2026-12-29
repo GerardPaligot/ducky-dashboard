@@ -8,7 +8,8 @@ import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId, provider } from "./tools.ts";
 
-const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/);
+// An ID can name a place too, such as "ollama/model:latest".
+const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._:\/@+\[\]-]{0,127}$/);
 
 export const launchModels = z.array(
   z.object({
@@ -237,6 +238,8 @@ export const assignment = z.object({
   kinds: z.literal(true).optional(),
   // The parts that its agent was asked to review, only for an Architect.
   parts: z.array(part).optional(),
+  // Its agent opened in a terminal, so nobody can read its answer. An older release drops it.
+  terminal: z.literal(true).optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

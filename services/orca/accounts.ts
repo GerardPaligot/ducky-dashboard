@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { type Quota } from "../../shared/schema/quotas.ts";
-import { type Provider } from "../../shared/schema/tools.ts";
+import { type Quota, type QuotaWindow } from "../../shared/schema/quotas.ts";
 
 export const accountState = z.object({
   accounts: z.array(
@@ -24,13 +23,20 @@ export const accountState = z.object({
 });
 
 // Times are in milliseconds.
-const limitWindow = z
-  .object({ usedPercent: z.number(), resetsAt: z.number().nullish() })
-  .nullish();
+const limitWindow = z.object({
+  usedPercent: z.number(),
+  resetsAt: z.number().nullish(),
+  windowMinutes: z.number().nullish(),
+});
 
 const limitReading = z
   .object({
-    ...{ session: limitWindow, weekly: limitWindow, monthly: limitWindow },
+    provider: z.string().min(1),
+    session: limitWindow.nullish(),
+    weekly: limitWindow.nullish(),
+    monthly: limitWindow.nullish(),
+    // The limits of each group of models.
+    buckets: z.array(limitWindow.extend({ group: z.string() })).nullish(),
     updatedAt: z.number(),
     usageMetadata: z
       .object({
@@ -42,26 +48,51 @@ const limitReading = z
       })
       .nullish(),
   })
-  .nullish();
+  // Such as the week of one model beside the one of the account.
+  .catchall(z.unknown());
 
-const otherReadings = z.array(z.object({ rateLimits: limitReading })).nullish();
+type Reading = z.infer<typeof limitReading>;
 
-const rateLimits = z.object({
-  rateLimits: z.object({
-    ...{ claude: limitReading, codex: limitReading },
-    // The accounts that Orca does not use now. Their numbers are often older.
-    ...{ inactiveClaudeAccounts: otherReadings },
-    ...{ inactiveCodexAccounts: otherReadings },
-  }),
+const minutes = new Map<number, QuotaWindow["kind"]>([
+  [300, "session"],
+  [10_080, "week"],
+  [43_200, "month"],
+]);
+
+const windowOf = (
+  kind: QuotaWindow["kind"],
+  { resetsAt, usedPercent }: z.infer<typeof limitWindow>,
+): QuotaWindow => ({
+  kind,
+  used: Math.max(0, usedPercent),
+  resetsAt: resetsAt ? new Date(resetsAt).toISOString() : undefined,
 });
 
-function quotaOf(
-  provider: Provider,
-  reading: z.infer<typeof limitReading>,
-): Omit<Quota, "orchestrator">[] {
-  const account = reading?.usageMetadata?.readingAccount;
-  if (!reading || !account) return [];
-  const { session, weekly, monthly, updatedAt } = reading;
+function groupsOf(reading: Reading) {
+  const groups = new Map<string, QuotaWindow[]>();
+  const add = (name: string, window: QuotaWindow) =>
+    groups.set(name, [...(groups.get(name) ?? []), window]);
+  for (const [key, value] of Object.entries(reading)) {
+    const [, model] = /^([a-z]+)Weekly$/.exec(key) ?? [];
+    const { data } = limitWindow.safeParse(value);
+    if (model && data)
+      add(model[0].toUpperCase() + model.slice(1), windowOf("week", data));
+  }
+  for (const bucket of reading.buckets ?? []) {
+    const kind = minutes.get(bucket.windowMinutes ?? 0);
+    if (kind) add(bucket.group, windowOf(kind, bucket));
+  }
+  return [...groups].map(([name, windows]) => ({ name, windows }));
+}
+
+function quotaOf(reading: Reading): Omit<Quota, "orchestrator">[] {
+  const account = reading.usageMetadata?.readingAccount;
+  if (!account) return [];
+  const { buckets, provider, session, weekly, monthly, updatedAt } = reading;
+  // With limits by group, Orca can fill the ones of the account with those of one group. A
+  // start with a model of another group would then wait for nothing.
+  const repeats = ({ windowMinutes }: z.infer<typeof limitWindow>) =>
+    !!windowMinutes && buckets?.some((b) => b.windowMinutes === windowMinutes);
   const windows = (
     [
       ["session", session],
@@ -69,22 +100,16 @@ function quotaOf(
       ["month", monthly],
     ] as const
   ).flatMap(([kind, window]) =>
-    window
-      ? {
-          kind,
-          used: Math.max(0, window.usedPercent),
-          resetsAt: window.resetsAt
-            ? new Date(window.resetsAt).toISOString()
-            : undefined,
-        }
-      : [],
+    window && !repeats(window) ? windowOf(kind, window) : [],
   );
-  if (!windows.length) return [];
+  const groups = groupsOf(reading);
+  if (!windows.length && !groups.length) return [];
   return [
     {
       ...{ provider, account: account.accountId ?? system },
       at: new Date(updatedAt).toISOString(),
       windows,
+      ...(groups.length && { groups }),
     },
   ];
 }
@@ -128,20 +153,35 @@ export function describeAccounts(state: z.infer<typeof accountState>) {
   return { active, accounts };
 }
 
-// The use of each account, in the answer of `orca account list`.
-export function quotasIn(answer: unknown) {
-  const { claude, codex, inactiveClaudeAccounts, inactiveCodexAccounts } =
-    rateLimits.parse(answer).rateLimits;
-  const of = (
-    provider: Provider,
-    active: typeof claude,
-    others: typeof inactiveClaudeAccounts,
-  ) =>
-    [active, ...(others ?? []).map((o) => o.rateLimits)].flatMap((reading) =>
-      quotaOf(provider, reading),
-    );
-  return [
-    ...of("claude", claude, inactiveClaudeAccounts),
-    ...of("codex", codex, inactiveCodexAccounts),
-  ];
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+// The use of each account, in the answer of `orca account list`. It has one reading for each
+// tool, and lists of the accounts that Orca does not use now, whose numbers are often older.
+export function quotasIn(answer: unknown): Omit<Quota, "orchestrator">[] {
+  const { rateLimits } = z
+    .object({ rateLimits: z.record(z.string(), z.unknown()) })
+    .parse(answer);
+  const answers = Object.values(rateLimits)
+    .flatMap((value) =>
+      Array.isArray(value)
+        ? value.flatMap((item) =>
+            isObject(item) && item.rateLimits ? [item.rateLimits] : [],
+          )
+        : isObject(value) && value.provider
+          ? [value]
+          : [],
+    )
+    .map((reading) => limitReading.safeParse(reading));
+  const readings = answers.flatMap(({ data }) => data ?? []);
+  // One of another shape says nothing about the others, whose accounts keep their number.
+  if (!readings.length && answers.length)
+    throw Error("Orca gave no usage that Ducky can read");
+  // A list can have the active account too.
+  const found = new Map<string, Omit<Quota, "orchestrator">>();
+  for (const quota of readings.flatMap(quotaOf)) {
+    const key = quota.provider + " " + quota.account;
+    if (!found.has(key)) found.set(key, quota);
+  }
+  return [...found.values()];
 }

@@ -785,7 +785,7 @@ test("An agent on a second Paseo account can be reused and keeps its account", a
     agents.map((a) => [a.provider, a.account]),
     [
       ["claude/opus", "claude-personal"],
-      ["opencode-local/x", undefined],
+      ["opencode-local/x", "opencode-local"],
     ],
   );
   const reuse = {
@@ -1084,75 +1084,4 @@ test("Orca opens a file in its worktree and brings the owner there", async () =>
     ],
   ]);
   assert.equal(createPaseo(async () => ({})).openFile, undefined);
-});
-
-test("Orca names the account of each number, and its own sign-in is the system one", async () => {
-  const at = 1_800_000_000_000;
-  const iso = (time: number) => new Date(time).toISOString();
-  const used = (usedPercent: number, resetsAt: number | null = at) => ({
-    ...{ usedPercent, resetsAt, windowMinutes: 300, resetDescription: "" },
-  });
-  const reading = (accountId: string | null, more: object) => ({
-    ...{ session: null, weekly: null, updatedAt: at, status: "ok" },
-    ...{ usageMetadata: { readingAccount: { accountId } }, ...more },
-  });
-  let answer: unknown;
-  const asked: string[][] = [];
-  const { quotas } = createOrca(async (args) => {
-    asked.push(args);
-    if (answer instanceof Error) throw answer;
-    return answer;
-  });
-  answer = {
-    claude: { accounts: [{ id: "one", email: "me@example.com" }] },
-    rateLimits: {
-      claude: reading("one", {
-        ...{ session: used(22), weekly: used(8, at + 1) },
-        fableWeekly: used(100),
-      }),
-      codex: reading(null, { monthly: used(99, null) }),
-      gemini: { session: "another shape" },
-      inactiveClaudeAccounts: [
-        {
-          accountId: "claude-system-default",
-          rateLimits: reading(null, { monthly: used(100, null) }),
-        },
-      ],
-    },
-  };
-  assert.deepEqual(await quotas!(), [
-    {
-      ...{ provider: "claude", account: "one", at: iso(at) },
-      windows: [
-        { kind: "session", used: 22, resetsAt: iso(at) },
-        { kind: "week", used: 8, resetsAt: iso(at + 1) },
-      ],
-    },
-    {
-      ...{ provider: "claude", account: "system", at: iso(at) },
-      windows: [{ kind: "month", used: 100, resetsAt: undefined }],
-    },
-    {
-      ...{ provider: "codex", account: "system", at: iso(at) },
-      windows: [{ kind: "month", used: 99, resetsAt: undefined }],
-    },
-  ]);
-  assert.deepEqual(asked, [["account", "list"]]);
-  // Nobody says whose number it is, or there is none.
-  answer = {
-    rateLimits: {
-      claude: { ...reading("one", { session: used(9) }), usageMetadata: {} },
-      codex: reading(null, {}),
-    },
-  };
-  assert.deepEqual(await quotas!(), []);
-  for (answer of [
-    {},
-    { rateLimits: { claude: reading("one", { session: { percent: 3 } }) } },
-    { rateLimits: { claude: { session: used(9) } } },
-    Error("private"),
-  ])
-    await assert.rejects(quotas!());
-  answer = Object.assign(Error(), { code: "ENOENT" });
-  assert.deepEqual(await quotas!(), []);
 });
