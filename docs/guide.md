@@ -1065,8 +1065,8 @@ While another agent works on the task or is planned on it, while a [design](#sta
 Otherwise the task shows **Result ready**, and you choose **Complete the task** or **Ask for more**. This is the case when you merge in this project, when it has no final check, and when the repository is public. There is no other setting.
 
 - Before that, Ducky reads the issue again. If its text changed since the check, the check starts again. After your click, Ducky asks you to read it again instead. If somebody closed it, Ducky writes nothing. If somebody opened it again since the check, or after Ducky began to close it, Ducky asks you.
-- Ducky writes the result in one comment on the issue, marked as written by a robot. If the agent already wrote it there, Ducky adds only what you write yourself. If that comment is not there or is not from your account, Ducky tells you before it completes the task. You can change the comment before you choose **Complete the task**. An empty comment writes nothing.
-- Ducky asks you first when a result has a mention, such as `@name`, or a line that starts with `/`. Such a text can call somebody or start a bot.
+- Ducky writes the result in one comment on the issue, marked as written by a robot. If the agent already wrote it there, Ducky adds only what you write yourself. If that comment is not there or is not from your account, Ducky writes the result itself. If you chose **Complete the task** with an empty comment, Ducky tells you first instead. You can change the comment before you choose **Complete the task**. An empty comment writes nothing.
+- Before Ducky writes a result by itself, it asks you if there is a mention in it, such as `@name`, or a line that starts with `/`. Such a text can call somebody or start a bot.
 - Ducky refuses a comment that has a secret, a path of your Mac or the title of an Asana task. It cannot find a private fact that is written in other words, so read the comment in a public repository.
 - **Ducky never writes to Asana.** The task shows **Result ready** with a link, and you complete it there.
 - **Stop**, on the task, stops the check and the end. **Start planned agents** holds them too.

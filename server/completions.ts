@@ -141,6 +141,9 @@ const cutAt = 200;
 // How long Ducky tries to complete an issue when GitHub does not answer.
 const triesFor = 60 * 60_000;
 
+const callsSomebody =
+  "The result has a mention or a command, which can call somebody or start a bot.";
+
 // Whether only the owner, or newer work, can move it.
 const rests = (value: Completion) =>
   ["asks", "kept", "question", "silent", "stopped"].includes(
@@ -907,9 +910,7 @@ export function createCompletions(
       };
     // A text of somebody else can be in it, and it would come from the account of the owner.
     if (!isWritten(value) && callsOut(result))
-      return found(
-        "The result has a mention or a command, which can call somebody or start a bot. Read the comment first.",
-      );
+      return found(`${callsSomebody} Read the comment first.`);
     const commenter = await services
       .readCommenter(repository)
       .catch(() => undefined);
@@ -985,11 +986,13 @@ export function createCompletions(
       written = found.find(
         (c) => c.url === result.comment && c.by === commenter.account,
       )?.url;
-      // The page said that the result is there, so an empty field was no choice.
-      if (!written && !text && isWritten(value))
+      // The page said that the result is there, so an empty field was no choice. Without a
+      // click, `whyYours` relied on that comment too.
+      const calls = callsOut(text);
+      if (!written && (calls || (!text && isWritten(value))))
         return void ask(
           value,
-          "The comment that its agent names is not on the task, or is not from your account. Read the result, then complete the task.",
+          `The comment that its agent names is not on the task, or is not from your account. ${calls ? `${callsSomebody} ` : ""}Read the result, then complete the task.`,
           { unwritten: true },
         );
     }

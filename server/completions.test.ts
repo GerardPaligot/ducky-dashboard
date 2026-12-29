@@ -1001,6 +1001,48 @@ test("A mention or a command in a result needs the owner first", async (t) => {
   assert.deepEqual(e.hub.writes, []);
 });
 
+test("A mention that the agent already wrote on the task needs no owner", async (t) => {
+  const e = await investigating(t);
+  const result = "Ask @somebody first.";
+  e.hub.comments.push({
+    ...{ url: comment, body: result, at: new Date().toISOString() },
+    by: "sample-owner",
+  });
+  await e.ends({ ...finished, result, comment });
+  await e.look();
+  await e.judge(complete);
+  await e.look();
+  assert.deepEqual(e.hub.writes, written.slice(1));
+});
+
+const notTheResult = {
+  "is missing": { by: undefined, result: "The issue says:\n/deploy now" },
+  "is from somebody else": { by: "somebody", result: "Ask @somebody first." },
+};
+
+for (const [name, { by, result }] of Object.entries(notTheResult))
+  test(`A mention or a command needs the owner first when the comment of the agent ${name}`, async (t) => {
+    const e = await investigating(t);
+    if (by)
+      e.hub.comments.push({
+        ...{ url: comment, body: result, at: new Date().toISOString(), by },
+      });
+    await e.ends({ ...finished, result, comment });
+    await e.look();
+    await e.judge(complete);
+    await e.look();
+    assert.deepEqual(e.hub.writes, []);
+    assert.match(
+      await e.says(),
+      /^Result ready · needs you · The comment that its agent names .*a command/,
+    );
+    // The owner reads the text that Ducky would write, and can still choose it.
+    assert.equal((await e.shown())!.comment, result);
+    await e.click("complete", { comment: result });
+    await e.look();
+    assert.deepEqual(e.hub.writes, written);
+  });
+
 test("Only a comment on the same issue can be the result", async (t) => {
   const e = await investigating(t);
   for (const wrong of [
