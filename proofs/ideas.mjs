@@ -5,13 +5,9 @@ import { chatRequest } from "../shared/schema/chats.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
+import { viewsOf } from "./lib/views.mjs";
 
-const theme = (page, name) =>
-  page.evaluate((value) => {
-    document.documentElement.dataset.theme = value;
-  }, name);
-
-const parts = ({ page, map, dialog, button, narrow, wide, fits, shot }) => ({
+const parts = ({ page, map, dialog, button }) => ({
   opens: map.getByRole("button", { name: "New task from an idea" }),
   field: dialog.getByLabel("Your idea"),
   send: button("Send idea"),
@@ -19,22 +15,13 @@ const parts = ({ page, map, dialog, button, narrow, wide, fits, shot }) => ({
   key: (name) => page.keyboard.press(name),
   says: (text) => dialog.getByText(text).first().waitFor(),
   toast: (text) => page.locator(".toast").getByText(text).waitFor(),
-  async views(title) {
-    await shot(title + "-dark");
-    await theme(page, "light");
-    await shot(title + "-light");
-    await theme(page, "dark");
-    await narrow();
-    assert(await fits(dialog), title);
-    await shot(title + "-phone");
-    await wide();
-  },
 });
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, mate, narrow, wide, fits, shot } =
     demo;
-  const { opens, field, send, start, key, says, toast, views } = parts(demo);
+  const { opens, field, send, start, key, says, toast } = parts(demo);
+  const views = viewsOf(demo);
   const tasks = async (id) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/" + id + "/tasks");
@@ -100,7 +87,8 @@ await proveDemo(async (demo) => {
 
 await prove(async (tools) => {
   const { page, base, map, dialog, button } = tools;
-  const { opens, field, send, start, key, says, toast, views } = parts(tools);
+  const { opens, field, send, start, key, says, toast } = parts(tools);
+  const views = viewsOf(tools);
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [project] = synthetic.projects;
   const guide = bot("p1", "Guide", {
