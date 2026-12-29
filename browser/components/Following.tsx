@@ -223,8 +223,8 @@ export function WorkflowStanding({
   if (!link.ownWorkflow)
     return (
       <p className="muted">
-        This workflow follows {teamName}. Who merges and who answers a blocked
-        agent stay your choice for this project.
+        This workflow follows {teamName}. Who merges stays your choice for this
+        project. Who answers a blocked agent has its own setting below.
       </p>
     );
   return (

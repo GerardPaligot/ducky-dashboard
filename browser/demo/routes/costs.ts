@@ -97,6 +97,7 @@ function mergedOf(list: Work[]) {
     .filter(({ key }) => !tasks.some((t) => t.id === key && !t.completed))
     .map(({ key: taskId, works, cost }) => ({
       ...{ taskId, cost },
+      designed: works.some((w) => w.step === "architect"),
       at: works
         .map((w) => w.at)
         .sort()

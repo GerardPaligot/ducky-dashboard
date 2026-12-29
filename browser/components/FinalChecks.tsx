@@ -166,7 +166,7 @@ export function Unsent({
   const copy = useCopy("Text copied");
   return drafts.map((draft) => (
     <section
-      key={`${draft.check} ${draft.events}`}
+      key={[draft.check, draft.events, draft.part].join(" ")}
       className="unsent"
       aria-label="Text that was not sent"
     >
@@ -191,8 +191,7 @@ export function Unsent({
 export function OwnWords({
   label,
   recommended = "",
-  own,
-  note = own ? "This is your last text" : "Recommended",
+  note = "Recommended",
   most = reasonLimit,
   draft,
   write,
@@ -200,37 +199,37 @@ export function OwnWords({
 }: {
   label: string;
   recommended?: string;
-  // It is the last text of the owner, and not a recommendation.
-  own?: boolean;
-  // What the first text of the field is.
+  // What the text is, as long as the owner did not change it. Empty to say nothing.
   note?: string;
   // How long the text can be.
   most?: number;
   // Undefined as long as the field has what Ducky put there.
   draft?: string;
   write: (draft?: string) => void;
-  // Who gets it.
-  help: ReactNode;
+  // Who gets it. One text can be enough for several fields.
+  help?: ReactNode;
 }) {
   const id = useId();
   return (
     <>
       <label>
         {label}
-        {recommended && draft === undefined && <small>{note}</small>}
+        {note && recommended && draft === undefined && <small>{note}</small>}
         <textarea
           rows={3}
           value={draft ?? recommended}
           maxLength={most}
-          aria-describedby={id}
+          aria-describedby={help ? id : undefined}
           onChange={({ target: { value } }) =>
             write(value === recommended ? undefined : value)
           }
         />
       </label>
-      <small id={id} className="help">
-        {help}
-      </small>
+      {help && (
+        <small id={id} className="help">
+          {help}
+        </small>
+      )}
     </>
   );
 }
@@ -325,7 +324,7 @@ export function FinalAnswer({
     <OwnWords
       label={asks ? "Your answer" : "What must change, or what to check"}
       recommended={message}
-      own={sends?.own}
+      note={sends?.own ? "This is your last text" : undefined}
       draft={draft}
       write={write}
       help={

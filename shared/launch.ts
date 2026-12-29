@@ -1,8 +1,11 @@
 import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
+import { approveMethod } from "./approval.ts";
+import { askEarly } from "./asking.ts";
 import { lookMethod } from "./blocked.ts";
 import { endMethod, endsItself, judgeMethod } from "./completions.ts";
 import {
   buildMethod,
+  buildsDesign,
   challengeMethod,
   challengesDesign,
   designMethod,
@@ -18,7 +21,11 @@ import { afterPush } from "./publish.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
 import { id } from "./schema/basics.ts";
-import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
+import {
+  type ApprovedLaunch,
+  type Assignment,
+  type LaunchRequest,
+} from "./schema/launch.ts";
 import {
   canPost,
   profileOf,
@@ -41,6 +48,13 @@ import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { readTask, taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 import { testingMethod, testsProduct } from "./testing.ts";
+
+// The launch that starts first. With a design, its designer does.
+export const firstOf = ({
+  designer,
+  ...build
+}: ApprovedLaunch): Omit<ApprovedLaunch, "designer" | "workflow"> =>
+  designer ?? build;
 
 // The branch that Ducky asks for in a launch. Its pull request keeps it.
 export const launchBranch = (requestId: string) => "ducky/" + requestId;
@@ -75,12 +89,14 @@ function profilePrompt(
     profile,
     provider,
     comments,
-  }: GlobalRequest & Pick<LaunchRequest, "comments">,
+    design,
+  }: GlobalRequest & Pick<LaunchRequest, "comments" | "design">,
   description: string = profileOf(profile).description,
   // Ducky takes the findings, so the others need not read them in the answer.
   inDucky = false,
 ) {
-  const skill = skills[profile];
+  // An approved design took the choices that the skill would take again.
+  const skill = design?.kind === "follow" ? undefined : skills[profile];
   return [
     skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
     description,
@@ -473,8 +489,9 @@ export function launchPrompt(
   const checks = request.profile === "final-checker";
   const looks = request.profile === "block-checker";
   // These are messages in the conversation of the task.
+  const approves = request.profile === "design-checker";
   const judges = request.profile === "result-checker";
-  const inTalk = checks || looks || judges;
+  const inTalk = checks || looks || approves || judges;
   const finishes = request.profile === "final-fixer" && pr;
   // Another review of such a pull request also writes in Ducky.
   const inDucky =
@@ -522,7 +539,9 @@ export function launchPrompt(
                   ? writesDesign
                   : challenge
                     ? challengesDesign
-                    : undefined,
+                    : design?.kind === "follow"
+                      ? buildsDesign
+                      : undefined,
           inDucky,
         ),
     taskId &&
@@ -637,12 +656,20 @@ export function launchPrompt(
                   ? lessonMethod(project?.repository)
                   : looks
                     ? lookMethod()
-                    : judges
-                      ? judgeMethod()
-                      : externalContent,
+                    : approves
+                      ? approveMethod()
+                      : judges
+                        ? judgeMethod()
+                        : externalContent,
           ]
             .filter(Boolean)
             .join("\n"),
+    (writing || profileOf(request.profile).edits) &&
+      askEarly(
+        writing
+          ? "the design"
+          : "the description of the pull request, or in your answer if you open none",
+      ),
     endsItself(request) && endMethod(request),
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",

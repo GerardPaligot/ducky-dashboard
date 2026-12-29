@@ -11,6 +11,7 @@ import {
   type LocalFinding,
   type TaskReview,
 } from "../../../shared/schema/local.ts";
+import { teamId } from "../../../shared/schema/team.ts";
 import {
   type ProjectStart,
   type ShownRun,
@@ -23,6 +24,7 @@ import {
   finalAnswer,
   workflowOf,
 } from "../../../shared/workflows.ts";
+import { reachOfTeam } from "../../lib/blocked.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
 import { link, pullFor, reviews } from "../data/reviews.ts";
@@ -31,14 +33,23 @@ import { Refusal, type Call, type Route } from "../route.ts";
 import { withEvent, withRun } from "../runs.ts";
 import { settle } from "../starts.ts";
 import { change, read } from "../state.ts";
+import { answerDesigner, askedDesign } from "./designs.ts";
 import { mergePull } from "./merge.ts";
 import { projectOf } from "./projects.ts";
 
 // What the server refuses.
 function check(request: WorkflowRequest) {
   const { workflows } = read();
-  // The page offers nothing here that the server refuses.
+  if (
+    request.type === "answering" &&
+    request.sourceId === teamId &&
+    request.by === "lead" &&
+    reachOfTeam(read()).ids.some((id) => !request.named?.includes(id))
+  )
+    throw new Refusal(409, "The page did not name each project that changes.");
+  // The page offers nothing else here that the server refuses.
   if ("sourceId" in request) return;
+  if (request.type === "answer" && askedDesign(request)) return;
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
@@ -357,6 +368,8 @@ export const workflows: Route[] = [
     path: "/api/workflows",
     answer({ value }: Call<WorkflowRequest>) {
       check(value);
+      const designer = value.type === "answer" && askedDesign(value);
+      if (designer) return answerDesigner(designer, value.answers);
       change((old) => ({
         ...old,
         workflows: withWorkflow(old.workflows, value),

@@ -1,8 +1,9 @@
 // What the Chief of Staff reads about one blocked agent, and its one answer. `unblock.ts`
 // decides what follows.
+import { isDeepStrictEqual } from "node:util";
 import { howToAsk } from "../shared/asking.ts";
 import {
-  answeringOf,
+  answererOf,
   blockPath,
   blockState,
   chiefOf,
@@ -12,6 +13,7 @@ import {
 } from "../shared/blocked.ts";
 import { lastCheck } from "../shared/final.ts";
 import {
+  questionLimit,
   type Block,
   type BlockedStep,
   type Unblocking,
@@ -19,25 +21,27 @@ import {
 import { reasonLimit } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { mergesItself, stepNames, workflowOf } from "../shared/workflows.ts";
+import { blockedNames, mergesItself, workflowOf } from "../shared/workflows.ts";
 import { type BlockKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
 import { isAtWork } from "./turns.ts";
+import { changeBlock, workAt, worksOf } from "./works.ts";
 
 // The launch of the agent that does a step now. The one of a fix is its last one.
 export function launchAt(
   run: Run,
   step: BlockedStep,
   projects: Pick<Stores["projects"], "assignment">,
-  // The one of several reviewers.
+  // The one of several reviewers, or of the design.
   launch = "",
 ): Assignment | undefined {
   if (step === "code" || step === "commit" || step === "open")
     return projects.assignment(run.id);
-  if (step === "review") return projects.assignment(launch);
+  if (step === "review" || step === "design")
+    return projects.assignment(launch);
   if (step === "fix")
     return projects.assignment(
       (run.next.local ? run.local?.sends?.at(-1) : run.next.fix)?.requestId ??
@@ -90,10 +94,7 @@ export function chiefFor(
 // before each start and each message.
 export function whyOwner(stores: Rules, run: Run): string | undefined {
   const sourceId = projectOf(stores, run)?.sourceId;
-  if (
-    !sourceId ||
-    answeringOf(stores.checks.answering(), sourceId).by !== "lead"
-  )
+  if (!sourceId || answererOf(stores.checks.answering(), sourceId) !== "lead")
     return "You answer the blocked agents of this project.";
   if (!workflowOf(stores.workflows.list(), sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";
@@ -122,28 +123,30 @@ export function whyNotAgain(stores: Rules, run: Run): string | undefined {
 }
 
 // The blocked agent that this key belongs to, as long as it is the last one of its
-// workflow.
+// work.
 export function findBlock(
-  { checks, workflows }: Pick<Stores, "checks" | "workflows">,
+  stores: Pick<Stores, "checks" | "designs" | "projects" | "workflows">,
   key: string,
 ): BlockKey | undefined {
-  const id = checks.ownerOf(hashOf(key));
-  const run = id && workflows.runs().find((r) => r.blocks?.at(-1)?.id === id);
+  const id = stores.checks.ownerOf(hashOf(key));
+  const run = id && worksOf(stores).find((r) => r.blocks?.at(-1)?.id === id);
   return run ? { runId: run.id, blockId: id } : undefined;
 }
 
 export const howToUnblock = {
-  send: "One of these as JSON, once.",
-  answer: { answer: "answer", message: "…", reason: "…" },
-  ask: {
-    ...{ answer: "ask", because: howToAsk.because },
-    ...{ question: "…", message: "…", reason: "…" },
-  },
+  send: `All your answers as JSON, once: one of these for each question, in their order, ${questionLimit} at most.`,
+  answers: [
+    { answer: "answer", question: "…", message: "…", reason: "…" },
+    {
+      ...{ answer: "ask", because: howToAsk.because },
+      ...{ question: "…", message: "…", reason: "…" },
+    },
+  ],
   because: howToAsk.reasons,
   rules: [
     "Ducky refuses ask without one of the reasons in `because`. For anything else, decide yourself with answer.",
     `Each text has at most ${reasonLimit} characters.`,
-    "The message goes to the blocked agent after your turn. With ask, the owner reads it first and can change it.",
+    "The agent gets all the messages together after your turn. With ask, the owner answers that question first.",
   ],
 };
 
@@ -154,7 +157,7 @@ function waitingFor(
   ducky: Context,
   { runId, blockId }: BlockKey,
 ): { run: Run; block: Block } | undefined {
-  const run = ducky.workflows.run(runId);
+  const run = workAt(ducky, runId);
   const open = run && openBlock(run);
   return open?.block.id === blockId &&
     open.state.kind === "looking" &&
@@ -172,13 +175,6 @@ async function isAlive(ducky: Context, { blockId }: BlockKey) {
   return isAtWork(await workflowEngine.turnOf(record, await ducky.directory()));
 }
 
-const sameAnswer = ({ answer: known }: Block, value: Unblocking) =>
-  known?.kind === value.answer &&
-  known.reason === value.reason &&
-  known.message === value.message &&
-  known.question === ("question" in value ? value.question : undefined) &&
-  known.because === ("because" in value ? value.because : undefined);
-
 export async function receiveAnswer(
   ducky: Context,
   key: BlockKey,
@@ -186,11 +182,11 @@ export async function receiveAnswer(
 ): Promise<Answer> {
   // The first answer counts. The same one again is a retry after a lost response.
   const known = () => {
-    const block = ducky.workflows
-      .run(key.runId)
-      ?.blocks?.find((b) => b.id === key.blockId);
-    if (!block?.answer) return;
-    return sameAnswer(block, value)
+    const known = workAt(ducky, key.runId)?.blocks?.find(
+      (b) => b.id === key.blockId,
+    )?.answer;
+    if (!known) return;
+    return isDeepStrictEqual(known.answers, value.answers)
       ? ok()
       : refuse(409, "Ducky already has another answer of this look.");
   };
@@ -202,27 +198,25 @@ export async function receiveAnswer(
   if (meanwhile) return meanwhile;
   const found = waitingFor(ducky, key);
   if (!found) return over();
-  const { answer: kind, ...words } = value;
-  const answer = { kind, at: new Date().toISOString(), ...words };
-  ducky.workflows.changeBlock(key.runId, found.block, {
-    ...found.block,
-    answer,
-  });
+  const { asked } = found.block;
+  // Each question waits for its own answer there.
+  if (asked && asked.questions.length !== value.answers.length)
+    return refuse(
+      400,
+      `This agent asked ${asked.questions.length} questions, in \`questions\`. Give one answer for each, in that order.`,
+    );
+  const answer = { at: new Date().toISOString(), ...value };
+  changeBlock(ducky, key.runId, found.block, { ...found.block, answer });
   return ok();
 }
 
 // What became of a blocked agent, for an agent that reads it.
 export const historyOf = ({ answer, at, events, said, step, why }: Block) => ({
   at,
-  step: stepNames[step],
+  step: blockedNames[step],
   why,
   agentSaid: said,
-  chiefOfStaff: answer && {
-    ...{ answer: answer.kind, because: answer.because },
-    question: answer.question,
-    message: answer.message,
-    reason: answer.reason,
-  },
+  chiefOfStaff: answer?.answers,
   then: events.map((event) => ({
     what:
       event.kind === "over"
@@ -233,6 +227,8 @@ export const historyOf = ({ answer, at, events, said, step, why }: Block) => ({
     by: event.kind === "sent" ? event.by : undefined,
     askedInTheConversation: event.kind === "sent" ? event.talk : undefined,
     message: event.kind === "sent" ? event.text : undefined,
+    // The words of the owner, one for each answer of the Chief of Staff.
+    ownersAnswers: event.kind === "sent" ? event.answers : undefined,
     reason: "reason" in event ? event.reason : undefined,
   })),
 });
@@ -255,8 +251,10 @@ export async function describeBlock(
         reason: planned.reason,
         direction: planned.direction || undefined,
       },
-      blockedStep: { name: stepNames[block.step], why: block.why },
+      blockedStep: { name: blockedNames[block.step], why: block.why },
       agentSaid: block.said,
+      // It waits inside its turn.
+      questions: block.asked?.questions,
       worktreeOfTheAgent:
         record?.workspaceId ??
         "Ducky does not know it. Read the branch of the task.",

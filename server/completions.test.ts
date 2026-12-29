@@ -3,12 +3,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
   describeCompletion,
   endPath,
   judgeLimit,
   judgePath,
 } from "../shared/completions.ts";
+import { defaultFormat } from "../shared/designs.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import { ask, keyOf, setMerger } from "./final.fixture.ts";
 import {
   asking,
@@ -22,6 +25,7 @@ import {
 } from "./completions.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { backUp, restore } from "./storage/backups.ts";
+import { designs as designFormat, formatOf } from "./storage/format.ts";
 import { minute, taskId, uuid, type World } from "./workflows.fixture.ts";
 
 const written = ["comment example/app#1", "close example/app#1"];
@@ -48,6 +52,14 @@ test("Ducky completes an issue once the check says that its result is complete",
   assert.ok((await e.news()).includes("task-completed"));
   await e.look();
   assert.equal(e.hub.writes.length, 2);
+});
+
+test("A release that knows only the designs of tasks cannot open a check of a result", async (t) => {
+  const e = await judging(t);
+  const db = new DatabaseSync(e.dbPath, { readOnly: true });
+  const found = formatOf(db);
+  db.close();
+  assert.ok(found > designFormat, String(found));
 });
 
 test("The check reads the result, and its key ends with its answer", async (t) => {
@@ -901,6 +913,33 @@ for (const [name, start, reason] of [
       await e.plan("agent-elsewhere", { ...next, workflow: undefined });
     },
     /^Kept open · An agent is planned/,
+  ],
+  [
+    "a design that nobody decided about",
+    async (e: World) => {
+      const designer: Bot = {
+        ...{ ...e.bots[0], id: uuid(97), name: "Bot 97", kind: "architect" },
+      };
+      const saved = await e.post("bots", { type: "save", bots: [designer] });
+      assert.equal(saved.status, 200, JSON.stringify(saved.body));
+      const { workflow: _, ...request } = e.approved({
+        ...{ requestId: uuid(98), profile: "architect" },
+        design: { kind: "write", format: defaultFormat },
+        bot: { id: designer.id, instructions: designer.instructions },
+      });
+      const build = e.approved({
+        ...{ requestId: uuid(99), design: { kind: "follow" } },
+      });
+      const answer = await e.post("designs", { type: "start", request, build });
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      e.end(e.agent(request.requestId));
+      // It began first, so it does not take the place of the result.
+      e.sql(
+        "UPDATE assignments SET record=json_set(record, '$.createdAt', '2020-01-01T00:00:00.000Z') WHERE requestId=?",
+        request.requestId,
+      );
+    },
+    /^Kept open · A design of this task is not decided/,
   ],
 ] as const) {
   test(`A result is not checked during ${name}`, async (t) => {

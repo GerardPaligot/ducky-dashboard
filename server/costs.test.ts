@@ -16,11 +16,14 @@ import {
   taskCosts,
   type TaskCosts,
 } from "../shared/schema/costs.ts";
+import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { results } from "../shared/schema/results.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
+import { approval, approving, readers } from "./designs.fixture.ts";
 import { answer, checkers, checking, merge } from "./final.fixture.ts";
 import { type FoundRecord } from "./orchestrators/index.ts";
 import { claudeLine, recordHome } from "./records.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { openRecords, type Records } from "./records.ts";
 import { openCosts } from "./storage/costs.ts";
 import {
@@ -36,7 +39,9 @@ const million = 1_000_000;
 
 // A project whose tool says where the records of its agents are. A million tokens of the
 // output cost $5.
-async function counting(w: World) {
+async function counting(
+  w: Pick<World, "get" | "project" | "restart" | "services" | "tool">,
+) {
   const f = recordHome();
   const state = {
     // By the ID of the agent. Its conversation has the same ID.
@@ -511,8 +516,11 @@ test("The average of a merged task has its whole cost, by the days of its merge"
   const [week, month] = (await c.project()).periods;
   assert.deepEqual([week.days, amount(week)], [7, 2]);
   assert.deepEqual([month.days, amount(month)], [30, 12]);
-  for (const period of [week, month])
-    assert.deepEqual(period.merged, { count: 1, average: 12 });
+  for (const { designs, merged } of [week, month]) {
+    assert.deepEqual(merged, { count: 1, average: 12 });
+    assert.deepEqual(designs.without, merged);
+    assert.equal(designs.with.count, 0);
+  }
   w.pass(8 * 24 * 60);
   const later = (await c.project()).periods;
   assert.deepEqual(
@@ -524,6 +532,36 @@ test("The average of a merged task has its whole cost, by the days of its merge"
     later.map((p) => p.before?.merged.count),
     [1, 0, 0, undefined],
   );
+});
+
+test("A merged task that followed a design has the cost of all of it, apart from the others", async (t) => {
+  const s = await approving(t, { settings: { review: undefined } });
+  const c = await counting(s);
+  await s.reading();
+  await s.answer(approval);
+  await s.observe();
+  await s.observe();
+  c.spend(s.agent(s.ids.design), 5);
+  c.spend(s.agent(readers(s)[0].requestId), 1);
+  c.spend(s.agent(s.ids.build), 2);
+  // Nothing was merged yet.
+  const none = { count: 0 };
+  assert.deepEqual((await c.project()).periods[0].designs, {
+    ...{ with: none, without: none },
+  });
+  memory.commit(s.tree, "Build");
+  s.end(s.agent(s.ids.build));
+  await s.observe();
+  s.end(s.agent(s.ids.build));
+  s.openPull({ requestId: s.ids.build } as ApprovedLaunch);
+  s.state.listed = true;
+  await s.observe();
+  s.state.pullState = "MERGED";
+  await s.observe();
+  await s.observe();
+  const [{ designs, merged }] = (await c.project()).periods;
+  assert.deepEqual(merged, { count: 1, average: 8 });
+  assert.deepEqual(designs, { with: merged, without: none });
 });
 
 test("A merge without a workflow is noted for the task that its pull request had while it was open", async (t) => {

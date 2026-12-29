@@ -8,7 +8,6 @@ import { author, type ShownRun } from "../../shared/schema/workflows.ts";
 import { below } from "../../shared/stacks.ts";
 import { agentsOf, canResume, finalAnswer } from "../../shared/workflows.ts";
 import { type useResultChange } from "../lib/completions.ts";
-import { type Drafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { isMerged, isOver, type Stage, type Subject } from "../lib/stage.ts";
@@ -22,7 +21,8 @@ import { MergeButton, MergeNote } from "./Merge.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
-import { byHandOn, ResumeButton, RunNotes, StepBot } from "./TaskWorkflow.tsx";
+import { StepBot } from "./Steps.tsx";
+import { byHandOn, ResumeButton, RunNotes } from "./TaskWorkflow.tsx";
 
 // What every part of the screen of a task gets.
 export type PartProps = {
@@ -38,11 +38,10 @@ export type PartProps = {
 export type CardProps = PartProps & {
   // How the owner completes a task that needs no pull request.
   ending: ReturnType<typeof useResultChange>;
-  drafts: Drafts;
-  // What the owner wrote in the field of the card. Undefined as long as it has what Ducky
+  // What the owner wrote in each field of the card. Undefined as long as it has what Ducky
   // put there.
-  draft?: string;
-  write: (draft?: string) => void;
+  written: (string | undefined)[];
+  write: (text?: string, part?: number) => void;
   // Goes to a line. Undefined when that line has nothing to say.
   see: (line: LineId) => (() => void) | undefined;
   // Something else comes first now, and the card stays because the owner writes in it.
@@ -63,14 +62,14 @@ export const RunCard = (props: Props) =>
   );
 
 function Asked(props: Props) {
-  const { change, changed, draft, run, see, source, write } = props;
+  const { change, changed, run, see, source, write, written } = props;
   const asking = askingBlock(run);
   const { local, state } = run;
   const last = lastCheck(run);
   if (asking)
     return (
       <>
-        <AgentAnswer {...{ run, asking, change, draft, write }} />
+        <AgentAnswer {...{ id: run.id, asking, change, written, write }} />
         {local?.unanswered && <Unanswered {...props} besides />}
       </>
     );
@@ -79,7 +78,8 @@ function Asked(props: Props) {
       <FinalAnswer
         // Another question starts with its own parts closed.
         key={`${last?.requestId} ${last?.events.length}`}
-        {...{ run, source, change, changed, draft, write }}
+        {...{ run, source, change, changed, write }}
+        draft={written[0]}
         seeFinding={see("comments")}
       />
     );

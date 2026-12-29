@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
-import { launchPrompt } from "../shared/launch.ts";
+import { designLabel, needsReview } from "../shared/designs.ts";
+import { firstOf, launchPrompt } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
 import {
   circle,
@@ -16,6 +17,7 @@ import {
 import { rulesOf } from "../shared/rules.ts";
 import { taskIds } from "../shared/links.ts";
 import { type Bot } from "../shared/schema/bots.ts";
+import { type Design } from "../shared/schema/designs.ts";
 import {
   approvedLaunch,
   type ApprovedLaunch,
@@ -38,26 +40,25 @@ import {
   type Until,
 } from "../shared/schema/roadmaps.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { orchestratorNames, provider } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import {
   botsAt,
   canFollow,
+  designerAt,
+  designRequest,
   stepNames,
   finalAnswer,
   stepsAfter,
+  twoTools,
   workflowOf,
 } from "../shared/workflows.ts";
 import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
-import {
-  launch,
-  noDefaultBranch,
-  readyAgents,
-  type Planning,
-} from "./launch.ts";
+import { decisionOn, waitingDesigns } from "./decisions.ts";
+import { type DesignEngine } from "./designs.ts";
+import { noDefaultBranch, readyAgents } from "./launch.ts";
 import { accessTo, findLinked, seenBy } from "./linked.ts";
 import { uncheckedGitHub, uncheckedTools } from "./messages.ts";
 import {
@@ -67,7 +68,7 @@ import {
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
-import { ok, refuse, type Answer } from "./route.ts";
+import { errorIn, ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { inBatches } from "./sources/cache.ts";
@@ -103,10 +104,11 @@ const isFixed = (
   { projects }: Pick<Stores, "projects">,
 ) =>
   !["waiting", "stopped"].includes(state.kind) ||
-  !!projects.assignment(launch.requestId);
+  !!projects.assignment(firstOf(launch).requestId);
 
-const stepIdsOf = ({ requestId, workflow }: ApprovedLaunch) => [
+const stepIdsOf = ({ designer, requestId, workflow }: ApprovedLaunch) => [
   requestId,
+  ...(designer ? [designer.requestId] : []),
   ...[workflow?.open, workflow?.fix].flatMap((s) => s?.requestId ?? []),
   ...(workflow?.review ?? []).map((r) => r.requestId),
   ...(workflow?.conflicts?.requestIds ?? []),
@@ -126,10 +128,10 @@ const withNewIds = (value: ApprovedLaunch): ApprovedLaunch =>
 
 // What a step asks for now. The same teammate keeps doing the same.
 const wantedOf = (
-  { key, taskId, botId, direction, reason, after, launch }: Step,
+  { key, taskId, botId, direction, reason, after, launch, without }: Step,
   teammate = botId,
 ): ProposedStep => ({
-  ...{ key, taskId, botId, direction, reason, after },
+  ...{ key, taskId, botId, direction, reason, after, without },
   use: teammate === botId ? launch.profile : undefined,
 });
 
@@ -141,6 +143,18 @@ const keepsOldUse = (bot: Bot, { use }: ProposedStep, known?: Step) =>
   kindFor(use) === bot.kind &&
   known?.botId === bot.id &&
   known.launch.profile === use;
+
+// Why this teammate cannot build what the Architect of the project designs.
+const apart = (designer: Bot, bot: Bot) => {
+  const userOf = ({ name, settings }: Bot) => ({
+    ...{ name, orchestrator: settings.orchestrator },
+  });
+  const reason = twoTools(userOf(designer), userOf(bot));
+  return (
+    reason &&
+    `${reason} Leave out the design of this step, with a reason, or choose another teammate.`
+  );
+};
 
 type Waiting = Pick<ProposedStep, "key" | "after">;
 
@@ -263,13 +277,12 @@ export function createRoadmaps(
   services: Services,
   stores: Stores,
   linkedAgents: Agents["linkedAgents"],
-  turnOf: ReturnType<typeof createWorkflows>["turnOf"],
+  {
+    returns,
+    turnOf,
+  }: Pick<ReturnType<typeof createWorkflows>, "returns" | "turnOf">,
+  { view: viewDesign, start }: Pick<DesignEngine, "start" | "view">,
   directory: Directory,
-  projectSnapshot: (
-    project: DuckyProject,
-    catalog: Catalog,
-  ) => Promise<Snapshot>,
-  fillEnd: NonNullable<Planning["fillEnd"]>,
 ) {
   const { bots, completions, designs, plans, projects, roadmaps, workflows } =
     stores;
@@ -278,24 +291,6 @@ export function createRoadmaps(
   const inTurn = <T>(projectId: string, work: () => Promise<T>) =>
     alone("roadmap " + projectId, work);
 
-  const start = (
-    value: ApprovedLaunch,
-    catalog: Catalog,
-    how: Parameters<typeof launch>[9],
-  ) =>
-    launch(
-      services,
-      projects,
-      bots,
-      workflows,
-      designs,
-      catalog,
-      directory,
-      projectSnapshot,
-      value,
-      { ...how, fillEnd },
-    );
-
   // Everything that the launch form also checks. A failed read is no answer.
   async function check(
     value: ApprovedLaunch,
@@ -303,12 +298,9 @@ export function createRoadmaps(
     // Its bot was compared already.
     approvedBot?: boolean,
   ) {
-    const { status, body } = await start(value, catalog, {
-      check: true,
-      approvedBot,
-    });
-    const error = "error" in body ? body.error : undefined;
-    if (status === 502) throw new Unread(error);
+    const answer = await start(value, catalog, { check: true, approvedBot });
+    const error = errorIn(answer);
+    if (answer.status === 502) throw new Unread(error);
     return error;
   }
 
@@ -354,6 +346,7 @@ export function createRoadmaps(
     );
     if (!base) throw new Refusal(409, noDefaultBranch);
     const workflow = workflowOf(workflows.list(), project.sourceId);
+    const designer = designerAt(workflow, bots.list());
     const reviewers = workflow.on
       ? botsAt("review", workflow, bots.list())
       : [];
@@ -373,6 +366,7 @@ export function createRoadmaps(
     if ("unread" in others) throw new Unread(others.unread);
     return {
       ...{ project, catalog, workflow, reviewers, comments, seen: others },
+      designer,
       local: inDucky ? { summary: place.summary } : undefined,
       base: base.slice("origin/".length),
       assignments: projects.allAssignments(),
@@ -390,23 +384,41 @@ export function createRoadmaps(
 
   // The launch that the owner approves. It keeps its IDs, so the same plan stays the same.
   function launchFor(
-    { taskId, direction }: ProposedStep,
+    { taskId, direction, without }: ProposedStep,
     bot: Bot,
     profile: ProfileId,
-    { base, comments, local, project, reviewers, workflow }: Ground,
+    ground: Ground,
     known?: ApprovedLaunch,
   ): ApprovedLaunch {
-    const request: LaunchRequest = {
+    const { base, comments, local, project, reviewers, workflow } = ground;
+    const work: LaunchRequest = {
       requestId: known?.requestId ?? randomUUID(),
       ...{ projectId: project.id, taskId, profile },
       ...bot.settings,
       bot: { id: bot.id, instructions: bot.instructions },
       ...{ includeRelated: false, instructions: direction },
     };
+    const designs = canFollow(work) ? ground.designer : undefined;
+    const designer =
+      designs && !without
+        ? designRequest(
+            ...([work, designs, direction] as const),
+            known?.designer?.requestId ?? randomUUID(),
+          )
+        : undefined;
+    // The design holds the direction of the lead then.
+    const request: LaunchRequest = designer
+      ? { ...work, instructions: "", design: { kind: "follow" } }
+      : work;
     const { open, review, fix, conflicts } = known?.workflow ?? {};
     return approvedLaunch.parse({
       ...request,
       prompt: promptFor(request, project),
+      designer: designer && {
+        ...designer,
+        prompt: promptFor(designer, project),
+      },
+      undesigned: designs && without,
       workflow:
         workflow.on && canFollow(request)
           ? stepsAfter(request, {
@@ -465,6 +477,7 @@ export function createRoadmaps(
       own: new Set([...own, ...unconfirmed]),
       ...{ bots: bots.list(), projects: projects.list() },
       publications: projects.publications(),
+      designs: waitingDesigns(stores),
     });
     if (occupied) return occupied;
     if (plans.list().some((p) => p.request.taskId === taskId))
@@ -512,11 +525,16 @@ export function createRoadmaps(
         : !use
           ? `What ${bot.name} does cannot be planned.`
           : undefined) ??
+      (launch.designer && bot && ground.designer
+        ? apart(ground.designer, bot)
+        : undefined) ??
       // First whether the task is of this project, so that nothing says what else is.
       (await check(launch, catalog, old)) ??
       takenBy(taskId, ground, own);
     const step: Step = {
       ...{ key, taskId, botId, direction, reason, after, launch, problem },
+      // Kept for when the project has an Architect again.
+      without: wanted.without,
       title: task?.title ?? known?.title ?? taskId,
       url: task?.url ?? known?.url ?? "",
       digest: task?.digest ?? known?.digest,
@@ -535,7 +553,8 @@ export function createRoadmaps(
         known.botId !== botId ||
         // A teammate that got another kind can do something else by itself.
         (wanted.use !== undefined && wanted.use !== known.launch.profile) ||
-        known.direction !== direction;
+        known.direction !== direction ||
+        known.without !== step.without;
       step.changes = [
         ...new Set(found.filter((c) => !edited || c === taskChanged)),
       ];
@@ -553,18 +572,28 @@ export function createRoadmaps(
       ]);
     };
     const teammateChanged = agentOf(before) !== agentOf(now);
+    const [had, has] = [before, now].map((s) => s.launch.designer);
+    const designChanged = digest(had) !== digest(has);
     const nextChanged =
+      !designChanged &&
       digest(before.launch.workflow) !== digest(now.launch.workflow);
     return [
       (before.title !== now.title || before.digest !== now.digest) &&
         taskChanged,
       teammateChanged && `${teammate} changed.`,
+      designChanged &&
+        (had && has
+          ? "Who designs it changed."
+          : has
+            ? "It starts with a design now."
+            : "It starts without a design now."),
       !teammateChanged &&
         nextChanged &&
         "The steps that follow it changed. They come from the workflow of the project.",
       digest(before.rules) !== digest(now.rules) &&
         "The conditions of its reviewers changed.",
       !teammateChanged &&
+        !designChanged &&
         !nextChanged &&
         before.launch.prompt !== now.launch.prompt &&
         "Its prompt changed.",
@@ -653,7 +682,11 @@ export function createRoadmaps(
       wanted.steps.map((s) => s.taskId),
     );
     const fixed = fixedIn(revisedBy(value));
-    const own = new Set(fixed.map((s) => s.launch.requestId));
+    const own = new Set(
+      fixed
+        .flatMap((s) => [s.launch, firstOf(s.launch)])
+        .map((l) => l.requestId),
+    );
     // One of them can have started since.
     const left = wanted.steps.filter(
       (s) => !fixed.some((f) => f.key === s.key),
@@ -802,7 +835,15 @@ export function createRoadmaps(
     if (!value) return refuse(409, changed);
     const wanted = steps.flatMap((step): ProposedStep[] => {
       const known = value.steps.find((s) => s.key === step.key);
-      return known ? [{ ...wantedOf(known, step.botId), ...step }] : [];
+      return known
+        ? // The page always says it, so an absent one asks for the design.
+          [
+            {
+              ...{ ...wantedOf(known, step.botId), ...step },
+              without: step.without,
+            },
+          ]
+        : [];
     });
     if (wanted.length < steps.length) return refuse(409, changed);
     const team = bots.list();
@@ -901,14 +942,14 @@ export function createRoadmaps(
         .find((r) => r.message?.launch.requestId === message.launch.requestId);
     let reason = "Ducky could not send it.";
     try {
-      const { body } = await start(message.launch, await directory(), {
+      const answer = await start(message.launch, await directory(), {
         askedAt: new Date().toISOString(),
         gate: () =>
           holder()?.state.kind === "running"
             ? undefined
             : "The plan was stopped before Ducky could send it.",
       });
-      if ("error" in body) reason = body.error;
+      reason = errorIn(answer) ?? reason;
     } catch (error) {
       if (error instanceof Refusal) reason = error.message;
     }
@@ -949,8 +990,17 @@ export function createRoadmaps(
       ...{ state: { kind: "waiting" as const }, again: true as const },
       since: new Date().toISOString(),
     };
+    const first = projects.assignment(firstOf(step.launch).requestId);
+    const design = projects.assignment(launchId)
+      ? undefined
+      : designs.ofWork(launchId);
+    if (design && !decisionOn(design, projects))
+      return refuse(
+        409,
+        "The design of this step has no approval yet. Decide about it first, or stop it.",
+      );
     // Nothing started, so there is nothing to start twice.
-    if (step.state.kind === "stopped" && !projects.assignment(launchId)) {
+    if (step.state.kind === "stopped" && !first) {
       roadmaps.changeStep(id, launchId, again);
       return ok();
     }
@@ -961,11 +1011,15 @@ export function createRoadmaps(
     const { errors, reasons } = linked ? seenBy(linked, catalog) : catalog;
     if (errors.length)
       return refuse(502, uncheckedTools({ ...catalog, errors, reasons }));
-    const agentId = projects.assignment(launchId)?.agentId;
+    const launched = [launchId, first?.requestId];
+    const agentIds = launched.map(
+      (id) => id && projects.assignment(id)?.agentId,
+    );
     if (
       catalog.agents.some(
         (a) =>
-          (a.id === agentId || a.launchId === launchId) &&
+          (agentIds.includes(a.id) ||
+            (a.launchId && launched.includes(a.launchId))) &&
           ["running", "waiting"].includes(a.status),
       )
     )
@@ -1012,6 +1066,33 @@ export function createRoadmaps(
     );
   }
 
+  // What a step does until its builder starts.
+  async function designOf(
+    { end, id }: Design,
+    catalog: Catalog,
+  ): Promise<StepState | undefined> {
+    if (end?.kind === "stopped")
+      return { kind: "held", reason: "The design of its task was stopped." };
+    const shown = await viewDesign(id, catalog).catch(() => undefined);
+    if (!shown) return;
+    const { decides, note, state } = shown;
+    if (needsReview(shown))
+      return {
+        ...{ kind: "held", told: true },
+        reason: designLabel(shown).detail ?? "Its design waits for you.",
+      };
+    return {
+      kind: "working",
+      note:
+        note ??
+        (state.kind === "working"
+          ? "Its Architect writes the design."
+          : decides === "lead"
+            ? "The Chief of Staff reads its design."
+            : undefined),
+    };
+  }
+
   // What became of a step that started. Undefined while something does not answer, so
   // that nothing is decided from half of the facts.
   async function follow(
@@ -1025,6 +1106,12 @@ export function createRoadmaps(
       ...{ kind: "held", reason, told },
     });
     const known = { finished: step.finished, pull: step.pull };
+    const design = record ? undefined : designs.ofWork(requestId);
+    // The code comes after its design, so nothing that waits for this step can start.
+    if (design) {
+      const state = await designOf(design, catalog);
+      return state && { ...known, state };
+    }
     if (!record)
       return {
         ...known,
@@ -1035,6 +1122,18 @@ export function createRoadmaps(
     const access = accessTo(projects, catalog, projectId);
     if (access.kind === "gone") return { ...known, state: held(access.reason) };
     if (access.kind !== "ready") return;
+    // Its builder ended, but not its code: the design changes first.
+    const back = step.finished
+      ? undefined
+      : await returns.holds(requestId, catalog, turnOf);
+    if (back)
+      return {
+        ...known,
+        state:
+          "note" in back
+            ? { kind: "working", note: back.note }
+            : held(back.you, true),
+      };
     const run = workflows.run(requestId);
     const turn = await turnOf(record, catalog, step.finished);
     // What its agent said itself. An agent that ended with a question did not finish.
@@ -1159,7 +1258,7 @@ export function createRoadmaps(
   // says that there is one.
   function settle({ id, steps }: Roadmap) {
     for (const { launch, state } of steps) {
-      const record = projects.assignment(launch.requestId);
+      const record = projects.assignment(firstOf(launch).requestId);
       if (!record || !["waiting", "stopped"].includes(state.kind)) continue;
       roadmaps.changeStep(id, launch.requestId, {
         state:
@@ -1185,7 +1284,7 @@ export function createRoadmaps(
   function needsAgents(value: Roadmap) {
     if (value.state.kind === "proposed") return isDue(value.id);
     return value.steps.some((s) => {
-      const record = projects.assignment(s.launch.requestId);
+      const record = projects.assignment(firstOf(s.launch).requestId);
       return (
         canChange(value, s) ||
         // A tool can list its agent late.
@@ -1258,7 +1357,10 @@ export function createRoadmaps(
       ).map((step) => ({
         ...step,
         use: step.launch.profile,
+        // Only where its task would start with a design.
+        without: step.launch.undesigned,
         launchId: step.launch.requestId,
+        designerId: step.launch.designer?.bot?.id,
       })),
     });
   }
@@ -1366,7 +1468,7 @@ export function createRoadmaps(
 
 // Every prompt that one step can send, in the order of the work.
 function promptsOf(
-  { bot, profile, prompt, workflow }: ApprovedLaunch,
+  { bot, designer, profile, prompt, workflow }: ApprovedLaunch,
   bots: Bot[],
 ) {
   const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
@@ -1375,6 +1477,14 @@ function promptsOf(
   const titled = (title: string, name?: string) =>
     name ? `${name} · ${title}` : title;
   return [
+    ...(designer
+      ? [
+          {
+            title: titled("Design", nameOf(designer.bot?.id)),
+            prompt: designer.prompt,
+          },
+        ]
+      : []),
     {
       title: titled(profileOf(profile).use, nameOf(bot?.id) ?? "The agent"),
       prompt,

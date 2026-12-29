@@ -28,7 +28,8 @@ export function decide(
     status,
     unread,
     cleared,
-  }: Pick<Agent, "chat" | "status" | "unread" | "cleared">,
+    asksInTask,
+  }: Pick<Agent, "asksInTask" | "chat" | "status" | "unread" | "cleared">,
   facts: Facts,
 ): Progress {
   if (chat) return { kind: "chat" };
@@ -36,6 +37,8 @@ export function decide(
   const note = worktreeProblem ?? facts.pullProblem;
   if (status === "running") return { kind: "working" };
   if (facts.marked) return { kind: "finished", marked: true };
+  // Its task says who answers.
+  if (status === "waiting" && asksInTask) return { kind: "followed", note };
   if (status === "waiting" || (status === "failed" && !cleared))
     return { kind: "answer", note };
   // Nothing else says it: not GitHub, not its workflow, and not a merge.

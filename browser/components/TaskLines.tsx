@@ -12,6 +12,7 @@ import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { type Planning } from "../lib/plans.ts";
 import {
+  askersOf,
   familyOf,
   historyOf,
   runWords,
@@ -33,6 +34,7 @@ import { AgentLink } from "./AgentLink.tsx";
 import { BlockedAgents } from "./BlockedAgents.tsx";
 import { BotPicture, BotTag, useBotOf } from "./BotTag.tsx";
 import { Conflicts } from "./Conflicts.tsx";
+import { DesignHistory } from "./DesignHistory.tsx";
 import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
 import { Findings } from "./Findings.tsx";
@@ -139,33 +141,26 @@ export function TaskLine({
   );
 }
 
-function DecisionsLine({
-  drafts,
-  stage,
-  subject: { completion, earlier, run, talk },
-}: Props) {
+function DecisionsLine({ drafts, stage, subject }: Props) {
+  const { completion, design, earlier, run, talk } = subject;
   return (
     <>
-      {[run, completion].map(
-        (asker) =>
-          asker && (
-            <Unsent
-              key={asker === run ? "run" : "result"}
-              drafts={drafts.left(asker, stage.now)}
-              remove={(draft) => drafts.remove(asker, draft)}
-            />
-          ),
-      )}
-      {completion &&
-        [completion, ...earlier].map((ended) => (
-          <ResultHistory key={ended.id} completion={ended} />
-        ))}
-      {run && (
+      {askersOf(stage.now, subject).map((asker) => (
+        <Unsent
+          key={asker.id + ("events" in asker)}
+          drafts={drafts.left(asker, stage.now)}
+          remove={(draft) => drafts.remove(asker, draft)}
+        />
+      ))}
+      {completion && (
         <>
-          {run.checks && <FinalChecks checks={run.checks} />}
-          <BlockedAgents run={run} />
+          {[completion, ...earlier].map((ended) => (
+            <ResultHistory key={ended.id} completion={ended} />
+          ))}
         </>
       )}
+      {run?.checks && <FinalChecks checks={run.checks} />}
+      <BlockedAgents {...{ design, run }} />
       {talk && <Deeds actions={talk.actions} />}
     </>
   );
@@ -403,13 +398,19 @@ function TasksLine({ subject }: Props) {
 
 function HistoryLine({ subject }: Props) {
   const { open } = useDucky();
-  return historyOf(subject).map(({ entry, label, at }) => (
-    <button key={key(entry)} className="row" onClick={() => open(entry)}>
-      <code>{age(at)}</code>
-      <b>
-        {label} · {entry.value.title}
-      </b>
-      <ChevronRight />
-    </button>
-  ));
+  const { design } = subject;
+  return (
+    <>
+      {design && <DesignHistory design={design} />}
+      {historyOf(subject).map(({ entry, label, at }) => (
+        <button key={key(entry)} className="row" onClick={() => open(entry)}>
+          <code>{age(at)}</code>
+          <b>
+            {label} · {entry.value.title}
+          </b>
+          <ChevronRight />
+        </button>
+      ))}
+    </>
+  );
 }

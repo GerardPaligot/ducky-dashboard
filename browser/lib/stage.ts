@@ -43,7 +43,9 @@ import {
   stepState,
   workflowOf,
 } from "../../shared/workflows.ts";
-import { answersOf } from "./blocked.ts";
+import { answersOf, askedByDesigner, askedText, blocksOf } from "./blocked.ts";
+import { designEvents } from "./designs.ts";
+import { type Asker } from "./drafts.ts";
 import { emptyLabel, reviewLabel, unresolvedLabel } from "./labels.ts";
 import { type LineId } from "./navigation.ts";
 import { overlapLabel, overlapsOf } from "./overlaps.ts";
@@ -258,6 +260,11 @@ export function idOf(now: Now): string {
 export function versionOf(now: Now): string {
   const id = idOf(now);
   if (now.kind === "result") return `${id} ${now.completion.events.length}`;
+  if (now.kind === "design") {
+    const block = askedByDesigner(now.design)?.block;
+    const { label } = designLabel(now.design);
+    return [id, label, block?.id, block?.events.length].join(" ");
+  }
   if (now.kind !== "run") return id;
   const { run } = now;
   const last = lastCheck(run);
@@ -283,6 +290,29 @@ const pendingResult = ({ completion, overview }: Subject) =>
   completion && !hasEnded(completion) && !worksBeside(completion, overview)
     ? completion
     : undefined;
+
+// The work that the owner writes for. An open design took the place of the earlier workflow.
+const workAsker = (
+  now: Now,
+  { design, run }: Pick<Subject, "design" | "run">,
+): Asker | undefined =>
+  now.kind !== "run" && design && isOpen(design) ? design : run;
+
+// What the owner writes in the card is for.
+export const askerOf = (
+  now: Now,
+  subject: Pick<Subject, "design" | "run">,
+): Asker | undefined =>
+  now.kind === "result" ? now.completion : workAsker(now, subject);
+
+// Everything here that can have a text that was not sent.
+export const askersOf = (
+  now: Now,
+  subject: Pick<Subject, "completion" | "design" | "run">,
+) =>
+  [workAsker(now, subject), subject.completion].filter(
+    (asker) => asker !== undefined,
+  );
 
 // What an item of the list is about, if it is a part of this work.
 function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
@@ -491,6 +521,7 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
   const { createdAt, state } = run;
   const last = lastCheck(run);
   const { detail, label, tone } = runLabel(run);
+  const asking = askingBlock(run);
   if (isMerged(run)) {
     const event = last && checkState(last);
     return {
@@ -503,12 +534,15 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
   return {
     ...{ label, tone },
     // The notes of the card say it, with the way to go on.
-    text: plans?.paused && detail === pausedNote ? undefined : detail,
+    text:
+      plans?.paused && detail === pausedNote
+        ? undefined
+        : ((asking && askedText(asking)) ?? detail),
     since:
       "at" in state
         ? state.at
-        : askingBlock(run)
-          ? askingBlock(run)!.block.at
+        : asking
+          ? asking.block.at
           : state.kind === "waiting" && state.step === "code"
             ? createdAt
             : undefined,
@@ -542,11 +576,12 @@ export const completedBy = {
 function wordsOf(now: Now, subject: Subject, need?: Need): Words {
   switch (now.kind) {
     case "design": {
-      const { state, opinion } = now.design;
-      const { detail, label, tone } = designLabel(state, opinion);
+      const { state } = now.design;
+      const { detail, label, tone } = designLabel(now.design);
+      const asking = askedByDesigner(now.design);
       return {
-        ...{ label, tone, text: detail },
-        since: "at" in state ? state.at : undefined,
+        ...{ label, tone, text: (asking && askedText(asking)) ?? detail },
+        since: "at" in state ? state.at : asking?.block.at,
       };
     }
     case "result": {
@@ -881,12 +916,10 @@ const joined = (parts: (string | false | undefined)[]) =>
 
 type Said = Omit<Line, "id"> | undefined;
 
-function decisionsLine(
-  { completion, earlier, run, talk }: Subject,
-  unsent: boolean,
-): Said {
+function decisionsLine(subject: Subject, unsent: boolean): Said {
+  const { completion, earlier, run, talk } = subject;
   const checks = run?.checks ?? [];
-  const blocks = run?.blocks ?? [];
+  const blocks = blocksOf(subject);
   if (unsent) return { result: "Text that was not sent", tone: "waiting" };
   const asked = talk?.actions.length ?? 0;
   const ends = [...(completion ? [completion] : []), ...earlier].flatMap(
@@ -1127,13 +1160,17 @@ export const historyOf = ({ agents, prs, view }: Subject) =>
   events({ ...view, agents, prs });
 
 function historyLine(subject: Subject): Said {
-  const [last] = historyOf(subject);
+  const { design } = subject;
+  const [last] = [
+    ...historyOf(subject).slice(0, 1),
+    ...(design ? designEvents(design).slice(0, 1) : []),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return last && { result: `Last change ${since(last.at)}` };
 }
 
 function designLine({ design }: Subject): Said {
   if (!design) return;
-  const { label, tone } = designLabel(design.state, design.opinion);
+  const { label, tone } = designLabel(design);
   return { result: label, tone };
 }
 

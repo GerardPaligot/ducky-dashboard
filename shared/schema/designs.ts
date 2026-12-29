@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
+import { block } from "./blocks.ts";
 import { bot } from "./bots.ts";
+import { askReason, decisions, words } from "./checks.ts";
+import { reviewRule } from "./rules.ts";
 import { always, approvedLaunch, instructions, version } from "./launch.ts";
+import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -12,7 +16,11 @@ const at = z.iso.datetime();
 // How the design step ended. The first two count only once the launch of the builder is
 // known, because a crash can come between them.
 const end = z.discriminatedUnion("kind", [
-  copy.extend({ kind: z.literal("approved"), at }),
+  copy.extend({
+    ...{ kind: z.literal("approved"), at },
+    // The Chief of Staff approved it. Its reason is in its check.
+    by: z.literal("lead").optional(),
+  }),
   z.object({ kind: z.literal("skipped"), at }),
   z.object({ kind: z.literal("stopped"), at }),
 ]);
@@ -33,6 +41,85 @@ const opinion = z.object({
 
 export type Opinion = z.infer<typeof opinion>;
 
+// What the Chief of Staff recommends when it asks the owner. It never starts by itself.
+const advice = z.discriminatedUnion("do", [
+  z.strictObject({ do: z.literal("approve") }),
+  // For the designer. The owner can change it.
+  z.strictObject({ do: z.literal("send"), message: words }),
+]);
+
+// What the Chief of Staff sends to Ducky about a design, once. `version` is the text that it
+// read.
+export const designVerdict = z.discriminatedUnion("answer", [
+  z.strictObject({
+    answer: z.literal("approve"),
+    ...{ version, reason: words, decisions },
+  }),
+  z.strictObject({
+    answer: z.literal("change"),
+    // For the designer.
+    message: words,
+    ...{ version, reason: words, decisions },
+  }),
+  z.strictObject({
+    answer: z.literal("ask"),
+    ...{ because: askReason, question: words, recommend: advice },
+    ...{ version, reason: words, decisions },
+  }),
+]);
+
+export type DesignVerdict = z.infer<typeof designVerdict>;
+
+// One look of the Chief of Staff at a design.
+const designCheck = z.object({
+  // The launch of the message to its conversation, which is the proof that it got it.
+  id: z.uuid(),
+  // The text that it is about.
+  version,
+  at,
+  // Absent until then, and when it gave none.
+  answer: z
+    .object({
+      kind: z.enum(["approve", "change", "ask"]),
+      ...{ at, reason: text, decisions: z.array(text).optional() },
+      message: text.optional(),
+      ...{ because: askReason.optional(), question: text.optional() },
+      recommend: advice.optional(),
+    })
+    .optional(),
+  // The launch of the message with the changes to the designer.
+  sent: z.uuid().optional(),
+  // Why the owner decides instead, whatever the answer was.
+  asked: text.optional(),
+});
+
+export type DesignCheck = z.infer<typeof designCheck>;
+
+// One time that the builder said that the design cannot work.
+const designReturn = z.object({
+  // The launch of the message to the designer.
+  id: z.uuid(),
+  at,
+  // What the builder wrote.
+  reason: text,
+  // The approved text that it is about, or a later one that changed before the builder got
+  // it.
+  version,
+  // The launch of the message that gives the builder the new version.
+  go: z.uuid().optional(),
+  // Why it is over without a new version. The owner answers the builder then.
+  failed: text.optional(),
+  // The builder went on after that.
+  settled: z.literal(true).optional(),
+});
+
+export type DesignReturn = z.infer<typeof designReturn>;
+
+// What holds back the next message or start, and since when it waits for a place.
+const hold = z.object({ note: text.optional(), queue: queue.optional() });
+
+export type DesignHold = z.infer<typeof hold>;
+
 // The design of one task, as Ducky keeps it.
 export const design = z.object({
   // The request ID of the launch of its designer.
@@ -52,6 +139,23 @@ export const design = z.object({
   bots: z.array(bot),
   // The last one is the one to show. The files of the others stay hidden.
   opinions: z.array(opinion).optional(),
+  // The times when its designer asked something instead of writing it, the latest last.
+  blocks: z.array(block).optional(),
+  // What the last one waits for.
+  waits: z
+    .object({ note: text.optional(), queue: queue.optional() })
+    .optional(),
+  // Ducky was restored from a copy since it started. Until the owner answered its designer,
+  // the Chief of Staff does not.
+  restored: z.literal(true).optional(),
+  // When its reviewers are needed, as the owner approved it with a plan.
+  rules: z.array(reviewRule).optional(),
+  // The looks of the Chief of Staff, the latest last. Absent for a design from before it
+  // could approve one, and the owner decides about that.
+  checks: z.array(designCheck).optional(),
+  // The latest last.
+  returns: z.array(designReturn).optional(),
+  hold: hold.optional(),
   // Absent while nobody decided.
   end: end.optional(),
 });
@@ -64,20 +168,25 @@ export const designState = z.discriminatedUnion("kind", [
     kind: z.literal("working"),
     note: text.optional(),
     unread: z.literal(true).optional(),
+    // The Chief of Staff looks at its question.
+    looked: z.literal(true).optional(),
   }),
   // It waits for the owner.
   z.object({
     kind: z.literal("review"),
     version,
+    // Of the part for who approves it.
     words: z.number(),
     // The run of the designer failed, so this may be only a part.
     failed: z.literal(true).optional(),
   }),
-  // The designer ended without a design that Ducky can show.
+  // The designer ended without a design that Ducky can show. With `asks`, it has a question
+  // for the owner, which can also be inside its turn.
   z.object({
     kind: z.literal("missing"),
     reason: text,
     failed: z.literal(true).optional(),
+    asks: z.literal(true).optional(),
   }),
   // `changed` when the file has another text now. `note` when it has none that Ducky can
   // show.
@@ -125,10 +234,21 @@ export type OpinionState = z.infer<typeof opinionState>;
 export const shownDesign = design
   .omit({
     ...{ build: true, direction: true, bots: true, end: true },
-    ...{ opinions: true, always: true },
+    ...{ opinions: true, always: true, waits: true, restored: true },
+    ...{ rules: true, hold: true },
   })
   .extend({
     state: designState,
+    // Who decides now. Absent once somebody did.
+    decides: z.enum(["you", "lead"]).optional(),
+    // What the Chief of Staff or the start of the builder waits for.
+    note: text.optional(),
+    // It approved this text, and the builder starts once it can.
+    starting: z.literal(true).optional(),
+    // Why the builder waits for the owner, when it has no workflow that says it.
+    stuck: text.optional(),
+    // The Chief of Staff approved it.
+    byLead: z.literal(true).optional(),
     designer: by,
     // Absent while nobody gave one.
     opinion: opinion
@@ -179,6 +299,11 @@ export const designRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("approve"), id: z.uuid(), version }),
   // Starts the builder without a design.
   z.strictObject({ type: z.literal("skip"), id: z.uuid() }),
+  // Sends the words of the owner to the designer, who changes the design.
+  z.strictObject({
+    type: z.literal("change"),
+    ...{ id: z.uuid(), requestId: z.uuid(), version, text: words },
+  }),
   z.strictObject({ type: z.literal("stop"), id: z.uuid() }),
   // Starts a teammate who challenges the design.
   z.strictObject({

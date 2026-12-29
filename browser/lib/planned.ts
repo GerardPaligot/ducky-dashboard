@@ -46,7 +46,9 @@ export function plansOf(
   pulls: PR[],
 ) {
   return (overview.plans?.list ?? []).filter((plan) => {
-    if (agents.some((a) => a.launchId === plan.id)) return false;
+    const ids = [plan.id, plan.request.designer?.requestId];
+    if (agents.some((a) => a.launchId && ids.includes(a.launchId)))
+      return false;
     const { prNumber, taskId } = plan.request;
     if (taskId === task.id || plan.taskIds?.includes(task.id)) return true;
     const pr = prNumber && pullFor(plan, prNumber, overview, pulls);

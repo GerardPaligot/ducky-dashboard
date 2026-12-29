@@ -88,3 +88,24 @@ test("the task that the owner merges alone stays ready after another check", asy
   assert.equal(runOn(99).state.kind, "ready");
   assert.equal(listed(99), true);
 });
+
+test("a designer that got its answers writes the design again", async () => {
+  const designs = async () => {
+    const response = await answer("/api/snapshot", {});
+    return ((await response.json()) as Snapshot).designs!;
+  };
+  const asks = (await designs()).find((d) => d.state.kind === "missing")!;
+  const request: WorkflowRequest = {
+    type: "answer",
+    id: asks.builder.requestId,
+    block: asks.blocks!.at(-1)!.id,
+    answers: ["The writer.", "Yes.", "Next to the time."],
+  };
+  assert.equal(await post(request), 200);
+  // The question is over.
+  assert.equal(await post(request), 404);
+  const now = async () => (await designs()).find((d) => d.id === asks.id)!;
+  assert.equal((await now()).state.kind, "working");
+  wait(1);
+  assert.equal((await now()).state.kind, "review");
+});

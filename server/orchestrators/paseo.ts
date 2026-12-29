@@ -141,6 +141,43 @@ function statusOf(
   }
 }
 
+const permission = z.object({
+  id: z.string().min(1),
+  agentId: z.string(),
+  name: z.string(),
+});
+
+// The tool of Claude Code that asks the user, with what Paseo keeps of its call.
+const asksUser = "AskUserQuestion";
+
+const askedCall = z.object({
+  type: z.literal("tool_call"),
+  name: z.literal(asksUser),
+  status: z.literal("running"),
+  detail: z.object({
+    input: z.object({
+      questions: z
+        .array(
+          z.object({
+            question: z.string().min(1),
+            options: z
+              .array(
+                z.object({
+                  label: z.string(),
+                  description: z.string().optional(),
+                }),
+              )
+              .optional(),
+          }),
+        )
+        .min(1),
+    }),
+  }),
+});
+
+// Codex asks with these, and Paseo does not say what each answer is for.
+const otherAsks = ["request_user_input", "request_user_input_async"];
+
 const resting = ["idle", "done", "completed", "closed", "error", "failed"];
 
 const working = (agent: z.infer<typeof row>) =>
@@ -813,6 +850,55 @@ export function createPaseo(
       } finally {
         db.close();
       }
+    },
+    async asking(agentId) {
+      const waiting = z
+        .array(permission)
+        .parse(await run(["permit", "ls", "--json"]))
+        .filter((p) => p.agentId === agentId);
+      if (!waiting.length) throw Error("Nothing waits any more");
+      const isQuestion = ({ name }: (typeof waiting)[number]) =>
+        name === asksUser || otherAsks.includes(name);
+      // The owner looks at a permission, and then at all of it.
+      if (!waiting.every(isQuestion)) return;
+      const [{ id, name }] = waiting;
+      if (waiting.length > 1 || name !== asksUser) return "unreadable";
+      const { items } = z
+        .object({ items: z.array(z.unknown()) })
+        .parse(await run(["logs", agentId, "--filter", "tools", "--json"]));
+      const calls = items.flatMap(
+        (item) => askedCall.safeParse(item).data ?? [],
+      );
+      if (calls.length !== 1) return "unreadable";
+      const { questions } = calls[0].detail.input;
+      const texts = questions.map((q) => q.question);
+      // Each answer goes back under its question.
+      if (new Set(texts).size !== texts.length) return "unreadable";
+      return {
+        ...{ id, questions: texts },
+        text: questions
+          .map(({ question, options = [] }, i) =>
+            [
+              `${i + 1}. ${question}`,
+              ...options.map(
+                ({ description, label }) =>
+                  `- ${label}${description ? ": " + description : ""}`,
+              ),
+            ].join("\n"),
+          )
+          .join("\n\n"),
+      };
+    },
+    async reply(agentId, id, answers) {
+      const input = JSON.stringify({ answers });
+      const done = await run([
+        ...["permit", "allow", agentId, id, "--json", "--input", input],
+      ]);
+      z.array(
+        z.object({ requestId: z.literal(id), result: z.literal("allowed") }),
+      )
+        .min(1)
+        .parse(done);
     },
     async answer(agentId) {
       if (process.env.PASEO_HOST)

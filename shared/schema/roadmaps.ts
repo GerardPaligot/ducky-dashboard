@@ -49,6 +49,8 @@ export const proposedStep = z.strictObject({
   reason,
   // It starts once all of them are done. Empty means at once.
   after: after.default([]),
+  // Why this task needs no design, in a project whose tasks start with one.
+  without: reason.optional(),
 });
 
 export type ProposedStep = z.infer<typeof proposedStep>;
@@ -119,6 +121,8 @@ const shownStep = z.object({
   pull: pull.optional(),
   // The request ID of its launch.
   launchId: z.uuid(),
+  // The Architect that it starts with.
+  designerId: z.uuid().optional(),
 });
 
 export type ShownStep = z.infer<typeof shownStep>;
@@ -175,16 +179,18 @@ export const shownRoadmap = z.object({
 
 export type ShownRoadmap = z.infer<typeof shownRoadmap>;
 
-export const step = shownStep.omit({ launchId: true }).extend({
-  // As the owner approves it, with its workflow.
-  launch: approvedLaunch,
-  // Identifies the text of its task.
-  digest: text.optional(),
-  // When it began to wait.
-  since: z.iso.datetime(),
-  // The owner tried it again, so it keeps the approved prompt.
-  again: z.literal(true).optional(),
-});
+export const step = shownStep
+  .omit({ launchId: true, designerId: true })
+  .extend({
+    // As the owner approves it, with its workflow.
+    launch: approvedLaunch,
+    // Identifies the text of its task.
+    digest: text.optional(),
+    // When it began to wait.
+    since: z.iso.datetime(),
+    // The owner tried it again, so it keeps the approved prompt.
+    again: z.literal(true).optional(),
+  });
 
 export type Step = z.infer<typeof step>;
 
@@ -227,6 +233,7 @@ export const roadmapRequest = z.discriminatedUnion("type", [
           use: true,
           direction: true,
           after: true,
+          without: true,
         }),
       )
       .min(1)

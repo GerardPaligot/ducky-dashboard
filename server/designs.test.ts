@@ -37,6 +37,7 @@ for (const tool of ["paseo", "orca"] as const)
           orchestrator: tool,
         },
         builder: { requestId: build.requestId, botId: uuid(1) },
+        ...{ checks: [], decides: "you" },
       },
     ]);
     assert.match((await s.detail()).blocked!, /designer is working/);
@@ -758,7 +759,10 @@ test("The owner hears once that a design is ready, and again after new work", as
   assert.equal(await kindOf(s), "working");
   s.set(s.agent(s.ids.design), { status: "waiting" });
   await s.observe();
-  assert.match((await s.detail()).blocked!, /has a question/);
+  assert.match(
+    (await s.detail()).blocked!,
+    /waits for an answer or a permission/,
+  );
   s.rest();
   await s.observe();
   assert.deepEqual(await s.news(), [
@@ -784,11 +788,11 @@ test("Without a click, the worktree of a design is never offered for removal", a
   // Also when it was active in the last week.
   const before = await s.row();
   assert.deepEqual([before.group, before.removable], ["waiting", false]);
-  assert.match(before.note, /design waits for you/);
+  assert.match(before.note, /no approval yet/);
   s.pass(30 * 24 * 60);
   s.state.agents = [];
   assert.equal((await s.row()).removable, false);
-  assert.match((await s.row()).note, /design waits for you/);
+  assert.match((await s.row()).note, /no approval yet/);
   await s.send({ type: "stop", id: s.ids.design });
   assert.doesNotMatch((await s.row()).note ?? "", /design/);
 });
@@ -874,7 +878,7 @@ for (const confirmed of [true, false])
     }
     const branch = launchBranch(s.ids.build) + "-2";
     assert.equal(memory.branchOf(s.tree), branch);
-    assert.match((await s.row()).note, /design waits for you/);
+    assert.match((await s.row()).note, /no approval yet/);
     if (confirmed) {
       memory.checkout(s.tree, { create: "elsewhere" });
       const { blocked } = await s.detail();
@@ -887,6 +891,7 @@ for (const confirmed of [true, false])
     const builder = assignments!.find((a) => a.requestId === s.ids.build)!;
     assert.equal(builder.workspaceId, s.tree);
     memory.commit(s.tree, "Build");
+    s.state.answers[s.agent(s.ids.build)] = "The work is done.";
     s.end(s.agent(s.ids.build));
     await s.observe();
     assert.equal(await s.at(), "waiting open");
@@ -942,7 +947,7 @@ test("A designer that was never listed keeps its worktree, and is not taken for 
   });
   s.pass(10);
   const { note, removable, taskIds } = await s.row();
-  assert.match(note, /design waits for you/);
+  assert.match(note, /no approval yet/);
   assert.deepEqual([removable, taskIds], [false, [taskId]]);
   assert.equal((await s.approve()).status, 200);
   const { assignments } = await s.read();

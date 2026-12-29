@@ -19,6 +19,8 @@ export type Access =
   | { only: "lesson" }
   // Only the agent that looks at a blocked one, on this Mac, in the same way.
   | { only: "block" }
+  // Only the agent that reads a design for its approval, on this Mac, in the same way.
+  | { only: "design" }
   // Only the conversation of a task with the Chief of Staff, on this Mac, in the same way.
   | { only: "talk" }
   // Only a reviewer of a task that is reviewed in Ducky, on this Mac, in the same way.
@@ -39,6 +41,9 @@ export type CheckKey = { runId: string; requestId: string };
 // The blocked agent that a key belongs to.
 export type BlockKey = { runId: string; blockId: string };
 
+// The design that a key belongs to, and the look at it.
+export type DesignKey = { designId: string; checkId: string };
+
 // The conversation that a key belongs to, and the work that it is about.
 export type TalkKey = { talkId: string; work: string };
 
@@ -53,7 +58,7 @@ export type JudgeKey = { id: string; requestId: string };
 
 // The accesses that a key opens.
 const byKey = [
-  ...["lead", "check", "lesson", "block", "talk", "review", "fix"],
+  ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
   ...["end", "judge"],
 ];
 
@@ -86,6 +91,8 @@ export interface Gate {
   findLesson(key: string): string | undefined;
   // The blocked agent that this key can answer.
   findBlock(key: string): BlockKey | undefined;
+  // The design that this key can answer.
+  findDesignCheck(key: string): DesignKey | undefined;
   // The conversation of a task that has this key.
   findTalk(key: string): TalkKey | undefined;
   // The review that this key can read about and send.
@@ -109,6 +116,7 @@ export interface Admitted {
   check?: CheckKey;
   lesson?: string;
   block?: BlockKey;
+  design?: DesignKey;
   talk?: TalkKey;
   review?: ReviewKey;
   fix?: FixKey;
@@ -136,6 +144,7 @@ export async function admit(
     findCheck,
     findLesson,
     findBlock,
+    findDesignCheck,
     findTalk,
     findReview,
     findFix,
@@ -180,6 +189,7 @@ export async function admit(
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
   const unblocks = access?.only === "block";
+  const approves = access?.only === "design";
   const talks = access?.only === "talk";
   const reviews = access?.only === "review";
   const fixes = access?.only === "fix";
@@ -195,17 +205,19 @@ export async function admit(
           ? "This key can only read the reviews and send proposals. Only the owner can do the rest, on the page."
           : findBlock(key)
             ? "This key can only read about its blocked agent and answer once. Only the owner can do the rest, on the page."
-            : findTalk(key)
-              ? "This key can only read about its task, and do there what the owner asks. Only the owner can do the rest, on the page."
-              : findReview(key)
-                ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
-                : findFix(key)
-                  ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
-                  : findEnd(key)
-                    ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
-                    : findJudge(key)
-                      ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
-                      : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+            : findDesignCheck(key)
+              ? "This key can only read its design and answer once. Only the owner can do the rest, on the page."
+              : findTalk(key)
+                ? "This key can only read about its task, and do there what the owner asks. Only the owner can do the rest, on the page."
+                : findReview(key)
+                  ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
+                  : findFix(key)
+                    ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
+                    : findEnd(key)
+                      ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
+                      : findJudge(key)
+                        ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
+                        : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -227,6 +239,12 @@ export async function admit(
     );
   const block = unblocks && key ? findBlock(key) : undefined;
   if (unblocks && !block)
+    return refuse(
+      401,
+      "This key is not valid any more. This look is over, so stop here.",
+    );
+  const design = approves && key ? findDesignCheck(key) : undefined;
+  if (approves && !design)
     return refuse(
       401,
       "This key is not valid any more. This look is over, so stop here.",
@@ -262,7 +280,7 @@ export async function admit(
       "This key is not valid any more. This check is over, so stop here.",
     );
   const allowed = {
-    ...{ lead, check, lesson, block, talk, review, fix },
+    ...{ lead, check, lesson, block, design, talk, review, fix },
     ...{ end, judge },
   };
   const exists =

@@ -459,7 +459,8 @@ function titleOf({ owners, pr, agents, branch, head }: Facts) {
   );
 }
 
-const designWaits = "Its design waits for you. Approve it or stop it first.";
+const designWaits =
+  "Its design has no approval yet. Approve it or stop it first.";
 
 type DesignAt = (row: Pick<Row, "id" | "branch">) => string | undefined;
 

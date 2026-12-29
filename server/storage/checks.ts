@@ -1,8 +1,17 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { mergingOf } from "../../shared/final.ts";
-import { answering, type Answering } from "../../shared/schema/blocks.ts";
-import { merging, type Merging } from "../../shared/schema/checks.ts";
+import {
+  answering,
+  type Answering,
+  type AnswererChoice,
+} from "../../shared/schema/blocks.ts";
+import {
+  approving,
+  type Approving,
+  merging,
+  type Merging,
+} from "../../shared/schema/checks.ts";
 
 const list = (db: DatabaseSync): Merging[] =>
   db
@@ -38,16 +47,26 @@ const listAnswering = (db: DatabaseSync): Answering[] =>
 export function setAnswerer(
   db: DatabaseSync,
   sourceId: string,
-  by: Answering["by"],
+  by: AnswererChoice,
 ) {
+  if (by === "team") {
+    db.prepare("DELETE FROM answering WHERE sourceId=?").run(sourceId);
+    return;
+  }
   db.prepare("INSERT OR REPLACE INTO answering VALUES (?,?)").run(
     sourceId,
     JSON.stringify({ sourceId, by } satisfies Answering),
   );
 }
 
-// Who merges and who answers a blocked agent in each checkout, and which check, look or lesson
-// each key belongs to. In tables of their own, because an older release cannot read a workflow with another field.
+const listApproving = (db: DatabaseSync): Approving[] =>
+  db
+    .prepare("SELECT record FROM approving ORDER BY rowid")
+    .all()
+    .map((row) => approving.parse(JSON.parse(z.string().parse(row.record))));
+
+// Who merges, who answers a blocked agent and who approves a design in each checkout, and
+// which check, look or lesson each key belongs to. In tables of their own, because an older release cannot read a workflow with another field.
 export function openChecks(path: string) {
   const db = new DatabaseSync(path);
   db.exec(`
@@ -55,6 +74,10 @@ export function openChecks(path: string) {
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS answering (
+      sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    -- Without a row, it follows the bots of the project.
+    CREATE TABLE IF NOT EXISTS approving (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS checkKeys (
@@ -70,8 +93,13 @@ export function openChecks(path: string) {
     setGuarded: (sourceId: string, guarded: string[]) =>
       save(db, { ...of(sourceId), guarded }),
     answering: () => listAnswering(db),
-    setAnswerer: (sourceId: string, by: Answering["by"]) =>
+    setAnswerer: (sourceId: string, by: AnswererChoice) =>
       setAnswerer(db, sourceId, by),
+    approving: () => listApproving(db),
+    setApprover: (value: Approving) =>
+      void db
+        .prepare("INSERT OR REPLACE INTO approving VALUES (?,?)")
+        .run(value.sourceId, JSON.stringify(value)),
     // Only the hash, so the database cannot give a key away. A start that is tried again
     // has a new key.
     saveKey(requestId: string, hash: string) {

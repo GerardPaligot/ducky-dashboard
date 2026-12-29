@@ -4,15 +4,16 @@ import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
+import { teamName } from "../../shared/team.ts";
 import { client, holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { useEdit } from "./team.ts";
-import { withWorkflow } from "./work.ts";
+import { withDesigner, withWorkflow } from "./work.ts";
 
 const notices: Record<
-  Exclude<WorkflowRequest["type"], "answering" | "merging">,
+  Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
   string
 > = {
   save: "Workflow saved",
@@ -38,12 +39,18 @@ const noticeOf = (request: WorkflowRequest) =>
       ? "Ducky merges from now on"
       : "You merge from now on"
     : request.type === "answering"
-      ? request.by === "lead"
-        ? "The Chief of Staff answers from now on"
-        : "You answer from now on"
-      : request.type === "anyway" && request.head
-        ? "The workflow goes on with this pull request"
-        : notices[request.type];
+      ? {
+          lead: "The Chief of Staff answers from now on",
+          team: `Same as ${teamName} from now on`,
+          you: "You answer from now on",
+        }[request.by]
+      : request.type === "approving"
+        ? request.by === "lead"
+          ? "The Chief of Staff approves the designs from now on"
+          : "You approve the designs from now on"
+        : request.type === "anyway" && request.head
+          ? "The workflow goes on with this pull request"
+          : notices[request.type];
 
 // The stop on screen, so that an old page cannot resume a later one.
 export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
@@ -72,7 +79,11 @@ export function useWorkflowChange({
       client.setQueryData<Snapshot>(
         ["snapshot"],
         (old) =>
-          old && { ...old, workflows: withWorkflow(old.workflows, request) },
+          old && {
+            ...old,
+            designs: withDesigner(old.designs, request),
+            workflows: withWorkflow(old.workflows, request),
+          },
       );
     },
     onSuccess: (_, request) => finished(request),

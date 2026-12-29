@@ -113,6 +113,19 @@ test("A task has the agents planned for it and for its pull requests", () => {
   assert.deepEqual(ids(plansOf(task("3"), [], data, pulls)), ["other"]);
 });
 
+test("A plan with a design is over once its designer runs", () => {
+  const data = overview(
+    plan(
+      "own",
+      {},
+      { taskId: "1", designer: { requestId: "design" } as never },
+    ),
+  );
+  const agents = [{ launchId: "design" }] as Agent[];
+  assert.deepEqual(ids(plansOf(task("1"), [], data, [])), ["own"]);
+  assert.deepEqual(ids(plansOf(task("1"), agents, data, [])), []);
+});
+
 test("A pull request that only the task names counts too", () => {
   const data = overview(plan("review", {}, { prNumber: 7 }));
   const lonely = { ...pull(7), taskIds: [] };

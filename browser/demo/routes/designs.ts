@@ -1,10 +1,13 @@
+import { nextOf } from "../../../shared/approval.ts";
 import {
+  changeMessage,
   countWords,
   designItem,
   isOpen,
   needsReview,
   opinionMessage,
 } from "../../../shared/designs.ts";
+import { openBlock } from "../../../shared/blocked.ts";
 import { sameBot } from "../../../shared/bots.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
@@ -15,7 +18,9 @@ import {
 } from "../../../shared/schema/designs.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
-import { settledSteps } from "../../../shared/workflows.ts";
+import { type WorkflowRequest } from "../../../shared/schema/workflows.ts";
+import { approverOf, settledSteps } from "../../../shared/workflows.ts";
+import { withAnswers } from "../../lib/work.ts";
 import { ago } from "../data/basics.ts";
 import {
   opinionPathOf,
@@ -39,6 +44,15 @@ One new button on the page of a recipe. No API changes.
 
 ## To decide
 Where does the button go? Recommended: next to **Save**.
+
+# Steps for the builder
+
+## Files
+\`app/recipes/actions.tsx\`: the new button, after **Save**.
+
+## Steps
+1. Add the button.
+2. Write its test, then check it on a phone.
 `;
 
 const thoughts = `1. **The button is easy to miss on a phone.** The page of a recipe is long, so a reader at the
@@ -73,6 +87,12 @@ function stateOf(record: Record, data: Snapshot): DesignState {
       changed: (!!file && versionOf(file) !== end.version) || undefined,
     };
   if (end) return end;
+  const asked = openBlock(design)?.state;
+  if (asked?.kind === "asks")
+    return {
+      ...{ kind: "missing", asks: true },
+      reason: asked.question ?? asked.reason,
+    };
   if (busy(designerOf(record, data))) return { kind: "working" };
   return file
     ? { kind: "review", version: versionOf(file), words: countWords(file) }
@@ -95,12 +115,27 @@ function opinionOf(record: Record, data: Snapshot): ShownDesign["opinion"] {
   };
 }
 
+// Who decides about it now. Undefined once somebody did.
+function deciderOf({ design }: Record, state: DesignState, data: Snapshot) {
+  if (!isOpen({ state })) return;
+  const { sourceId } = data.projects!.find((p) => p.id === design.projectId)!;
+  const lead = approverOf(sourceId, data).by === "lead";
+  if (!lead || state.kind === "missing") return "you";
+  if (state.kind !== "review") return "lead";
+  const next = nextOf(design, state.version, { lead, started: () => true });
+  return next.kind === "you" ? "you" : "lead";
+}
+
 function shown(record: Record, data: Snapshot): ShownDesign {
   const { build, bots: _, end: __, opinions: ___, ...design } = record.design;
   const { agentId, botId, orchestrator } = launchOf(design.id, data);
+  const state = stateOf(record, data);
+  const { end } = record.design;
   return {
     ...design,
-    state: stateOf(record, data),
+    state,
+    decides: deciderOf(record, state, data),
+    byLead: (end?.kind === "approved" && end.by === "lead") || undefined,
     designer: { agentId, botId, orchestrator },
     opinion: opinionOf(record, data),
     builder: { requestId: build.requestId, botId: build.bot?.id },
@@ -181,11 +216,30 @@ const finish = (id: string, write: () => Activity[]) =>
     };
   });
 
+// The Chief of Staff read it, unless something else happened meanwhile.
+function approve(record: Record, version: string) {
+  const { design } = record;
+  const { decides, opinion, state } = shown(record, read());
+  if (decides !== "lead" || state.kind !== "review") return;
+  if (opinion?.state?.kind === "working") return;
+  if (state.version !== version) return;
+  design.checks!.push({
+    ...{ id: crypto.randomUUID(), version, at: ago(0) },
+    answer: {
+      ...{ kind: "approve", at: ago(0) },
+      reason: "It solves the task, and each step is small.",
+    },
+  });
+  decide({ type: "approve", id: design.id, version }, true);
+}
+
 // The designer writes for a while.
-function draw(record: Record, text: string) {
+function draw(record: Record, text: string, data = read()) {
   const { id, title } = record.design;
-  setTimeout(finish, 4000, designerOf(record, read())!.id, () => {
+  setTimeout(finish, 4000, designerOf(record, data)!.id, () => {
     record.file = text;
+    if (shown(record, read()).decides === "lead")
+      setTimeout(approve, 4000, record, versionOf(text));
     return [
       {
         ...{ id: Date.now(), at: ago(0), kind: "design-ready", title },
@@ -195,15 +249,55 @@ function draw(record: Record, text: string) {
   });
 }
 
-function begin({ request, build }: Extract<DesignRequest, { type: "start" }>) {
-  const known = records.find((r) => r.design.id === request.requestId);
-  if (known) return;
+// The blocked designer that has this work, and gets the answer of the owner.
+export const askedDesign = (
+  request: Extract<WorkflowRequest, { type: "answer" }>,
+) =>
+  records.find(({ design }) => {
+    const open = openBlock(design);
+    return (
+      design.build.requestId === request.id &&
+      !design.end &&
+      open?.state.kind === "asks" &&
+      open.block.id === request.block
+    );
+  });
+
+export function answerDesigner(record: Record, answers: string[]) {
+  const { design } = record;
+  design.blocks = withAnswers(design.blocks!, answers).map((b) => ({
+    ...b,
+    events: b.events.map((e) =>
+      e.kind === "sent" ? { ...e, unsent: undefined } : e,
+    ),
+  }));
+  change((data) => ({
+    ...data,
+    agents: data.agents.map((a) =>
+      a.id === launchOf(design.id, data).agentId
+        ? {
+            ...{ ...a, status: "running", asksInTask: undefined },
+            ...{ stage: "Writing the design", updatedAt: ago(0) },
+          }
+        : a,
+    ),
+  }));
+  draw(record, written(design.title));
+}
+
+export function startDesign(
+  data: Snapshot,
+  {
+    request,
+    build,
+  }: Pick<Extract<DesignRequest, { type: "start" }>, "request" | "build">,
+): Snapshot {
   if (request.orchestrator !== build.orchestrator)
     throw new Refusal(
       409,
       "The designer and the builder share a worktree, so they need the same tool. Choose one for both in Details.",
     );
-  const { bots = [], tasks } = read();
+  const { bots = [], tasks } = data;
   const { requestId: id, projectId, taskId } = request;
   const { title } = tasks.find((t) => t.id === taskId)!;
   const ids = [build, ...(build.workflow?.review ?? [])].map((r) => r.bot?.id);
@@ -212,6 +306,7 @@ function begin({ request, build }: Extract<DesignRequest, { type: "start" }>) {
       ...{ id, projectId, taskId: taskId!, title, build },
       path: pathOf(title),
       createdAt: ago(0),
+      checks: [],
       bots: bots.filter((b) => ids.includes(b.id)),
     },
   };
@@ -219,8 +314,9 @@ function begin({ request, build }: Extract<DesignRequest, { type: "start" }>) {
   const earlier = records.findIndex((r) => r.design.taskId === taskId);
   if (earlier >= 0) records.splice(earlier, 1);
   records.unshift(record);
-  change((data) => startAgent(data, request));
-  draw(record, written(title));
+  const next = startAgent(data, request);
+  draw(record, written(title), next);
+  return next;
 }
 
 function challenge({
@@ -283,17 +379,49 @@ function send({
     );
     draw(
       record,
-      record.file +
-        "\n## After the second opinion\nThe first point is right, and the design now follows it.\n",
+      record.file!.replace(
+        "# Steps for the builder",
+        "## After the second opinion\nThe first point is right, and the design now follows it.\n\n$&",
+      ),
     );
   }
   return { assignment: launchOf(requestId, read()) };
 }
 
-function decide({
+// Sends the words of the owner to the designer.
+function ask({
   id,
-  ...request
-}: Extract<DesignRequest, { type: "approve" | "skip" }>) {
+  requestId,
+  text,
+  version,
+}: Extract<DesignRequest, { type: "change" }>) {
+  const record = find(id);
+  const { design, file } = record;
+  if (!file || versionOf(file) !== version)
+    throw new Refusal(
+      409,
+      "The design changed since the page showed it. Nothing was sent. Read the new version first.",
+    );
+  const { agentId, orchestrator, projectId, provider, taskId } = launchOf(
+    id,
+    read(),
+  );
+  change((data) =>
+    startAgent(data, {
+      ...{ requestId, projectId, taskId, orchestrator, provider },
+      ...{ profile: "block-fixer", existingAgentId: agentId },
+      ...{ includeRelated: false, instructions: "" },
+      prompt: changeMessage(design.path, "you", text),
+    }),
+  );
+  draw(record, file.replace("## To decide", `## You asked for\n${text}\n\n$&`));
+  return { assignment: launchOf(requestId, read()) };
+}
+
+function decide(
+  { id, ...request }: Extract<DesignRequest, { type: "approve" | "skip" }>,
+  byLead?: true,
+) {
   const record = find(id);
   const { design, file } = record;
   const { build, end } = design;
@@ -306,7 +434,11 @@ function decide({
         : "The builder already started from this design.",
     );
   const opinion = opinionOf(record, read());
-  if (!end && !needsReview({ state, opinion }))
+  // The owner can also decide before the Chief of Staff does.
+  if (
+    !end &&
+    !needsReview({ decides: "you", state, stuck: undefined, opinion })
+  )
     throw new Refusal(409, state.kind === "working" ? drawing : challenging);
   if (request.type === "skip") design.end = { kind: "skipped", at: ago(0) };
   else {
@@ -316,7 +448,10 @@ function decide({
         "The design changed since the page showed it. Nothing was started. Read the new version, then approve it.",
       );
     const { version } = request;
-    design.end = { kind: "approved", text: file, version, at: ago(0) };
+    design.end = {
+      ...{ kind: "approved", text: file, version, at: ago(0) },
+      by: byLead && "lead",
+    };
   }
   // The builder that started is not told.
   if (end) return change((data) => ({ ...data }));
@@ -345,12 +480,15 @@ export const designs: Route[] = [
     answer({ value }: Call<DesignRequest>) {
       switch (value.type) {
         case "start":
-          begin(value);
+          if (!records.some((r) => r.design.id === value.request.requestId))
+            change((data) => startDesign(data, value));
           return { assignment: launchOf(value.request.requestId, read()) };
         case "challenge":
           return challenge(value);
         case "send":
           return send(value);
+        case "change":
+          return ask(value);
         case "stop": {
           const { design } = find(value.id);
           if (design.end && design.end.kind !== "stopped")

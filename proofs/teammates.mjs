@@ -49,6 +49,8 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   assert(await mate("Cook").isChecked());
+  await button("Start Sage").click({ trial: true });
+  await demo.withoutDesign();
   await button("Start Cook").click({ trial: true });
 
   // Details opened for the account of Swift, and stays open until the owner closes it.

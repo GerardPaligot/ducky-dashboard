@@ -20,7 +20,7 @@ import {
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { read } from "../lib/connection.ts";
-import { type Drafts, type ResultField } from "../lib/drafts.ts";
+import { type ResultField, resultFields } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { completedBy, type Subject } from "../lib/stage.ts";
 import { agentEntry, ago } from "../lib/work.ts";
@@ -57,17 +57,20 @@ const dayOf = (day: string) =>
 export function ResultCard({
   completion,
   change: { act, busy },
-  drafts,
   subject,
+  write: writeTo,
+  written: texts,
 }: {
   completion: ShownCompletion;
   change: Change;
-  drafts: Drafts;
   subject: Subject;
+  // What the owner wrote in each field.
+  write: (text?: string, part?: number) => void;
+  written: (string | undefined)[];
 }) {
   const { open } = useDucky();
   const { events, hold, id, taskId } = completion;
-  const written = (field: ResultField) => drafts.of(completion, field);
+  const written = (field: ResultField) => texts[resultFields[field]];
   const [chosen, choose] = useState<ResultField | undefined>(() =>
     written("send")?.trim()
       ? "send"
@@ -96,7 +99,7 @@ export function ResultCard({
   const main = (name: ResultField | "resume") =>
     name === (can.resume ? "resume" : field) ? "primary" : "secondary";
   const write = (name: ResultField) => (value?: string) =>
-    drafts.write(completion, value, name);
+    writeTo(value, resultFields[name]);
   return (
     <>
       {because && <Because reason={because} />}

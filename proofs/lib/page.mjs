@@ -189,6 +189,9 @@ export function tools(page) {
     // The card of a bot, which is a radio button.
     mate: (name) => mate(dialog, name),
     pickBot: (name) => mate(dialog, name).check(),
+    // The bot starts with the code, in a project whose tasks start with a design.
+    withoutDesign: () =>
+      dialog.getByRole("switch", { name: "Start with a design" }).uncheck(),
     // The exact text of a prompt, by the name of its tab.
     readPrompt: (tab) => readPrompt(dialog, tab),
     // Shows the fields that can change for one start.

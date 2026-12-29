@@ -29,6 +29,9 @@ export const agent = z.object({
   provider: text,
   updatedAt: text,
   status: z.enum(["running", "waiting", "idle", "failed", "done"]),
+  // It waits with a question that the Chief of Staff answers, or that its task shows to the
+  // owner. Only the overview knows it.
+  asksInTask: z.literal(true).optional(),
   taskId: text.optional(),
   branch: text.optional(),
   // The GitHub repository of `branch`. Absent when Ducky does not know it, and

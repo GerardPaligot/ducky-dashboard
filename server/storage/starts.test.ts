@@ -26,6 +26,7 @@ import {
   answer as answerBlocked,
   looking,
   planned,
+  setAnswerer,
 } from "../unblock.fixture.ts";
 import assert from "node:assert/strict";
 import {
@@ -40,8 +41,12 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { answererOf } from "../../shared/blocked.ts";
+import { teamId } from "../../shared/schema/team.ts";
 import { talkPath } from "../../shared/talks.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { author } from "../../shared/schema/workflows.ts";
+import { approverOf } from "../../shared/workflows.ts";
 import { backUp, restore } from "./backups.ts";
 import { formatOf } from "./format.ts";
 import { openStores } from "./index.ts";
@@ -639,6 +644,39 @@ for (const [name, change, after] of [
     const [{ by }] = (await w.read()).workflows!.answering!;
     assert.equal(by, after);
   });
+
+test("After a restore, no project gets back the answers that the owner took away since the copy", async (t) => {
+  const w = await checking(t);
+  await setAnswerer(w, "lead", teamId);
+  const by = async () => {
+    const { answering } = (await w.read()).workflows!;
+    return answererOf(answering, w.root);
+  };
+  assert.equal(await by(), "lead");
+  backUp(w.dbPath, copy);
+  // Only this project does something else than My team now.
+  await setAnswerer(w, "you");
+  await goBack(w);
+  assert.equal(await by(), "you");
+  await setAnswerer(w, "team");
+  assert.equal(await by(), "lead");
+  backUp(w.dbPath, copy);
+  await setAnswerer(w, "you", teamId);
+  await goBack(w);
+  assert.equal(await by(), "you");
+});
+
+test("After a restore over a database that cannot be read, the owner approves each design", async (t) => {
+  const w = await checking(t);
+  const approver = async () =>
+    approverOf(w.root, (await w.read()) as Snapshot).by;
+  assert.equal(await approver(), "lead");
+  backUp(w.dbPath, copy);
+  await goBack(w);
+  assert.equal(await approver(), "lead");
+  await goBack(w, () => writeFileSync(w.dbPath, "damaged"));
+  assert.equal(await approver(), "you");
+});
 
 test("An older release gets nothing about a blocked agent that it cannot read", async (t) => {
   const l = await looking(t);

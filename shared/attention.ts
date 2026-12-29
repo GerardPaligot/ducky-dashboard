@@ -8,7 +8,9 @@ export const agentOutcome = (agent: Agent): ActivityKind | undefined =>
   agent.status === "failed" && agent.unread !== false
     ? "agent-failed"
     : agent.status === "waiting"
-      ? "agent-waiting"
+      ? agent.asksInTask
+        ? undefined
+        : "agent-waiting"
       : agent.status === "done" && agent.unread
         ? "agent-finished"
         : undefined;

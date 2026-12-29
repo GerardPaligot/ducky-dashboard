@@ -55,6 +55,7 @@ export function teamAt(
     workflow: {
       ...{ sourceId, on: saved.on, openPR: saved.openPR },
       review: review.length ? review : undefined,
+      design: botsAt("design", saved, own)[0]?.id,
       fix: only("fix"),
       final: botsAt("final", saved, own)[0]?.id,
       ci: healerOf(saved, own)?.id,
@@ -83,6 +84,7 @@ export function placed(
     workflow: {
       ...{ sourceId, on: workflow.on, openPR: workflow.openPR },
       review: review?.length ? review : undefined,
+      design: only(workflow.design),
       fix: whom(workflow.fix),
       final: only(workflow.final),
       ci: only(workflow.ci),
@@ -246,7 +248,7 @@ export function whatStarts(
   { on, openPR, ...workflow }: Workflow,
   bots: Bot[],
 ): string {
-  const { review = [], fix, final, conflicts } = workflow;
+  const { design, review = [], fix, final, conflicts } = workflow;
   const does = [
     ...(openPR ? ["opens the pull request"] : []),
     ...(review.length
@@ -259,9 +261,17 @@ export function whatStarts(
     ...(final ? ["starts a final check"] : []),
     ...(conflicts ? ["asks for the fix of conflicts"] : []),
   ];
-  if (!on || !does.length)
+  if (!on || (!does.length && !design))
     return `The workflow ${on ? "is empty" : "is off"}, so nothing starts by itself.`;
-  return `After you start a bot, the workflow ${listed.format(does)} by itself. You merge.`;
+  return [
+    ...(design ? ["Each task starts with a design."] : []),
+    ...(does.length
+      ? [
+          `After you start a bot, the workflow ${listed.format(does)} by itself.`,
+        ]
+      : []),
+    "You merge.",
+  ].join(" ");
 }
 
 // The rule of each reviewer of a team that does not always review, in their order.

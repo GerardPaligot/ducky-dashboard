@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
-import { answering, block } from "./blocks.ts";
-import { check, checkHistory, guarded, merging, words } from "./checks.ts";
+import { answererChoice, answering, block, questionLimit } from "./blocks.ts";
+import {
+  approving,
+  check,
+  checkHistory,
+  guarded,
+  merging,
+  words,
+} from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
@@ -9,10 +16,14 @@ import { profiles } from "./profiles.ts";
 import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
-// What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
-const triggerId = z.enum(["review", "fix", "final", "conflicts"]);
+// What starts a bot once there is code.
+const laterId = z.enum(["review", "fix", "final", "conflicts"]);
 
-export type TriggerId = z.infer<typeof triggerId>;
+export type LaterId = z.infer<typeof laterId>;
+
+// Every one of them. Each is a line of `triggers` in `shared/workflows.ts`. The design comes
+// before the code, so it is a record of its own and no step of a run.
+export type TriggerId = "design" | LaterId;
 
 // The agent that wrote the code, instead of a bot.
 export const author = "author";
@@ -27,6 +38,8 @@ export const workflow = z.strictObject({
   on: z.boolean(),
   // Ducky asks for the pull request without a click.
   openPR: z.boolean(),
+  // The Architect that each task starts with.
+  design: z.uuid().optional(),
   // An absent one starts nothing.
   review: reviewersOf(z.uuid()).refine(
     (ids = []) => new Set(ids).size === ids.length,
@@ -42,7 +55,7 @@ export const workflow = z.strictObject({
 export type Workflow = z.infer<typeof workflow>;
 
 // `commit` is only for a task that is reviewed in Ducky before its pull request.
-export const stepId = z.enum(["code", "commit", "open", ...triggerId.options]);
+export const stepId = z.enum(["code", "commit", "open", ...laterId.options]);
 
 export type StepId = z.infer<typeof stepId>;
 
@@ -136,6 +149,8 @@ export const run = z.object({
   createdAt: z.iso.datetime(),
   // The steps as the owner approved them.
   next: nextSteps,
+  // Why it started without the design that its workflow has.
+  undesigned: text.optional(),
   // Ducky starts its conversation with the Chief of Staff soon after its first agent. Absent
   // for one from before the conversations, which gets one when it needs it.
   talks: z.literal(true).optional(),
@@ -246,8 +261,10 @@ export const shownWorkflows = z.object({
   rules: z.array(reviewRule).optional(),
   // Only the checkouts where the owner changed it.
   merging: z.array(merging).optional(),
-  // The same for who answers a blocked agent.
+  // The choices of who answers a blocked agent. A checkout without one does as My team.
   answering: z.array(answering).optional(),
+  // The same for who approves the designs.
+  approving: z.array(approving).optional(),
   // The same for where the bots review.
   places: z.array(reviewPlace).optional(),
   // Only the checkouts with an answer.
@@ -274,11 +291,16 @@ export const workflowRequest = z.discriminatedUnion("type", [
     // Who answers a blocked agent, when the same click also decides that.
     answering: answering.shape.by.optional(),
   }),
-  // Who answers an agent that is blocked in a task.
+  // Who answers an agent that is blocked in a task, in a project or in My team.
   z.strictObject({
     type: z.literal("answering"),
-    ...answering.pick({ sourceId: true, by: true }).shape,
+    ...{ sourceId: resourceId, by: answererChoice },
+    // The checkouts where the page said that the Chief of Staff then answers, for My team.
+    // Another one keeps the server from saving it.
+    named: z.array(resourceId).optional(),
   }),
+  // Who approves the design of a task.
+  z.strictObject({ type: z.literal("approving"), ...approving.shape }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
   // Where the bots review. It changes nothing for a task that started.
   z.strictObject({ type: z.literal("place"), ...reviewPlace.shape }),
@@ -299,11 +321,13 @@ export const workflowRequest = z.discriminatedUnion("type", [
     type: z.literal("reply"),
     ...{ id: z.uuid(), check: z.uuid(), text: words },
   }),
-  // Sends the words of the owner to a blocked agent. `block` is the moment that the page
-  // showed.
+  // Sends the words of the owner to a blocked agent: one text, or one for each answer of the
+  // Chief of Staff. `id` is the work of the task, also while its design is written. `block` is
+  // the moment that the page showed.
   z.strictObject({
     type: z.literal("answer"),
-    ...{ id: z.uuid(), block: z.uuid(), text: words },
+    ...{ id: z.uuid(), block: z.uuid() },
+    answers: z.array(words).min(1).max(questionLimit),
   }),
   // The owner tried what only they can check, or does not need it.
   z.strictObject({

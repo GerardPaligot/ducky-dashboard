@@ -1,18 +1,18 @@
 import { reviewsArchitecture } from "./architecture.ts";
 import {
-  answeringOf,
+  answererOf,
   askingBlock,
   blockLaunches,
   chiefOf,
   isLooked,
   longestShown,
-  lookingNote,
   restarting,
   tailOf,
   withUnsent,
 } from "./blocked.ts";
 import { botsOf } from "./bots.ts";
 import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
+import { designJob, formatOf } from "./designs.ts";
 import { type Findings } from "./findings.ts";
 import {
   isLaunchBranch,
@@ -21,6 +21,7 @@ import {
   taskWriters,
   worktreeBlank,
 } from "./launch.ts";
+import { lookingNote, type Block, type BlockedStep } from "./schema/blocks.ts";
 import { commitPrompt, countFindings, localBlanks } from "./local.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -47,6 +48,7 @@ import {
   type LocalWork,
   type ShownLocal,
 } from "./schema/local.ts";
+import { type Approving } from "./schema/checks.ts";
 import {
   canPost,
   profileOf,
@@ -54,6 +56,7 @@ import {
   type ProfileId,
 } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import { orchestratorNames, type OrchestratorId } from "./schema/tools.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
@@ -83,6 +86,13 @@ export type Trigger = {
 // What starts a bot, in the order of the work. Conflicts can come at any time. A new
 // trigger is a new line.
 export const triggers: Trigger[] = [
+  {
+    // Before the code. The approval of its design starts the bot that writes it.
+    id: "design",
+    title: "A task starts",
+    uses: [designJob],
+    author: false,
+  },
   {
     id: "review",
     title: "A pull request opens",
@@ -121,6 +131,12 @@ export const stepNames: Record<StepId, string> = {
   fix: "Fix the findings",
   final: "Final check",
   conflicts: "Fix the conflicts",
+};
+
+// Where an agent stopped, also before the workflow.
+export const blockedNames: Record<BlockedStep, string> = {
+  ...stepNames,
+  design: "Write the design",
 };
 
 // What a restore says about the steps that it holds back.
@@ -193,6 +209,82 @@ export const botsAt = (id: TriggerId, workflow: Workflow, bots: Bot[] = []) =>
 // The bot that gets a failed CI back from the final check.
 export const healerOf = ({ ci, sourceId }: Workflow, bots: Bot[] = []) =>
   botsOf(bots, sourceId).find((b) => b.id === ci && hasUse(b.kind, "ci-fixer"));
+
+// The Architect that the tasks of a project start with. Undefined when they start with the
+// code.
+export const designerAt = (workflow: Workflow, bots?: Bot[]) =>
+  workflow.on ? botsAt("design", workflow, bots).at(0) : undefined;
+
+// Who approves the designs of a checkout now. `chosen` is what the owner chose, if anything.
+export function approverOf(
+  sourceId: string,
+  { bots, workflows }: Pick<Snapshot, "bots" | "workflows">,
+): { by: Approving["by"]; chosen?: Approving["by"]; why: string } {
+  const { final, on } = workflowOf(workflows?.saved, sourceId);
+  const chosen = workflows?.approving?.find((a) => a.sourceId === sourceId)?.by;
+  const chief = chiefOf(bots, sourceId, final);
+  const you = (why: string) => ({ by: "you" as const, chosen, why });
+  if (chosen === "you") return you("You approve each design.");
+  if (!chief)
+    return you(
+      "You approve each design, because this project has no Chief of Staff.",
+    );
+  if (!on)
+    return you(
+      "You approve each design, because the workflow of this project is off.",
+    );
+  return { by: "lead", chosen, why: `${chief.name} approves each design.` };
+}
+
+type User = { name: string; orchestrator: OrchestratorId };
+
+// Why two bots cannot share the worktree of a design.
+export const twoTools = (first: User, second: User) =>
+  first.orchestrator === second.orchestrator
+    ? undefined
+    : `${first.name} uses ${orchestratorNames[first.orchestrator]} and ${second.name} uses ${orchestratorNames[second.orchestrator]}. They work in the same worktree, so both need the same tool.`;
+
+// The first bot of the project that writes code and cannot build what its Architect
+// designs, and why.
+export function apartFrom(
+  { design, sourceId }: Pick<Workflow, "design" | "sourceId">,
+  bots: Bot[] = [],
+) {
+  const own = botsOf(bots, sourceId);
+  const designer = own.find((b) => b.id === design);
+  if (!designer) return;
+  const userOf = ({ name, settings }: Bot) => ({
+    ...{ name, orchestrator: settings.orchestrator },
+  });
+  for (const bot of own) {
+    if (!taskWriters.some((p) => hasUse(bot.kind, p.id))) continue;
+    const reason = twoTools(userOf(designer), userOf(bot));
+    if (reason) return reason;
+  }
+}
+
+// What the designer of a task gets. The builder works on the same task after it.
+export const designRequest = (
+  { includeRelated, projectId, taskId }: LaunchRequest,
+  {
+    format,
+    id,
+    instructions: own,
+    settings,
+  }: Pick<Bot, "format" | "id" | "instructions"> & {
+    settings: Pick<
+      LaunchRequest,
+      "orchestrator" | "provider" | "model" | "reasoning" | "account"
+    >;
+  },
+  instructions: string,
+  requestId: string,
+): LaunchRequest => ({
+  ...{ requestId, projectId, taskId, includeRelated, instructions },
+  ...{ ...settings, profile: designJob },
+  bot: { id, instructions: own },
+  design: { kind: "write", format: formatOf({ format }) },
+});
 
 // Why a trigger that takes several bots refuses one more.
 export function noPlace(
@@ -581,6 +673,16 @@ const showLocal = (
     counts.open > 0 && { unanswered: true as const }),
 });
 
+// The pages read every run and design often, and a whole answer can be long.
+export const shownBlocks = (
+  blocks: Block[],
+  started: (requestId: string) => boolean,
+) =>
+  withUnsent(blocks, started).map((b) => ({
+    ...b,
+    said: tailOf(b.said, longestShown),
+  }));
+
 export function showRun(
   {
     next,
@@ -612,13 +714,7 @@ export function showRun(
   return {
     ...run,
     ...(next.local && { local: showLocal(run.state, local, counts) }),
-    // The pages read every run often, and a whole answer can be long.
-    ...(blocks && {
-      blocks: withUnsent(blocks, started).map((b) => ({
-        ...b,
-        said: tailOf(b.said, longestShown),
-      })),
-    }),
+    ...(blocks && { blocks: shownBlocks(blocks, started) }),
     ...(final?.byYou && { byYou: true as const }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
@@ -988,7 +1084,7 @@ export function answersItself(
   const { final, on } = workflowOf(workflows?.saved, sourceId);
   return (
     on &&
-    answeringOf(workflows?.answering, sourceId).by === "lead" &&
+    answererOf(workflows?.answering, sourceId) === "lead" &&
     !!chiefOf(bots, sourceId, final)
   );
 }

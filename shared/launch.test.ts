@@ -380,12 +380,23 @@ test("The longest instructions still fit in a prompt with the rules for comments
     ] as const) {
       const text = prompt(job, worktreeId, posting);
       const filled = fillApproved(text, approvedAs.object("a".repeat(64)));
-      assert.ok(filled.length + longer < 8192, `${job}: ${filled.length}`);
+      assert.ok(
+        filled.length + longer < promptLimit.project,
+        `${job}: ${filled.length}`,
+      );
     }
-    assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
-    assert.ok(prompt("security-fixer", worktreeId, more).length < 8192);
-    assert.ok(prompt("security-finder", worktreeId, more).length < 8192);
-    assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
+    assert.ok(
+      prompt("perf-improver", worktreeId, more).length < promptLimit.project,
+    );
+    assert.ok(
+      prompt("security-fixer", worktreeId, more).length < promptLimit.project,
+    );
+    assert.ok(
+      prompt("security-finder", worktreeId, more).length < promptLimit.project,
+    );
+    assert.ok(
+      prompt("review-fixer", worktreeId, more).length < promptLimit.project,
+    );
   }
 });
 
@@ -401,7 +412,7 @@ test("A test leaves its images in its own worktree, wherever it works", () => {
   for (const text of [undecided, again, prompt("tester", "/topic", posting)]) {
     assert.match(text, /in `ducky-screenshots\/` here/);
     assert.doesNotMatch(text, /commit or files/);
-    assert.ok(text.length < 8192, String(text.length));
+    assert.ok(text.length < promptLimit.project, String(text.length));
   }
   assert.match(undecided, /commit or existing files/);
   assert.match(again, /images still go in the worktree where you started/);
@@ -518,9 +529,8 @@ test("The prompt of a fix merges the base of the pull request and forbids the re
   assert.match(places.fresh, /This worktree is new\. Check out the revision/);
   assert.match(places.reused, /Work in your own worktree if[\s\S]*Otherwise/);
   assert.match(places.shared, /shared with other agents[\s\S]*Work in this/);
-  // The server accepts 8192 characters with the longest instructions.
   for (const text of Object.values(places))
-    assert.ok(text.length + instructionLimit.project < 8192);
+    assert.ok(text.length + instructionLimit.project < promptLimit.project);
 });
 
 test("The author gets the exact robot comments to answer, and nothing else to do", () => {
@@ -584,7 +594,7 @@ test("The author gets the exact robot comments to answer, and nothing else to do
   );
   // A hundred comments still fit in what the server accepts.
   const ids = Array.from({ length: 100 }, (_, i) => 5_000_000_000 + i);
-  assert.ok(send(ids).length < 8192);
+  assert.ok(send(ids).length < promptLimit.project);
 });
 
 const red = "c".repeat(40);

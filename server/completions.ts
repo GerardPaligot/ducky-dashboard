@@ -62,6 +62,7 @@ import { taskName, trackerOf } from "../shared/tasks.ts";
 import { workflowOf } from "../shared/workflows.ts";
 import { type JudgeKey } from "./access.ts";
 import { type Context } from "./context.ts";
+import { waitingDesigns } from "./decisions.ts";
 import { type Planning } from "./launch.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
@@ -632,6 +633,9 @@ export function createCompletions(
         .some((p) => p.request.taskId === taskId && !projects.assignment(p.id))
     )
       return busy("An agent is planned on this task.");
+    // Its builder starts, or goes on, after the approval.
+    if (waitingDesigns(stores).some((d) => d.taskId === taskId))
+      return busy("A design of this task is not decided.");
     if (
       workflows
         .runs()

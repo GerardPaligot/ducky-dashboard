@@ -18,7 +18,7 @@ import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
-import { studio } from "./designs.fixture.ts";
+import { approving, readers, studio } from "./designs.fixture.ts";
 import { checkers, checking, keyOf } from "./final.fixture.ts";
 import { found, inFix, inReview } from "./local.fixture.ts";
 import { png } from "./images.fixture.ts";
@@ -961,6 +961,17 @@ async function inDesign(t: TestContext): Promise<Scene> {
   return { w: s, asked: [["/api/designs/:id", path], everything] };
 }
 
+// The Chief of Staff reads a design.
+async function inApproval(t: TestContext): Promise<Scene> {
+  const s = await approving(t);
+  await s.reading();
+  const key = bearer(keyOf(readers(s)[0].prompt));
+  return {
+    w: s,
+    asked: [["/api/design-check", "/api/design-check", key], everything],
+  };
+}
+
 // An agent learns from the reviews.
 async function inLesson(t: TestContext): Promise<Scene> {
   const w = await workflows(t);
@@ -1055,7 +1066,7 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
       : [];
 
 const scenes = {
-  ...{ inFinalCheck, inPlan, inDesign, inLesson },
+  ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson },
   ...{ inLocalReview, inLocalFix, inResultCheck },
 };
 

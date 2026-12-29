@@ -12,6 +12,7 @@ import {
   type Worker,
 } from "../../shared/schema/workflows.ts";
 import {
+  apartFrom,
   authorName,
   botsAt,
   comparesDesign,
@@ -36,6 +37,7 @@ import { standingOf, WorkflowStanding } from "./Following.tsx";
 import { ProjectLimits } from "./Limits.tsx";
 import { ReviewRules } from "./ReviewRules.tsx";
 import { WhereReview } from "./WhereReview.tsx";
+import { WhoApproves } from "./WhoApproves.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
 import { WhoMerges } from "./WhoMerges.tsx";
 
@@ -71,6 +73,7 @@ export function ProjectWorkflow({
   // A bot that was deleted or got another kind leaves its trigger.
   const workflow = {
     ...saved,
+    design: botsAt("design", saved, bots).at(0)?.id,
     review: idsOf(reviewers),
     fix: only("fix"),
     final: only("final"),
@@ -120,7 +123,7 @@ export function ProjectWorkflow({
     const reason = lost.flatMap((b) => misfit(id, b, inDucky) ?? []).join(" ");
     if (reason) return <p className="waiting">{reason}</p>;
     if (
-      (id === "review" || id === "final") &&
+      (id === "design" || id === "review" || id === "final") &&
       !bots.some((b) => useAt(id, b.kind))
     )
       return (
@@ -143,6 +146,14 @@ export function ProjectWorkflow({
             })
           }
         />
+      );
+    const apart = id === "design" && apartFrom(workflow, bots);
+    if (apart)
+      return (
+        <p className="waiting">
+          {apart} Change the tool of one of them, or a task with both cannot
+          start.
+        </p>
       );
     const comparing = reviewers.filter((b) => comparesDesign(b.kind));
     if (id === "review" && comparing.length)
@@ -248,7 +259,11 @@ export function ProjectWorkflow({
             (chosen === author ? (
               authorName
             ) : (
-              <span className="muted">Empty. It starts nothing.</span>
+              <span className="muted">
+                {id === "design"
+                  ? "Empty. Each task starts with the code."
+                  : "Empty. It starts nothing."}
+              </span>
             ))}
         </div>
         {several ? (
@@ -306,6 +321,8 @@ export function ProjectWorkflow({
           {kindsWith(uses)}.
           {several &&
             " They start together, or in groups when there is not enough room, and Ducky waits for all of them."}
+          {id === "design" &&
+            " It writes a design first, and the bot that writes the code follows it."}
           {id === "final" &&
             " It reads the task, the changes, CI and every comment, and changes nothing. Then it answers Merge, Send back or Ask you."}
         </small>
@@ -334,6 +351,16 @@ export function ProjectWorkflow({
             </small>
           </>
         )}
+        {id === "design" &&
+          chosen &&
+          (inTeam ? (
+            <p>
+              You choose who approves it in each project. Until then, it is the
+              Chief of Staff if the project has one.
+            </p>
+          ) : (
+            <WhoApproves project={project} final={workflow.final} />
+          ))}
         {/* Any other bot gets this answer. */}
         {full && !refused && (
           <p>{noPlace(id, { ...here[0], id: "" }, here, most, inDucky)}</p>
@@ -391,8 +418,13 @@ export function ProjectWorkflow({
       <div className="workflow">
         <div>
           <ol>
+            {triggers.filter((t) => t.id === "design").map(slotOf)}
             <li className="panel">
-              <b>You start a bot that writes the code</b>
+              <b>
+                {workflow.design
+                  ? "The design is approved, and a bot writes the code"
+                  : "You start a bot that writes the code"}
+              </b>
               <label className="workflow-option">
                 <input
                   type="checkbox"
@@ -409,7 +441,9 @@ export function ProjectWorkflow({
                     : "When the bot finishes without a failure, Ducky asks it to open the pull request."}
               </small>
             </li>
-            {triggers.filter((t) => t.id !== "conflicts").map(slotOf)}
+            {triggers
+              .filter((t) => t.id !== "design" && t.id !== "conflicts")
+              .map(slotOf)}
             <li className="panel trigger">
               <b>The work is finished</b>
               {inTeam ? (
@@ -425,11 +459,7 @@ export function ProjectWorkflow({
               {triggers.filter((t) => t.id === "conflicts").map(slotOf)}
               <li className="panel trigger">
                 <b>An agent stops before its step is done</b>
-                {inTeam ? (
-                  <p>You choose who answers it in each project.</p>
-                ) : (
-                  <WhoAnswers project={project} final={workflow.final} />
-                )}
+                <WhoAnswers project={project} />
               </li>
             </ul>
           </div>

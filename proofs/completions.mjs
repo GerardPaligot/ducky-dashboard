@@ -115,6 +115,7 @@ await proveDemo(async (demo) => {
       within: 20_000,
     });
     await now.getByText(/^You completed it/).waitFor();
+    assert.equal(await dialog.getByText("Text that was not sent").count(), 0);
     await close();
 
     // One that is kept open can go on, or end.
@@ -125,7 +126,13 @@ await proveDemo(async (demo) => {
     assert(await button("Send to the agent").isDisabled());
     if (size === "wide") await views("more");
     await enter(button("Complete the task"));
-    await now.getByRole("textbox", { name: "Comment on the task" }).waitFor();
+    // Each field keeps its own text.
+    await comment.fill("The photos load fast.");
+    await enter(button("Ask for more"));
+    assert.equal(await more.inputValue(), "");
+    await more.fill("Measure the large ones too.");
+    await enter(button("Complete the task"));
+    assert.equal(await comment.inputValue(), "The photos load fast.");
     await close();
   }
   await wide();
@@ -143,7 +150,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: a step of a plan that waits for an answer, an Asana task, and the requests.
 await prove(async (proof) => {
   const { page, base, map, now, button, shot, narrow, wide, fits } = proof;
-  const { openLine } = proof;
+  const { dialog, openLine } = proof;
   const views = viewsOf(proof);
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [builder] = synthetic.bots;
@@ -224,6 +231,44 @@ await prove(async (proof) => {
   await button("Send to the agent").click();
   await now.getByText("Working", { exact: true }).waitFor();
   assert.deepEqual(sent.at(-1), { type: "send", id, at, text: "Use mine." });
+
+  // Its agent asks something else while the owner writes. The card keeps the text, which
+  // then stays once, also when a workflow has the same ID.
+  const asked = completion.events[0];
+  completion.events = [asked];
+  const workflows = {
+    saved: [],
+    runs: [
+      {
+        ...{ id, projectId, taskId: "123", title: "Example task" },
+        ...{
+          createdAt: at,
+          botId: builder.id,
+          state: { kind: "stopped", step: "code", reason: "It ended." },
+        },
+        steps: [{ id: "code", by: builder.id, requestId: id }],
+      },
+    ],
+  };
+  Object.assign(synthetic, { workflows });
+  Object.assign(scoped, { workflows });
+  await visit("/123");
+  await answer.fill("Use the old one.");
+  completion.events = [asked, { ...asked, question: "Which account?" }];
+  await later(now.getByText("This changed while you were writing."), {
+    within: 20_000,
+  });
+  const notSent = dialog.getByText("Text that was not sent", { exact: true });
+  assert.equal(await notSent.count(), 0);
+  await button("Show what is new").click();
+  await now.getByText("Which account?").waitFor();
+  const decided = await openLine("Decisions");
+  const texts = decided.getByRole("region", { name: "Text that was not sent" });
+  await texts.first().waitFor();
+  assert.deepEqual(await texts.locator(".words").allTextContents(), [
+    "Use the old one.",
+  ]);
+  for (const list of [synthetic, scoped]) delete list.workflows;
 
   // Ducky never writes to Asana, so the owner completes this one there.
   completion.events = [

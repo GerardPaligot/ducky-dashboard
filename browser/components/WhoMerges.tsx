@@ -1,7 +1,7 @@
 import { ArrowUpRight, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
-import { chiefOf } from "../../shared/blocked.ts";
+import { chiefOf, choiceOf } from "../../shared/blocked.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
 import {
   guarded,
@@ -9,6 +9,7 @@ import {
   type CheckHistory,
 } from "../../shared/schema/checks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { teamId } from "../../shared/schema/team.ts";
 import { runItem } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
@@ -27,9 +28,9 @@ export function WhoMerges({
   const { act, busy, error } = useWorkflowChange();
   const { sourceId } = project;
   const { by } = mergingOf(data.workflows?.merging, sourceId);
-  // The owner already chose who answers, whatever the choice was.
-  const decided = data.workflows?.answering?.some(
-    (a) => a.sourceId === sourceId,
+  // The owner already chose who answers, here or in My team, whatever the choice was.
+  const decided = [sourceId, teamId].some((id) =>
+    choiceOf(data.workflows?.answering, id),
   );
   const history = data.workflows?.history?.find((h) => h.sourceId === sourceId);
   return (

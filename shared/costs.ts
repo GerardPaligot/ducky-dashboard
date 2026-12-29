@@ -4,6 +4,7 @@ import {
   type Cost,
   type CostPeriod,
   type CostStep,
+  type Merged,
 } from "./schema/costs.ts";
 
 export const noCost: Cost = {
@@ -90,6 +91,32 @@ const tasksIn = (spent: Spent[]) =>
     .filter(({ cost }) => isUsed(cost))
     .sort((a, b) => byCost(a.cost, b.cost));
 
+type MergedTask = { at: string; cost?: Cost; designed?: boolean };
+
+function averageOf(done: MergedTask[]): Merged {
+  const amounts = done.flatMap((m) => m.cost?.amount ?? []);
+  return {
+    count: done.length,
+    average: amounts.length
+      ? amounts.reduce((a, b) => a + b) / amounts.length
+      : undefined,
+    ...(done.some((m) => m.cost?.partial) && { partial: true as const }),
+  };
+}
+
+// With fewer tasks on one side, one expensive task decides the average.
+export const enoughTasks = 5;
+
+// What the page says about the two averages. Undefined while no task had a design.
+export function designNote({ designs }: Pick<CostPeriod, "designs">) {
+  if (!designs.with.count) return;
+  const small =
+    "Small tasks often have no design, so the two groups are not the same.";
+  return [designs.with, designs.without].some((m) => m.count < enoughTasks)
+    ? `It is too early to compare: that needs ${enoughTasks} merged tasks of each. ${small}`
+    : small;
+}
+
 // Without a number, everything. The periods that a page can show.
 export const costDays = [7, 30, 90, undefined] as const;
 
@@ -97,7 +124,7 @@ export function periodOf(
   days: CostPeriod["days"],
   spent: Spent[],
   // The merged tasks, with all that each one cost.
-  merged: { at: string; cost?: Cost }[],
+  merged: MergedTask[],
 ): CostPeriod {
   const start = (times: number) =>
     days
@@ -107,21 +134,14 @@ export function periodOf(
     (from = "", to?: string) =>
     ({ at }: { at: string }) =>
       at >= from && (!to || at < to);
-  const comparedIn = (isIn: (item: { at: string }) => boolean) => {
-    const done = merged.filter(isIn);
-    const amounts = done.flatMap((m) => m.cost?.amount ?? []);
-    return {
-      merged: {
-        count: done.length,
-        average: amounts.length
-          ? amounts.reduce((a, b) => a + b) / amounts.length
-          : undefined,
-        ...(done.some((m) => m.cost?.partial) && { partial: true as const }),
-      },
-      bots: botsIn(spent.filter(isIn)),
-    };
-  };
+  const comparedIn = (isIn: (item: { at: string }) => boolean) => ({
+    merged: averageOf(merged.filter(isIn)),
+    bots: botsIn(spent.filter(isIn)),
+  });
   const now = between(start(1));
+  const [designed = [], others = []] = [true, false].map((designed) =>
+    merged.filter((m) => now(m) && !!m.designed === designed),
+  );
   const recent = spent.filter(now);
   const talks = recent.filter((s) => s.turn.chat);
   return {
@@ -129,6 +149,7 @@ export function periodOf(
     total: totalOf(recent),
     ...comparedIn(now),
     tasks: tasksIn(recent).slice(0, 5),
+    designs: { with: averageOf(designed), without: averageOf(others) },
     chats: talks.length ? totalOf(talks) : undefined,
     before: days ? comparedIn(between(start(2), start(1))) : undefined,
   };

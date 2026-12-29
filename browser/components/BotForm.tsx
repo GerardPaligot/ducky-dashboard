@@ -2,7 +2,13 @@ import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
 import { chatJobs } from "../../shared/chat.ts";
-import { defaultFormat, designs, formatOf } from "../../shared/designs.ts";
+import {
+  defaultFormat,
+  designs,
+  formatOf,
+  hasSteps,
+  withSteps,
+} from "../../shared/designs.ts";
 import { botDifferences, joined, linkOf } from "../../shared/follow.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
@@ -293,6 +299,18 @@ export function BotForm({
                 onChange={(e) => setFormat(e.target.value)}
               />
             </label>
+            {drawn && !hasSteps(drawn) && (
+              <p className="waiting">
+                This format has no steps for the bot that writes the code, so
+                that bot chooses them itself.{" "}
+                <button
+                  className="inline-action"
+                  onClick={() => setFormat(withSteps(drawn))}
+                >
+                  Add the steps for the builder
+                </button>
+              </p>
+            )}
             {drawn !== defaultFormat && (
               <button
                 className="secondary mb-3"

@@ -171,6 +171,7 @@ await proveDemo(async (demo) => {
 // The accounts, and what waits for one.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, pickBot, adjust, field, fits } = demo;
+  const { withoutDesign } = demo;
   const { narrow, nav, wide, now, newAgent, openLine } = demo;
   const { waiting, hash, goTo } = parts(demo);
   const views = areaViewsOf(demo);
@@ -225,6 +226,7 @@ await proveDemo(async (demo) => {
   await goTo("projects/recipes/tasks/example%2Frecipes%2331");
   await newAgent.click();
   await pickBot("Cook");
+  await withoutDesign();
   await adjust();
   assert.equal(await field("Account").count(), 0);
   await use.getByText("23%").waitFor();
@@ -398,6 +400,7 @@ await prove(async (demo) => {
   const period = (days, merged) => ({
     ...{ days, total: nothing, merged: { ...merged, partial: true } },
     ...{ tasks: [], bots: [] },
+    designs: { with: { count: 0 }, without: merged },
   });
   answers["/api/costs/project"] = {
     // Nobody could read the only merged task of the last 30 days. For the last 7 days, one

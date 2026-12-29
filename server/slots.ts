@@ -1,9 +1,9 @@
 import { sep } from "node:path";
-import { openBlock } from "../shared/blocked.ts";
+import { chiefOf, openBlock } from "../shared/blocked.ts";
 import { isOver } from "../shared/completions.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { learnerOf } from "../shared/lessons.ts";
-import { justLaunched } from "../shared/launch.ts";
+import { firstOf, justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
@@ -12,20 +12,23 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type Block } from "../shared/schema/blocks.ts";
+import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { talkJob } from "../shared/talks.ts";
-import { reviewersOfRun } from "../shared/workflows.ts";
+import { reviewersOfRun, workflowOf } from "../shared/workflows.ts";
 import { chiefFor, launchAt } from "./blocks.ts";
+import { decisionOn } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Listener } from "./talking.ts";
+import { worksOf } from "./works.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
   catalog.errors.includes(tool) || catalog.absent.includes(tool);
@@ -213,6 +216,7 @@ export const heldUntil = (
 export function createSlots({
   bots,
   completions,
+  designs,
   lessons,
   limits,
   plans,
@@ -224,6 +228,7 @@ export function createSlots({
   Stores,
   | "bots"
   | "completions"
+  | "designs"
   | "lessons"
   | "limits"
   | "plans"
@@ -233,6 +238,11 @@ export function createSlots({
   | "workflows"
 >) {
   const starts = createStarts({ plans, roadmaps });
+  const works = () => worksOf({ designs, projects, workflows });
+  const isUndecided = (work: string) => {
+    const design = designs.ofWork(work);
+    return !!design && !decisionOn(design, projects);
+  };
   const isEnding = (id: string) => {
     const found = completions.get(id);
     return !!found?.events.length && !isOver(found);
@@ -241,8 +251,9 @@ export function createSlots({
   const isOpen = ({ requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
     return (
-      !!starts.get(requestId) ||
+      !!starts.startedBy(requestId) ||
       (!!run && !run.dismissed) ||
+      (!!workflow && isUndecided(workflow)) ||
       (!!workflow && isEnding(workflow)) ||
       lessons.get(requestId)?.state.kind === "working"
     );
@@ -318,6 +329,18 @@ export function createSlots({
   function placesOf(catalog: Catalog, runs: Run[], except?: string) {
     const checkouts = checkoutsOf();
     const launches = launchOf();
+    // One that waits for an answer of Ducky does nothing until then. With its place, it could
+    // keep away who answers it, or the answer.
+    const asking = new Set(
+      runs.flatMap((run) => {
+        const { block, state } = openBlock(run) ?? {};
+        if (!block?.asked) return [];
+        const sent = state!.kind === "sent" ? state!.requestId : undefined;
+        return sent && sent !== except && projects.assignment(sent)
+          ? []
+          : block.agentId;
+      }),
+    );
     return new Map(
       [
         ...projects.unattended(),
@@ -325,7 +348,10 @@ export function createSlots({
         ...runs.flatMap((run) => committingOf(run, projects) ?? []),
       ]
         .filter(
-          (a) => a.requestId !== except && takesPlace(a, catalog, launches),
+          (a) =>
+            a.requestId !== except &&
+            !asking.has(a.agentId ?? a.existingAgentId ?? "") &&
+            takesPlace(a, catalog, launches),
         )
         .map((a) => [
           a.agentId ?? a.existingAgentId ?? a.requestId,
@@ -367,8 +393,18 @@ export function createSlots({
       ref && overQuota(quotaOf(known, ref), account);
   }
 
-  // The plans, the steps of the roadmaps, the agents of the week and the runs that waited for a place, the
-  // longest first. `count` leaves out the starts that still wait for their account.
+  // What a design still has to start: its builder once it is approved, else a message about
+  // it.
+  function toStartIn({ build, checks = [], projectId, returns }: Design) {
+    const last = checks.at(-1);
+    if (last?.answer?.kind === "approve" && !returns?.length) return build;
+    const sourceId = checkoutsOf().get(projectId);
+    const { final } = workflowOf(workflows.list(), sourceId ?? "");
+    return chiefOf(bots.list(), sourceId ?? "", final)?.settings ?? build;
+  }
+
+  // The plans, the steps of the roadmaps, the designs, the agents of the week and the runs
+  // that waited for a place, the longest first. `count` leaves out the starts that still wait for their account.
   function waiting(
     runs: Run[],
     catalog: Catalog,
@@ -383,15 +419,25 @@ export function createSlots({
     const planned = starts
       .list()
       .flatMap(({ createdAt, id, request, state }) =>
-        state.kind === "waiting" && state.queue && !projects.assignment(id)
+        state.kind === "waiting" &&
+        state.queue &&
+        !projects.assignment(firstOf(request).requestId)
           ? [
               {
                 ...{ ...state.queue, id, createdAt, of: request.projectId },
-                count: countOf(id, request.projectId, [request]),
+                count: countOf(id, request.projectId, [firstOf(request)]),
               },
             ]
           : [],
       );
+    const designed = designs.latest().flatMap((design) => {
+      const { build, createdAt, hold, projectId } = design;
+      const { kind = "approved" } = decisionOn(design, projects) ?? {};
+      if (!hold?.queue || kind !== "approved") return [];
+      const id = build.requestId;
+      const count = countOf(id, projectId, [toStartIn(design)]);
+      return [{ ...hold.queue, id, createdAt, count, of: projectId }];
+    });
     const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
       if (dismissed || state.kind !== "waiting" || !state.queue) return [];
@@ -428,8 +474,8 @@ export function createSlots({
     // Several can begin to wait at once.
     const rank = (w: { since: string; createdAt: string; id: string }) =>
       w.since + w.createdAt + w.id;
-    return [...planned, ...running, ...learning, ...ending].sort((a, b) =>
-      rank(a) < rank(b) ? -1 : 1,
+    return [...planned, ...designed, ...running, ...learning, ...ending].sort(
+      (a, b) => (rank(a) < rank(b) ? -1 : 1),
     );
   }
 
@@ -437,7 +483,7 @@ export function createSlots({
     // How many agents of a checkout can still start without a click.
     free(catalog: Catalog, sourceId: string): number | "no limit" {
       const known = limits.get();
-      const places = [...placesOf(catalog, workflows.runs()).values()];
+      const places = [...placesOf(catalog, works()).values()];
       const { running = Infinity } = limitsOf(known, sourceId);
       const mac = known.running === "none" ? Infinity : known.running;
       const free = Math.min(
@@ -483,7 +529,7 @@ export function createSlots({
         };
       const checkouts = checkoutsOf();
       // Each read parses every run that is kept.
-      const runs = workflows.runs();
+      const runs = works();
       const places = placesOf(catalog, runs, id);
       const queue = waiting(runs, catalog, checkouts, over);
       const own = queue.findIndex((w) => w.id === owner);

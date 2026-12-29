@@ -6,7 +6,13 @@ import {
   needsReview,
   speaksFor,
 } from "../../shared/designs.ts";
-import { askingBlock, placeOf } from "../../shared/blocked.ts";
+import {
+  askingBlock,
+  inOneMessage,
+  isOfOwner,
+  placeOf,
+  withChoice,
+} from "../../shared/blocked.ts";
 import {
   completionOf,
   describeCompletion,
@@ -38,7 +44,7 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type BlockEvent } from "../../shared/schema/blocks.ts";
+import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
@@ -79,6 +85,7 @@ import {
   runLabel,
 } from "../../shared/workflows.ts";
 import { below } from "../../shared/stacks.ts";
+import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
 import { crashProject } from "./services.ts";
 
@@ -269,6 +276,50 @@ const answered = (run: ShownRun, event: CheckEvent): ShownRun => ({
   seen: undefined,
 });
 
+// The last block, once the owner answered it.
+export function withAnswers(blocks: Block[], answers: string[]): Block[] {
+  const { answer, events, ...block } = blocks.at(-1)!;
+  const replies = answer?.answers ?? [];
+  // One text for several questions stays one.
+  const isEach = replies.length === answers.length;
+  const sent: BlockEvent = {
+    ...{ kind: "sent", at: new Date().toISOString(), by: "you" },
+    text: isEach
+      ? inOneMessage(
+          replies.map(({ question }, i) => ({
+            ...{ question, text: answers[i] },
+            by: isOfOwner({ answer }, i, { answers }) ? undefined : "lead",
+          })),
+        )
+      : answers[0],
+    ...(isEach && { answers }),
+    // The next check sends it.
+    unsent: true,
+    requestId: crypto.randomUUID(),
+  };
+  return [
+    ...blocks.slice(0, -1),
+    { ...block, answer, events: [...events, sent] },
+  ];
+}
+
+// The designs, once Ducky accepted a change of the workflows. An answer can be for a
+// designer.
+export const withDesigner = (
+  designs: ShownDesign[] | undefined,
+  request: WorkflowRequest,
+) =>
+  designs?.map((design): ShownDesign =>
+    request.type === "answer" &&
+    request.id === design.builder.requestId &&
+    request.block === askedByDesigner(design)?.block.id
+      ? {
+          ...{ ...design, state: { kind: "working" } },
+          blocks: withAnswers(design.blocks!, request.answers),
+        }
+      : design,
+  );
+
 // What Ducky knows once it accepted a change of the workflows.
 export function withWorkflow(
   known: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
@@ -304,8 +355,12 @@ export function withWorkflow(
   }
   if (request.type === "answering") {
     const { by, sourceId } = request;
-    const others = known.answering?.filter((a) => a.sourceId !== sourceId);
-    return { ...known, answering: [...(others ?? []), { by, sourceId }] };
+    return { ...known, answering: withChoice(known.answering, sourceId, by) };
+  }
+  if (request.type === "approving") {
+    const { by, sourceId } = request;
+    const others = known.approving?.filter((a) => a.sourceId !== sourceId);
+    return { ...known, approving: [...(others ?? []), { by, sourceId }] };
   }
   return {
     ...known,
@@ -363,17 +418,9 @@ export function withWorkflow(
       if (request.type === "answer") {
         const block = askingBlock(run)?.block;
         if (block?.id !== request.block) return run;
-        const sent: BlockEvent = {
-          ...{ kind: "sent", at, by: "you", text: request.text },
-          // The next check sends it.
-          unsent: true,
-          requestId: crypto.randomUUID(),
-        };
         return {
           ...{ ...run, state: resumedState(placeOf(block, !!local)) },
-          blocks: run.blocks!.map((b) =>
-            b === block ? { ...b, events: [...b.events, sent] } : b,
-          ),
+          blocks: withAnswers(run.blocks!, request.answers),
         };
       }
       if (request.type === "dismiss" && isWatching(run))
@@ -440,7 +487,7 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const drawn =
     design &&
     (open || (design.state.kind === "approved" && design.state.changed))
-      ? designLabel(design.state, design.opinion)
+      ? designLabel(design)
       : undefined;
   const texts = [
     ...(state ? [stateLabel(state)] : []),
@@ -921,7 +968,7 @@ export function queue(page: Snapshot, overview = page) {
       reason: permissionLabel,
     });
   for (const design of reviews) {
-    const { tone, label } = designLabel(design.state, design.opinion);
+    const { tone, label } = designLabel(design);
     items.push({ entry: designEntry(design), tone, reason: label });
   }
   for (const result of ended) {

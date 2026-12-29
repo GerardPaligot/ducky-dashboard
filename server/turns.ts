@@ -143,11 +143,18 @@ export function pending(
   of: BlockedStep = step,
 ) {
   const { state } = run;
-  if (turn.kind === "working")
-    return turn.unread
-      ? // A draft waits for the owner in the step before.
-        still(run, state.kind === "waiting" ? state.step : step, turn.note)
-      : wait(step, turn.note);
+  if (turn.kind === "working") {
+    // A draft waits for the owner in the step before.
+    if (turn.unread)
+      return still(
+        run,
+        state.kind === "waiting" ? state.step : step,
+        turn.note,
+      );
+    const next = wait(step, turn.note);
+    // The questions of a reviewer inside its turn stay with the owner.
+    return turn.asks && of !== "review" ? { ...next, blocked: of } : next;
+  }
   if (turn.kind === "lost")
     return turn.hidden
       ? withoutProject(run, step, turn.hidden.kind, turn.hidden.reason)

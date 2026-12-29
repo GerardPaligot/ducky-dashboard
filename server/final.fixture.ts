@@ -28,7 +28,10 @@ export const mergeable: Partial<PR> = {
   mergeState: "allowed",
 };
 
-export const setMerger = async (w: World, by: "you" | "lead") =>
+export const setMerger = async (
+  w: Pick<World, "post" | "root">,
+  by: "you" | "lead",
+) =>
   assert.equal(
     (await w.post("workflows", { type: "merging", sourceId: w.root, by }))
       .status,
@@ -88,11 +91,11 @@ export const keyOf = (prompt: string) =>
   [...prompt.matchAll(/Authorization: Bearer ([\w-]{43})"/g)].at(-1)![1];
 
 // The prompts of the checks that started, in their order.
-export const checkers = (w: World) =>
+export const checkers = (w: Pick<World, "state">) =>
   w.state.asked.filter((s) => s.prompt.includes(checkPath));
 
 export async function ask(
-  w: World,
+  w: Pick<World, "page" | "state">,
   body?: object,
   key = keyOf(checkers(w).at(-1)!.prompt),
   path = checkPath,

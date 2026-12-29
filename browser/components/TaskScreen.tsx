@@ -12,12 +12,14 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useResultChange } from "../lib/completions.ts";
-import { askerOf, useDrafts } from "../lib/drafts.ts";
+import { useDrafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
 import {
+  askerOf,
+  askersOf,
   settle,
   stageOf,
   versionOf,
@@ -102,8 +104,8 @@ export function TaskScreen({
 
   // Reads all the lists, so a key in the field of the card must not do it again.
   const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
-  const unsent = [about.run, about.completion].some(
-    (asker) => asker && drafts.left(asker, held?.now ?? sent.now).length > 0,
+  const unsent = askersOf(sent.now, about).some(
+    (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
   );
   const live = useMemo(
     () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
@@ -113,10 +115,15 @@ export function TaskScreen({
   const changed =
     !!held && !sending && versionOf(held.now) !== versionOf(live.now);
   const shown = changed || (held && sending) ? held : live;
-  const { run } = shown.subject;
+  const asker = askerOf(shown.now, shown.subject);
   // Also a text from before a dialog.
-  const asker = askerOf(live.now);
-  if (!held && asker && drafts.isUnsent(asker)) hold(live);
+  if (
+    !held &&
+    ["run", "design", "result"].includes(live.now.kind) &&
+    asker &&
+    drafts.isUnsent(asker)
+  )
+    hold(live);
 
   const reading = new Set([...opened, ...(focused ? [focused] : [])]);
   const next = settle(
@@ -196,8 +203,7 @@ export function TaskScreen({
         }}
         onBlur={(e) => {
           area.onBlur(e);
-          const asked = askerOf(shown.now);
-          if (isField(e) && !changed && !(asked && drafts.isUnsent(asked)))
+          if (isField(e) && !changed && !(asker && drafts.isUnsent(asker)))
             hold(undefined);
         }}
       >
@@ -212,8 +218,8 @@ export function TaskScreen({
           }}
           change={cardChange}
           ending={ending}
-          draft={run && drafts.of(run)}
-          write={(text) => run && drafts.write(run, text)}
+          written={asker ? drafts.of(asker) : []}
+          write={(text, part) => asker && drafts.write(asker, text, part)}
           see={see}
           more={more}
           setMore={setMore}

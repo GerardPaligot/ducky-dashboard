@@ -1,20 +1,33 @@
 import { Send } from "lucide-react";
-import { type askingBlock, openBlock, placeOf } from "../../shared/blocked.ts";
+import { type ReactNode } from "react";
+import { openBlock, placeOf } from "../../shared/blocked.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { runItem, stepNames } from "../../shared/workflows.ts";
-import { answersOf, blockEventText, blockLabel } from "../lib/blocked.ts";
+import { blockedNames, runItem } from "../../shared/workflows.ts";
+import {
+  answeredIn,
+  answersOf,
+  blockEventText,
+  blockLabel,
+  blocksOf,
+  isPast,
+  type Asking,
+} from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";
 
+type Work = { design?: ShownDesign; run?: ShownRun };
+
 // Each time that an agent of this task stopped before its step was done, the latest first.
-export function BlockedAgents({ run }: { run: ShownRun }) {
-  const { blocks = [] } = run;
+// The one that wrote its design is there too.
+export function BlockedAgents(work: Work) {
+  const blocks = blocksOf(work);
   if (!blocks.length) return null;
-  const now = openBlock(run)?.block.id;
+  const now = [work.design, work.run].map((w) => w && openBlock(w)?.block);
   return (
     <section className="blocked-agents" aria-label="Blocked agents">
       <h4>When its agent failed or was blocked</h4>
@@ -22,9 +35,9 @@ export function BlockedAgents({ run }: { run: ShownRun }) {
         <Blocked
           key={block.id}
           block={block}
-          open={block.id === now}
-          stopped={run.state.kind === "stopped"}
-          inDucky={!!run.local}
+          open={now.includes(block) && !isPast(block, work)}
+          past={isPast(block, work)}
+          inDucky={!!work.run?.local}
         />
       ))}
     </section>
@@ -34,48 +47,60 @@ export function BlockedAgents({ run }: { run: ShownRun }) {
 function Blocked({
   block,
   open,
-  stopped,
+  past,
   inDucky,
 }: {
   block: Block;
   open: boolean;
-  stopped: boolean;
+  past: boolean;
   // Whether the bots review this task in Ducky.
   inDucky: boolean;
 }) {
-  const { answer, at, events, said, why } = block;
-  const { tone, label } = blockLabel(block, stopped);
+  const { answer, asked, at, events, said, step, why } = block;
+  const { tone, label } = blockLabel(block, past);
+  const place = step === "design" ? step : placeOf(block, inDucky);
   return (
     <details className="final-check" open={open}>
       <summary>
         <span className={tone}>{label}</span>
         <span className="muted">
-          {stepNames[placeOf(block, inDucky)]} · {ago(answer?.at ?? at)}
+          {blockedNames[place]} · {ago(answer?.at ?? at)}
         </span>
       </summary>
       <p>{why}</p>
       {said.trim() && (
         <>
-          <h5>The agent wrote</h5>
+          <h5>{asked ? "The agent asked" : "The agent wrote"}</h5>
           <Message text={said} />
         </>
       )}
-      {answer && (
-        <>
-          <h5>The Chief of Staff wrote</h5>
-          {answer.because && <Because reason={answer.because} />}
-          {answer.question && <p className="words">{answer.question}</p>}
-          <p className="words">
-            {answer.kind === "ask" && (
-              <small>What it recommends to answer</small>
+      {answeredIn(block).map(
+        ({ because, by, instead, question, reason, text }, i) => (
+          <section key={i} className="reply" aria-label={question}>
+            <h5>{question}</h5>
+            {because && <Because reason={because} />}
+            <p className="words">
+              <small>
+                {by === "you"
+                  ? "You"
+                  : by
+                    ? "The Chief of Staff"
+                    : "The Chief of Staff recommends"}
+              </small>
+              {text}
+            </p>
+            {instead && (
+              <p className="words">
+                <small>The Chief of Staff wrote</small>
+                {instead}
+              </p>
             )}
-            {answer.message}
-          </p>
-          <p className="words">
-            <small>Why</small>
-            {answer.reason}
-          </p>
-        </>
+            <p className="words">
+              <small>Why</small>
+              {reason}
+            </p>
+          </section>
+        ),
       )}
       {events.map((event) => (
         <p key={event.kind + event.at} className="next">
@@ -86,57 +111,127 @@ function Blocked({
   );
 }
 
-// What the owner answers to a blocked agent, starting from what is suggested.
+// What the owner answers to a blocked agent, starting from what is suggested. Each question
+// has its own field.
 export function AgentAnswer({
-  run: { id },
+  id,
   asking: { asks, block },
   change: { act, busy },
-  draft,
+  written,
   write,
 }: {
-  run: ShownRun;
-  asking: NonNullable<ReturnType<typeof askingBlock>>;
+  // The work of the task, also while its design is written.
+  id: string;
+  asking: Asking;
   change: ReturnType<typeof useWorkflowChange>;
-  // Undefined as long as the field has what is suggested.
-  draft?: string;
-  write: (draft?: string) => void;
+  // By the place of the question. Undefined as long as a field has what is suggested.
+  written: (string | undefined)[];
+  write: (text: string | undefined, part: number) => void;
 }) {
-  const { because, message = "", question, reason, yours } = asks;
-  const words = (draft ?? message).trim();
+  const { message = "", question, questions, reason, yours } = asks;
+  const own = questions.flatMap((q, i) => (q.by === "you" ? [i] : []));
+  const others = questions.flatMap((q, i) => (q.by === "lead" ? [i] : []));
+  const suggested = questions.length ? questions.map((q) => q.text) : [message];
+  const words = suggested.map((text, i) => (written[i] ?? text).trim());
+  const ready = words.every(Boolean);
+  const isEdited = !!yours || words.some((w, i) => w !== suggested[i].trim());
+  const help = (
+    <>
+      {yours && "Ducky could not send it. "}
+      It goes to the agent in its own conversation, and gives it no other
+      permission.
+    </>
+  );
+  const field = (part: number, label: string, more?: ReactNode) => (
+    <OwnWords
+      label={label}
+      recommended={suggested[part]}
+      note={
+        yours
+          ? "This is your last text"
+          : questions[part]?.by === "lead"
+            ? ""
+            : undefined
+      }
+      draft={written[part]}
+      write={(text) => write(text, part)}
+      help={more}
+    />
+  );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (words && !busy)
-          act({ type: "answer", id, block: block.id, text: words });
+        if (ready && !busy)
+          act({ type: "answer", id, block: block.id, answers: words });
       }}
     >
-      {because && <Because reason={because} />}
-      {/* Without a question, the reason is already above. */}
-      {question && (
+      {/* The reason of Ducky, and not of a question. Without a question, it is above. */}
+      {question && questions.every((q) => q.reason !== reason) && (
+        <p>{reason}</p>
+      )}
+      {own.map((part, i) => {
+        const { because, question: asked, reason } = questions[part];
+        // The card already says a question that is alone.
+        const isSaid = own.length === 1 && asked === question;
+        return (
+          <section key={part} className="question" aria-label={asked}>
+            {!isSaid && (
+              <h4>
+                {own.length > 1 && `${i + 1}. `}
+                {asked}
+              </h4>
+            )}
+            {because && <Because reason={because} />}
+            <details className="more">
+              <summary>Its reason</summary>
+              <p>{reason}</p>
+            </details>
+            {field(
+              part,
+              own.length > 1
+                ? `Your answer ${i + 1}`
+                : "Your answer to the agent",
+              i === own.length - 1 && help,
+            )}
+          </section>
+        );
+      })}
+      {!questions.length && field(0, "Your answer to the agent", help)}
+      {others.length > 0 && (
         <details className="more">
-          <summary>Its reason</summary>
-          <p>{reason}</p>
+          <summary>
+            The Chief of Staff answered{" "}
+            {others.length === 1
+              ? "1 other question"
+              : `${others.length} other questions`}
+          </summary>
+          <p>
+            The agent gets these answers with yours, as those of the Chief of
+            Staff. One that you change is yours.
+          </p>
+          {others.map((part, i) => (
+            <section
+              key={part}
+              className="question"
+              aria-label={questions[part].question}
+            >
+              <h4>{questions[part].question}</h4>
+              <p>{questions[part].reason}</p>
+              {field(
+                part,
+                others.length > 1 ? `Its answer ${i + 1}` : "Its answer",
+              )}
+            </section>
+          ))}
         </details>
       )}
-      <OwnWords
-        label="Your answer to the agent"
-        recommended={message}
-        own={yours}
-        draft={draft}
-        write={write}
-        help={
-          <>
-            {yours && "Ducky could not send it. "}
-            It goes to the agent in its own conversation, and gives it no other
-            permission.
-          </>
-        }
-      />
       <div className="now-buttons">
-        <button className="primary" disabled={busy || !words}>
+        <button className="primary" disabled={busy || !ready}>
           <Send />
-          Send to the agent
+          {own.length > 1 && !isEdited
+            ? "Send all the recommendations"
+            : "Send to the agent"}
         </button>
       </div>
     </form>

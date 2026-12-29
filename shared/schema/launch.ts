@@ -47,12 +47,15 @@ const launchFields = {
 
 export const instructionLimit = { project: 4096, global: 8192 };
 
-export const promptLimit = { project: 8192, global: 10_240 };
+export const promptLimit = { project: 9216, global: 10_240 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
+// An older release cannot read a bot with a longer one.
+export const formatLimit = 8192;
+
 // What a design must look like.
-export const format = instructions.trim().min(1).max(promptLimit.project);
+export const format = instructions.trim().min(1).max(formatLimit);
 
 // The bot that starts the agent, with its instructions as the form showed them. A
 // plan keeps them when the bot changes.
@@ -152,6 +155,11 @@ export type NextSteps = z.infer<typeof nextSteps>;
 export const approvedLaunch = launchRequest.extend({
   prompt,
   workflow: nextSteps.optional(),
+  // Present when its task starts with a design: who writes it, before this one. It waits
+  // with it, so nothing else has to know that two agents start.
+  designer: launchRequest.extend({ prompt }).optional(),
+  // Why the task starts without the design that its workflow has.
+  undesigned: text.trim().min(1).max(300).optional(),
 });
 
 export type ApprovedLaunch = z.infer<typeof approvedLaunch>;

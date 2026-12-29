@@ -53,6 +53,10 @@ A test cannot say if a real agent follows the rules for a question. After a chan
 - Each case is invented work in a temporary folder, with the answers that fit the rules. It reaches neither Ducky nor GitHub.
 - At most two of ten can ask you without a reason of the list. For another wrong answer, first read its reason: the case itself can have a mistake that an agent has to fix.
 
+After a change of `askEarly` in `shared/asking.ts`, or of `lookMethod` in `shared/blocked.ts`, run `node evals/questions.mjs` too. It gives a real agent invented tasks with an unclear point, says which ones it asked about before it changed a file, and lets the Chief of Staff answer. It takes about a minute. It uses a subscription too, so CI does not run it.
+
+`evals/agent.mjs` has what both share: the agent, its folder and the server that plays Ducky.
+
 ### Where CI runs
 
 CI runs on an Ubuntu computer of the owner, with three runners that have the label `ducky-ci`. They use no minutes of GitHub. Each runner does one job at a time, so a second pull request waits for the first.

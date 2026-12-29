@@ -6,6 +6,7 @@ import {
 } from "../shared/services.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import {
   checkState,
   fillCheck,
@@ -37,6 +38,9 @@ import {
   blockState,
   openBlock,
   chiefOf,
+  choiceOf,
+  inOneMessage,
+  isOfOwner,
   noChief,
   placeOf,
 } from "../shared/blocked.ts";
@@ -48,10 +52,12 @@ import {
   type ApprovedLaunch,
   type Assignment,
 } from "../shared/schema/launch.ts";
+import { type Design } from "../shared/schema/designs.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { teamId } from "../shared/schema/team.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
@@ -63,7 +69,7 @@ import {
   type Run,
   type RunState,
   type StepId,
-  type TriggerId,
+  type LaterId,
   type WorkflowRequest,
 } from "../shared/schema/workflows.ts";
 import {
@@ -101,6 +107,8 @@ import {
 } from "./final.ts";
 import { whyNotAgain, whyOwner } from "./blocks.ts";
 import { createCompletions } from "./completions.ts";
+import { undecided as openDesigns } from "./decisions.ts";
+import { type DesignEngine } from "./designs.ts";
 import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { giveKey, readFiles } from "./reviews.ts";
@@ -132,11 +140,13 @@ import {
 } from "./messages.ts";
 import {
   describeAgents,
+  type Asking,
   type Catalog,
   type Directory,
 } from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
+import { createReturns, goOf } from "./returns.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import {
@@ -173,6 +183,7 @@ import {
 import { createTalking, type Listener } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
+import { changeBlock, workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
 // What became of the agent of a step.
@@ -180,7 +191,8 @@ export type Turn =
   // The step was never started.
   | { kind: "none" }
   // Or it may work, or it did not start yet. `unread` when its tool does not answer.
-  | { kind: "working"; note?: string; unread?: true }
+  // `asks` when it waits for an answer inside its turn, and its tool can give it one.
+  | { kind: "working"; note?: string; unread?: true; asks?: Asking }
   // `rested` once GitHub has had the time to show its work.
   | { kind: "done"; rested: boolean }
   // It is at rest, and its tool cannot tell how it ended.
@@ -252,6 +264,8 @@ export type Facts = {
   turns: Record<Exclude<StepId, "review" | "commit">, Turn> & {
     // Only for a task that is reviewed in Ducky.
     commit?: Turn;
+    // Only before the workflow, while its design is written.
+    design?: Turn;
   };
   // In the order of the approved steps, without those that a review of the owner replaces.
   reviews: Review[];
@@ -293,7 +307,8 @@ export type Facts = {
 // `blocked` when only the end of its agent keeps the step from going on, so that the agent
 // can start again or get an answer, and `launch` for one of several reviewers. No run keeps
 // them.
-type Blockable = { blocked?: BlockedStep; launch?: string };
+// With `onlyYou`, nobody but the owner answers the agent, and it says why.
+type Blockable = { blocked?: BlockedStep; launch?: string; onlyYou?: string };
 
 export type Waiting = Extract<RunState, { kind: "waiting" }> & Blockable;
 
@@ -310,7 +325,7 @@ export type Decision =
   | { kind: "start"; step: "open" | "commit" }
   | {
       kind: "start";
-      step: Exclude<TriggerId, "final">;
+      step: Exclude<LaterId, "final">;
       pull: Pull;
       findings: number[];
     }
@@ -336,7 +351,7 @@ const queueAt = ({ state }: Pick<Run, "state">, step: StepId) =>
 
 function withTime(next: Next): RunState {
   if (next.kind === "ready") return { ...next, at: new Date().toISOString() };
-  const { blocked: _, launch: __, ...state } = next;
+  const { blocked: _, launch: __, onlyYou: ___, ...state } = next;
   return state.kind === "waiting"
     ? state
     : { ...state, at: new Date().toISOString() };
@@ -822,6 +837,10 @@ export type Starting = {
   launcher: Launcher;
   // Absent for a blocked agent, whose start reads nothing from GitHub.
   readsGitHub?: true;
+  // It shares the worktree of its design, whose branch exists already.
+  placed?: true;
+  // Whether what it belongs to still goes on, when that is not a workflow.
+  live?(): boolean;
   // What the task says while it waits.
   hold(note: string): Waiting;
   // Why it must not start now. Read again just before it does.
@@ -856,6 +875,7 @@ export function createWorkflows(
   merged: () => void,
   talks: Talks,
   lastSeen: Parameters<typeof createCompletions>[2]["lastSeen"],
+  designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
 ) {
   const { bots, checks, designs, merges, plans, projects } = stores;
   const { workflows } = stores;
@@ -943,7 +963,7 @@ export function createWorkflows(
     }
     const { status, updatedAt } = agent;
     if (status === "running") return working();
-    if (status === "waiting") return working("The agent has a question.");
+    if (status === "waiting") return waitsWith(orchestrator, agent);
     if (existingAgentId && updatedAt === record.previousUpdate)
       return justLaunched(record) ? working() : unconfirmed;
     // It can be at rest for a moment before it reads a message, also after a failure.
@@ -969,6 +989,49 @@ export function createWorkflows(
       : lost(
           "The agent was stopped, or its tool has no record that it finished.",
         );
+  }
+
+  // Once for each list of agents, because each question to the tool starts its CLI.
+  function waitsWith(
+    id: OrchestratorId,
+    agent: Catalog["agents"][number],
+  ): Promise<Turn> {
+    const known = waiting.get(agent) ?? readWaiting(id, agent.id);
+    waiting.set(agent, known);
+    return known;
+  }
+
+  const waiting = new WeakMap<Catalog["agents"][number], Promise<Turn>>();
+
+  // What an agent waits for inside its turn, as its tool says it. Ducky never guesses: what the
+  // tool cannot tell, or cannot answer, stays with the owner.
+  async function readWaiting(
+    id: OrchestratorId,
+    agentId: string,
+  ): Promise<Turn> {
+    const tool = services.orchestrators.find((o) => o.id === id)!;
+    const name = orchestratorNames[id];
+    const working = (note: string) => ({ kind: "working" as const, note });
+    if (!tool.asking)
+      return working(
+        `The agent waits for an answer or a permission, and ${name} does not say which. Answer it in ${name}.`,
+      );
+    try {
+      const asks = await tool.asking(agentId);
+      if (!asks)
+        return working(
+          `The agent waits for a permission. Answer it in ${name}.`,
+        );
+      const note = `The agent has a question. Answer it in ${name}.`;
+      return asks === "unreadable" ? working(note) : { ...working(note), asks };
+    } catch {
+      return {
+        ...working(
+          `Ducky could not read what the agent waits for. Answer it in ${name}.`,
+        ),
+        unread: true,
+      };
+    }
   }
 
   // The reviews and the fix that the owner started since the workflow stopped stand for
@@ -1356,8 +1419,10 @@ export function createWorkflows(
         .findLast((e) => e.kind === "sent");
       return sent && projects.assignment(sent.requestId) && sent.requestId;
     };
+    // After a new version of its design, what its agent does then is the turn of the code.
+    const code = goOf(stores, run) ?? projects.assignment(run.id);
     [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
-      turn("code", projects.assignment(run.id)),
+      turn("code", code),
       turn("open", openingOf(run, projects)),
       next.local
         ? turnOf(of(run.local?.sends?.at(-1)), catalog)
@@ -1390,7 +1455,16 @@ export function createWorkflows(
       answered?.kind === "sent" && block!.step !== "review"
         ? projects.assignment(answered.requestId)
         : undefined;
-    const replied = reply && (await turnOf(reply, catalog));
+    const replied =
+      reply &&
+      // An answer from before that version says nothing about it.
+      !(
+        block!.step === "code" &&
+        code?.existingAgentId &&
+        Date.parse(code.createdAt) > Date.parse(reply.createdAt)
+      )
+        ? await turnOf(reply, catalog)
+        : undefined;
     if (replied && block!.step !== "review" && block!.step !== "final")
       turns[block!.step] = replied;
     if (turns.code.kind === "none")
@@ -1545,10 +1619,7 @@ export function createWorkflows(
   };
 
   // The launch or the message of a step is the only proof that it started.
-  const wasStarted = (
-    step: "open" | "commit" | TriggerId,
-    requestId: string,
-  ) =>
+  const wasStarted = (step: "open" | "commit" | LaterId, requestId: string) =>
     step === "open" || step === "commit"
       ? projects.publication(requestId)
       : projects.assignment(requestId);
@@ -1557,7 +1628,7 @@ export function createWorkflows(
   // its next ID.
   function approvedFor(
     run: Run,
-    step: Exclude<TriggerId, "final">,
+    step: Exclude<LaterId, "final">,
   ): ApprovedLaunch[] {
     const { conflicts, fix } = run.next;
     if (step === "review")
@@ -1644,7 +1715,7 @@ export function createWorkflows(
     const place = { id: requestId, launcher, ...{ owner: run.id, sourceId } };
     const held = slots.held(catalog, place);
     if (held) return queue(held);
-    if (!message) {
+    if (!message && !starting.placed) {
       // Restoring an older database brings back a workflow, but not its launches.
       const before =
         catalog.agents.some((a) => a.launchId === requestId) ||
@@ -1668,8 +1739,9 @@ export function createWorkflows(
           ? "The start took too long, so Ducky checks again."
           : undefined) ??
         off(sourceId);
-      const now = workflows.run(run.id);
+      const now = workAt(stores, run.id);
       const goesOn =
+        starting.live?.() ??
         run.goesOn?.() ??
         (!!now && !now.dismissed && now.state.kind !== "stopped");
       return late ?? (goesOn ? undefined : "This workflow was stopped.");
@@ -2092,6 +2164,8 @@ export function createWorkflows(
     }
   }
 
+  const returns = createReturns(services, stores);
+
   const talking = createTalking(stores, talks, {
     ...{ address, directory, launchFor, services, start, turnOf },
   });
@@ -2125,12 +2199,138 @@ export function createWorkflows(
     return !!note;
   }
 
+  // Whether somebody can have to answer the designer now. A design that is written can wait
+  // for the owner for days, so it needs no list of the agents and no question to its tool at
+  // each check. The overview has its own list, and sees when the designer works again.
+  function mayAsk(design: Design) {
+    const run = workAt(stores, design.build.requestId);
+    return (
+      !!run &&
+      (!!openBlock(run) ||
+        (!whyOwner(stores, run) && !designers.isWritten(design.id)))
+    );
+  }
+
+  // The question of a designer, which ended its turn with it or waits inside its turn.
+  async function advanceDesign(design: Design, catalog: Catalog) {
+    const checkedAt = Date.now();
+    const project = projects.list().find((p) => p.id === design.projectId);
+    const found = await designers.follow(design, catalog);
+    const work = design.build.requestId;
+    if (!found || !project || pausedReason(project, "code")) return;
+    const { agent, last, place, state } = found;
+    const access = accessTo(projects, catalog, design.projectId);
+    const none: Turn = { kind: "none" };
+    const turn = await turnOf(last, catalog);
+    const facts: Facts = {
+      now: checkedAt,
+      turns: {
+        ...{ code: none, open: none, fix: none, final: none, conflicts: none },
+        design: turn,
+      },
+      reviews: [],
+      ...(access.kind !== "ready" && { project: access }),
+    };
+    const isMissing = state.kind === "missing";
+    const asks =
+      turn.kind === "working"
+        ? !!turn.asks
+        : isMissing && !!place && turn.kind === "done" && turn.rested;
+    const decision: Decision = {
+      ...wait("code", isMissing ? state.reason : undefined),
+      ...(isMissing && { you: true }),
+      ...(asks && { blocked: "design", launch: design.id }),
+    };
+    const next = await unblock(
+      ...([
+        workAt(stores, work)!,
+        decision,
+        facts,
+        catalog,
+        checkedAt,
+      ] as const),
+    );
+    designs.setWaits(
+      design.id,
+      next?.kind === "waiting" && (next.note || next.queue)
+        ? { note: next.note, queue: next.queue }
+        : undefined,
+    );
+    // Nothing more comes from Ducky now.
+    if (
+      !next &&
+      agent &&
+      !isAtWork(turn) &&
+      !("rested" in turn && !turn.rested)
+    )
+      designers.leave(design.id, agent.updatedAt);
+  }
+
+  // The agents that wait inside their turn for the owner, in their tool, and when each one
+  // last did something.
+  const waitsForOwner = new Map<string, string>();
+
+  // The work that this agent does for Ducky.
+  const workOfAgent = (id: string) =>
+    projects
+      .allAssignments()
+      .filter((a) => a.agentId === id || a.existingAgentId === id)
+      .flatMap(
+        ({ requestId, workflow }) =>
+          workAt(
+            stores,
+            workflow ?? designs.get(requestId)?.build.requestId ?? requestId,
+          ) ?? [],
+      )
+      .at(-1);
+
+  // Whether its question is in its task: the Chief of Staff answers it, or the task asks the
+  // owner. Until Ducky looked, it can be.
+  function asksInTask({
+    id,
+    status,
+    updatedAt,
+  }: Pick<Catalog["agents"][number], "id" | "status" | "updatedAt">) {
+    if (status !== "waiting" || waitsForOwner.get(id) === updatedAt)
+      return false;
+    const run = workOfAgent(id);
+    if (!run || run.dismissed || run.state.kind !== "waiting") return false;
+    const block = openBlock(run)?.block;
+    return (block?.asked && block.agentId === id) || !whyOwner(stores, run);
+  }
+
+  function noteWaiting(catalog: Catalog) {
+    waitsForOwner.clear();
+    for (const { id, status, updatedAt } of catalog.agents) {
+      const run = status === "waiting" ? workOfAgent(id) : undefined;
+      const block = run && openBlock(run)?.block;
+      if (run && !(block?.asked && block.agentId === id))
+        waitsForOwner.set(id, updatedAt);
+    }
+  }
+
   async function advance(run: Run, catalog: Catalog) {
     const checkedAt = Date.now();
+    const back = await returns.holds(run.id, catalog, turnOf);
+    if (back && "note" in back) {
+      const { step } = run.state as Extract<RunState, { step: StepId }>;
+      const state = wait(step, back.note);
+      if (!isDeepStrictEqual(run.state, state))
+        workflows.change(run.id, { state: withTime(state) });
+      return;
+    }
     const facts = await readFacts(run, catalog);
     // The time until GitHub answers again does not count as a wait that lasts too long.
     if (services.points.held()) heldAt.set(run.id, checkedAt);
-    let { decision, result } = decide(run, facts);
+    let { decision, result }: Decided =
+      back && !facts.pull && !facts.project
+        ? {
+            decision: {
+              ...stop("code", back.why),
+              ...{ blocked: "code", onlyYou: back.you },
+            },
+          }
+        : decide(run, facts);
     // Undefined when the workflow goes on as without the Chief of Staff.
     const unblocked = async (decision: Decision) => {
       const next = await unblock(run, decision, facts, catalog, checkedAt);
@@ -2161,6 +2361,8 @@ export function createWorkflows(
         : run.pull;
     // With its pull request open, how the agent that wrote it ended says nothing more.
     const isOver = (id: Exclude<StepId, "review">) => {
+      // Its agent ended without the code, because the design cannot work.
+      if (id === "code" && back && !pull) return false;
       if (id === "commit") return !!run.local?.commit;
       const turn = facts.turns[id];
       return (
@@ -2592,15 +2794,53 @@ export function createWorkflows(
     return ok();
   }
 
+  // Whether a project without a choice of its own gets answers when My team says so.
+  function wouldAnswer(sourceId: string) {
+    const { final, on } = workflowOf(workflows.list(), sourceId);
+    return (
+      on &&
+      !choiceOf(checks.answering(), sourceId) &&
+      !!chiefOf(bots.list(), sourceId, final)
+    );
+  }
+
   function setAnswering({
     sourceId,
     by,
+    named = [],
   }: Omit<Extract<WorkflowRequest, { type: "answering" }>, "type">) {
+    const isTeam = sourceId === teamId;
+    if (isTeam ? by === "team" : !projects.enabled().has(sourceId))
+      return refuse(403, notInDucky);
+    const { final } = workflowOf(workflows.list(), sourceId);
+    // The projects of My team without one stay with the owner.
+    if (by === "lead" && !isTeam && !chiefOf(bots.list(), sourceId, final))
+      return refuse(409, noChief);
+    // One of them can have got its Chief of Staff on another device since.
+    const unnamed =
+      isTeam && by === "lead"
+        ? projects
+            .list()
+            .find((p) => !named.includes(p.sourceId) && wouldAnswer(p.sourceId))
+        : undefined;
+    if (unnamed)
+      return refuse(
+        409,
+        `The Chief of Staff would now answer in ${unnamed.name} too. Check the list, then choose again.`,
+      );
+    checks.setAnswerer(sourceId, by);
+    return ok();
+  }
+
+  function setApproving({
+    sourceId,
+    by,
+  }: Omit<Extract<WorkflowRequest, { type: "approving" }>, "type">) {
     if (!projects.enabled().has(sourceId)) return refuse(403, notInDucky);
     const { final } = workflowOf(workflows.list(), sourceId);
     if (by === "lead" && !chiefOf(bots.list(), sourceId, final))
       return refuse(409, noChief);
-    checks.setAnswerer(sourceId, by);
+    checks.setApprover({ sourceId, by });
     return ok();
   }
 
@@ -2734,17 +2974,34 @@ export function createWorkflows(
   // Sends what the owner wrote to a blocked agent, at the next check.
   function answerBlocked(
     id: string,
-    { block: seen, text }: Extract<WorkflowRequest, { type: "answer" }>,
+    {
+      answers,
+      block: seen,
+    }: Pick<Extract<WorkflowRequest, { type: "answer" }>, "answers" | "block">,
     talk?: true,
   ) {
-    const run = workflows.run(id)!;
+    const run = workAt(stores, id)!;
     const block = askingBlock(run)?.block;
     if (block?.id !== seen) return changed();
+    const asked = block.answer?.answers ?? [];
+    // One text can answer everything.
+    if (answers.length > 1 && answers.length !== asked.length) return changed();
+    const each = answers.length === asked.length ? answers : undefined;
     const event: BlockEvent = {
-      ...{ kind: "sent", at: new Date().toISOString(), by: "you", text },
-      ...{ requestId: randomUUID(), talk },
+      ...{ kind: "sent", at: new Date().toISOString(), by: "you" },
+      text: each
+        ? inOneMessage(
+            each.map((text, i) => ({
+              question: asked[i].question,
+              text,
+              by: isOfOwner(block, i, { answers }) ? undefined : "lead",
+            })),
+          )
+        : answers[0],
+      ...{ answers: each, requestId: randomUUID(), talk },
     };
-    workflows.changeBlock(
+    changeBlock(
+      stores,
       id,
       block,
       { ...block, events: [...block.events, event] },
@@ -2864,6 +3121,8 @@ export function createWorkflows(
 
   return {
     turnOf,
+    // Also for the design of a task, which comes before its workflow.
+    ...{ start, launchFor, talking, returns },
     async tick(listed: typeof directory) {
       const list = workflows
         .runs()
@@ -2876,12 +3135,25 @@ export function createWorkflows(
           alone("workflow " + id, () => ending.look(id)).catch(unread),
         ),
       );
-      if (!list.length && !ends.moves.length && !talking.hasUnsettled()) return;
+      const open = openDesigns(stores).filter(mayAsk);
+      if (
+        !list.length &&
+        !open.length &&
+        !ends.moves.length &&
+        !talking.hasUnsettled()
+      )
+        return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
       const awake = await woken(list);
-      await Promise.all(
-        list.map(({ id }) =>
+      await Promise.all([
+        ...open.map(({ build, id }) =>
+          alone("workflow " + build.requestId, async () => {
+            const design = designs.get(id);
+            if (design) await advanceDesign(design, catalog);
+          }),
+        ),
+        ...list.map(({ id }) =>
           alone("workflow " + id, async () => {
             const run = workflows.run(id);
             if (!run) return;
@@ -2896,7 +3168,7 @@ export function createWorkflows(
               : retire(run).catch(() => {}));
           }),
         ),
-      );
+      ]);
       await Promise.all(
         ends.moves.map(({ id }) =>
           alone("workflow " + id, () =>
@@ -2904,10 +3176,12 @@ export function createWorkflows(
           ).catch(unread),
         ),
       );
+      noteWaiting(catalog);
       // Last, because a step still needs to know how the turn of its message ended.
       await talking.settle(catalog);
     },
     completions: ending,
+    asksInTask,
     startTalk: talking.byOwner,
     // Continues a stopped workflow, and tells the agent that stopped to go on. The owner
     // asked for it in the conversation of the task.
@@ -2932,9 +3206,15 @@ export function createWorkflows(
     // With `talk`, the owner asked for it in the conversation of the task.
     handle(request: Exclude<WorkflowRequest, WorkEdit>, talk?: true) {
       if (request.type === "answering") return setAnswering(request);
+      if (request.type === "approving") return setApproving(request);
       if ("sourceId" in request) return setMerging(request);
       const { id, type } = request;
       const run = workflows.run(id);
+      // It can still be at its design.
+      if (type === "answer" && workAt(stores, id))
+        return alone("workflow " + id, async () =>
+          workAt(stores, id) ? answerBlocked(id, request, talk) : changed(),
+        );
       if (!run) return refuse(404, "This workflow is no longer available.");
       if (type === "resume")
         return run.next.local
@@ -2950,10 +3230,6 @@ export function createWorkflows(
       if (type === "review")
         return alone("workflow " + id, async () =>
           startAnyway(id, request.requestId),
-        );
-      if ("block" in request)
-        return alone("workflow " + id, async () =>
-          answerBlocked(id, request, talk),
         );
       if (request.type === "tried") return setTried(run, request.check);
       if ("check" in request) return answerCheck(run, request, talk);
@@ -2972,3 +3248,5 @@ export function createWorkflows(
     },
   };
 }
+
+export type WorkflowEngine = ReturnType<typeof createWorkflows>;

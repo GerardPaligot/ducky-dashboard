@@ -1,7 +1,14 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCosts, costOf, noCost, periodOf, type Spent } from "./costs.ts";
+import {
+  addCosts,
+  costOf,
+  designNote,
+  noCost,
+  periodOf,
+  type Spent,
+} from "./costs.ts";
 import { type Cost } from "./schema/costs.ts";
 
 const tokens = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
@@ -79,4 +86,36 @@ test("A bot that nobody could read stays in its period, and works once for each 
   assert.deepEqual(shown(period.before!.bots), [["a", 1, 1]]);
   assert.equal(period.total.partial, true);
   assert.equal(periodOf(undefined, [], []).before, undefined);
+});
+
+test("The tasks with a design are compared with the others once there are five of each", () => {
+  const now = new Date().toISOString();
+  const tasks = (count: number, designed: boolean, amount: number) =>
+    Array.from({ length: count }, () => ({
+      ...{ at: now, designed, cost: { tokens, amount } },
+    }));
+  const note = (designed: number, others: number) =>
+    designNote(
+      periodOf(
+        30,
+        [],
+        [...tasks(designed, true, 2), ...tasks(others, false, 4)],
+      ),
+    );
+  const both = [...tasks(5, true, 2), ...tasks(6, false, 4)];
+  const { designs } = periodOf(30, [], both);
+  assert.deepEqual(designs, {
+    with: { count: 5, average: 2 },
+    without: { count: 6, average: 4 },
+  });
+  assert.equal(note(0, 9), undefined);
+  for (const [designed, others] of [
+    [4, 9],
+    [9, 4],
+  ])
+    assert.match(note(designed, others)!, /too early to compare/);
+  assert.doesNotMatch(note(5, 5)!, /too early/);
+  // The two groups are never the same.
+  for (const text of [note(1, 1), note(5, 5)])
+    assert.match(text!, /Small tasks often have no design/);
 });

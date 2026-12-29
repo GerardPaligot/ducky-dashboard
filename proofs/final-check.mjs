@@ -132,6 +132,16 @@ await proveDemo(async (demo) => {
   await confirm.waitFor();
   assert.equal(await answers.count(), 0);
   await button("Cancel").click();
+  // Without the box, the project still does as My team.
+  await answerer.selectOption("team");
+  await merges.selectOption("lead");
+  await answers.uncheck();
+  await confirm.click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await merges.inputValue(), "lead");
+  assert.equal(await answerer.inputValue(), "team");
+  await merges.selectOption("you");
+  await said("You merge from now on");
 
   // What helps to decide: the last answers, and what always needs the owner.
   await workflowOf("plants");

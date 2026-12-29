@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { createServer, request, type Server } from "node:http";
 import {
   instructionLimit,
+  formatLimit,
   promptLimit,
   type ApprovedLaunch,
 } from "../shared/schema/launch.ts";
@@ -21,9 +22,10 @@ type Asked = Pick<Route, "method" | "path">;
 const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
 // They need a key instead of the page token. `leads.test.ts`, `verdicts.test.ts`,
-// `lessons.test.ts`, `blocks.test.ts`, `talks.test.ts` and `reviews.test.ts` test them.
+// `lessons.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts` and
+// `reviews.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(lead|check|lesson|blocked|talk|review|fixes|end|judge)(\/|$)/.test(
+  /^\/api\/(lead|check|design-check|lesson|blocked|talk|review|fixes|end|judge)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -247,7 +249,7 @@ test("Each start can hold ten reviewers with the longest prompts and instruction
   // The design adds its own prompt and format.
   const design = {
     ...{ ...step(), profile: "architect" },
-    design: { kind: "write", format: "a".repeat(promptLimit.project) },
+    design: { kind: "write", format: "a".repeat(formatLimit) },
   };
   const condition = { type: "pr", number: 7 };
   const bodies = {
@@ -295,6 +297,8 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/check": "check",
       "POST /api/check": "check",
       "GET /api/check/screenshots/:id": "check",
+      "GET /api/design-check": "design",
+      "POST /api/design-check": "design",
       "GET /api/devices": "mac",
       "POST /api/devices/key": "mac",
       "POST /api/devices/remove": "mac",
@@ -341,6 +345,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         findCheck: () => undefined,
         findLesson: () => undefined,
         findBlock: () => undefined,
+        findDesignCheck: () => undefined,
         findEnd: () => undefined,
         findJudge: () => undefined,
         findTalk: () => undefined,
