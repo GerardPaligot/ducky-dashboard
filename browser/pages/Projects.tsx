@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import {
   Ellipsis,
   Folders,
+  Laptop,
   ListChecks,
   Plus,
   TriangleAlert,
@@ -9,6 +10,7 @@ import {
 import { useRef, useState } from "react";
 import { type Outage } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { hasList } from "../../shared/tasks.ts";
 import { tasksIn } from "../../services/index.ts";
 import { BranchHealth } from "../components/BranchHealth.tsx";
 import { ProjectIcon } from "../components/ProjectIcon.tsx";
@@ -183,6 +185,11 @@ function Card({ card }: { card: ProjectCard }) {
           <small className="waiting">
             <TriangleAlert />
             <span>{problem}</span>
+          </small>
+        ) : tracker && !hasList({ tasks: { tracker } }) ? (
+          <small>
+            <Laptop />
+            This Mac
           </small>
         ) : tracker ? (
           <small>

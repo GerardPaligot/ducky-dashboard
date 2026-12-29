@@ -1,3 +1,5 @@
+import { type Task } from "../../shared/schema/tasks.ts";
+import { hasCode } from "../../shared/tasks.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -25,7 +27,7 @@ import {
   stepNames,
   stepsAfter,
   useAt,
-  workflowOf,
+  followedBy,
 } from "../../shared/workflows.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
 import { endBlanks } from "../../shared/completions.ts";
@@ -49,6 +51,8 @@ export function useNextSteps(
   designed: boolean,
   // The plan that is changed.
   plan?: Pick<Plan, "request" | "always">,
+  // The work that only Ducky has the text of.
+  tasks: Task[] = [],
 ) {
   const planned = plan?.request;
   const { data } = useDucky();
@@ -66,8 +70,9 @@ export function useNextSteps(
     if (!reviewIds.has(bot)) reviewIds.set(bot, crypto.randomUUID());
     return reviewIds.get(bot)!;
   };
-  const workflow =
-    project && workflowOf(data.workflows?.saved, project.sourceId);
+  const workflow = project && followedBy(project, data.workflows?.saved);
+  // Without a code service, the work ends on this Mac, and the bots review it there.
+  const stays = !!project && !hasCode(project);
   const reviewers = workflow ? botsAt("review", workflow, bots) : [];
   // The reviewers that the owner put in or left out for this task, by ID.
   const [chosen, choose] = useState<Record<string, boolean>>(() =>
@@ -101,6 +106,7 @@ export function useNextSteps(
   const byDucky =
     checked &&
     !!project &&
+    !stays &&
     !request?.lessons &&
     mergesItself(project.sourceId, data);
   // Who is there only because of the design.
@@ -111,7 +117,7 @@ export function useNextSteps(
       );
   const offered =
     !!project && !!workflow?.on && !!request && canFollow(request);
-  const on = offered && follow;
+  const on = offered && (stays || follow);
   // Where the bots review this task. The setting decides, until the owner does it here. A
   // plan keeps its own choice.
   const saved = reviewPlaceOf(data.workflows?.places, project?.sourceId ?? "");
@@ -125,8 +131,8 @@ export function useNextSteps(
   const place = here ?? saved.in;
   // A repair and the rules of the project get their review on the pull request.
   const placeable =
-    on && wanted.length > 0 && !request.repair && !request.lessons;
-  const inDucky = placeable && place === "ducky";
+    on && !stays && wanted.length > 0 && !request.repair && !request.lessons;
+  const inDucky = on && (stays || (placeable && place === "ducky"));
   const posting = on && !inDucky && wanted.some((bot) => bot.comments);
   const commenting = useCommenter(project?.id, posting);
   const { comments } = commenting;
@@ -147,7 +153,7 @@ export function useNextSteps(
   const after = (base: string) =>
     offered
       ? stepsAfter(request, {
-          ...{ workflow, bots, project, base, comments },
+          ...{ workflow, bots, project, base, comments, tasks },
           local: inDucky ? { summary: saved.summary } : undefined,
           ids: {
             ...ids,
@@ -166,6 +172,8 @@ export function useNextSteps(
     on: !!workflow?.on,
     // Whether the team can continue this launch.
     offered,
+    // The work stays on this Mac, and somebody has to commit it there.
+    stays,
     // Its agent opens the pull request by itself.
     alone: !!request && opensItself(request),
     work: request?.repair ? "repair" : request?.lessons ? "work" : "task",
@@ -235,7 +243,7 @@ export function StepList({
       : opening,
     ...(review ?? []).map((step) => shown("review", step)),
     ...(fix ? [shown("fix", fix, author)] : []),
-    ...(local ? [opening] : []),
+    ...(local && !local.stays ? [opening] : []),
     ...(final ? [shown("final", final.check)] : []),
   ];
   const back = sentBack(final);
@@ -247,11 +255,13 @@ export function StepList({
         ))}
       </ol>
       <small>
-        {!final
-          ? "Then the task is ready for you."
-          : final.byYou
-            ? "Then you merge this one yourself."
-            : "Then you merge, or Ducky does if the project allows it."}
+        {local?.stays
+          ? "Then the work is finished on this Mac, and you merge it."
+          : !final
+            ? "Then the task is ready for you."
+            : final.byYou
+              ? "Then you merge this one yourself."
+              : "Then you merge, or Ducky does if the project allows it."}
       </small>
       {back.length > 0 && (
         <>

@@ -7,7 +7,7 @@ import {
 } from "./schema/limits.ts";
 
 export const runningName = "Agents at the same time";
-export const reviewersName = "Reviewers for one pull request";
+export const reviewersName = "Reviewers for one task";
 
 // What applies until the owner changes it.
 export const firstLimits: Limits = limits.parse({ running: 3, projects: [] });

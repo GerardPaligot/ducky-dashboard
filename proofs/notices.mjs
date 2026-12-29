@@ -54,7 +54,7 @@ await prove(async ({ page, base, map }) => {
   });
   await page.goto(base + "/#my-team");
   const toast = page.locator(".toast");
-  const reviewers = map.getByLabel("Reviewers for one pull request");
+  const reviewers = map.getByLabel("Reviewers for one task");
   await reviewers.waitFor();
   // From here, only this proof moves the time.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));

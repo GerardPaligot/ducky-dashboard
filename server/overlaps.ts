@@ -14,7 +14,7 @@ import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot as Shown } from "../shared/schema/snapshot.ts";
 import { stacks } from "../shared/stacks.ts";
 import { type Git, type Worktrees } from "./git.ts";
-import { type Catalog } from "./orchestrators/index.ts";
+import { type Catalog, branchOf } from "./orchestrators/index.ts";
 import { isRemoved, lastIn } from "./progress.ts";
 import { onlyReads } from "./publish.ts";
 import {
@@ -386,7 +386,7 @@ async function planOf(
     if (!(await isRemoved(join(path, ".git")).catch(() => false)))
       present.set(path, tree);
   const { recent, leftOut } = mostRecent(
-    sides.in(present, main?.slice("origin/".length)),
+    sides.in(present, main ? branchOf(main) : undefined),
   );
   const pairs = pairsOf(project.id, recent);
   if (!pairs.length) return { project, pairs: [], leftOut };

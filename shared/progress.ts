@@ -52,7 +52,9 @@ export function decide(
           : `It found a security problem that is already in the default branch, or did not say if there is one. Nothing about it is on ${codeName()}. Read its last message.`,
     };
   if (facts.followed === "next") return { kind: "followed", note };
-  if (facts.unpushed) return { kind: "not-pushed", note };
+  // The end of work that stays on this Mac says itself that nobody merged it.
+  if (facts.unpushed && !(facts.unpushed.alone && facts.followed))
+    return { kind: "not-pushed", note };
   if (
     !worktreeProblem &&
     (facts.completed || (pull === "closed" && !facts.pullProblem))
@@ -97,8 +99,9 @@ const labels = {
 
 export function progressLabel(agent: Agent) {
   const progress = progressOf(agent);
-  return progress.kind === "pull"
-    ? `PR #${progress.prNumber} open`
+  if (progress.kind === "pull") return `PR #${progress.prNumber} open`;
+  return progress.kind === "not-pushed" && agent.unpushed?.alone
+    ? "Not merged"
     : labels[progress.kind];
 }
 

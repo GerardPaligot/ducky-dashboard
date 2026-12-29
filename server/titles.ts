@@ -2,13 +2,16 @@
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
+import { isWritten } from "../shared/tasks.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 
 type Titled = { id?: string; title: string };
 
 const hidden = (tasks: Titled[]) =>
-  tasks.flatMap(({ id, title }) => (id && tasksOf(id).private ? [title] : []));
+  tasks.flatMap(({ id, title }) =>
+    id && (tasksOf(id).private || isWritten(id)) ? [title] : [],
+  );
 
 // Those of the workflows, which Ducky knows without a question.
 export const titlesOfRuns = ({ workflows }: Pick<Stores, "workflows">) =>

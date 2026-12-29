@@ -36,7 +36,7 @@ export function Team({
   const { conditional, always, wantAlways } = next;
   const ruleId = useId();
   const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
-  const { alone, onlyByYou, work } = next;
+  const { alone, onlyByYou, stays, work } = next;
   const { inDucky, place, placeable, setPlace } = next;
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
@@ -53,15 +53,19 @@ export function Team({
   return (
     <section className="team">
       <h3>
-        <label>
-          Then the team continues
-          <input
-            type="checkbox"
-            role="switch"
-            checked={follow}
-            onChange={(e) => setFollow(e.target.checked)}
-          />
-        </label>
+        {stays ? (
+          "Then the team continues on this Mac"
+        ) : (
+          <label>
+            Then the team continues
+            <input
+              type="checkbox"
+              role="switch"
+              checked={follow}
+              onChange={(e) => setFollow(e.target.checked)}
+            />
+          </label>
+        )}
       </h3>
       {!team ? (
         <p>
@@ -86,7 +90,7 @@ export function Team({
               </li>
             )}
             {team.fix && <Step who={by(team.fix)}>fixes the findings</Step>}
-            {inDucky && opening}
+            {inDucky && !stays && opening}
             {checker && (
               <li>
                 <Choice
@@ -101,9 +105,15 @@ export function Team({
             {byDucky && !byYou ? (
               <Step who={ducky}>merges</Step>
             ) : (
-              <Step who={you}>merge</Step>
+              <Step who={you}>{stays ? "take the work" : "merge"}</Step>
             )}
           </ol>
+          {stays && (
+            <p>
+              This project has no code service, so the work stays in its own
+              branch on this Mac. Nobody pushes it, and you merge it yourself.
+            </p>
+          )}
           {placeable && <PlaceChoice short place={place} choose={setPlace} />}
           {conditional.map(({ bot: { id, name }, rule }) => (
             <div key={id} className="reviews-when">
@@ -148,7 +158,8 @@ export function Team({
             <p>
               Nobody reviews.{" "}
               {team.final ? "The final check starts" : `The ${work} is ready`}{" "}
-              once its pull request is open.
+              once{" "}
+              {stays ? "the work is committed" : "its pull request is open"}.
             </p>
           )}
           {withoutDesign.length > 0 && (

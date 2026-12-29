@@ -1,3 +1,4 @@
+import { WrittenDone } from "./FinishedWork.tsx";
 import { ArrowUpRight, Check, RotateCcw, Send, Square } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -201,6 +202,7 @@ export function ResultCard({
             Complete the task
           </button>
         )}
+        {can.done && <WrittenDone id={taskId} main={!field && !can.resume} />}
         {can.completeThere && url?.startsWith("https://") && (
           <a href={url} target="_blank" rel="noreferrer">
             Complete it in {tasksOf(taskId).name} <ArrowUpRight />

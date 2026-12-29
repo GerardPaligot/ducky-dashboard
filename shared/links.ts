@@ -5,7 +5,7 @@ import { type DuckyProject } from "./schema/projects.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type Task } from "./schema/tasks.ts";
-import { inProject, isRepositoryList } from "./tasks.ts";
+import { hasEveryPull, inProject } from "./tasks.ts";
 
 const firstOf = <T>(find: (code: CodeWords) => T | undefined) => {
   for (const code of codeServices()) {
@@ -176,7 +176,7 @@ export const isTaskOf = (
     project,
   );
 
-// A project with the tasks of its repository holds every pull request there.
+// A project with the tasks of its repository, or without a list, holds every pull request there.
 export const isPullOf = (
   project: DuckyProject,
   pr: PR,
@@ -184,8 +184,7 @@ export const isPullOf = (
   data: Pick<Snapshot, "tasks">,
 ) =>
   repositoryOf(pr.url) === project.repository.toLowerCase() &&
-  (isRepositoryList(project.tasks) ||
-    taskIds.some((id) => isTaskOf(project, id, data)));
+  (hasEveryPull(project) || taskIds.some((id) => isTaskOf(project, id, data)));
 
 type Project = NonNullable<Task["projects"]>[number];
 

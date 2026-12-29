@@ -15,6 +15,8 @@ import { type Bot } from "../shared/schema/bots.ts";
 import { type FolderCheck, type FolderList } from "../shared/schema/folders.ts";
 import { type SourceProject } from "../shared/schema/projects.ts";
 import { teamId } from "../shared/schema/team.ts";
+import { hasAgents } from "../shared/services.ts";
+import { hasCode, hasList, withoutList } from "../shared/tasks.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
 import { Refusal } from "./refusal.ts";
@@ -364,6 +366,24 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.equal((await w.get("snapshot")).body.projects.length, 1);
   });
 
+  test("A folder added without an agent tool gets its main checkout with the first one", async (t) => {
+    const w = await world(t);
+    const place = { workspaceId: w.at("fresh") };
+    const idle = await w.link("fresh", [], { ...place, agents: "none" });
+    assert.equal(idle.status, 200, JSON.stringify(idle.body));
+    assert.equal(w.changes.length, 0);
+    const again = await w.link("fresh", ["paseo"], place);
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.project.id, idle.body.project.id);
+    assert.deepEqual(
+      w.changes.map((c: string[]) => c.slice(0, 3)),
+      [
+        ["paseo", "project", "create"],
+        ["paseo", "workspace", "create"],
+      ],
+    );
+  });
+
   test("A folder that cannot be used is refused before anything changes", async (t) => {
     const w = await world(t);
     memory.cloneBare(w.at("fresh"), w.at("bare"));
@@ -374,7 +394,6 @@ describe("Adding a project", { concurrency: 5 }, () => {
       ["plain", /not a Git repository/],
       ["topic", /a worktree without a main checkout. Choose a normal clone/],
       ["bare", /Choose a normal clone/],
-      ["local", /no GitHub origin/],
     ] as const) {
       const checked = await w.check(w.at(name));
       assert.equal(checked.status, 400, name);
@@ -552,6 +571,54 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.equal((await w.post("projects", added)).status, 200);
     assert.deepEqual(w.changes, [["orca", "repo", "add", "--path", root]]);
     assert.deepEqual([...w.store.enabled()], [root]);
+  });
+
+  test("Only a Git folder is needed to add a project", async (t) => {
+    const w = await world(t);
+    const root = w.at("local");
+    const { body, status } = await w.check(root);
+    assert.deepEqual([status, body.repository], [200, undefined]);
+    const nothing = { code: "none", tasks: withoutList(root) };
+    // Code needs an origin that its service reads.
+    const refused = await w.link("local", ["paseo"], { tasks: nothing.tasks });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /or choose None for Code/);
+    assert.deepEqual(w.changes, []);
+    const added = await w.link("local", [], { ...nothing, agents: "none" });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    const { project } = added.body;
+    assert.equal(project.name, "local");
+    assert.deepEqual([hasAgents(project), hasCode(project)], [false, false]);
+    assert.equal(hasList(project), false);
+    // No tool learns of it, and nobody asks who posts there.
+    assert.deepEqual([w.changes, w.github.asked], [[], []]);
+    const { projects, unavailable } = (await w.get("snapshot")).body;
+    assert.deepEqual(
+      projects.map((p: { id: string }) => p.id),
+      [project.id],
+    );
+    assert.deepEqual(unavailable ?? [], []);
+    const { links } = (await w.check(root)).body as FolderCheck;
+    assert.deepEqual([links[0].code, links[0].agents], ["none", "none"]);
+    // An agent tool can come later.
+    const later = await w.post("projects/services", {
+      ...{ projectId: project.id, tools: ["paseo"], ...nothing },
+    });
+    assert.equal(later.status, 200, JSON.stringify(later.body));
+    assert.deepEqual(w.store.all()[0].services.agents.tools, ["paseo"]);
+  });
+
+  test("A folder whose origin is not on GitHub keeps its work on this Mac", async (t) => {
+    const w = await world(t);
+    const root = w.at("local");
+    memory.setOrigin(root, "https://code.example.com/team/local.git");
+    assert.equal((await w.check(root)).body.repository, undefined);
+    const added = await w.link("local", ["orca"], {
+      ...{ code: "none", tasks: withoutList(root) },
+    });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    assert.equal(hasCode(added.body.project), false);
+    assert.deepEqual(adds(w.changes), ["orca"]);
   });
 
   test("A project without tasks is added, and a second try does only what is missing", async (t) => {

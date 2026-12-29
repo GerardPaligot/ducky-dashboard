@@ -6,12 +6,22 @@ import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { appId } from "../../shared/schema/services.ts";
 import { codeName, crashServices, tasksIn } from "../../services/index.ts";
-import { foundList, type FoundList } from "../../shared/schema/tasks.ts";
+import {
+  foundList,
+  type FoundList,
+  type TaskSource,
+} from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
-import { isParentTask, type Tracker } from "../../shared/tasks.ts";
+import {
+  isParentTask,
+  isRepositoryList,
+  listServices,
+  withoutList,
+  type Tracker,
+} from "../../shared/tasks.ts";
 import { read, Refused } from "../lib/connection.ts";
 import { useSettled } from "../lib/settled.ts";
 import { Choice } from "./Choice.tsx";
@@ -23,7 +33,72 @@ const listsFound = z.object({ lists: z.array(foundList) });
 export const toolList = (ids: OrchestratorId[]) =>
   ids.map((id) => orchestratorNames[id]).join(" and ");
 
-type Line = { open: boolean; toggle: () => void };
+const listed = (names: (string | false)[]) =>
+  new Intl.ListFormat("en").format(names.filter((name) => name !== false));
+
+// What a project without a service of a role still does.
+export const withoutAgents = (has: { list: boolean; code: boolean }) =>
+  `Nothing starts an agent. You can still read the ${listed([
+    has.list && "tasks",
+    has.code && "pull requests",
+    "crashes",
+  ])}.`;
+
+export const withoutTasks = (agents: boolean) =>
+  agents
+    ? "You write the title and the text of each piece of work. There are no plans of the Chief of Staff."
+    : "Without an agent tool, there is no work to write.";
+
+const withoutCode =
+  "The work ends on this Mac, on its own branch, and you merge it. The bots review in Ducky. There is no pull request and no CI.";
+
+// An empty list is no choice yet.
+export type Tools = OrchestratorId[] | "none";
+
+export const toolsIn = (chosen: Tools) => (chosen === "none" ? [] : chosen);
+
+// The service of the tasks. `lost` is the one that went away with the code.
+export type Listed = { tracker: Tracker | "none"; lost?: Tracker };
+
+const { label: noList, tracker: own } = tasksIn(withoutList(""));
+
+// The issues of a repository need its code, so they go with it and come back with it.
+export function listedWith({ tracker, lost }: Listed, code: boolean): Listed {
+  if (!code && tracker !== "none" && isRepositoryList({ tracker }))
+    return { tracker: own, lost: tracker };
+  return { tracker: code && lost ? lost : tracker };
+}
+
+// The tasks of a project, or undefined while the owner must still choose a list.
+export function chosenTasks(
+  tracker: Tracker,
+  list: FoundList | undefined,
+  sourceId: string,
+): TaskSource | undefined {
+  if (tracker === own) return withoutList(sourceId);
+  if (!tasksIn({ tracker }).lists) return { tracker };
+  return list && { tracker, kind: list.kind, id: list.id };
+}
+
+export const taskOptions = (repository: string): [Tracker, string][] => [
+  ...listServices(repository).map(({ label, tracker }): [Tracker, string] => [
+    tracker,
+    label,
+  ]),
+  [own, noList],
+];
+
+// Why the tasks moved after a choice of code.
+export const LostList = ({ lost }: Pick<Listed, "lost">) =>
+  lost && (
+    <small role="status" className="waiting">
+      The tasks in {tasksIn({ tracker: lost }).label} need the code there too,
+      so Tasks is None now.
+    </small>
+  );
+
+// Without `toggle`, there is nothing to choose.
+type Line = { open: boolean; toggle?: () => void };
 
 export function AgentsChoice({
   tools,
@@ -35,13 +110,15 @@ export function AgentsChoice({
   onChange,
 }: Line & {
   tools: FolderCheck["tools"];
-  chosen: OrchestratorId[];
-  // A folder without tasks has every tool that knows it.
+  chosen: Tools;
+  // A folder without tasks has every tool that knows it, and needs one.
   fixed?: boolean;
   notes?: ReactNode;
-  onChange: (chosen: OrchestratorId[]) => void;
+  onChange: (chosen: Tools) => void;
 }) {
-  const usable = tools.some((t) => chosen.includes(t.id) && !t.problem);
+  const ids = toolsIn(chosen);
+  const isNone = chosen === "none";
+  const usable = tools.some((t) => ids.includes(t.id) && !t.problem);
   return (
     <Choice
       name="Agents"
@@ -49,7 +126,9 @@ export function AgentsChoice({
       change={toggle}
       text={
         <>
-          <b>{toolList(chosen) || "None"}</b>
+          <b className={isNone || ids.length ? "" : "waiting"}>
+            {isNone ? "None" : toolList(ids) || "Choose an agent tool"}
+          </b>
           {notes}
         </>
       }
@@ -58,18 +137,18 @@ export function AgentsChoice({
         <label key={t.id}>
           <input
             type="checkbox"
-            checked={chosen.includes(t.id)}
+            checked={ids.includes(t.id)}
             // A choice that cannot be made any more can still be undone.
             disabled={
               (fixed && t.known) ||
-              (!!t.problem && !t.known && !chosen.includes(t.id))
+              (!!t.problem && !t.known && !ids.includes(t.id))
             }
             onChange={(e) =>
               onChange(
                 tools
                   .map(({ id }) => id)
                   .filter((id) =>
-                    id === t.id ? e.target.checked : chosen.includes(id),
+                    id === t.id ? e.target.checked : ids.includes(id),
                   ),
               )
             }
@@ -86,18 +165,31 @@ export function AgentsChoice({
           </span>
         </label>
       ))}
-      {!usable && (
+      <label>
+        <input
+          type="checkbox"
+          checked={isNone}
+          disabled={fixed}
+          onChange={(e) => onChange(e.target.checked ? "none" : [])}
+        />
+        <span>
+          None
+          {fixed && <small>Choose the tasks of the project first.</small>}
+        </span>
+      </label>
+      {!usable && !isNone && (
         <small role="alert">
           {tools.every((t) => t.problem)
             ? "No agent tool is available now."
             : chooseTools()}
+          {!fixed && " You can also choose None."}
         </small>
       )}
     </Choice>
   );
 }
 
-export function TasksChoice<T extends Tracker | "none">({
+export function TasksChoice({
   text,
   options,
   tracker,
@@ -107,9 +199,9 @@ export function TasksChoice<T extends Tracker | "none">({
   onChosen,
 }: Line & {
   text: ReactNode;
-  options: readonly (readonly [T, string])[];
-  tracker: T;
-  onTracker: (tracker: T) => void;
+  options: [Listed["tracker"], string][];
+  tracker: Listed["tracker"];
+  onTracker: (tracker: Listed["tracker"]) => void;
   onChosen: (list: FoundList) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -211,17 +303,56 @@ export function TasksChoice<T extends Tracker | "none">({
   );
 }
 
-// Nothing to choose, because the folder says it.
-export const CodeChoice = ({ repository }: { repository: string }) => (
+export const CodeChoice = ({
+  repository,
+  chosen,
+  notes,
+  open,
+  toggle,
+  onChange,
+}: Line & {
+  // The one of the origin of the folder. Without it, there is nothing to choose.
+  repository?: string;
+  // Whether the project has it.
+  chosen: boolean;
+  notes?: ReactNode;
+  onChange: (chosen: boolean) => void;
+}) => (
   <Choice
     name="Code"
+    open={open && !!repository && !!toggle}
+    change={repository ? toggle : undefined}
     text={
       <>
-        <b>{codeName(repository)}</b>
-        <small>{repository}, from the origin of the folder.</small>
+        <b>{chosen ? codeName(repository) : "None"}</b>
+        {!repository && (
+          <small>
+            This folder has no origin, or its origin is not on {codeName()}.
+          </small>
+        )}
+        <small>
+          {chosen
+            ? `${repository}, from the origin of the folder.`
+            : withoutCode}
+        </small>
+        {notes}
       </>
     }
-  />
+  >
+    <div className="flex flex-wrap gap-3">
+      {[true, false].map((value) => (
+        <label key={String(value)}>
+          <input
+            type="radio"
+            name="code"
+            checked={chosen === value}
+            onChange={() => onChange(value)}
+          />
+          {value ? codeName(repository) : "None"}
+        </label>
+      ))}
+    </div>
+  </Choice>
 );
 
 // The app that the owner typed, or undefined for a project without crashes.

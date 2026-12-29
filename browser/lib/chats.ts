@@ -1,3 +1,4 @@
+import { hasList } from "../../shared/tasks.ts";
 import { useMutation } from "@tanstack/react-query";
 import { botsOf } from "../../shared/bots.ts";
 import { chatJob, leadJob, talkOf } from "../../shared/chat.ts";
@@ -65,12 +66,20 @@ export type Conversation = {
 
 export function conversationsOf(
   data: Snapshot,
-  { id, sourceId }: DuckyProject,
+  project: DuckyProject,
 ): Conversation[] {
+  const { id, sourceId } = project;
   const chats = (data.chats ?? [])
     .filter((c) => c.projectId === id)
     .map((c) => current(c, data));
-  const team = botsOf(data.bots, sourceId).filter(talkOf);
+  // A plan needs tasks, so nothing offers one without a list.
+  const team = botsOf(data.bots, sourceId).filter(
+    (b) =>
+      talkOf(b) &&
+      (talkOf(b) !== leadJob ||
+        hasList(project) ||
+        chats.some((c) => c.botId === b.id)),
+  );
   const plain = chats.find((c) => !c.botId);
   return [
     ...(plain || !team.some((b) => talkOf(b) === chatJob)

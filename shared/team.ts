@@ -16,7 +16,7 @@ import {
   botsAt,
   healerOf,
   titleAt,
-  triggers,
+  triggersFor,
   useAt,
   workersAt,
   workflowOf,
@@ -218,11 +218,12 @@ export function copyOf({ bots, from }: CopyRequest, places: Places): Team {
 export function lostSteps(
   { bots, workflow }: Team,
   left: string[],
-  inDucky = false,
+  // Where the bots review, and whether the work stays on this Mac.
+  { inDucky = false, stays = false } = {},
 ): string[] {
   const nameOf = (id: string) => bots.find((b) => b.id === id)?.name;
-  const steps = triggers.flatMap(({ id }) => {
-    const title = titleAt(id, inDucky);
+  const steps = triggersFor(stays).flatMap(({ id }) => {
+    const title = titleAt(id, inDucky || stays);
     const here = workersAt(id, workflow);
     const lost = here.filter((worker) => left.includes(worker));
     if (!lost.length) return [];
@@ -234,7 +235,7 @@ export function lostSteps(
       : `“${title}” loses ${names}, becomes empty and starts nothing.`;
   });
   const { ci, final } = workflow;
-  return ci && final && left.includes(ci) && !left.includes(final)
+  return !stays && ci && final && left.includes(ci) && !left.includes(final)
     ? [
         ...steps,
         `When CI failed, the bot that wrote the code gets the work back, and not ${nameOf(ci)}.`,
@@ -248,19 +249,21 @@ const listed = new Intl.ListFormat("en");
 export function whatStarts(
   { on, openPR, ...workflow }: Workflow,
   bots: Bot[],
+  // Without a code service, the bots review in Ducky and the work stays on this Mac.
+  stays = false,
 ): string {
   const { design, review = [], fix, final, conflicts } = workflow;
   const does = [
-    ...(openPR ? ["opens the pull request"] : []),
+    ...(openPR && !stays ? ["opens the pull request"] : []),
     ...(review.length
       ? [`starts ${review.length} ${review.length > 1 ? "reviews" : "review"}`]
       : []),
     // Without a review on the code service, there is nothing to fix.
-    ...(fix && bots.some((b) => b.comments && review.includes(b.id))
+    ...(fix && bots.some((b) => (stays || b.comments) && review.includes(b.id))
       ? ["asks for the fix of the findings"]
       : []),
     ...(final ? ["starts a final check"] : []),
-    ...(conflicts ? ["asks for the fix of conflicts"] : []),
+    ...(conflicts && !stays ? ["asks for the fix of conflicts"] : []),
   ];
   if (!on || (!does.length && !design))
     return `The workflow ${on ? "is empty" : "is off"}, so nothing starts by itself.`;
@@ -271,7 +274,7 @@ export function whatStarts(
           `After you start a bot, the workflow ${listed.format(does)} by itself.`,
         ]
       : []),
-    "You merge.",
+    stays ? "The work stays on this Mac, and you merge." : "You merge.",
   ].join(" ");
 }
 

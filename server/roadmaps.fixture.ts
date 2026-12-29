@@ -14,7 +14,7 @@ import {
 import { type Task } from "../shared/schema/tasks.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { memory } from "./repositories.fixture.ts";
-import { uuid, world } from "./workflows.fixture.ts";
+import { onGitHub, uuid, world, type Home } from "./workflows.fixture.ts";
 
 type Pull = {
   number: number;
@@ -47,13 +47,14 @@ export const after = (...keys: (string | [string, "finished" | "merged"])[]) =>
 export async function leadWorld(
   t: TestContext,
   settings: Partial<Workflow> = { on: false },
+  home: Home = onGitHub,
 ) {
-  const w = await world(t, settings);
+  const w = await world(t, settings, "paseo", home);
   const { services, state } = w;
   const tasks = new Map<string, Task>(
     [1, 2, 3, 4].map((n) => [
-      task(n),
-      { id: task(n), title: "Issue " + n, url: "", digest: "first" },
+      home.idOf(n),
+      { id: home.idOf(n), title: "Issue " + n, url: "", digest: "first" },
     ]),
   );
   const pulls: Pull[] = [];

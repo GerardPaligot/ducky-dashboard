@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { useState, type ReactNode } from "react";
 import {
   coversLast,
@@ -237,8 +238,9 @@ function TheWorkflow({ results, project, days }: Shown) {
             {!coversLast(results, days) &&
               `Ducky counts them since ${dayText(results.since)}, so the older ones and their cost are missing here. `}
             “Sent back” counts the work that did not pass a final check, or that
-            you sent back after one. The cost of “{stepNames.code}” has the
-            message that asks for the pull request.
+            you sent back after one.{" "}
+            {hasCode(project) &&
+              `The cost of “${stepNames.code}” has the message that asks for the pull request.`}
           </p>
         </>
       ) : (
@@ -255,19 +257,20 @@ function TheChief({ results, project, days }: Shown) {
   const found = decisionsIn(results, project.id, days);
   const { agreed, alone, answered, ask, back, checks } = found;
   const { merge, merged, unanswered } = found;
+  const code = hasCode(project);
   const facts: [string, ReactNode, string?][] = [
-    ["Merge", merge],
+    [code ? "Merge" : "Finished", merge],
     ["Send back", back],
     [
       "Ask you",
       ask,
-      ask
+      ask && code
         ? `You answered ${agreed} of these with a merge and no change.`
         : undefined,
     ],
     ...(unanswered ? [["No answer", unanswered] as [string, number]] : []),
     ["Decided without you", `${alone} of ${answered}`],
-    ["Tasks merged without you", merged],
+    ...(code ? [["Tasks merged without you", merged] as [string, number]] : []),
   ];
   return (
     <section aria-label="The Chief of Staff">
@@ -303,6 +306,8 @@ export function ProjectResults({
   const { data, error, refetch } = useResults(project.id);
   const costs = useProjectCosts(project.id);
   const period = costs.data?.periods.find((p) => p.days === days);
+  const code = hasCode(project);
+  const first = code ? "How the work goes" : "The workflow";
   const shown = data && { results: data, project, days };
   const state = <ResultState error={error} retry={() => void refetch()} />;
   return (
@@ -312,18 +317,21 @@ export function ProjectResults({
       </div>
       {shown && (
         <>
-          <HowItGoes
-            {...shown}
-            period={period}
-            missing={costs.error ? "Unknown" : "Reading…"}
-          />
+          {/* It counts merges, and Ducky only sees those of a pull request. */}
+          {code && (
+            <HowItGoes
+              {...shown}
+              period={period}
+              missing={costs.error ? "Unknown" : "Reading…"}
+            />
+          )}
           <TheWorkflow {...shown} />
           <TheChief {...shown} />
         </>
       )}
       {!data && (
-        <section aria-label="How the work goes">
-          <h2>How the work goes</h2>
+        <section aria-label={first}>
+          <h2>{first}</h2>
           {state}
         </section>
       )}
@@ -334,7 +342,7 @@ export function ProjectResults({
         error={costs.error}
         retry={() => void costs.refetch()}
       />
-      {shown && <Brought {...shown} hasBots={hasBots} />}
+      {shown && code && <Brought {...shown} hasBots={hasBots} />}
     </>
   );
 }

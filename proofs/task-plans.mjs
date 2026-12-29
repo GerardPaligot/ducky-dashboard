@@ -104,7 +104,7 @@ await proveDemo(async (demo) => {
     ],
     [
       "Show the steps in large letters",
-      [/\bCook\b/, /Starts when the pull request of step 3 is merged/],
+      [/\bCook\b/, /Starts when the work of step 3 is merged/],
     ],
   ]) {
     const step = map.locator("details.step").filter({ hasText: title });
@@ -489,9 +489,7 @@ await proveDemo(async (demo) => {
   await page.goto(base + recipe(91));
   await card.getByText("Cook starts by itself").waitFor();
   await card
-    .getByText(
-      "when the pull request of “List the amounts in a table” is merged",
-    )
+    .getByText("when the work of “List the amounts in a table” is merged")
     .waitFor();
   await demo.openMore();
   await dialog.getByText("No agent has worked on this task yet.").waitFor();
@@ -508,7 +506,7 @@ await proveDemo(async (demo) => {
   await button("Start another agent").click();
   await dialog
     .getByText(
-      "Cook is planned for this task. Starts when the pull request of “List the amounts in a table” is merged.",
+      "Cook is planned for this task. Starts when the work of “List the amounts in a table” is merged.",
     )
     .waitFor();
   await button("Cancel").click();

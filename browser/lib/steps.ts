@@ -69,6 +69,7 @@ const phaseOfLabel: Record<StepLabel, Phase> = {
   "Needs you": "needs",
   Waiting: "waits",
   "Pull request open": "waits",
+  "Finished on this Mac": "merge",
   "Left out": "left",
 };
 
@@ -168,12 +169,12 @@ export type Names = ReturnType<typeof namesOf>;
 
 const events: Record<Until, (name: string) => string> = {
   finished: (name) => `the agent of ${name} finishes`,
-  merged: (name) => `the pull request of ${name} is merged`,
+  merged: (name) => `the work of ${name} is merged`,
 };
 
 const manyEvents: typeof events = {
   finished: (name) => `the agents of ${name} finish`,
-  merged: (name) => `the pull requests of ${name} are merged`,
+  merged: (name) => `the work of ${name} is merged`,
 };
 
 export function waitsUntil(after: After, names: Names) {
@@ -219,15 +220,12 @@ export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
   const first = [...new Set([...own, ...merged])]
     .filter((key) => !over.has(key))
     .map(names);
-  const pull =
-    first.length > nameLimit
-      ? `${first.length} pull requests`
-      : `the pull request of ${listed(first)}`;
+  const work = `the work of ${first.length > nameLimit ? `${first.length} steps` : listed(first)}`;
   const subject = listed(shortened(waiting.map((s) => names(s.key))));
   const waits = `${subject[0].toUpperCase()}${subject.slice(1)} ${waiting.length > 1 ? "wait" : "waits"}`;
   return byDucky
-    ? `${waits} for the merge of ${pull}. Ducky merges after the final check, or asks you.`
-    : `${waits} until you merge ${pull}. Only you can merge.`;
+    ? `${waits} for the merge of ${work}. Ducky merges after the final check, or asks you.`
+    : `${waits} until you merge ${work}. Only you can merge.`;
 }
 
 // Why the owner cannot approve it as it is.

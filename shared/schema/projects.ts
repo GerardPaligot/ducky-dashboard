@@ -84,7 +84,7 @@ export const workspaceTitle = text
 const added = {
   sourceId: resourceId,
   // The agent tools of the project. One that lacks the folder gets it first. Without any,
-  // the project has every tool that has the folder.
+  // the project has every tool that has the folder. `agents` below says that it has none.
   orchestrators: z
     .array(orchestratorId)
     .max(orchestratorId.options.length)
@@ -92,7 +92,14 @@ const added = {
 };
 
 // The app whose crashes it shows.
-const linkedTo = { ...added, tasks: taskSource, app: appId.optional() };
+const linkedTo = {
+  ...added,
+  agents: z.literal("none").optional(),
+  tasks: taskSource,
+  // Absent for the repository of the origin of the folder.
+  code: z.literal("none").optional(),
+  app: appId.optional(),
+};
 
 export const projectRequest = z.union([
   // Without tasks for now, or with the links that it had before it was removed.

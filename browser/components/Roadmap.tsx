@@ -49,7 +49,7 @@ import {
   startsWhen,
   type Names,
 } from "../lib/steps.ts";
-import { age, agentEntry, prEntry, taskEntry } from "../lib/work.ts";
+import { age, agentEntry, prEntry, taskEntry, offIn } from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { Unblocked } from "./BlockedAgents.tsx";
 import { BotTag } from "./BotTag.tsx";
@@ -406,6 +406,8 @@ function Reasons({
 function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
   const { data, open, pulls, show } = useDucky();
   const change = useRoadmapChange({ notice: true });
+  // The top of the page says why.
+  const off = offIn(roadmap.projectId, data);
   const { state, pull, title, url } = step;
   const task = useTaskOf(step);
   const agent = agentOfStep(step, data);
@@ -502,7 +504,9 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
           <>
             <button
               className="secondary"
-              aria-disabled={change.busy}
+              disabled={!!off}
+              title={off}
+              aria-disabled={change.busy || !!off}
               aria-label={"Try again: " + step.title}
               onClick={() => ask("retry")}
             >
@@ -573,10 +577,12 @@ function Message({
 }
 
 function Decisions({ roadmap, names }: Shown & { names: Names }) {
-  const { show } = useDucky();
+  const { data, show } = useDucky();
   const { act, busy } = useRoadmapChange({ notice: true });
-  const { id, state, version } = roadmap;
-  const problem = state.kind === "proposed" && approvalProblem(roadmap, names);
+  const { id, projectId, state, version } = roadmap;
+  const problem =
+    state.kind === "proposed" &&
+    (offIn(projectId, data) ?? approvalProblem(roadmap, names));
   const prompts = (
     <button
       className="secondary"

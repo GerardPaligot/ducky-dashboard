@@ -10,6 +10,7 @@ import {
 import { openBlock } from "../../../shared/blocked.ts";
 import { sameBot } from "../../../shared/bots.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
+import { finishHere } from "./written.ts";
 import {
   type DesignDetail,
   type DesignRequest,
@@ -465,6 +466,7 @@ function decide(
         workflow && settledSteps(workflow, design.end?.kind === "approved"),
     }),
   );
+  setTimeout(finishHere, 4000, build.requestId);
   return { assignment: read().assignments![0] };
 }
 

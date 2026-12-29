@@ -11,7 +11,7 @@ import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { talkLabel, workToTalkAbout } from "../lib/talks.ts";
-import { ago, appLink } from "../lib/work.ts";
+import { ago, appLink, offIn } from "../lib/work.ts";
 import { useOpening } from "./AgentLink.tsx";
 
 const talkTo = "Talk to the Chief of Staff";
@@ -93,7 +93,9 @@ function StartTalk({
   replaces,
   done,
 }: Omit<TalkStart, "id"> & { done: () => void }) {
-  const { notify, refresh, report } = useDucky();
+  const { data, notify, refresh, report } = useDucky();
+  const home = data.assignments?.find((a) => a.requestId === work)?.projectId;
+  const off = offIn(home, data);
   const gone = useGone();
   // A retry repeats this one, so that it never starts two.
   const [id] = useState(() => crypto.randomUUID());
@@ -128,8 +130,11 @@ function StartTalk({
       )}
       <button
         className="secondary"
+        disabled={!!off}
+        // The buttons below say it too.
+        title={off}
         // A disabled button would lose the focus.
-        aria-disabled={isPending}
+        aria-disabled={isPending || !!off}
         onClick={() => {
           if (!isPending) mutate();
         }}

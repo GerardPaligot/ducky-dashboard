@@ -39,7 +39,7 @@ await proveDemo(async (demo) => {
   const stars = starsOf(demo);
   const { star, unstar, names, inSidebar, current, group, allFit } = stars;
   const tablets = "Improve the layout on tablets";
-  const others = ["recipes", "plants", "songs", "poems"];
+  const others = ["recipes", "plants", "songs", "poems", "clock"];
   const folders = ["Journal", "Sketches"];
   const title = (name) =>
     map.getByRole("heading", { level: 1, name, exact: true });
@@ -49,14 +49,14 @@ await proveDemo(async (demo) => {
   ]);
   assert.deepEqual(await inSidebar(), ["notes"]);
   assert.deepEqual(await current(), ["Projects"]);
-  assert.equal(await map.locator(".star").count(), 7);
+  assert.equal(await map.locator(".star").count(), 8);
 
   // The card moves, keeps the focus on its star, and does not open.
   await star("plants").click();
   await unstar("plants").waitFor();
   assert.deepEqual(await names(), [
     ...["notes", "plants", "Browser", tablets, "recipes"],
-    ...["songs", "poems", ...folders],
+    ...["songs", "poems", "clock", ...folders],
   ]);
   assert.deepEqual(await inSidebar(), ["notes", "plants"]);
   assert(await focused(unstar("plants")));
@@ -87,6 +87,7 @@ await proveDemo(async (demo) => {
     "recipes",
     "songs",
     "poems",
+    "clock",
     ...folders,
   ]);
   await page.keyboard.press("Space");

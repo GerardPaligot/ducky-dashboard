@@ -1,3 +1,5 @@
+import { useDucky } from "../lib/ducky.ts";
+import { agentsOff } from "../../shared/services.ts";
 import {
   ArrowRight,
   CircleCheck,
@@ -30,9 +32,48 @@ export function Status({
   );
 }
 
-// Says why the buttons above it are disabled.
-export const Reason = ({ children }: { children?: string }) =>
-  children ? <small className="muted block">{children}</small> : null;
+// Says why the buttons above it are disabled. `projectId` is the project whose agents are
+// meant, if it is not the one on screen.
+export function Reason({
+  children,
+  projectId,
+}: {
+  children?: string;
+  projectId?: string;
+}) {
+  const { projectId: here } = useDucky();
+  const id = projectId ?? here;
+  if (!children) return null;
+  return (
+    <small className="muted block">
+      {children}
+      <ServicesLink reason={children} projectId={id} />
+    </small>
+  );
+}
+
+// Where the owner chooses an agent tool, after the reason that says that there is none.
+export function ServicesLink({
+  projectId,
+  reason,
+}: {
+  projectId?: string;
+  reason?: string;
+}) {
+  const { show } = useDucky();
+  if (reason !== agentsOff || !projectId) return null;
+  return (
+    <>
+      {" "}
+      <button
+        className="inline-action services-link"
+        onClick={() => show({ kind: "services", projectId })}
+      >
+        Open Services
+      </button>
+    </>
+  );
+}
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;

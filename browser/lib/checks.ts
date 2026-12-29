@@ -46,7 +46,7 @@ export function eventText(event: CheckEvent, name?: string) {
         ? `You asked ${name ?? targets.check} for a new final check: “${event.text}”`
         : "You asked for a new final check.";
     case "outdated":
-      return "The pull request has a new commit, so this answer does not count any more.";
+      return "The work has a new commit, so this answer does not count any more.";
     case "merging":
       return `Ducky asked ${codeName()} to merge it.`;
     case "merged":

@@ -74,8 +74,10 @@ export const worktree = z.object({
   // Absent when Ducky could not read it.
   activeAt: z.iso.datetime().optional(),
   files: z.number().optional(),
-  // Commits that are not on the code service.
+  // Commits that are not on the code service, or not in the default branch when the folder
+  // has no code service.
   commits: z.number().optional(),
+  alone: z.literal(true).optional(),
   // One with `talk` is the conversation of a task, which goes away with its worktree.
   agents: z.array(
     agent.pick({ id: true, title: true, status: true, talk: true }),

@@ -2,6 +2,7 @@ import { useId } from "react";
 import { placeNames, reviewPlaceOf } from "../../shared/local.ts";
 import { onPull, type ReviewPlace } from "../../shared/schema/local.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { hasCode } from "../../shared/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 
@@ -53,6 +54,16 @@ export function WhereReview({ project }: { project: DuckyProject }) {
   const save = (next: Partial<ReviewPlace>) => {
     if (!busy) act({ type: "place", ...saved, ...next });
   };
+  if (!hasCode(project))
+    return (
+      <section className="where-review" aria-label="Where the bots review">
+        <p className="review-place">Where do the bots review?</p>
+        <p>In Ducky</p>
+        <small>
+          This is the only choice, because this project has no pull requests.
+        </small>
+      </section>
+    );
   return (
     <section className="where-review" aria-label="Where the bots review">
       <PlaceChoice place={saved.in} choose={(place) => save({ in: place })} />

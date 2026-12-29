@@ -9,6 +9,7 @@ interface SampleFolder {
   id: string;
   // The other folders are plain, or inside a repository.
   git?: boolean;
+  // Absent without an origin on GitHub, so its project has no code service.
   repository?: string;
   // The main checkout, for a worktree.
   main?: string;
@@ -37,6 +38,7 @@ export const folders: SampleFolder[] = [
   { ...clone("attic"), unchecked: true },
   // The owner has these two, and the others belong to someone else.
   clone("bakery", owner + "/bakery"),
+  { id: work + "/clock", git: true },
   clone("garden"),
   { id: work + "/garden/plots" },
   { id: work + "/garden-paths", git: true, main: work + "/garden" },
@@ -46,9 +48,11 @@ export const folders: SampleFolder[] = [
   clone("plants"),
   clone("poems", owner + "/poems"),
   clone("recipes"),
-  // It is only on this Mac, so Ducky refuses it.
+  // This one is only on this Mac, as the clock.
   { id: work + "/scratch", git: true },
   clone("sketches"),
   clone("songs"),
+  // The origin of this one is on a site that Ducky does not know.
+  { id: work + "/telescope", git: true },
   clone("tools"),
 ];

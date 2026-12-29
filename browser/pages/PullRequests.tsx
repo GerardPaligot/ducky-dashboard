@@ -1,3 +1,4 @@
+import { usesCode } from "../lib/services.ts";
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { MergeButton } from "../components/Merge.tsx";
@@ -160,6 +161,7 @@ function PullRequests({ list }: { list: PR[] }) {
 
 export const pullRequests: View<"Pull requests"> = {
   name: "Pull requests",
+  hidden: (data) => !usesCode(data),
   icon: GitPullRequest,
   group: "Delivery",
   count: (data) => data.prs.length,
@@ -169,6 +171,7 @@ export const pullRequests: View<"Pull requests"> = {
 
 export const reviews: View<"Reviews"> = {
   name: "Reviews",
+  hidden: (data) => !usesCode(data),
   icon: CircleCheck,
   count: (data) => reviewing(data).length,
   filter: true,

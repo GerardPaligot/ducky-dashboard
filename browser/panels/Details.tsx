@@ -1,3 +1,4 @@
+import { isWritten } from "../../shared/tasks.ts";
 import { crashesOf } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -55,7 +56,6 @@ import {
   prEntry,
   projectFor,
   projectProblem,
-  sourceProblem,
   toolProblem,
   type Entry,
 } from "../lib/work.ts";
@@ -187,7 +187,10 @@ export function TaskDetails({
     <>
       {entry.kind === "Task" ? (
         <TaskHead
-          label={(home ? home + " · " : "") + "Task " + value.id}
+          label={
+            (home ? home + " · " : "") +
+            (isWritten(value.id) ? "Work" : "Task " + value.id)
+          }
           task={entry.value}
         />
       ) : (
@@ -325,12 +328,11 @@ function Details({
       : undefined;
   const teammate = entry.kind === "Agent" && botOf(entry.value)?.name;
   // Where the start form would start it.
-  const home = crashed?.sourceId;
   const problem =
     entry.kind === "Agent"
       ? toolProblem(entry.value.orchestrator, overview)
-      : home
-        ? sourceProblem(overview.sources?.find((s) => s.id === home))
+      : crashed
+        ? projectProblem(crashed, overview)
         : followedProblem(overview);
   const neighbours =
     entry.kind === "Agent" && entry.value.workspace
@@ -563,7 +565,7 @@ function Details({
             <Zap />
             {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
           </button>
-          <Reason>{problem}</Reason>
+          <Reason projectId={crashed?.id}>{problem}</Reason>
         </>
       )}
     </>

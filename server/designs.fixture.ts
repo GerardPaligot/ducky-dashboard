@@ -1,5 +1,5 @@
 import { ask, keyOf } from "./final.fixture.ts";
-import { lead, uuid, world } from "./workflows.fixture.ts";
+import { lead, onGitHub, uuid, world, type Home } from "./workflows.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -33,14 +33,16 @@ export async function studio(
     tool = "paseo",
     settings,
     prepare,
+    home = onGitHub,
   }: {
+    home?: Home;
     tool?: OrchestratorId;
     settings?: Partial<Workflow>;
     // Changes the repository on GitHub, before anything starts.
     prepare?: (github: string) => void;
   } = {},
 ) {
-  const w = await world(t, settings, tool);
+  const w = await world(t, settings, tool, home);
   if (prepare) {
     prepare(w.github);
     memory.add(w.github);
@@ -52,7 +54,8 @@ export async function studio(
     ...{ id: uuid(7), name: "Bot 7", kind: "architect", instructions: "Draw." },
   };
   const save = (...bots: Bot[]) => w.post("bots", { type: "save", bots });
-  assert.equal((await save(designer)).status, 200);
+  const saved = await save(designer);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const s = {
     ...w,
     designer,

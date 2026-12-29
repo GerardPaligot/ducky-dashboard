@@ -57,6 +57,10 @@ const fields = (output: string) => output.split("\0").filter(Boolean);
 const lines = (output: string) => output.split("\n").filter(Boolean);
 const withoutEnd = (output: string) => output.replace(/\n$/, "");
 
+// Git also gives the refs below a name that does not end with a slash.
+export const isBelow = (ref: string, name: string) =>
+  name.endsWith("/") && ref.startsWith(name);
+
 const codeOf = (error: unknown) => (error as { code?: unknown }).code;
 
 // The first worktree that Git lists is the main checkout.
@@ -160,6 +164,41 @@ export function createGit(patience = 1) {
         throw error;
       });
       return base.startsWith("origin/") ? base : null;
+    },
+    // The branch that a folder without origin/HEAD starts from: main, master, or the one of
+    // its main checkout. Undefined when it has no branch.
+    async localDefault(cwd: string) {
+      const ref = "refs/heads/";
+      const found = lines(
+        await line(
+          cwd,
+          ...["for-each-ref", "--format=%(refname)"],
+          ...[ref + "main", ref + "master"],
+        ),
+      ).map((name) => name.slice(ref.length));
+      const named = ["main", "master"].find((name) => found.includes(name));
+      if (named) return named;
+      const all = parseWorktrees(
+        await ask(cwd, usual, ...["worktree", "list", "--porcelain", "-z"]),
+      );
+      return [...all.values()].find((w) => w.main)?.branch || undefined;
+    },
+    // The commit of each of these refs that exists, such as "refs/heads/main". A name that ends
+    // with a slash stands for what is below it. `to` is the ref that a symbolic one names.
+    async refs(cwd: string, names: string[]) {
+      const rows = await line(
+        cwd,
+        ...["for-each-ref", "--format=%(refname) %(objectname) %(symref)"],
+        ...names,
+      );
+      return new Map(
+        lines(rows).flatMap((row) => {
+          const [ref, commit, to = ""] = row.split(" ");
+          return names.some((n) => ref === n || isBelow(ref, n))
+            ? [[ref, { commit, to }] as const]
+            : [];
+        }),
+      );
     },
     // One line for each branch of origin, with its commit.
     originBranches: (cwd: string) =>

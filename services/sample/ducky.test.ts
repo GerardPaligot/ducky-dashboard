@@ -33,7 +33,7 @@ test("A task goes from its start to its merge in a service that Ducky does not k
     "paseo",
     {
       remote: "git@sample.test:example/app.git",
-      tasks: { tracker: "sample" },
+      tasks: () => ({ tracker: "sample" }),
       idOf: (number) => `${repository}/${number}`,
       reads: createSources(hub.run, memory.git),
     },
@@ -111,7 +111,7 @@ test("A service that does not answer is a notice, and never an empty list", asyn
   const hub = sampleHub();
   const w = await world(t, automatic, "paseo", {
     remote: "git@sample.test:example/app.git",
-    tasks: { tracker: "sample" },
+    tasks: () => ({ tracker: "sample" }),
     idOf: (number) => `${repository}/${number}`,
     reads: createSources(hub.run, memory.git),
   });

@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { useState } from "react";
 import {
   costOfBot,
@@ -127,7 +128,8 @@ function Numbers({
   const own = resultsOf(results, botId, { days, instructions, projectId });
   const { causes, clean, ends, pulls, unsure } = own;
   // The same as on the page of the project. Only its steps tell the instructions apart.
-  const reviews = reviewersIn(results, projectId).includes(botId);
+  const pulled = hasCode(results);
+  const reviews = pulled && reviewersIn(results, projectId).includes(botId);
   const reasons = reasonsOf(own.left);
   const { failed, finished, stopped, unsure: unknown } = ends;
   const cost = instructions
@@ -166,10 +168,12 @@ function Numbers({
         </>
       ) : (
         <>
-          <Behind
-            pulls={pulls.length}
-            what={reviews ? "reviewed pull request" : "pull request"}
-          />
+          {pulled && (
+            <Behind
+              pulls={pulls.length}
+              what={reviews ? "reviewed pull request" : "pull request"}
+            />
+          )}
           {reviews && (
             <>
               <section>

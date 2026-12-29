@@ -1,3 +1,4 @@
+import { readBase } from "./base.ts";
 import { type Code } from "../services/index.ts";
 // How code that exists gets simpler without a guess.
 export const simplifyCodeMethod = [
@@ -12,11 +13,11 @@ export const simplifyCodeMethod = [
 
 // How a review finds code to remove without a guess. The bot adds only what is special
 // to its project, and a prompt must keep room for that.
-export const simplifyMethod = ({ command }: Code) =>
+export const simplifyMethod = (code: Code) =>
   [
     "Read the description of the pull request and its task, if any, to know what was asked.",
     // A workflow has its prompts approved before the pull request and its base exist.
-    `Read its base branch with ${command} and fetch it. Look only at code that the pull request adds or makes useless since their merge base.`,
+    `${readBase(code)} Look only at code that the pull request adds or makes useless since their merge base.`,
     "Look for what the project or its libraries already have, duplicates, unused code, a layer with one use, and an option that nobody asked for.",
     "Run the project's checks in a temporary copy that you delete at the end. If they cannot run or already fail, post nothing and say why here.",
     "Try each idea there. It is a finding only if the checks pass, the product behaves the same and there is less code.",

@@ -1,3 +1,4 @@
+import { DoneButton } from "./FinishedWork.tsx";
 import { Check, CirclePause, CircleX, Play, Square, X } from "lucide-react";
 import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
@@ -26,7 +27,7 @@ import {
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { stepOf } from "../lib/stage.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry, offIn } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";
 import { LimitLink } from "./Limits.tsx";
@@ -92,6 +93,12 @@ const byHand: Record<StepId, string> = {
 const byHandHere =
   "You can still choose Open PR on its agent. The findings stay in Review comments.";
 
+// Nor is there one to open, if the work stays on this Mac.
+const byHandAlone = (step: StepId) =>
+  step === "code"
+    ? byHand.code
+    : `The work stays in its worktree.${step === "review" || step === "fix" ? " The findings stay in Review comments." : ""} You can go on with its agent, or choose Done.`;
+
 export function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
   if (state.kind !== "stopped") return;
   const { step } = state;
@@ -99,6 +106,7 @@ export function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
     return "You can start another repair on the page of its project.";
   if (lessons && step === "code")
     return "You can show the proposals again in the Workflow tab of its project.";
+  if (local?.stays) return local.done ? undefined : byHandAlone(step);
   if (local && (step === "review" || step === "fix"))
     return pull ? "You can still look at its pull request." : byHandHere;
   return byHand[step];
@@ -177,11 +185,13 @@ export function ResumeButton({
   source?: Entry;
   change: ReturnType<typeof useWorkflowChange>;
 } & Pick<ComponentProps<"button">, "aria-label" | "className">) {
-  const { show } = useDucky();
+  const { data, show } = useDucky();
+  const off = offIn(run.projectId, data);
   return (
     <button
       {...button}
-      disabled={busy}
+      disabled={busy || !!off}
+      title={off}
       onClick={() =>
         run.unsure?.length
           ? show({ kind: "resume", run, source })
@@ -195,13 +205,14 @@ export function ResumeButton({
 }
 
 // What a workflow does not do any more once the owner stops it.
-function stopNote({ conflicts, state, steps }: ShownRun) {
+function stopNote({ conflicts, local, state, steps }: ShownRun) {
   const final = steps.some((s) => s.id === "final");
   if (state.kind !== "ready")
-    return `No other step starts${final ? ", and Ducky does not merge it" : ""}. An agent that is working goes on.`;
+    return `No other step starts${final && !local?.stays ? ", and Ducky does not merge it" : ""}. An agent that is working goes on.`;
   const rest = [
     ...(conflicts ? ["no bot fixes its conflicts any more"] : []),
     ...(final ? ["no other final check starts"] : []),
+    ...(local?.stays ? ["Ducky does not see its merge any more"] : []),
   ];
   return `Then ${rest.join(", and ")}.`;
 }
@@ -211,12 +222,24 @@ type Change = ReturnType<typeof useWorkflowChange>;
 // Ends the workflow, or takes it out of what needs the owner.
 export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
   const { act, busy } = change;
+  const { done, stays } = run.local ?? {};
   const watched = [
+    ...(stays ? ["its merge"] : []),
     ...(run.conflicts ? ["conflicts"] : []),
     ...(run.steps.some((s) => s.id === "final") ? ["new commits"] : []),
   ];
   return (
     <>
+      {/* The card has it once the work is finished. */}
+      {stays && !done && run.state.kind !== "ready" && (
+        <div>
+          <DoneButton run={run} change={change} />
+          <small>
+            You have what you need, or you do not want it any more. No other
+            step starts.
+          </small>
+        </div>
+      )}
       {canStop(run) && (
         <div>
           <button
@@ -287,6 +310,7 @@ export function RunNotes({ run }: { run: ShownRun }) {
 export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   const { data } = useDucky();
   const { local } = run;
+  const off = offIn(run.projectId, data);
   const design = data.designs?.find((d) => d.builder.requestId === run.id);
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const asksYou = (step: ShownRun["steps"][number]) => {
@@ -325,7 +349,8 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
                 <button
                   className="secondary"
                   aria-label={"Start it anyway: " + (nameOf(by) ?? "reviewer")}
-                  disabled={change.busy}
+                  disabled={change.busy || !!off}
+                  title={off}
                   onClick={() =>
                     change.act({ type: "review", id: run.id, requestId })
                   }
@@ -374,6 +399,9 @@ export function RunActions({ run }: { run: ShownRun }) {
   const pr = url && pulls.find((p) => p.url.toLowerCase() === url);
   return (
     <div className="run-actions">
+      {run.local?.stays && (
+        <DoneButton run={run} change={change} label={"Done: " + run.title} />
+      )}
       {pr && (
         <MergeButton pr={pr} main={recommendationOf(run)?.do === "merge"} />
       )}

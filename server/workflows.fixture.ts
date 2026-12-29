@@ -26,7 +26,7 @@ import { type TaskSource } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
-import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
+import { firstWorkflow, stepsAfter, followedBy } from "../shared/workflows.ts";
 import {
   type Asking,
   type Inventory,
@@ -91,11 +91,21 @@ export const untested = (mine = true): HealthState => ({
 });
 
 // Where the project of a world is, and what reads it. The fakes below stand for GitHub.
-const onGitHub = {
+export type Home = {
+  // Absent for a folder without an origin.
+  remote?: string;
+  tasks: (root: string) => TaskSource;
+  idOf: (number: number) => string;
+  reads: Partial<Services>;
+  // The services that its project does not have.
+  without?: { agents?: "none"; code?: "none" };
+};
+
+export const onGitHub: Home = {
   remote: "git@github.com:example/app.git",
-  tasks: { tracker: "github" } as TaskSource,
+  tasks: () => ({ tracker: "github" }),
   idOf: (number: number) => "example/app#" + number,
-  reads: {} as Partial<Services>,
+  reads: {},
 };
 
 // A project with its bots and a workflow. Its tools make worktrees, and record
@@ -104,7 +114,7 @@ export async function world(
   t: TestContext,
   settings: Partial<Workflow> = {},
   tool: OrchestratorId = "paseo",
-  home = onGitHub,
+  home: Home = onGitHub,
 ) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const now = () => new Date().toISOString();
@@ -114,6 +124,10 @@ export async function world(
   const clone = (name: string) => {
     const path = folder(name);
     memory.init(path, home.remote);
+    if (home.remote === undefined) {
+      memory.commit(path, "base");
+      return path;
+    }
     memory.connect(path, github);
     memory.fetch(path);
     memory.setDefault(path, "main");
@@ -143,6 +157,8 @@ export async function world(
     // Paseo has another project with the same name, so it cannot tell whose are the
     // workspaces.
     twin: false,
+    // The default branch, as the page got it.
+    base: "main",
     completed: true as boolean | Error,
     accounts: true,
     // The accounts of each tool beside "codex".
@@ -565,7 +581,8 @@ export async function world(
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
   };
   await post("projects", {
-    ...{ sourceId: root, workspaceId: root, tasks: home.tasks },
+    ...{ sourceId: root, workspaceId: root, tasks: home.tasks(root) },
+    ...home.without,
   });
   const [project] = (await ducky.read()).projects!;
   const projects = [project];
@@ -594,6 +611,8 @@ export async function world(
 
   const w = {
     ...{ state, set, tool, github, root, trees, project, bots, workflow },
+    // What the forms know of the tasks.
+    tasks,
     dbPath: services.dbPath!,
     // What a restart then uses.
     services,
@@ -666,12 +685,13 @@ export async function world(
         }),
         workflow: stepsAfter(request, {
           ...{
-            workflow,
+            workflow: followedBy(project, [workflow]),
             bots,
             project,
-            base: "main",
+            base: state.base,
             ids,
             local: state.inDucky,
+            tasks,
           },
           comments: { account: "sample-owner", audience: "public" },
         }),

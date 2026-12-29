@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
 import {
   completionState,
@@ -100,9 +101,17 @@ import {
 // Where a piece of work is, what it needs from the owner and what its screen says about it.
 // No component decides any of this.
 
-// A task that needs no pull request has "work", "final" and "completed".
+// A task that needs no pull request has "work", "final" and "completed". Work that stays on
+// this Mac has "ended" in place of "merged", and no "pull".
 export type PartId =
-  "code" | "pull" | "review" | "final" | "merged" | "work" | "completed";
+  | "code"
+  | "pull"
+  | "review"
+  | "final"
+  | "merged"
+  | "ended"
+  | "work"
+  | "completed";
 
 // "you" is where the owner has something to do.
 export type PartState = "done" | "now" | "you" | "later";
@@ -281,13 +290,15 @@ export function versionOf(now: Now): string {
   ].join(" ");
 }
 
-export const isMerged = (run: ShownRun) =>
+// Its pull request is merged, or its work stays on this Mac and is done.
+export const isLanded = (run: ShownRun) =>
   !!mergerOf(run) ||
+  !!run.local?.done ||
   (run.state.kind === "stopped" && run.state.reason === pullMerged);
 
 // The owner took it away, or a new one or a new design took its place.
 const live = ({ design, run }: Subject) =>
-  run && (isMerged(run) || !(run.dismissed || (design && isOpen(design))))
+  run && (isLanded(run) || !(run.dismissed || (design && isOpen(design))))
     ? run
     : undefined;
 
@@ -403,7 +414,7 @@ function dismissedOf(subject: Subject, needs: Need[]): Need[] {
   if (!run || run.state.kind === "waiting") return [];
   const now: Now = { kind: "run", run };
   const { label: reason, tone } = runLabel(run);
-  return isMerged(run) || needs.some((n) => n.id === idOf(now))
+  return isLanded(run) || needs.some((n) => n.id === idOf(now))
     ? []
     : [{ id: idOf(now), now, reason, tone }];
 }
@@ -414,7 +425,7 @@ const starting = ({ missing }: Subject) =>
 // Without a workflow that is merged and what it did, because other work can follow it.
 function afterMerge(subject: Subject): Subject {
   const run = live(subject);
-  if (!run || !isMerged(run)) return subject;
+  if (!run || !isLanded(run)) return subject;
   const ids = agentsOf(run, subject.overview.assignments);
   return {
     ...{ ...subject, run: undefined },
@@ -423,11 +434,15 @@ function afterMerge(subject: Subject): Subject {
   };
 }
 
+// A project without a code service has no pull request that could be missing.
+const unreadPulls = ({ project, view }: Subject) =>
+  project && !hasCode(project) ? undefined : pullsProblem(view.errors);
+
 // What goes on, or where the work is, when nothing needs the owner.
 function restOf(subject: Subject): Now {
   const { agents, busy, design, plans, prs, task, view } = subject;
   const run = live(subject);
-  if (run && isMerged(run)) {
+  if (run && isLanded(run)) {
     const next = restOf(afterMerge(subject));
     const goesOn =
       next.kind === "agents"
@@ -458,7 +473,7 @@ function restOf(subject: Subject): Now {
       return { kind: "result", completion: subject.completion };
   }
   const state = task && taskState(task, view, busy);
-  const reason = toolsProblem(view.errors) ?? pullsProblem(view.errors);
+  const reason = toolsProblem(view.errors) ?? unreadPulls(subject);
   return !state && reason
     ? { kind: "unread", reason }
     : { kind: "start", state };
@@ -527,7 +542,9 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
   const last = lastCheck(run);
   const { detail, label, tone } = runLabel(run);
   const asking = askingBlock(run);
-  if (isMerged(run)) {
+  if (run.local?.done)
+    return { label, tone, text: detail, since: run.local.done.at };
+  if (isLanded(run)) {
     const event = last && checkState(last);
     return {
       ...(mergerOf(run)
@@ -711,23 +728,18 @@ const isDone = (run: ShownRun, step: ShownRun["steps"][number]) =>
 // The parts in the order of its steps, because a review in Ducky comes before the pull
 // request.
 function runPath(run: ShownRun): Part[] {
-  const { state, steps } = run;
-  const ids: PartId[] = [
-    ...new Set([...steps.map((s) => partOf[s.id]), "merged" as const]),
-  ];
-  if (isMerged(run)) return ids.map((id) => ({ id, state: "done" }));
+  const { local, state, steps } = run;
+  const end: PartId = local?.stays ? "ended" : "merged";
+  const ids: PartId[] = [...new Set([...steps.map((s) => partOf[s.id]), end])];
+  if (isLanded(run)) return ids.map((id) => ({ id, state: "done" }));
   const at =
-    state.kind !== "ready"
-      ? partOf[state.step]
-      : asks(run)
-        ? "final"
-        : "merged";
+    state.kind !== "ready" ? partOf[state.step] : asks(run) ? "final" : end;
   return ids.map((id) => ({
     id,
     state:
       id === at
         ? "now"
-        : id !== "merged" &&
+        : id !== end &&
             steps.every((s) => partOf[s.id] !== id || isDone(run, s))
           ? "done"
           : "later",
@@ -760,6 +772,7 @@ function resultPath(completion: ShownCompletion): Part[] {
 // Without a workflow, only its agents and its pull requests say it.
 function plainPath(subject: Subject, now: Now): Part[] {
   const { agents, overview, plans, project, prs, view } = subject;
+  const stays = !!project && !hasCode(project);
   const planned = plans.find((p) => !isStep(p));
   const asked = planned && !isStep(planned) && planned.request.workflow;
   const saved =
@@ -780,15 +793,14 @@ function plainPath(subject: Subject, now: Now): Part[] {
           review: botsAt("review", on, overview.bots).length > 0,
           final: botsAt("final", on, overview.bots).length > 0,
         }
-      : { local: false, review: true, final: false };
+      : { local: false, review: !stays, final: false };
   const review: PartId[] = next.review ? ["review"] : [];
+  const pull: PartId[] = stays ? [] : ["pull"];
   const ids: PartId[] = [
     "code",
-    ...(next.local
-      ? [...review, "pull" as const]
-      : ["pull" as const, ...review]),
+    ...(next.local ? [...review, ...pull] : [...pull, ...review]),
     ...(next.final ? ["final" as const] : []),
-    "merged",
+    stays ? "ended" : "merged",
   ];
   const pr = now.kind === "pull" ? now.pr : prs[0];
   const at: PartId | undefined =
@@ -869,7 +881,7 @@ function pathOf(all: Subject, now: Now, need?: Need): Part[] | undefined {
         ? runPath(run)
         : plainPath(subject, now);
   // What is left to try after a merge changes nothing about the merge.
-  if (!need || (run && isMerged(run))) return parts;
+  if (!need || (run && isLanded(run))) return parts;
   const at = parts.find((p) => p.state === "now")?.id;
   const wanted = placeOfNeed(now, subject);
   const place = parts.some((p) => p.id === wanted)
@@ -888,7 +900,10 @@ function pathOf(all: Subject, now: Now, need?: Need): Part[] | undefined {
 }
 
 // What matters first at each part.
-const order: Record<Exclude<PartId, "work" | "completed">, LineId[]> = {
+const order: Record<
+  Exclude<PartId, "ended" | "work" | "completed">,
+  LineId[]
+> = {
   code: [
     ...(["decisions", "design", "agents", "steps", "tasks"] as const),
     ...(["overlaps", "pulls", "comments", "screens"] as const),
@@ -1060,8 +1075,9 @@ function agentsLine({ agents, missing, overview, plans }: Subject): Said {
   };
 }
 
-function pullsLine({ overview, prs, run, view }: Subject): Said {
-  const unread = pullsProblem(view.errors);
+function pullsLine(subject: Subject): Said {
+  const { overview, prs, run, view } = subject;
+  const unread = unreadPulls(subject);
   const { pull } = run ?? {};
   if (!prs.length && !pull && !unread) return;
   const stuck = prs.filter((p) => p.conflicts);
@@ -1076,7 +1092,7 @@ function pullsLine({ overview, prs, run, view }: Subject): Said {
   const ended =
     !prs.length &&
     pull &&
-    `#${pull.number}` + (run && isMerged(run) ? " merged" : "");
+    `#${pull.number}` + (run && isLanded(run) ? " merged" : "");
   return {
     result: joined([
       ...(prs.length === 1
@@ -1212,7 +1228,7 @@ function linesOf(
       ? "code"
       : "merged"
     : // Before the merge, the owner still decides.
-      at.id === "merged"
+      at.id === "merged" || at.id === "ended"
       ? "final"
       : at.id === "work" || at.id === "completed"
         ? // Its answer comes first.

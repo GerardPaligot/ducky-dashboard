@@ -84,9 +84,9 @@ await proveDemo(async (demo) => {
   await project("browser");
   for (const text of [
     "Chief of Staff proposes this plan. Nothing starts before you approve it.",
-    "Step 2 waits until you merge the pull request of step 1. Only you can merge.",
+    "Step 2 waits until you merge the work of step 1. Only you can merge.",
     "Starts at once",
-    "Starts when the pull request of step 1 is merged",
+    "Starts when the work of step 1 is merged",
     "Starts when the agent of step 1 finishes",
     "It reads the rules that the first step changes.",
     "The text of the task is different.",
@@ -226,7 +226,7 @@ await proveDemo(async (demo) => {
     await atWork.getByText("5 of 15 done").waitFor();
     await atWork
       .getByText(
-        "Step 9, step 10, step 11, step 12, and step 14 wait for the merge of the pull request of step 6, step 7, step 9, and step 13. Ducky merges after the final check, or asks you.",
+        "Step 9, step 10, step 11, step 12, and step 14 wait for the merge of the work of step 6, step 7, step 9, and step 13. Ducky merges after the final check, or asks you.",
       )
       .waitFor();
     assert(await fits(map));
@@ -602,7 +602,7 @@ await prove(async (proof) => {
   await atWork.getByText("11 of 42 done · 1 needs you").waitFor();
   await atWork
     .getByText(
-      "26 steps wait until you merge 29 pull requests. Only you can merge.",
+      "26 steps wait until you merge the work of 29 steps. Only you can merge.",
     )
     .waitFor();
   const fold = foldOf(atWork);

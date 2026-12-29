@@ -1,7 +1,9 @@
 // What the agents of a review in Ducky read, and what they send: a reviewer its findings,
 // and who fixes them one answer for each.
+import { forkHere } from "./orchestrators/index.ts";
 import { pullAt } from "../shared/links.ts";
 import { privateNames, tasksIn } from "../services/index.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { randomBytes } from "node:crypto";
 import { isLaunchBranch } from "../shared/launch.ts";
 import {
@@ -223,11 +225,13 @@ async function readChange(
   const start =
     commit === run.local!.commit
       ? known!
-      : await git.mergeBase(
-          project.sourceId,
-          "refs/remotes/origin/" + base,
-          commit,
-        );
+      : run.next.local?.stays
+        ? ((await forkHere(git, project.sourceId, commit))?.start ?? known!)
+        : await git.mergeBase(
+            project.sourceId,
+            "refs/remotes/origin/" + base,
+            commit,
+          );
   const files = await readFiles(git, project.sourceId, start, commit);
   return { start, files };
 }
@@ -262,7 +266,7 @@ export const howToReview = {
   rules: [
     `At most ${mostFound} findings, each with one problem. Without a finding, send an empty list.`,
     `A text and the note have one line and at most ${findingLimit} characters. The note, the line and secret are optional.`,
-    `No value of a secret, no path of this computer, and nothing from a task in ${privateNames()}.`,
+    `No value of a secret, no path of this computer, and nothing from a task in ${privateNames()} or from what the owner wrote in Ducky.`,
   ],
 };
 
@@ -296,8 +300,12 @@ export async function describeReview(
       ...{ commit, base: run.local!.base, startsAt: change?.start },
       files:
         change?.files ??
-        `Ducky could not list them. Compare with origin/${run.local!.base} yourself.`,
-      pullRequest: run.pull ?? "None yet.",
+        `Ducky could not list them. Compare with ${run.next.local?.stays ? "" : "origin/"}${run.local!.base} yourself.`,
+      pullRequest:
+        run.pull ??
+        (run.next.local?.stays
+          ? "None. This work stays on this Mac."
+          : "None yet."),
       earlierFindings: ducky.local.findings(run.id).map(describeFinding),
       ...{ data, how: howToReview },
       only: `This key opens ${reviewPath} and nothing else.`,
@@ -312,14 +320,17 @@ const incorrect = (error: string, problems: Problem[], how: object) => ({
   body: { error, problems, how },
 });
 
-// The titles of private tasks, which a pull request must not show.
-const titlesFor = async (ducky: Context, project: DuckyProject) =>
-  tasksIn(project.tasks).private
+// The titles of private tasks, which a pull request must not show. Without a code service,
+// only the owner reads the findings.
+const titlesFor = async (ducky: Context, project: DuckyProject) => {
+  if (!hasCode(project)) return [];
+  return tasksIn(project.tasks).private
     ? readTitles(
         ...([ducky.services, ducky, () => ducky.overview.recent()] as const),
         project,
       )
     : titlesOfRuns(ducky);
+};
 
 const uncheckedTitles = () =>
   unchecked(`the titles of the tasks in ${privateNames()}`);

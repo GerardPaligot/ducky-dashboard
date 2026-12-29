@@ -1,4 +1,5 @@
-import { repositoryList } from "./tasks.ts";
+import { workId } from "../services/none/index.ts";
+import { hasCode, repositoryList } from "./tasks.ts";
 import { designs, formatOf } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
 import { type Bot, type KeepRequest, type Suggestion } from "./schema/bots.ts";
@@ -139,7 +140,7 @@ export const sameBot = <
   ).every((key) => a.settings[key] === b.settings[key]);
 
 // How many characters a design prompt of this bot is over the limit, before the owner
-// writes a direction. Its task is an issue with a long number.
+// writes a direction. Its task is an issue with a long number, or work without its text.
 export function formatExcess(
   {
     format,
@@ -158,7 +159,9 @@ export function formatExcess(
   const prompt = launchPrompt(
     {
       ...{ requestId: "", projectId, profile, instructions: "" },
-      taskId: list.idIn(repository, 1000000),
+      taskId: hasCode({ repository })
+        ? list.idIn(repository, 1000000)
+        : workId("00000000-0000-4000-8000-000000000000"),
       provider: settings.provider,
       orchestrator: settings.orchestrator,
       bot: { id: "", instructions },

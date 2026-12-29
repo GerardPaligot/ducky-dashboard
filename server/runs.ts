@@ -10,9 +10,14 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { toolOff, usesTool } from "../shared/services.ts";
+import { toolOff, usesTool, hasAgents } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
-import { taskRepository } from "../shared/tasks.ts";
+import {
+  taskRepository,
+  hasCode,
+  isWritten,
+  startsInProject,
+} from "../shared/tasks.ts";
 import { tasksOf } from "../services/index.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
@@ -29,6 +34,7 @@ import {
   defaultBranch,
   sourceRef,
   type Catalog,
+  noDefaultBranch,
 } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 
@@ -101,8 +107,12 @@ export async function startRun(
   );
   if ("status" in place) return place;
   const { current, bound } = place;
+  if (run.taskId && isWritten(run.taskId)) return refuse(409, startsInProject);
   if (bound.length && !bound.some((p) => usesTool(p, run.orchestrator)))
-    return refuse(409, toolOff(run.orchestrator));
+    return refuse(
+      409,
+      toolOff(run.orchestrator, bound.find(hasAgents) ?? bound[0]),
+    );
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)
     return refuse(400, "Select a linked pull request from a project task.");
   if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))
@@ -164,7 +174,7 @@ export async function startRun(
   const base = bound.length
     ? await defaultBranch(services.git, current.project.id)
     : "origin/develop";
-  if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
+  if (!base) return refuse(409, noDefaultBranch(bound.every(hasCode)));
   if (!projects.reserveGlobal(run, digest, askedAt))
     return replay(projects.globalRun(run.requestId));
   expectName(orchestrator, projects, run.requestId, name);

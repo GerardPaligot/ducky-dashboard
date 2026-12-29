@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { heldBy } from "../../shared/held.ts";
 import { type Activity } from "../../shared/schema/activity.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { folderRepository } from "../../services/none/index.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import {
   type LinkedProject,
@@ -219,6 +220,14 @@ test("A project is incomplete when one of its sources does not answer, and keeps
       [],
     ],
     [change({ uses: [{ ...status, problem, pausedAt: at }] }), []],
+    // Nothing of it is on GitHub.
+    [
+      change(
+        { repository: folderRepository("/ducky-test/plants") },
+        { errors: { github: problem }, health: [health("zoo")] },
+      ),
+      [],
+    ],
     [change({ uses: [{ id: "playConsole", role: "crashes", problem }] }), []],
     // It has more issues than Ducky reads.
     [change({ uses: [{ ...status, problem, limited: true }] }), []],

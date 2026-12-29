@@ -1,3 +1,4 @@
+import { useNewWork } from "../lib/written.ts";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
@@ -31,7 +32,7 @@ type Start = Sent & { build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
-  const { challenge, from, lessons, repair, source, plan } = draft;
+  const { challenge, from, lessons, repair, source, plan, writes } = draft;
   const ducky = useDucky();
   const { close, data, finish, finishOn, open, refresh, report } = ducky;
   // Another project can list the task of a design too.
@@ -39,27 +40,37 @@ function Launch(draft: Draft) {
     ? challenge.design.projectId !== ducky.projectId
     : !!source && ducky.locate(source).elsewhere;
   const here = elsewhere ? undefined : ducky.project;
-  const opened = draft.task ?? ducky.task;
-  // The lists do not hold every task that the page can open.
+  const writing = useNewWork(here);
+  const work = writes && writing;
+  const opened = work ? work.task : (draft.task ?? ducky.task);
+  // The lists do not hold every task that the page can open. After a start that failed, they
+  // can have what the form said then.
+  const others = work
+    ? ducky.tasks.filter((t) => t.id !== work.task.id)
+    : ducky.tasks;
   const listed =
-    opened && !ducky.tasks.some((t) => t.id === opened.id)
-      ? [...ducky.tasks, opened]
-      : ducky.tasks;
+    opened && !others.some((t) => t.id === opened.id)
+      ? [...others, opened]
+      : others;
   const about = challenge ? designEntry(challenge.design) : source;
   // Kept with the form, so a failed poll cannot remove it and its launch ID.
   const [project] = useState(here ?? (about && projectFor(about, data)));
-  const planning = usePlanning({ back: plan && from });
+  const planning = usePlanning({
+    back: work ? taskEntry(work.task) : plan && from,
+  });
   const gone = useGone();
   const launching = useMutation({
     mutationKey: holding("launch"),
     retry: false,
     // With `build`, the agent writes the design of that launch.
-    mutationFn: ({ request, build, always }: Start) =>
-      challenge
+    async mutationFn({ request, build, always }: Start) {
+      if (work) await work.save();
+      return challenge
         ? challengeDesign(challenge.design.id, request)
         : build
           ? startDesign(request, build, always)
-          : sendLaunch({ ...request, always }),
+          : sendLaunch({ ...request, always });
+    },
     onSuccess(launched, { request, build }) {
       finish();
       const task = here && listed.find((t) => t.id === request.taskId);
@@ -112,6 +123,7 @@ function Launch(draft: Draft) {
         }}
         initialTask={asked ?? (repair || lessons ? undefined : opened)}
         draft={draft}
+        work={work}
         unread={!!here && ducky.detail.isError}
         agents={data.agents}
         busy={launching.isPending || planning.busy}
@@ -125,6 +137,7 @@ function Launch(draft: Draft) {
                 replaces: plan?.id,
               },
               awaited.title,
+              work?.save,
             );
           else if (!isHeld("launch")) launching.mutate(sent);
         }}

@@ -136,7 +136,9 @@ function Actions({ health, project }: { health: Health; project: string }) {
           </button>
         )}
       </div>
-      {state.kind === "broken" && <Reason>{problem}</Reason>}
+      {state.kind === "broken" && (
+        <Reason projectId={project}>{problem}</Reason>
+      )}
     </>
   );
 }

@@ -6,9 +6,12 @@ import {
   chatPrompt,
   fillLead,
   leadJob,
+  noPlans,
   talkOf,
 } from "../shared/chat.ts";
 import { justLaunched } from "../shared/launch.ts";
+import { toolOff, usesTool } from "../shared/services.ts";
+import { hasList } from "../shared/tasks.ts";
 import { chatName, isNamed } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -302,6 +305,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const catalog = await directory();
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
+  if (!usesTool(project, tool)) return refuse(409, toolOff(tool, project));
   const { sourceId } = project;
   const known = bots.list();
   const teammate = known.find((b) => b.id === bot.id)!;
@@ -309,6 +313,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const changedBot = botProblem({ bot, profile }, sourceId, known);
   if (changedBot) return refuse(409, changedBot);
   const leads = profile === leadJob;
+  if (leads && !hasList(project)) return refuse(409, noPlans);
   if (
     leads &&
     ducky

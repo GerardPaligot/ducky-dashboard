@@ -12,7 +12,9 @@ import { projectServices } from "../../shared/schema/services.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
-import { raiseForUse } from "./format.ts";
+import { hasAgents } from "../../shared/services.ts";
+import { hasCode, hasList } from "../../shared/tasks.ts";
+import { onThisMac, raiseFormat, raiseForUse } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
 // A checkout path, possibly prefixed with its host. Anything else is an old
@@ -64,6 +66,10 @@ const toPublication = (row: Record<string, unknown>) =>
 
 export function openProjects(path: string) {
   const db = new DatabaseSync(path);
+  const raiseFor = (project: DuckyProject) => {
+    if (!hasAgents(project) || !hasCode(project) || !hasList(project))
+      raiseFormat(db, onThisMac);
+  };
   const hasColumn = (table: string, name: string) =>
     !!db
       .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")
@@ -493,12 +499,14 @@ export function openProjects(path: string) {
       });
     },
     save(project: DuckyProject) {
+      raiseFor(project);
       db.prepare(
         `INSERT INTO projects (id,sourceId,taskSource,workspaceId,name,workspaceName,repository,services)
         VALUES ($id,$sourceId,$taskSource,$workspaceId,$name,$workspaceName,$repository,$services)`,
       ).run(toRow(project));
     },
     rebind(project: DuckyProject) {
+      raiseFor(project);
       db.prepare(
         `UPDATE projects SET sourceId=$sourceId, taskSource=$taskSource, workspaceId=$workspaceId,
         name=$name, workspaceName=$workspaceName, repository=$repository, services=$services WHERE id=$id`,

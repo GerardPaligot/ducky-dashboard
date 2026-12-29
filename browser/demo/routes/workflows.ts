@@ -1,3 +1,4 @@
+import { endTask } from "./written.ts";
 import { askingBlock } from "../../../shared/blocked.ts";
 import { workflowProblem } from "../../../shared/edits.ts";
 import {
@@ -65,6 +66,11 @@ function check(request: WorkflowRequest) {
         lastCheck(run)?.requestId !== request.check
       )
         throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
+    if (request.type === "done") {
+      if (!run.local?.stays)
+        throw new Refusal(409, "The end of this task is its pull request.");
       return;
     }
     if (request.type === "tried") {
@@ -364,6 +370,15 @@ export const workflows: Route[] = [
     },
   },
   {
+    // The demo has no folder to show.
+    method: "POST",
+    path: "/api/workflows/folder",
+    answer({ value: { id } }: Call<{ id: string }>) {
+      if (!read().workflows?.runs.find((r) => r.id === id)?.local?.end?.path)
+        throw new Refusal(404, "This folder is not on this Mac any more.");
+    },
+  },
+  {
     method: "POST",
     path: "/api/workflows",
     answer({ value }: Call<WorkflowRequest>) {
@@ -407,6 +422,8 @@ export const workflows: Route[] = [
           setTimeout(openReviewed, soon, id);
         }
       }
+      if (value.type === "done")
+        endTask(read().workflows?.runs.find((r) => r.id === value.id)?.taskId);
       if (value.type === "answer") setTimeout(workAgain, soon, value.id);
       if (value.type === "reply") setTimeout(pushAgain, soon, value.id);
       if (value.type === "recheck") setTimeout(checkAgain, soon, value.id);

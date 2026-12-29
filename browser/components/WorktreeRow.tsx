@@ -97,7 +97,17 @@ export function WorktreeRow({
 }
 
 function Details({
-  worktree: { id, branch, head, files, commits, agents: here, pr, manager },
+  worktree: {
+    id,
+    alone,
+    branch,
+    head,
+    files,
+    commits,
+    agents: here,
+    pr,
+    manager,
+  },
 }: {
   worktree: Worktree;
 }) {
@@ -108,7 +118,7 @@ function Details({
     ["Commit", head.slice(0, 7)],
     ["Not committed", files !== undefined && plural(files, "file")],
     [
-      "Not on " + codeName(),
+      alone ? "Not in the default branch" : "Not on " + codeName(),
       commits !== undefined && plural(commits, "commit"),
     ],
     [

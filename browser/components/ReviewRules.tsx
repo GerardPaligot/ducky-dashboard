@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { useQuery } from "@tanstack/react-query";
 import { FileX, Pencil } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -197,7 +198,9 @@ function Draft({
           {found}
         </p>
       )}
-      {!isTeam(project) && <Tried project={project} rule={rule} />}
+      {!isTeam(project) && hasCode(project) && (
+        <Tried project={project} rule={rule} />
+      )}
       <div className="run-actions">
         <button className="primary" disabled={!rule || busy}>
           Save

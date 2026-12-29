@@ -91,3 +91,9 @@
     font-size: 14px;
   }
 }
+.inline-action.services-link {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}

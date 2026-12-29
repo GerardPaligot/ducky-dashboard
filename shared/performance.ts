@@ -1,12 +1,10 @@
+import { postedAt } from "./base.ts";
 import { codeOf, type Code } from "../services/index.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 
 // How the two uses about performance get numbers that the owner can trust. The bot adds only
 // what is special to its project.
-export function performanceMethod(
-  profile: ProfileId,
-  { command, name }: Code = codeOf(),
-) {
+export function performanceMethod(profile: ProfileId, code: Code = codeOf()) {
   if (profile === "perf-improver")
     return [
       "Follow the Perf issue playbook of dstack:auto, its playbook for performance issues, with these rules.",
@@ -20,10 +18,10 @@ export function performanceMethod(
   if (profile === "perf-reviewer")
     return [
       // A workflow has its prompts approved before the pull request and its base exist.
-      `Read the base branch of the pull request with ${command}, and fetch it. Compare their merge base with the revision above. Measure in temporary copies, and delete them when you finish.`,
+      `${code.none ? "Ducky says where the change starts. Compare that commit" : `Read the base branch of the pull request with ${code.command}, and fetch it. Compare their merge base`} with the revision above. Measure in temporary copies, and delete them when you finish.`,
       "Report only a slowdown that this pull request adds and that you measured or counted on both sides. Give the number in each finding, for example one more request for each row.",
       "Count work, such as requests or files read, when you can. For times, alternate at least 5 runs of each side, and report only a difference larger than the noise. Say if the computer was busy.",
-      `Keep a suspicion without proof in your answer here. Never post it on ${name}.`,
+      `Keep a suspicion without proof in your answer here. Never post it ${postedAt(code)}.`,
       "Leave correctness, style and missing tests to the other reviewers.",
       "Without a proven slowdown, post nothing and say here what you checked.",
     ].join("\n");

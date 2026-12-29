@@ -13,6 +13,7 @@ import {
   projectCards,
   starredProjects,
 } from "./projects.ts";
+import { folderRepository } from "../../services/none/index.ts";
 import { withServices } from "../../shared/services.ts";
 
 const source = (
@@ -168,6 +169,22 @@ test("cards with the same name also show their repository", () => {
     "notes in example/two",
     "Other",
   ]);
+});
+
+test("a project without a code service shows its folder", () => {
+  const [one, two] = ["one", "two"].map((n) => source(n));
+  const alone = { ...one, repository: folderRepository(one.id) };
+  const cards = projectCards({
+    sources: [one, two],
+    projects: [
+      project("p1", alone, { name: "Notes" }),
+      project("p2", two, { name: "Notes" }),
+    ],
+  });
+  assert.deepEqual(
+    cards.map((c) => c.repository),
+    ["/work/one", "example/two"],
+  );
 });
 
 test("the repository of a project is the linked one", () => {

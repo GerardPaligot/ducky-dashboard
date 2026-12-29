@@ -1,4 +1,4 @@
-import { isRepositoryList } from "../../shared/tasks.ts";
+import { hasCode, hasEveryPull } from "../../shared/tasks.ts";
 import { useEffect, useRef } from "react";
 import { useDucky } from "../lib/ducky.ts";
 import { useFilter } from "../components/useFilter.tsx";
@@ -9,7 +9,8 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { StackedPulls } from "./PullRequests.tsx";
 import { WorktreeBoard } from "./Worktrees.tsx";
 
-// The pull requests of a project, then its worktrees, which Ducky checks only here.
+// The pull requests of a project, if it has a code service, then its worktrees, which
+// Ducky checks only here.
 export function ProjectCode({
   project,
   data,
@@ -30,20 +31,22 @@ export function ProjectCode({
   }, [place, !check.data]);
   return (
     <>
-      <section aria-label="Pull requests">
-        <h2>
-          Pull requests
-          <code>{data.prs.length}</code>
-        </h2>
-        <p className="muted">
-          {isRepositoryList(project.tasks)
-            ? "The 50 latest open PRs of the repository"
-            : "Linked PRs among the 50 latest open repository PRs"}
-        </p>
-        <div className="panel">
-          <StackedPulls data={data} list={data.prs} open={open} />
-        </div>
-      </section>
+      {hasCode(project) && (
+        <section aria-label="Pull requests">
+          <h2>
+            Pull requests
+            <code>{data.prs.length}</code>
+          </h2>
+          <p className="muted">
+            {hasEveryPull(project)
+              ? "The 50 latest open PRs of the repository"
+              : "Linked PRs among the 50 latest open repository PRs"}
+          </p>
+          <div className="panel">
+            <StackedPulls data={data} list={data.prs} open={open} />
+          </div>
+        </section>
+      )}
       <section aria-label="Worktrees" ref={worktrees}>
         <div className="heading">
           <h2>Worktrees</h2>

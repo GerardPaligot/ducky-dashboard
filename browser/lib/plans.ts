@@ -11,7 +11,12 @@ import { type Entry } from "./work.ts";
 // What a planned agent waits for, with the title that the owner chose.
 export type Awaited = { condition: Condition; title: string };
 
-type Change = { value: PlanRequest; awaited?: string };
+type Change = {
+  value: PlanRequest;
+  awaited?: string;
+  // What Ducky must have before the plan.
+  first?: () => Promise<unknown>;
+};
 
 function planNotice(
   { value, awaited = "" }: Change,
@@ -47,7 +52,10 @@ export function usePlanning({
   const gone = useGone();
   const { mutate, error } = useMutation({
     mutationKey: holding("plan"),
-    mutationFn: ({ value }: Change) => send("/api/plans", value),
+    async mutationFn({ first, value }: Change) {
+      await first?.();
+      return send("/api/plans", value);
+    },
     onSuccess(answer, change) {
       report(planNotice(change, answer, data.plans?.paused));
       if (back && !gone.current) finishOn(back);
@@ -63,8 +71,8 @@ export function usePlanning({
     busy: useIsMutating({ mutationKey: holding("plan") }) > 0,
     error,
     // `awaited` is the title of what a new plan waits for.
-    act(value: PlanRequest, awaited?: string) {
-      if (!isHeld("plan")) mutate({ value, awaited });
+    act(value: PlanRequest, awaited?: string, first?: Change["first"]) {
+      if (!isHeld("plan")) mutate({ value, awaited, first });
     },
   };
 }

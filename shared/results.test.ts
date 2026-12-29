@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { folderRepository } from "../services/none/index.ts";
 import { noCost, periodOf, type Spent } from "./costs.ts";
 import {
   broughtIn,
@@ -412,6 +413,15 @@ const mainOf = (
 const merged = (number: number, days = 1) => ({
   ...{ number, url: "", state: "merged" as const, failures: 0 },
   mergedAt: ago(days),
+});
+
+test("Without a code service, a bot counts the times that it worked", () => {
+  const found = { repository: folderRepository("/work/notes") };
+  const once = { count: 1, each: { amount: 12 } };
+  for (const kind of ["implementer", "reviewer"] as const)
+    assert.deepEqual(mainOf(kind, found)?.main, { kind: "other", ...once });
+  // A final check stays one.
+  assert.equal(mainOf("chief", found)?.main.kind, "check");
 });
 
 test("The result of a writer is its merged pull requests, with all that each one cost", () => {

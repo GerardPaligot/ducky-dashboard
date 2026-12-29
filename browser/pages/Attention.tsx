@@ -1,3 +1,4 @@
+import { usesCode } from "../lib/services.ts";
 import {
   Bot,
   ChevronRight,
@@ -243,8 +244,8 @@ export function Board({
     ["Needs you", attention],
     ["Working", running],
     ["Waiting", waiting],
-    ["Approved", ready],
   ];
+  if (usesCode(data)) lanes.push(["Approved", ready]);
   const assigned = new Set(
     data.agents.flatMap((agent) => assignedTaskIds(agent, data)),
   );

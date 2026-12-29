@@ -140,12 +140,15 @@ export const answerPrompt = (
   {
     design,
     opens,
+    stays,
     step,
   }: {
     // It writes a design.
     design?: boolean;
     // Its first message lets it open its pull request itself.
     opens?: boolean;
+    // Its work has no pull request.
+    stays?: boolean;
     // The approved prompt of its step. Without it, the agent has only the permissions of its
     // first message.
     step?: string;
@@ -168,7 +171,9 @@ export const answerPrompt = (
             "Go on with the task where you stopped, in your worktree. You have the permissions of your first message and nothing more.",
             opens
               ? "Commit your work there, and open the pull request as your first message says."
-              : "Commit your work there, and do not push it: its pull request comes after your turn.",
+              : stays
+                ? "Commit your work there, and do not push it: it stays on this Mac."
+                : "Commit your work there, and do not push it: its pull request comes after your turn.",
           ]),
     "If you still need an answer, end your turn with your question. Do not ask again what these lines answer.",
   ].join("\n");

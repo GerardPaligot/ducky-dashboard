@@ -1,3 +1,6 @@
+import { hasCode, isWritten } from "../../shared/tasks.ts";
+import { WorkFields } from "./WorkFields.tsx";
+import { type NewWork } from "../lib/written.ts";
 import { codeName, codeOf, crashesOf } from "../../services/index.ts";
 import { Clock, Rocket, Send } from "lucide-react";
 import { useId, useState } from "react";
@@ -38,6 +41,7 @@ import {
   lacksInstructions,
   launchPrompt,
   taskWriters,
+  longestPrompt,
 } from "../../shared/launch.ts";
 import { applyUses } from "../../shared/lessons.ts";
 import { reviewedHere } from "../../shared/local.ts";
@@ -85,6 +89,8 @@ type AgentProps = {
       project: DuckyProject;
       initialTask?: Task;
       draft: Draft;
+      // What the owner writes here, in place of a task of a list.
+      work?: NewWork;
       // The last read of the project failed, so its lists are empty.
       unread: boolean;
       // The agents of every project.
@@ -125,6 +131,7 @@ export function NewAgent(props: AgentProps) {
   const project = "project" in props ? props.project : undefined;
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
+  const work = "work" in props ? props.work : undefined;
   const { data: overview, loading } = useDucky();
   // Without it, the run has no bot and the form asks for its work.
   const home = "home" in props ? props.home : project;
@@ -180,7 +187,7 @@ export function NewAgent(props: AgentProps) {
     : at
       ? { run: "", of: at.id }
       : { run: entry?.kind === "Task" ? entry.value.id : "" };
-  const detail = useTask(project, taskId);
+  const detail = useTask(work ? undefined : project, taskId);
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
   ).filter(ofProject);
@@ -335,13 +342,20 @@ export function NewAgent(props: AgentProps) {
       revision: pr?.headRefOid,
       comments,
     };
-  const next = useNextSteps(project, request || undefined, design.on, plan);
+  const next = useNextSteps(
+    ...([project, request || undefined, design.on, plan] as const),
+    task && [task],
+  );
   const bound =
     at ?? (entry?.kind === "Task" ? projectFor(entry, data) : undefined);
   const base = project
-    ? "origin/HEAD"
+    ? hasCode(project)
+      ? "origin/HEAD"
+      : "the default branch of this folder"
     : bound
-      ? `origin/HEAD of ${bound.repository} · ${bound.name}`
+      ? hasCode(bound)
+        ? `origin/HEAD of ${bound.repository} · ${bound.name}`
+        : `the default branch of ${bound.name}`
       : entry?.kind === "Task" && data.projects?.length
         ? "origin/develop, or origin/HEAD of the project this task belongs to"
         : "origin/develop";
@@ -357,7 +371,7 @@ export function NewAgent(props: AgentProps) {
   const designPrompt = promptOf(designing);
   const prompts = promptsOf(
     prompt,
-    project ? promptLimit.project : promptLimit.global,
+    project ? longestPrompt(target?.id) : promptLimit.global,
     next.steps,
     overview.bots,
     design.on ? designPrompt : undefined,
@@ -413,6 +427,8 @@ export function NewAgent(props: AgentProps) {
           : "This task is not in the project any more.",
     ],
     [unsafePR || lostPR, "The pull request changed or is unavailable."],
+    [work && !work.task.title, "Write a title."],
+    [work && !work.task.text, "Write what the agent does."],
     [!alone && chosen.stale, "Check your teammate first."],
     [
       home && (!profile || (!picked && !optional)),
@@ -431,7 +447,7 @@ export function NewAgent(props: AgentProps) {
     [required && !instructions.trim(), "Write what it must do."],
     [prompts.some((p) => p.excess > 0), "A prompt is too long."],
     [
-      project && !sourcePR && !noTask && detail.isPending,
+      project && !sourcePR && !noTask && !work && detail.isPending,
       "Checking the references of the task…",
     ],
     [worktree.checking, "Looking for its worktree…"],
@@ -567,12 +583,13 @@ export function NewAgent(props: AgentProps) {
               <option value="">Choose a task</option>
               {data.tasks.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.title} · {t.id}
+                  {isWritten(t.id) ? t.title : `${t.title} · ${t.id}`}
                 </option>
               ))}
             </select>
           </label>
         )}
+        {work && <WorkFields work={work} />}
         {home ? (
           <Who
             existing={existing}
@@ -643,30 +660,32 @@ export function NewAgent(props: AgentProps) {
             there, and nothing on {codeName()}.
           </p>
         )}
-        <label className="notes">
-          <span>
-            {design.on
-              ? `Which direction should ${design.name} take?`
-              : `Something ${mate ?? "the agent"} should know?`}{" "}
-            <small>{required ? "Required" : "Optional"}</small>
-          </span>
-          <textarea
-            placeholder={
-              design.on
-                ? "The approach you expect, or one to avoid…"
-                : "A constraint, a file or a link…"
-            }
-            value={design.on ? design.direction : instructions}
-            maxLength={
-              project ? instructionLimit.project : instructionLimit.global
-            }
-            onChange={(e) =>
-              (design.on ? design.setDirection : setInstructions)(
-                e.target.value,
-              )
-            }
-          />
-        </label>
+        {(!work || design.on) && (
+          <label className="notes">
+            <span>
+              {design.on
+                ? `Which direction should ${design.name} take?`
+                : `Something ${mate ?? "the agent"} should know?`}{" "}
+              <small>{required ? "Required" : "Optional"}</small>
+            </span>
+            <textarea
+              placeholder={
+                design.on
+                  ? "The approach you expect, or one to avoid…"
+                  : "A constraint, a file or a link…"
+              }
+              value={design.on ? design.direction : instructions}
+              maxLength={
+                project ? instructionLimit.project : instructionLimit.global
+              }
+              onChange={(e) =>
+                (design.on ? design.setDirection : setInstructions)(
+                  e.target.value,
+                )
+              }
+            />
+          </label>
+        )}
         <LaunchDetails
           bot={picked && chosen}
           designer={

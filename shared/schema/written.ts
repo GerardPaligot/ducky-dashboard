@@ -1,0 +1,36 @@
+import { z } from "zod";
+import { resourceId, text } from "./basics.ts";
+import { instructionLimit, instructions } from "./launch.ts";
+import { taskId } from "./tasks.ts";
+
+// A piece of work of a project without a task list. The owner writes it when an agent starts,
+// and it never changes after that.
+
+const title = text
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^[^\p{Cc}\u2028\u2029]+$/u);
+
+const goal = instructions.trim().min(1).max(instructionLimit.project);
+
+export const writtenRequest = z.strictObject({
+  id: taskId,
+  projectId: z.uuid(),
+  title,
+  text: goal,
+});
+
+export type WrittenRequest = z.infer<typeof writtenRequest>;
+
+export const written = writtenRequest.extend({
+  // The main checkout of its project.
+  sourceId: resourceId,
+  createdAt: z.iso.datetime(),
+  // When the owner or the default branch ended it.
+  doneAt: z.iso.datetime().optional(),
+});
+
+export type Written = z.infer<typeof written>;
+
+export const writtenDone = z.strictObject({ id: taskId });

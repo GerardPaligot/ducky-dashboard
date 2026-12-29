@@ -28,7 +28,8 @@ function ConfirmFinished({ agent: asked, source }: Props) {
       <p className="wrap-anywhere">{agent.title}</p>
       {agent.unpushed && (
         <p className="waiting wrap-anywhere">
-          Not on {codeName()}: {unpushedText(agent.unpushed)}.
+          Not {agent.unpushed.alone ? "merged" : `on ${codeName()}`}:{" "}
+          {unpushedText(agent.unpushed)}.
         </p>
       )}
       {note && <p className="waiting">{note}</p>}

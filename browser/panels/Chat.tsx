@@ -1,3 +1,5 @@
+import { agentsOff } from "../../shared/services.ts";
+import { homeOf } from "../../services/none/index.ts";
 import { toolNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Copy, Link, MessagesSquare, Unlink2, UserPlus } from "lucide-react";
@@ -32,7 +34,7 @@ import { Cards, CreateCard } from "../components/Cards.tsx";
 import { ChatName } from "../components/ChatName.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { TooLong } from "../components/TooLong.tsx";
-import { Empty } from "../components/ui.tsx";
+import { Empty, Reason } from "../components/ui.tsx";
 import {
   conversationsOf,
   leadProblem,
@@ -156,7 +158,7 @@ const leftNote = {
 const Place = ({ project, bot }: { project: DuckyProject; bot?: Bot }) => (
   <>
     <small>
-      {project.name} · {project.repository} ·{" "}
+      {project.name} · {homeOf(project.repository)} ·{" "}
       {demoMode ? "Simulation" : "Main folder"}
     </small>
     {bot && (
@@ -317,12 +319,16 @@ function Start({ project, bot: only, earlier }: StepProps) {
               <pre>{prompt || "Choose a teammate to preview the prompt."}</pre>
             </details>
           </fieldset>
-          <Failure>
-            {problem ??
-              (lost
-                ? `${error} Try again here. This does not start a second one.`
-                : error)}
-          </Failure>
+          {problem === agentsOff ? (
+            <Reason projectId={projectId}>{problem}</Reason>
+          ) : (
+            <Failure>
+              {problem ??
+                (lost
+                  ? `${error} Try again here. This does not start a second one.`
+                  : error)}
+            </Failure>
+          )}
           <div className="flex justify-end gap-2">
             <button className="secondary" disabled={busy} onClick={close}>
               Cancel

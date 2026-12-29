@@ -271,10 +271,15 @@ export const shownWorkflows = z.object({
   history: z.array(checkHistory).optional(),
 });
 
+// The work whose folder the owner wants to see.
+export const folderRequest = z.strictObject({ id: z.uuid() });
+
 export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), workflow }),
   // Ends the workflow of a task, also one that is ready. Its agent goes on.
   z.strictObject({ type: z.literal("stop"), id: z.uuid() }),
+  // The owner has the work of a task that stays on this Mac, or does not want it.
+  z.strictObject({ type: z.literal("done"), id: z.uuid() }),
   // Takes a finished or stopped one out of what needs the owner.
   z.strictObject({ type: z.literal("dismiss"), id: z.uuid() }),
   // Continues a stopped one from its step. `at` is the stop that the page showed.

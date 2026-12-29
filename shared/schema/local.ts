@@ -152,6 +152,20 @@ export const taskReview = z.object({
 
 export type TaskReview = z.infer<typeof taskReview>;
 
+export const shownFiles = 50;
+
+// What the last agent left on this Mac, for a project without a code service.
+export const finishedWork = z.object({
+  ...{ branch: text, commit: commitId },
+  // Its folder, while it exists.
+  path: text.optional(),
+  // The first ones, and how many there are.
+  files: z.array(text).max(shownFiles),
+  count: z.int().min(0),
+});
+
+export type FinishedWork = z.infer<typeof finishedWork>;
+
 // What a workflow keeps about its review in Ducky.
 export const localWork = z.object({
   // The commit that its reviewers read. Absent until the author committed the work.
@@ -178,6 +192,10 @@ export const localWork = z.object({
   // The last commit of a pull request that the owner accepts without the reviewed ones,
   // as after a rebase. Another one asks again.
   accepted: commitId.optional(),
+  // Only for a task that stays on this Mac: what is finished, and who ended it since. The
+  // owner said it, or the default branch has the work.
+  end: finishedWork.optional(),
+  done: z.object({ at, by: z.enum(["you", "branch"]) }).optional(),
 });
 
 export type LocalWork = z.infer<typeof localWork>;
@@ -206,6 +224,9 @@ export const shownLocal = z.object({
   unanswered: z.literal(true).optional(),
   // The owner chose to open the pull request anyway.
   anyway: z.literal(true).optional(),
+  // It has no pull request, and ends on this Mac.
+  stays: z.literal(true).optional(),
+  ...localWork.pick({ end: true, done: true }).shape,
 });
 
 export type ShownLocal = z.infer<typeof shownLocal>;

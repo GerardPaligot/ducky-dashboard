@@ -264,6 +264,64 @@ both("What a test asks about a repository", async (side) => {
   return answers;
 });
 
+both(
+  "The default branch of a folder without origin",
+  async (side) => {
+    const { git } = side;
+    const root = side.at("app");
+    side.init(root);
+    const answers: Answers = { empty: await git.localDefault(root) };
+    side.save(root, { "one.txt": "one\n" });
+    side.addWorktree(root, side.at("tree"), { create: "topic" });
+    answers.main = await git.localDefault(side.at("tree"));
+    side.branch(root, "master");
+    answers.both = await git.localDefault(root);
+    side.checkout(root, "master");
+    side.deleteRef(root, "refs/heads/main");
+    answers.master = await git.localDefault(root);
+    side.renameBranch(root, "trunk");
+    answers.other = await git.localDefault(side.at("tree"));
+    side.checkout(root, { detach: "HEAD" });
+    answers.detached = await git.localDefault(root);
+    return answers;
+  },
+  ({ main, master, other }) =>
+    assert.deepEqual([main, master, other], ["main", "master", "trunk"]),
+);
+
+both(
+  "The refs that exist, with their commit",
+  async (side) => {
+    const { git } = side;
+    const { github, root } = project(side);
+    const names = ["refs/remotes/origin/HEAD", "refs/heads/main"];
+    const read = async (...names: string[]) => [
+      ...(await git.refs(root, names)),
+    ];
+    side.branch(root, "ducky/one");
+    side.branch(root, "ducky/two");
+    const answers: Answers = {
+      set: await read(...names, "refs/remotes/origin/main", "refs/heads/gone"),
+      below: await read("refs/heads/ducky/"),
+      // The name of a folder of branches is no branch.
+      folder: await read("refs/heads/ducky"),
+    };
+    side.setDefault(root, null);
+    answers.without = await read(...names);
+    side.setDefault(root, "gone");
+    answers.leadsNowhere = await read(...names);
+    side.init(side.at("empty"));
+    answers.empty = [...(await git.refs(side.at("empty"), names))];
+    answers.nothing = await outcome(() => git.refs(github + "/no", names));
+    return answers;
+  },
+  ({ below, folder, set }) =>
+    assert.deepEqual(
+      [below, folder, set].map((list) => (list as unknown[]).length),
+      [2, 0, 3],
+    ),
+);
+
 both("The branches, and what they have", async (side) => {
   const { github, root, tree } = project(side);
   const { git } = side;
@@ -737,6 +795,8 @@ const calls: {
   originUrl: (git, cwd) => git.originUrl(cwd),
   worktrees: (git, cwd) => git.worktrees(cwd),
   defaultBranch: (git, cwd) => git.defaultBranch(cwd),
+  localDefault: (git, cwd) => git.localDefault(cwd),
+  refs: (git, cwd) => git.refs(cwd, ["refs/heads/"]),
   originBranches: (git, cwd) => git.originBranches(cwd),
   originCommits: (git, cwd) => git.originCommits(cwd, ["main"]),
   branchesOf: (git, cwd) => git.branchesOf(cwd, "main"),

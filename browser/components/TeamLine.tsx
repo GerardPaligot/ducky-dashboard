@@ -23,10 +23,18 @@ const followIt = `Follow ${teamName}`;
 export function useTeamLine({
   folder,
   tools,
+  home,
+  code,
+  idle,
 }: {
   folder: FolderCheck;
   // The ones that the project will have.
   tools: OrchestratorId[];
+  // The repository that the project will have, and whether a code service has it.
+  home: string;
+  code: boolean;
+  // It will have no agent tool, so no bot can start.
+  idle: boolean;
 }) {
   const { data } = useDucky();
   const [wanted, setWanted] = useState<boolean>();
@@ -34,17 +42,23 @@ export function useTeamLine({
   const team = teamAt(teamId, data);
   const kept = botsOf(data.bots, folder.id);
   const follows = !!linkOf(data, folder.id);
-  const offered = team.bots.length > 0 && !kept.length && !follows;
+  const offered = team.bots.length > 0 && !kept.length && !follows && !idle;
   // For a project that is in Ducky, the answer decides nothing. It only says who posts.
   const commenting = useFolderCommenter(
     folder.id,
-    offered && (!folder.added || !!wanted),
+    offered && code && (!folder.added || !!wanted),
   );
   const { data: commenter, isFetching } = commenting.poster;
   // The owner already decided once about a project that is in Ducky.
   const first = folder.added
     ? { start: false, reason: "This project is in Ducky already." }
-    : firstChoice(folder.repository, commenter);
+    : code
+      ? firstChoice(home, commenter)
+      : {
+          start: true,
+          reason:
+            "This project has no code service, so its bots write only in Ducky.",
+        };
   // It must not change while the owner reaches for Add.
   const checking =
     offered &&
@@ -59,7 +73,7 @@ export function useTeamLine({
     ...factsOf(data),
     isHere: () => true,
     nameOf: () => folder.name,
-    repositoryOf: () => folder.repository,
+    repositoryOf: () => home,
     unusable: (_, bot) => lacksTool(bot, tools),
   };
   const bots = firstStart(folder.id, data).bots.map((line) => ({
@@ -78,12 +92,14 @@ export function useTeamLine({
         ? "Choose at least one bot, or No bots for now."
         : undefined;
   return {
-    ...{ checking, commenting, following, follows, kept, left, offered },
-    ...{ setLeft, start, team },
+    ...{ checking, following, follows, kept, left, offered },
+    // Who posts, for a project whose reviews can be posted.
+    commenting: code ? commenting : undefined,
+    ...{ setLeft, start, stays: !code, team },
     // It is no reason to follow.
     reason: folder.added && start ? undefined : first.reason,
     // The line is there when My team has bots.
-    shown: team.bots.length > 0 || follows,
+    shown: follows || (team.bots.length > 0 && (!idle || kept.length > 0)),
     problem: following ? problem : undefined,
     follow:
       following && "after" in outcome
@@ -140,7 +156,7 @@ export function TeamLine({
         }
       />
     );
-  const { poster } = commenting;
+  const poster = commenting?.poster;
   const taken = line.team.bots.filter((b) => !left.includes(b.id));
   return (
     <Choice
@@ -155,7 +171,7 @@ export function TeamLine({
             <b>{start ? followIt : "No bots for now"}</b>
             <small>
               {line.reason}{" "}
-              {!start && poster.isError && !poster.isFetching && (
+              {!start && poster?.isError && !poster.isFetching && (
                 <button
                   className="inline-action"
                   onClick={() => poster.refetch()}
@@ -179,6 +195,7 @@ export function TeamLine({
                       left={left}
                       team={line.result.team}
                       commenting={commenting}
+                      stays={line.stays}
                       advice="Check that each list fits the folders of this repository. If not, give this project its own workflow later."
                     />
                     {line.result.notes.map(({ text }) => (
@@ -211,7 +228,12 @@ export function TeamLine({
         ))}
       </div>
       {following && (
-        <PickedBots bots={line.team.bots} left={left} onLeft={line.setLeft}>
+        <PickedBots
+          bots={line.team.bots}
+          left={left}
+          onLeft={line.setLeft}
+          inDucky={!commenting}
+        >
           {() => null}
         </PickedBots>
       )}

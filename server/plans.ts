@@ -1,3 +1,4 @@
+import { hasCode } from "../shared/tasks.ts";
 import { firstOf, launchBranch } from "../shared/launch.ts";
 import { agentIdOf } from "../shared/launches.ts";
 import { linksTask } from "../shared/links.ts";
@@ -148,12 +149,12 @@ export function createPlanner(
   // The fetches that did not begin yet. Plans that are ready together share one,
   // and Git refuses two at the same time.
   const queued = new Map<string, ReturnType<typeof fetchDefault>>();
-  function update(sourceId: string) {
+  function update({ sourceId, ...project }: DuckyProject) {
     const known = queued.get(sourceId);
     if (known) return known;
     const next = alone("fetch " + sourceId, () => {
       queued.delete(sourceId);
-      return fetchDefault(git, sourceId);
+      return fetchDefault(git, sourceId, hasCode(project));
     });
     queued.set(sourceId, next);
     return next;
@@ -240,7 +241,7 @@ export function createPlanner(
     const linked = projects.list().find((p) => p.id === request.projectId);
     if (!linked) return answer(stop("Its project is not in Ducky any more."));
     if (!usesTool(linked, orchestrator))
-      return answer(stop(toolOff(orchestrator)));
+      return answer(stop(toolOff(orchestrator, linked)));
     if (silent(catalog, orchestrator))
       return answer(unchecked(toolNames([orchestrator])));
     if ("status" in project) return answer(wait(project.body.error));
@@ -432,6 +433,10 @@ export function createPlanner(
       if (!before) return stop("A step that it waits for is not in the plan.");
       const { finished, pull, state, title } = before;
       if (until === "finished" && finished) continue;
+      const run = workflows.run(before.launch.requestId);
+      // The owner merges such work, or says that it is done, and nothing names its commit.
+      if (until === "merged" && run?.next.local?.stays && run.local?.done)
+        continue;
       if (until === "merged" && state.kind === "done" && pull)
         merges.push(pull.number);
       else
@@ -458,9 +463,10 @@ export function createPlanner(
   // The worktree starts from this Mac's copy of the default branch.
   async function prepare(
     { id, request }: Start,
-    { sourceId }: DuckyProject,
+    home: DuckyProject,
     catalog: Catalog,
   ): Promise<Verdict> {
+    const { sourceId } = home;
     // Restoring an older database brings back a plan, but not its launch.
     const again: Verdict = {
       kind: "unconfirmed",
@@ -472,11 +478,13 @@ export function createPlanner(
     try {
       if ((await git.branchesOf(sourceId, launchBranch(id))).length)
         return again;
-      const latest = await update(sourceId);
+      const latest = await update(home);
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
       return wait(
-        `Ducky cannot get the latest default branch from ${codeName()}.`,
+        hasCode(home)
+          ? `Ducky cannot get the latest default branch from ${codeName()}.`
+          : "Ducky cannot read the default branch of the folder.",
       );
     }
   }

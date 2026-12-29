@@ -74,8 +74,18 @@ import {
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { isOver, needsOwner as stepNeedsOwner } from "../../shared/roadmaps.ts";
-import { toolOff, usesTool } from "../../shared/services.ts";
-import { inProject, isRepositoryList, shortName } from "../../shared/tasks.ts";
+import {
+  toolOff,
+  usesTool,
+  agentsOff,
+  hasAgents,
+} from "../../shared/services.ts";
+import {
+  inProject,
+  shortName,
+  hasEveryPull,
+  isWritten,
+} from "../../shared/tasks.ts";
 import {
   agentsOf,
   endedQuietly,
@@ -85,6 +95,7 @@ import {
   needsLook,
   resumedState,
   runLabel,
+  endedAs,
 } from "../../shared/workflows.ts";
 import { below } from "../../shared/stacks.ts";
 import { askedByDesigner } from "./blocked.ts";
@@ -401,6 +412,17 @@ export function withWorkflow(
               ...{ result: undefined, seen: undefined },
             };
       }
+      if (request.type === "done")
+        return local
+          ? {
+              ...{ ...run, dismissed: true, seen: undefined },
+              local: { ...local, done: { at, by: "you" } },
+              state: {
+                ...{ kind: "stopped", reason: endedAs.you, at },
+                step: "step" in state ? state.step : "final",
+              },
+            }
+          : run;
       if (request.type === "tried")
         return {
           ...run,
@@ -696,7 +718,9 @@ export function pullLabel(
 export const label = (e: Entry, data: Pick<Snapshot, "prs">) =>
   e.kind === "PR"
     ? pullLabel(e.value.number, repositoryOf(e.value.url), data)
-    : key(e);
+    : e.kind === "Task" && isWritten(e.value.id)
+      ? "Work"
+      : key(e);
 
 export function linkedTasks(
   e: Extract<Entry, { kind: "Agent" | "PR" }>,
@@ -759,7 +783,7 @@ export function removedTool(
     ?.find((s) => s.id === sourceId)
     ?.orchestrators.includes(tool);
   return without.length && (answers || without.length === own.length)
-    ? toolOff(tool)
+    ? toolOff(tool, own[0])
     : undefined;
 }
 
@@ -780,9 +804,17 @@ export function projectProblem(
   project: Pick<DuckyProject, "id"> | undefined,
   overview: Snapshot,
 ) {
-  const outage = overview.projects?.find((p) => p.id === project?.id)?.outage;
-  return outage?.blocked ? outage.reason : undefined;
+  const known = overview.projects?.find((p) => p.id === project?.id);
+  if (known && !hasAgents(known)) return agentsOff;
+  return known?.outage?.blocked ? known.outage.reason : undefined;
 }
+
+// The same only without an agent tool, for what goes on by itself after an outage.
+export const offIn = (projectId: string | undefined, overview: Snapshot) =>
+  projectProblem(projectId ? { id: projectId } : undefined, overview) ===
+  agentsOff
+    ? agentsOff
+    : undefined;
 
 // Why some agents can be missing in a list.
 export const toolsProblem = (errors: Snapshot["errors"]) =>
@@ -828,11 +860,10 @@ export function projectFor(e: Entry, data: Snapshot) {
     ? projects.filter((p) => p.repository.toLowerCase() === repository)
     : projects;
   const byTask = here.filter((p) => tasks.some((t) => inProject(t, p)));
-  // A project whose list is the one of its repository holds every pull request of its repository.
+  // A project whose list is the one of its repository holds every pull request of its
+  // repository, and so does a project without a list.
   const matches =
-    byTask.length || !repository
-      ? byTask
-      : here.filter((p) => isRepositoryList(p.tasks));
+    byTask.length || !repository ? byTask : here.filter(hasEveryPull);
   return matches.length === 1 ? matches[0] : undefined;
 }
 

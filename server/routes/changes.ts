@@ -11,15 +11,16 @@ export const changes: Routes = ({ services, view }) => [
     async answer({ query }) {
       const id = query.get("id");
       const file = query.get("file");
-      const agent = (await describeAgents(await view())).find(
-        (a) => a.id === id,
-      );
+      const catalog = await view();
+      const agent = (await describeAgents(catalog)).find((a) => a.id === id);
       if (!agent?.cwd) return refuse(404, agentGone);
       const cwd = expandHome(agent.cwd);
+      const root = catalog.workspaces.get(agent.workspace?.id ?? "")?.root;
+      const alone = catalog.sources.find((s) => s.project.id === root)?.alone;
       const changes = await (
         file
-          ? readPatch(services.git, cwd, file)
-          : readChanges(services.git, cwd)
+          ? readPatch(services.git, cwd, file, alone)
+          : readChanges(services.git, cwd, alone)
       ).catch(() => null);
       if (changes === null)
         return refuse(502, "Git could not read this agent's checkout.");

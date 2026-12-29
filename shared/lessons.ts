@@ -128,7 +128,7 @@ export function titleIn(value: string, titles: string[]) {
       return isTitle && plain.includes(` ${words} `);
     })
   )
-    return "the title of a task in " + privateNames();
+    return `the title of a task in ${privateNames()} or Ducky`;
 }
 
 const call = `curl -sS -H "Authorization: Bearer ${lessonBlanks.key}" ${lessonBlanks.address}${lessonPath}`;

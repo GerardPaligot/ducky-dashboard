@@ -4,11 +4,13 @@ import {
   type FolderList,
 } from "../../../shared/schema/folders.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
+import { hasAgents } from "../../../shared/services.ts";
+import { hasCode } from "../../../shared/tasks.ts";
 import { folders as samples, home, work } from "../data/folders.ts";
 import { Refusal, type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { commenterOf } from "./comments.ts";
-import { checkouts, withOutage } from "./projects.ts";
+import { checkouts, noOrigin, withOutage } from "./projects.ts";
 
 const parentOf = (id: string) => id.slice(0, id.lastIndexOf("/"));
 
@@ -68,11 +70,6 @@ function examine(path: string) {
       "This folder is not in a Git repository. Choose the folder of a clone.",
     );
   const { id, repository } = checkout;
-  if (!repository)
-    throw new Refusal(
-      400,
-      "This repository has no GitHub origin. Set the remote origin to its GitHub address, then try again.",
-    );
   const moved = main ? "worktree" : root === id ? undefined : "inside";
   return { id, repository, moved, unchecked: checkout.unchecked } as const;
 }
@@ -97,10 +94,13 @@ function check(path: string): FolderCheck {
     workspaces: source?.workspaces ?? [],
     links: projects!
       .filter((p) => p.sourceId === id)
-      .map(({ name, services, tasks, workspaceId, workspaceName }) => ({
-        ...{ name, tasks, workspaceId, workspaceName },
+      .map((p) => ({
+        ...{ name: p.name, tasks: p.tasks },
+        ...(!hasCode(p) && { code: "none" as const }),
+        ...(!hasAgents(p) && { agents: "none" as const }),
+        ...{ workspaceId: p.workspaceId, workspaceName: p.workspaceName },
         gone: false,
-        app: services.crashes?.app,
+        app: p.services.crashes?.app,
       })),
   };
 }
@@ -117,6 +117,7 @@ export const folders: Route[] = [
     answer({ query }) {
       const { repository, unchecked } = examine(query.get("path")!);
       if (unchecked) throw new Refusal(502, unreadCommenter());
+      if (!repository) throw new Refusal(409, noOrigin);
       return commenterOf(repository);
     },
   },

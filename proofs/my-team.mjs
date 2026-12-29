@@ -128,11 +128,9 @@ const everywhere = proveDemo(async (demo) => {
   await effect("Poems").getByText("When Keeper reviews").waitFor();
   await answer("Update 1 project").click();
   await toast.getByText("Choice saved").waitFor();
-  const most = map.getByLabel("Reviewers for one pull request");
+  const most = map.getByLabel("Reviewers for one task");
   await most.selectOption("3");
-  await effect("Poems")
-    .getByText("Reviewers for one pull request: 4 → 3")
-    .waitFor();
+  await effect("Poems").getByText("Reviewers for one task: 4 → 3").waitFor();
   await answer("Cancel").click();
   await question.waitFor({ state: "hidden" });
   assert.equal(await most.inputValue(), "4");
@@ -195,7 +193,7 @@ const answers = proveDemo(async (demo) => {
     "No change until the workflow is on",
     "No change, because you chose there",
   ];
-  assert.deepEqual(under(changed, bare), ["Recipes", "Poems"]);
+  assert.deepEqual(under(changed, bare), ["Recipes", "Poems", "Clock"]);
   assert.deepEqual(under(bare, off), ["Notes", "Songs"]);
   assert.match(under(off, own).join(), /^Android/);
   assert.deepEqual(under(own), ["Plants"]);

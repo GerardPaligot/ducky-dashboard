@@ -6,7 +6,7 @@ import {
 } from "../shared/schema/services.ts";
 import { orchestratorId, type OrchestratorId } from "../shared/schema/tools.ts";
 import { codeOf, crashesOf, tasksIn } from "../services/index.ts";
-import { listKey } from "../shared/tasks.ts";
+import { hasCode, hasList, listKey } from "../shared/tasks.ts";
 import { hiddenBy } from "./linked.ts";
 import { toolErrors } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
@@ -61,8 +61,22 @@ export function servicesOf(
   };
   return [
     ...tools,
-    read("tasks", tasksIn(tasks.source).id, listKey(project), tasks.pausedAt),
-    read("code", codeOf(code.repository).id, code.repository, code.pausedAt),
+    ...(hasList(project)
+      ? [
+          read(
+            ...(["tasks", tasksIn(tasks.source).id] as const),
+            ...([listKey(project), tasks.pausedAt] as const),
+          ),
+        ]
+      : []),
+    ...(hasCode(project)
+      ? [
+          read(
+            ...(["code", codeOf(code.repository).id] as const),
+            ...([code.repository, code.pausedAt] as const),
+          ),
+        ]
+      : []),
     ...(crashes
       ? [
           read(

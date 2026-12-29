@@ -40,7 +40,8 @@ export const folderCheck = z.object({
   // The real path of the main checkout.
   id: resourceId,
   name: text,
-  repository: text,
+  // Absent when its origin is on no code service that Ducky knows, so its code is "none".
+  repository: text.optional(),
   // Where the chosen folder was, when it is not the main checkout itself.
   moved: z.enum(["inside", "worktree"]).optional(),
   // It is in Ducky now. A removed project still has its links.
@@ -52,6 +53,8 @@ export const folderCheck = z.object({
     z.object({
       name: text,
       tasks: taskSource,
+      code: z.literal("none").optional(),
+      agents: z.literal("none").optional(),
       workspaceId: resourceId,
       workspaceName: text,
       // Its workspace or its repository is not there any more.

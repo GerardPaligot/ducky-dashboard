@@ -40,7 +40,7 @@ await proveDemo(async (demo) => {
   assert(await taster.choice.isDisabled());
   assert.equal(await taster.choice.inputValue(), "always");
   await taster.says(
-    "Taster always reviews, so that no pull request goes without a review.",
+    "Taster always reviews, so that no work goes without a review.",
   );
   await stopwatch.says("It reviews only when more than documentation changed.");
   await views("saved", map, stopwatch.area);

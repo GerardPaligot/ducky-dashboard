@@ -806,11 +806,10 @@ export function createResults(
     // missing, unless `stamp` says that the pull request did not change since the last
     // time.
     async toJudge(
-      run: Run,
+      { number, url }: NonNullable<Run["pull"]>,
       { repository, sourceId }: DuckyProject,
       stamp?: string,
     ) {
-      const { number, url } = run.pull!;
       const key = url.toLowerCase();
       if (!stamp || results.pull(key)?.stamp !== stamp) {
         const found = await services.readFindings(

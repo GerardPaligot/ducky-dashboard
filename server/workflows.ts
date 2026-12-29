@@ -1,3 +1,5 @@
+import { shownFiles, type LocalWork } from "../shared/schema/local.ts";
+import { isWritten, hasCode } from "../shared/tasks.ts";
 import { codeName } from "../services/index.ts";
 import {
   pausedReason,
@@ -22,6 +24,7 @@ import { holdsMerges } from "../shared/health.ts";
 import {
   isLaunchBranch,
   justLaunched,
+  isNumbered,
   launchBranch,
 } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
@@ -92,6 +95,7 @@ import {
   triggers,
   unresolved,
   workflowOf,
+  endedAs,
 } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import {
@@ -111,7 +115,7 @@ import { createCompletions } from "./completions.ts";
 import { undecided as openDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { type Worktrees } from "./git.ts";
-import { launch, noDefaultBranch, type Planning } from "./launch.ts";
+import { launch, type Planning } from "./launch.ts";
 import { giveKey, readFiles } from "./reviews.ts";
 import { hashOf } from "./leads.ts";
 import {
@@ -144,6 +148,11 @@ import {
   type Asking,
   type Catalog,
   type Directory,
+  noDefaultBranch,
+  branchHere,
+  countBeyondAll,
+  forkHere,
+  countHere,
 } from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
@@ -164,6 +173,7 @@ import {
   type Slots,
   withOwner,
 } from "./slots.ts";
+import { byKey } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import {
   beforeLate,
@@ -303,6 +313,9 @@ export type Facts = {
   >;
   // Only for a task that is reviewed in Ducky.
   local?: LocalFacts;
+  // Only for one that stays on this Mac, once it has a commit: its last commit, in the place
+  // of its pull request, and whether the default branch has it.
+  here?: { pull: Pull; merged: boolean } | "unread";
 };
 
 // `blocked` when only the end of its agent keeps the step from going on, so that the agent
@@ -358,8 +371,13 @@ function withTime(next: Next): RunState {
     : { ...state, at: new Date().toISOString() };
 }
 
+const branches = "refs/heads/";
+
 const noWork =
   "The agent has no work to send. Read its answer, or open the pull request.";
+
+// For work that stays on this Mac.
+const noWorkHere = "The agent has no work to finish. Read its answer.";
 
 const restoredHere =
   "Ducky was restored from a copy, so it starts nothing more for this task by itself. Look at its agents, then choose Resume.";
@@ -493,7 +511,7 @@ const endOfSteps = ({ kind: _, ...result }: Ready): Result => result;
 // What the final check changes about a task whose other steps ended.
 function finish(
   run: Run,
-  { final, local, now, turns }: Facts,
+  { final, here, local, now, turns }: Facts,
   pull: Pull,
   ready: Decision,
 ): { decision: Decision; working?: true } {
@@ -501,6 +519,7 @@ function finish(
   const last = lastCheck(run);
   const next = decideFinal(run, {
     ...{ now, ...final! },
+    ...(here && { stays: true }),
     newer: !!last && !!local && isNewer(local.findings, last.at),
     ...{ code: turns.code, turn: turns.final },
     pull: { ...pull, head: pull.head! },
@@ -584,8 +603,11 @@ export function decide(run: Run, facts: Facts): Decided {
         : { ...stop(at, reason), closed: true },
     );
   }
-  if (unclear === "unread")
+  const { here } = facts;
+  if (unclear === "unread" || here === "unread")
     return only(ready ? { kind: "same" } : still(run, at, git));
+  if (here?.merged)
+    return only({ kind: "over", step: at, reason: endedAs.branch });
   if (unclear)
     return only(
       stop(
@@ -613,9 +635,10 @@ export function decide(run: Run, facts: Facts): Decided {
         : follow(run, facts);
   const reached = line.kind === "ready" ? endOfSteps(line) : undefined;
   const ended: Decision = ready && !last && !more ? { kind: "same" } : line;
+  const work = here?.pull ?? pull;
   const final =
-    reached && next.final && pull && facts.final
-      ? finish(run, facts, pull, ended)
+    reached && next.final && work && facts.final
+      ? finish(run, facts, work, ended)
       : undefined;
   const found =
     next.conflicts &&
@@ -1126,9 +1149,16 @@ export function createWorkflows(
 
   // The local branches that can be the one of the launch. Without any, the name that
   // Ducky asked for.
-  async function branchesFor({ id }: Run, sourceId: string): Promise<string[]> {
+  async function branchesFor(
+    { id }: Run,
+    sourceId: string,
+    // Every branch of the folder, when the caller has them.
+    all?: string[],
+  ): Promise<string[]> {
     const asked = launchBranch(id);
-    const found = await services.git.branchesOf(sourceId, asked);
+    const found =
+      all?.filter((branch) => isNumbered(asked, branch)) ??
+      (await services.git.branchesOf(sourceId, asked));
     if (found.length > 1) return found;
     const [branch = asked] = found;
     const place = projects.assignment(id)?.workspaceId;
@@ -1240,7 +1270,7 @@ export function createWorkflows(
 
   // Whether its first agent left something that a pull request could have.
   async function workOf(
-    { id }: Run,
+    { id, next }: Run,
     sourceId: string,
     { agents }: Catalog,
   ): Promise<Facts["work"]> {
@@ -1254,7 +1284,9 @@ export function createWorkflows(
       if (!tree) return "unread";
       const found = await Promise.all([
         git.uncommitted(path),
-        git.beyondOrigin(path, tree.head),
+        next.local?.stays
+          ? countHere(git, sourceId, tree.head)
+          : git.beyondOrigin(path, tree.head),
       ]);
       if (!found.some(Boolean)) return "none";
       if (at) left.set(id, at);
@@ -1327,6 +1359,8 @@ export function createWorkflows(
     const findings = stores.local.findings(run.id);
     const found: LocalFacts = { findings };
     const pull = facts.pull as Exclude<Facts["pull"], "unread">;
+    const { stays } = next.local!;
+    if (stays) found.stays = true;
     if (pull && pull.state !== "OPEN") return found;
     const place = { git, sourceId, path: code?.workspaceId, branch };
     const agent = catalog.agents.find((a) => a.id === code?.agentId);
@@ -1342,7 +1376,7 @@ export function createWorkflows(
     const isLate = !!local?.commit && !!late && !reviewed;
     if (isLate || (!local?.commit && (isAsked || pull)))
       found.ready = await readReady(place, {
-        ...{ isLate, pull },
+        ...{ isLate, pull, stays },
         answer:
           isAsked && agent
             ? async () => {
@@ -1365,10 +1399,12 @@ export function createWorkflows(
       return found;
     const unsent = unsentIn(run, findings);
     const last = local.sends?.at(-1);
-    if (!pull) found.opening = await openingByHand(run, code, catalog);
+    if (!pull && !stays)
+      found.opening = await openingByHand(run, code, catalog);
     if (
       unsent.length ||
       (last && turns.fix.kind === "none") ||
+      (stays && !result) ||
       // While the owner is asked, nothing changes what Ducky does.
       (!pull && next.open && turns.open.kind === "none")
     )
@@ -1384,6 +1420,125 @@ export function createWorkflows(
           ).pushed,
       );
     return found;
+  }
+
+  // The branches of the agents in a folder without a code service, and the commits of its
+  // default branch.
+  async function readFolder(sourceId: string) {
+    const { git } = services;
+    const [refs, main] = await Promise.all([
+      git.refs(sourceId, [branches + launchBranch("")]),
+      branchHere(git, sourceId),
+    ]);
+    return {
+      commits: main?.commits ?? [],
+      heads: new Map(
+        [...refs].map(([ref, { commit }]) => [
+          ref.slice(branches.length),
+          commit,
+        ]),
+      ),
+    };
+  }
+
+  // Whether a default branch has a commit. The key holds the commits of both, so the answer
+  // never changes.
+  const isIn = byKey(
+    async (key) => {
+      const [root, head, commits] = JSON.parse(key) as [
+        string,
+        string,
+        string[],
+      ];
+      return !(await countBeyondAll(services.git, root, head, commits));
+    },
+    Infinity,
+    undefined,
+    1024,
+  );
+
+  // The last commit of work that stays on this Mac. Once its branch is gone, the last one
+  // that Ducky saw.
+  async function readHere(
+    run: Run,
+    sourceId: string,
+    branch: string,
+    { commits, heads }: Awaited<ReturnType<typeof readFolder>>,
+  ): Promise<Exclude<Facts["here"], "unread">> {
+    const { base, commit, end } = run.local!;
+    const head =
+      heads.get(branch) ?? end?.commit ?? lastCheck(run)?.head ?? commit!;
+    return {
+      pull: {
+        ...{ number: 0, url: "", state: "OPEN", branch, head, into: base },
+        ...{ conflicts: false, draft: false },
+      },
+      merged:
+        commits.length > 0 &&
+        (await isIn(JSON.stringify([sourceId, head, commits]))),
+    };
+  }
+
+  // Undefined for other work, and before its first commit.
+  async function hereOf(run: Run, branch?: string): Promise<Facts["here"]> {
+    const project = projects.list().find((p) => p.id === run.projectId);
+    if (!project || !run.next.local?.stays || !run.local?.commit || !branch)
+      return;
+    const { sourceId } = project;
+    return readFolder(sourceId)
+      .then((folder) => readHere(run, sourceId, branch, folder))
+      .catch(() => "unread");
+  }
+
+  // What the owner finds at the end of such work.
+  async function noteEnd(
+    run: Run,
+    sourceId: string,
+    { branch = "", head = "" }: Pull,
+  ) {
+    if (run.local!.end?.commit === head) return;
+    const { git } = services;
+    const fork = await forkHere(git, sourceId, head);
+    const files = await git.statusSince(
+      sourceId,
+      fork?.beyond ? fork.start : run.local!.start!,
+      head,
+    );
+    const path = projects.assignment(run.id)?.workspaceId;
+    workflows.change(run.id, {
+      local: {
+        ...workflows.run(run.id)!.local,
+        end: {
+          ...{ branch, commit: head, count: files.length },
+          path: path && existsSync(path) ? path : undefined,
+          files: files.slice(0, shownFiles).map((f) => f.path),
+        },
+      },
+    });
+  }
+
+  // The owner wrote this task in Ducky, so nothing else completes it.
+  const endTask = ({ taskId }: Run) => {
+    if (taskId && isWritten(taskId)) stores.written.finish(taskId);
+  };
+
+  // The end of work that stays on this Mac. A second one changes nothing.
+  function endHere(
+    { id, local, next, state }: Run,
+    by: NonNullable<LocalWork["done"]>["by"],
+  ) {
+    if (!next.local?.stays)
+      return refuse(409, "The end of this task is its pull request.");
+    const run = workflows.run(id)!;
+    if (local?.done) return ok();
+    const step = "step" in state ? state.step : next.final ? "final" : "commit";
+    workflows.change(id, {
+      state: withTime(stop(step, endedAs[by])),
+      local: { ...local, done: { at: new Date().toISOString(), by } },
+      ...{ dismissed: true, seen: undefined },
+    });
+    endTask(run);
+    return ok();
   }
 
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
@@ -1490,9 +1645,11 @@ export function createWorkflows(
       );
       if (names === "unread" || names.length > 1) facts.unclear = names;
       else [facts.branch] = names;
-      facts.pull = await readPull(run, repository, facts.branch).catch(
-        () => "unread" as const,
-      );
+      if (!next.local?.stays)
+        facts.pull = await readPull(run, repository, facts.branch).catch(
+          () => "unread" as const,
+        );
+      else facts.here = await hereOf(run, facts.branch);
     }
     const { pull } = facts;
     if (pull && pull !== "unread" && pull.branch) facts.branch = pull.branch;
@@ -1546,7 +1703,9 @@ export function createWorkflows(
             turn: { kind: "done" as const, rested: true },
           })),
       );
-    if (next.final && pull && pull !== "unread" && pull.state === "OPEN") {
+    const { here } = facts;
+    const work = here && here !== "unread" ? here.pull : pull;
+    if (next.final && work && work !== "unread" && work.state === "OPEN") {
       const launch = finalLaunch(run);
       const turn =
         replied && block!.step === "final"
@@ -1562,13 +1721,13 @@ export function createWorkflows(
       facts.final = {
         // The time for CI begins once the commit can be checked.
         seenAt:
-          run.seenHead?.commit === pull.head && !pull.draft && !pull.conflicts
+          run.seenHead?.commit === work.head && !work.draft && !work.conflicts
             ? Date.parse(run.seenHead!.at)
             : facts.now,
-        merges: merging(run, project.sourceId),
+        merges: !here && merging(run, project.sourceId),
         mergedAt: merges.lastAt(repository),
         heldAt: Math.max(heldAt.get(run.id) ?? 0, resumedAt(project)),
-        fixing: fixing(pull, catalog),
+        fixing: !here && fixing(work, catalog),
         again: !whyNotAgain(stores, run),
         unread: !!inTalk && talking.isUnread(launch, turns.final, catalog),
       };
@@ -1695,7 +1854,7 @@ export function createWorkflows(
       );
     const linked = projects.list().find((p) => p.id === run.projectId);
     if (linked && !message && !usesTool(linked, orchestrator))
-      return wait(step, toolOff(orchestrator), true);
+      return wait(step, toolOff(orchestrator, linked), true);
     const access = accessTo(projects, catalog, run.projectId, orchestrator);
     if (access.kind === "gone") return stop(step, access.reason);
     if (access.kind !== "ready")
@@ -1760,11 +1919,16 @@ export function createWorkflows(
       // Everything is on the code service, so the pull request may be opening by hand.
       if (status === 409 && error === nothingToSend)
         return {
-          ...wait(step, noWork, true),
+          ...wait(
+            step,
+            workflows.run(run.id)?.next.local?.stays ? noWorkHere : noWork,
+            true,
+          ),
           blocked: "code",
         };
       // It is missing once an origin was added again.
-      if (error === noDefaultBranch) return wait(step, error, true);
+      if ([noDefaultBranch(), noDefaultBranch(false)].some((e) => e === error))
+        return wait(step, error, true);
       if (isLimited()) return hold(unchecked());
       return status === 502 ? hold(error) : stop(step, error);
     } catch (error) {
@@ -1825,6 +1989,7 @@ export function createWorkflows(
   ): Promise<Next> {
     const { step } = decision;
     const code = projects.assignment(run.id)!;
+    const { stays } = run.next.local ?? {};
     const message = !approved?.bot;
     const asks =
       decision.step === "open" || decision.step === "commit"
@@ -1845,12 +2010,12 @@ export function createWorkflows(
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },
-          ...{ branch, gate },
+          ...{ branch, gate, stays },
         },
       );
     };
     const starting: Starting = {
-      ...{ step, requestId, orchestrator, readsCode: true },
+      ...{ step, requestId, orchestrator, ...(!stays && { readsCode: true }) },
       agentId: to?.agentId ?? (message ? (code.agentId ?? "") : undefined),
       talk: to && true,
       launcher: to
@@ -1867,18 +2032,24 @@ export function createWorkflows(
         if (!("pull" in decision)) return send(gate);
         const { findings, pull } = decision;
         const known = { prNumber: pull.number, revision: pull.head! };
+        const { prompt } = approved!;
         const request: ApprovedLaunch = {
           ...approved!,
-          ...known,
+          ...(stays ? { revision: pull.head! } : known),
           ...(to ? toTalk(to) : message && { existingAgentId: code.agentId }),
           prompt: fillBranch(
-            fillBlanks(approved!.prompt, { ...known, findings }),
+            stays
+              ? fillLocal(prompt, { commit: pull.head! })
+              : fillBlanks(prompt, { ...known, findings }),
             run.id,
             branch,
           ),
         };
         return launchFor(catalog, request, {
-          ...{ gate, workflow: run.id, branch, sending: findings },
+          ...{ gate, workflow: run.id },
+          ...(stays
+            ? { local: { branch, title: run.title, place: code.workspaceId } }
+            : { branch, sending: findings }),
           baseRevision: step === "conflicts" ? pull.base : undefined,
           fill:
             step === "final"
@@ -2022,6 +2193,7 @@ export function createWorkflows(
 
   // The pull request was merged with the commit of the last check.
   function settleMerged(run: Run, event: Merged) {
+    endTask(run);
     const byDucky = event.by === "ducky";
     const reason = byDucky ? "Ducky merged the pull request." : pullMerged;
     const state = withTime(stop("final", reason));
@@ -2311,7 +2483,7 @@ export function createWorkflows(
     }
   }
 
-  async function advance(run: Run, catalog: Catalog) {
+  async function advance(run: Run, catalog: Catalog): Promise<void> {
     const checkedAt = Date.now();
     const back = await returns.holds(run.id, catalog, turnOf);
     if (back && "note" in back) {
@@ -2355,7 +2527,16 @@ export function createWorkflows(
         workflows.change(run.id, { local });
       }
       run = workflows.run(run.id)!;
+      // Work that stays on this Mac can end with this commit, so Git says more now.
+      if (run.next.local?.stays && !facts.here) return advance(run, catalog);
       ({ decision, result } = decide(run, facts));
+    }
+    const here = facts.here !== "unread" ? facts.here?.pull : undefined;
+    // Before the state says that it is finished.
+    if (here && (run.result || result)) {
+      const { sourceId } = projects.list().find((p) => p.id === run.projectId)!;
+      await noteEnd(run, sourceId, here);
+      run = workflows.run(run.id)!;
     }
     if (decision.kind === "same") return;
     const pull =
@@ -2429,7 +2610,7 @@ export function createWorkflows(
         ...(settled && { settled }),
         ...(facts.final && {
           seenHead: {
-            commit: (facts.pull as Pull).head!,
+            commit: (here ?? (facts.pull as Pull)).head!,
             at: new Date(facts.final.seenAt).toISOString(),
           },
         }),
@@ -2533,12 +2714,17 @@ export function createWorkflows(
     const state = last && checkState(last);
     switch (decision.kind) {
       case "over": {
+        if (facts.here) {
+          endHere(run, "branch");
+          return;
+        }
         const { pull } = facts;
         const event =
           pull && pull !== "unread" && pull.state === "MERGED"
             ? mergeOf(run, pull.head)
             : undefined;
         if (event) return settleMerged(run, event);
+        if (pull && pull !== "unread" && pull.state === "MERGED") endTask(run);
         return change(stop(decision.step, decision.reason), true);
       }
       case "check": {
@@ -2546,7 +2732,8 @@ export function createWorkflows(
         const project = projects.list().find((p) => p.id === run.projectId);
         if (!project) return;
         // Also for what the owner approved before these rules.
-        const check = currentCheck(run, project, into);
+        const tasks = services.writtenTasks(run.taskId);
+        const check = currentCheck(run, project, into, tasks);
         // Before the start, so that a crash cannot start another one.
         const requestId =
           state?.kind === "checking" ? last!.requestId : randomUUID();
@@ -2690,11 +2877,32 @@ export function createWorkflows(
       workflows.review(id, reviews);
   }
 
+  // What Git says about work that stays on this Mac, without a question to a tool. One check
+  // of all tasks reads each folder once, because finished work can wait for days.
+  function lookingHere() {
+    const folders = new Map<string, ReturnType<typeof readFolder>>();
+    return async (run: Run) => {
+      const project = projects.list().find((p) => p.id === run.projectId);
+      if (!project || !run.local?.commit) return;
+      const { sourceId } = project;
+      const reading = folders.get(sourceId) ?? readFolder(sourceId);
+      folders.set(sourceId, reading);
+      const folder = await reading;
+      const names = await branchesFor(run, sourceId, [...folder.heads.keys()]);
+      if (names.length !== 1) return;
+      return readHere(run, sourceId, names[0], folder);
+    };
+  }
+
   // A pull request that ended needs nobody, and neither does its workflow.
-  async function retire(run: Run) {
+  async function retire(run: Run, lookHere: ReturnType<typeof lookingHere>) {
     const { id, checks, pull, projectId, state } = run;
     const project = projects.list().find((p) => p.id === projectId);
     if (!project) return;
+    if (run.next.local?.stays) {
+      if ((await lookHere(run))?.merged) endHere(run, "branch");
+      return;
+    }
     // The owner can have opened it since the workflow stopped.
     const names = pull ? [] : await branchesFor(run, project.sourceId);
     // Nobody can tell which of them has its work.
@@ -2713,6 +2921,7 @@ export function createWorkflows(
       const event = mergeOf(run, head);
       if (event) return settleMerged(run, event);
     }
+    if (is("MERGED") && !is("OPEN")) endTask(run);
     if (is("OPEN")) workflows.markClosed(id, false);
     else if (is("MERGED") || state.kind === "ready") workflows.dismiss(id);
     else workflows.markClosed(id, true);
@@ -2721,7 +2930,7 @@ export function createWorkflows(
   // The ready workflows whose pull request has conflicts, or a commit that was not
   // checked, in the answer that the pages share. So the others ask the code service for
   // nothing.
-  async function woken(runs: Run[]) {
+  async function woken(runs: Run[], lookHere: ReturnType<typeof lookingHere>) {
     // Another review of the task can find more after the others.
     const more = runs.filter(
       (run) =>
@@ -2730,6 +2939,20 @@ export function createWorkflows(
         unsentIn(run, stores.local.findings(run.id)).length,
     );
     const awake = new Set(more.map(({ id }) => id));
+    // The default branch has the work, or somebody committed since.
+    const finished = runs.filter(
+      (run) => run.next.local?.stays && run.state.kind === "ready",
+    );
+    await Promise.all(
+      finished.map(async (run) => {
+        const found = await lookHere(run).catch(() => undefined);
+        if (
+          found?.merged ||
+          (found && found.pull.head !== run.local!.end?.commit)
+        )
+          awake.add(run.id);
+      }),
+    );
     // Without this answer, the other tasks stay ready. The page says what failed.
     for (const id of await outdated(runs).catch(() => [])) awake.add(id);
     return awake;
@@ -2738,7 +2961,9 @@ export function createWorkflows(
   async function outdated(runs: Run[]) {
     const watched = runs.filter(
       ({ next, state }) =>
-        state.kind === "ready" && (next.conflicts || next.final),
+        state.kind === "ready" &&
+        !next.local?.stays &&
+        (next.conflicts || next.final),
     );
     if (!watched.length) return [];
     const data = await overview();
@@ -2777,6 +3002,12 @@ export function createWorkflows(
       );
     if (at && state.kind === "stopped" && state.at !== at)
       return refuse(409, "This workflow changed. Check it again.");
+    const project = projects.list().find((p) => p.id === run.projectId);
+    if (project && !hasCode(project) && !run.next.local?.stays)
+      return refuse(
+        409,
+        "This workflow ends in a pull request, and its project has no code service now. Start an agent on the task instead, or choose one for Code in the services of the project.",
+      );
     workflows.resume(id, again);
     if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
@@ -3149,7 +3380,8 @@ export function createWorkflows(
         return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
-      const awake = await woken(list);
+      const lookHere = lookingHere();
+      const awake = await woken(list, lookHere);
       await Promise.all([
         ...open.map(({ build, id }) =>
           alone("workflow " + build.requestId, async () => {
@@ -3169,7 +3401,7 @@ export function createWorkflows(
               .catch(() => {});
             await (run.state.kind === "waiting" || awake.has(id)
               ? advance(run, catalog)
-              : retire(run).catch(() => {}));
+              : retire(run, lookHere).catch(() => {}));
           }),
         ),
       ]);
@@ -3227,6 +3459,10 @@ export function createWorkflows(
               return resume(now, request.at, await idleReviewers(now));
             })
           : resume(run, request.at);
+      if (type === "done")
+        return alone("workflow " + id, async () =>
+          endHere(workflows.run(id)!, "you"),
+        );
       if (type === "replaced") return setReplaced(id, request.finding);
       if (type === "resend" || type === "anyway")
         return alone("workflow " + id, async () => goOnWithout(id, request));

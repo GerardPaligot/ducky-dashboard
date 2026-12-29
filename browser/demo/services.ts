@@ -1,3 +1,4 @@
+import { hasCode, hasList } from "../../shared/tasks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ServiceStatus } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -8,9 +9,10 @@ import { read } from "./state.ts";
 
 // What the server says about the services of a project.
 export function servicesOf(
-  { services, sourceId }: DuckyProject,
+  project: DuckyProject,
   { errors }: Snapshot,
 ): ServiceStatus[] {
+  const { services, sourceId } = project;
   const { agents, code, crashes, tasks } = services;
   // With the tools that do not answer now.
   const known = read().sources!.find((s) => s.id === sourceId)?.orchestrators;
@@ -26,11 +28,22 @@ export function servicesOf(
         problem: errors[id],
       }),
     ),
-    {
-      ...{ id: tasksIn(tasks.source).id, role: "tasks" },
-      ...lastRead(tasks.pausedAt),
-    },
-    { ...{ id: "github", role: "code" }, ...lastRead(code.pausedAt) },
+    ...(hasList(project)
+      ? [
+          {
+            ...{ id: tasksIn(tasks.source).id, role: "tasks" as const },
+            ...lastRead(tasks.pausedAt),
+          },
+        ]
+      : []),
+    ...(hasCode(project)
+      ? [
+          {
+            ...{ id: "github", role: "code" as const },
+            ...lastRead(code.pausedAt),
+          },
+        ]
+      : []),
     ...(crashes
       ? [
           {

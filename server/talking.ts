@@ -10,12 +10,13 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "../shared/schema/launch.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type StepId, type Run } from "../shared/schema/workflows.ts";
 import { type Talk, type TalkStart } from "../shared/schema/talks.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Asks, talkJob, talkMessage } from "../shared/talks.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
-import { workflowOf } from "../shared/workflows.ts";
+import { asStarted, workflowOf } from "../shared/workflows.ts";
 import { type Planning } from "./launch.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
@@ -74,7 +75,7 @@ export function createTalking(
       how: Omit<Planning, "planned" | "approvedBot">,
       byOwner?: true,
     ) => ReturnType<Starting["begin"]>;
-    services: Pick<Services, "readOutcomes">;
+    services: Pick<Services, "readOutcomes" | "writtenTasks">;
     start: (
       run: Holder,
       starting: Starting,
@@ -94,6 +95,10 @@ export function createTalking(
   // The steps that the owner approved for this work, also before it has a workflow.
   const stepsOf = (work: string): NextSteps | undefined =>
     workflows.run(work)?.next ?? designs.ofWork(work)?.build.workflow;
+
+  // What each message of the conversation says about the project.
+  const projectOf = (work: string, project: DuckyProject) =>
+    asStarted(stepsOf(work) ?? {}, project);
 
   // Each message has a new key of the conversation, and only its hash is kept.
   function giveKey(talkId: string) {
@@ -154,8 +159,9 @@ export function createTalking(
     };
     const project = projects.list().find((p) => p.id === projectId)!;
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
-      projects: [project],
+      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      tasks: services.writtenTasks(taskId),
+      projects: [projectOf(work, project)],
     });
     return launchFor(
       catalog,
@@ -301,6 +307,7 @@ export function createTalking(
 
   return {
     isUnread,
+    asStarted: projectOf,
     hasUnsettled: () => unsettled().length > 0,
     // Who gets the next message of Ducky. Else what the workflow waits for: its
     // conversation starts first, or somebody talks there.

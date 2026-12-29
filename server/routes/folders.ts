@@ -1,6 +1,6 @@
 import { resourceId } from "../../shared/schema/basics.ts";
 import { listFolders } from "../browse.ts";
-import { checkFolder, examine, type Chooser } from "../folders.ts";
+import { checkFolder, examine, noOrigin, type Chooser } from "../folders.ts";
 import { ok, refuse, type Call, type Routes } from "../route.ts";
 import { showCommenter } from "./comments.ts";
 
@@ -33,7 +33,8 @@ export const folders: Routes = ({ everyTool, projects, services }) => {
           path.data,
           chooserOf(call),
         );
-        checked.set(keyOf(call, folder.id), folder.repository);
+        if (folder.repository)
+          checked.set(keyOf(call, folder.id), folder.repository);
         return ok(folder);
       },
     },
@@ -52,7 +53,9 @@ export const folders: Routes = ({ everyTool, projects, services }) => {
           path.data,
           chooserOf(call),
         );
-        return showCommenter(services, repository);
+        return repository
+          ? showCommenter(services, repository)
+          : refuse(409, noOrigin());
       },
     },
     {

@@ -7,6 +7,8 @@ export const unpushed = z.object({
   files: z.number(),
   commits: z.number(),
   branch: text.optional(),
+  // Without a code service. The commits are then the ones that the default branch misses.
+  alone: z.boolean().optional(),
 });
 
 export type Unpushed = z.infer<typeof unpushed>;

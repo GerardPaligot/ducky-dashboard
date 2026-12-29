@@ -68,6 +68,7 @@ const services = {
     adapters.get(toolOf(id).folder)!.agents!(),
   ),
   sendPush,
+  openFolder: (path: string) => read("open", ["-a", "Finder", path]),
   updates: openUpdates({
     readMain: () => readMain(read),
     limits,

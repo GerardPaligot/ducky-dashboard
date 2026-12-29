@@ -27,9 +27,10 @@ const pause = {
 
 // The services that a project uses, with one entry for each role.
 export const projectServices = z.object({
-  // Absent for a project from before the services: every tool that has its folder.
+  // Absent for a project from before the services: every tool that has its folder. Empty for a
+  // project where no agent starts.
   agents: z.object({
-    tools: z.array(orchestratorId).min(1).optional(),
+    tools: z.array(orchestratorId).optional(),
     // The tools that the owner removed while their agents still worked, until these end.
     leaving: z.array(orchestratorId).optional(),
   }),
@@ -39,7 +40,13 @@ export const projectServices = z.object({
     hadIssues: z.literal(true).optional(),
     ...pause,
   }),
-  code: z.object({ repository: text, ...pause }),
+  code: z.object({
+    repository: text,
+    // The default branch of a folder without a code service, when its code became "none".
+    // Without `main` or `master`, Git alone cannot tell it from the branch in use.
+    base: text.optional(),
+    ...pause,
+  }),
   // Absent when the project shows no crashes.
   crashes: z.object({ app: appId, ...pause }).optional(),
 });
@@ -68,10 +75,12 @@ export const serviceStatus = z.object({
 
 export type ServiceStatus = z.infer<typeof serviceStatus>;
 
-// What the form of a project sends. Its code always comes from the origin of the folder.
+// What the form of a project sends. Its code comes from the origin of the folder, or is
+// "none". Without a tool, no agent starts.
 export const chosenServices = z.strictObject({
-  tools: z.array(orchestratorId).min(1).max(orchestratorId.options.length),
+  tools: z.array(orchestratorId).max(orchestratorId.options.length),
   tasks: taskSource,
+  code: z.literal("none").optional(),
   app: appId.optional(),
 });
 

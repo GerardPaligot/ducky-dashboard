@@ -1,3 +1,5 @@
+import { noPlans } from "../shared/chat.ts";
+import { hasCode, hasList } from "../shared/tasks.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { designLabel, needsReview } from "../shared/designs.ts";
@@ -52,19 +54,21 @@ import {
   finalAnswer,
   stepsAfter,
   twoTools,
-  workflowOf,
+  followedBy,
 } from "../shared/workflows.ts";
 import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { decisionOn, waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
-import { noDefaultBranch, readyAgents } from "./launch.ts";
+import { readyAgents } from "./launch.ts";
 import { accessTo, findLinked, seenBy } from "./linked.ts";
 import { unanswered, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
   type Catalog,
   type Directory,
+  noDefaultBranch,
+  branchOf,
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
@@ -342,14 +346,14 @@ export function createRoadmaps(
         throw new Unread("Ducky cannot check Git.");
       },
     );
-    if (!base) throw new Refusal(409, noDefaultBranch);
-    const workflow = workflowOf(workflows.list(), project.sourceId);
+    if (!base) throw new Refusal(409, noDefaultBranch(hasCode(project)));
+    const workflow = followedBy(project, workflows.list());
     const designer = designerAt(workflow, bots.list());
     const reviewers = workflow.on
       ? botsAt("review", workflow, bots.list())
       : [];
     const place = workflows.placeOf(project.sourceId);
-    const inDucky = place.in === "ducky";
+    const inDucky = !hasCode(project) || place.in === "ducky";
     const comments =
       !inDucky && reviewers.some((b) => b.comments)
         ? await services.readCommenter(project.repository).catch(() => {
@@ -366,7 +370,7 @@ export function createRoadmaps(
       ...{ project, catalog, workflow, reviewers, comments, seen: others },
       designer,
       local: inDucky ? { summary: place.summary } : undefined,
-      base: base.slice("origin/".length),
+      base: branchOf(base),
       assignments: projects.allAssignments(),
       rules: workflows.rules(),
     };
@@ -745,6 +749,7 @@ export function createRoadmaps(
       const catalog = await directory();
       const project = findLinked(projects, catalog, projectId);
       if ("status" in project) return project;
+      if (!hasList(project)) return refuse(409, noPlans);
       const { approved } = roadmaps.of(projectId);
       const running = approved?.state.kind === "running" ? approved : undefined;
       const team = botsOf(bots.list(), project.sourceId);
@@ -1144,6 +1149,8 @@ export function createRoadmaps(
       ending?.kind === "finished" ||
       undefined;
     let finished = ended || (!wasAsked && turn.kind === "done") || undefined;
+    // Without a code service, the owner merges the branch and the workflow sees it.
+    const here = run?.next.local?.stays && (run.local?.done ? "done" : "open");
     const isAwaited = (until: Until) =>
       withoutLeft(steps).some(
         (s) =>
@@ -1160,7 +1167,10 @@ export function createRoadmaps(
             : step.state,
       };
     let outcome: Awaited<ReturnType<typeof pullOf>>;
-    if (finished || step.pull || run?.pull || turn.kind !== "working")
+    if (
+      !here &&
+      (finished || step.pull || run?.pull || turn.kind !== "working")
+    )
       try {
         outcome = await pullOf(
           step,
@@ -1190,7 +1200,8 @@ export function createRoadmaps(
       ? { number: outcome.number, url: outcome.url }
       : step.pull;
     const decide = (): StepState => {
-      if (outcome?.state === "MERGED") return { kind: "done" };
+      if (outcome?.state === "MERGED" || here === "done")
+        return { kind: "done" };
       if (outcome?.state === "CLOSED")
         return held(`#${outcome.number} was closed without a merge.`);
       if (ending?.kind === "needsYou") return held(ending.reason, true);
@@ -1211,6 +1222,7 @@ export function createRoadmaps(
         const answer = finalAnswer(run);
         if (answer?.kind === "asks")
           return held(answer.question ?? answer.reason, true);
+        if (here) return { kind: "ready", here: true };
       }
       // The check sent the work back, or its answer did not come yet.
       if (ending?.kind === "open") return { kind: "working" };
@@ -1225,9 +1237,15 @@ export function createRoadmaps(
       // The code service can show a new pull request late.
       if (!turn.rested) return { kind: "working" };
       if (turn.kind === "unsure") return held(turn.note);
+      if (here && !finished)
+        return held(
+          "Its workflow was stopped before the end of the work. Read the answer of its agent.",
+        );
       if (isAwaited("merged"))
         return held(
-          "Its agent opened no pull request, and another step waits for its merge. Read its answer, then open the pull request.",
+          here
+            ? "Its workflow was stopped, and another step waits for the merge of its branch. Read the answer of its agent."
+            : "Its agent opened no pull request, and another step waits for its merge. Read its answer, then open the pull request.",
         );
       return finished
         ? { kind: "done" }
@@ -1237,7 +1255,8 @@ export function createRoadmaps(
     };
     return {
       // Nothing is left to wait for after its merge, however its agent ended.
-      finished: finished || outcome?.state === "MERGED" || undefined,
+      finished:
+        finished || outcome?.state === "MERGED" || here === "done" || undefined,
       ...{ pull, state: decide() },
     };
   }

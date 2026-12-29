@@ -1,3 +1,5 @@
+import { Reason } from "./ui.tsx";
+import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { ArrowUpRight, RotateCcw, Send } from "lucide-react";
 import { askingBlock } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
@@ -10,8 +12,8 @@ import { agentsOf, canResume, finalAnswer } from "../../shared/workflows.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
-import { isMerged, isOver, type Stage, type Subject } from "../lib/stage.ts";
-import { prEntry, type Entry } from "../lib/work.ts";
+import { isLanded, isOver, type Stage, type Subject } from "../lib/stage.ts";
+import { prEntry, type Entry, offIn } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";
@@ -52,7 +54,7 @@ type Props = CardProps & { run: ShownRun };
 
 // What the owner can do about a workflow, by where it is.
 export const RunCard = (props: Props) =>
-  isMerged(props.run) ? (
+  isLanded(props.run) ? (
     <Merged {...props} />
   ) : (
     <>
@@ -111,6 +113,7 @@ function Merged({ run, subject: { task }, change }: Props) {
 }
 
 function Stopped({ run, source, change }: Props) {
+  const { data } = useDucky();
   return (
     <>
       <p>{byHandOn(run)}</p>
@@ -138,12 +141,15 @@ function Stopped({ run, source, change }: Props) {
             : "A step that already started does not start again."}
         </small>
       )}
+      {canResume(run) && (
+        <Reason projectId={run.projectId}>{offIn(run.projectId, data)}</Reason>
+      )}
     </>
   );
 }
 
 // Ready without a final check.
-function Ready({ run, source, see, subject }: Props) {
+function Ready({ change, run, source, see, subject }: Props) {
   const { open, pulls } = useDucky();
   const { agents, view } = subject;
   const { state } = run;
@@ -153,6 +159,21 @@ function Ready({ run, source, see, subject }: Props) {
   const comments = see("comments");
   const found = state.kind === "ready" && !!state.open;
   const unsent = pr ? undefined : agents.find(canPublish);
+  if (run.local?.stays)
+    return (
+      <>
+        <FinishedWork run={run} />
+        <div className="now-buttons">
+          <DoneButton run={run} change={change} main />
+          <TakeWork run={run} />
+          {comments && (
+            <button className="secondary" onClick={comments}>
+              See the comments
+            </button>
+          )}
+        </div>
+      </>
+    );
   return (
     <>
       {pr && <MergeNote pr={pr} />}
@@ -299,14 +320,16 @@ function Unanswered({
             onClick={() => act({ type: "anyway", id, send })}
           >
             <Send />
-            {pull ? "Go on anyway" : "Open the pull request anyway"}
+            {pull || local?.stays
+              ? "Go on anyway"
+              : "Open the pull request anyway"}
           </button>
         )}
       </div>
       <small className="help">
         {secret
-          ? "Replace the secret first. The history of the pull request would show it."
-          : pull
+          ? `Replace the secret first. The history of the ${local.stays ? "branch" : "pull request"} would show it.`
+          : pull || local?.stays
             ? "The findings without an answer stay in Review comments."
             : byYou
               ? "You then choose Open PR on its agent."

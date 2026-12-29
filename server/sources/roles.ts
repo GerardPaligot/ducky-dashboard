@@ -10,6 +10,7 @@ import {
   type ChangedFile,
   type MergedChanges,
 } from "../../shared/schema/rules.ts";
+import { type Written } from "../../shared/schema/written.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
 import { type Orchestrator } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
@@ -339,6 +340,8 @@ export interface Tools {
   linked<T>(load: (key: string) => Promise<T>): (key: string) => Promise<T>;
   // The repository of the checkout that Ducky follows.
   followed(): Promise<string | undefined>;
+  // The work of the projects without a task list, the latest first.
+  written(): Written[];
 }
 
 // What the owner has left at one service that counts the requests of an account.

@@ -10,7 +10,7 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { firstLimits, runningName } from "../../shared/limits.ts";
 import { planLabel } from "../../shared/plans.ts";
-import { taskLabel } from "../../shared/tasks.ts";
+import { taskLabel, hasCode } from "../../shared/tasks.ts";
 import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -52,7 +52,12 @@ function ConditionPicker({
   change: (value: Choice) => void;
   options: ConditionOption[];
 }) {
+  const { project } = useDucky();
   const items = options.map((o) => conditionItem(o.condition));
+  // Without a code service, there is no pull request to wait for.
+  const offered = Object.entries(kinds).filter(
+    ([type]) => type !== "pr" || !project || hasCode(project),
+  );
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
       <label>
@@ -63,7 +68,7 @@ function ConditionPicker({
             change({ type: e.target.value as Condition["type"], item: "" })
           }
         >
-          {Object.entries(kinds).map(([type, [label]]) => (
+          {offered.map(([type, [label]]) => (
             <option key={type} value={type}>
               {label}
             </option>
