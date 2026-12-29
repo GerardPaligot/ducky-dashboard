@@ -6,6 +6,7 @@ import * as blocked from "./data/blocked.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
 import * as ended from "./data/completions.ts";
+import * as going from "./data/in-review.ts";
 import { health } from "./data/health.ts";
 import { assignments } from "./data/launches.ts";
 import * as largest from "./data/largest.ts";
@@ -42,6 +43,7 @@ let data = team.withFollowers({
     ...planned.agents,
     ...plants.agents,
     ...checked.agents,
+    ...going.agents,
     ...ended.agents,
     ...largest.agents,
     ...limited.agents,
@@ -56,6 +58,7 @@ let data = team.withFollowers({
     ...planned.assignments,
     ...plants.assignments,
     ...checked.assignments,
+    ...going.assignments,
     ...ended.assignments,
     ...largest.assignments,
     ...limited.assignments,
@@ -143,6 +146,7 @@ let data = team.withFollowers({
       drawn.run,
       ...blocked.runs,
       ...checked.runs,
+      going.run,
       largest.run,
       ...limited.runs,
       ...songs.runs,

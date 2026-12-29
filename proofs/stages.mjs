@@ -377,7 +377,7 @@ await proveDemo(async (demo) => {
   };
   const needs = page.getByRole("complementary", { name: "Needs you" });
   for (const [project, title, isListed] of [
-    ["plants", "Remove a plant with its photos", true],
+    ["plants", "Compare the services for the weather", true],
     ["notes", "Search in every note"],
   ]) {
     await visit(`projects/${project}/tasks`);

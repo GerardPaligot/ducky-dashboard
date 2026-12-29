@@ -37,7 +37,7 @@
 .project-task.cols {
   padding: 9px 17px;
 }
-.project-task button {
+.project-task :is(button, a, .task-title, .teammate) {
   width: 100%;
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -55,16 +55,46 @@
 .task-fold[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
-.task-node button:only-child {
+.task-title:only-child {
   margin-inline-start: 24px;
 }
-.task-node button:last-child {
+.project-task .task-title {
   min-width: 0;
   color: var(--text);
   font-size: 13px;
 }
-.task-node button:last-child svg:not(.done) {
+div.task-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px;
+}
+.task-title > svg:not(.done) {
   color: var(--dim);
+}
+/* An address outside of Ducky. */
+.task-title span > svg {
+  display: inline;
+  width: 12px;
+  height: 12px;
+  margin-left: 5px;
+}
+/* The number of a step is wider than the icon of a task, and both titles are aligned. */
+.task-title:has(> .step-number) {
+  gap: 5px;
+}
+.task-title:only-child:has(> .step-number) {
+  margin-inline-start: 20px;
+}
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 7px 7px 54px;
+}
+.project-task .task-actions button {
+  width: auto;
+  padding: 5px 9px;
 }
 .project-task .status {
   padding: 7px;
@@ -81,6 +111,7 @@
   gap: 2px;
 }
 .project-task .teammate {
+  display: flex;
   align-items: start;
   gap: 9px;
   padding: 5px 7px;
@@ -110,7 +141,9 @@
   white-space: nowrap;
 }
 .project-task .others {
+  display: block;
   padding: 4px 7px 4px 44px;
+  color: var(--mid);
 }
 .tip {
   position: fixed;
@@ -191,6 +224,9 @@ small.task-state {
   font-size: 12px;
   font-weight: 400;
 }
+small.task-state.idle {
+  color: var(--mid);
+}
 .popup .row.relation {
   grid-template-columns: minmax(0, 1fr) auto auto;
   padding-inline: 6px;
@@ -226,7 +262,10 @@ small.task-state {
   .project-task.cols {
     display: none;
   }
-  .project-task > div:not(.task-node) {
+  .project-task .task-actions button {
+    min-height: 40px;
+  }
+  .project-task > div:not(:first-child) {
     padding-left: 22px;
   }
 }

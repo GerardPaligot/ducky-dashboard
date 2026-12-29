@@ -88,7 +88,7 @@ await proveDemo(async (demo) => {
     // Also after another task took its place.
     await named("Tasks").click();
     await map
-      .getByRole("button", { name: /^Audit background sync retries/ })
+      .getByRole("button", { name: /Audit background sync retries/ })
       .click();
     const before = hash();
     await openLine("Linked tasks");
