@@ -302,7 +302,7 @@ function PlanCard({
   );
 }
 
-// A step is changed, tried again or left out on the card of its plan.
+// A step is changed in its plan. It is tried again or left out there, or in the line Plan.
 function StepCard({ plan, said }: { plan: PlannedStep; said?: boolean }) {
   const { open } = useDucky();
   const { roadmap, step } = plan;

@@ -11,6 +11,7 @@ import {
 import { stepLabel } from "../../shared/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
+  afterSteps,
   agentOfStep,
   agentsAtWork,
   approvalProblem,
@@ -21,12 +22,12 @@ import {
   mergeNote,
   namesOf,
   overNote,
-  isTheirTurn,
   phaseOf,
   phasesOf,
   plannedTasks,
   roadmapsOf,
   startsWhen,
+  stepOfWork,
   takenTasks,
   waitingFor,
 } from "./steps.ts";
@@ -103,6 +104,30 @@ test("a step that waits for many others names each one once", () => {
     startsWhen(["a", "b", "c", "d", "e", "f"].map(finished), names),
     "Starts when the agents of step 1, step 2, step 3, step 4, step 5, and step 6 finish",
   );
+});
+
+test("the row of a step names only what it still waits for", () => {
+  const steps = [
+    step("a", { state: { kind: "done" } }),
+    step("b", { state: { kind: "review" }, finished: true }),
+    ...["c", "d", "e"].map((key) => step(key)),
+  ];
+  const says = (...after: ShownStep["after"]) =>
+    afterSteps({ after }, steps, namesOf(steps));
+  assert.equal(says(merged("c")), "After step 3 is merged");
+  assert.equal(
+    says(finished("c"), finished("d")),
+    "After step 3 and step 4 finish",
+  );
+  assert.equal(
+    says(finished("e"), merged("c"), merged("d")),
+    "After step 3 and step 4 are merged and step 5 finishes",
+  );
+  // The agent of step 2 ended, and its pull request is still open.
+  assert.equal(says(merged("a"), merged("b")), "After step 2 is merged");
+  assert.equal(says(merged("a"), finished("b")), "Starts at once");
+  // Nobody knows about a step that is not there.
+  assert.match(says(merged("gone")), /^After /);
 });
 
 test("the merges that a plan waits for are in the order of the steps", () => {
@@ -404,7 +429,7 @@ test("a plan says in words how far its steps are", () => {
   );
 });
 
-test("a step that is ready to merge is the turn of the owner, as its line says", () => {
+test("a step is ready to merge only once its pull request can be merged", () => {
   const pull = { number: 7, url: "https://github.com/example/app/pull/7" };
   const ready = step("a", { state: { kind: "ready" }, pull });
   const plan = inState({ kind: "running", at }, [ready]);
@@ -417,9 +442,6 @@ test("a step that is ready to merge is the turn of the owner, as its line says",
   assert.equal(stepLabel(ready, [pr]).label, "Ready to merge");
   assert.deepEqual(says([pr]), ["1 ready to merge"]);
   assert.deepEqual(says([]), ["1 waits"]);
-  assert(isTheirTurn(ready, plan, [pr]));
-  assert(!isTheirTurn(ready, plan, []));
-  assert(!isTheirTurn(ready, inState({ kind: "stopped", at }), [pr]));
 });
 
 test("a stopped plan asks nothing, and says which steps never started", () => {
@@ -460,4 +482,32 @@ test("a task whose step is done is not free, also after the plan", () => {
   ];
   assert.deepEqual(taken({ kind: "running", at }), ["1", "3"]);
   assert.deepEqual(taken({ kind: "stopped", at }), ["1"]);
+});
+
+test("a task has the step of the plan at work before that of another plan", () => {
+  const plan = (id: string, state: ShownRoadmap["state"]) =>
+    roadmap(
+      [
+        step("b", { taskId: "2", after: [merged("a")] }),
+        step("a", { taskId: "1" }),
+      ],
+      { id, state },
+    );
+  const roadmaps = [
+    plan("refused", { kind: "refused", at }),
+    plan("proposed", { kind: "proposed" }),
+    plan("running", { kind: "running", at }),
+  ];
+  const find = (work: Parameters<typeof stepOfWork>[0], from = roadmaps) => {
+    const found = stepOfWork(work, view({ roadmaps: from }));
+    return found && [found.plan.id, found.step.key, found.number];
+  };
+  assert.deepEqual(find({ taskId: "2" }), ["running", "b", 2]);
+  assert.deepEqual(find({ taskId: "1" }, roadmaps.slice(0, 2)), [
+    ...["proposed", "a", 1],
+  ]);
+  // Work without a task is found by its launch.
+  assert.deepEqual(find({ workId: "launch-b" }), ["running", "b", 2]);
+  assert.equal(find({ taskId: "3", workId: "launch-b" }), undefined);
+  assert.equal(find({}), undefined);
 });

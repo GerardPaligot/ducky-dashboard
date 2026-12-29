@@ -101,7 +101,12 @@ await proveDemo(async (demo) => {
   const plan = map.getByRole("region", { name: "Plan to approve" });
   await plan.getByText("Without a design").waitFor();
   await plan.getByText("It changes one line.").waitFor();
-  await plan.getByText("first, then").first().waitFor();
+  // The Architect is the first of the two bots of a step.
+  const drawn = plan.locator("li").filter({ has: page.getByText("Architect") });
+  assert.equal(
+    await drawn.first().locator(".teammate").getByText("Planned").count(),
+    2,
+  );
   await areas("plan", map, plan.getByText("Without a design"));
 
   // Two averages, that say when it is too early to compare them.

@@ -46,6 +46,7 @@ import { LocalFindings } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Overlaps } from "./Overlaps.tsx";
 import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
+import { PlanStep } from "./PlanStep.tsx";
 import { Publish } from "./Publish.tsx";
 import { ResultHistory } from "./ResultCard.tsx";
 import { Reports } from "./Reports.tsx";
@@ -87,6 +88,7 @@ const lines: Record<LineId, Shown> = {
     Content: ({ subject }) => <Screenshots urls={screensOf(subject)} />,
   },
   steps: { title: "Steps", Content: StepsLine },
+  plan: { title: "Plan", Content: PlanStep },
   agents: { title: "Agents", Content: AgentsLine },
   pulls: { title: "Pull requests", Content: PullsLine },
   overlaps: {

@@ -12,7 +12,7 @@ import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
 import { agentsLine } from "./stage-line-agents.ts";
 import { subjectOf } from "./stage-subject.ts";
-import { conversationOf } from "./talks.ts";
+import { chiefAtWork, conversationOf } from "./talks.ts";
 import { busyTasks } from "./work.ts";
 
 // The row of the conversation with the Chief of Staff among the agents of a task.
@@ -489,4 +489,46 @@ test("the closed line names the Chief of Staff only when it works", () => {
     "failed",
   ]);
   assert.equal(line({ agents: [], assignments: [] }), undefined);
+});
+
+test("the Chief of Staff is among the agents of a row only while it works or asks", () => {
+  const chiefOf = (state: ShownTalk["state"], more: Partial<Snapshot> = {}) => {
+    const { overview } = about({ talks: [talk(state)], ...more });
+    return chiefAtWork(task.id, overview);
+  };
+  const works = chiefOf({ kind: "working", for: "ducky" });
+  assert.equal(works?.bot?.name, "Boss");
+  assert.equal(works?.agent?.id, "talker");
+  assert.equal(works?.words.tone, "running");
+  assert.equal(chiefOf({ kind: "open" }), undefined);
+  const question = run({
+    state: { kind: "waiting", step: "code", you: true },
+    blocks: [
+      {
+        ...{ id: uuid(5), step: "code", agentId: "writer", updatedAt: at(1) },
+        ...{ at: at(1), said: "", why: "", events: [] },
+        answer: {
+          at: at(1),
+          answers: [
+            {
+              ...{ answer: "ask", because: "loss", question: "Delete it?" },
+              ...{ message: "", reason: "" },
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const asking = {
+    workflows: { runs: [question] } as unknown as Snapshot["workflows"],
+  };
+  assert.deepEqual(chiefOf({ kind: "open" }, asking)?.words, {
+    label: "Asks you",
+    tone: "waiting",
+  });
+  assert.equal(
+    chiefOf({ kind: "over" } as ShownTalk["state"], asking),
+    undefined,
+  );
+  assert.equal(chiefAtWork("another", about(asking).overview), undefined);
 });

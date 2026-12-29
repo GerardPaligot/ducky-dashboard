@@ -99,7 +99,7 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 
 **Up next** on the home page, **Overview**, suggests the tasks to start first, from your linked projects. It takes the open Asana tasks that are assigned to you, and the open issues that you opened or that are assigned to you. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of the task list of its project. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
 
-**Agents** shows who works on each task, with the picture and the name of the bot, and [what it still needs](#know-what-an-agent-still-needs). An agent without a bot has the logo of its tool, and what it does or its title. A dashed circle is an agent that you [planned for later](#plan-an-agent-for-later), and the line below says what it waits for. The agents that need you come first, then those that work, then the planned ones. A row shows at most three, then how many it leaves out. Select this number to see all of them. The finished agents are only counted, unless the task has no other one. **No agent** means that nobody works on the task and nobody is planned. An agent that only has the same name as the task is not there.
+**Agents** shows who works on each task, with the picture and the name of the bot, and [what it still needs](#know-what-an-agent-still-needs). An agent without a bot has the logo of its tool, and what it does or its title. A dashed circle is an agent that you [planned for later](#plan-an-agent-for-later), and the line below says what it waits for. The agents that need you come first, then those that work, then the planned ones. The [Chief of Staff](#talk-to-the-chief-of-staff-about-a-task) is one of them while it works on the task or asks you something about it. A row shows at most three, then how many it leaves out. Select this number to see all of them. The finished agents are only counted, unless the task has no other one. **No agent** means that nobody works on the task and nobody is planned. An agent that only has the same name as the task is not there.
 
 Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. The first start with [kinds of bots](#after-the-update-that-brought-the-kinds) copies it to `projects.sqlite.before-kinds`. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Removing a project keeps its links. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
@@ -334,6 +334,7 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | **Review comments**            | The [findings in Ducky](#read-the-findings), the robot comments on GitHub with [**Send to**](#send-the-findings-of-a-review-to-the-author), and the number of unresolved comments                                                                                                                                                                                                                                  |
 | **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change                                                                                                                                                                                                                                                                                                                               |
 | **Steps**                      | Each step of the workflow, who does it, and where it is                                                                                                                                                                                                                                                                                                                                                            |
+| **Plan**                       | The number of its step in the [plan of the Chief of Staff](#follow-a-plan-or-stop-it), why it is there, what it waits for and which steps wait for it, with **Try again** and **Leave out** when the step needs you                                                                                                                                                                                                |
 | **Agents**                     | The [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task), then the agents with what they still need, the planned ones and the finished ones                                                                                                                                                                                                                                            |
 | **Pull requests**              | The state of each open one, with **Merge**, **Fix CI**, **Address feedback** and **Fix conflicts** when they apply                                                                                                                                                                                                                                                                                                 |
 | **Same files as another task** | The tasks that Ducky [compared](#see-which-tasks-conflict-with-each-other) with this one                                                                                                                                                                                                                                                                                                                           |
@@ -840,7 +841,7 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - The list of tasks says **Cook is planned** and what Cook waits for, or **Cook did not start** and why. **Cook may have started** means that the start is not confirmed.
 - The task shows each planned agent, with who continues after it and what you do yourself. It is in the card, or under **Agents** when the card has something else. **Start now**, **Change** and **Cancel plan** are there too. After **Change**, you come back to the task. **See the prompt** shows what you approved.
 - If something holds the start back, such as the switch below, a tool that does not answer or no room for another agent, the card says what.
-- A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) that you approved is on its task in the same way, until it starts. **Open the plan** goes to the plan in the tab **Tasks**, where you try the step again or leave it out.
+- A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) that you approved is on its task in the same way, until it starts. **Open the plan** goes to the plan in the tab **Tasks**, and the line **Plan** says why the task is in it. If the step needs you, you can try it again or leave it out in both places.
 - To start one more agent on that task, choose **More**, then **Start another agent**. The form says who is already planned. If you plan an agent while somebody works on the task, the form says that Ducky asks you again when it is time to start.
 - The panel of what a planned agent waits for says who starts after it. A task says it under **Linked tasks**. The confirmation of a [merge](#merge-a-pull-request) does too.
 
@@ -1470,14 +1471,15 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
 
 ### Read, change and approve a plan
 
-The card of the full plan is at the top of the tab **Tasks** of the project. A plan to approve, a new version of it, or a plan with a step that needs you is also in **Needs you**. Select it there to open the card. The card of a plan to approve shows all that you need to decide, so no step is closed. All of this works from a phone and a paired device.
+The card of the full plan is at the top of the tab **Tasks** of the project. A plan to approve, a new version of it, or a plan with a step that needs you is also in **Needs you**. Select it there to open the card. All of this works from a phone and a paired device.
 
 - A plan has at most 30 steps that are not over. A step is over when it is done or left out. If the plan is too long, Ducky refuses it and tells the Chief of Staff how many steps to remove.
-- Each step has a task, a teammate, a reason, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
+- Each step has one row, with the same columns as the list of the tasks: **Task**, **Agents** and **Pull request · CI**. Its bots are **Planned**, with a dashed circle. If the task starts with a design, the bot that writes it is the first one.
+- Below the row, you read why the task is in the plan, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet. For example, the row says **After step 7 is merged**.
 - The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - If a reviewer starts [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need), the step says so.
-- In a project where [each task starts with a design](#start-each-task-with-a-design), each step says who writes it, or **Without a design** and the reason. **Change** adds the design or leaves it out.
+- In a project where [each task starts with a design](#start-each-task-with-a-design), each step shows who writes it, or says **Without a design** and the reason. **Change** adds the design or leaves it out.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
 - A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
@@ -1489,11 +1491,21 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 
 In **Overview**, a small card says [how far the plan is](#find-your-way-in-a-project). Choose **Open the plan** to see the full one, in the tab **Tasks**.
 
-Once you approved the plan, each step has one line, with its state, its task, its bot and what it waits for. A step waits, works, is in review, has an open pull request, is ready to merge, is done or needs you. Select the line to open the step, and select it again to close it. An open step has its agent, its pull request and **Open the task**. It has its direction until it starts, and its reason until it is over. If the pull request is open but not ready to merge, the step says why. A step that needs you or that is ready to merge is open at first.
+Once you approved the plan, its title says how many steps are done, such as **5 of 15 done**. The bar below it has one part for each step, with the numbers, as in **Overview**.
+
+Each step has one row, with the same columns as the list of the tasks:
+
+- **Task** has the number of the step, its title, and one state: what happens now, or what the step waits for. Select it to open the task.
+- **Agents** has who works on the task, as in the [list of the tasks](#choose-projects). A step that did not start shows its bots as **Planned**.
+- **Pull request · CI** has each pull request with the state of its CI.
+
+Only a step that needs you has a button: **Merge**, **Answer**, **Read the design**, or **Try again** with **Leave out**. If a step failed, its row says why. If its pull request is open but not ready to merge, the row says what is missing.
+
+The panel of the task has the rest, in the line **Plan**: why the task is in the plan, the direction for the agent, what the step waits for, and which steps wait for it. If the lists do not have the task, the row links to its page in Asana or GitHub, and keeps the reason.
 
 A step is done when its pull request is merged, or when its agent says that it [finished without one](#complete-a-task-that-needs-no-pull-request). If the agent asks you something, or ends without a result, the step needs you, and the steps that wait for it do not start.
 
-The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
+The steps that are over are in one line at the top, such as **12 steps done**. Select it to see their rows. A step keeps its number, and one that needs you is never in this line.
 
 Below the plan, **Not in the plan** lists the other tasks of the project. A task of the plan is not in this list before its step is over. When the plan is finished or stopped, the list has all the tasks again.
 
@@ -1502,7 +1514,7 @@ Below the plan, **Not in the plan** lists the other tasks of the project. A task
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
-- **Stop the plan** starts nothing new. The card says how many agents still work, with a link to each one. They go on unless you stop them. You cannot start the same plan again.
+- **Stop**, beside the title, starts nothing new. The card says how many agents still work, and the rows lead to them. They go on unless you stop them. You cannot start the same plan again.
 - You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. It can also add steps as others end: a plan of 10 steps with 4 that are over can get up to 24 more. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
 
@@ -1543,7 +1555,7 @@ An agent can still wait inside its turn. Ducky never guesses what it waits for:
 - **In Orca, and for Codex in Paseo**, the tool does not tell a question from a permission, or takes no answer from Ducky. The task then says where to answer.
 - **A permission** always stays with you.
 
-The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. Open the step in the card of the plan to see that the Chief of Staff answered, with a link.
+The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. While the Chief of Staff looks at it, or asks you, it is among the **Agents** of the task, in the list and in the plan.
 
 - After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step.
 - If the look fails or gives no answer, Ducky asks you.
@@ -1551,7 +1563,7 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 - While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.
 - Ducky sends nothing if the agent works again, wrote something else, or got a message from you.
 - **To go back**, choose **You**, in My team or in the project. No answer is sent after that, also when it was already written. The task then shows this answer as a suggestion.
-- **Start planned agents** holds back the looks and the messages. After **Stop the plan**, or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
+- **Start planned agents** holds back the looks and the messages. After you [stop the plan](#follow-a-plan-or-stop-it), or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
 - If Ducky cannot tell that a message arrived, it never sends it again. The workflow stops, and you look at the conversation.
 - These always stay with you: an agent that waits for a permission, that you stopped or that is not in its tool any more, an agent that ended its turn with a very long answer or with one that the tool gives only in part, work without a task such as a repair of the main branch, a pull request that you closed, and a question of a final check.
 

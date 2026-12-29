@@ -17,6 +17,7 @@ const lineIds = [
   "comments",
   "screens",
   "steps",
+  "plan",
   "agents",
   "pulls",
   "overlaps",

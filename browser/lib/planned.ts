@@ -1,5 +1,9 @@
 import { botOf } from "../../shared/bots.ts";
-import { linksTask, repositoryOf } from "../../shared/links.ts";
+import {
+  assignedTaskIds,
+  linksTask,
+  repositoryOf,
+} from "../../shared/links.ts";
 import { nobodyThere } from "../../shared/plans.ts";
 import { needsOwner, progressOf } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -13,7 +17,9 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { type NextMate } from "./step-row.ts";
 import { namesOf, startsWhen } from "./steps.ts";
+import { type ChiefAtWork } from "./talks.ts";
 import { byProgress, type Entry } from "./work.ts";
 
 // Only the overview has the plans, the bots and the launches of every project, so
@@ -192,25 +198,52 @@ export function planSummary(plan: Planned, overview: Snapshot) {
 }
 
 export type Teammate =
-  { kind: "agent"; agent: Agent } | { kind: "plan"; plan: Planned };
+  | { kind: "agent"; agent: Agent }
+  | { kind: "plan"; plan: Planned }
+  | { kind: "chief"; chief: ChiefAtWork }
+  // Of a step of a plan.
+  | { kind: "next"; next: NextMate };
 
 const rowLimit = 3;
 
 function rank(mate: Teammate) {
-  if (mate.kind === "plan") return mate.plan.state.kind === "waiting" ? 2 : 0;
-  if (needsOwner(mate.agent)) return 0;
-  return progressOf(mate.agent).kind === "working" ? 1 : 3;
+  switch (mate.kind) {
+    case "plan":
+      return mate.plan.state.kind === "waiting" ? 2 : 0;
+    case "chief":
+      return mate.chief.words.tone === "waiting" ? 0 : 1;
+    case "next":
+      return mate.next.tone === "waiting" ? 0 : 2;
+    case "agent":
+      if (needsOwner(mate.agent)) return 0;
+      return progressOf(mate.agent).kind === "working" ? 1 : 3;
+  }
+}
+
+// The agents of each task, without those that only have a similar name.
+export function workersOf(view: Snapshot) {
+  const workers = new Map<string, Agent[]>();
+  for (const agent of view.agents)
+    for (const id of assignedTaskIds(agent, view))
+      workers.set(id, [...(workers.get(id) ?? []), agent]);
+  return workers;
 }
 
 const updated = ({ updatedAt }: Agent) => Date.parse(updatedAt) || 0;
 
 // Who a row of the list shows, those that need the owner first, and how many it leaves
 // out. The finished agents are only counted, unless there is nobody else.
-export function teammatesOf(agents: Agent[], plans: Planned[]) {
+export function teammatesOf(
+  agents: Agent[],
+  plans: Planned[],
+  { chief, next = [] }: { chief?: ChiefAtWork; next?: NextMate[] } = {},
+) {
   const { left, finished } = byProgress(agents);
   const all = [
+    ...(chief ? [{ kind: "chief", chief } as const] : []),
     ...left.map((agent): Teammate => ({ kind: "agent", agent })),
     ...plans.map((plan): Teammate => ({ kind: "plan", plan })),
+    ...next.map((mate): Teammate => ({ kind: "next", next: mate })),
   ].sort((a, b) => rank(a) - rank(b));
   if (!all.length && finished.length) {
     const [agent] = finished.toSorted((a, b) => updated(b) - updated(a));

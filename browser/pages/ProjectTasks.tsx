@@ -1,19 +1,16 @@
-import {
-  ChevronRight,
-  CircleCheck,
-  CircleDashed,
-  GitPullRequest,
-} from "lucide-react";
+import { ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
 import { useState } from "react";
 import { TaskAgents } from "../components/TaskAgents.tsx";
+import { TaskColumns, TaskPulls, TaskRow } from "../components/TaskRow.tsx";
 import { TaskState } from "../components/TaskState.tsx";
 import { useProjectCosts } from "../components/useCosts.ts";
 import { costText } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { type Open } from "../lib/navigation.ts";
+import { workersOf } from "../lib/planned.ts";
 import { plannedTasks, roadmapsOf } from "../lib/steps.ts";
-import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
-import { assignedTaskIds, taskPRs } from "../../shared/links.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
+import { taskEntry } from "../lib/work.ts";
+import { taskPRs } from "../../shared/links.ts";
 import { type Cost } from "../../shared/schema/costs.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -33,7 +30,7 @@ export function ProjectTasks({
 }: {
   data: Snapshot;
   project: DuckyProject;
-  open: (entry: Entry) => void;
+  open: Open;
 }) {
   const source = project.tasks;
   const subtasks = isParentTask(source);
@@ -51,11 +48,7 @@ export function ProjectTasks({
     Open: listed.length - completed,
     Completed: completed,
   };
-  const workers = new Map<string, Agent[]>();
-  for (const agent of data.agents) {
-    for (const id of assignedTaskIds(agent, data))
-      workers.set(id, [...(workers.get(id) ?? []), agent]);
-  }
+  const workers = workersOf(data);
   const depths = new Map<string, number>();
   const hidden = new Set<string>();
   const tree = filter === "All";
@@ -83,11 +76,7 @@ export function ProjectTasks({
         ))}
       </div>
       <div className="panel">
-        <div className="project-task cols">
-          <span>{subtasks ? "Subtask" : "Task"}</span>
-          <span>Agents</span>
-          <span>Pull request · CI</span>
-        </div>
+        <TaskColumns first={subtasks ? "Subtask" : "Task"} />
         {listed.map((task) => {
           const parent = task.parentId ? byId.get(task.parentId) : undefined;
           // Without a row above it, a subtask names its parent.
@@ -107,12 +96,12 @@ export function ProjectTasks({
           const prs = taskPRs(task.id, data);
           const spent = merged?.find((m) => m.taskId === task.id);
           return (
-            <div key={task.id} className="project-task">
-              <div
-                className="task-node"
-                style={{ paddingInlineStart: Math.min(depth, 6) * 14 }}
-              >
-                {tree && parents.has(task.id) && (
+            <TaskRow
+              key={task.id}
+              depth={depth}
+              fold={
+                tree &&
+                parents.has(task.id) && (
                   <button
                     className="task-fold"
                     aria-expanded={!collapsed.has(task.id)}
@@ -128,39 +117,32 @@ export function ProjectTasks({
                   >
                     <ChevronRight />
                   </button>
-                )}
-                <button onClick={() => open(taskEntry(task))}>
-                  {task.completed ? (
-                    <CircleCheck className="done" aria-label="Completed" />
-                  ) : (
-                    <CircleDashed aria-label="Open" />
-                  )}
-                  <span>
-                    <span>{task.title}</span>
-                    <TaskState task={task} data={data} />
-                    {under && <small>Under {parent.title}</small>}
-                    {!task.completed && task.due && (
-                      <small>Due {task.due}</small>
-                    )}
-                    {task.author && <small>Opened by {task.author}</small>}
-                    {spent && <small>{mergedText(spent.cost)}</small>}
-                  </span>
-                </button>
-              </div>
-              <div>
-                <TaskAgents task={task} agents={workers.get(task.id) ?? []} />
-              </div>
-              <div>
-                {prs.map((p) => (
-                  <button key={p.url} onClick={() => open(prEntry(p))}>
-                    <GitPullRequest />
-                    <code>#{p.number}</code>
-                    {p.ci && <span className={p.ci}>{p.ci}</span>}
-                  </button>
-                ))}
-                {!prs.length && <small>No linked PR</small>}
-              </div>
-            </div>
+                )
+              }
+              lead={
+                task.completed ? (
+                  <CircleCheck className="done" aria-label="Completed" />
+                ) : (
+                  <CircleDashed aria-label="Open" />
+                )
+              }
+              title={task.title}
+              open={() => open(taskEntry(task))}
+              agents={
+                <TaskAgents
+                  task={task}
+                  agents={workers.get(task.id) ?? []}
+                  see={(line) => open(taskEntry(task), line)}
+                />
+              }
+              pulls={<TaskPulls prs={prs} none="No linked PR" />}
+            >
+              <TaskState task={task} data={data} />
+              {under && <small>Under {parent.title}</small>}
+              {!task.completed && task.due && <small>Due {task.due}</small>}
+              {task.author && <small>Opened by {task.author}</small>}
+              {spent && <small>{mergedText(spent.cost)}</small>}
+            </TaskRow>
           );
         })}
         {!counts[filter] && (

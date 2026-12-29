@@ -36,3 +36,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 12. The 14 days of a step start again each time a step of its plan is over. `movedAt` of the plan is that moment, and `changeStep` in `server/storage/roadmaps.ts` sets it. `since` does not move, because it also says which starts the owner already answered.
 13. A database restore takes the plans from the replaced database, because they say what the owner decided since. Without it, Ducky pauses all planned starts.
 14. A step that waits for more than ten others raises the format of the database to 12, also when it could only get there once the owner leaves out other steps. An older release accepts that click, and then cannot read the plan. See `mostWaits` in `server/storage/format.ts`. A restore of an older copy shortens such a wait and stops the step, so the owner checks it. It drops a proposal with one.
+
+## The page
+
+`TaskRow` in `browser/components/` is the row of a task in the list and of a step in a plan, so both have the same columns. `browser/lib/step-row.ts` says what the row of a step has: `nowOfStep` its one state, `actionOfStep` its button, `nextOfStep` the bots that have no agent yet, and `pullsOfStep` its pull requests. What the row leaves out is in `PlanStep`, the line **Plan** of the task. If no list has the task, the row keeps it.
