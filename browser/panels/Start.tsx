@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ActionState } from "../components/ActionState.tsx";
 import { NewAgent } from "../components/NewAgent.tsx";
-import { RunProject } from "../components/RunProject.tsx";
+import { RunProject, type RunPlace } from "../components/RunProject.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { accountWarning } from "../lib/launch.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -28,7 +28,7 @@ function Start({ entry }: Props) {
     entry.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
   const home = bound && data.projects?.find((p) => p.sourceId === bound);
   const [chosen, choose] = useState<string>();
-  const kept = useRef<string>(undefined);
+  const kept = useRef<RunPlace["kept"]["current"]>({});
   const places = placesFor(entry, data);
   // The project of the task wins.
   const sourceId = bound ?? (places.length === 1 ? places[0].id : chosen);

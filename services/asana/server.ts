@@ -132,33 +132,40 @@ function createTasks({
     return data;
   }
 
-  // The key is the task, its workspace and the repositories whose pull requests it links,
-  // with commas between them. No part can contain a space.
+  // The key is the task and its workspace, so the overview and each project share one read. No
+  // part can contain a space.
   const beside = byKey(
     watched(
       "linked",
-      linked(async (key): Promise<Listed | undefined> => {
-        const [id, workspaceId, repositories = ""] = key.split(" ");
+      linked(async (key): Promise<AsanaRow | undefined> => {
+        const [id, workspaceId] = key.split(" ");
         const data = await fetchTask(id, workspaceId).catch(
           (error: unknown) => {
             if (!isMissing(error)) throw error;
           },
         );
+        // One that is withheld is a failure of this read.
         if (!data) return;
-        const { task, ...rest } = toListed(data, repositories.split(","));
-        return { task: { ...task, linkedOnly: true }, ...rest };
+        checkTask(data);
+        return data;
       }),
     ),
     300,
     undefined,
     1024,
   );
+  // `names` are the repositories whose pull requests count when a task links them.
   const besideIn = (workspaceId: string, names: string[]): Linked => {
-    const key = (id: string) => [id, workspaceId, names.join()].join(" ");
+    const key = (id: string) => [id, workspaceId].join(" ");
+    const listed = (row?: AsanaRow): Listed | undefined => {
+      if (!row) return;
+      const { task, ...rest } = toListed(row, names);
+      return { task: { ...task, linkedOnly: true }, ...rest };
+    };
     return {
       due: (id, older) => beside.due(key(id), older),
-      peek: (id) => beside.peek(key(id)),
-      read: (id, late) => beside(key(id), late),
+      peek: (id) => listed(beside.peek(key(id))),
+      read: async (id, late) => listed(await beside(key(id), late)),
     };
   };
 

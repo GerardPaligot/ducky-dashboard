@@ -16,7 +16,7 @@ Ducky starts with your Mac, and [updates itself](#update-ducky) when you ask. Ke
 
 ### Repair or remove it
 
-- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns.
+- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
 - **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
 - **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data.
 
@@ -38,7 +38,7 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 
 `~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
 
-Without this file, Ducky uses its defaults. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
+Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
 ## Connect your tools
 
@@ -54,7 +54,7 @@ Ducky reads Asana with the public command `asana-cli`.
 
 1. Run `npm install --global @asana-api/cli`.
 2. Create a personal access token in the developer console of Asana.
-3. Put it in the profile of your shell, such as `~/.zshrc`: `export ASANA_ACCESS_TOKEN=…`. If your Asana config names another variable, set that one.
+3. Put it in the profile of your shell, such as `~/.zshrc`: `export ASANA_ACCESS_TOKEN=…`. If your Asana config names another variable, set that one. Its name must start with `ASANA_`.
 
 Ducky asks your login shell for the variables that start with `ASANA_`, and keeps them in memory only. After you change the token, Ducky reads it again by itself when a sign-in fails, at most once a minute. With several workspaces, Ducky can ask you [which one to read](#choose-the-asana-workspace).
 
@@ -2096,7 +2096,7 @@ If Paseo, Orca or Git does not answer, your linked projects stay in the list and
 - Actions that need the silent tool are disabled and give the reason. If the other tool also knows the project, you can start a new agent there.
 - A planned agent waits. It is not cancelled. A workflow waits too, and says for what.
 - You get no notification, and nothing appears in **Since you left**, because a tool stopped or came back.
-- The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, take it out of `DUCKY_ORCHESTRATORS` and restart Ducky.
+- The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, set `DUCKY_ORCHESTRATORS` in `.env` to the tool that stays, then run `npm run setup`.
 
 Sometimes everything answers, but not what you linked: another GitHub address or none, no workspace, or two projects with the same name. One such answer can be wrong, for example when the Mac is very busy.
 

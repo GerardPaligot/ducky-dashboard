@@ -10,6 +10,7 @@ import {
   type Rows,
 } from "../../services/github/github.fixture.ts";
 import { withoutCommit } from "../../services/github/health.fixture.ts";
+import { withServices } from "../../shared/services.ts";
 import { Withheld } from "./roles.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
@@ -1656,6 +1657,39 @@ test("linked Asana tasks share one read of what blocks them, and retry a failed 
   t.mock.timers.tick(15_000);
   assert.deepEqual(await unchecked(), [0, 0]);
   assert.equal(reads, 2);
+});
+
+test("the overview and the page of a project share one read of a linked Asana task", async () => {
+  const link = (repository: string) =>
+    `https://github.com/example/${repository}/pull/5`;
+  let reads = 0;
+  const { gate, readSources, readProjectSources } = sourcesOf(
+    async (command, args) => {
+      if (args[0] === "projects")
+        return { data: { ...project, workspace: { gid: "1" } } };
+      if (args[0] !== "tasks") return fixture(command, args);
+      if (args[1] !== "get") return { data: [] };
+      if (args.includes("81")) reads++;
+      const notes = ["app", "web"].map(link).join(" ");
+      return { data: { ...task, gid: "81", workspace: { gid: "1" }, notes } };
+    },
+  );
+  const projects = [
+    { tasks: android, repository: "example/app" },
+    { tasks: parentTask, repository: "example/web" },
+  ].map((home, i) =>
+    withServices({
+      ...{ ...home, name: "App", sourceId: "/app" + i },
+      ...{ workspaceId: "/app" + i, workspaceName: "Main" },
+    }),
+  );
+  gate.follow(projects);
+  const { tasks } = await readSources(["81"], undefined, projects);
+  assert.deepEqual(tasks[0]?.prUrls, ["app", "web"].map(link));
+  // Each project still has only the pull requests of its repository.
+  const page = await readProjectSources(android, "example/app", ["81"]);
+  assert.deepEqual(page.tasks[0]?.prUrls, [link("app")]);
+  assert.equal(reads, 1);
 });
 
 test("a related task that cannot be read does not reload the list or the other related tasks", async (t) => {

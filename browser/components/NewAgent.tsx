@@ -34,7 +34,12 @@ import { lessonProblem } from "../lib/lessons.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
-import { blockers, linkedTasks, type Entry } from "../lib/work.ts";
+import {
+  blockers,
+  linkedTasks,
+  sourceProblem,
+  type Entry,
+} from "../lib/work.ts";
 import { redOf, repairUses } from "../../shared/health.ts";
 import {
   canFixFeedback,
@@ -136,6 +141,8 @@ export function NewAgent(props: AgentProps) {
   // Without it, the run has no bot and the form asks for its work.
   const home = "home" in props ? props.home : project;
   const from = runFrom(outside, entry, data, project ?? home);
+  const unplaced = !!outside && !from.id;
+  const outage = sourceProblem(outside?.at);
   const source = draft?.source;
   const plan = draft?.plan;
   const challenge = draft?.challenge;
@@ -214,7 +221,7 @@ export function NewAgent(props: AgentProps) {
   });
   const { picked } = chosen;
   // What the owner chose, which another bot may not be able to do.
-  const [chosenUse, setUse] = useState<ProfileId>();
+  const [chosenUse, setUse] = useState(outside?.kept.current.use);
   const uses: readonly ProfileId[] =
     wanted || !picked
       ? []
@@ -248,7 +255,7 @@ export function NewAgent(props: AgentProps) {
   const [instructions, setInstructions] = useState(
     () =>
       plan?.request.instructions ??
-      outside?.kept.current ??
+      outside?.kept.current.text ??
       initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
@@ -400,7 +407,8 @@ export function NewAgent(props: AgentProps) {
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
     [settled, settled],
-    [outside && !from.id, "Choose a project."],
+    [unplaced, "Choose a project."],
+    [outage, outage],
     [existing.checking, "Looking for its author…"],
     [reuse && !agent, "Choose an agent."],
     [
@@ -596,6 +604,7 @@ export function NewAgent(props: AgentProps) {
             legend="What does the agent do?"
             cards={workCards(taskUses, plainUse, (id) => {
               setUse(id);
+              if (outside) outside.kept.current.use = id;
               run.fill(startOfRun(id, orchestrator), true);
             })}
           />
@@ -665,7 +674,7 @@ export function NewAgent(props: AgentProps) {
                 project ? instructionLimit.project : instructionLimit.global
               }
               onChange={({ target: { value } }) => {
-                if (outside) outside.kept.current = value;
+                if (outside) outside.kept.current.text = value;
                 (design.on ? design.setDirection : setInstructions)(value);
               }}
             />
@@ -676,7 +685,7 @@ export function NewAgent(props: AgentProps) {
           designer={
             design.on && design.designer.picked ? design.designer : undefined
           }
-          choice={(home ? picked && !reuse : true) ? choice : undefined}
+          choice={(home ? picked && !reuse : !unplaced) ? choice : undefined}
           agent={agent}
           worktree={worktree}
           schedule={project && schedule}
@@ -703,6 +712,11 @@ export function NewAgent(props: AgentProps) {
             )
           }
         >
+          {unplaced && (
+            <small>
+              Choose a project to see its tool, accounts and models.
+            </small>
+          )}
           {challenge && (
             <small>A second opinion cannot be planned for later.</small>
           )}

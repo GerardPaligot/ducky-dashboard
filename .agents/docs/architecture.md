@@ -123,7 +123,7 @@ Ducky uses a service for a role. The three roles are **agents**, **tasks** and *
 | `services/orca`   | Yes    |       |      |
 
 - The folder of a service has everything about it: its commands, addresses, IDs, labels, reasons of a failure, limits and sentences in the prompts.
-- `services/<folder>/index.ts` is the half for the page and the server. It has only words, IDs and addresses. `services/contract.ts` has its contract. Use only `import type` in both for the files of Ducky. The only other import is `zod`.
+- `services/<folder>/index.ts` is the half for the page and the server. It has only words, IDs and addresses. `services/contract.ts` has its contract. Use only `import type` in both for the files of Ducky. The only other imports are `zod` and `services/ways.ts`, which says how Ducky runs the command of a service.
 - `services/<folder>/server.ts` is the half that runs commands. `server/sources/roles.ts` has its contract, except for the agents, where it is `Orchestrator` in `server/orchestrators/index.ts`. The page never loads this half.
 - `services/index.ts` is the only list. Its functions find the service: `tasksOf` and `codeOf` by the form of an ID, `tasksIn` by the list of a project, `toolOf` by an agent tool.
 - `services/none/` answers for a role that [a project does not have](flows/alone.md). It is not in this list, because it is no service.

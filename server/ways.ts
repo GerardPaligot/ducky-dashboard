@@ -1,3 +1,4 @@
+import { existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { services } from "../services/index.ts";
 import { setWays, type Way } from "../services/ways.ts";
@@ -11,12 +12,22 @@ const chosen = services.flatMap(({ folder, launcher }) =>
   launcher ? [{ folder, ...launcher }] : [],
 );
 
+// Whether an older version made this database. When this version makes one, it leaves an empty
+// file beside it that says so, because the owner can remove the settings with their choice.
+// Call it before anything opens the database.
+export function isFromBefore(dbPath: string) {
+  const mark = dbPath + ".new-ways";
+  if (existsSync(dbPath)) return !existsSync(mark);
+  writeFileSync(mark, "", { mode: 0o600 });
+  return false;
+}
+
 // How Ducky runs the command of each service that can have a launcher. The first start of this
 // version decides once: an installation of before keeps the launcher that it used, and a new
-// one uses the public command. `existed` says if the database was there before this start.
+// one uses the public command.
 export function openWays(
   settings: OpenSettings,
-  existed: boolean,
+  fromBefore: boolean,
   // Only for the public command. It empties the variables of this process.
   open: (names: { prefix: string; token: string }) => Variables,
   home = homedir(),
@@ -35,7 +46,7 @@ export function openWays(
                 folder,
                 {
                   ...known[folder],
-                  launcher: existed
+                  launcher: fromBefore
                     ? { ...usual, command: expandHome(usual.command, home) }
                     : null,
                 },

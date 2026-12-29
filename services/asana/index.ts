@@ -67,7 +67,7 @@ export const asana: Service = {
   get access() {
     return way().kind === "launcher"
       ? "Check asana-cli and its Keychain access."
-      : "Set ASANA_ACCESS_TOKEN with export in the profile of your shell, such as ~/.zshrc. If your Asana config names another variable, set that one. Ducky reads it again by itself.";
+      : "Set ASANA_ACCESS_TOKEN with export in the profile of your shell, such as ~/.zshrc. If your Asana config names another variable, set that one. Its name must start with ASANA_. Ducky reads it again by itself.";
   },
   get missing() {
     return way().kind === "launcher"

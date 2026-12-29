@@ -1,6 +1,6 @@
 // `npm run setup`: installs Ducky as a service of this Mac, repairs it or removes it. This file
-// runs before `npm ci` and on an old Node, so it imports only what Node has. It checks what is
-// needed, then `setup-run.mjs` does the work.
+// runs before `npm ci` and on an old Node, so it imports only what Node has and `port.mjs`. It
+// checks what is needed, then `setup-run.mjs` does the work.
 import { spawnSync } from "node:child_process";
 import {
   accessSync,
@@ -12,6 +12,7 @@ import {
 import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runningPort } from "./port.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const words = process.argv.slice(2);
@@ -75,13 +76,16 @@ function githubProblem() {
     : "The GitHub CLI gh is not signed in. Run: gh auth login";
 }
 
-// Ducky itself can hold it.
 async function portProblem() {
   const label = `gui/${process.getuid()}/local.ducky.server`;
-  if (works("launchctl", "print", label)) return;
+  const { status, stdout } = run("launchctl", "print", label);
+  // Without a new port, a service that is there keeps its own.
+  if (status === 0 && !process.env.DUCKY_PORT) return;
   const port = process.env.DUCKY_PORT || "4179";
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
     return "DUCKY_PORT in .env is not a port. Give a number from 1 to 65535.";
+  // Ducky itself holds this one.
+  if (status === 0 && [port, undefined].includes(runningPort(stdout))) return;
   const isFree = await new Promise((resolve) => {
     const server = createServer();
     server.once("error", () => resolve(false));

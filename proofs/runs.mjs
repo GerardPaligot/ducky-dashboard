@@ -167,11 +167,21 @@ await prove(async (tools) => {
   await dialog.getByText("Choose a project.", { exact: true }).waitFor();
   await shot("project-choice");
   const text = dialog.getByRole("textbox").first();
+  // Nothing to wait for before the choice.
+  const details = dialog.locator(".launch-details");
+  await details.locator("summary").click();
+  await details.getByText(/^Choose a project to see/).waitFor();
+  assert.equal(await dialog.getByText(/Loading|is not available/).count(), 0);
+  assert.equal(await tools.provider.count(), 0);
+  await shot("project-details");
+  const use = dialog.getByRole("radio", { name: /^Find a cause/ });
+  await use.check();
   await text.fill("Keep these words");
   asked.length = 0;
   await project.selectOption("Android");
   // What the owner wrote stays, and so does the place on the page.
   assert.equal(await text.inputValue(), "Keep these words");
+  assert(await use.isChecked());
   assert(await project.evaluate((el) => el === document.activeElement));
   await narrow();
   assert(await fits(dialog));
@@ -183,4 +193,14 @@ await prove(async (tools) => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].sourceId, "p1");
   assert.match(sent[0].prompt, /Keep these words/);
+  assert.equal(sent[0].profile, "investigator");
+
+  // An outage gives its own reason.
+  const reason = "Its folder is not there.";
+  synthetic.sources[1].orchestrators = [];
+  synthetic.sources[1].outage = { reason, blocked: true };
+  await open();
+  await project.selectOption("Tools");
+  await dialog.locator(".launch-actions").getByText(reason).waitFor();
+  assert(await button("Start run").isDisabled());
 });

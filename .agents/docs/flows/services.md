@@ -24,7 +24,7 @@ Otherwise the search is refused, and the form asks the owner through `/api/task-
 
 `services/ways.ts` has the way of each service now: the public command, a launcher of the owner with its skill, or unknown. The server and the page each have their own copy. The snapshot gives it to the page without the path of the launcher.
 
-1. `server/ways.ts` reads `services.asana.launcher` in `settings.json` at the start. Absent means that nobody decided. It then saves the launcher of the skill `asana-cli` when the database existed before, and `null`, the public command, when it did not. It does not look whether the launcher is there, because a problem of today must not become a choice.
+1. `server/ways.ts` reads `services.asana.launcher` in `settings.json` at the start. Absent means that nobody decided. It then saves the launcher of the skill `asana-cli` when the database existed before, and `null`, the public command, when it did not. The owner can remove `settings.json`, so `isFromBefore` leaves the empty file `<database>.new-ways` beside a database that this version made, and the first choice comes back. It does not look whether the launcher is there, because a problem of today must not become a choice.
 2. Settings that cannot be read give unknown. No command starts, nothing is saved, the prompts say not to read Asana, and each command and overview tries again.
 3. `server/sources/commands.ts` sends each command to the service that has its own `command`. `services/asana/command.ts` starts the launcher, or `asana-cli` with the variables of `server/sources/variables.ts`. One never replaces the other, also after a failure.
 4. After a failed sign-in, the public command runs once more, only if the shell gives other variables.

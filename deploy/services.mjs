@@ -28,6 +28,9 @@ const silence = 20;
 
 export const key = join(homedir(), ".ssh", "ducky_tunnel");
 
+// How `release.mjs` ends when a launch or a message did not finish, so it stopped nothing.
+export const stillSending = 3;
+
 export const files = () => ({
   server: servicePlist(labels.server),
   tunnel: servicePlist(labels.tunnel),
@@ -153,6 +156,16 @@ export const writeServer = (env) =>
     ],
     env,
   );
+
+// The tunnel of today with another port of this Mac. One that somebody else wrote, or that has
+// this port, stays.
+export function moveTunnel(localPort = String(gatewayPort)) {
+  const { ProgramArguments: args = [] } = readService("tunnel");
+  const start = `127.0.0.1:${gatewayPort}:127.0.0.1:`;
+  const forward = args.find((text) => text.startsWith(start));
+  if (forward && forward !== start + localPort)
+    writeTunnel(args.at(-1), localPort);
+}
 
 // Gives the line that the server of the owner needs.
 export function writeTunnel(server, localPort = String(gatewayPort)) {

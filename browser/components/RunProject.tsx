@@ -2,20 +2,21 @@ import { type ReactNode } from "react";
 import { type Entry } from "../lib/work.ts";
 import { type Place } from "./Accounts.tsx";
 import { hasCode } from "../../shared/tasks.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   type DuckyProject,
   type SourceProject,
 } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 
-// Where a run starts that belongs to no project. `kept` is what the owner wrote before the
-// choice, because another project gives a new form.
+// Where a run starts that belongs to no project. `kept` is what the owner wrote and what the
+// agent does, because the choice of another project gives a new form.
 export type RunPlace = {
   at?: SourceProject;
   // The task belongs to it, so the server finds it too.
   bound: boolean;
   field?: ReactNode;
-  kept: { current?: string };
+  kept: { current: { text?: string; use?: ProfileId } };
 };
 
 // Where the form starts its agent: in the project on screen or, without one, in the place of

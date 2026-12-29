@@ -15,7 +15,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { gitId, lockReleases } from "../server/storage/release.ts";
 import { skip, until } from "./release.fixture.ts";
-import { newcomer, worktree } from "./setup.fixture.ts";
+import { freePort, newcomer, worktree } from "./setup.fixture.ts";
 
 type Newcomer = Awaited<ReturnType<typeof newcomer>>;
 
@@ -259,7 +259,9 @@ describe("setup", { concurrency: 6, skip }, () => {
     f.publish("one", { broken: picky });
     assert.ok((await f.setup()).ok);
     const before = readFileSync(f.plist("server"), "utf8");
-    const bad = { DUCKY_ASANA_WORKSPACE: "bad", DUCKY_RELEASE_SECONDS: "4" };
+    // The old service needs its time to start again, also on a busy Mac. The bad one ends
+    // much earlier, because its process stops.
+    const bad = { DUCKY_ASANA_WORKSPACE: "bad", DUCKY_RELEASE_SECONDS: "60" };
     const failed = await f.setup([], bad);
     assert.equal(failed.ok, false);
     assert.match(failed.text, /runs again with the old service/);
@@ -273,6 +275,74 @@ describe("setup", { concurrency: 6, skip }, () => {
     assert.match(unread.text, /cannot read .*Nothing changed/);
     assert.equal(readFileSync(f.plist("server"), "utf8"), "<plist");
     assert.equal(await f.page(), "one");
+  });
+
+  test("A repair during a launch stops nothing, also with another port", async (t) => {
+    const f = await newcomer(t);
+    f.publish("one", { sending: 1 });
+    assert.ok((await f.setup()).ok);
+    const file = readFileSync(f.plist("server"), "utf8");
+    for (const more of [
+      { DUCKY_ASANA_WORKSPACE: "7" },
+      { DUCKY_PORT: String(await freePort()) },
+    ]) {
+      const refused = await f.setup([], more);
+      assert.equal(refused.ok, false);
+      assert.match(
+        refused.text,
+        /did not finish[^]*Ducky still runs as before/,
+      );
+      assert.doesNotMatch(refused.text, /failed/);
+      assert.equal(readFileSync(f.plist("server"), "utf8"), file);
+    }
+    assert.equal(await f.page(), "one");
+    assert.deepEqual(f.starts(), ["one"]);
+    assert.deepEqual(f.calls(), ["bootstrap " + labels[0]]);
+  });
+
+  test("Another port is checked before Ducky stops", async (t) => {
+    const f = await newcomer(t);
+    f.publish("one");
+    assert.ok((await f.setup()).ok);
+    const file = readFileSync(f.plist("server"), "utf8");
+    const busy = createServer().listen(0, "127.0.0.1");
+    await once(busy, "listening");
+    t.after(() => busy.close());
+    const { port } = busy.address() as { port: number };
+    const refused = await f.setup([], { DUCKY_PORT: String(port) });
+    assert.equal(refused.ok, false);
+    assert.match(
+      refused.text,
+      /^Another program uses the port \d+\.[^\n]*\nNothing changed\.\n$/,
+    );
+    assert.equal(readFileSync(f.plist("server"), "utf8"), file);
+    assert.deepEqual(f.starts(), ["one"]);
+    const free = String(await freePort());
+    const moved = await f.setup([], { DUCKY_PORT: free });
+    assert.ok(moved.ok, moved.text);
+    assert.equal(await f.page(free), "one");
+  });
+
+  test("The tunnel follows another port for the paired devices", async (t) => {
+    const f = await newcomer(t);
+    f.publish("one");
+    assert.ok((await f.setup()).ok);
+    const remote = ["https://ducky.example.com", "user@server"];
+    const prepared = await f.start(join(f.ducky, "deploy/remote.mjs"), remote)
+      .done;
+    assert.ok(prepared.ok, prepared.text);
+    const forward = (port: string) => [
+      "127.0.0.1:4180:127.0.0.1:" + port,
+      "user@server",
+    ];
+    for (const port of ["4180", "4190"]) {
+      const done = await f.setup([], { DUCKY_REMOTE_PORT: port });
+      assert.ok(done.ok, done.text);
+      // What runs, and not only what the file says.
+      assert.deepEqual(f.told("tunnel").args.slice(-2), forward(port));
+      assert.equal(f.told("server").env.DUCKY_REMOTE_PORT, port);
+    }
+    assert.deepEqual(f.loaded().sort(), labels);
   });
 
   test("Nothing changes during an update", async (t) => {

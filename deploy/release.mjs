@@ -56,6 +56,7 @@ import {
   repositoryName,
   sameRepository,
 } from "../shared/schema/updates.ts";
+import { runningPort } from "./port.mjs";
 import {
   labels,
   live,
@@ -63,6 +64,7 @@ import {
   printed,
   isLoaded,
   readService as readFile,
+  stillSending,
   unload,
 } from "./services.mjs";
 
@@ -332,13 +334,13 @@ const portOf = (service) => service.EnvironmentVariables?.DUCKY_PORT ?? 4179;
 // that it is still sending. A release older than this rule reports none.
 async function quiet(service) {
   enter("restart");
+  const port = runningPort(printed(labels.server)) ?? portOf(service);
   const until = Date.now() + waitSeconds * 1000;
   while (Date.now() < until) {
     try {
-      const response = await fetch(
-        `http://127.0.0.1:${portOf(service)}/api/update`,
-        { signal: AbortSignal.timeout(5000) },
-      );
+      const response = await fetch(`http://127.0.0.1:${port}/api/update`, {
+        signal: AbortSignal.timeout(5000),
+      });
       if (!response.ok || !(await response.json())?.sending) return;
     } catch (error) {
       if (error.name !== "TimeoutError") return;
@@ -347,6 +349,7 @@ async function quiet(service) {
   }
   throw new Problem(
     "A launch or a message did not finish, so Ducky did not restart. Nothing changed.",
+    { exitCode: stillSending },
   );
 }
 
@@ -665,7 +668,7 @@ try {
   }
   if (!known) throw error;
   console.error(error.message);
-  process.exitCode = 1;
+  process.exitCode = error.facts?.exitCode ?? 1;
 } finally {
   if (lock) {
     // The Mac must not run a finished update again when it restarts.

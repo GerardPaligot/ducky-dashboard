@@ -65,6 +65,9 @@ const label = file ? basename(file, ".plist") : target.split("/").at(-1);
 if (command === "print") {
   if (!existsSync(at(label))) process.exit(113);
   const pid = existsSync(at(label) + ".pid") ? readFileSync(at(label) + ".pid", "utf8") : "";
+  const { env } = JSON.parse(readFileSync(at(label), "utf8"));
+  const variables = Object.entries(env).map(([name, value]) => "\\t\\t" + name + " => " + value + "\\n");
+  console.log("\\tenvironment = {\\n" + variables.join("") + "\\t}");
   if (pid && runs(Number(pid))) console.log("\\tpid = " + pid);
   process.exit(0);
 }
@@ -79,7 +82,9 @@ if (command === "bootout") {
   if (existsSync(at(label))) process.exit(5);
   const service = JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" }));
   // Only the variables of the file, as for the real service.
-  const told = { args: service.ProgramArguments, cwd: service.WorkingDirectory, env: { ...service.EnvironmentVariables, HOME: process.env.HOME }, keeps: service.KeepAlive ?? false };
+  // Nothing connects: the tunnel only waits.
+  const args = service.ProgramArguments.map((text) => text.replace('exec /usr/bin/ssh "$@"', "exec cat >/dev/null"));
+  const told = { args, cwd: service.WorkingDirectory, env: { ...service.EnvironmentVariables, HOME: process.env.HOME }, keeps: service.KeepAlive ?? false };
   writeFileSync(at(label), JSON.stringify(told));
   const log = openSync(service.StandardErrorPath, "a");
   const child = spawn(process.execPath, [process.argv[1], "keep", label], { detached: true, stdio: ["ignore", log, log] });
@@ -167,6 +172,9 @@ export async function pretendMac(t: TestContext) {
       existsSync(join(live, "current"))
         ? basename(readlinkSync(join(live, "current")))
         : undefined,
+    // What launchd read of the file at its last start.
+    told: (name: "server" | "tunnel") =>
+      JSON.parse(readFileSync(join(state, "local.ducky." + name), "utf8")),
     page: async (port = env.DUCKY_PORT) =>
       (await fetch(`http://127.0.0.1:${port}/`)).text(),
   };

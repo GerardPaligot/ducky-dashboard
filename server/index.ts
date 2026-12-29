@@ -1,6 +1,6 @@
 import { guard } from "./sources/guard.ts";
 import { createLimits } from "./sources/limits.ts";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -24,11 +24,11 @@ import { createVariables } from "./sources/variables.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/sources.ts";
 import { openSettings, settingsFile } from "./storage/settings.ts";
-import { openWays } from "./ways.ts";
+import { isFromBefore, openWays } from "./ways.ts";
 
 mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
 // Before anything opens it, which makes it.
-const existed = existsSync(dbPath);
+const fromBefore = isFromBefore(dbPath);
 const chosen = z
   .array(orchestratorId)
   .min(1)
@@ -60,7 +60,7 @@ if (
 const failures = createFailureLog();
 const limits = createLimits();
 const settings = openSettings(settingsFile(dbPath));
-const ways = openWays(settings, existed, (names) =>
+const ways = openWays(settings, fromBefore, (names) =>
   createVariables({
     ...names,
     env: process.env,

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { wayOf } from "../services/ways.ts";
 import { createCommands } from "./sources/commands.ts";
 import { openSettings, UnreadableSettings } from "./storage/settings.ts";
-import { openWays } from "./ways.ts";
+import { isFromBefore, openWays } from "./ways.ts";
 
 const usual = "/home/sample/.agents/skills/asana-cli/scripts/asana-agent";
 
@@ -69,6 +69,25 @@ test("A new home uses the public command, and stays with it", async () => {
   assert.deepEqual(w.saved(), { services: { asana: { launcher: null } } });
   assert.deepEqual(w.started, ["asana-cli"]);
   assert.deepEqual(wayOf("asana"), { kind: "public" });
+});
+
+test("Without its settings, each installation returns to its first way", () => {
+  const db = (name: string) => join(folder("ways"), name);
+  const old = db("old.sqlite");
+  writeFileSync(old, "");
+  const own = db("new.sqlite");
+  // The first start of this version, then one after the owner removed the settings.
+  for (const [path, launcher] of [
+    [old, { command: usual, skill: "asana-cli" }],
+    [own, null],
+  ] as const) {
+    for (const _ of [1, 2]) {
+      const w = world();
+      w.open(isFromBefore(path));
+      assert.deepEqual(w.saved(), { services: { asana: { launcher } } });
+      writeFileSync(path, "");
+    }
+  }
 });
 
 test("Settings that cannot be read save nothing and start no command, until they can", async () => {

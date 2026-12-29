@@ -33,8 +33,10 @@ import {
   labels,
   live,
   load,
+  moveTunnel,
   readService,
   serverEnv,
+  stillSending,
   unload,
   writeFile,
   writeServer,
@@ -54,12 +56,14 @@ function finishAnyway() {
   for (const signal of ["SIGINT", "SIGHUP"]) process.on(signal, () => {});
 }
 
-async function release(command) {
+async function exitOf(command) {
   const args = [here("release.mjs"), command];
   const child = spawn(process.execPath, args, { stdio: "inherit" });
   const [code] = await once(child, "close");
-  return code === 0;
+  return code;
 }
+
+const release = async (command) => (await exitOf(command)) === 0;
 
 // Another release would change the same files. `release.mjs` takes the lock itself.
 function isBusy() {
@@ -92,15 +96,34 @@ async function forgetInterrupted() {
   rmSync(current, { force: true });
 }
 
+const isAtWork = () =>
+  no("Another run is at work, so this one changed nothing more.");
+
+function putBack(old) {
+  const file = files().server;
+  if (old === undefined) rmSync(file, { force: true });
+  else writeFile(file, old);
+}
+
+// Nothing stopped, so nothing has to start.
+function goOn(old) {
+  const lock = lockReleases(live, 5000);
+  if (!lock) return isAtWork();
+  try {
+    putBack(old);
+  } finally {
+    lock.close();
+  }
+  return no("Ducky still runs as before. To try again: npm run setup");
+}
+
 // Everything is as before a failed run. Only this file knows if it was the first one.
 async function cleanUp(before, old) {
   const lock = lockReleases(live, 5000);
-  if (!lock)
-    return no("Another run is at work, so this one changed nothing more.");
-  const file = files().server;
+  if (!lock) return isAtWork();
   if (before && old !== undefined) {
     lock.close();
-    writeFile(file, old);
+    putBack(old);
     return (await release("restart"))
       ? no("The repair failed. Ducky runs again with the old service.")
       : no("The repair failed. The old service is back, but it does not work.");
@@ -110,8 +133,7 @@ async function cleanUp(before, old) {
     await unload(labels.server);
     // Only the link. The data and the versions stay.
     if (!before) rmSync(current, { force: true });
-    if (old === undefined) rmSync(file, { force: true });
-    else writeFile(file, old);
+    putBack(old);
   } finally {
     lock.close();
   }
@@ -137,12 +159,14 @@ export async function install() {
     (name) => name !== "PATH" && kept[name] === env[name],
   );
   if (names.length) say(`Kept from the old service: ${names.join(", ")}`);
-  if (!(await release(before ? "restart" : "latest")))
-    return cleanUp(before, old);
+  const code = await exitOf(before ? "restart" : "latest");
+  if (code === stillSending) return goOn(old);
+  if (code !== 0) return cleanUp(before, old);
   recordServices(live, here("mac-services.mjs"));
   const ready = `Ducky is ready at http://127.0.0.1:${env.DUCKY_PORT ?? 4179}/`;
   if (existsSync(files().tunnel))
     try {
+      moveTunnel(env.DUCKY_REMOTE_PORT);
       await unload(labels.tunnel);
       load("tunnel");
     } catch {
