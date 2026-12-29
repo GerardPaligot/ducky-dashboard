@@ -1,5 +1,5 @@
 import { hasCode } from "../../shared/tasks.ts";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   coversLast,
   decisionsIn,
@@ -27,6 +27,7 @@ import {
   timeText,
 } from "../lib/results.ts";
 import { Brought } from "./Brought.tsx";
+import { LastAnswers } from "./LastAnswers.tsx";
 import { Figure, ProjectCosts } from "./ProjectCosts.tsx";
 import { Fact, Periods, ResultState } from "./Results.tsx";
 import { useProjectCosts } from "./useCosts.ts";
@@ -253,7 +254,21 @@ function TheWorkflow({ results, project, days }: Shown) {
   );
 }
 
-function TheChief({ results, project, days }: Shown) {
+function TheChief({
+  results,
+  project,
+  days,
+  asked,
+}: Shown & {
+  // The owner came for the last answers.
+  asked: boolean;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    heading.current?.scrollIntoView({ block: "start" });
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const found = decisionsIn(results, project.id, days);
   const { agreed, alone, answered, ask, back, checks } = found;
   const { merge, merged, review, unanswered } = found;
@@ -275,7 +290,9 @@ function TheChief({ results, project, days }: Shown) {
   ];
   return (
     <section aria-label="The Chief of Staff">
-      <h2>The Chief of Staff</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        The Chief of Staff
+      </h2>
       {checks ? (
         <div className="panel decisions">
           <p>{counted(checks, "final check")} started in these days.</p>
@@ -290,6 +307,7 @@ function TheChief({ results, project, days }: Shown) {
       ) : (
         <p className="empty">No final check started in these days.</p>
       )}
+      <LastAnswers project={project} />
     </section>
   );
 }
@@ -299,9 +317,12 @@ function TheChief({ results, project, days }: Shown) {
 export function ProjectResults({
   project,
   hasBots,
+  toAnswers,
 }: {
   project: DuckyProject;
   hasBots: boolean;
+  // Whether to show the last answers of the final check first.
+  toAnswers: boolean;
 }) {
   const [days, setDays] = useState<ProjectDays>(30);
   const { data, error, refetch } = useResults(project.id);
@@ -327,7 +348,7 @@ export function ProjectResults({
             />
           )}
           <TheWorkflow {...shown} />
-          <TheChief {...shown} />
+          <TheChief {...shown} asked={toAnswers} />
         </>
       )}
       {!data && (

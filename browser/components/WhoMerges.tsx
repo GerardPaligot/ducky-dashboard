@@ -1,29 +1,26 @@
-import { closedNames, codeServices } from "../../services/index.ts";
-import { ArrowUpRight, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { asksOnly, decidesAlone } from "../../shared/asking.ts";
 import { chiefOf, choiceOf } from "../../shared/blocked.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
-import {
-  guarded,
-  guardLimit,
-  type CheckHistory,
-} from "../../shared/schema/checks.ts";
+import { guarded, guardLimit } from "../../shared/schema/checks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
-import { runItem } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
-import { FinalCheck } from "./FinalChecks.tsx";
+import { Choose } from "./Choose.tsx";
+import { Explain } from "./Explain.tsx";
 
-// Who merges the finished work of a project, and what helps the owner to decide it.
+// Who merges the finished work of a project, and what always needs the owner.
 export function WhoMerges({
   project,
   checked,
+  seeAnswers,
 }: {
   project: DuckyProject;
   // Whether a teammate does the final check.
   checked: boolean;
+  // They are in the tab Results.
+  seeAnswers?: () => void;
 }) {
   const { data, show } = useDucky();
   const { act, busy, error } = useWorkflowChange();
@@ -33,40 +30,24 @@ export function WhoMerges({
   const decided = [sourceId, teamId].some((id) =>
     choiceOf(data.workflows?.answering, id),
   );
-  const history = data.workflows?.history?.find((h) => h.sourceId === sourceId);
+  const hasAnswers = data.workflows?.history?.some(
+    (h) => h.sourceId === sourceId,
+  );
   return (
     <>
-      <label>
-        Who merges?
-        <select
-          value={by}
-          // Without a final check, only the way back stays open.
-          disabled={!checked && by === "you"}
-          onChange={(e) => {
-            if (busy) return;
-            if (e.target.value === "lead") show({ kind: "merging", project });
-            else act({ type: "merging", sourceId, by: "you" });
-          }}
-        >
-          {Object.entries(mergerNames).map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <small>
-        {!checked
-          ? "Ducky merges nothing without a final check. Choose its bot first."
-          : by === "you"
-            ? "The Chief of Staff decides if the work is finished. Then the task is ready to merge, and you choose Merge. Ducky merges nothing by itself."
-            : `The Chief of Staff decides if the work is finished, and Ducky merges it. Choose You to stop this. No merge starts after that, also when the answer was already given. Ducky also completes a ${closedNames()} whose result needs no pull request.`}
-      </small>
-      {checked && (
-        <small>
-          {decidesAlone} {asksOnly}
-        </small>
-      )}
+      <Choose
+        name="Who merges?"
+        options={[
+          { value: "you", name: mergerNames.you },
+          { value: "lead", name: mergerNames.lead, disabled: !checked },
+        ]}
+        value={by}
+        choose={(by) => {
+          if (busy) return;
+          if (by === "lead") show({ kind: "merging", project });
+          else act({ type: "merging", sourceId, by });
+        }}
+      />
       {/* Once, for a project where the Chief of Staff already merges. */}
       {by === "lead" && !decided && chiefOf(data.bots, sourceId) && (
         <section className="offer" aria-label="Answers to blocked agents">
@@ -97,52 +78,13 @@ export function WhoMerges({
           {error.message}
         </p>
       )}
-      {history && <History history={history} />}
+      {hasAnswers && (
+        <button className="inline-action" onClick={seeAnswers}>
+          See the last answers of the final check
+        </button>
+      )}
       {(checked || by === "lead") && <Guard sourceId={sourceId} />}
     </>
-  );
-}
-
-function History({
-  history: { agreed, alone, last, merge },
-}: {
-  history: CheckHistory;
-}) {
-  const { card, open } = useDucky();
-  return (
-    <section className="check-history" aria-label="Last answers">
-      <h4>
-        {last.length === 1
-          ? "The last answer"
-          : `The last ${last.length} answers`}
-      </h4>
-      <p>
-        {alone} of {last.length} {alone === 1 ? "was" : "were"} decided without
-        you.{" "}
-        {merge
-          ? `${merge} ${merge === 1 ? "answer was" : "answers were"} Merge until now. You merged ${agreed} of them without asking for a change.`
-          : "No answer was Merge until now."}
-      </p>
-      {last.map(({ check, pull, runId, title }) => {
-        const entry = card(runItem(runId));
-        return (
-          <FinalCheck key={check.requestId} check={check} title={title}>
-            {entry ? (
-              <button
-                className="inline-action"
-                onClick={() => open(entry, "decisions")}
-              >
-                Open its task
-              </button>
-            ) : (
-              <a href={pull.url} target="_blank" rel="noreferrer">
-                Open #{pull.number} <ArrowUpRight />
-              </a>
-            )}
-          </FinalCheck>
-        );
-      })}
-    </section>
   );
 }
 
@@ -170,16 +112,10 @@ function Guard({ sourceId }: { sourceId: string }) {
   };
   return (
     <section className="guard" aria-label="Ducky always asks you">
-      <h4>Ducky always asks you before it merges</h4>
-      <p>
-        A change in{" "}
-        <code>
-          {codeServices()
-            .map((s) => s.guarded)
-            .join(" or ")}
-        </code>
-        , a deleted test, and a change of these files:
-      </p>
+      <span className="name-about">
+        <h4>Ducky always asks you before it merges</h4>
+        <Explain of="guard" />
+      </span>
       {paths.length > 0 && (
         <ul>
           {paths.map((p) => (
@@ -223,11 +159,6 @@ function Guard({ sourceId }: { sourceId: string }) {
           {problem ?? error!.message}
         </p>
       )}
-      <small>
-        <code>server/storage/</code> is everything in this folder.{" "}
-        <code>*</code> is a part of a name, so <code>*.sql</code> is every SQL
-        file. <code>**</code> is any folders.
-      </small>
     </section>
   );
 }

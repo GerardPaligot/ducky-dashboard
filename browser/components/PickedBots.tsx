@@ -99,13 +99,11 @@ export function TeamNotes({
       {commenting && team.bots.some((b) => b.comments) && (
         <CommenterNote {...commenting} short />
       )}
-      {lostSteps(from, left, { inDucky: from.place.in === "ducky", stays }).map(
-        (step) => (
-          <p key={step} className="waiting">
-            {step}
-          </p>
-        ),
-      )}
+      {lostSteps(from, left, stays).map((step) => (
+        <p key={step} className="waiting">
+          {step}
+        </p>
+      ))}
       {conditions.map(({ bot, rule }) => (
         <p key={bot.id}>
           {bot.name} reviews only when {conditionOf(rule)}.

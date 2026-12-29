@@ -6,7 +6,9 @@ import { teamName } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../lib/follow.ts";
 import { pageHash } from "../lib/navigation.ts";
+import { counted } from "../lib/results.ts";
 import { useAsk } from "../lib/team.ts";
+import { Explain, Over } from "./Explain.tsx";
 import { Differences, ProjectEffect } from "./TeamEffects.tsx";
 
 // Absent for a project that does not follow My team.
@@ -220,26 +222,35 @@ export function WorkflowStanding({
   sourceId: string;
   standing: Standing;
 }) {
-  if (!link.ownWorkflow)
-    return (
-      <p className="muted">
-        This workflow follows {teamName}. Who merges stays your choice for this
-        project. Who answers a blocked agent has its own setting below.
-      </p>
-    );
   return (
-    <section className="panel following" aria-label={teamName}>
-      <p>
-        This project has its own workflow. A change of {teamName} does not
-        change it.
-        {workflow.length
-          ? ` This is ${teamName}, then this project:`
-          : " It is the same for now."}
-      </p>
-      <Differences list={workflow} />
-      <div className="team-actions">
-        <FollowAgain sourceId={sourceId} />
-      </div>
+    <section className="workflow-standing" aria-label={teamName}>
+      <b>{link.ownWorkflow ? "Changed here" : `Follows ${teamName}`}</b>
+      {link.ownWorkflow ? (
+        <>
+          {workflow.length ? (
+            <Over
+              button={
+                <button className="secondary">
+                  {counted(workflow.length, "difference")}
+                </button>
+              }
+            >
+              <p>This is {teamName}, then this project:</p>
+              <Differences list={workflow} />
+            </Over>
+          ) : (
+            <span className="muted">The same for now</span>
+          )}
+          <FollowAgain sourceId={sourceId} />
+        </>
+      ) : (
+        <>
+          <Explain of="following" />
+          <a className="secondary" href={pageHash(teamName)}>
+            Open {teamName}
+          </a>
+        </>
+      )}
     </section>
   );
 }

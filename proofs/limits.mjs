@@ -5,6 +5,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { readable } from "./lib/steps.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const upTo = (most) => Array.from({ length: most }, (_, i) => String(i + 1));
 const timer = "projects/recipes/tasks/example%2Frecipes%2341";
@@ -18,10 +19,7 @@ const parts = ({ page, map, now }) => ({
     "Several agents at the same time can make the Mac slow.",
     { exact: true },
   ),
-  opens: map.getByRole("listitem", {
-    name: "A pull request opens",
-    exact: true,
-  }),
+  review: workflowIn(page).line("Review"),
   panel: now,
   hash: () => new URL(page.url()).hash,
   saved: () => page.getByText("Limit saved").waitFor(),
@@ -215,7 +213,8 @@ await proveDemo(async (demo) => {
 // The limits of a project, and the trigger that is full.
 await proveDemo(async (demo) => {
   const { page, base, map, tabs, narrow, wide } = demo;
-  const { running, reviewing, opens, saved } = parts(demo);
+  const { running, reviewing, review, saved } = parts(demo);
+  const { onOff } = workflowIn(page);
   const views = areaViewsOf(demo);
   const visit = async (project) => {
     await page.goto("about:blank");
@@ -225,13 +224,15 @@ await proveDemo(async (demo) => {
 
   // Also when its workflow is off, or when it has no bots.
   await visit("browser");
-  await map.locator("h2 code").getByText("Off").waitFor();
+  await onOff("Off");
+  await review.open();
   assert.equal(await running.inputValue(), "same");
   assert.deepEqual(await optionsOf(running), ["Same as the Mac", ...upTo(20)]);
   assert.equal(await reviewing.inputValue(), "6");
   assert.deepEqual(await optionsOf(reviewing), upTo(10));
   await visit("notes");
   await map.getByText("This project has no bots yet.").first().waitFor();
+  await review.open();
   assert.equal(await reviewing.count(), 0);
   await running.selectOption("1");
   await saved();
@@ -242,6 +243,7 @@ await proveDemo(async (demo) => {
 
   // The number of reviewers cannot go below those that are there.
   await visit("recipes");
+  await review.open();
   assert.equal(await reviewing.inputValue(), "6");
   assert.deepEqual(await optionsOf(reviewing), [
     "1 · Remove 1 first",
@@ -251,11 +253,9 @@ await proveDemo(async (demo) => {
     await reviewing.locator("option:disabled").allTextContents(),
     ["1 · Remove 1 first"],
   );
-  await opens.getByText("It takes up to 6 bots").waitFor();
-  const full = opens.getByText(
-    "“A pull request opens” is full, because “Reviewers for one task” is 2. Remove a bot first, or choose a higher number.",
+  const full = review.area.getByText(
+    "“Review” is full, because “Reviewers for one task” is 2. Remove a bot first, or choose a higher number.",
   );
-  const adding = opens.getByRole("combobox", { name: /^Add a bot/ });
   for (const [resize, name] of [
     [wide, "computer"],
     [narrow, "phone"],
@@ -265,31 +265,22 @@ await proveDemo(async (demo) => {
     await reviewing.selectOption("2");
     await saved();
     await full.waitFor();
-    assert.deepEqual(await optionsOf(adding), ["Full"]);
-    await opens.getByText("It takes up to 2 bots").waitFor();
-    if (name === "computer") {
-      await map
-        .locator(".workflow-bot")
-        .filter({ hasText: "Quiet taster" })
-        .dragTo(opens.locator(".slot"));
-      await opens.getByRole("alert").waitFor();
-      // It says so once.
-      assert.equal(await full.count(), 1);
-      assert.equal(await opens.locator(".chosen-bot").count(), 2);
-      await views("full", map, opens);
-    }
+    // The others wait for a place, and those that review can still leave.
+    assert(await review.bot("Quiet taster").isDisabled());
+    assert(await review.bot("Taster").isEnabled());
+    if (name === "computer") await views("full", map, review.at);
     await reviewing.selectOption("10");
-    await opens.getByText("It takes up to 10 bots").waitFor();
     await full.waitFor({ state: "detached" });
     await later(page.locator(".toast"), { state: "hidden" });
   }
   await wide();
   // More than three fit now.
   for (const label of ["Quiet taster", "Inspector"]) {
-    await adding.selectOption({ label });
-    await opens.getByRole("button", { name: "Remove " + label }).waitFor();
+    await review.bot(label).click();
+    await page.getByText("Workflow saved").waitFor();
+    await later(page.locator(".toast"), { state: "hidden" });
   }
-  assert.equal(await opens.locator(".chosen-bot").count(), 4);
+  assert.equal(await review.chosen().count(), 4);
   assert.equal((await optionsOf(reviewing))[2], "3 · Remove 1 first");
 });
 
@@ -297,7 +288,7 @@ await proveDemo(async (demo) => {
 await prove(async (tools) => {
   const { page, base, map, dialog, button, tabs, shot, narrow, wide, fits } =
     tools;
-  const { running, reviewing, opens, hash } = parts(tools);
+  const { running, reviewing, review, hash } = parts(tools);
   const root = "/work/app";
   const [id, twin] = [crypto.randomUUID(), crypto.randomUUID()];
   const coder = bot(root, "Coder");
@@ -435,6 +426,7 @@ await prove(async (tools) => {
   for (const project of [id, twin]) {
     await visit(`projects/${project}/workflow`);
     assert.equal(await running.inputValue(), "1");
+    await review.open();
     assert.equal(await reviewing.inputValue(), "10");
   }
   assert.equal((await optionsOf(reviewing))[5], "6 · Remove 4 first");
@@ -462,10 +454,12 @@ await prove(async (tools) => {
   assert.equal(hash(), `#projects/${id}/workflow`);
 
   // Ten reviewers, on a phone too.
-  assert.equal(await opens.locator(".chosen-bot").count(), 10);
-  await opens.scrollIntoViewIfNeeded();
+  await review.stateIs("10 bots");
+  await review.open();
+  assert.equal(await review.chosen().count(), 10);
+  await review.at.scrollIntoViewIfNeeded();
   assert(await fits(map));
-  await shot("ten-in-trigger-phone");
+  await shot("ten-in-line-phone");
   await wide();
   await visit(`projects/${id}/tasks/42`);
   await button("Start").click();

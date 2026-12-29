@@ -5,10 +5,10 @@ import { useId, useRef, useState } from "react";
 import {
   alwaysNote,
   alwaysReviews,
-  conditionOf,
   examplesOf,
   exceptDocumentation,
   ruleOf,
+  ruleState,
   skippedOf,
 } from "../../shared/rules.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -20,92 +20,105 @@ import {
   rule as ruleSchema,
   type Rule,
 } from "../../shared/schema/rules.ts";
-import { useAt } from "../../shared/workflows-bots.ts";
+import { comparesDesign, useAt } from "../../shared/workflows-bots.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
+import { Choose } from "./Choose.tsx";
+import { Explain } from "./Explain.tsx";
 
-// When each reviewer of a project reviews. One of them always does.
-export function ReviewRules({
+const onlyDesigned = "Only for a task with a design.";
+
+// When a reviewer reviews, as a state that a click changes. One of them always does.
+export function ReviewRule({
   project,
+  bot,
   reviewers,
 }: {
   project: DuckyProject;
-  reviewers: Bot[];
-}) {
-  const first = alwaysReviews(reviewers.map((b) => useAt("review", b.kind)));
-  return reviewers.map((bot, i) => (
-    <ReviewRule key={bot.id} {...{ project, bot }} locked={i === first} />
-  ));
-}
-
-function ReviewRule({
-  project,
-  bot,
-  locked,
-}: {
-  project: DuckyProject;
   bot: Bot;
-  locked: boolean;
+  reviewers: Bot[];
 }) {
   const { data } = useDucky();
   const { sourceId } = project;
+  const first = alwaysReviews(reviewers.map((b) => useAt("review", b.kind)));
   const saved = ruleOf(data.workflows?.rules, sourceId, bot.id);
-  const [drafting, setDrafting] = useState(false);
-  const choice = useRef<HTMLSelectElement>(null);
+  const designed = comparesDesign(bot.kind);
+  const [open, setOpen] = useState(false);
+  const [drafting, setDrafting] = useState(!!saved);
+  const state = useRef<HTMLButtonElement>(null);
   // The button that was used goes away with the form.
   const close = () => {
-    setDrafting(false);
-    choice.current?.focus();
+    setOpen(false);
+    state.current?.focus();
   };
   const { act, busy, error } = useWorkflowChange({ done: close });
-  const save = (rule?: Rule) =>
-    act({ type: "rule", sourceId, botId: bot.id, rule });
+  const save = (rule?: Rule) => {
+    if (!busy) act({ type: "rule", sourceId, botId: bot.id, rule });
+  };
+  if (reviewers.indexOf(bot) === first)
+    return (
+      <>
+        <span className="rule-state">
+          {designed ? "With a design" : "Always"}
+        </span>
+        <small>
+          {!designed
+            ? alwaysNote(bot.name)
+            : reviewers.length > 1
+              ? onlyDesigned
+              : `${onlyDesigned} Another task gets no review.`}
+        </small>
+      </>
+    );
   return (
-    <section
-      className="review-rule"
-      aria-label={"When " + bot.name + " reviews"}
-    >
-      <h4>{bot.name}</h4>
-      <label>
-        When does it review?
-        <select
-          ref={choice}
-          disabled={locked}
-          value={!locked && (drafting || saved) ? "when" : "always"}
-          onChange={(e) => {
-            if (busy) return;
-            if (e.target.value === "when") setDrafting(true);
-            else if (saved) save();
-            else setDrafting(false);
-          }}
+    <>
+      <button
+        ref={state}
+        type="button"
+        className="secondary rule-state"
+        aria-expanded={open}
+        aria-label={`When ${bot.name} reviews: ${ruleState(saved)}`}
+        onClick={() => {
+          setDrafting(!!saved);
+          setOpen(!open);
+        }}
+      >
+        {ruleState(saved)}
+        <Pencil />
+      </button>
+      {designed && <small>{onlyDesigned}</small>}
+      {open && (
+        <section
+          className="review-rule"
+          aria-label={"When " + bot.name + " reviews"}
         >
-          <option value="always">Always</option>
-          <option value="when">Only when</option>
-        </select>
-      </label>
-      {locked ? (
-        <small>{alwaysNote(bot.name)}</small>
-      ) : drafting ? (
-        <Draft {...{ project, saved, busy, save }} cancel={close} />
-      ) : (
-        saved && (
-          <>
-            <p>It reviews only when {conditionOf(saved)}.</p>
-            <button className="secondary" onClick={() => setDrafting(true)}>
-              <Pencil />
-              Change when it reviews
-            </button>
-          </>
-        )
+          <Choose
+            name="When does it review?"
+            explain={<Explain of="rules" />}
+            options={[
+              { value: "always", name: "Always" },
+              { value: "when", name: "Only when" },
+            ]}
+            value={drafting ? "when" : "always"}
+            choose={(value) => {
+              if (value === "when") setDrafting(true);
+              else if (saved) save();
+              else setDrafting(false);
+            }}
+          />
+          {drafting && (
+            <Draft {...{ project, saved, busy, save }} cancel={close} />
+          )}
+          {error && (
+            <p role="alert" className="failed">
+              {error.message}
+            </p>
+          )}
+        </section>
       )}
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
-    </section>
+    </>
   );
 }
 
@@ -144,7 +157,7 @@ function Draft({
   const [lines, setLines] = useState(() => String(saved?.lines ?? ""));
   const found = ruleIn(files, lines);
   const rule = typeof found === "object" ? found : undefined;
-  const helpId = useId();
+  const [filesId, linesId] = [useId(), useId()];
   return (
     <form
       onSubmit={(e) => {
@@ -152,19 +165,20 @@ function Draft({
         if (rule && !busy) save(rule);
       }}
     >
-      <label className="review-files">
-        A changed file is in this list
-        <textarea
-          autoFocus
-          aria-describedby={helpId}
-          rows={5}
-          placeholder={"server/\n*.sql"}
-          autoCapitalize="none"
-          spellCheck={false}
-          value={files}
-          onChange={(e) => setFiles(e.target.value)}
-        />
-      </label>
+      <span className="name-about">
+        <label htmlFor={filesId}>A changed file is in this list</label>
+        <Explain of="files" />
+      </span>
+      <textarea
+        id={filesId}
+        autoFocus
+        rows={5}
+        placeholder={"server/\n*.sql"}
+        autoCapitalize="none"
+        spellCheck={false}
+        value={files}
+        onChange={(e) => setFiles(e.target.value)}
+      />
       <button
         type="button"
         className="secondary"
@@ -173,14 +187,13 @@ function Draft({
         <FileX />
         Everything except documentation
       </button>
-      <small id={helpId}>
-        One file or folder on each line. <code>server/</code> is everything in
-        this folder. <code>*</code> is a part of a name, so <code>*.sql</code>{" "}
-        is every SQL file. A <code>!</code> in front takes files away.
-      </small>
-      <label>
-        At least this many lines changed
+      <div className="rule-lines">
+        <span className="name-about">
+          <label htmlFor={linesId}>At least this many lines changed</label>
+          <Explain of="lines" />
+        </span>
         <input
+          id={linesId}
           type="number"
           inputMode="numeric"
           min={1}
@@ -188,11 +201,7 @@ function Draft({
           value={lines}
           onChange={(e) => setLines(e.target.value)}
         />
-      </label>
-      <small>
-        Added and removed lines count together. With a list and a number, both
-        must be true.
-      </small>
+      </div>
       {typeof found === "string" && (
         <p role="alert" className="failed">
           {found}

@@ -92,6 +92,7 @@ export const sample: Service = {
     ownerOf: (repository) => nameOf(repository).split("/")[0],
     url: urlOf,
     commitUrl: (repository, commit) => `${urlOf(repository)}/commits/${commit}`,
+    fileUrl: (repository, path) => `${urlOf(repository)}/files/${path}`,
     pull: {
       url: (repository, number) => `${urlOf(repository)}/changes/${number}`,
       isUrl: (url) => url.match(changes)?.[0] === url,

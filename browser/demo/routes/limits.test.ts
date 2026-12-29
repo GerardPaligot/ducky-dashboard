@@ -26,7 +26,7 @@ test("a limit that the server refuses changes nothing in the demo", async () => 
     ],
     [
       409,
-      "“A pull request opens” has 2 bots. Remove 1 first.",
+      "“Review” has 2 bots. Remove 1 first.",
       { type: "reviewers", sourceId, reviewers: 1 },
     ],
   ])

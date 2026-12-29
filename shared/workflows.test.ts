@@ -447,9 +447,9 @@ test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("conflicts", solver), undefined);
   assert.match(
     misfit("conflicts", reviewer)!,
-    /has conflicts.*an Implementer.*Bot 2 is a Reviewer/,
+    /Conflicts.*an Implementer.*Bot 2 is a Reviewer/,
   );
-  assert.match(misfit("fix", reviewer)!, /A review has findings.*Bot 2/);
+  assert.match(misfit("fix", reviewer)!, /Findings.*Bot 2/);
   // Every kind that can post its findings fits, so not Interrogate.
   assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "simplifier")), undefined);
@@ -459,7 +459,7 @@ test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", bot(5, "security-reviewer")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Designer, Documenter or Guardian. Bot 5 is a Challenger.",
+    "“Review” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Designer, Documenter or Guardian. Bot 5 is a Challenger.",
   );
 });
 

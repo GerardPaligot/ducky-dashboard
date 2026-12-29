@@ -160,6 +160,7 @@ export function DesignStep({
           <input
             type="checkbox"
             role="switch"
+            className="switch"
             checked={on}
             onChange={(e) => want(e.target.checked)}
           />

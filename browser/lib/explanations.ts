@@ -1,0 +1,169 @@
+import { closedNames, codeName, codeServices } from "../../services/index.ts";
+import { changeLimit } from "../../shared/approval.ts";
+import {
+  cameBack,
+  mostPulls,
+  weeklyPulls,
+} from "../../shared/schema/lessons.ts";
+import { teamName } from "../../shared/team.ts";
+
+export type Explanation = {
+  // What it is about, for the name of its button.
+  name: string;
+  // At most 40 words. The guide has the rest.
+  text: string;
+  // Its chapter in the guide.
+  chapter?: string;
+};
+
+const code = codeName();
+const alone = `use-a-project-without-${code.toLowerCase()}`;
+
+// What the page says only behind an icon.
+export const explanations = {
+  workflow: {
+    name: "the workflow",
+    text: "When a bot finishes, the next one starts by itself. Off stops this for new work, and every conflict fix, final check and merge. A started task keeps its review and its fixes. Other changes apply to the next tasks.",
+    chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  teamWorkflow: {
+    name: "the workflow",
+    text: `The projects that follow ${teamName} have this workflow, and its switch. A change applies to their next tasks, after you confirm it.`,
+    chapter: "set-up-your-team-once",
+  },
+  following: {
+    name: `following ${teamName}`,
+    text: `A change of the workflow in ${teamName} changes it here too. Who merges and who approves a design stay the choice of this project.`,
+    chapter: "set-up-your-team-once",
+  },
+  running: {
+    name: "the limit of agents",
+    text: "How many agents Ducky runs by itself in this project: its workflows and its planned agents, also when the workflow is off. An agent that you start does not count.",
+    chapter: "choose-how-many-agents-run-at-the-same-time",
+  },
+  design: {
+    name: "the design",
+    text: "An Architect writes a design first. Once it is approved, the bot that writes the code follows it. Without an Architect here, each task starts with the code.",
+    chapter: "start-each-task-with-a-design",
+  },
+  approval: {
+    name: "the approval",
+    text: `The Chief of Staff reads the task, the design and its code. It approves, asks for changes at most ${changeLimit} times, or asks you. You can always approve or stop a design yourself.`,
+    chapter: "choose-who-approves-a-design",
+  },
+  code: {
+    name: "the code",
+    text: "You choose this bot when you start a task. When it finishes without a failure, the next step starts.",
+    chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  localCode: {
+    name: "the code",
+    text: "You choose this bot when you start a task. When it finishes, Ducky asks it to run the checks of the project and to commit on its own branch. Nobody pushes it.",
+    chapter: alone,
+  },
+  pull: {
+    name: "the pull request",
+    text: "By itself, the bot that wrote the code opens it when Ducky asks. Otherwise, the workflow waits until you choose Open PR.",
+    chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  summary: {
+    name: "the summary",
+    text: "The pull request says how many findings were fixed, and why the others were not. It names no bot.",
+    chapter: "the-summary-in-the-pull-request",
+  },
+  review: {
+    name: "the review",
+    text: "The reviewers start together, or in groups when there is not enough room. Ducky waits for all of them.",
+    chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  place: {
+    name: "where the bots review",
+    text: `On ${code}, your team sees each comment of the bots. In Ducky first, they review and fix the work on this Mac. Your team then gets one finished pull request, and CI starts later.`,
+    chapter: "review-in-ducky-before-the-pull-request",
+  },
+  rules: {
+    name: "when each bot reviews",
+    text: "A reviewer can start only when the change needs it. Select its rule to change it.",
+    chapter: "skip-a-reviewer-that-the-change-does-not-need",
+  },
+  files: {
+    name: "this list",
+    text: "One file or folder on each line. server/ is everything in this folder. * is a part of a name, so *.sql is every SQL file. A ! in front takes files away.",
+    chapter: "skip-a-reviewer-that-the-change-does-not-need",
+  },
+  lines: {
+    name: "the changed lines",
+    text: "Added and removed lines count together. With a list and a number, both must be true.",
+  },
+  reviewers: {
+    name: "the number of reviewers",
+    text: "How many bots can review one task. A new number applies to the next tasks.",
+    chapter: "choose-how-many-bots-review-a-pull-request",
+  },
+  findings: {
+    name: "the findings",
+    text: "When every reviewer has finished, this bot gets all the findings in one message. It fixes them, or says why not.",
+    chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  final: {
+    name: "the final check",
+    text: "The Chief of Staff reads the task, the changes, CI and every comment, and changes nothing. Then the work is ready to merge, goes back to a bot, or waits for your answer.",
+    chapter: "end-with-a-final-check",
+  },
+  localFinal: {
+    name: "the final check",
+    text: "The Chief of Staff reads the task, the changes and every finding, and changes nothing. Then the work is finished, goes back to a bot, or waits for your answer.",
+    chapter: "end-with-a-final-check",
+  },
+  ci: {
+    name: "a failed CI",
+    text: "When the final check sends the work back because CI failed, this bot gets it.",
+    chapter: "end-with-a-final-check",
+  },
+  merge: {
+    name: "the merge",
+    text: `With the Chief of Staff, Ducky merges after its final check, and completes a ${closedNames()} that needs no pull request. Choose You to stop this. No merge starts after that.`,
+    chapter: "let-ducky-merge",
+  },
+  localMerge: {
+    name: "the end of the work",
+    text: "The work stays on this Mac, on its own branch. Ducky sees by itself when the default branch has it. After a squash, choose Done on the task.",
+    chapter: alone,
+  },
+  guard: {
+    name: "what always asks you",
+    text: `A change in ${codeServices()
+      .map((s) => s.guarded)
+      .join(
+        " or ",
+      )} and a deleted test always ask you. In your list, server/storage/ is a folder, *.sql is every SQL file, and ** is any folders.`,
+    chapter: "let-ducky-merge",
+  },
+  conflicts: {
+    name: "the conflicts",
+    text: "This bot starts when the pull request of a task gets conflicts, until it is merged. Ducky starts it at most three times for one pull request.",
+    chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  blocked: {
+    name: "a blocked agent",
+    text: "An agent can fail, or stop before its step is done. The Chief of Staff reads its work and answers it, or asks you when the choice is yours. You read the answers later.",
+    chapter: "let-the-chief-of-staff-answer-a-blocked-agent",
+  },
+  teamBlocked: {
+    name: "a blocked agent",
+    text: `This is for each project with Same as ${teamName}. A project without a Chief of Staff stays on You.`,
+    chapter: "let-the-chief-of-staff-answer-a-blocked-agent",
+  },
+  lessons: {
+    name: "the rules from the reviews",
+    text: `An agent reads the comments of the bots on the last merged pull requests, ${mostPulls} at most. It proposes rules for the mistakes that came back in ${cameBack} of them. You decide about each one.`,
+    chapter: "ask-an-agent-to-learn",
+  },
+  weekly: {
+    name: "every week",
+    text: `Ducky starts it by itself, at most once a week, when ${weeklyPulls} pull requests were merged since the last time. It counts in the limits of agents, and waits for a free place and for its account.`,
+    chapter: "ask-an-agent-to-learn",
+  },
+} satisfies Record<string, Explanation>;
+
+export type ExplanationId = keyof typeof explanations;

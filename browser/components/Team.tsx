@@ -61,6 +61,7 @@ export function Team({
             <input
               type="checkbox"
               role="switch"
+              className="switch"
               checked={follow}
               onChange={(e) => setFollow(e.target.checked)}
             />
@@ -114,7 +115,7 @@ export function Team({
               branch on this Mac. Nobody pushes it, and you merge it yourself.
             </p>
           )}
-          {placeable && <PlaceChoice short place={place} choose={setPlace} />}
+          {placeable && <PlaceChoice place={place} choose={setPlace} />}
           {conditional.map(({ bot: { id, name }, rule }) => (
             <div key={id} className="reviews-when">
               <p id={ruleId + id}>

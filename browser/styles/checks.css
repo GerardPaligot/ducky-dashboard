@@ -54,10 +54,6 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.workflow .decisions li {
-  display: list-item;
-  padding: 0;
-}
 .decisions li + li {
   margin-top: 4px;
 }
@@ -67,17 +63,13 @@
 .because small::after {
   content: ": ";
 }
-.workflow small + small {
-  margin-top: 6px;
-}
-.workflow .offer {
+.line-content .offer {
   display: block;
-  margin-block: 10px;
   padding: 10px 12px;
   border: 1px solid var(--stroke);
   border-radius: 6px;
 }
-.offer p {
+.line-content .offer p {
   margin-bottom: 8px;
 }
 .merge-risks {
@@ -99,16 +91,16 @@ label.merge-answers {
   width: auto;
   margin: 0;
 }
-.trigger > b + label {
-  margin-top: 10px;
+.check-history {
+  margin-top: 12px;
+  padding: 12px 18px;
 }
-.workflow :is(.check-history, .guard) {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--stroke);
-}
-.workflow :is(.check-history, .guard) h4 {
+.check-history h3 {
   font-weight: 560;
+}
+.check-history > p {
+  margin-block: 4px 8px;
+  color: var(--mid);
 }
 .check-history a {
   display: inline-flex;
@@ -124,13 +116,13 @@ label.merge-answers {
   color: var(--accent);
   font-size: 12px;
 }
-.workflow .guard ul {
+.guard ul {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-block: 8px;
 }
-.workflow .guard li {
+.guard li {
   display: flex;
   align-items: center;
   max-width: 100%;

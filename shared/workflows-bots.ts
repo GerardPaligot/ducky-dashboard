@@ -23,9 +23,8 @@ import {
 
 export type Trigger = {
   id: TriggerId;
+  // Its line on the page.
   title: string;
-  // The same in a project that reviews in Ducky.
-  localTitle?: string;
   // What it asks for. A bot fits if its kind has one of them.
   uses: ProfileId[];
   // The agent that wrote the code can do it too.
@@ -40,14 +39,13 @@ export const triggers: Trigger[] = [
   {
     // Before the code. The approval of its design starts the bot that writes it.
     id: "design",
-    title: "A task starts",
+    title: "Design",
     uses: [designJob],
     author: false,
   },
   {
     id: "review",
-    title: "A pull request opens",
-    localTitle: "The work is committed",
+    title: "Review",
     // The next trigger needs its comments.
     uses: profiles.map((p) => p.id).filter(canPost),
     author: false,
@@ -55,20 +53,20 @@ export const triggers: Trigger[] = [
   },
   {
     id: "fix",
-    title: "A review has findings",
+    title: "Findings",
     uses: ["review-fixer"],
     author: true,
   },
   {
     // It reads the finished work, and changes nothing.
     id: "final",
-    title: "Everything else ended",
+    title: "Final check",
     uses: ["final-checker"],
     author: false,
   },
   {
     id: "conflicts",
-    title: "A pull request has conflicts",
+    title: "Conflicts",
     uses: ["conflict-fixer"],
     author: true,
   },
@@ -87,12 +85,7 @@ export const workflowOf = (workflows: Workflow[] = [], sourceId: string) =>
 
 const triggerOf = (id: TriggerId) => triggers.find((t) => t.id === id)!;
 
-// What the owner reads about a trigger, also in a project that reviews in Ducky.
-export const titleOf = ({ localTitle, title }: Trigger, inDucky: boolean) =>
-  (inDucky && localTitle) || title;
-
-export const titleAt = (id: TriggerId, inDucky: boolean) =>
-  titleOf(triggerOf(id), inDucky);
+export const titleAt = (id: TriggerId) => triggerOf(id).title;
 
 // Without a code service, nothing has conflicts on a pull request.
 export const triggersFor = (stays: boolean) =>
@@ -107,14 +100,10 @@ export const comparesDesign = (kind: KindId) =>
   reviewsArchitecture(useAt("review", kind));
 
 // Why a trigger refuses a bot.
-export function misfit(
-  id: TriggerId,
-  bot: Pick<Bot, "name" | "kind">,
-  inDucky = false,
-) {
+export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "kind">) {
   const { uses } = triggerOf(id);
   if (useAt(id, bot.kind)) return;
-  const needs = `“${titleAt(id, inDucky)}” needs ${kindsWith(uses)}.`;
+  const needs = `“${titleAt(id)}” needs ${kindsWith(uses)}.`;
   return bot.name === kindOf(bot.kind).name
     ? needs
     : `${needs} ${bot.name} is ${aKind(bot.kind)}.`;
@@ -197,14 +186,8 @@ export const designRequest = (
 });
 
 // Why a trigger that takes several bots refuses one more.
-export function noPlace(
-  id: TriggerId,
-  bot: Bot,
-  chosen: Bot[],
-  most: number,
-  inDucky = false,
-) {
-  const title = titleAt(id, inDucky);
+export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[], most: number) {
+  const title = titleAt(id);
   if (chosen.some((b) => b.id === bot.id))
     return `${bot.name} is already in “${title}”.`;
   if (chosen.length >= most) {
@@ -214,10 +197,5 @@ export function noPlace(
 }
 
 // Why a number of reviewers is too low for the bots that review now.
-export function removeFirst(bots: number, most: number, inDucky = false) {
-  const title = titleOf(
-    triggers.find((t) => t.several)!,
-    inDucky,
-  );
-  return `“${title}” has ${bots} bots. Remove ${bots - most} first.`;
-}
+export const removeFirst = (bots: number, most: number) =>
+  `“${titleAt("review")}” has ${bots} bots. Remove ${bots - most} first.`;

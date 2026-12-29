@@ -3,6 +3,7 @@ import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { press } from "./lib/team.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const focused = (target) =>
   target.evaluate((el) => el === document.activeElement);
@@ -258,10 +259,12 @@ const none = proveDemo(async (demo) => {
   await saved();
   await off("Tasks").getByText("You write each piece of work").waitFor();
   await tabs.getByText("Workflow").click();
-  const place = map.getByRole("region", { name: "Where the bots review" });
-  await place.getByText("This is the only choice").waitFor();
-  assert.equal(await place.getByRole("switch").count(), 0);
-  await place.scrollIntoViewIfNeeded();
+  const workflow = workflowIn(page);
+  const review = workflow.line("Review");
+  await review.open();
+  await review.says("This is the only choice");
+  assert.equal(await workflow.line("Pull request").at.count(), 0);
+  assert.equal(await workflow.line("Conflicts").at.count(), 0);
   await shot("only-in-ducky-light");
 
   // The folder still has its origin, so the code can come back.
@@ -273,7 +276,8 @@ const none = proveDemo(async (demo) => {
   await shot("code-back-light");
   await saved();
   await off("Code").getByText("GitHub", { exact: true }).waitFor();
-  await place.getByRole("combobox").waitFor();
+  await review.open();
+  await review.choice("Where do the bots review?").is("On GitHub");
 });
 
 // A service that fails is on the projects that use it, and nowhere else.

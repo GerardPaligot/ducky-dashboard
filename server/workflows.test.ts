@@ -1582,7 +1582,7 @@ test("A trigger refuses a bot that does not fit or is not in the project", async
     });
   const wrong = await save({ review: [uuid(3)] });
   assert.equal(wrong.status, 409);
-  assert.match(wrong.body.error, /A pull request opens.*Bot 3/);
+  assert.match(wrong.body.error, /“Review”.*Bot 3/);
   assert.equal((await save({ fix: uuid(77) })).status, 409);
   assert.equal((await save({ sourceId: "/elsewhere" })).status, 403);
   assert.equal((await w.post("workflows", { type: "save" })).status, 400);
