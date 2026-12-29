@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   cannotWork,
   countWords,
@@ -16,9 +17,14 @@ import {
   whyStuck,
   withSteps,
 } from "./designs.ts";
-import { launchPrompt } from "./launch.ts";
+import { launchPrompt, withoutSkill } from "./launch.ts";
+import { messages } from "./prompts.fixture.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
-import { type LaunchRequest } from "./schema/launch.ts";
+import {
+  instructionLimit,
+  type LaunchRequest,
+  promptLimit,
+} from "./schema/launch.ts";
 import { withServices } from "./services.ts";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
@@ -109,6 +115,53 @@ test("A builder follows the design in the same worktree, and never names the fil
   ])
     assert.match(text, rule);
   assert.doesNotMatch(text, /worktree starts at|shared with other agents/);
+});
+
+test("A builder starts with its skill, and its design comes first", () => {
+  const design = { kind: "follow" } as const;
+  for (const [provider, start] of [
+    ["claude", "/dstack:auto Build the approved design"],
+    ["codex", "$dstack:auto Build the approved design"],
+  ] as const)
+    for (const profile of ["auto", "perf-improver"] as const) {
+      const text = prompt({ design, profile, provider });
+      assert.ok(text.startsWith(start), text);
+      assert.match(
+        text,
+        /rules of this message come before those of the skill .* takes the place of its steps that look for a design, compare several or give the code to another agent\. .* steps to check the work stay, and so do those to open the pull request/,
+      );
+    }
+  // The other uses have no skill, so nothing speaks of one.
+  assert.doesNotMatch(prompt({ design, profile: "custom" }), /dstack|skill/);
+  assert.doesNotMatch(
+    prompt({ design: { kind: "without" } }),
+    /come before those of the skill/,
+  );
+});
+
+test("Without the skill, the prompt of a builder is the one from before it", () => {
+  const now = messages();
+  const digest = (text: string) =>
+    createHash("sha256").update(text).digest("hex").slice(0, 16);
+  // From the last release where a design took the place of the skill.
+  for (const [name, known] of [
+    ["auto, follow", "a2d30c8a118d4203"],
+    ["perf-improver, follow", "3cee22b3356ac923"],
+  ])
+    assert.equal(digest(withoutSkill(now.get(name)!)), known, name);
+});
+
+test("The longest instructions of a builder fit in its prompt with a design", () => {
+  for (const profile of ["auto", "perf-improver"] as const) {
+    const { length } = prompt({
+      ...{ design: { kind: "follow" }, profile },
+      bot: {
+        id: projectId,
+        instructions: "x".repeat(instructionLimit.project),
+      },
+    });
+    assert.ok(length < promptLimit.project, `${profile}: ${length}`);
+  }
 });
 
 test("Without a design, the builder works from the task and hears of no file", () => {

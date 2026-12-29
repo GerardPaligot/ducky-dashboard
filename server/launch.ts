@@ -21,6 +21,7 @@ import {
   unreadCommenter,
   worktreeReasons,
   longestPrompt,
+  withoutSkill,
 } from "../shared/launch.ts";
 import { reviewedHere } from "../shared/local.ts";
 import { repairUses } from "../shared/health.ts";
@@ -995,7 +996,12 @@ export async function launch(
     // Only Ducky filled in the approved prompt. An update can word it in another way.
     if (findings && open!.join() !== planning.sending?.join())
       return error(502, changed);
-  } else if (expected !== prompt && !planning.asApproved)
+  } else if (
+    expected !== prompt &&
+    !planning.asApproved &&
+    // Approved before a builder with a design had its skill.
+    !(planning.approvedSteps && withoutSkill(expected) === prompt)
+  )
     return error(
       409,
       findings

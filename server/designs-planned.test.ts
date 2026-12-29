@@ -1,8 +1,9 @@
 import "../testing/setup.ts";
-import { uuid } from "./workflows.fixture.ts";
+import { unfilled, uuid } from "./workflows.fixture.ts";
 import {
   approval,
   approving,
+  file,
   plan as text,
   readers,
   refused,
@@ -22,7 +23,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { approvePath } from "../shared/approval.ts";
-import { cannotWork } from "../shared/designs.ts";
+import { cannotWork, fileBlank } from "../shared/designs.ts";
+import { withoutSkill } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 
 // A start of the form with a design, that waits for another agent.
@@ -65,6 +67,49 @@ test("A planned start with a design starts its designer, then its builder once",
   await s.observe();
   await s.observe();
   assert.deepEqual(startedIn(s), [s.ids.design, s.ids.build]);
+  assert.match(s.builds()[0].prompt, /^\$dstack:auto Build the approved/);
+});
+
+test("A planned start from before the update keeps its prompt without the skill, and starts", async (t) => {
+  const s = await studio(t);
+  const { build } = await planned(s);
+  const older = withoutSkill(build.prompt);
+  assert.match(older, /^Build the approved design/);
+  s.sql("UPDATE plans SET record=json_set(record,'$.request.prompt',?)", older);
+  s.end("earlier");
+  await s.observe();
+  await s.observe();
+  assert.deepEqual(startedIn(s), [s.ids.design]);
+  s.write(text());
+  s.rest();
+  await s.observe();
+  assert.equal((await s.approve()).status, 200);
+  assert.equal(
+    unfilled(s.builds()[0].prompt),
+    older.replaceAll(fileBlank, file),
+  );
+});
+
+test("Only a missing skill is accepted, and only in a start that was approved before", async (t) => {
+  const s = await studio(t);
+  const { request, build } = s.form();
+  const older = withoutSkill(build.prompt);
+  const answer = await s.send({
+    ...{ type: "start", request },
+    build: { ...build, prompt: older },
+  });
+  refused(answer, 409, /prompt would now be different/);
+  await planned(s);
+  s.sql(
+    "UPDATE plans SET record=json_set(record,'$.request.prompt',?)",
+    older.replace("#1", "#2"),
+  );
+  s.end("earlier");
+  await s.observe();
+  await s.observe();
+  assert.deepEqual(startedIn(s), []);
+  const [{ state }] = (await s.read()).plans!.list;
+  assert.match(JSON.stringify(state), /prompt would now be different/);
 });
 
 test("A planned start whose designer nobody confirmed starts nothing again", async (t) => {
@@ -178,9 +223,38 @@ test("A step starts with a design, and what waits for it waits for its code", as
   const { launchId } = await l.step(1);
   assert.deepEqual(launched(l), [design.id, launchId]);
   assert.equal(await l.states(), "1 working, 2 waiting");
+  assert.match(
+    l.w.state.started[1].prompt,
+    /^\$dstack:auto Build the approved design/,
+  );
   await l.w.restart();
   await l.look();
   assert.equal(launched(l).length, 2);
+});
+
+test("A step that was approved before the update keeps its prompt without the skill, and starts", async (t) => {
+  const l = await plans(t);
+  await l.propose([step(1)]);
+  const { id } = (await l.proposed())!;
+  const { prompts } = (await l.w.get(`roadmaps/${id}/prompts`)).body.steps[0];
+  await l.ok("plans", { type: "pause", paused: true });
+  assert.equal((await l.approve()).status, 200);
+  const older = withoutSkill(prompts[1].prompt);
+  assert.match(older, /^Build the approved design/);
+  l.w.sql(
+    "UPDATE roadmaps SET record=json_set(record,'$.steps[0].launch.prompt',?)",
+    older,
+  );
+  await l.w.restart();
+  await l.ok("plans", { type: "pause", paused: false });
+  await l.look();
+  await l.write(1);
+  await l.approveDesign();
+  const { path } = await l.designOf(1);
+  assert.equal(
+    unfilled(l.w.state.started.at(-1)!.prompt),
+    older.replaceAll(fileBlank, path),
+  );
 });
 
 test("A plan whose designer started cannot be cancelled", async (t) => {
