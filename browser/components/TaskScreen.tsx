@@ -246,6 +246,7 @@ export function TaskScreen({
             stage={shown}
             subject={live.subject}
             change={lineChange}
+            see={see}
             open={opened.includes(id)}
             read={read.includes(id)}
             toggle={() => toggle(id)}

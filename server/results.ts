@@ -3,6 +3,7 @@
 import { pullAt, pullsProblem, repositoryOf } from "../shared/links.ts";
 import { codeName, codeOf } from "../services/index.ts";
 import { chatJobs } from "../shared/chat.ts";
+import { timesAsked } from "../shared/final.ts";
 import { type Findings, type Thread } from "../shared/findings.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { agentIdOf, agentOf, hasRested } from "../shared/launches.ts";
@@ -778,7 +779,7 @@ export function createResults(
         ...{ pull: run.pull?.number, startedAt: run.createdAt },
         waited: lengthOf([...holds, ...asked]),
         asked: lengthOf(asked).you,
-        sentBack: sent.length - words,
+        sentBack: sent.length - words - timesAsked(run),
         conflicts: (run.next.conflicts?.requestIds ?? []).filter((id) =>
           launchOf.has(id),
         ).length,
@@ -809,12 +810,16 @@ export function createResults(
       { number, url }: NonNullable<Run["pull"]>,
       { repository, sourceId }: DuckyProject,
       stamp?: string,
+      // What the code service just said, if the caller read it.
+      known?: Findings,
     ) {
       const key = url.toLowerCase();
       if (!stamp || results.pull(key)?.stamp !== stamp) {
-        const found = await services.readFindings(
-          ...([repository, number, "", "fresh"] as const),
-        );
+        const found =
+          known ??
+          (await services.readFindings(
+            ...([repository, number, "", "fresh"] as const),
+          ));
         await see(key, sourceId, found, stamp);
       }
       return findingsOf(key).flatMap(({ id, launch, review }) => {

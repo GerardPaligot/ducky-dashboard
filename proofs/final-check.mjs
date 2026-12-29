@@ -149,7 +149,7 @@ await proveDemo(async (demo) => {
   const history = last.getByRole("region", { name: "Last answers" });
   await history
     .getByText(
-      "5 answers were Merge until now. You merged 3 of them without asking for a change.",
+      "6 answers were Merge until now. You merged 3 of them without asking for a change.",
     )
     .waitFor();
   assert.equal(await history.locator("details").count(), 10);

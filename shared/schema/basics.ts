@@ -10,3 +10,17 @@ export const resourceId = text
 export const id = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}$/);
 
 export const commitId = text.regex(/^[a-f0-9]{40}$/);
+
+// No control and no invisible character, such as one that turns the direction of the text.
+// Only an emoji can join two of its parts.
+export const visible = String.raw`(?:[^\p{Cc}\p{Cf}\u2028\u2029]|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))`;
+
+export const oneLineOf = (longest: number) =>
+  text
+    .trim()
+    .min(1)
+    .max(longest)
+    .regex(
+      RegExp(`^${visible}*$`, "u"),
+      "Use one line without control or invisible characters.",
+    );

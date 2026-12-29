@@ -291,6 +291,7 @@ export function StepList({
           </small>
         </>
       )}
+      <small>When a bot starts, Ducky adds how to send its report.</small>
       <Added
         prompts={[...list, ...back, conflicts].flatMap(
           (step) => step?.prompt ?? [],

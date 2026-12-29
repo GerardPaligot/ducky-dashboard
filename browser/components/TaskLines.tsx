@@ -20,6 +20,7 @@ import {
   askersOf,
   familyOf,
   historyOf,
+  lastCommitOf,
   runWords,
   screensOf,
   workOf,
@@ -48,7 +49,8 @@ import { Overlaps } from "./Overlaps.tsx";
 import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
 import { Publish } from "./Publish.tsx";
 import { ResultHistory } from "./ResultCard.tsx";
-import { type PartProps } from "./RunCard.tsx";
+import { Reports } from "./Reports.tsx";
+import { type CardProps, type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
 import { Deeds } from "./Talk.tsx";
@@ -60,7 +62,11 @@ import { byHandOn, RunNotes, RunSteps } from "./TaskWorkflow.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
-type Props = PartProps & { drafts: Drafts; planning: Planning };
+type Props = PartProps & {
+  drafts: Drafts;
+  planning: Planning;
+  see: CardProps["see"];
+};
 
 type Shown = { title: string; Content: ComponentType<Props> };
 
@@ -72,6 +78,11 @@ const lines: Record<LineId, Shown> = {
       design && <DesignReview key={design.id} design={design} />,
   },
   decisions: { title: "Decisions", Content: DecisionsLine },
+  reports: {
+    title: "Reports",
+    Content: ({ subject }) =>
+      subject.run && <Reports run={subject.run} last={lastCommitOf(subject)} />,
+  },
   comments: { title: "Review comments", Content: CommentsLine },
   screens: {
     title: "Screens",
@@ -145,7 +156,7 @@ export function TaskLine({
   );
 }
 
-function DecisionsLine({ drafts, stage, subject }: Props) {
+function DecisionsLine({ drafts, see, stage, subject }: Props) {
   const { completion, design, earlier, run, talk } = subject;
   return (
     <>
@@ -163,7 +174,13 @@ function DecisionsLine({ drafts, stage, subject }: Props) {
           ))}
         </>
       )}
-      {run?.checks && <FinalChecks checks={run.checks} />}
+      {run?.checks && (
+        <FinalChecks
+          checks={run.checks}
+          reports={run.reports}
+          seeReports={see("reports")}
+        />
+      )}
       <BlockedAgents {...{ design, run }} />
       {talk && <Deeds actions={talk.actions} />}
     </>

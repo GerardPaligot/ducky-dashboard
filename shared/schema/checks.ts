@@ -45,6 +45,14 @@ export const decisions = z
 // that fixes CI.
 const target = z.enum(["findings", "ci"]);
 
+export const pointLimits = { count: 8, length: 300 };
+
+// What a reviewer has to check, because nobody did.
+const points = z
+  .array(words.max(pointLimits.length))
+  .min(1)
+  .max(pointLimits.count);
+
 export type Target = z.infer<typeof target>;
 
 // What the findings are worth, with any answer. `judged` in `results.ts` reads it later, so
@@ -84,6 +92,18 @@ export const verdict = z.discriminatedUnion("answer", [
     toTry: words.optional(),
     findings,
   }),
+  // A proof is missing. The work comes back to another check after it.
+  z.strictObject({
+    answer: z.literal("review"),
+    commit: commitId,
+    points,
+    // A reviewer of the workflow, by the request ID of its step. Without one, the bot that
+    // fixes the findings, or the author, checks the points.
+    reviewer: z.uuid().optional(),
+    reason: words,
+    decisions,
+    findings,
+  }),
 ]);
 
 export type Verdict = z.infer<typeof verdict>;
@@ -121,8 +141,12 @@ export const checkEvent = z.discriminatedUnion("kind", [
     text: words.optional(),
     talk: inTalk,
   }),
-  // The pull request has another commit, so the answer does not count any more.
-  z.object({ kind: z.literal("outdated"), at }),
+  // The pull request has another commit, so the answer does not count any more. With
+  // `reported`, the agent that was asked for a proof ended instead.
+  z.object({
+    ...{ kind: z.literal("outdated"), at },
+    reported: z.literal(true).optional(),
+  }),
   // Ducky asked the code service for the merge, which can have happened.
   z.object({ kind: z.literal("merging"), at }),
   z.object({ kind: z.literal("merged"), at, by: z.enum(["ducky", "you"]) }),
@@ -150,6 +174,10 @@ export const check = z.object({
       recommend: recommendation.optional(),
       decisions: z.array(text).optional(),
       toTry: text.optional(),
+      // Only when it asked for a proof. The kind is then "back", because an older release
+      // refuses another one, and drops these two.
+      points: z.array(text).optional(),
+      reviewer: z.uuid().optional(),
       // It took the place of the answer before, for the same commit, so it has no launch.
       talk: inTalk,
     })

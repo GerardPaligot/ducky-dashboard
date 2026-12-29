@@ -20,6 +20,7 @@ import { type Worktree } from "../shared/schema/worktrees.ts";
 import { fillBlanks } from "../shared/workflows.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
+  approvedPart,
   automatic,
   byHand,
   noteOf,
@@ -707,5 +708,5 @@ test("A workflow from before the update starts its reviewers in new worktrees, w
     ...{ worktreeId: undefined, apart: undefined },
   });
   const known = { prNumber: 7, revision: w.state.pull!.headRefOid! };
-  assert.equal(promptOf(w, request), fillBlanks(older, known));
+  assert.equal(approvedPart(promptOf(w, request)), fillBlanks(older, known));
 });

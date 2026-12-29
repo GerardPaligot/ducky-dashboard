@@ -318,6 +318,7 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Design**                     | The [design](#start-a-task-with-a-design), its second opinion, and the buttons to approve it or to stop                                                                                                                                                                                                                                                                                                            |
 | **Decisions**                  | Each [final check](#end-with-a-final-check) with what it decided, each time that an [agent was blocked](#let-the-chief-of-staff-answer-a-blocked-agent), the [result](#complete-a-task-that-needs-no-pull-request) of a task without a pull request with its checks, your texts that were not sent, and what you asked for in the [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task) |
+| **Reports**                    | What each bot of the workflow says that it checked and did not check, and if it is about the last commit. See [the reports of the bots](#read-the-reports-of-the-bots)                                                                                                                                                                                                                                             |
 | **Review comments**            | The [findings in Ducky](#read-the-findings), the robot comments on GitHub with [**Send to**](#send-the-findings-of-a-review-to-the-author), and the number of unresolved comments                                                                                                                                                                                                                                  |
 | **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change                                                                                                                                                                                                                                                                                                                               |
 | **Steps**                      | Each step of the workflow, who does it, and where it is                                                                                                                                                                                                                                                                                                                                                            |
@@ -329,7 +330,7 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | **History**                    | The last change of each agent and of each pull request. For a design, also who approved it, asked for changes or said that it cannot work, and why                                                                                                                                                                                                                                                                 |
 
 - A link inside Ducky can open a line. For example, the number of agents that a row of the list leaves out opens **Agents**, and one of the most expensive tasks under [**Costs**](#see-what-the-work-costs) opens **Cost and results**.
-- Ducky reads the costs, the results and the images of **Screens** only when you open their line.
+- Ducky reads the costs, the results, the images of **Screens** and the texts of **Reports** only when you open their line.
 
 ### Find the other actions
 
@@ -961,14 +962,16 @@ The Chief of Staff can check at the end that the work is really finished. You th
 Open a project, choose **Workflow**, then choose a teammate under **Everything else ended**. Only a **Chief of Staff** fits. If there is none, the page offers to create it. A task that already started does not get this step.
 
 - The check starts when every other step ended, the pull request has no conflict and its CI ended, also when CI failed.
-- Each check is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), which has the instructions and the model of this teammate. It reads the whole change again each time, and believes none of its earlier answers. While it checks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
-- It reads the task and its success criteria, the changes, the result of CI, the commits after the review, the [images of a test](#see-what-a-pull-request-changes-on-screen), and every comment with its answers, also the resolved ones. Its prompt tells it to change nothing.
+- Each check is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), which has the instructions and the model of this teammate. It reads the whole change again each time, and none of its earlier answers counts as a proof. While it checks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
+- It reads the task and its success criteria, the design, the changes, the result of CI, the [reports of the bots](#read-the-reports-of-the-bots) with the commits after each one, the [images of a test](#see-what-a-pull-request-changes-on-screen), and every comment with its answers, also the resolved ones.
+- It runs no test, no build and nothing else of the project, because the bots and CI did that. It compares each report with the code and CI. Its prompt also tells it to change nothing. Ducky cannot stop an agent that ignores its prompt.
 - In the form of a start, you can leave out the final check for one task, as you leave out a reviewer. You can also read its prompt there, and those of the bots that can get the work back.
 
 It gives one answer, for one commit, with a reason and with [what it decided](#what-the-chief-of-staff-decides-alone):
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
 - **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **If CI failed** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
+- **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule left out](#skip-a-reviewer-that-the-change-does-not-need). Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
 
 Under each answer that waits for you, one text field has two buttons. The page names the bot that gets the text before you choose. After **Merge**, first open **Ask for a change, or for a new check**.
@@ -986,7 +989,7 @@ What you write to the final check settles the questions that it answers:
 
 If the task changes before you send your text, or if you close the panel, [Ducky keeps it](#what-stays-on-screen) in this tab.
 
-The line **Decisions** of the task has every check with its answer, its reason, its commit, what you wrote and what happened next.
+The line **Decisions** of the task has every check with its answer, its reason, its commit, what you wrote and what happened next. After **Ask a reviewer**, it has the points, who got them, and **See the reports**.
 
 - A new commit cancels the answer, and a new final check follows.
 - After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.
@@ -995,13 +998,27 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 - If you stop the agent of the check, Ducky asks you. If it fails or gives no answer, Ducky asks you too, or first [starts it again](#when-an-agent-fails) once. The same is true for the bot that got the work back and pushes nothing. The Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) before you.
 - **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
 
+### Read the reports of the bots
+
+Each bot of a workflow tells Ducky once what it checked, how, and with which result. It also says what it did not check and why. The line **Reports** of the task has them all, on this Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/board).
+
+- **Checked**: the bot checked all that it names. **Not all checked**: it left something out, or a criterion. **Nothing checked**: it checked nothing. **No report**: it ended without one.
+- **About an older commit** means that the work changed since.
+- Select a bot to read its report. A **Tester** has one line for each success criterion: met, not met or not checked. It names the criterion by its number and a few words of its own.
+- When a bot starts, Ducky adds how to send the report after the prompt that you approved. The form of the start says so.
+- An agent wrote each text, and it can be wrong. Ducky shows it as plain text. It refuses a report with a secret, a path of your Mac, or a title or link of a task in Asana.
+- **No report** stops nothing. The final check knows it, and so do you.
+- Ducky writes no report on GitHub. The texts stay for 90 days after the end of the task. The state and the commit stay longer.
+
+An agent that you start outside a workflow sends no report.
+
 ### Talk to the Chief of Staff about a task
 
 A task with a final check has one conversation with the Chief of Staff, from its start to its merge. So does a task whose [design the Chief of Staff approves](#choose-who-approves-a-design). A [task that needs no pull request](#complete-a-task-that-needs-no-pull-request) gets it when its result is checked, and keeps it until the task is completed. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
 It starts in the worktree of the task, after the agent that writes the code. When the Chief of Staff approves the design, it starts for that, in the worktree of the design and before any code. If the tool of the Chief of Staff does not know this worktree, it gets a new one. It reads the task, says in a few lines what it will check at the end, and waits. While it reads the task, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
 
-Open the task, then [**More**](#find-the-other-actions), and choose **Talk to the Chief of Staff**. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings and the last answer of each agent.
+Open the task, then [**More**](#find-the-other-actions), and choose **Talk to the Chief of Staff**. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
 
 You can also ask it to do something:
 
@@ -1030,7 +1047,7 @@ A question is an exception. In each final check, the Chief of Staff decides by i
 
 - It sends the work back when an agent can do what is missing, also if there is a question for you too. The question comes only when nothing else is left to do, and only if it still matters.
 - It accepts a small doubt, a finding that was refused for a good reason, new stored data when nothing is lost, and an access that the task asks for.
-- If it is not sure, it finds out: it reads more, runs a test, or sends the work back with a precise request.
+- If it is not sure, it reads more, asks a reviewer for a proof, or sends the work back with a precise request.
 
 It asks you only for one of these reasons, and the question names it:
 
@@ -1222,7 +1239,7 @@ If you rebase or squash the work yourself, the pull request does not have the co
 
 #### Read the findings
 
-The line **Review comments** of the task has **Findings**, with those that wait for something first. Each one has its bot, its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. If a bot could not check a part of the work, its note is above the list. The texts are from agents, so Ducky shows them as plain text, without links or images.
+The line **Review comments** of the task has **Findings**, with those that wait for something first. Each one has its bot, its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. What a bot could not check is in its [report](#read-the-reports-of-the-bots). The texts are from agents, so Ducky shows them as plain text, without links or images.
 
 If the bot ends without an answer to each finding, the task needs you:
 

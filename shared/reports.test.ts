@@ -1,0 +1,163 @@
+import "../testing/setup.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  reportRows,
+  reportRules,
+  reportState,
+  type Reporter,
+} from "./reports.ts";
+import {
+  reportLimit,
+  sentReport,
+  type LocalReport,
+  type SentReport,
+} from "./schema/reports.ts";
+import { type Run } from "./schema/workflows.ts";
+
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const at = "2026-01-02T00:00:00.000Z";
+const commit = "a".repeat(40);
+const done = { what: "The order", how: "npm test", result: "It passes." };
+const missed = { what: "The page", why: "The browser does not start." };
+const report = (more: Partial<SentReport> = {}): SentReport => ({
+  ...{ commit, checked: [done], notChecked: [], ...more },
+});
+
+test("A report says if all, a part or nothing was checked", () => {
+  const criterion = (state: "met" | "not met" | "not checked") => ({
+    ...{ number: 1, about: "The order", state },
+  });
+  assert.equal(reportState(report()), "checked");
+  assert.equal(
+    reportState(report({ criteria: [criterion("not met")] })),
+    "checked",
+  );
+  assert.equal(reportState(report({ notChecked: [missed] })), "partly");
+  assert.equal(
+    reportState(report({ criteria: [criterion("not checked")] })),
+    "partly",
+  );
+  assert.equal(
+    reportState(report({ checked: [], notChecked: [missed] })),
+    "unchecked",
+  );
+});
+
+test("An empty report and one that is too long are refused, with the reason", () => {
+  const why = (value: object) =>
+    sentReport.safeParse(value).error?.issues.map((i) => i.message);
+  assert.equal(why(report()), undefined);
+  assert.match(why(report({ checked: [] }))!.join(), /^Say at least what/);
+  // Exactly the limit is good, and one more character is not.
+  const lines = Array(15).fill({ ...done, how: "x".repeat(200) });
+  const room = reportLimit - JSON.stringify(report({ checked: lines })).length;
+  const filled = (extra: number) =>
+    report({
+      checked: lines.with(0, {
+        ...done,
+        how: "x".repeat(200),
+        result: done.result + "y".repeat(extra),
+      }),
+    });
+  assert.ok(room > 0 && room < 280, String(room));
+  assert.equal(why(filled(room)), undefined);
+  assert.match(
+    why(filled(room + 1))!.join(),
+    /at most 4000 characters, and this one has 4001/,
+  );
+  for (const wrong of [
+    { ...done, how: undefined },
+    { ...done, how: " " },
+    { ...done, how: "One\nTwo" },
+    { ...done, more: "x" },
+  ])
+    assert.ok(why({ ...report(), checked: [wrong] }));
+});
+
+const run = (more: Partial<Run> = {}): Run => ({
+  ...{ id: uuid(1), projectId: uuid(2), taskId: "42", title: "Task" },
+  ...{ createdAt: at, next: {} },
+  state: { kind: "waiting", step: "review" },
+  ...more,
+});
+
+const reporter = (n: number, step: Reporter["step"]): Reporter => ({
+  ...{ id: uuid(n), step, use: "auto" },
+});
+
+const states = (value: Run, launches: Reporter[], ids: number[] = []) =>
+  reportRows(
+    value,
+    ids.map((n): LocalReport => ({
+      ...{ id: uuid(n), runId: value.id, profile: "auto", at, commit },
+      state: "checked",
+    })),
+    launches,
+  ).map((r) => r.state);
+
+test("Only a bot that ended is without a report", () => {
+  const review = [reporter(3, "review")];
+  assert.deepEqual(states(run(), review), []);
+  assert.deepEqual(states(run(), review, [3]), ["checked"]);
+  assert.deepEqual(
+    states(run({ reviews: { [uuid(3)]: { at } as never } }), review),
+    ["missing"],
+  );
+  assert.deepEqual(states(run({ done: ["review"] }), review), ["missing"]);
+  const opened = run({ pull: { number: 7, url: "https://example.com/7" } });
+  assert.deepEqual(states(opened, [reporter(4, "open")]), ["missing"]);
+  assert.deepEqual(states(run(), [reporter(4, "open")]), []);
+  const commits = [reporter(5, "commit")];
+  assert.deepEqual(states(run(), commits), []);
+  assert.deepEqual(states(run({ local: { commit } as never }), commits), [
+    "missing",
+  ]);
+  // The second fix of conflicts still runs.
+  const conflicts = { requestIds: [uuid(6), uuid(7)] } as never;
+  assert.deepEqual(
+    states(
+      run({ settled: 1, next: { conflicts } }),
+      [6, 7].map((n) => reporter(n, "conflicts")),
+    ),
+    ["missing"],
+  );
+});
+
+test("What a final check asked for ends with the next event or check", () => {
+  const check = (n: number, ...events: object[]) => ({
+    ...{ requestId: uuid(n), head: commit, base: "main", at, events },
+  });
+  const sent = { kind: "sent", at, to: "author", requestId: uuid(8) };
+  const launches = [reporter(8, "final")];
+  const of = (...checks: object[]) =>
+    states(run({ checks: checks as Run["checks"] }), launches);
+  assert.deepEqual(of(check(9, sent)), []);
+  assert.deepEqual(of(check(9, sent, { kind: "outdated", at })), ["missing"]);
+  assert.deepEqual(of(check(9, sent), check(10)), ["missing"]);
+});
+
+test("A workflow from before the update that is over shows no row", () => {
+  const over = run({ dismissed: true, done: ["review"] });
+  assert.deepEqual(states(over, [reporter(3, "review")]), []);
+  // One that has a report shows all of them.
+  assert.deepEqual(
+    states(over, [reporter(3, "review"), reporter(4, "review")], [4]),
+    ["missing", "checked"],
+  );
+});
+
+test("Each way to report says where it goes, and what it needs", () => {
+  const alone = reportRules("alone", "reviewer");
+  assert.match(alone, /Bearer .*\/api\/review --data @-/);
+  assert.match(alone, /\{"report":\{"commit"/);
+  assert.match(alone, /"findings":0/);
+  assert.match(alone, /also without a finding/);
+  assert.match(reportRules("review", "reviewer"), /Add `report` to the JSON/);
+  assert.doesNotMatch(reportRules("review", "reviewer"), /Bearer|"findings":0/);
+  assert.match(reportRules("fixes", "findings-fixer"), /\/api\/fixes/);
+  assert.match(reportRules("alone", "auto"), /after your last commit/);
+  assert.doesNotMatch(reportRules("alone", "auto"), /criteria|"findings"/);
+  assert.match(reportRules("alone", "tester"), /`criteria` has one line/);
+});

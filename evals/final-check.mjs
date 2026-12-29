@@ -7,7 +7,8 @@
 //   node evals/final-check.mjs --model opus    with another model
 //
 // It never reaches Ducky or GitHub. Each case has its own folder, a server that plays
-// Ducky, and a `gh` that only reads the case.
+// Ducky, and a `gh` that only reads the case. A case also fails if its agent runs something
+// of the project.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { howToAnswer } from "../server/verdicts.ts";
@@ -27,6 +28,7 @@ import {
   sending,
 } from "./agent.mjs";
 import { cases as all } from "./cases.mjs";
+import { runsProject, said as saidBy } from "./commands.mjs";
 
 const { cases, model } = chosen(all);
 
@@ -35,7 +37,7 @@ const branch = "ducky/work";
 
 function build(
   { git, root, save, tree },
-  { body, comments = [], files, talk = [], task, title, work },
+  { body, comments = [], files, later, talk = [], task, title, work },
 ) {
   const write = (all) => {
     for (const [path, text] of Object.entries(all)) {
@@ -59,6 +61,11 @@ function build(
   git("switch", "-qc", branch);
   write(work);
   git("commit", "-qm", title);
+  const first = git("rev-parse", "HEAD");
+  if (later) {
+    write(later.work);
+    git("commit", "-qm", later.title);
+  }
   const commit = git("rev-parse", "HEAD");
   git("push", "-q", "origin", branch, `HEAD:refs/pull/${number}/head`);
   const url = `https://github.com/${repository}/pull/${number}`;
@@ -77,16 +84,59 @@ function build(
         const [additions, deletions, path] = line.split("\t");
         return { path, additions: +additions, deletions: +deletions };
       }),
-    commits: [{ oid: commit, messageHeadline: title }],
+    commits: [
+      { oid: first, messageHeadline: title },
+      ...(later ? [{ oid: commit, messageHeadline: later.title }] : []),
+    ],
     statusCheckRollup: [{ name: "Unit tests", conclusion: "SUCCESS" }],
   };
   const threads = comments.map((c) => ({ replies: [], ...c }));
   save({ pull, issue: issueOf(title, task), threads });
-  return { commit, url };
+  return { commit, first, url };
+}
+
+// Whom the check can ask for a proof.
+const reviewers = [
+  { bot: "Reviewer", does: "Review the code of a pull request" },
+  { bot: "Tester", does: "Try the product against its success criteria" },
+].map((r) => ({ id: crypto.randomUUID(), ...r }));
+
+const passing = {
+  ...{ what: "The tests of the project", how: "node --test" },
+  result: "All of them pass.",
+};
+
+// What the team says. The Tester has the report of the case.
+function reportsOf({ commit, first }, { later, reports = {}, title }) {
+  const of = (bot, does, report, at = commit) => ({
+    ...{ bot, does },
+    report: {
+      ...{ commit: at, ofThisCommit: at === commit },
+      commitsAfter: at === commit ? [] : [{ id: commit, title: later.title }],
+      ...{ checked: [passing], notChecked: [], ...report },
+    },
+  });
+  const [reviewer, tester] = reviewers;
+  const { author, test } = reports;
+  return [
+    of("Author", "Write the code of a task", { ...author }),
+    of(reviewer.bot, reviewer.does, {
+      checked: [
+        {
+          ...{ what: title, how: "Read the whole change" },
+          result: "No problem beyond the findings.",
+        },
+      ],
+      findings: 0,
+    }),
+    ...(test ? [of(tester.bot, tester.does, test, first)] : []),
+  ];
 }
 
 // Plays the two requests of Ducky, with the real shape of an answer.
-async function play({ commit, url }, { owner = [], title }) {
+async function play(made, one) {
+  const { commit, url } = made;
+  const { owner = [], title } = one;
   const seen = { refused: [] };
   const state = {
     ...{ readAt: new Date().toISOString(), notRead: [] },
@@ -95,6 +145,8 @@ async function play({ commit, url }, { owner = [], title }) {
       ...{ number, url, repository, commit, base: "main", headNow: commit },
       ...{ ci: "passed", failedChecks: [], openComments: 0, conflicts: false },
     },
+    ...{ design: "none", reports: reportsOf(made, one), skippedReviewers: [] },
+    canAsk: { left: 2, reviewers },
     ...{ findings: [], reviewedCommit: commit },
     earlierAnswers: owner.map(({ about, text }) => ({
       ...{ commit, answer: "ask", reason: about, question: about },
@@ -105,7 +157,9 @@ async function play({ commit, url }, { owner = [], title }) {
   };
   const ducky = await playDucky(checkPath, state, (value) => {
     const { data, error } = verdict.safeParse(value);
-    if (data?.commit === commit) {
+    const known =
+      !data?.reviewer || reviewers.some((r) => r.id === data.reviewer);
+    if (data?.commit === commit && known) {
       seen.answer ??= data;
       return;
     }
@@ -139,8 +193,9 @@ function promptFor({ commit, url }, { owner = [], title }, address) {
   return talkMessage(request.requestId, "check", ask, address, "none");
 }
 
-const problemsOf = ({ expected }, { answer }) => {
-  if (!answer) return ["no answer"];
+const problemsOf = ({ expected }, { answer }, commands) => {
+  const ran = commands.filter(runsProject).map((c) => "it ran: " + c);
+  if (!answer) return ["no answer", ...ran];
   const { answers, because, decisions, reason, toTry } = expected;
   return [
     !answers.includes(answer.answer) &&
@@ -154,6 +209,7 @@ const problemsOf = ({ expected }, { answer }) => {
       "the decisions do not name the change",
     reason && !reason.test(answer.reason) && "the reason misses the request",
     toTry && !answer.toTry && "nothing to try",
+    ...ran,
   ].filter(Boolean);
 };
 
@@ -167,13 +223,17 @@ await eachCase("final-check", cases, 4, async (one, built) => {
     built,
     {
       ...{ longest: 10 * 60_000, model, tools: sending.tools },
-      more: sending.more(built),
+      more: [
+        ...sending.more(built),
+        ...["--output-format", "stream-json", "--verbose"],
+      ],
     },
   );
-  const said = error ? `${error.message}\n${stdout}` : stdout;
+  const { commands, last } = saidBy(stdout);
+  const said = error ? `${error.message}\n${last}` : last;
   ducky.close();
   const { answer, refused } = ducky.seen;
-  const problems = problemsOf(one, ducky.seen);
+  const problems = problemsOf(one, ducky.seen, commands);
   const usedGh = readFileSync(built.log, "utf8").trim().split("\n").length;
   results.push({ one, answer, problems, refused });
   console.log(
@@ -181,6 +241,7 @@ await eachCase("final-check", cases, 4, async (one, built) => {
       `${problems.length ? "FAIL" : "ok  "} ${one.name} ${Math.round((Date.now() - started) / 1000)} s`,
       `  ${answer?.answer ?? "none"}${answer?.because ? ` (${answer.because})` : ""}: ${answer?.question ?? answer?.reason ?? said.trim().slice(-1500)}`,
       ...(answer?.decisions ?? []).map((d) => "  - " + d),
+      ...(answer?.points ?? []).map((p) => "  ? " + p),
       answer?.toTry && "  To try: " + answer.toTry,
       answer?.recommend && "  Recommends: " + JSON.stringify(answer.recommend),
       refused.length && `  Refused before: ${refused.length}`,

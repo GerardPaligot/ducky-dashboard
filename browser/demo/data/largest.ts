@@ -9,9 +9,9 @@ import {
 } from "../../../shared/schema/local.ts";
 import { type ProfileId } from "../../../shared/schema/profiles.ts";
 import { type PR } from "../../../shared/schema/pulls.ts";
-import { type ShownRun } from "../../../shared/schema/workflows.ts";
 import { ago, commitId } from "./basics.ts";
 import { answered, reviewer, toAuthor } from "./checks.ts";
+import { withReports } from "./reports.ts";
 import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";
 
 // A task with as much as a task can have: 10 steps, 12 agents, 5 final checks, 22 comments,
@@ -89,7 +89,7 @@ const findings = Array.from({ length: 22 }, (_, i): LocalFinding => {
   };
 });
 
-export const review: [string, TaskReview] = [
+export const review: [string, Omit<TaskReview, "reports">] = [
   id,
   {
     reviews: reviews.map(({ bot, requestId }) => ({
@@ -102,28 +102,65 @@ export const review: [string, TaskReview] = [
 const [fix, solve] = [crypto.randomUUID(), crypto.randomUUID()];
 const result = { open: 0, fixed: true as const, solved: true as const };
 
-export const run: ShownRun = {
-  ...{ id, projectId: project.id, taskId: taken.id, title: taken.title },
-  ...{ botId: gardener.id, createdAt: ago(420), pull: link },
-  state: { kind: "ready", at: ago(30), ...result },
-  ...{ result, checks },
-  local: { ...countFindings(findings), commit, sends: [fix] },
-  conflicts: { by: gardener.id, requestIds: [solve] },
-  steps: [
-    { id: "code", by: gardener.id, requestId: id },
-    { id: "commit", by: "author", requestId: crypto.randomUUID() },
-    ...reviews.map(({ bot, requestId }) => ({
-      ...{ id: "review" as const, by: bot.id, use: "reviewer" as const },
-      ...{ requestId, review: "done" as const },
-    })),
-    { id: "fix", by: "author", requestId: fix },
-    { id: "open", by: "author", requestId: crypto.randomUUID() },
+const said = (minutes: number, commit: string, unchecked?: string) => ({
+  ...{ at: ago(minutes), commit },
+  checked: [
     {
-      ...{ id: "final", by: chief.id, use: "final-checker" },
-      requestId: checks.at(-1)!.requestId,
+      what: "The plan of the twelve months",
+      how: "npm test -- plan",
+      result: "31 tests passed",
     },
   ],
-};
+  notChecked: unchecked
+    ? [{ what: unchecked, why: "The test data has no such garden." }]
+    : [],
+});
+
+export const run = withReports(
+  {
+    ...{ id, projectId: project.id, taskId: taken.id, title: taken.title },
+    ...{ botId: gardener.id, createdAt: ago(420), pull: link },
+    state: { kind: "ready", at: ago(30), ...result },
+    ...{ result, checks },
+    local: { ...countFindings(findings), commit, sends: [fix] },
+    conflicts: { by: gardener.id, requestIds: [solve] },
+    steps: [
+      { id: "code", by: gardener.id, requestId: id },
+      { id: "commit", by: "author", requestId: crypto.randomUUID() },
+      ...reviews.map(({ bot, requestId }) => ({
+        ...{ id: "review" as const, by: bot.id, use: "reviewer" as const },
+        ...{ requestId, review: "done" as const },
+      })),
+      { id: "fix", by: "author", requestId: fix },
+      { id: "open", by: "author", requestId: crypto.randomUUID() },
+      {
+        ...{ id: "final", by: chief.id, use: "final-checker" },
+        requestId: checks.at(-1)!.requestId,
+      },
+    ],
+  },
+  [
+    ["commit", said(330, commit)],
+    ...reviews.map(
+      (
+        { bot },
+        i,
+      ): ["review", ReturnType<typeof said> & { findings: number }] => [
+        "review",
+        {
+          ...said(
+            320,
+            commit,
+            i % 3 === 1 ? "A garden without a plant" : undefined,
+          ),
+          findings: findings.filter((f) => f.botId === bot.id).length,
+        },
+      ],
+    ),
+    ["fix", said(300, commitId("c506"))],
+    ["open"],
+  ],
+);
 
 export const tasks = [taken];
 

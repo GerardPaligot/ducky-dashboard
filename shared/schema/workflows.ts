@@ -13,6 +13,7 @@ import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
 import { profiles } from "./profiles.ts";
+import { shownReport } from "./reports.ts";
 import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
@@ -228,6 +229,8 @@ export const shownRun = run
       .optional(),
     // The owner merges this one, whatever its project says.
     byYou: z.literal(true).optional(),
+    // What each bot that ended says that it checked, in the order of the work.
+    reports: z.array(shownReport).optional(),
     steps: z.array(
       z.object({
         id: stepId,

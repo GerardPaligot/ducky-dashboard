@@ -1,8 +1,10 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { findingDays, fixesPath } from "../../shared/local.ts";
+import { findingDays, fixesPath, reviewPath } from "../../shared/local.ts";
+import { ask, reportOf } from "../final.fixture.ts";
 import { found, inFix, inReview, local, type Local } from "../local.fixture.ts";
 import { reasonOf, uuid } from "../workflows.fixture.ts";
 import { backUp, restore } from "./backups.ts";
@@ -191,4 +193,29 @@ test("Without the replaced database, a task in Ducky names what it cannot tell",
   assert.equal(await l.at(), "waiting fix");
   assert.equal((await l.task()).local!.unanswered, true);
   assert.deepEqual(starts(l), [2, 2]);
+});
+
+test("A restore takes the reports that came since the copy, and needs no new format", async (t) => {
+  const l = await inReview(t);
+  const version = () => {
+    const db = new DatabaseSync(l.dbPath, { readOnly: true });
+    const { user_version } = db.prepare("PRAGMA user_version").get()!;
+    db.close();
+    return user_version;
+  };
+  const before = version();
+  backUp(l.dbPath, copy);
+  const { commit } = (await l.reads()).body;
+  const report = reportOf(commit);
+  const key = await l.reviewKey();
+  const sent = { findings: list, report };
+  assert.equal((await ask(l, sent, key, reviewPath)).status, 200);
+  assert.equal(version(), before);
+  await goBack(l);
+  await check(l);
+  const { reports } = await l.panel();
+  assert.deepEqual(
+    reports.map((r) => [r.commit, r.checked]),
+    [[commit, report.checked]],
+  );
 });

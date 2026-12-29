@@ -19,6 +19,7 @@ import {
 import { talkJob } from "../../../shared/talks.ts";
 import { runItem } from "../../../shared/workflows.ts";
 import { ago, commitId, days } from "./basics.ts";
+import { withReports } from "./reports.ts";
 import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";
 
 // The final checks of the plants, where Ducky merges after the answer "Merge".
@@ -64,12 +65,17 @@ export const asked = {
   text: "The owner accepts the room that was chosen first.\nLook at a plant without a room too.",
 } satisfies CheckEvent;
 
+// The launch of the reviewer that a check asked for a proof.
+const askedReviewer = crypto.randomUUID();
+
 const stages: {
   task: Task;
   pull: number;
   state: RunState;
   checks: Check[];
   more?: Partial<ShownRun>;
+  // What its bots say that they checked.
+  sent?: Parameters<typeof withReports>[1];
 }[] = [
   {
     task: task(86, "Name a plant from its photo", "plants"),
@@ -187,6 +193,60 @@ const stages: {
       }),
     ],
     more: { byYou: true },
+    sent: [
+      [
+        "open",
+        {
+          ...{ at: ago(120), commit: commitId("e199") },
+          checked: [
+            {
+              what: "The order of the rooms",
+              how: "npm test -- rooms",
+              result: "12 tests passed",
+            },
+          ],
+          notChecked: [
+            {
+              what: "A plant in two rooms",
+              why: "The task does not say which room counts.",
+            },
+          ],
+        },
+      ],
+      [
+        "review",
+        {
+          ...{ at: ago(90), commit: commitId("e199"), findings: 2 },
+          checked: [
+            {
+              what: "The change of the list",
+              how: "Read all of it against the main branch",
+              result: "2 findings, both about a plant without a room",
+            },
+            {
+              what: "The list after a new start",
+              how: "npm test -- list",
+              result: "8 tests passed",
+            },
+          ],
+          notChecked: [],
+        },
+      ],
+      [
+        "fix",
+        {
+          ...{ at: ago(70), commit: commitId("e099") },
+          checked: [
+            {
+              what: "All checks of the project",
+              how: "npm run check",
+              result: "Passed",
+            },
+          ],
+          notChecked: [],
+        },
+      ],
+    ],
   },
   {
     task: task(100, "Let a neighbor water the plants", "plants"),
@@ -205,6 +265,86 @@ const stages: {
           "The link ends after one week, because the task names no time.",
         ],
       }),
+    ],
+  },
+  {
+    // The first check asked for a proof, and the second one had it.
+    task: task(116, "Count the days without rain", "plants", {
+      completed: true,
+    }),
+    pull: 117,
+    state: {
+      ...{ kind: "stopped", step: "final", at: days(8) },
+      reason: "Ducky merged the pull request.",
+    },
+    checks: [
+      answered(
+        8 * 1440 + 60,
+        "e117",
+        {
+          ...{ kind: "back", to: "findings", reviewer: askedReviewer },
+          points: [
+            "The count starts again after a day with rain. A test of the page would prove it.",
+          ],
+          reason:
+            "No report says that somebody looked at the page after a day with rain.",
+          decisions: [],
+        },
+        {
+          ...{ kind: "sent", at: ago(8 * 1440 + 58), to: "findings" },
+          requestId: crypto.randomUUID(),
+        },
+        { kind: "outdated", at: ago(8 * 1440 + 40), reported: true },
+      ),
+      answered(
+        8 * 1440 + 10,
+        "e117",
+        {
+          kind: "merge",
+          reason:
+            "Every criterion is met and CI passed. The reviewer saw the count start again after a day with rain.",
+          decisions: [],
+        },
+        { kind: "merging", at: days(8) },
+        { kind: "merged", at: days(8), by: "ducky" },
+      ),
+    ],
+    more: { dismissed: true, createdAt: days(9) },
+    sent: [
+      ["open"],
+      [
+        "review",
+        {
+          ...{ at: ago(8 * 1440 + 120), commit: commitId("e117"), findings: 0 },
+          checked: [
+            {
+              what: "The change of the count",
+              how: "Read all of it against the main branch",
+              result: "No problem found",
+            },
+          ],
+          notChecked: [
+            {
+              what: "The page after a day with rain",
+              why: "The test data had no such day.",
+            },
+          ],
+        },
+      ],
+      [
+        "final",
+        {
+          ...{ at: ago(8 * 1440 + 41), commit: commitId("e117"), findings: 0 },
+          checked: [
+            {
+              what: "The count after a day with rain",
+              how: "Opened the page with a new day in its data",
+              result: "It starts again at 0",
+            },
+          ],
+          notChecked: [],
+        },
+      ],
     ],
   },
 ];
@@ -229,31 +369,34 @@ export const prs: PR[] = stages
   }));
 
 export const runs = stages.map(
-  ({ checks, more, pull, state, task }, i): ShownRun => ({
-    id: "20000000-0000-4000-8000-00000000000" + (i + 1),
-    ...{ projectId: project.id, taskId: task.id, title: task.title },
-    ...{ botId: gardener.id, createdAt: ago(200) },
-    pull: { number: pull, url: pullOf(pull, task).url },
-    ...{ state, result, checks },
-    steps: [
-      {
-        ...{ id: "code", by: gardener.id },
-        requestId: "20000000-0000-4000-8000-00000000000" + (i + 1),
-      },
-      { id: "open", by: "author", requestId: crypto.randomUUID() },
-      {
-        ...{ id: "review", by: reviewer.id, review: "done" },
-        use: "reviewer",
-        requestId: crypto.randomUUID(),
-      },
-      { id: "fix", by: "author", requestId: crypto.randomUUID() },
-      {
-        ...{ id: "final", by: chief.id, use: "final-checker" },
-        requestId: checks.at(-1)!.requestId,
-      },
-    ],
-    ...more,
-  }),
+  ({ checks, more, pull, sent, state, task }, i): ShownRun => {
+    const run: ShownRun = {
+      id: "20000000-0000-4000-8000-00000000000" + (i + 1),
+      ...{ projectId: project.id, taskId: task.id, title: task.title },
+      ...{ botId: gardener.id, createdAt: ago(200) },
+      pull: { number: pull, url: pullOf(pull, task).url },
+      ...{ state, result, checks },
+      steps: [
+        {
+          ...{ id: "code", by: gardener.id },
+          requestId: "20000000-0000-4000-8000-00000000000" + (i + 1),
+        },
+        { id: "open", by: "author", requestId: crypto.randomUUID() },
+        {
+          ...{ id: "review", by: reviewer.id, review: "done" },
+          use: "reviewer",
+          requestId: checks[0].answer?.reviewer ?? crypto.randomUUID(),
+        },
+        { id: "fix", by: "author", requestId: crypto.randomUUID() },
+        {
+          ...{ id: "final", by: chief.id, use: "final-checker" },
+          requestId: checks.at(-1)!.requestId,
+        },
+      ],
+      ...more,
+    };
+    return sent ? withReports(run, sent) : run;
+  },
 );
 
 export const workflow: Workflow = {
@@ -313,17 +456,26 @@ const workers = runs.flatMap((run, i) => {
     // What they sent back is a message to the author.
     ...checkLaunches(run)
       .filter((x) => !checks.some((c) => c.requestId === x))
-      .map((requestId) => ({
-        ...{ ...author, requestId },
-        profile: "final-fixer" as const,
-      })),
+      .map((requestId) =>
+        checks[0].answer?.reviewer
+          ? {
+              ...{ requestId, bot: reviewer, agentId: "demo-" + requestId },
+              profile: "reviewer" as const,
+            }
+          : {
+              ...{ ...author, requestId },
+              profile: "final-fixer" as const,
+            },
+      ),
   ];
   return all.map(({ agentId, bot, profile, requestId }) => {
     const running = works && agentId === author.agentId;
     // In Orca, which the demo can open.
     const inOrca = agentId === talk?.agentId;
     const orchestrator = inOrca ? "orca" : "paseo";
-    const updatedAt = ago(running ? 1 : 72);
+    // One that ended days ago has done nothing since.
+    const ended = "at" in run.state ? run.state.at! : ago(72);
+    const updatedAt = running ? ago(1) : [ended, ago(72)].sort()[0];
     return {
       agent: {
         ...{ id: agentId, orchestrator, launchId: requestId },
@@ -343,7 +495,7 @@ const workers = runs.flatMap((run, i) => {
         ...{ workspaceId: "plants-" + pr.number, botId: bot.id },
         ...{ orchestrator, provider: bot.settings.provider },
         prNumber: profile === "auto" ? undefined : pr.number,
-        createdAt: ago(running ? 2 : 90),
+        createdAt: running ? ago(2) : [updatedAt, ago(90)].sort()[0],
         status: "started",
       } satisfies Assignment as Assignment,
     };

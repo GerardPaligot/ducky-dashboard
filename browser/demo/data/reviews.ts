@@ -308,7 +308,7 @@ export const assignments = workers.map((w) => w.assignment);
 
 // What the bots found in each task, by the ID of its workflow. It changes with what the
 // owner does.
-export const reviews = new Map<string, TaskReview>(
+export const reviews = new Map<string, Omit<TaskReview, "reports">>(
   started.map(({ found, id, note, reviewers, task }) => {
     const commit = commitOf(task);
     const launchOf = (bot: Bot) =>

@@ -610,7 +610,7 @@ export function launchPrompt(
       (profiles.find((p) => p.id === request.profile)?.edits
         ? "Commit on that branch. Never switch branch, detach, reset or stash. Leave nothing uncommitted when you finish. If you push, the worktree must be at the pushed commit."
         : staysOut(request.profile)),
-    inTalk && talkPlace(project?.repository),
+    inTalk && talkPlace(project?.repository, request.profile),
     undecided &&
       !inTalk &&
       [

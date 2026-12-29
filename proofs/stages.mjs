@@ -57,11 +57,12 @@ const stages = [
     main: "Send to the author",
     others: ["New final check", "Merge plants #105"],
     lines: [
-      ...["Decisions", "Review comments", "Screens", "Pull requests"],
-      ...["Steps", "Agents", "Cost and results", "History"],
+      ...["Decisions", "Reports", "Review comments", "Screens"],
+      ...["Pull requests", "Steps", "Agents", "Cost and results", "History"],
     ],
     results: [
       ...["3 decisions · 5 final checks", "22 findings", "14 images"],
+      "7 reports · 2 not all checked · 1 without a report",
       ...["Needs you · 9 of 10 done", "PR #105 open (12)"],
     ],
   },

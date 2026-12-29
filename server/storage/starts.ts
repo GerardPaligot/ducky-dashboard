@@ -15,6 +15,7 @@ import {
   localWork,
   type LocalWork,
 } from "../../shared/schema/local.ts";
+import { localReport } from "../../shared/schema/reports.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
 import {
@@ -515,7 +516,12 @@ const idsOf = (
   ].filter((step) => step !== undefined);
 };
 
-const locals = ["localReviews", "localFindings", "localFixes"] as const;
+const locals = [
+  "localReviews",
+  "localFindings",
+  "localFixes",
+  "localReports",
+] as const;
 
 const localIds = z.object({
   next: z.object({ review: z.array(z.object({ requestId: z.uuid() })) }),
@@ -553,6 +559,7 @@ function takeLocal(db: DatabaseSync, theirs: DatabaseSync) {
         continue;
       if (table === "localReviews") localReview.parse(recordOf(row));
       if (table === "localFindings") localFinding.parse(recordOf(row));
+      if (table === "localReports") localReport.parse(recordOf(row));
       insert(db, table, row, "OR REPLACE");
     }
   }

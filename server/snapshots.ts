@@ -45,6 +45,7 @@ import { examinerOf, readWork } from "./publish.ts";
 import { type LessonEngine } from "./lessons.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
+import { rowsOf } from "./reports.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type LateIn } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
@@ -519,15 +520,23 @@ export function createSnapshots(
       !catalog.errors.length && !catalog.older.length,
     );
     const counts = local.counts();
-    const runs = workflows
-      .runs()
-      .map((run) =>
-        showRun(
-          run,
-          (id) => !!projects.assignment(id),
-          counts.get(run.id) ?? countFindings([]),
-        ),
+    const reports = local.reportHeads();
+    // Only some workflows need it, and it reads every message.
+    let last: ReturnType<typeof projects.lastPublications> | undefined;
+    const runs = workflows.runs().map((run) => {
+      const own = reports.get(run.id) ?? [];
+      return showRun(
+        run,
+        (id) => !!projects.assignment(id),
+        counts.get(run.id) ?? countFindings([]),
+        run.dismissed && !own.length
+          ? []
+          : rowsOf(
+              ...([stores, run, own] as const),
+              () => (last ??= projects.lastPublications()),
+            ),
       );
+    });
     talks.noteMerged(checked.pulls);
     const completions = showCompletions(
       ...([stores, catalog, visible, result.tasks] as const),

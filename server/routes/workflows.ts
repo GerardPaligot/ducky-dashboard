@@ -59,6 +59,7 @@ export const workflows: Routes = (ducky) => [
       return ok({
         reviews: ducky.local.reviews(id),
         findings: ducky.local.findings(id),
+        reports: ducky.local.reports(id),
       } satisfies TaskReview);
     },
   },

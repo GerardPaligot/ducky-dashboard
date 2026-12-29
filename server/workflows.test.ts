@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import {
+  approvedPart,
   automatic,
   noteOf,
   reasonOf,
@@ -733,7 +734,10 @@ for (const tool of ["paseo", "orca"] as const)
     w.write(request);
     await w.observe();
     await w.observe();
-    assert.deepEqual(w.state.sent, [{ id: author, prompt: open!.prompt }]);
+    assert.deepEqual(
+      w.state.sent.map(({ id, prompt }) => [id, approvedPart(prompt)]),
+      [[author, open!.prompt]],
+    );
     assert.equal(await w.at(), "waiting open");
 
     w.end(author);
@@ -1625,7 +1629,7 @@ test("A planned implementer follows the workflow that the owner approved", async
   w.write(request);
   await w.observe();
   assert.deepEqual(
-    w.state.sent.map((s) => s.prompt),
+    w.state.sent.map((s) => approvedPart(s.prompt)),
     [request.workflow!.open!.prompt],
   );
   assert.deepEqual(await w.news(), ["agent-finished", "plan-started"]);

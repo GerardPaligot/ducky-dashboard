@@ -6,6 +6,7 @@ import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
@@ -20,6 +21,7 @@ import { undecided } from "./decisions.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createLessons } from "./lessons.ts";
+import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
 import { findLead } from "./leads.ts";
 import { findFix, findReview, giveKey, reviewedIn } from "./reviews.ts";
@@ -308,6 +310,12 @@ export function createContext(
   };
   const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
     giveEnd(stores, address(), task, prompt);
+  const fillReport = (requestId: string, prompt: string, profile: ProfileId) =>
+    giveReport(
+      ...([stores, address(), prompt] as const),
+      // The launch and its workflow have the same ID.
+      ...([{ requestId, runId: requestId, profile }] as const),
+    );
   const agents = createAgents(projects, services.orchestrators, mark, () =>
     reviewedIn(stores),
   );
@@ -320,6 +328,7 @@ export function createContext(
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
     fillEnd,
+    fillReport,
   );
   const snapshots = createSnapshots(
     services,
@@ -466,6 +475,7 @@ export function createContext(
     ),
     fillReview,
     fillEnd,
+    fillReport,
     costEngine,
     designEngine,
     approvalEngine,

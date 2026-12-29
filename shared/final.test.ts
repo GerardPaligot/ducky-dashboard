@@ -1,12 +1,17 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { check } from "./schema/checks.ts";
 import {
+  answerNameOf,
   checkBlanks,
   checkMethod,
   fillMissing,
   isTest,
   matchesPath,
+  timesAsked,
+  timesSent,
 } from "./final.ts";
 
 test("Ducky knows a test from its path", () => {
@@ -66,4 +71,54 @@ test("What is missing cannot leave its quote in the next prompt", () => {
   assert.equal(lines.length, 4);
   assert.ok(lines.every((line) => line.startsWith("> ")));
   assert.equal(lines[3], "> Four. [0m $& <key>");
+});
+
+const at = "2026-01-02T00:00:00.000Z";
+const id = "00000000-0000-4000-8000-000000000001";
+const sentTo = (more = {}) => ({
+  ...{ kind: "sent" as const, at, to: "findings" as const, requestId: id },
+  ...more,
+});
+const checkWith = (answer: object, ...events: object[]) =>
+  check.parse({
+    ...{ requestId: id, head: "a".repeat(40), base: "main", at, events },
+    answer: { at, reason: "Because.", decisions: [], ...answer },
+  });
+const back = { kind: "back", to: "findings" };
+
+test("An ask and work that goes back do not count each other", () => {
+  const ask = checkWith({ ...back, points: ["One."] }, sentTo());
+  const sent = checkWith(back, sentTo());
+  // The words of the owner count for neither.
+  const words = checkWith(
+    { ...back, points: ["One."] },
+    sentTo({ text: "Go on." }),
+  );
+  const checks = [ask, sent, ask, words];
+  assert.deepEqual([timesAsked({ checks }), timesSent({ checks })], [2, 1]);
+  assert.equal(answerNameOf(ask.answer!), "Ask a reviewer");
+  assert.equal(answerNameOf(sent.answer!), "Send back");
+});
+
+// The shape of an answer and of this event before the reports.
+const older = z.object({
+  kind: z.enum(["merge", "back", "ask"]),
+  to: z.enum(["ci", "findings"]).optional(),
+  ...{ at: z.iso.datetime(), reason: z.string() },
+  decisions: z.array(z.string()),
+});
+
+test("An older release reads an ask as work that goes back", () => {
+  const { answer, events } = checkWith(
+    { ...back, points: ["One."], reviewer: id },
+    sentTo(),
+    { kind: "outdated", at, reported: true },
+  );
+  assert.deepEqual(older.parse(answer), {
+    ...{ ...back, at, reason: "Because.", decisions: [] },
+  });
+  assert.deepEqual(
+    z.object({ kind: z.literal("outdated"), at: z.string() }).parse(events[1]),
+    { kind: "outdated", at },
+  );
 });

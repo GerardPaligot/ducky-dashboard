@@ -135,6 +135,7 @@ export function createDesigns(
     catalog: Catalog,
   ) => Promise<Snapshot>,
   fillEnd: NonNullable<Planning["fillEnd"]>,
+  fillReport: NonNullable<Planning["fillReport"]>,
 ) {
   const { bots, designs, projects, workflows } = stores;
   const { git } = services;
@@ -155,7 +156,7 @@ export function createDesigns(
       directory,
       projectSnapshot,
       value,
-      { ...how, fillEnd },
+      { ...how, fillEnd, fillReport },
     );
 
   const failed = ({ agentId }: Assignment, { agents }: Catalog) =>

@@ -143,12 +143,12 @@ await proveDemo(async (demo) => {
   );
   const chief = area("The Chief of Staff");
   const text = await chief.innerText();
-  const [all, merge, back, ask, open, answered] = [
+  const [all, merge, back, asked, ask, open, answered] = [
     ...[/(\d+) final checks/, /Merge\s+(\d+)/, /Send back\s+(\d+)/],
-    ...[/Ask you\s+(\d+)/, /No answer\s+(\d+)/],
+    ...[/Ask a reviewer\s+(\d+)/, /Ask you\s+(\d+)/, /No answer\s+(\d+)/],
     /Decided without you\s+\d+ of (\d+)/,
   ].map((find) => Number(find.exec(text)[1]));
-  assert.equal(merge + back + ask + open, all);
+  assert.equal(merge + back + asked + ask + open, all);
   assert.equal(answered, all - open);
   assert.match(text, /You answered \d+ of these with a merge and no change/);
   assert.match(text, /Tasks merged without you\s+\d+/);

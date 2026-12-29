@@ -1,0 +1,152 @@
+import { useQuery } from "@tanstack/react-query";
+import { findingDays } from "../../shared/local.ts";
+import { reportNames } from "../../shared/reports.ts";
+import { taskReview, type TaskReview } from "../../shared/schema/local.ts";
+import {
+  type LocalReport,
+  type ShownReport,
+} from "../../shared/schema/reports.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { read } from "../lib/connection.ts";
+import { counted } from "../lib/results.ts";
+import { StepBot } from "./Steps.tsx";
+import { Status } from "./ui.tsx";
+
+export const reportTones: Record<ShownReport["state"], string> = {
+  ...{ checked: "passed", partly: "waiting", unchecked: "waiting" },
+  missing: "idle",
+};
+
+// What each bot of a task says that it checked. An agent wrote each text, so it is never
+// more than text.
+export function Reports({
+  run,
+  last,
+}: {
+  run: ShownRun;
+  // The last commit of the work, if the page knows it.
+  last?: string;
+}) {
+  const { id, reports = [] } = run;
+  const { data, error, isFetching, refetch } = useQuery<TaskReview>({
+    // The snapshot has only the states, which say when there is something new to read.
+    queryKey: ["task-reports", id, reports],
+    placeholderData: (old) => old,
+    // Keep nothing once the panel is closed.
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) =>
+      read(`/api/workflows/${id}/findings`, taskReview, {
+        signal,
+        failure: "Ducky could not read the reports.",
+      }),
+  });
+  return (
+    <>
+      {error && (
+        <p role="alert" className="failed">
+          {error.message}{" "}
+          <button className="inline-action" onClick={() => void refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
+      {!data && isFetching && <p role="status">Reading the reports…</p>}
+      <ul className="reports" aria-label="Reports">
+        {reports.map((shown) => (
+          <Report
+            key={shown.id}
+            shown={shown}
+            report={data?.reports.find((r) => r.id === shown.id)}
+            last={last}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Report({
+  shown: { by, commit, findings, state, use },
+  report,
+  last,
+}: {
+  shown: ShownReport;
+  report?: LocalReport;
+  last?: string;
+}) {
+  const facts = [
+    commit &&
+      last &&
+      (commit === last ? "About the last commit" : "About an older commit"),
+    findings !== undefined &&
+      (findings ? counted(findings, "finding") : "No finding"),
+  ].filter(Boolean);
+  const head = (
+    <>
+      <span className="report-bot">
+        <StepBot by={by} use={use} />
+      </span>
+      <Status tone={reportTones[state]}>{reportNames[state]}</Status>
+      {facts.length > 0 && <small>{facts.join(" · ")}</small>}
+    </>
+  );
+  if (!report) return <li className="report-head">{head}</li>;
+  const { checked, criteria, notChecked } = report;
+  return (
+    <li>
+      <details>
+        <summary className="report-head">{head}</summary>
+        <p>
+          <small>
+            Commit{" "}
+            <code title={report.commit}>{report.commit.slice(0, 7)}</code>
+          </small>
+        </p>
+        {!checked && (
+          <p>
+            Ducky removes the texts {findingDays} days after the end of a task.
+          </p>
+        )}
+        {!!criteria?.length && (
+          <>
+            <h5>Success criteria</h5>
+            <ul>
+              {criteria.map(({ about, number, state }) => (
+                <li key={number}>
+                  {number}. {about}: <b>{state}</b>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!!checked?.length && (
+          <>
+            <h5>Checked</h5>
+            <ul>
+              {checked.map(({ how, result, what }, i) => (
+                <li key={i}>
+                  {what}: <b>{result}</b>
+                  <small>{how}</small>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!!notChecked?.length && (
+          <>
+            <h5>Not checked</h5>
+            <ul>
+              {notChecked.map(({ what, why }, i) => (
+                <li key={i}>
+                  {what}
+                  <small>{why}</small>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </details>
+    </li>
+  );
+}

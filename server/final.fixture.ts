@@ -1,6 +1,7 @@
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { checkPath, checkState, lastCheck } from "../shared/final.ts";
+import { reviewPath } from "../shared/local.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
   type AskReason,
@@ -9,6 +10,7 @@ import {
   type Verdict,
 } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type SentReport } from "../shared/schema/reports.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -119,6 +121,11 @@ export const question: Short = {
   recommend: { do: "send", message: "Keep the old rows." },
 };
 
+export const proof: Short = {
+  ...{ answer: "review", reason: "Nobody measured the time." },
+  points: ["The list opens in one second."],
+};
+
 type Short = Pick<Verdict, "answer"> & {
   to?: Target;
   question?: string;
@@ -127,6 +134,8 @@ type Short = Pick<Verdict, "answer"> & {
   decisions?: string[];
   toTry?: string;
   reason?: string;
+  points?: string[];
+  reviewer?: string;
 };
 
 export const verdictOf = (w: World, verdict: Short) => ({
@@ -148,6 +157,26 @@ export async function checking(...given: Parameters<typeof written>) {
   assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
   return w;
 }
+
+// What a bot sends to Ducky about its work. A reviewer adds how many findings it has.
+export const reportOf = (
+  commit: string | undefined,
+  more: Partial<SentReport> = {},
+): SentReport => ({
+  commit: commit!,
+  checked: [
+    { what: "The order", how: "npm test", result: "All 12 tests pass." },
+  ],
+  notChecked: [],
+  ...more,
+});
+
+// A bot sends its report with the key of its prompt.
+export const sendsReport = (
+  w: Pick<World, "page" | "state">,
+  prompt: string,
+  report: SentReport,
+) => ask(w, { report }, keyOf(prompt), reviewPath);
 
 export const pushes = (w: World) =>
   w.pull({

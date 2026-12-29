@@ -850,6 +850,21 @@ export function createRepositories() {
           ),
         );
       }),
+    commitsBetween: (cwd, from, to) =>
+      ask("commitsBetween", cwd, () => {
+        const found = find(cwd);
+        const [a, b] = [from, to].map((name) => idOf(found, name));
+        const before = history(found.repo, a);
+        const between = [...history(found.repo, b)].filter(
+          (id) => !before.has(id),
+        );
+        if (between.some((id) => commitOf(found.repo, id).parents.length > 1))
+          unknown("the order of the commits of a merge");
+        return between.map((id) => ({
+          id,
+          title: (commitOf(found.repo, id).message ?? "").split("\n")[0],
+        }));
+      }),
     sizeOf: (cwd, commit) =>
       ask("sizeOf", cwd, () => {
         const found = find(cwd);

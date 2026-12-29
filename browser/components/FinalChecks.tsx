@@ -10,7 +10,9 @@ import {
   type CheckEvent,
 } from "../../shared/schema/checks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { lastCheck, toTryOf } from "../../shared/final.ts";
+import { askOf, lastCheck, toTryOf } from "../../shared/final.ts";
+import { reportNames } from "../../shared/reports.ts";
+import { type ShownReport } from "../../shared/schema/reports.ts";
 import { finalAnswer, mergesItself } from "../../shared/workflows.ts";
 import {
   answerLabel,
@@ -24,7 +26,9 @@ import { useDucky } from "../lib/ducky.ts";
 import { ago, type Entry, offIn } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { MergeButton, MergeNote } from "./Merge.tsx";
+import { reportTones } from "./Reports.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
+import { StepBot } from "./Steps.tsx";
 
 // Which of the few reasons a question has.
 export const Because = ({ reason }: { reason: AskReason }) => (
@@ -74,6 +78,56 @@ export function ToTry({
   ) : null;
 }
 
+// What a check asked for because a proof was missing, who looks for it, and what came back.
+function Asked({
+  check,
+  reports,
+  seeReports,
+}: {
+  check: Check;
+  reports?: ShownReport[];
+  seeReports?: () => void;
+}) {
+  const { data } = useDucky();
+  const asks = askOf(check);
+  if (!asks) return null;
+  const sent = check.events.find((e) => e.kind === "sent");
+  const launch = data.assignments?.find((a) => a.requestId === sent?.requestId);
+  const report = reports?.find((r) => r.id === sent?.requestId);
+  return (
+    <section aria-label="What it asked for">
+      <h5>What it asked for</h5>
+      <ul className="points">
+        {asks.points.map((point, i) => (
+          <li key={i}>{point}</li>
+        ))}
+      </ul>
+      {(launch?.botId || report) && (
+        <p>
+          <StepBot
+            by={report?.by ?? launch?.botId}
+            use={report?.use ?? launch?.profile}
+          />{" "}
+          {report ? (
+            <>
+              <span className={reportTones[report.state]}>
+                {reportNames[report.state]}
+              </span>{" "}
+              {seeReports && (
+                <button className="inline-action" onClick={seeReports}>
+                  See the reports
+                </button>
+              )}
+            </>
+          ) : (
+            "got these points."
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
 // What the owner wrote, to the author or to the final check.
 const ownText = (event: CheckEvent) =>
   "text" in event ? event.text : undefined;
@@ -83,10 +137,15 @@ export function FinalCheck({
   check,
   open,
   title,
+  reports,
+  seeReports,
   children,
 }: {
   check: Check;
   open?: boolean;
+  // What the bots of the task say that they checked, and what shows it.
+  reports?: ShownReport[];
+  seeReports?: () => void;
   // What it is about, in a list of several pull requests.
   title?: string;
   children?: ReactNode;
@@ -116,6 +175,7 @@ export function FinalCheck({
         </p>
       )}
       {answer && <p>{answer.reason}</p>}
+      <Asked check={check} {...{ reports, seeReports }} />
       {answer?.talk && <p>You asked for this answer in the conversation.</p>}
       <Decisions decisions={answer?.decisions} />
       {answer?.toTry && (
@@ -141,12 +201,20 @@ export function FinalCheck({
 
 // Every final check of a task, the latest first. What the owner wrote stays on screen until
 // a check answers it.
-export const FinalChecks = ({ checks }: { checks: Check[] }) => (
+export const FinalChecks = ({
+  checks,
+  ...shown
+}: {
+  checks: Check[];
+  reports?: ShownReport[];
+  seeReports?: () => void;
+}) => (
   <div className="final-checks">
     {checks.toReversed().map((check, i, all) => (
       <FinalCheck
         key={check.requestId}
         check={check}
+        {...shown}
         open={
           i === 0 ||
           (check.events.some(ownText) &&

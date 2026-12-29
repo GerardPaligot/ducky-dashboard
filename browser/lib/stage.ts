@@ -26,6 +26,7 @@ import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type ShownReport } from "../../shared/schema/reports.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownTalk } from "../../shared/schema/talks.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
@@ -905,27 +906,62 @@ const order: Record<
   LineId[]
 > = {
   code: [
-    ...(["decisions", "design", "agents", "steps", "tasks"] as const),
+    ...([
+      "decisions",
+      "reports",
+      "design",
+      "agents",
+      "steps",
+      "tasks",
+    ] as const),
     ...(["overlaps", "pulls", "comments", "screens"] as const),
     ...(["costs", "history"] as const),
   ],
   pull: [
-    ...(["decisions", "pulls", "overlaps", "comments", "agents"] as const),
+    ...([
+      "decisions",
+      "reports",
+      "pulls",
+      "overlaps",
+      "comments",
+      "agents",
+    ] as const),
     ...(["steps", "screens", "design", "tasks"] as const),
     ...(["costs", "history"] as const),
   ],
   review: [
-    ...(["comments", "decisions", "pulls", "steps", "agents"] as const),
+    ...([
+      "comments",
+      "decisions",
+      "reports",
+      "pulls",
+      "steps",
+      "agents",
+    ] as const),
     ...(["screens", "overlaps", "design", "tasks"] as const),
     ...(["costs", "history"] as const),
   ],
   final: [
-    ...(["decisions", "comments", "screens", "pulls", "overlaps"] as const),
+    ...([
+      "decisions",
+      "reports",
+      "comments",
+      "screens",
+      "pulls",
+      "overlaps",
+    ] as const),
     ...(["steps", "agents", "tasks", "design"] as const),
     ...(["costs", "history"] as const),
   ],
   merged: [
-    ...(["costs", "decisions", "screens", "tasks", "comments"] as const),
+    ...([
+      "costs",
+      "decisions",
+      "reports",
+      "screens",
+      "tasks",
+      "comments",
+    ] as const),
     ...(["pulls", "steps", "agents", "overlaps"] as const),
     ...(["design", "history"] as const),
   ],
@@ -967,6 +1003,31 @@ function decisionsLine(subject: Subject, unsent: boolean): Said {
     ]),
   };
 }
+
+function reportsLine({ run }: Subject): Said {
+  const { reports = [] } = run ?? {};
+  if (!reports.length) return;
+  const having = (state: ShownReport["state"]) =>
+    reports.filter((r) => r.state === state).length;
+  const [partly, unchecked] = [having("partly"), having("unchecked")];
+  const missing = having("missing");
+  const sent = reports.length - missing;
+  return {
+    result: joined([
+      !!sent && counted(sent, "report"),
+      !!partly && `${partly} not all checked`,
+      !!unchecked && `${unchecked} with nothing checked`,
+      !!missing && `${missing} without a report`,
+    ]),
+  };
+}
+
+// The commit that the work has now, if the page knows it.
+export const lastCommitOf = ({ prs, run }: Subject) => {
+  const { local, pull } = run ?? {};
+  const pr = prs.find((p) => p.url.toLowerCase() === pull?.url.toLowerCase());
+  return pr?.headRefOid ?? (pull ? undefined : local?.commit);
+};
 
 function commentsLine({ overview, prs, run }: Subject): Said {
   const { local, steps = [] } = run ?? {};
@@ -1209,6 +1270,7 @@ function linesOf(
   const said: Record<LineId, Said> = {
     design: designLine(subject),
     decisions: decisionsLine(subject, unsent),
+    reports: reportsLine(subject),
     comments: commentsLine(subject),
     screens: screensLine(subject),
     steps: stepsLine(subject),

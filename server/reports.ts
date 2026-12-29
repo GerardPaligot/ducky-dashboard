@@ -1,0 +1,410 @@
+// The reports of the bots of a workflow: which bot sends one, how it gets its key, and what
+// Ducky takes.
+import {
+  canPost,
+  profileOf,
+  type ProfileId,
+} from "../shared/schema/profiles.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type LocalReport, type SentReport } from "../shared/schema/reports.ts";
+import { type Publication } from "../shared/schema/publish.ts";
+import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import { reviewAsks, timesAsked } from "../shared/final.ts";
+import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
+import {
+  reportFormat,
+  reportLimits,
+  reportRows,
+  reportRules,
+  reportState,
+  type Reporter,
+  type ReportWay,
+} from "../shared/reports.ts";
+import { testsProduct } from "../shared/testing.ts";
+import { opensItself } from "../shared/workflows.ts";
+import { type ReviewKey } from "./access.ts";
+import { type Context } from "./context.ts";
+import { hashOf, withoutAddresses } from "./leads.ts";
+import {
+  filesAt,
+  giveKey,
+  incorrect,
+  isAlive,
+  over,
+  repeated,
+  titlesFor,
+  uncheckedTitles,
+  type Problem,
+} from "./reviews.ts";
+import { ok, type Answer } from "./route.ts";
+import { askedIn, committingOf, openingOf } from "./slots.ts";
+import { type Stores } from "./storage/index.ts";
+
+type Known = Pick<Stores, "projects">;
+
+// The message of Open PR to the author, where the owner opens the pull requests.
+const openedByHand = (
+  { next, createdAt }: Run,
+  code: Assignment | undefined,
+  last: Publication[],
+) =>
+  next.open
+    ? undefined
+    : last.find(
+        (p) =>
+          p.agentId === code?.agentId &&
+          p.requestId !== next.local?.requestId &&
+          Date.parse(p.createdAt) >= Date.parse(createdAt),
+      );
+
+// Each launch and message of a workflow that started and whose bot sends a report, in the
+// order of the work. Never one of the Chief of Staff, or an answer to a blocked agent.
+export function reportersOf(
+  { projects }: Known,
+  run: Run,
+  lastPublications = () => projects.lastPublications(),
+): Reporter[] {
+  const { botId, checks = [], local, next } = run;
+  const code = projects.assignment(run.id);
+  const launched = (step: StepId, requestId?: string): Reporter[] => {
+    const record = requestId && projects.assignment(requestId);
+    if (!record) return [];
+    const { existingAgentId, profile } = record;
+    // A message to the author names no bot.
+    const by = record.botId ?? (existingAgentId ? botId : undefined);
+    return [{ id: record.requestId, by, use: profile, step }];
+  };
+  const asked = (step: StepId, sent?: Publication): Reporter[] =>
+    sent && code
+      ? [{ id: sent.requestId, by: botId, use: code.profile, step }]
+      : [];
+  const publication = (step?: { requestId: string }) =>
+    step && projects.publication(step.requestId);
+  const opening = asked(
+    "open",
+    next.open
+      ? publication(next.open)
+      : code && !next.local?.stays
+        ? openedByHand(run, code, lastPublications())
+        : undefined,
+  );
+  return [
+    ...(opensItself(run) ? launched("code", run.id) : []),
+    ...asked("commit", publication(next.local)),
+    ...(next.local ? [] : opening),
+    ...(next.review ?? []).flatMap((r) => launched("review", r.requestId)),
+    ...(next.local
+      ? (local?.sends ?? []).flatMap((s) => launched("fix", s.requestId))
+      : launched("fix", next.fix?.requestId)),
+    ...(next.local ? opening : []),
+    ...(next.conflicts?.requestIds ?? []).flatMap((id) =>
+      launched("conflicts", id),
+    ),
+    ...checks
+      .flatMap((c) => c.events)
+      .flatMap((e) =>
+        e.kind === "sent" ? launched("final", e.requestId) : [],
+      ),
+  ];
+}
+
+export type Work = {
+  run: Run;
+  // Its launch, or its message in the shape of one.
+  record: Assignment;
+  profile: ProfileId;
+  botId?: string;
+};
+
+// The workflow that this launch or message works for, if its bot sends a report.
+export function workOf(
+  stores: Pick<Stores, "projects" | "workflows">,
+  id: string,
+): Work | undefined {
+  const { projects, workflows } = stores;
+  const launch = projects.assignment(id);
+  const sent = launch ? undefined : projects.publication(id);
+  const run = launch
+    ? workflows.run(launch.workflow ?? id)
+    : sent &&
+      workflows.runs().find((r) => {
+        const own = [r.next.local?.requestId, r.next.open?.requestId];
+        return (
+          own.includes(id) ||
+          (!r.dismissed && openedByHand(r, projects.assignment(r.id), [sent]))
+        );
+      });
+  const found = run && reportersOf(stores, run).find((r) => r.id === id);
+  if (!found) return;
+  const code = projects.assignment(run.id);
+  const record =
+    launch ??
+    (found.step === "commit"
+      ? committingOf(run, projects)
+      : run.next.open
+        ? openingOf(run, projects)
+        : code && askedIn(code, sent!));
+  return record && { run, record, profile: found.use, botId: found.by };
+}
+
+// Adds to a prompt how to send the report, just before the start. So no record has it, and the
+// owner did not approve it with the prompt.
+export function giveReport(
+  stores: Pick<Stores, "checks" | "local" | "workflows">,
+  address: string,
+  prompt: string,
+  {
+    profile,
+    requestId,
+    runId,
+    way = "alone",
+  }: {
+    // The launch or the message that the report is about.
+    requestId: string;
+    runId: string;
+    profile: ProfileId;
+    way?: ReportWay;
+  },
+) {
+  const rules = reportRules(way, profile);
+  // Its prompt has its key already.
+  if (way !== "alone")
+    return giveKey(stores, address, requestId, prompt, runId) + "\n" + rules;
+  // It sent one before it was blocked.
+  if (stores.local.reportDigest(requestId)) return prompt;
+  return prompt + "\n" + giveKey(stores, address, requestId, rules, runId);
+}
+
+// Every row of the reports of a workflow, for the page and for the final check.
+export const rowsOf = (
+  stores: Known,
+  run: Run,
+  reports: Parameters<typeof reportRows>[1],
+  lastPublications?: () => Publication[],
+) => reportRows(run, reports, reportersOf(stores, run, lastPublications));
+
+// How many commits after a report the final check gets, with their titles.
+const mostCommits = 20;
+
+const nameIn = ({ bots }: Pick<Stores, "bots">, id?: string) =>
+  bots.list().find((b) => b.id === id)?.name ?? "The agent without a bot";
+
+// What the bots of a workflow say that they checked, for the Chief of Staff. `head` is the
+// commit that it looks at.
+export async function describeReports(
+  ducky: Pick<Context, "bots" | "local" | "projects" | "services">,
+  run: Run,
+  { sourceId }: DuckyProject,
+  head: string | undefined,
+) {
+  const reports = ducky.local.reports(run.id);
+  const commitsAfter = async (commit: string) => {
+    if (!head) return "unread" as const;
+    if (commit === head) return [];
+    try {
+      const { git } = ducky.services;
+      const found = await git.commitsBetween(sourceId, commit, head);
+      return found.slice(0, mostCommits);
+    } catch {
+      return "unread" as const;
+    }
+  };
+  return Promise.all(
+    rowsOf(ducky, run, reports).map(async ({ by, id, use }) => {
+      const found = reports.find((r) => r.id === id);
+      const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
+      if (!found) return { ...who, report: "No report" as const };
+      const { checked, commit, criteria, findings, notChecked } = found;
+      return {
+        ...who,
+        report: {
+          ...{ commit, ofThisCommit: head && commit === head },
+          commitsAfter: await commitsAfter(commit),
+          ...{ checked, notChecked, criteria, findings },
+        },
+      };
+    }),
+  );
+}
+
+// The reviewers that their rule left out of this work.
+export const describeSkipped = (
+  stores: Pick<Stores, "bots">,
+  { next, skipped }: Run,
+) =>
+  (next.review ?? []).flatMap(({ bot, profile, requestId }) => {
+    const why = skipped?.reasons[requestId];
+    return why
+      ? [
+          {
+            ...{ bot: nameIn(stores, bot?.id), does: profileOf(profile).use },
+            why,
+          },
+        ]
+      : [];
+  });
+
+// Whom the final check can still ask for a proof.
+export const describeAsks = (
+  stores: Pick<Stores, "bots">,
+  run: Run,
+): { left: number; reviewers: object[] } | undefined => {
+  const left = reviewAsks - timesAsked(run);
+  if (left <= 0) return;
+  return {
+    left,
+    reviewers: (run.next.review ?? []).map(({ bot, profile, requestId }) => ({
+      ...{ id: requestId, bot: nameIn(stores, bot?.id) },
+      does: profileOf(profile).use,
+    })),
+  };
+};
+
+export const howToReport = (profile: ProfileId) => ({
+  send: `POST ${reviewPath} once, as JSON.`,
+  report: reportFormat("alone", profile),
+  rules: reportLimits(profile),
+});
+
+// The words of a text that can be the name of a file, without a line.
+const pathsIn = (texts: string[]) =>
+  texts
+    .flatMap((text) => text.split(/[\s`'"“”(),;]+/u))
+    .map(withoutLine)
+    .filter(
+      (word) =>
+        /^[\w@.[\]+-]+(\/[\w@.[\]+-]+)*$/u.test(word) &&
+        /[./]/u.test(word) &&
+        !/(^|\/)\.\.?(\/|$)/u.test(word),
+    );
+
+// Why Ducky does not take this report. `titles` are those that it cannot have.
+export async function problemsIn(
+  ducky: Context,
+  { profile, record }: Work,
+  project: DuckyProject,
+  report: SentReport,
+  titles: string[],
+  way: ReportWay,
+): Promise<Problem[]> {
+  const reviews = canPost(profile);
+  const { checked, commit, criteria = [], findings, notChecked } = report;
+  const texts = [
+    ...checked.flatMap(({ how, result, what }, i) =>
+      Object.entries({ what, how, result }).map(([name, text]) => ({
+        ...{ at: `report.checked.${i}.${name}`, text },
+      })),
+    ),
+    ...notChecked.flatMap(({ what, why }, i) =>
+      Object.entries({ what, why }).map(([name, text]) => ({
+        ...{ at: `report.notChecked.${i}.${name}`, text },
+      })),
+    ),
+    ...criteria.map(({ about: text }, i) => ({
+      ...{ at: `report.criteria.${i}.about`, text },
+    })),
+  ];
+  const files = await filesAt(
+    ...([ducky, project, commit] as const),
+    pathsIn(texts.map((t) => t.text)),
+  );
+  return [
+    ...(reviews && commit !== record.revision
+      ? [
+          {
+            at: "report.commit",
+            problem: `This review is about the commit ${record.revision}.`,
+          },
+        ]
+      : []),
+    ...(reviews && way === "alone" && findings === undefined
+      ? [
+          {
+            at: "report.findings",
+            problem: "Say how many findings you reported, also 0.",
+          },
+        ]
+      : []),
+    ...(testsProduct(profile) && !criteria.length
+      ? [
+          {
+            at: "report.criteria",
+            problem: "Give one line for each success criterion.",
+          },
+        ]
+      : []),
+    ...texts.flatMap(({ at, text }) => {
+      const leak = leakOf(text, files, titles);
+      return leak ? [{ at, problem: `It has ${leak}. Leave that out.` }] : [];
+    }),
+  ];
+}
+
+// The report as Ducky keeps it. `found` is the number of findings that it got itself.
+export function toReport(
+  id: string,
+  { botId, profile, run }: Work,
+  { criteria, findings, ...report }: SentReport,
+  found = findings,
+): LocalReport {
+  return {
+    ...{ id, runId: run.id, botId, profile, at: new Date().toISOString() },
+    ...{ ...report, criteria },
+    state: reportState({ ...report, criteria }),
+    ...(canPost(profile) && { findings: found }),
+  };
+}
+
+export async function describeReport(
+  ducky: Context,
+  { requestId }: ReviewKey,
+): Promise<Answer> {
+  const work = workOf(ducky, requestId);
+  if (
+    !work ||
+    ducky.local.reportDigest(requestId) ||
+    !(await isAlive(ducky, work.record))
+  )
+    return over();
+  const { profile, record } = work;
+  return ok(
+    withoutAddresses({
+      readAt: new Date().toISOString(),
+      commit: canPost(profile) ? record.revision : undefined,
+      how: howToReport(profile),
+      only: `This key takes one report at ${reviewPath}, and opens nothing else.`,
+    }),
+  );
+}
+
+export async function receiveReport(
+  ducky: Context,
+  { requestId }: ReviewKey,
+  value: SentReport,
+): Promise<Answer> {
+  const digest = hashOf(JSON.stringify(value));
+  const known = () => repeated(ducky.local.reportDigest(requestId), digest);
+  const before = known();
+  if (before) return before;
+  const work = workOf(ducky, requestId);
+  const project = ducky.projects
+    .list()
+    .find((p) => p.id === work?.run.projectId);
+  if (!work || !project || !(await isAlive(ducky, work.record))) return over();
+  const titles = await titlesFor(ducky, project).catch(() => undefined);
+  if (!titles) return uncheckedTitles();
+  const problems = await problemsIn(
+    ...([ducky, work, project, value, titles, "alone"] as const),
+  );
+  if (problems.length)
+    return incorrect(
+      "Ducky did not take this report. Correct it and send it again.",
+      ...([problems, howToReport(work.profile)] as const),
+    );
+  // Something can have happened while the tools answered.
+  const meanwhile = known();
+  if (meanwhile) return meanwhile;
+  ducky.local.addReport(toReport(requestId, work, value), digest);
+  return ok();
+}

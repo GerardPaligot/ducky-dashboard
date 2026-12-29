@@ -1,13 +1,16 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import {
   answer as answerCheck,
+  ask,
   checkers,
   keyOf,
   lastState,
   merge,
   mergeable,
+  proof,
+  reportOf,
   setMerger,
 } from "./final.fixture.ts";
 import {
@@ -18,6 +21,7 @@ import {
   type Local,
   setPlace,
 } from "./local.fixture.ts";
+import { reviewPath } from "../shared/local.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import {
@@ -473,4 +477,82 @@ test("A planned agent keeps the place of its review", async (t) => {
   const run = await l.run(request.requestId);
   assert.ok(run.local, JSON.stringify(run));
   assert.ok(run.steps.some((s) => s.id === "commit"));
+});
+
+// A final check of work that was reviewed in Ducky, which asks its reviewer for a proof.
+async function asked(t: TestContext) {
+  const l = await inReview(t, merging);
+  await l.reviews();
+  await l.observe();
+  await l.opens(mergeable);
+  await l.observe();
+  assert.equal(checkers(l).length, 1, JSON.stringify(await l.task()));
+  const before = l.state.started.length;
+  const [{ requestId: reviewer }] = l.reviewers;
+  await answerCheck(l, { ...proof, reviewer });
+  await l.observe();
+  assert.equal(l.state.started.length, before + 1);
+  return Object.assign(l, { asked: l.state.started.at(-1)! });
+}
+
+test("A final check asks a reviewer in Ducky, whose report comes with its review", async (t) => {
+  const l = await asked(t);
+  const { prompt, requestId } = l.asked;
+  assert.match(prompt, /Point 1:\n> The list opens in one second\./);
+  assert.match(
+    prompt,
+    /Add `report` to the JSON that you send to \/api\/review/,
+  );
+  assert.doesNotMatch(prompt, /<(key|address|commit)[^>]*>/);
+  const report = reportOf(l.state.pull!.headRefOid);
+  const sent = await ask(
+    l,
+    { findings: [], report },
+    keyOf(prompt),
+    reviewPath,
+  );
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  l.end(l.agent(requestId));
+  l.pass(3);
+  await l.observe();
+  await l.observe();
+  assert.equal(checkers(l).length, 2, JSON.stringify(await l.task()));
+  const { body } = await ask(l);
+  assert.deepEqual(body.reports.at(-1).report.checked, report.checked);
+  await answerCheck(l, merge);
+  await l.observe();
+  assert.equal(l.state.merges.length, 1);
+});
+
+test("A new finding of the asked reviewer goes to the fix before another check", async (t) => {
+  const l = await asked(t);
+  const { prompt, requestId } = l.asked;
+  const sent = await l.sends([found("It takes two seconds.")], keyOf(prompt));
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  l.end(l.agent(requestId));
+  l.pass(3);
+  await l.observe();
+  await l.observe();
+  assert.equal(await l.at(), "waiting fix", JSON.stringify(await l.task()));
+  assert.equal(checkers(l).length, 1);
+  l.pull({ headRefOid: await l.fixes() });
+  l.pass(3);
+  await l.observe();
+  await l.observe();
+  assert.equal(checkers(l).length, 2, JSON.stringify(await l.task()));
+});
+
+test("The asked reviewer sends no review once its check is over", async (t) => {
+  const l = await asked(t);
+  const key = keyOf(l.asked.prompt);
+  assert.equal((await l.reads(key)).status, 200);
+  l.end(l.agent(l.asked.requestId));
+  l.pass(3);
+  await l.observe();
+  await l.observe();
+  assert.equal(checkers(l).length, 2);
+  l.set(l.agent(l.asked.requestId), { status: "running" });
+  // It can only say late what it checked.
+  assert.equal((await l.sends([found("Late.")], key)).status, 400);
+  assert.equal((await l.findings()).length, 0);
 });

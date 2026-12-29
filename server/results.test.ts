@@ -338,12 +338,17 @@ const worth = ({ findings }: Results) =>
 
 test("The final check says what each finding is worth, and which ones are the same", async (t) => {
   const f = await judging(t);
+  // Somebody resolved the second one, and answered the third one.
+  const [, second, third] = f.w.state.threads;
+  second.resolved = true;
+  third.answered = true;
   const { body } = await ask(f.w);
   assert.deepEqual(
     body.findings,
     [11, 12, 13].map((id) => ({
       id: String(id),
       link: `${url}#discussion_r${id}`,
+      ...{ resolved: id === 12, answered: id === 13 },
     })),
   );
   const { status } = await ask(f.w, {
@@ -570,18 +575,18 @@ test("A later final check keeps what it does not judge again", async (t) => {
   ]);
 });
 
-test("A final check that looks again asks GitHub only for what changed", async (t) => {
+test("A final check asks GitHub once at each look what became of the findings", async (t) => {
   const f = await judging(t);
   const { w } = f;
   w.state.findingReads = 0;
   for (let i = 0; i < 3; i++)
     assert.equal((await ask(w)).body.findings.length, 3);
-  assert.equal(w.state.findingReads, 0);
+  assert.equal(w.state.findingReads, 3);
   w.pass(1);
   f.comment(by(f.first, 14));
   for (let i = 0; i < 2; i++)
     assert.equal((await ask(w)).body.findings.length, 4);
-  assert.equal(w.state.findingReads, 1);
+  assert.equal(w.state.findingReads, 5);
 });
 
 test("An end that its tool cannot tell is asked again, and a failed agent can go on", async (t) => {

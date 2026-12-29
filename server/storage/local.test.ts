@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { countFindings } from "../../shared/local.ts";
 import { type LocalFinding } from "../../shared/schema/local.ts";
+import { type LocalReport } from "../../shared/schema/reports.ts";
 import { folder } from "../../testing/folder.ts";
 import { openLocal } from "./local.ts";
 
@@ -42,4 +43,33 @@ test("The counts of every task are those of its findings", (t) => {
   assert.equal(counts.get(uuid(1))!.secrets, 2);
   // Without a finding, there is no row to count.
   assert.equal(counts.size, 2);
+});
+
+test("The texts of a report go away, and its state and its commit stay", (t) => {
+  const path = join(folder("local"), "ducky.sqlite");
+  const store = openLocal(path);
+  t.after(() => store.close());
+  const report = (id: number, run: number): LocalReport => ({
+    ...{ id: uuid(id), runId: uuid(run), profile: "tester", at, commit },
+    ...{ state: "partly", findings: 0 },
+    checked: [{ what: "The order", how: "npm test", result: "It passes." }],
+    notChecked: [{ what: "The page", why: "No browser." }],
+    criteria: [{ number: 1, about: "The order", state: "met" }],
+  });
+  const [first, other] = [report(10, 1), report(20, 2)];
+  assert.equal(store.addReport(first, "one"), true);
+  // The first one counts.
+  assert.equal(store.addReport({ ...first, findings: 9 }, "two"), false);
+  store.addReport(other, "other");
+  assert.equal(store.reportDigest(first.id), "one");
+  assert.deepEqual(store.reports(uuid(1)), [first]);
+  const { checked, criteria, notChecked, ...head } = first;
+  assert.ok(checked && criteria && notChecked);
+  assert.deepEqual(store.reportHeads().get(uuid(1)), [head]);
+  assert.deepEqual(store.withText().toSorted(), [uuid(1), uuid(2)]);
+  store.forget(uuid(1));
+  assert.deepEqual(store.reports(uuid(1)), [head]);
+  assert.deepEqual(store.reports(uuid(2)), [other]);
+  assert.deepEqual(store.withText(), [uuid(2)]);
+  assert.equal(store.reportDigest(first.id), "one");
 });
