@@ -239,6 +239,7 @@ export const heldUntil = (
 // workflows share them.
 export function createSlots({
   bots,
+  compass,
   completions,
   designs,
   lessons,
@@ -251,6 +252,7 @@ export function createSlots({
 }: Pick<
   Stores,
   | "bots"
+  | "compass"
   | "completions"
   | "designs"
   | "lessons"
@@ -279,7 +281,15 @@ export function createSlots({
       (!!run && !run.dismissed) ||
       (!!workflow && isUndecided(workflow)) ||
       (!!workflow && isEnding(workflow)) ||
-      lessons.get(requestId)?.state.kind === "working"
+      lessons.get(requestId)?.state.kind === "working" ||
+      compass.proposals.get(requestId)?.state.kind === "working" ||
+      compass.tests
+        .list()
+        .some(({ id, state }) =>
+          state.kind === "testing"
+            ? state.launch === requestId
+            : state.kind === "writing" && id === requestId,
+        )
     );
   };
 

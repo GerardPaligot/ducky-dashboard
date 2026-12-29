@@ -16,6 +16,7 @@ import { finding } from "./findings.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
 import { assignment } from "./launch.ts";
+import { compassHead } from "./compass.ts";
 import { shownLessons } from "./lessons.ts";
 import { limits } from "./limits.ts";
 import { overlaps } from "./overlaps.ts";
@@ -66,6 +67,8 @@ export const snapshot = z.object({
   bots: z.array(bot).optional(),
   // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
+  // The principles and the goals of each project, without a text. Only the overview has them.
+  compass: z.array(compassHead).optional(),
   // How each task without a pull request ended. Only the overview has them.
   completions: z.array(shownCompletion).optional(),
   csrf: text.optional(),

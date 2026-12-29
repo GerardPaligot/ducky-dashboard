@@ -99,6 +99,7 @@ export const none: Service = {
       conflicts: { command: "", unknown: "" },
       review: unknown,
       ownComments: unknown,
+      personComments: unknown,
       paginate: "",
     },
   },

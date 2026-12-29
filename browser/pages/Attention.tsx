@@ -6,6 +6,7 @@ import {
   CircleX,
   ClipboardCheck,
   Clock,
+  Compass,
   DraftingCompass,
   GitBranch,
   GitPullRequest,
@@ -33,7 +34,6 @@ import {
   prEntry,
   resultEntry,
   projectFor,
-  lessonNeed,
   roadmapNeed,
   planStatus,
   pullLabel,
@@ -42,6 +42,8 @@ import {
   type Entry,
   type QueueItem,
 } from "../lib/work.ts";
+import { compassNeed } from "../lib/compass.ts";
+import { lessonNeed } from "../lib/lessonsWork.ts";
 import { activityLabels } from "../../shared/attention.ts";
 import { describeCompletion, isOver } from "../../shared/completions.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";
@@ -88,7 +90,10 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
               ? sinceText(entry.value)
               : entry.kind === "Lesson"
                 ? lessonNeed(entry.value)?.detail
-                : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
+                : entry.kind === "Compass"
+                  ? compassNeed(entry.value)?.detail
+                  : entry.kind === "Roadmap" &&
+                    roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -122,9 +127,11 @@ export function Attention({
                         ? ListOrdered
                         : entry.kind === "Lesson"
                           ? GraduationCap
-                          : entry.kind === "Branch"
-                            ? GitBranch
-                            : GitPullRequest;
+                          : entry.kind === "Compass"
+                            ? Compass
+                            : entry.kind === "Branch"
+                              ? GitBranch
+                              : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -162,7 +169,8 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "Design" ||
     entry.kind === "Result" ||
     entry.kind === "Roadmap" ||
-    entry.kind === "Lesson"
+    entry.kind === "Lesson" ||
+    entry.kind === "Compass"
   )
     return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind === "Branch") return entry.value.repository;

@@ -42,6 +42,8 @@ function workOf({ id }: Agent, { assignments = [] }: Snapshot) {
   if (own.some((a) => a.lessons)) return "Writes the rules of the project";
   if (own.some((a) => a.profile === "lesson-finder"))
     return "Learns from the reviews";
+  if (own.some((a) => a.profile.startsWith("compass-")))
+    return "Works on the principles";
 }
 
 export function AgentRow({

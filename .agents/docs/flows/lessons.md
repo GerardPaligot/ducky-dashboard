@@ -1,6 +1,6 @@
 # What the reviews teach
 
-One agent reads the comments that the reviewers wrote on the merged pull requests, and proposes rules for the project. The owner decides about each one, and another agent writes the accepted ones in one pull request. `shared/schema/lessons.ts` has the shapes, `shared/lessons.ts` the prompts and what a rule can hold, and `server/lessons.ts` the rest.
+One agent reads the comments that the reviewers wrote on the merged pull requests, and proposes rules for the project. The owner decides about each one, and another agent writes the accepted ones in one pull request. `shared/schema/lessons.ts` has the shapes, `shared/lessons.ts` the prompts and what a rule can hold, and `server/lessons.ts` the rest. The start, the end, **Apply**, **Close** and `reopen` are in `server/proposals.ts`, which the [principles and goals](compass.md) use too.
 
 The numbers of the reviewers in the **Results** tab are not part of this. They come from the [results](results.md), with `broughtIn` in `shared/results.ts`. Never count them in another place.
 

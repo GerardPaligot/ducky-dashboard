@@ -227,6 +227,8 @@ To see the same items on the page of a project, open **Projects** and choose the
 
 The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are in both places, until you decided about each one and applied them, and also when that agent stopped. So is a [main branch that is broken or was not tested](#repair-the-main-branch). Select the rules to open [the panel where you decide](#decide-about-each-rule).
 
+The [principles and goals](#principles-and-goals) of a project are in both places too: while proposals or questions wait for you, until you apply or close them, and when their agent stopped.
+
 A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
 
 You also find these in other places:
@@ -402,7 +404,7 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 | **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                     |
 | **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).              | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                         |
 | **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                              |
-| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), and [learns from the reviews](#learn-from-the-reviews).                                                                                     |
+| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals).               |
 | **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent). |
 
 What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer, a Documenter or a Guardian reviews it. On a task, a Guardian fixes a security problem. Choose another one if you want.
@@ -975,15 +977,16 @@ A workflow says once which bot continues when another one finishes. A task then 
    | **Final check**  | A Chief of Staff that [checks the work at the end](#end-with-a-final-check), and who fixes a failed CI. It is on **Nobody** at first.                                                                                                                                                  |
    | **Merge**        | [Who merges](#let-ducky-merge), and the files that always ask you.                                                                                                                                                                                                                     |
 
-   Three more lines are under **At any time**, because they are not steps:
+   Four more lines are under **At any time**, because they are not steps:
 
    | Line                       | What you choose there                                                                                                               |
    | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
    | **Conflicts**              | Who fixes the conflicts of a pull request: **The bot that wrote the code**, an Implementer or nobody. It is on **Nobody** at first. |
    | **Blocked agent**          | [Who answers an agent](#let-the-chief-of-staff-answer-a-blocked-agent) that failed or that stopped before its step is done.         |
    | **Rules from the reviews** | An agent that [learns from the reviews](#ask-an-agent-to-learn).                                                                    |
+   | **Principles and goals**   | [How you choose, and what success is](#principles-and-goals). An agent proposes both when you ask.                                  |
 
-   A project without GitHub has no line **Pull request**, **Conflicts** or **Rules from the reviews**.
+   A project without GitHub has no line **Pull request**, **Conflicts**, **Rules from the reviews** or **Principles and goals**.
 
    - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - A change is saved at once. If Ducky refuses it, the line says why and shows the earlier choice again.
@@ -1175,6 +1178,7 @@ Before each merge, Ducky reads the pull request again on GitHub. All the rules o
 - a pull request with a [finding in Ducky](#read-the-findings) that has no answer, or about a [secret](#a-secret-in-a-commit) that you did not replace
 - a change of a file in `.github/`, or a deleted test file
 - a change of a file in your own list, under **Ducky always asks you before it merges**
+- a change of the files with the [principles and the goals](#principles-and-goals) of the project
 - a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
 - an answer **Merge** that you asked for [in the conversation](#talk-to-the-chief-of-staff-about-a-task), if somebody else wrote or changed something in the task, or wrote a comment or a review on the pull request
 
@@ -1970,6 +1974,94 @@ The line **Rules from the reviews** in the tab **Workflow** says how far it is. 
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+
+## Principles and goals
+
+Two files of a project tell its bots how you choose. The **principles** say what to take when two options are both good. The **goals** say what success is, with a number. An agent proposes them from what you decided before, and you accept each line. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/workflow): open the line **Principles and goals**, then choose **Open the principles and goals**.
+
+A project without these files works as before. No bot reads them until they are on the default branch.
+
+### What a good line says
+
+This is a good principle for an app about plants. It says what you give up:
+
+```md
+## Work without a network
+
+- When: a feature could need the network
+- Choose: the one that works in the garden, with what the phone has
+- Over: the newest data
+- Cost: what the reader sees can be a day old
+```
+
+"Write clean code" is a bad one. Nobody would choose the opposite, so it decides nothing.
+
+This is a good goal. A command prints its number:
+
+```md
+## Start quickly
+
+- For: the whole app
+- Measure: time from the tap to the list of plants
+- Command: `npm run measure:start`
+- Today: 1.9 seconds
+- Target: 1 second
+- Must not get worse: the photos in the list stay sharp
+```
+
+"Make the app better" is a bad one. Nobody can tell when it is reached.
+
+The files are `docs/principles.md` and `docs/goals.md`. Under **Use other files**, you can give other paths. You can also write the files yourself. Each line starts with `## ` and its own name. A file has at most 8 principles or 6 goals, and 6,000 characters. The page says when a file is missing, too long or not readable. The bots then work without it.
+
+The higher principle wins when two apply. The first goal is the main one.
+
+### Ask for a proposal
+
+The project needs an [Assistant](#create-the-bots-of-a-project). In the tab **Workflow**, open the line **Principles and goals**, then choose **Open the principles and goals**. Choose **Propose**. One new agent reads the project, the two files and what you decided: your answers to the bots, your merges after a question, the plans that you refused, with your reason, and the rules and lines that you refused. It can also read what people wrote on the pull requests from before Ducky, if they can write in the repository.
+
+- With fewer than five decisions and comments of yours together, a principle can come only from your answers to its questions. It asks you up to five. Answer one or more, then choose **Propose again with your answers**.
+- Each principle shows the decisions that it comes from. If there is only one, the page says so. Read that one well.
+- For a goal, the agent runs its command once and shows what it printed. If that does not work, the goal says **Not measured** and the smallest next step.
+- Only you choose a target. A goal with a number needs one before you can accept it.
+
+Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back in the same words.
+
+No new proposal starts until a pull request has the accepted lines. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** or **Close**.
+
+**Close** drops the proposals, and you cannot undo it.
+
+### What the bots do with them
+
+The bots that write code, design, decide or talk about the project get the names of the two files. They read them from the default branch, so a change in a branch does not count. After an important choice, they write **(principle: its name)** or **(no principle)**. A principle never replaces the task or a safety rule, and gives no bot more rights.
+
+When a task is about a goal, the bot measures it before and after its work, and puts both numbers in its report. The page does not show them under **Reports**: they are for the [final check](#end-with-a-final-check). It does not accept the goal as reached if the number did not move, or if it is only in the pull request.
+
+Ducky never runs the command of a goal. An agent runs it on your Mac, with your rights, so read the command before you accept it.
+
+### How often a principle is used
+
+Under each principle, the page says in how many works a bot named it, and in how many of these you then wrote your own answer about the same work. This number is approximate, because your answer can also agree, or be about something else. The page also counts the choices without a principle. A principle that nobody names can go. If you often write another answer, correct it.
+
+The bots write these names themselves, so the numbers show what they said and not how they thought.
+
+### Test the principles
+
+**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. No proposal has them, and the page says how many there are. A test needs five kept decisions, so about 15 of your answers to a final check, to a blocked agent, about a design or about the end of a task. Ducky keeps some only when it looks for proposals.
+
+Ducky copies your decisions, with the question and your words, into its database on your Mac. Nothing removes these copies, unlike the texts of the reports and the findings, which go after 90 days.
+
+1. A first agent turns each kept decision into a situation with 2 to 4 options. It does not say what you chose. A decision that cannot become one goes back to the proposals.
+2. Another agent reads only the principles and the situations. It chooses, and names the principle that decided.
+3. Ducky compares the choices with yours.
+
+The result has three numbers, for example **4 like you, 1 different, 1 without a principle**. For each different one, read both answers. Then say what is wrong:
+
+- **The principle is wrong**: the next proposals get this decision, the principle and what it led to, until the file has other words for this principle.
+- **My old answer is wrong**: the decision does not count any more.
+
+Neither is in a later test. You can also test what you accepted before you apply it. When the principles change, the result is marked as old.
+
+**A good result gives no right.** It has few decisions, and the agents work on your Mac without a sandbox. The prompt forbids them to look for your answers, but nothing stops them.
 
 ## Read an agent's answer
 

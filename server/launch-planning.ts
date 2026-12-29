@@ -98,6 +98,8 @@ export type Planning = {
   // Only to write the rules that the owner accepted.
   lesson?: {
     value: Lesson;
+    // Adds the exact text of the files that it writes, just before the start.
+    fill?: (prompt: string) => string;
     // Marks them as applied by this launch. The answer undoes it.
     keep: () => () => void;
   };

@@ -206,6 +206,19 @@ export interface Published {
 
 export type Merged = { number: number; mergedAt: string };
 
+// A pull request that was merged, or closed without a merge. `byYou` when the account of the
+// owner merged it.
+export type Ended = {
+  number: number;
+  state: "merged" | "closed";
+  createdAt: string;
+  at: string;
+  byYou: boolean;
+};
+
+// A review comment, without its text.
+export type PersonComment = { id: number; login: string };
+
 // What a merge depends on.
 export type MergeFacts = {
   url: string;
@@ -290,6 +303,13 @@ export interface CodeReads {
   rerunChecks(repository: string, commit: string): Promise<void>;
   readMergedFiles(repository: string): Promise<MergedChanges>;
   readMergedTimes(repository: string): Promise<Merged[]>;
+  // The latest 100 that ended, the latest first, without a text.
+  readEnded(repository: string): Promise<Ended[]>;
+  // The review comments of a pull request that a person of the project wrote.
+  readPersonComments(
+    repository: string,
+    number: number,
+  ): Promise<PersonComment[]>;
   // Never cached, because a planned agent starts on this answer. `base` is a branch name.
   // `commit` is what the merge added to it.
   readMerge(

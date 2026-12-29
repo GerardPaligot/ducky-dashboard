@@ -41,7 +41,6 @@ import {
   isApproved,
   key,
   label,
-  lessonNeed,
   linked,
   prEntry,
   stateLabel,
@@ -57,6 +56,7 @@ import {
   taskState,
   withWorkflow,
 } from "./work.ts";
+import { lessonNeed } from "./lessonsWork.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { countFindings } from "../../shared/local.ts";
 import { withProgress } from "../../shared/progress.ts";

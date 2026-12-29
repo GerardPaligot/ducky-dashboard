@@ -47,7 +47,9 @@ export function LaunchTitle({
         {repair
           ? `Fix ${repair.branch}`
           : lessons
-            ? "Write the accepted rules"
+            ? draft?.compass
+              ? "Write the principles and goals"
+              : "Write the accepted rules"
             : draft?.writes
               ? "New work"
               : from?.title}
@@ -57,7 +59,11 @@ export function LaunchTitle({
           project,
           item,
           repair && `${repair.branch} is broken`,
-          lessons && counted(acceptedIn(lessons).length, "accepted rule"),
+          lessons &&
+            counted(
+              acceptedIn(lessons).length,
+              draft?.compass ? "file" : "accepted rule",
+            ),
           challenge
             ? "Second opinion about its design"
             : use && botUse(name ? { name } : undefined, use),

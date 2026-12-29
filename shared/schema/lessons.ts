@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { text } from "./basics.ts";
-import { queue } from "./limits.ts";
 import { findingId } from "./local.ts";
+import { proposalState } from "./proposals.ts";
 
 // What an agent learned from the comments of the reviewers, and what the owner decided.
 
@@ -129,27 +129,7 @@ export const refusedRule = z.object({
 
 export type RefusedRule = z.infer<typeof refusedRule>;
 
-export const lessonState = z.discriminatedUnion("kind", [
-  // Only one of the week waits, for a place or for its account.
-  z.object({
-    kind: z.literal("waiting"),
-    queue: queue.optional(),
-    note: text.optional(),
-  }),
-  z.object({ kind: z.literal("working") }),
-  z.object({ kind: z.literal("stopped"), at, reason: text }),
-  // The owner decides.
-  z.object({ kind: z.literal("proposed"), at }),
-  // Nothing was worth a rule.
-  z.object({ kind: z.literal("empty"), at }),
-  // An agent writes the accepted rules. `launch` is its request ID.
-  // `refused` is what Apply forgot, for when the owner sees the rules again.
-  z.object({
-    ...{ kind: z.literal("applied"), at, launch: z.uuid() },
-    refused: z.array(refusedRule).optional(),
-  }),
-  z.object({ kind: z.literal("closed"), at }),
-]);
+export const lessonState = proposalState(refusedRule);
 
 export type LessonState = z.infer<typeof lessonState>;
 

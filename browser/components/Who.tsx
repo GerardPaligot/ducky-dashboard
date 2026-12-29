@@ -18,7 +18,7 @@ export function Who({
   onPR,
   onDesign,
   repairs,
-  writesRules,
+  writes,
   uses,
   use,
   setUse,
@@ -34,8 +34,8 @@ export function Who({
   onDesign: boolean;
   // The branch that it repairs.
   repairs?: string;
-  // Whether it writes the rules that the owner accepted.
-  writesRules: boolean;
+  // What it writes of what the owner accepted.
+  writes?: "rules" | "principles and goals";
   // What it can do here. The form asks only when there are several.
   uses: readonly ProfileId[];
   use?: ProfileId;
@@ -68,8 +68,8 @@ export function Who({
                   ? "Who takes this pull request?"
                   : repairs
                     ? `Who repairs ${repairs}?`
-                    : writesRules
-                      ? "Who writes the rules?"
+                    : writes
+                      ? `Who writes the ${writes}?`
                       : "Who takes this task?"
         }
         cards={only ? existing.cards : [...existing.cards, ...newAgents]}

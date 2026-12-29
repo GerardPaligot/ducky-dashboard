@@ -14,6 +14,7 @@ import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
 import { followLaunch } from "../runs.ts";
 import { change, read } from "../state.ts";
+import { applyCompass, checkCompass, isCompass } from "./compass.ts";
 import { finishPush } from "./conflicts.ts";
 import { checkRepair, finishRepair } from "./health.ts";
 import { apply, checkApply } from "./lessons.ts";
@@ -138,10 +139,14 @@ export const launch: Route[] = [
     path: "/api/launch",
     answer({ value }: Call<ApprovedLaunch>) {
       if (value.repair) checkRepair(value);
-      if (value.lessons) checkApply(value);
+      // The accepted lines of the principles start as the rules of the reviews do.
+      const ofCompass = !!value.lessons && isCompass(value.lessons);
+      if (ofCompass) checkCompass(value);
+      else if (value.lessons) checkApply(value);
       change((old) => startAgent(old, value));
       if (value.repair) setTimeout(finishRepair, 4000, value);
-      if (value.lessons) apply(value);
+      if (ofCompass) applyCompass(value);
+      else if (value.lessons) apply(value);
       setTimeout(finishHere, 4000, value.requestId);
       if (value.profile === "conflict-fixer")
         setTimeout(finishPush, 4000, value, { conflicts: false });

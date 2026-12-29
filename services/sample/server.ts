@@ -286,6 +286,8 @@ function create({ gate, read, watched }: Tools) {
     },
     readMergedFiles: async () => ({ pulls: [] }),
     readMergedTimes: async () => [],
+    readEnded: async () => [],
+    readPersonComments: async () => [],
     async readMerge(repository, number) {
       const { base, state, title } = await requireChange(repository, number);
       return { base, state, title };

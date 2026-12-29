@@ -25,7 +25,7 @@ const isChange = (r: Asked) => r.method === "POST";
 // `lessons.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts` and
 // `reviews.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(lead|check|design-check|lesson|blocked|talk|review|fixes|end|judge)(\/|$)/.test(
+  /^\/api\/(lead|check|compass\/agent|design-check|lesson|blocked|talk|review|fixes|end|judge)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -309,6 +309,8 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/judge": "judge",
       "GET /api/lead": "lead",
       "POST /api/lead": "lead",
+      "GET /api/compass/agent": "compass",
+      "POST /api/compass/agent": "compass",
       "GET /api/lesson": "lesson",
       "POST /api/lesson": "lesson",
       "GET /api/review": "review",
@@ -346,6 +348,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         findLead: () => undefined,
         findCheck: () => undefined,
         findLesson: () => undefined,
+        findCompass: () => undefined,
         findBlock: () => undefined,
         findDesignCheck: () => undefined,
         findEnd: () => undefined,
