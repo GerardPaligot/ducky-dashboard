@@ -37,9 +37,12 @@ server/             The local server (Node)
   updates.ts          Offering a version and starting its update
   bindings.ts         Linking a project's tasks to a workspace
   connections.ts      Linking agents to tasks and pull requests
-  orchestrators/      Paseo and Orca
-  sources/            Asana, GitHub, Play Console and caching
+  orchestrators/      What every agent tool does
+  sources/            Tasks, code and crashes from the services, and caching
   storage/            SQLite: projects, launches, devices, backups
+services/           One folder for each service: Asana, GitHub, Play Console, Paseo, Orca
+  index.ts            The list of them
+  contract.ts         What each role needs
 shared/             Schemas, prompts and link rules used by both sides
 proofs/             Browser checks with sample data, one file for each topic
 evals/              Answers of a real agent to invented work, run by hand

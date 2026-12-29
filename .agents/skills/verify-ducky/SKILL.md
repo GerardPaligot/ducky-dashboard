@@ -7,7 +7,7 @@ description: Run, test and visually check Ducky. Use before calling any code cha
 
 1. Run `npm run check`. It covers formatting, types, the build and the tests close to your change, and prints only failures. CI runs the others after the push. [What to run, and when](../../docs/quality.md#what-to-run-and-when) says how to wait for it, and when to run everything here. While iterating, run one file: `npm test -- server/sources/sources.test.ts`. If a run refuses a file because it started Git, use the repository in memory. Do not add the file to the list to make it pass. See [Git in the tests](../../docs/quality.md#git-in-the-tests).
 2. After a change in `browser/`, or in `shared/` code the page uses, run `npm run build`, then the proofs of what you changed, such as `npm run proof -- plans tasks`. A proof drives the demo in Chrome with its own server and synthetic data. CI runs all of them. Each proof saves its screenshots in `proofs/output/<name>/`. Open only the ones your change affects.
-3. After a change to a command or parser in `server/orchestrators/` or `server/sources/`, check real output too. Start a second server on a scratch database, then read it with GET only:
+3. After a change to a command or parser in `services/`, `server/orchestrators/` or `server/sources/`, check real output too. Start a second server on a scratch database, then read it with GET only:
 
    ```sh
    DUCKY_PORT=4199 DUCKY_DB=$(mktemp -d)/test.sqlite npm start

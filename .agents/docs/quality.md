@@ -10,6 +10,7 @@
 - `link` in `server/prepared.fixture.ts` links a project without a refresh. Do not read the page again when nothing changed.
 - A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the demo shows or hides something. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
 - A proof never calls the page, such as with `page.evaluate`, from the answer to a request, because the page can reload at that moment and the call then fails at random.
+- Test a rule that is true for every service of a role in `services/roles.test.ts`, not in the test of one service. Each folder has its data in `cases.fixture.ts`. To prove that a feature needs no service by name, use `services/sample.fixture.ts`, and import it first.
 - Import `server/fixture.ts` first when a test needs the followed checkout.
 - Fix a bug by first writing a test that fails because of it.
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.

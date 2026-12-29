@@ -37,7 +37,7 @@ This is the order on GitHub: code, pull request, review, fix. A project or a tas
 - `reviewersOfRun` gives the reviewers that a run still has to start or to wait for. A skipped one is not in the facts, and takes no place.
 - **Start it anyway** waits for the check of that run that goes on, then removes the reason. While the others review, nothing else changes. After they ended, the reviewer goes to `late`, the `result` goes away and the last final check gets the event `again`, so its old answer cannot merge.
 - With `late`, the others count as ended, whatever their commit was. `beforeLate` first waits for each agent that can push. A fix from before is `fixAsked`: the approved one has one ID and starts once, so the result then says how many findings stay open. `late` goes away with the new `result`.
-- `GET /api/projects/:id/merged` reads the last 50 merged pull requests, only for the form. GraphQL gives neither the old path of a renamed file nor more than 100 files, so `server/sources/merged.ts` reads these pull requests with REST. One that stays incomplete counts as reviewed.
+- `GET /api/projects/:id/merged` reads the last 50 merged pull requests, only for the form. GraphQL gives neither the old path of a renamed file nor more than 100 files, so `services/github/merged.ts` reads these pull requests with REST. One that stays incomplete counts as reviewed.
 
 ## The final check
 

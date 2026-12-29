@@ -3,7 +3,8 @@
 A dashboard for coding agents, tasks (Asana or GitHub Issues), GitHub pull requests and Play Console issues. It runs on the owner's Mac.
 
 - `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`, `demo/`, `styles/`.
-- `server/` is the Node server: `routes/`, `orchestrators/` (Paseo, Orca), `sources/` (Asana, GitHub, Play Console), `storage/` (SQLite).
+- `server/` is the Node server: `routes/`, `orchestrators/`, `sources/`, `storage/` (SQLite).
+- `services/` has one folder for each service: Asana, GitHub, Play Console, Paseo and Orca. Nothing outside names one.
 - `shared/` holds the schemas, prompts and link rules that both sides use.
 - `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.
 

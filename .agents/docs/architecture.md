@@ -2,7 +2,7 @@
 
 ```
 page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) ──▶ paseo, orca, git
-                ── POST launch or action ─────────▶                  ──▶ asana-agent, gh, uv
+                ── POST launch or action ─────────▶    (services/)   ──▶ asana-agent, gh, uv
                                                                      ──▶ ~/.ducky/projects.sqlite
 ```
 
@@ -15,7 +15,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 | Shape of its data            | `shared/schema/<topic>.ts`                                                                     | Only for a field of the snapshot, in `shared/schema/snapshot.ts` |
 | Routes                       | `server/routes/<feature>.ts`                                                                   | `server/routes/index.ts`                                         |
 | Work on the server           | `server/<feature>.ts`                                                                          |                                                                  |
-| Read from GitHub or Asana    | `server/sources/<topic>.ts`                                                                    | The result of `createSources` in `server/sources/index.ts`       |
+| Read from a service          | `services/<service>/<topic>.ts`                                                                | Its role in `server/sources/roles.ts`, and `createSources`       |
 | Table                        | `server/storage/<topic>.ts`                                                                    | `server/storage/index.ts`                                        |
 | Page                         | `browser/pages/<Name>.tsx`, with a `View`                                                      | `browser/pages/index.ts`, in the order of the menu               |
 | Dialog                       | `browser/panels/<Name>.tsx`, with a `Popup`: its form, request, error and message              | `browser/panels/index.ts`                                        |
@@ -31,10 +31,37 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 - `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs. The address alone holds the tab of a project, the task over it and the line to open there, and `projectRoute` in `browser/lib/navigation.ts` reads it. Do not keep a copy in a component.
 - Import from the file that defines something. No other file exports it again.
 
+## The services
+
+Ducky uses a service for a role. The four roles are **agents**, **tasks**, **code** and **crashes**. The rest of Ducky asks the role and never knows which service answers.
+
+| Folder                  | Agents | Tasks | Code | Crashes |
+| ----------------------- | ------ | ----- | ---- | ------- |
+| `services/asana`        |        | Yes   |      |         |
+| `services/github`       |        | Yes   | Yes  |         |
+| `services/play-console` |        |       |      | Yes     |
+| `services/paseo`        | Yes    |       |      |         |
+| `services/orca`         | Yes    |       |      |         |
+
+- The folder of a service has everything about it: its commands, addresses, IDs, labels, reasons of a failure, limits and sentences in the prompts.
+- `services/<folder>/index.ts` is the half for the page and the server. It has only words, IDs and addresses. `services/contract.ts` has its contract. Use only `import type` in both, and in `services/index.ts` for the contract.
+- `services/<folder>/server.ts` is the half that runs commands. `server/sources/roles.ts` has its contract, except for the agents, where it is `Orchestrator` in `server/orchestrators/index.ts`. The page never loads this half.
+- `services/index.ts` is the only list. Its functions find the service: `tasksOf` and `codeOf` by the form of an ID, `tasksIn` by the list of a project, `toolOf` by an agent tool, `crashesOf` by an app.
+- What only some services can do is an optional part of the contract, such as `completes` or `stop`. The page asks if the part is there. It never compares a name.
+- `services/names.test.ts` fails when a file outside these folders names a service, reads its addresses, starts its command or compares its ID. Its short list says which files may, and why.
+
+### To add a service
+
+1. Make its folder with `index.ts` and `server.ts`. Give an entry only to the roles that it does. `services/sample/` is a small example with tasks and code.
+2. Put its name in front of its IDs, as in `name:123`, so that `owns` can tell. Asana and GitHub keep their older forms, because they are stored.
+3. Add its line to `services/index.ts`. The page shows the services in this order.
+4. Add `cases.fixture.ts` to its folder, with false commands. `services/roles.test.ts` then tests its roles. Add its names to `services/names.test.ts`.
+5. If it has a logo, add it to `browser/components/ToolLogo.tsx` or `TrackerLogo.tsx`. Without one, the page shows its first letter.
+
 ## A refresh
 
-1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents, and merges the tools by checkout path. A page reads `view()`, where the last known answer replaces a missing one.
-2. `server/sources/index.ts` returns tasks, pull requests and Play Console issues from its caches. It reads only [what the projects use](flows/services.md).
+1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents of the role agents, and merges the tools by checkout path. A page reads `view()`, where the last known answer replaces a missing one.
+2. `server/sources/index.ts` asks the other roles for tasks, pull requests and crash reports. Each service keeps its own caches. It reads only [what the projects use](flows/services.md).
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
 5. `queue` in `browser/lib/work.ts` decides [what needs the owner](flows/needs.md).
@@ -46,7 +73,7 @@ Every page, phone and minute check shares one refresh:
 - `server/sources/cache.ts` keeps each list. A page passes `late` and gets the last good answer while the new one is read. No new one is read while `rest` says that the last one is [still enough](flows/github.md#what-waits). A change passes nothing and gets an answer that has not expired, or the failure. Never pass `late` to decide something.
 - `git` in the catalog of a page asks Git each question once in a refresh. The catalog of an action asks each time.
 - `server/publish.ts` examines a worktree again when its agent, its commit or a branch of origin changes, and at least once a minute.
-- `server/sources/problems.ts` gives each failure its reason, for the notice and the log. It holds the commands for GitHub while its limit lasts. [Few points left](flows/github.md) make the pages read less often before that.
+- `server/sources/problems.ts` gives each failure its reason, for the notice and the log. `server/sources/guard.ts` holds the commands of a service while its limit lasts. [Few points left](flows/github.md) make the pages read less often before that.
 
 ## A change
 
@@ -61,7 +88,7 @@ Every page, phone and minute check shares one refresh:
 
 ## Decisions
 
-- **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
+- **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue. Only `owns` of each service reads this form.
 - **A project says which [services](flows/services.md) it uses.** `ProjectServices` has one entry for each role: agents, tasks, code and crashes. The page, the reads and the routes take the service from there, never from a setting for everybody.
 - **A project is in Ducky because the owner added its [folder](flows/folders.md).** Paseo and Orca can know other projects. Nothing about them reaches the page.
 - **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The last answers of a [paused service](flows/services.md#a-pause) are the exception, because nothing reads them again after a restart. The files of `server/storage/` say what.
