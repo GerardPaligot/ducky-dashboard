@@ -17,7 +17,7 @@ import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Asks, talkJob, talkMessage } from "../shared/talks.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
 import { asStarted, workflowOf } from "../shared/workflows.ts";
-import { type Planning } from "./launch.ts";
+import { type Planning } from "./launch-planning.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
 import { orchestratorId } from "../../shared/schema/tools.ts";
-import { findAuthor } from "../launch.ts";
+import { findAuthor } from "../launch-agents.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 const wanted = z.object({

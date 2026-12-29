@@ -35,7 +35,7 @@ import {
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
-import { readyAgents } from "./launch.ts";
+import { readyAgents } from "./launch-agents.ts";
 import { findLinked, seenBy } from "./linked.ts";
 import { uncheckedTools } from "./messages.ts";
 import {
