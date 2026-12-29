@@ -40,22 +40,26 @@
   color: var(--accent);
   font-size: 12px;
 }
-.costs table {
+/* The numbers of the agents of a task, and those of the bots of a project. */
+:is(.costs, .cost-contexts) table {
   width: 100%;
   font-size: 12px;
 }
-.costs :is(th, td) {
+.costs :is(th, td),
+.cost-contexts :is(th, td) {
   padding: 5px 6px;
   border-top: 1px solid var(--stroke);
   font-weight: 400;
   text-align: right;
   vertical-align: baseline;
 }
-.costs th:first-child {
+.costs th:first-child,
+.cost-contexts th:first-child {
   text-align: left;
   overflow-wrap: anywhere;
 }
-.costs thead th {
+.costs thead th,
+.cost-contexts thead th {
   border: 0;
   color: var(--dim);
 }
@@ -99,7 +103,23 @@
   padding-top: 14px;
   border-top: 1px solid var(--stroke);
 }
-.cost-parts h3 {
+.cost-contexts {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--stroke);
+}
+.cost-contexts caption {
+  text-align: left;
+}
+.cost-contexts th:first-child {
+  width: 40%;
+}
+.cost-contexts p {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.cost-parts h3,
+.cost-contexts caption {
   margin-bottom: 6px;
   color: var(--dim);
   font-size: 12px;
@@ -162,7 +182,7 @@
   .project-costs .panel {
     padding: 12px;
   }
-  .costs :is(th, td) {
+  :is(.costs, .cost-contexts) :is(th, td) {
     padding-inline: 4px;
   }
   /* A finger needs the room. */

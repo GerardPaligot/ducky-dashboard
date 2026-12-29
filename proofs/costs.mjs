@@ -43,13 +43,21 @@ await proveDemo(async (demo) => {
   assert.match(author, /Finish the work on a pull request/);
   assert.match(author, /claude-sonnet-5-6 · Started 2 other agents/);
   assert.match(author, /\$\d+\.\d\d\s+[\d.]+M tokens/);
+  assert.match(author, /Largest context 372K · Compacted 2 times/);
   const unpriced = await line("Beetle").innerText();
   assert.match(unpriced, /[\d.]+M tokens\s+No known price/);
   assert.doesNotMatch(unpriced, /\$/);
+  // An old record that is gone, so nobody counted its compactions.
+  assert.match(unpriced, /Largest context 140K · Compactions: Unknown/);
   const unread = await line("No bot").innerText();
   assert.match(unread, /Unknown/);
   assert.doesNotMatch(unread, /\$|tokens/);
+  assert.match(unread, /Largest context: Unknown · Compactions: Unknown/);
   assert.equal(await line("Check finished work").count(), 2);
+  assert.match(
+    await line("Check finished work").first().innerText(),
+    /Largest context 96K · Never compacted/,
+  );
   await cost.getByText("This total is not complete").waitFor();
   await cost.getByText("A subscription does not bill it.").waitFor();
   await views("task", dialog, cost);
@@ -91,6 +99,11 @@ await proveDemo(async (demo) => {
   const average = figure("Cost for a merged task");
   const total = costs.locator("dl > div").filter({ hasText: "Total" });
   const top = costs.getByRole("list", { name: "Most expensive tasks" });
+  const contexts = costs.getByRole("table", { name: "Context of each bot" });
+  const contextOf = async (name) =>
+    (
+      await contexts.getByRole("row").filter({ hasText: name }).innerText()
+    ).split(/\s*\t\s*/);
   const shares = (name) => costs.getByRole("list", { name, exact: true });
   await days(30).waitFor();
   assert.equal(await days(30).getAttribute("aria-pressed"), "true");
@@ -104,7 +117,17 @@ await proveDemo(async (demo) => {
   await costs.getByText("Conversations of the project").waitFor();
   assert.equal(await top.getByRole("listitem").count(), 5);
   await shares("By bot").getByText("Gardener").waitFor();
+  assert.deepEqual(await contexts.getByRole("columnheader").allInnerTexts(), [
+    "Bot",
+    "Usual largest context",
+    "Compactions for each agent",
+  ]);
+  const usual = await contextOf("Gardener");
+  assert.match(usual[1], /^\d+K$/);
+  assert.match(usual[2], /^\d+\.\d$/);
+  await costs.getByText("The usual one is the median.").waitFor();
   await views("project", map, costs);
+  await views("project-contexts", map, contexts);
   await days(30).focus();
   await page.keyboard.press("Enter");
   assert.equal(await days(30).getAttribute("aria-pressed"), "true");
@@ -114,6 +137,14 @@ await proveDemo(async (demo) => {
     await average.innerText(),
     /task\s+\$[\d.]+\s+No comparison, because a cost is not complete\.$/,
   );
+  // More agents without a compaction worked in these days.
+  const month = await contextOf("Gardener");
+  assert.equal(month[1], "140K");
+  assert(Number(month[2]) < Number(usual[2]));
+  assert.deepEqual((await contextOf("No bot")).slice(1), [
+    "Unknown",
+    "Unknown",
+  ]);
   // A bot that nobody could read has no amount, and never 0.
   const nobody = shares("By bot").getByRole("listitem").filter({
     hasText: "No bot",
@@ -151,7 +182,7 @@ await proveDemo(async (demo) => {
   assert.equal(await priced.filter({ hasText: old }).count(), 0);
   await goTo(costsAt("plants", 75));
   await cost.locator(".cost-total").getByText("Unknown").waitFor();
-  assert.equal(await lines.getByText("Unknown").count(), 2);
+  assert.equal(await lines.getByText("Unknown", { exact: true }).count(), 2);
   await cost
     .getByText("Ducky could not read what these agents used.")
     .waitFor();

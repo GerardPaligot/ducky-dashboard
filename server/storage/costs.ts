@@ -1,7 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { orchestratorId } from "../../shared/schema/tools.ts";
-import { readState, type ReadState, type RecordMessage } from "../records.ts";
+import {
+  readState,
+  type Found,
+  type ReadState,
+  type RecordMessage,
+} from "../records.ts";
 
 // An agent that a tool knows, and the one that started it there.
 const knownAgent = z.object({
@@ -27,12 +32,11 @@ export type ChatLink = z.infer<typeof chatLink>;
 
 export type SavedMessage = RecordMessage & { agentId: string };
 
-export interface ReadPart {
+export type ReadPart = Found & {
   file: string;
   agentId: string;
-  messages: RecordMessage[];
   state: ReadState;
-}
+};
 
 const counts = [
   "input",
@@ -79,6 +83,14 @@ export function openCosts(path: string) {
     CREATE TABLE IF NOT EXISTS mergedTasks (
       taskId TEXT PRIMARY KEY, at TEXT NOT NULL
     ) STRICT;
+    -- These two are not columns above, because an older Ducky inserts without the names of
+    -- the columns. It has to work again after a rollback.
+    CREATE TABLE IF NOT EXISTS costCompactions (
+      id TEXT PRIMARY KEY, agentId TEXT NOT NULL, at TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS costCompactionsOf ON costCompactions(agentId, at);
+    -- The agents whose compactions are all known.
+    CREATE TABLE IF NOT EXISTS costContexts (agentId TEXT PRIMARY KEY) STRICT;
   `);
   const readFile = db.prepare("SELECT state FROM costFiles WHERE file=?");
   const saveFile = db.prepare("INSERT OR REPLACE INTO costFiles VALUES (?,?)");
@@ -89,6 +101,10 @@ export function openCosts(path: string) {
     ON CONFLICT(id) DO UPDATE SET
       ${counts.map((c) => `${c}=max(${c}, excluded.${c})`).join(", ")}
     WHERE ${counts.map((c) => `excluded.${c} > ${c}`).join(" OR ")}
+    RETURNING agentId
+  `);
+  const saveCompaction = db.prepare(`
+    INSERT INTO costCompactions VALUES (?,?,?) ON CONFLICT DO NOTHING
     RETURNING agentId
   `);
   const messagesOf = db.prepare(
@@ -109,12 +125,12 @@ export function openCosts(path: string) {
       const row = readFile.get(file);
       return row && readState.parse(JSON.parse(z.string().parse(row.state)));
     },
-    // The messages and where the read of their files ended, together. Gives the agents
-    // that used more than before.
+    // What was found and where the read of its files ended, together. Gives the agents
+    // that used more than before, or that have a new compaction.
     save(parts: ReadPart[]) {
       const changed = new Set<string>();
       transaction(() => {
-        for (const { file, agentId, messages, state } of parts) {
+        for (const { compactions, file, agentId, messages, state } of parts) {
           for (const m of messages) {
             const row = saveMessage.get(
               ...[m.id, agentId, m.inside ?? null, m.model, m.at],
@@ -123,6 +139,8 @@ export function openCosts(path: string) {
             );
             if (row) changed.add(row.agentId as string);
           }
+          for (const { id, at } of compactions)
+            if (saveCompaction.get(id, agentId, at)) changed.add(agentId);
           saveFile.run(file, JSON.stringify(state));
         }
       });
@@ -146,6 +164,28 @@ export function openCosts(path: string) {
         inside: (row.inside as string | null) ?? undefined,
         fast: !!row.fast || undefined,
       })),
+    // When its conversations were compacted. Undefined when that is not known.
+    compactions(agentId: string): string[] | undefined {
+      const isKnown = db
+        .prepare("SELECT 1 FROM costContexts WHERE agentId=?")
+        .get(agentId);
+      if (!isKnown) return;
+      return db
+        .prepare("SELECT at FROM costCompactions WHERE agentId=? ORDER BY at")
+        .all(agentId)
+        .map((row) => z.string().parse(row.at));
+    },
+    // Whether all its compactions are known. Says if that is new.
+    setContext(agentId: string, isKnown: boolean) {
+      const { changes } = db
+        .prepare(
+          isKnown
+            ? "INSERT INTO costContexts VALUES (?) ON CONFLICT DO NOTHING"
+            : "DELETE FROM costContexts WHERE agentId=?",
+        )
+        .run(agentId);
+      return changes > 0;
+    },
     // The oldest first.
     chats: (): ChatLink[] =>
       z

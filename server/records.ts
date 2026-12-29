@@ -16,6 +16,15 @@ export type RecordMessage = Usage & {
   inside?: string;
 };
 
+// A moment where the tool made a conversation shorter, by itself or when it was asked.
+export type RecordCompaction = { id: string; at: string };
+
+// What one part of a file says.
+export type Found = {
+  messages: RecordMessage[];
+  compactions: RecordCompaction[];
+};
+
 export interface RecordFile {
   // The ID of the conversation, and of the agent inside it. The name of the folder can
   // say more, so it is not a part of it.
@@ -36,6 +45,9 @@ export const readState = z.object({
   fast: z.literal(true).optional(),
   // A line does not have the known format, so what the file says is not complete.
   failed: z.literal(true).optional(),
+  // The compactions are counted since the start of the file. Absent for one that was
+  // read before Ducky counted them, and for a helper agent, whose context is its own.
+  compactions: z.literal(true).optional(),
 });
 
 export type ReadState = z.infer<typeof readState>;
@@ -73,6 +85,13 @@ const claudeLine = z.object({
     }),
   }),
 });
+
+const claudeCompaction = z.object({
+  uuid: z.string().min(1),
+  timestamp: time,
+});
+
+const codexCompaction = z.object({ timestamp: time });
 
 const codexModel = z.object({ model: z.string().min(1) });
 
@@ -112,7 +131,11 @@ const codexHead = z.object({
 
 type Head = { parent?: string; start?: number };
 
-type Line = { type?: unknown; payload?: { type?: unknown } | null };
+type Line = {
+  type?: unknown;
+  subtype?: unknown;
+  payload?: { type?: unknown } | null;
+};
 
 interface Format {
   // A line without one of them says nothing about the use. They have quotes, and a quote
@@ -123,13 +146,21 @@ interface Format {
     line: Line,
     file: RecordFile,
     state: ReadState,
-  ): RecordMessage | undefined;
+  ): RecordMessage | RecordCompaction | undefined;
 }
 
 const formats: Record<Provider, Format> = {
   claude: {
-    markers: [Buffer.from('"type":"assistant"')],
+    markers: [
+      Buffer.from('"type":"assistant"'),
+      Buffer.from('"subtype":"compact_boundary"'),
+    ],
     read(line, { inside }) {
+      if (line.type === "system" && line.subtype === "compact_boundary") {
+        if (inside) return;
+        const { uuid: id, timestamp: at } = claudeCompaction.parse(line);
+        return { id, at };
+      }
       if (line.type !== "assistant") return;
       const { timestamp: at, message } = claudeLine.parse(line);
       const { id, model, usage } = message;
@@ -156,11 +187,18 @@ const formats: Record<Provider, Format> = {
       Buffer.from('"type":"turn_context"'),
       Buffer.from('"type":"thread_settings_applied"'),
       Buffer.from('"type":"token_count"'),
+      // Codex also writes an event about it, which would count it twice.
+      Buffer.from('"type":"compacted"'),
     ],
     read(line, { key, inside, start = 0 }, state) {
       if (line.type === "turn_context") {
         state.model = codexModel.parse(line.payload).model;
         return;
+      }
+      if (line.type === "compacted") {
+        if (inside) return;
+        const { timestamp: at } = codexCompaction.parse(line);
+        return { id: `${key}:${at}`, at };
       }
       if (line.type !== "event_msg") return;
       if (line.payload?.type === "thread_settings_applied") {
@@ -373,14 +411,18 @@ export function openRecords(home = homedir()) {
     async read(
       file: RecordFile,
       known: ReadState | undefined,
-      save: (messages: RecordMessage[], state: ReadState) => void,
+      save: (found: Found, state: ReadState) => void,
     ) {
+      // One that was read before Ducky counted the compactions is read once more.
+      const before = file.inside || known?.compactions ? known : undefined;
       const found = await stat(file.path).catch(orNothing(undefined));
-      if (!found || found.size === known?.offset) return;
+      if (!found || found.size === before?.offset) return;
       const { markers, read } = formats[file.provider];
       // One that is smaller was cut or written again.
       const state: ReadState =
-        known && known.offset < found.size ? { ...known } : { offset: 0 };
+        before && before.offset < found.size
+          ? { ...before }
+          : { offset: 0, ...(!file.inside && { compactions: true }) };
       const handle = await open(file.path);
       try {
         let size = chunkSize;
@@ -398,15 +440,18 @@ export function openRecords(home = homedir()) {
             continue;
           }
           const messages: RecordMessage[] = [];
+          const compactions: RecordCompaction[] = [];
           for (const line of linesWith(chunk.subarray(0, end), markers))
             try {
-              const message = read(JSON.parse(line) as Line, file, state);
-              if (message) messages.push(message);
+              const item = read(JSON.parse(line) as Line, file, state);
+              if (!item) continue;
+              if ("model" in item) messages.push(item);
+              else compactions.push(item);
             } catch {
               state.failed = true;
             }
           state.offset += end;
-          if (end) save(messages, { ...state });
+          if (end) save({ messages, compactions }, { ...state });
           // The end of the last line is not written yet.
           if (isLast) break;
         }

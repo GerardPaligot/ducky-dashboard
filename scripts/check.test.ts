@@ -61,6 +61,14 @@ test("A part of a file runs the tests of that file", () => {
   assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
 });
 
+test("The fixture of a part runs every test, because nothing says who uses it", () => {
+  const f = repository({ changed: ["server/plans-old.fixture.ts"] });
+  assert.match(
+    f.run("check.mjs", []).stdout,
+    /^Every test runs, because server\/plans-old\.fixture\.ts changed/,
+  );
+});
+
 test("The list of the long files needs no test", () => {
   const f = repository({ changed: ["scripts/long-files.json"] });
   assert.match(f.run("check.mjs", []).stdout, /^0 of 5 test files/);

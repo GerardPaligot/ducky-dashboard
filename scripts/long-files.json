@@ -14,7 +14,6 @@
   "server/cleanup.test.ts": { "lines": 2728, "why": "Longer than the limit when it came." },
   "server/completions.test.ts": { "lines": 1258, "why": "Longer than the limit when it came." },
   "server/completions.ts": { "lines": 1331, "why": "Longer than the limit when it came." },
-  "server/costs.test.ts": { "lines": 808, "why": "Longer than the limit when it came." },
   "server/designs.test.ts": { "lines": 1029, "why": "Longer than the limit when it came." },
   "server/designs.ts": { "lines": 1217, "why": "Longer than the limit when it came." },
   "server/final.test.ts": { "lines": 1202, "why": "Longer than the limit when it came." },

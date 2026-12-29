@@ -1,10 +1,13 @@
 import {
+  type AgentCost,
   type Cost,
   type CostStep,
   type Tokens,
 } from "../../shared/schema/costs.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
+
+const unknown = "Unknown";
 
 const dollars = new Intl.NumberFormat("en", {
   style: "currency",
@@ -32,7 +35,7 @@ export const isUnknown = (cost?: Cost) =>
 
 // A cost in one or two short texts. It never says 0 for what nobody could read.
 export function costText(cost?: Cost): { main: string; more?: string } {
-  if (!cost || isUnknown(cost)) return { main: "Unknown" };
+  if (!cost || isUnknown(cost)) return { main: unknown };
   const tokens = tokensText(cost);
   if (cost.amount === undefined)
     return { main: tokens, more: "No known price" };
@@ -41,6 +44,34 @@ export function costText(cost?: Cost): { main: string; more?: string } {
     more: cost.partial ? tokens + " · Not complete" : tokens,
   };
 }
+
+export const contextSize = (largest?: number) =>
+  largest === undefined ? unknown : countText(largest);
+
+// For the agents of a bot, on average.
+export const compactionCount = (average?: number) =>
+  average === undefined ? unknown : average.toFixed(1);
+
+const compactionText = (count: number) =>
+  count === 0
+    ? "Never compacted"
+    : count === 1
+      ? "Compacted once"
+      : `Compacted ${count} times`;
+
+// How large the context of an agent became. It never says 0 for what nobody knows.
+export const contextText = ({
+  compactions,
+  largest,
+}: Pick<AgentCost, "compactions" | "largest">) =>
+  [
+    largest === undefined
+      ? `Largest context: ${unknown}`
+      : `Largest context ${countText(largest)}`,
+    compactions === undefined
+      ? `Compactions: ${unknown}`
+      : compactionText(compactions),
+  ].join(" · ");
 
 export const costStepName = (step: CostStep) =>
   step === "publish" ? stepNames.open : profileOf(step).use;
