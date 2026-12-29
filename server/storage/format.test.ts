@@ -224,16 +224,16 @@ test("A blocked agent needs the first release that knows its step and who wrote 
   assert.deepEqual([since("code"), since("open", "lead")], [17, 17]);
   assert.deepEqual([since("review"), since("fix", "lead")], [19, 19]);
   assert.equal(since("code", "ducky"), 20);
-  assert.equal(since("design"), 22);
+  assert.equal(since("design"), 23);
   const block = {
     ...{ id, step: "code" as const, agentId: "a", updatedAt: at, at },
     ...{ said: "", why: "", events: [] },
   };
   const go = { answer: "answer" as const, question: "Which?", message: "Red." };
   const answers = [{ ...go, reason: "Settled." }];
-  assert.equal(blockSince({ ...block, answer: { at, answers } }), 22);
+  assert.equal(blockSince({ ...block, answer: { at, answers } }), 23);
   const asked = { id: "ask", questions: ["Which?"] };
-  assert.equal(blockSince({ ...block, asked }), 22);
+  assert.equal(blockSince({ ...block, asked }), 23);
 });
 
 test("A prompt that an older release finds too long needs a newer one", () => {
@@ -253,18 +253,18 @@ test("A prompt that an older release finds too long needs a newer one", () => {
     }) as ApprovedLaunch;
   for (const [value, format] of [
     [launch(8192, 8192), 0],
-    [launch(8193), 22],
-    [launch(10, 8193), 22],
+    [launch(8193), 23],
+    [launch(10, 8193), 23],
   ] as const) {
     assert.equal(
       raised((db) => raiseForLaunch(db, value)),
       format,
     );
-    assert.equal(knowsLaunch(21, value), !format);
+    assert.equal(knowsLaunch(22, value), !format);
   }
   const { workflow } = launch(10, 8193);
   assert.equal(
     raised((db) => raiseForSteps(db, workflow)),
-    22,
+    23,
   );
 });

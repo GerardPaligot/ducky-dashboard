@@ -155,6 +155,11 @@ export type NextSteps = z.infer<typeof nextSteps>;
 export const approvedLaunch = launchRequest.extend({
   prompt,
   workflow: nextSteps.optional(),
+  // Present when its task starts with a design: who writes it, before this one. It waits
+  // with it, so nothing else has to know that two agents start.
+  designer: launchRequest.extend({ prompt }).optional(),
+  // Why the task starts without the design that its workflow has.
+  undesigned: text.trim().min(1).max(300).optional(),
 });
 
 export type ApprovedLaunch = z.infer<typeof approvedLaunch>;

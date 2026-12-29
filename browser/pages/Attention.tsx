@@ -80,7 +80,7 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
       : entry.kind === "Workflow"
         ? (toTryOf(entry.value) ?? runLabel(entry.value).detail)
         : entry.kind === "Design"
-          ? designLabel(entry.value.state, entry.value.opinion).detail
+          ? designLabel(entry.value).detail
           : entry.kind === "Branch"
             ? sinceText(entry.value)
             : entry.kind === "Lesson"

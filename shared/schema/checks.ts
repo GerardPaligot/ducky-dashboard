@@ -37,7 +37,7 @@ export type Recommendation = z.infer<typeof recommendation>;
 export const decisionLimits = { count: 12, length: 300 };
 
 // What the agent decided without the owner, one short sentence each.
-const decisions = z
+export const decisions = z
   .array(words.max(decisionLimits.length))
   .max(decisionLimits.count);
 
@@ -186,6 +186,15 @@ export const merging = z.object({
 });
 
 export type Merging = z.infer<typeof merging>;
+
+// Who approves the designs of a checkout. Only once the owner chose, because the default
+// follows the bots of the project.
+export const approving = z.strictObject({
+  sourceId: resourceId,
+  by: z.enum(["you", "lead"]),
+});
+
+export type Approving = z.infer<typeof approving>;
 
 // The last answers in a checkout, and how often the owner agreed with "Merge".
 export const checkHistory = z.object({

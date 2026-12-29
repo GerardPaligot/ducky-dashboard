@@ -10,7 +10,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
-import { mergesItself } from "../../shared/workflows.ts";
+import { approverOf, mergesItself } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
 import {
@@ -252,6 +252,11 @@ function PlanCard({
 }) {
   const { data } = useDucky();
   const { createdAt, request, state } = plan;
+  const home = data.projects?.find((p) => p.id === request.projectId);
+  const approver = home && approverOf(home.sourceId, data).by;
+  const designerName =
+    data.bots?.find((b) => b.id === request.designer?.bot?.id)?.name ??
+    "A designer";
   const unconfirmed = state.kind === "unconfirmed";
   return (
     <>
@@ -265,6 +270,14 @@ function PlanCard({
           projectId={request.projectId}
           problem={unconfirmed ? undefined : startProblem(plan, data)}
         />
+        {request.designer && !unconfirmed && (
+          <p>
+            {designerName} writes a design first.{" "}
+            {approver === "lead"
+              ? "The Chief of Staff approves it."
+              : "You approve it."}
+          </p>
+        )}
         {request.workflow && !unconfirmed && (
           <Afterwards plan={plan} steps={request.workflow} />
         )}
@@ -280,6 +293,7 @@ function PlanCard({
           {orchestratorNames[request.orchestrator]} ·{" "}
           {providerNames[request.provider]} · planned {ago(createdAt)}
         </summary>
+        {request.designer && <pre>{request.designer.prompt}</pre>}
         <pre>{request.prompt}</pre>
       </details>
     </>

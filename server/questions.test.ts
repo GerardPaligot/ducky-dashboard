@@ -638,9 +638,9 @@ test("The answers of the Chief of Staff keep its name in the message of the owne
 test("An answered design needs a release that knows its questions", async (t) => {
   const s = await designing(t);
   // Only what the question stores counts.
-  s.sql("PRAGMA user_version = 21");
+  s.sql("PRAGMA user_version = 22");
   await s.stops();
-  assert.equal(s.version(), 22);
+  assert.equal(s.version(), 23);
 });
 
 // The questions to the tools in ten checks: how a turn ended, and the lists of agents.
@@ -654,11 +654,13 @@ async function costOf(s: Studio) {
   return [completed - before.completed, inventory - before.inventory];
 }
 
-// Each check has one list for each of the two tools.
-const least = [0, 20];
+// Each check has one list for each of the two tools for the page, and one for the approvals,
+// which see a file that somebody changes. The questions of a designer add none.
+const least = [0, 40];
 
 test("A design that waits for the owner costs no question to its tool", async (t) => {
   const s = await designing(t);
+  await s.post("workflows", { type: "approving", sourceId: s.root, by: "you" });
   s.write("# Plan\n\nThe short list.\n");
   s.rest();
   s.pass(3);

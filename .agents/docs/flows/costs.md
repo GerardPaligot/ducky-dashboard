@@ -26,6 +26,8 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 
 `mergedTasks` has the time of the last merge of each task. `follow` fills it from the news of `observe` and the final checks. GitHub no longer lists a merged pull request, so `costPulls` keeps the tasks that each one had while it was open. The task of its agent counts only without another link, and only if there is one: the same agent can have worked for others. A completed task from before, or whose merge Ducky missed, gets the time of its last message when it has a pull request.
 
+`designs` of a period has the same tasks in two groups: those whose builder started from an approved [design](designs.md), and the others. `designNote` in `shared/costs.ts` says when it is too early to compare them.
+
 ## What is not known
 
 - An agent without one message is **Unknown**, and its total is `partial`. This is also the answer when a format changed, when a file was removed before Ducky read it, or when the tool forgot the agent. Orca forgets one when its worktree is removed.

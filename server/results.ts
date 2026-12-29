@@ -955,10 +955,11 @@ function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
   return "final";
 }
 
-// The same for the page. What a final check sends back is a fix, and the answer to a
-// blocked agent is no step.
+// The same for the page. What a final check sends back is a fix. The answer to a blocked
+// agent and the approval of a design are no step.
 function shownStep(a: Assignment, run: Run): StepId | undefined {
-  if (["block-checker", "block-fixer"].includes(a.profile)) return;
+  if (["block-checker", "block-fixer", "design-checker"].includes(a.profile))
+    return;
   const step = stepOf(a, run);
   const isCheck = run.checks?.some((c) => c.requestId === a.requestId);
   return step === "final" && !isCheck ? "fix" : step;

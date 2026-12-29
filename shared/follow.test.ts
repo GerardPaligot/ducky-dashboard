@@ -840,3 +840,27 @@ test("The preview says that the Chief of Staff starts to answer blocked agents",
   const edit = save({ ...theirs(after, reader), instructions: "New." });
   assert.equal(done(all(edit), after).projects[0].answers, undefined);
 });
+
+test("The Architect of My team goes to the projects, and the choice of who approves does not", () => {
+  const places = first();
+  places.bots!.push(bot(5, teamId, "Sage", "architect"));
+  const { workflow } = teamAt(teamId, places);
+  const request = { type: "save", workflow: { ...workflow, design: id(5) } };
+  const edit = { on: "workflow", request } as TeamEdit;
+  const [before, after] = [places, done(all(edit), places).after].map(
+    (places) => {
+      places.workflows!.approving = [app, site].map((sourceId) => ({
+        ...{ sourceId, by: "you" },
+      }));
+      return followed(places);
+    },
+  );
+  assert.equal(teamAt(site, before).workflow.design, undefined);
+  for (const sourceId of [app, site])
+    assert.equal(
+      teamAt(sourceId, after).workflow.design,
+      named(after, sourceId, "Sage").id,
+    );
+  // An empty project starts with the default. The other one keeps what the owner chose.
+  assert.deepEqual(after.workflows!.approving, [{ sourceId: app, by: "you" }]);
+});

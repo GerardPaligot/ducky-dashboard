@@ -30,8 +30,11 @@ import { useGone } from "../lib/gone.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
 import { age, designEntry, projectFor, projectProblem } from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
+import { AskForChanges } from "./AskForChanges.tsx";
 import { BotTag } from "./BotTag.tsx";
-import { Folded, Text } from "./DesignText.tsx";
+import { DesignHistory } from "./DesignHistory.tsx";
+import { StepsToCode } from "./DesignSteps.tsx";
+import { DesignText, Folded } from "./DesignText.tsx";
 import { Opinion } from "./Opinion.tsx";
 import { Reason, Status } from "./ui.tsx";
 
@@ -140,7 +143,7 @@ function useChange(
         launched
           ? launchNotice(
               launched,
-              request.type === "send"
+              request.type === "send" || request.type === "change"
                 ? "Sent to " + designer
                 : builder + " started",
             )
@@ -150,6 +153,7 @@ function useChange(
               stop: "Design stopped",
               open: "Opened in Orca",
               send: "Sent to " + designer,
+              change: "Sent to " + designer,
             }[request.type],
       );
       // Until then, the same button would offer it again.
@@ -189,8 +193,23 @@ export function DesignReview({ design }: { design: ShownDesign }) {
   );
   const copyText = useCopy("Design copied");
   const copyPath = useCopy("Path copied");
-  const { tone, label, detail } = designLabel(state, opinion);
+  const { tone, label, detail } = designLabel(design);
   const { approved, blocked, notes = [] } = file.data ?? {};
+  // Its builder said that it cannot work, so this is about a new version for the same agent.
+  const back = data.assignments?.some((a) => a.requestId === builder.requestId)
+    ? design.returns?.at(-1)
+    : undefined;
+  const coder = data.agents.find((a) =>
+    data.assignments?.some(
+      (x) => x.requestId === builder.requestId && x.agentId === a.id,
+    ),
+  );
+  const look = design.checks?.at(-1);
+  const advice =
+    state.kind === "review" && look?.version === state.version
+      ? look.answer?.recommend
+      : undefined;
+  const same = !!back && shown?.version === back.version;
   const place = file.data?.file;
   const open = isOpen({ state });
   const decided = state.kind === "approved";
@@ -256,6 +275,15 @@ export function DesignReview({ design }: { design: ShownDesign }) {
         {"at" in state && " · " + age(state.at)}
       </Status>
       {detail && <p className={tone}>{detail}</p>}
+      {design.stuck && (
+        <p>
+          Nobody changes this design any more. Answer {next} yourself.{" "}
+          {coder && <AgentLink agent={coder} name={next} />}
+        </p>
+      )}
+      {!data.workflows?.runs.some((r) => r.id === builder.requestId) && (
+        <StepsToCode design={design} />
+      )}
       <p className="written">
         {(decided || state.kind === "review") && <span>Written by</span>}
         {author ? <BotTag bot={author} /> : name}
@@ -284,8 +312,9 @@ export function DesignReview({ design }: { design: ShownDesign }) {
               ? "Read the design you approved before"
               : "Read the approved design"
           }
-          text={approved.text}
-        />
+        >
+          <DesignText>{approved.text}</DesignText>
+        </Folded>
       )}
       {compared?.approved?.unread && (
         <p className="waiting">
@@ -297,14 +326,17 @@ export function DesignReview({ design }: { design: ShownDesign }) {
         <>
           {words > wordLimit && (
             <p className="waiting">
-              {words} words. A design should have {wordLimit} at most.
+              {words} words in the first part. It should have {wordLimit} at
+              most.
             </p>
           )}
-          <Text>{shown.text}</Text>
+          <DesignText>{shown.text}</DesignText>
         </>
       )}
       {state.kind === "stopped" && shown && (
-        <Folded title="Read the design" text={shown.text} />
+        <Folded title="Read the design">
+          <DesignText>{shown.text}</DesignText>
+        </Folded>
       )}
       <div className="design-actions empty:hidden">{actions}</div>
       <div role="status">
@@ -378,22 +410,49 @@ export function DesignReview({ design }: { design: ShownDesign }) {
           </button>
         </div>
       )}
+      {/* The status already says what the owner decided. */}
+      {(design.checks?.length || design.returns?.length) && (
+        <DesignHistory design={{ ...design, state }} />
+      )}
+      {state.kind === "review" && !challenged && (
+        <AskForChanges
+          key={look?.id}
+          advice={advice?.do === "send" ? advice.message : undefined}
+          busy={busy}
+          designer={name}
+          disabled={!shown || newer}
+          send={(requestId, text) =>
+            shown &&
+            act({
+              ...{ type: "change", id, requestId, text },
+              version: shown.version,
+            })
+          }
+        />
+      )}
       {state.kind === "review" && !challenged && (
         <div className="decision">
-          <span>{next} gets exactly this version.</span>
+          <span>
+            {advice?.do === "approve" && "The Chief of Staff suggests this. "}
+            {design.decides === "lead" &&
+              "You need not wait for the Chief of Staff. "}
+            {same
+              ? `${next} says that this version cannot work.`
+              : `${next} gets exactly this version.`}
+          </span>
           <button
             className="primary"
-            disabled={!shown || newer || !!blocked || busy}
+            disabled={!shown || newer || !!blocked || same || busy}
             onClick={() =>
               shown && act({ type: "approve", id, version: shown.version })
             }
           >
             <Rocket />
-            Approve and start {next}
+            {back ? `Approve for ${next}` : `Approve and start ${next}`}
           </button>
         </div>
       )}
-      {state.kind === "missing" && !challenged && (
+      {state.kind === "missing" && !challenged && !back && (
         <div className="decision">
           <span>{next} can also work from the task.</span>
           <button
@@ -425,8 +484,10 @@ export function DesignReview({ design }: { design: ShownDesign }) {
           <span>
             {state.kind === "review" &&
               !challenged &&
-              `To change it, edit the file or ask ${name}. `}
-            If you stop, {next} does not start.
+              "You can also edit the file. "}
+            {back
+              ? `If you stop, you answer ${next} yourself.`
+              : `If you stop, ${next} does not start.`}
           </span>
           <button
             className="secondary"

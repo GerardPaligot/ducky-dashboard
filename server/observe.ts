@@ -8,6 +8,7 @@ import { forgetTexts } from "./reviews.ts";
 export async function observe(ducky: Context) {
   const {
     activity,
+    approvalEngine,
     backups,
     costEngine,
     designs,
@@ -63,6 +64,10 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the planned agents.\n"),
     );
+  // Before the workflows, which wait while a design comes back.
+  await approvalEngine
+    .tick(listed)
+    .catch(() => process.stderr.write("Ducky could not check the designs.\n"));
   await workflowEngine
     .tick(listed)
     .catch(() =>

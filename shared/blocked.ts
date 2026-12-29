@@ -162,7 +162,7 @@ export const answerPrompt = (
         ]
       : design
         ? [
-            "Go on with the design where you stopped, in the file of your first message. Change no other file, commit nothing and do not build it: the owner reads the design first.",
+            "Go on with the design where you stopped, in the file of your first message. Change no other file, commit nothing and do not build it: a design needs an approval first.",
           ]
         : [
             "Go on with the task where you stopped, in your worktree. You have the permissions of your first message and nothing more.",
@@ -280,16 +280,21 @@ export const isLooked = (run: Blocks) =>
   ["looking", "answered"].includes(openBlock(run)?.state.kind ?? "");
 
 // The step of the workflow that waits meanwhile. An agent that left no work is seen when
-// Ducky asks for it, and one that failed or waits inside its turn is seen before. `inDucky`
-// when its bots review there.
+// Ducky asks for it. One that failed, whose design cannot work, or that waits inside its turn
+// is seen before. `inDucky` when its bots review there.
 export const placeOf = (
-  { asked, failed, step }: Pick<Block, "asked" | "failed" | "step">,
+  {
+    asked,
+    design,
+    failed,
+    step,
+  }: Pick<Block, "asked" | "design" | "failed" | "step">,
   inDucky = false,
 ): StepId =>
   step === "design"
     ? // Its workflow starts with the code.
       "code"
-    : step === "code" && !failed && !asked
+    : step === "code" && !failed && !asked && !design
       ? inDucky
         ? "commit"
         : "open"

@@ -127,6 +127,9 @@ h4.any-time {
   background: var(--bg);
   color: var(--text);
 }
+.trigger small + label {
+  margin-top: 12px;
+}
 .trigger label + small {
   margin-top: 8px;
 }

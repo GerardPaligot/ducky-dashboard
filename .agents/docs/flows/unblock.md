@@ -29,10 +29,10 @@ A new prompt must tell its agent how to ask. `shared/asking.ts` has the texts.
 
 ## The design
 
-An open design has no run yet. `workAt` in `server/works.ts` reads it as the run of its builder, at the first step, so `unblock` serves both. `addBlock` and `changeBlock` write to the record that exists. `advanceDesign` in `server/workflows.ts` makes the decision that `decide` makes for a run, and never starts the builder. The blocks stay on the design, and the page shows them in the history of the task.
+`workAt` in `server/works.ts` reads an open design as the run of its builder, at the first step, so `unblock` serves both. It also does so while a design changes that its builder [brought back](designs.md#a-design-that-cannot-work): that run waits, and the designer can ask something. `addBlock` and `changeBlock` then write to the design. `advanceDesign` in `server/workflows.ts` makes the decision that `decide` makes for a run, and never starts the builder. The blocks stay on the design, and the page shows them in the history of the task.
 
 - `follow` of `server/designs.ts` says what the designer does. A design without a file, whose turn ended and whose worktree is there, is blocked.
-- A design that is written waits only for the owner. Ducky then asks no tool about its designer, and does not list the agents for it: `isWritten` and `mayAsk`.
+- A design that is written waits only for its [approval](designs.md#without-a-click), which is the work of `server/approvals.ts`. That file does nothing while a design has no file, so the two never act on the same state. Both take the queue of the workflow, and both write in the same conversation of the task. A designer that got a request for changes and ended without one has a file, so its last words go to the owner. `isWritten` and `mayAsk` keep this engine from asking a tool about its designer, and from another list of the agents.
 - `leave` remembers that nobody but the owner reads these last words, so the page says **No design**.
 - Ducky never starts a designer again by itself. The owner started it, and decides.
 
@@ -48,7 +48,7 @@ An agent can wait inside its turn. `waitsWith` in `server/workflows.ts` asks its
 - Such an agent takes no place in `server/slots.ts` until its answer goes out. Else it could keep away who answers it.
 - `asksInTask` keeps the news away while the task handles the question of the agent. It is a mark of the agent, and [`decide`](progress.md) gives it the label **In a workflow**.
 
-The table `answering` in `server/storage/checks.ts` has the setting, for an older release refuses a workflow with another field. The first launch of a look raises the format of the database to 17. `blockSince` in `server/storage/format.ts` says which format a block needs: 19 at `review` and `fix`, 20 for a restart, and 22 for a list of answers, a design or a question inside a turn. `answer` of the schema gives an answer from before the list its new form. A rollback to an older copy takes neither the blocks that the older release cannot read nor their launches.
+The table `answering` in `server/storage/checks.ts` has the setting, for an older release refuses a workflow with another field. The first launch of a look raises the format of the database to 17. `blockSince` in `server/storage/format.ts` says which format a block needs: 19 at `review` and `fix`, 20 for a restart, and 23 for a list of answers, a design or a question inside a turn. `answer` of the schema gives an answer from before the list its new form. A rollback to an older copy takes neither the blocks that the older release cannot read nor their launches.
 
 ## What is stored
 

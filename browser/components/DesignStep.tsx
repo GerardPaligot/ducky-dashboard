@@ -1,37 +1,47 @@
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import { designs, formatOf } from "../../shared/designs.ts";
-import { type LaunchRequest } from "../../shared/schema/launch.ts";
+import { chiefOf } from "../../shared/blocked.ts";
+import { designs } from "../../shared/designs.ts";
+import {
+  type ApprovedLaunch,
+  type LaunchRequest,
+} from "../../shared/schema/launch.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
+  approverOf,
+  designerAt,
+  designRequest,
+  twoTools,
+  workflowOf,
+} from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type AgentChoice } from "./AgentFields.tsx";
-import { BotAlert, botCards, missingBot, useBotChoice } from "./BotChoice.tsx";
+import {
+  BotAlert,
+  botCards,
+  missingBot,
+  plannedBot,
+  useBotChoice,
+} from "./BotChoice.tsx";
 import { Cards, CreateCard } from "./Cards.tsx";
 import { Step, you, type Mate } from "./Team.tsx";
 
 export const designJob = profiles.find((p) => designs(p.id))!.id;
 
-type User = { name: string; orchestrator: OrchestratorId };
-
-// Why two bots cannot share the worktree of a design.
-export const twoTools = (first: User, second: User) =>
-  first.orchestrator === second.orchestrator
-    ? undefined
-    : `${first.name} uses ${orchestratorNames[first.orchestrator]} and ${second.name} uses ${orchestratorNames[second.orchestrator]}. They work in the same worktree, so both need the same tool.`;
-
-// Whether a bot first writes a design that the owner approves, and which bot.
+// Whether a bot first writes a design that somebody approves, and which bot. The workflow of
+// the project decides, until the owner does it for this task.
 export function useDesignStep({
   project,
+  planned,
   offered,
   tools,
 }: {
   project?: DuckyProject;
+  // The launch of a plan that is changed.
+  planned?: ApprovedLaunch;
   // Whether this launch can start with one.
   offered: boolean;
   tools: OrchestratorId[];
@@ -41,18 +51,28 @@ export function useDesignStep({
   const designers = botsOf(data.bots, sourceId).filter((b) =>
     hasUse(b.kind, designJob),
   );
-  const [wanted, want] = useState(false);
+  const workflow = workflowOf(data.workflows?.saved, sourceId ?? "");
+  const usual = designerAt(workflow, data.bots);
+  const [wanted, want] = useState(planned ? !!planned.designer : !!usual);
   const on = offered && wanted;
   const designer = useBotChoice({
     ...{ sourceId, tools },
     place: { project: sourceId ?? "" },
     enabled: on,
-    // The owner chooses between several.
-    initial: designers.length === 1 ? designers[0] : undefined,
+    // The owner chooses between several, unless the workflow says which one.
+    initial: planned?.designer
+      ? plannedBot(planned.designer, data.bots)
+      : (usual ?? (designers.length === 1 ? designers[0] : undefined)),
   });
-  const [direction, setDirection] = useState("");
+  const [direction, setDirection] = useState(
+    planned?.designer?.instructions ?? "",
+  );
   // A retry in the same form must never start a second designer.
   const [requestId] = useState(() => crypto.randomUUID());
+  const lead =
+    !!sourceId && approverOf(sourceId, data).by === "lead"
+      ? chiefOf(data.bots, sourceId, workflow.final)
+      : undefined;
   const { picked, choice, stale } = designer;
   const name = designer.name ?? "the designer";
   return {
@@ -62,6 +82,14 @@ export function useDesignStep({
     designer,
     designers,
     name,
+    // Why the task has none, when its workflow does.
+    undesigned:
+      offered && !wanted
+        ? (planned?.undesigned ??
+          (usual && "You started this task without a design."))
+        : undefined,
+    // Who approves it, unless the owner does.
+    lead,
     direction,
     setDirection,
     // Why the design cannot start, the first ones first.
@@ -86,20 +114,14 @@ export function useDesignStep({
         ]
       : []) as [applies: unknown, reason?: string][],
     // The launch of the designer, for what the builder then works on.
-    requestFor: ({
-      projectId,
-      taskId,
-      includeRelated,
-    }: LaunchRequest): LaunchRequest | undefined =>
-      on && picked
-        ? {
-            ...{ requestId, projectId, taskId, includeRelated },
-            ...choice.value,
-            profile: designJob,
-            bot: designer.bot,
-            design: { kind: "write", format: formatOf(picked) },
-            instructions: direction,
-          }
+    requestFor: (build: LaunchRequest): LaunchRequest | undefined =>
+      on && picked?.id
+        ? designRequest(
+            build,
+            { ...picked, id: picked.id, settings: choice.value },
+            direction,
+            requestId,
+          )
         : undefined,
     // Why the builder could not work where the design is.
     conflictWith(builder: string, { value }: AgentChoice) {
@@ -120,7 +142,7 @@ export type DesignChoice = ReturnType<typeof useDesignStep>;
 
 // The switch, and who does what until the code starts.
 export function DesignStep({
-  step: { on, want, designer, designers, name },
+  step: { on, want, designer, designers, lead, name },
   builder,
   create,
 }: {
@@ -158,7 +180,11 @@ export function DesignStep({
               <Step who={{ name, picture: (live ?? picked).picture }}>
                 writes the design
               </Step>
-              <Step who={you}>edit and approve</Step>
+              {lead ? (
+                <Step who={lead}>reads and approves it</Step>
+              ) : (
+                <Step who={you}>edit and approve</Step>
+              )}
               <Step who={builder}>builds from it</Step>
             </ol>
           )}

@@ -583,6 +583,7 @@ export function createSnapshots(
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
         answering: checks.answering(),
+        approving: checks.approving(),
         rules: workflows.rules(),
         places: workflows.places(),
         history: historyOf(workflows.checked(), projects.list()),

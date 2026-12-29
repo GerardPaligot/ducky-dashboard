@@ -1259,8 +1259,9 @@ test("The owner answers the Architect there, and can do nothing else at a design
   const w = s as unknown as World;
   await asOwner(w, async () => {
     const { body } = await read(w);
-    assert.equal(body.workflow.step, "Write the design");
-    assert.equal(body.workflow.aBlockedAgentAsks, "Which one?");
+    assert.match(body.workflow, /send an answer to its designer/);
+    assert.equal(body.design.says, "Which one?");
+    assert.equal(body.design.waitsForTheOwner, true);
     for (const action of ["again", "resume", "check", "stop"]) {
       const { status, body } = await act(w, { do: action });
       assert.equal(status, 409, action);

@@ -268,12 +268,17 @@ export async function compare(
           key: `${run.id} ${state.step}`,
         };
       const block = askingBlock(run)?.block;
-      return block
-        ? {
-            ...{ ...about, kind: "workflow-asks" as const, url: pull?.url },
-            key: keyOf(block),
-          }
-        : [];
+      if (!block) return [];
+      return {
+        ...{ ...about, url: pull?.url, key: keyOf(block) },
+        // No Chief of Staff asks something about a design that cannot work.
+        ...(block.design
+          ? {
+              kind: "workflow-stopped" as const,
+              detail: "note" in state ? state.note : undefined,
+            }
+          : { kind: "workflow-asks" as const }),
+      };
     }),
     ...(data.designs ?? []).filter(asksOwner).map((design) => ({
       ...{ item: designItem(design.id), title: design.title, url: undefined },

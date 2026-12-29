@@ -36,9 +36,12 @@ export const restarts = 20;
 // Until this format, no task had a conversation, and each final check was a new agent.
 export const talks = 21;
 
+// Until this format, no workflow began with a design, and only the owner approved one.
+export const designs = 22;
+
 // Until this format, a blocked agent got one answer for everything, only after its turn, and
 // nobody answered one that writes a design. A prompt had `shortPrompt` characters at most.
-export const questions = 22;
+export const questions = 23;
 
 const shortPrompt = 8192;
 
@@ -81,6 +84,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "security-finder": security,
   "security-reviewer": security,
   "task-lead": talks,
+  "design-checker": designs,
 };
 
 // The same for each kind, without those that came with the kinds.
@@ -95,9 +99,10 @@ export const knowsUse = (format: number, use: ProfileId) =>
 
 // The same for an approved launch and what follows it.
 export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
-  const { profile, workflow } = launch;
+  const { designer, profile, undesigned, workflow } = launch;
   return (
     promptsSince(launch) <= format &&
+    ((!designer && !undesigned) || format >= designs) &&
     (!workflow?.local || format >= local) &&
     [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
       knowsUse(format, use),
@@ -110,6 +115,7 @@ export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
   raiseFormat(db, usesSince[use] ?? 0);
 
 type Steps = {
+  design?: unknown;
   review?: (string | { profile: ProfileId })[];
   final?: unknown;
   local?: unknown;
@@ -118,8 +124,9 @@ type Steps = {
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
 const stepsSince = (steps: Steps = {}) => {
-  const { review = [], final, local: inDucky } = steps;
+  const { design, review = [], final, local: inDucky } = steps;
   return Math.max(
+    design ? designs : 0,
     inDucky ? local : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
@@ -146,7 +153,10 @@ export const raiseForLaunch = (
       ...launches.map((launch) =>
         Math.max(
           usesSince[launch.profile] ?? 0,
-          stepsSince(launch.workflow),
+          stepsSince({
+            ...launch.workflow,
+            design: launch.designer ?? launch.undesigned,
+          }),
           promptsSince(launch),
         ),
       ),

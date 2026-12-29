@@ -7,12 +7,7 @@ import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { Cards, taskUses, workCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
-import {
-  designJob,
-  DesignStep,
-  twoTools,
-  useDesignStep,
-} from "./DesignStep.tsx";
+import { designJob, DesignStep, useDesignStep } from "./DesignStep.tsx";
 import { useExistingAgent } from "./ExistingAgent.tsx";
 import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
@@ -73,7 +68,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { refusesFork } from "../../shared/testing.ts";
-import { canFollow } from "../../shared/workflows.ts";
+import { canFollow, twoTools } from "../../shared/workflows.ts";
 
 // A launch, and the reviewers that review this task in any case.
 export type Sent = { request: ApprovedLaunch; always?: string[] };
@@ -272,17 +267,12 @@ export function NewAgent(props: AgentProps) {
     (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
   );
   const design = useDesignStep({
-    ...{ project, tools },
-    offered:
-      switched &&
-      !plan &&
-      !!profile &&
-      canFollow({ profile, taskId: task?.id }),
+    ...{ project, tools, planned: plan?.request },
+    offered: switched && !!profile && canFollow({ profile, taskId: task?.id }),
   });
   const plannable =
     !!project &&
     !reuse &&
-    !design.on &&
     !challenge &&
     !noTask &&
     (!profile || canPlan(profile));
@@ -475,12 +465,20 @@ export function NewAgent(props: AgentProps) {
     if ("project" in props) {
       if (!request) return;
       const launch = {
-        request: { ...request, prompt, workflow: next.steps },
+        request: {
+          ...{ ...request, prompt, workflow: next.steps },
+          undesigned: design.undesigned,
+        },
         always: next.steps && next.always.length ? next.always : undefined,
       };
-      if (designing)
-        props.submitDesign({ ...designing, prompt: designPrompt }, launch);
-      else props.submit(launch, schedule.awaited);
+      const designer = designing && { ...designing, prompt: designPrompt };
+      // A plan holds both starts. Now, the first one opens its design.
+      if (designer && !schedule.awaited) props.submitDesign(designer, launch);
+      else
+        props.submit(
+          { ...launch, request: { ...launch.request, designer } },
+          schedule.awaited,
+        );
     } else
       props.submit({
         ...global,
@@ -700,9 +698,6 @@ export function NewAgent(props: AgentProps) {
             )
           }
         >
-          {design.on && (
-            <small>A start with a design cannot be planned for later.</small>
-          )}
           {challenge && (
             <small>A second opinion cannot be planned for later.</small>
           )}
@@ -710,7 +705,6 @@ export function NewAgent(props: AgentProps) {
           {learned && <small>The rules cannot be planned for later.</small>}
           {project &&
             !reuse &&
-            !design.on &&
             !challenge &&
             !noTask &&
             selected &&

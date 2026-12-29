@@ -8,11 +8,12 @@ import {
   type ApprovedLaunch,
   type Assignment,
   type LaunchRequest,
+  type NextSteps,
 } from "../shared/schema/launch.ts";
 import { type StepId, type Run } from "../shared/schema/workflows.ts";
 import { type Talk, type TalkStart } from "../shared/schema/talks.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { talkJob, talkMessage } from "../shared/talks.ts";
+import { type Asks, talkJob, talkMessage } from "../shared/talks.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
 import { workflowOf } from "../shared/workflows.ts";
 import { type Planning } from "./launch.ts";
@@ -32,7 +33,6 @@ import {
 } from "./talks.ts";
 import { isAtWork, wait, withoutProject } from "./turns.ts";
 import { type Next, type Starting, type Turn } from "./workflows.ts";
-import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
 // Who gets a message there: the agent, and the launch that says its tool and its provider.
@@ -76,7 +76,16 @@ export function createTalking(
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
 ) {
-  const { bots, projects, workflows } = stores;
+  const { bots, designs, projects, workflows } = stores;
+
+  // The launch that opened the worktree of this work. The designer comes before the builder.
+  const firstOf = (work: string) =>
+    projects.assignment(work) ??
+    projects.assignment(designs.ofWork(work)?.id ?? "");
+
+  // The steps that the owner approved for this work, also before it has a workflow.
+  const stepsOf = (work: string): NextSteps | undefined =>
+    workflows.run(work)?.next ?? designs.ofWork(work)?.build.workflow;
 
   // Each message has a new key of the conversation, and only its hash is kept.
   function giveKey(talkId: string) {
@@ -88,7 +97,7 @@ export function createTalking(
   // The teammate of the final check that the owner approved, else the Chief of Staff of the
   // project.
   function settingsFor({ projectId, work }: Work): Settings | undefined {
-    const check = workAt(stores, work)?.next.final?.check;
+    const check = stepsOf(work)?.final?.check;
     if (check) {
       const { account, bot, model, orchestrator, provider, reasoning } = check;
       return { account, bot, model, orchestrator, provider, reasoning };
@@ -116,19 +125,12 @@ export function createTalking(
       ...{ ...work, id: id ?? randomUUID(), at: new Date().toISOString() },
       orchestrator: settings.orchestrator,
       after: after ?? (started ? undefined : known?.after),
-      workflow: workflows.run(work.work) && true,
+      workflow: stepsOf(work.work) && true,
       actions: [],
     };
     stores.talks.add(talk);
     return talk;
   }
-
-  // The worktree of the task, where its design is written before the code.
-  const placeOf = (work: string) =>
-    (
-      projects.assignment(work) ??
-      projects.assignment(stores.designs.ofWork(work)?.id ?? "")
-    )?.workspaceId;
 
   // Starts its agent, in the worktree of the agent that writes the code if its tool can.
   function open(
@@ -153,7 +155,7 @@ export function createTalking(
       {
         ...how,
         asApproved: true,
-        talk: { title, place: placeOf(work) },
+        talk: { title, place: firstOf(work)?.workspaceId },
         fill: (prompt) => fillLead(prompt, address(), giveKey(id)),
       },
       byOwner,
@@ -171,6 +173,7 @@ export function createTalking(
     catalog: Catalog,
     checkedAt: number,
     after?: string,
+    live?: Starting["live"],
   ): Promise<Next> {
     const settings = settingsFor(workOf(run));
     if (!settings) return { kind: "stopped", step, reason: noChief };
@@ -178,7 +181,7 @@ export function createTalking(
     const next = await start(
       run,
       {
-        ...{ step, off, requestId: talk.id, launcher: settings },
+        ...{ step, off, live, requestId: talk.id, launcher: settings },
         orchestrator: settings.orchestrator,
         hold: (note) => wait(step, note),
         wasStarted: () => !!projects.assignment(talk.id),
@@ -205,9 +208,17 @@ export function createTalking(
         (a) => a.id === existingAgentId && a.updatedAt === previousUpdate,
       ));
 
-  const isAnswered = ({ blocks = [], checks = [] }: Run, last: Assignment) =>
-    checks.some((c) => c.requestId === last.requestId && c.answer) ||
-    blocks.some((b) => b.id === last.requestId && b.answer);
+  function isAnswered(work: string, { requestId }: Assignment) {
+    const run = workflows.run(work);
+    const design = designs.ofWork(work);
+    return (
+      !!run?.checks?.some((c) => c.requestId === requestId && c.answer) ||
+      [run, design].some((of) =>
+        of?.blocks?.some((b) => b.id === requestId && b.answer),
+      ) ||
+      !!design?.checks?.some((c) => c.id === requestId && c.answer)
+    );
+  }
 
   // What a conversation can do now. With `lost`, another one takes its place.
   async function look(
@@ -261,7 +272,7 @@ export function createTalking(
       );
     // Only a check or a look that failed there. After any other turn that failed, the next
     // message can work, and another conversation would lose what was said.
-    if (agent.status === "failed" && !isFirst && !isAnswered(run, last))
+    if (agent.status === "failed" && !isFirst && !isAnswered(run.id, last))
       return { lost: "The earlier conversation failed." };
     return { agentId: agent.id, launch };
   }
@@ -288,6 +299,7 @@ export function createTalking(
       off: Starting["off"],
       catalog: Catalog,
       checkedAt: number,
+      live?: Starting["live"],
     ): Promise<Listener | { next: Next }> {
       const talk = liveTalk(stores, run.id);
       const found = talk ? await look(talk, step, run, catalog) : {};
@@ -304,7 +316,9 @@ export function createTalking(
         stores.talks.fail(talk.id, lost);
         return { next: { kind: "stopped", step, reason: lost } };
       }
-      const next = await begin(run, step, off, catalog, checkedAt, lost);
+      const next = await begin(
+        ...([run, step, off, catalog, checkedAt, lost, live] as const),
+      );
       return {
         next:
           next.kind === "waiting" && !next.note
@@ -335,7 +349,7 @@ export function createTalking(
       await begin(run, run.state.step, off, catalog, checkedAt);
     },
     // The whole message for the agent, with what only it gets.
-    message(work: string, id: string, asks: "check" | "look", ask: string) {
+    message(work: string, id: string, asks: Asks, ask: string) {
       const talk = liveTalk(stores, work)!;
       return talkMessage(id, asks, ask, address(), giveKey(talk.id));
     },
@@ -348,10 +362,8 @@ export function createTalking(
           hiddenIn(projects, catalog, last)
         )
           continue;
-        const run = workAt(stores, talk.work);
         const ended =
-          (run && isAnswered(run, last)) ||
-          !isAtWork(await turnOf(last, catalog));
+          isAnswered(talk.work, last) || !isAtWork(await turnOf(last, catalog));
         const now = projects.assignment(last.requestId);
         if (now && ended) projects.confirm({ ...now, ended });
       }
@@ -361,7 +373,7 @@ export function createTalking(
       alone("workflow " + work, async (): Promise<Answer> => {
         const launch = projects.assignment(id);
         if (launch) return { status: 200, body: { ok: true } };
-        const code = projects.assignment(work);
+        const code = firstOf(work);
         const run = workflows.run(work);
         if (!code || code.existingAgentId || run?.dismissed)
           return refuse(409, noWork);

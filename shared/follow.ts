@@ -45,6 +45,7 @@ import {
   type Team,
 } from "./team.ts";
 import {
+  approverOf,
   answersItself,
   authorName,
   titleAt,
@@ -445,7 +446,7 @@ function toTeam(edit: TeamEdit, link: Following, places: Places): TeamEdit {
     if (next[key] !== now[key])
       workflow[key] =
         next[key] && next[key] !== author ? back(next[key]) : next[key];
-  for (const key of ["final", "ci"] as const)
+  for (const key of ["design", "final", "ci"] as const)
     if (next[key] !== now[key]) workflow[key] = next[key] && back(next[key]);
   const [is, was] = [next.review ?? [], now.review ?? []];
   const gone = was.filter((id) => !is.includes(id)).map(back);
@@ -532,9 +533,10 @@ function begin(
   };
   let next = places;
   // A project whose bots were all deleted can still let Ducky merge. The final check of My
-  // team would then do it, and nobody chose that. For the blocked agents, it does as My team.
+  // team would then do it, and nobody chose that. For the blocked agents, it does as My team,
+  // and who approves its designs starts with the default again.
   if (!own.length && next.workflows) {
-    const { answering, merging } = next.workflows;
+    const { answering, approving, merging } = next.workflows;
     next = {
       ...next,
       workflows: {
@@ -547,6 +549,7 @@ function begin(
         answering: answering?.filter(
           (a) => a.sourceId !== sourceId || a.by === "you",
         ),
+        approving: approving?.filter((a) => a.sourceId !== sourceId),
       },
     };
   }
@@ -638,6 +641,7 @@ function seenOf(before: Places, after: Places, sources: string[]) {
       linkOf(before, id) ?? null,
       mergingOf(before.workflows?.merging, id).by,
       choiceOf(before.workflows?.answering, id) ?? null,
+      approverOf(id, before).by,
     ]),
     // The words of a reason can change.
     all.flatMap((id) =>

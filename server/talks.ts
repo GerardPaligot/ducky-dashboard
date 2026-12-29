@@ -21,9 +21,23 @@ const later = (a: Assignment, b: Assignment) =>
   Date.parse(b.createdAt) >= Date.parse(a.createdAt) ? b : a;
 
 // The task was merged or stopped, or another agent began it again.
-function isOver(stores: Known, talk: Talk) {
-  const { talks, workflows } = stores;
-  const run = workAt(stores, talk.work);
+function isOver({ designs, projects, talks, workflows }: Known, talk: Talk) {
+  const run = workflows.run(talk.work);
+  // Its builder did not start, so nothing else can say that it is over.
+  const design = projects.assignment(talk.work)
+    ? undefined
+    : designs.ofWork(talk.work);
+  if (design)
+    return (
+      design.end?.kind === "stopped" ||
+      designs
+        .all()
+        .some(
+          (d) =>
+            d.taskId === design.taskId &&
+            Date.parse(d.createdAt) > Date.parse(design.createdAt),
+        )
+    );
   if (run || talk.workflow) return !run || !!run.dismissed;
   if (talk.merged) return true;
   const isNewer = (other: { taskId?: string; projectId: string }, at: string) =>
@@ -118,7 +132,7 @@ export function withoutTalks(catalog: Catalog): Catalog {
 }
 
 export function createTalks(stores: Known) {
-  const { projects, talks } = stores;
+  const { designs, projects, talks, workflows } = stores;
 
   function stateOf(
     talk: Talk,
@@ -128,7 +142,9 @@ export function createTalks(stores: Known) {
     if (isOver(stores, talk)) return { kind: "over" };
     const launch = projects.assignment(talk.id);
     if (!launch)
-      return !talk.failed && workAt(stores, talk.work)?.state.kind === "waiting"
+      return !talk.failed &&
+        (workflows.run(talk.work)?.state.kind === "waiting" ||
+          (!projects.assignment(talk.work) && designs.ofWork(talk.work)))
         ? { kind: "waiting" }
         : {
             kind: "failed",

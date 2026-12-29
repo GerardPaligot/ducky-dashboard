@@ -33,6 +33,7 @@ const placesOf = ({ bots, checks, limits, team, workflows }: Context) =>
       ...{ saved: workflows.list(), runs: [] },
       ...{ rules: workflows.rules(), places: workflows.places() },
       ...{ merging: checks.merging(), answering: checks.answering() },
+      approving: checks.approving(),
     },
   }) satisfies Places;
 

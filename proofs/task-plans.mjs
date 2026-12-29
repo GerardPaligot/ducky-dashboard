@@ -185,7 +185,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await shot("second-agent-dark");
   await pickBot("Cook");
-  await button("Start Cook").click({ trial: true });
+  await button("Start Sage").click({ trial: true });
   await button("Cancel").click();
 
   // Its link opens the pull request, which names what starts after it.

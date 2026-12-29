@@ -92,7 +92,7 @@ test("A project becomes My team, with every choice except those of the project",
       ...{ sourceId: teamId, on: true, openPR: true },
       review: [2, 5, 6].map((n) => idOf(uuid(n))),
       ...{ fix: idOf(uuid(3)), final: idOf(lead) },
-      ...{ ci: idOf(uuid(4)), conflicts: idOf(uuid(4)) },
+      ...{ ci: idOf(uuid(4)), conflicts: idOf(uuid(4)), design: undefined },
     },
     reviewers: 4,
     rules: [
@@ -948,6 +948,21 @@ test("A project that gets a copy of My team does as My team, and a new My team k
   await setAnswerer(w, "you");
   await change(w, all(copying(await w.read(), w.root)));
   assert.deepEqual(await now(), ["lead", "you"]);
+});
+
+test("A project without bots that starts to follow forgets who approved its designs", async (t) => {
+  const { w } = await withTeam(t);
+  const chosen = async () =>
+    (await w.read()).workflows!.approving!.some((a) => a.sourceId === w.root);
+  await post(w, "workflows", {
+    ...{ type: "approving", sourceId: w.root, by: "you" },
+  });
+  for (const { id } of w.bots) await post(w, "bots", { type: "delete", id });
+  assert.equal(await chosen(), true);
+  await follow(w, w.root);
+  assert.equal(await chosen(), false);
+  await w.restart();
+  assert.equal(await chosen(), false);
 });
 
 test("A project that is removed keeps its bots, and does not follow when it comes back", async (t) => {

@@ -4,7 +4,7 @@ import { type Provider } from "../../../shared/schema/tools.ts";
 import { ago } from "./basics.ts";
 import { reviewer, runs } from "./checks.ts";
 import { bots, gardener, project as plants } from "./roadmaps.ts";
-import { reviewers, writer } from "./workflows.ts";
+import { designer, reviewers, writer } from "./workflows.ts";
 
 // What one launch used. An agent with several launches has several of these.
 export interface Work {
@@ -96,7 +96,15 @@ const past = (
   }));
 });
 
-export const works = [...others, ...past];
+// One of them started with a design.
+const designed: Work = {
+  ...{ projectId: "recipes", taskId: "example/recipes#29", at: ago(21 * 1440) },
+  ...{ agentId: "demo-past-design", botId: designer.id, step: "architect" },
+  model: modelOf.claude,
+  cost: used(modelOf.claude, 1, 21),
+};
+
+export const works = [...others, ...past, designed];
 
 // The author of this task started two agents itself.
 export const startedBy: Record<string, number> = { ["demo-" + asking.id]: 2 };

@@ -254,7 +254,12 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert(await fits(dialog));
   await shot("design-sent-phone");
-  await later(now.getByText("Design to review", { exact: true }), {
+  // An answer is no approval. The Chief of Staff gives that one after it, and the code starts.
+  await later(
+    now.getByText("Chief of Staff reads the design", { exact: true }),
+    { within: 10_000 },
+  );
+  await later(now.getByText("Writing the code", { exact: true }), {
     within: 10_000,
   });
   await wide();

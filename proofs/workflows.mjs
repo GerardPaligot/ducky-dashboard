@@ -20,6 +20,7 @@ const parts = (map) => ({
       .filter({ has: map.page().getByText(name, { exact: true }) }),
 });
 
+const begins = "A task starts";
 const opens = "A pull request opens";
 const found = "A review has findings";
 const followed = "Then the team continues";
@@ -29,6 +30,7 @@ const conflicts = "A pull request has conflicts";
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { pickBot, adjust, board, nav, narrow, wide, fits } = demo;
+  const { withoutDesign } = demo;
   const { now, newAgent, openLine, openMore } = demo;
   const views = viewsOf(demo);
   const { toggle, opening, trigger, menu, adding, chip } = parts(map);
@@ -40,6 +42,9 @@ await proveDemo(async (demo) => {
     await visit("projects/" + project);
     await tabs.getByText("Workflow").click();
   };
+  const approver = map.getByRole("combobox", {
+    name: "Who approves the design?",
+  });
   const chosen = (name) =>
     menu(name).evaluate((el) => el.selectedOptions[0].textContent);
   // The bots that review, once there are as many as expected.
@@ -68,6 +73,12 @@ await proveDemo(async (demo) => {
   await reviewers();
   assert.equal(await chosen(found), "The bot that wrote the code");
   assert.equal(await chosen(conflicts), "No bot");
+  // Before the code, one Architect can write a design. Nothing changes while it is empty.
+  await trigger(begins)
+    .getByText("Empty. Each task starts with the code.")
+    .waitFor();
+  await map.getByText("You start a bot that writes the code").waitFor();
+  assert.equal(await approver.count(), 0);
   await trigger(opens).getByText("Empty. It starts nothing.").waitFor();
   await trigger(found).getByText("No bot reviews the pull request").waitFor();
   await map.getByText("A change applies to the next tasks.").waitFor();
@@ -105,6 +116,14 @@ await proveDemo(async (demo) => {
 
   await tab("recipes");
   assert(await toggle.isChecked());
+  assert.equal(await chosen(begins), "Sage");
+  await trigger(begins).getByText("Chief of Staff approves each").waitFor();
+  await approver.selectOption({ label: "You" });
+  await trigger(begins).getByText("You approve each design.").waitFor();
+  await views("design-by-you", map, trigger(begins));
+  await approver.selectOption({ label: "Chief of Staff" });
+  await trigger(begins).getByText("Chief of Staff approves each").waitFor();
+  await views("design", map, trigger(begins));
   await reviewers("Taster", "Stopwatch");
   await views("tab", map);
 
@@ -197,7 +216,12 @@ await proveDemo(async (demo) => {
     await tabs.getByText("Tasks").click();
     await map.getByText("Scale a recipe for more people").click();
     await another();
+    await writes();
+  };
+  // Cook starts with the code. The proof of the designs has the other start.
+  const writes = async () => {
     await pickBot("Cook");
+    await withoutDesign();
   };
   const follow = dialog.getByRole("switch", { name: followed });
   const steps = dialog.getByRole("list", { name: "Next steps" });
@@ -319,7 +343,7 @@ await proveDemo(async (demo) => {
 
   // With it, the task shows where its workflow is.
   await another();
-  await pickBot("Cook");
+  await writes();
   await steps.waitFor();
   await button("Start Cook").click();
   await now.getByText("Writing the code").waitFor();
@@ -337,7 +361,7 @@ await proveDemo(async (demo) => {
   // A planned one keeps its steps, and starts with them.
   await map.getByText("Scale a recipe for more people").click();
   await another();
-  await pickBot("Cook");
+  await writes();
   await adjust();
   await dialog.getByLabel("Start later").check();
   await field("Agent to wait for").selectOption({ index: 1 });

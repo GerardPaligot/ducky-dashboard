@@ -74,7 +74,7 @@ export const blockEvent = z.discriminatedUnion("kind", [
 
 export type BlockEvent = z.infer<typeof blockEvent>;
 
-// Until format 22, one answer was for everything that an agent wrote.
+// Until format 23, one answer was for everything that an agent wrote.
 const oldAnswer = z
   .object({
     kind: z.enum(["answer", "ask"]),
@@ -115,6 +115,8 @@ export const block = z.object({
   // It asked inside its turn, and waits there. Its tool gives the ID and takes the answers,
   // one for each question.
   asked: z.object({ id: text, questions: z.array(text).min(1) }).optional(),
+  // Its design cannot work and nobody changes it, so only the owner answers it.
+  design: z.literal(true).optional(),
   // Absent until then, and when there was none.
   answer: z.union([z.object({ at, answers: replies }), oldAnswer]).optional(),
   events: z.array(blockEvent),

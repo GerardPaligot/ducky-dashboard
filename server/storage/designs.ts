@@ -5,7 +5,6 @@ import {
   design,
   type Design,
   type DesignEnd,
-  type Opinion,
 } from "../../shared/schema/designs.ts";
 import { blockSince, raiseFormat, raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
@@ -90,9 +89,13 @@ export function openDesigns(path: string) {
       const known = get(id);
       if (known) replace({ ...known, end });
     },
-    setOpinions(id: string, opinions?: Opinion[]) {
+    // The rest that can change: what others said about it, and what holds it back.
+    change(
+      id: string,
+      values: Partial<Pick<Design, "opinions" | "checks" | "returns" | "hold">>,
+    ) {
       const known = get(id);
-      if (known) replace({ ...known, opinions });
+      if (known) replace({ ...known, ...values });
     },
     // Adds a question of its designer, before anybody looks at it.
     addBlock(work: string, value: Block) {

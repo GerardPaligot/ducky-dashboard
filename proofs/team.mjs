@@ -23,6 +23,7 @@ await proveDemo(async (demo) => {
 
   await open(recipe);
   await pickBot("Cook");
+  await demo.withoutDesign();
   // A reviewer that is left out stays there, and another click brings it back.
   const taster = reviewers.getByRole("checkbox", { name: "Taster" });
   const stopwatch = reviewers.getByRole("checkbox", { name: "Stopwatch" });

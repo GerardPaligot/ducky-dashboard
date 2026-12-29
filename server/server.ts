@@ -60,6 +60,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findCheck: ducky.findCheck,
         findLesson: ducky.findLesson,
         findBlock: ducky.findBlock,
+        findDesignCheck: ducky.findDesignCheck,
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
@@ -67,7 +68,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
       });
       if ("status" in admitted) return await json(admitted);
       const { url, route, params, device, value } = admitted;
-      const { lead, check, lesson, block, talk, review, fix } = admitted;
+      const { lead, check, lesson, block, design, talk, review, fix } =
+        admitted;
       if (!route) {
         const file = await readPage(url.pathname);
         if (!file) return await json(refuse(404, "Not found."));
@@ -94,6 +96,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         check,
         lesson,
         block,
+        design,
         talk,
         review,
         fix,

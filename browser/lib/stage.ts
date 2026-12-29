@@ -34,6 +34,7 @@ import {
   workflowOf,
 } from "../../shared/workflows.ts";
 import { answersOf, askedByDesigner, askedText, blocksOf } from "./blocked.ts";
+import { designEvents } from "./designs.ts";
 import { type Asker } from "./drafts.ts";
 import { emptyLabel, reviewLabel, unresolvedLabel } from "./labels.ts";
 import { type LineId } from "./navigation.ts";
@@ -226,9 +227,8 @@ export function idOf(now: Now): string {
 export function versionOf(now: Now): string {
   const id = idOf(now);
   if (now.kind === "design") {
-    const { opinion, state } = now.design;
     const block = askedByDesigner(now.design)?.block;
-    const { label } = designLabel(state, opinion);
+    const { label } = designLabel(now.design);
     return [id, label, block?.id, block?.events.length].join(" ");
   }
   if (now.kind !== "run") return id;
@@ -506,8 +506,8 @@ function silenceOf(now: Now, subject: Subject) {
 function wordsOf(now: Now, subject: Subject, need?: Need): Words {
   switch (now.kind) {
     case "design": {
-      const { state, opinion } = now.design;
-      const { detail, label, tone } = designLabel(state, opinion);
+      const { state } = now.design;
+      const { detail, label, tone } = designLabel(now.design);
       const asking = askedByDesigner(now.design);
       return {
         ...{ label, tone, text: (asking && askedText(asking)) ?? detail },
@@ -1027,13 +1027,17 @@ export const historyOf = ({ agents, prs, view }: Subject) =>
   events({ ...view, agents, prs });
 
 function historyLine(subject: Subject): Said {
-  const [last] = historyOf(subject);
+  const { design } = subject;
+  const [last] = [
+    ...historyOf(subject).slice(0, 1),
+    ...(design ? designEvents(design).slice(0, 1) : []),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return last && { result: `Last change ${since(last.at)}` };
 }
 
 function designLine({ design }: Subject): Said {
   if (!design) return;
-  const { label, tone } = designLabel(design.state, design.opinion);
+  const { label, tone } = designLabel(design);
   return { result: label, tone };
 }
 

@@ -7,6 +7,7 @@ import {
   tailOf,
   withUnsent,
 } from "../shared/blocked.ts";
+import { designLabel, needsReview } from "../shared/designs.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
@@ -22,15 +23,11 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { deedNames, isOfDucky, talkJob, talkPath } from "../shared/talks.ts";
-import {
-  blockedNames,
-  mergesItself,
-  showRun,
-  stepNames,
-} from "../shared/workflows.ts";
+import { mergesItself, showRun, stepNames } from "../shared/workflows.ts";
 import { type TalkKey } from "./access.ts";
 import { historyOf } from "./blocks.ts";
 import { type Context } from "./context.ts";
+import { designHistory } from "./design-checks.ts";
 import { withoutAddresses } from "./leads.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { describeFinding } from "./reviews.ts";
@@ -94,9 +91,9 @@ function agentsOf(
   { agents }: Catalog,
 ): { agent: Catalog["agents"][number]; launch: Assignment }[] {
   const last = new Map<string, Assignment>();
-  const design = designs.ofWork(work)?.id;
+  const own = [work, designs.ofWork(work)?.id];
   for (const a of projects.allAssignments()) {
-    if (![work, design].includes(a.requestId) && a.workflow !== work) continue;
+    if (!own.includes(a.requestId) && a.workflow !== work) continue;
     const id = a.agentId ?? a.existingAgentId;
     const known = id && last.get(id);
     if (
@@ -160,6 +157,25 @@ const whereIs = (run: Run) => {
   };
 };
 
+// The design that the code of this task follows, or waits for.
+async function designAt(
+  { designEngine, designs }: Context,
+  { work }: Talk,
+  catalog: Catalog,
+) {
+  const design = designs.ofWork(work);
+  if (!design) return;
+  const shown = await designEngine
+    .view(design.id, catalog)
+    .catch(() => undefined);
+  const { detail, label } = shown ? designLabel(shown) : {};
+  return {
+    ...{ file: design.path, state: label, says: detail },
+    waitsForTheOwner: (shown && needsReview(shown)) || undefined,
+    earlier: designHistory(design),
+  };
+}
+
 export async function describeTalk(
   ducky: Context,
   key: TalkKey,
@@ -168,8 +184,13 @@ export async function describeTalk(
   if (!found) return refused;
   const { talk, catalog, project } = found;
   const { bots, checks, local, projects, services, workflows } = ducky;
-  const run = workAt(ducky, talk.work);
-  const designed = !workflows.run(talk.work) && run;
+  const run = workflows.run(talk.work);
+  const design = await designAt(ducky, talk, catalog);
+  const designed = ducky.designs.ofWork(talk.work)?.blocks;
+  const blocks =
+    designed || run?.blocks
+      ? [...(designed ?? []), ...(run?.blocks ?? [])]
+      : undefined;
   const data = run
     ? undefined
     : await ducky.overview.recent().catch(() => null);
@@ -216,14 +237,11 @@ export async function describeTalk(
             : "The owner",
       },
       workflow: run
-        ? {
-            ...whereIs(run),
-            ...(designed && {
-              step: blockedNames.design,
-              says: "The code starts once the owner approved the design, on the page of the task.",
-            }),
-          }
-        : "This task follows no workflow, so you can only read here and talk with the owner.",
+        ? whereIs(run)
+        : projects.assignment(talk.work)
+          ? "This task follows no workflow, so you can only read here and talk with the owner."
+          : "The code of this task did not start yet. You can read here, talk with the owner, and send an answer to its designer when it asks the owner something.",
+      design,
       steps: shown?.steps.map((step) => ({
         name: stepNames[step.id],
         does: step.use && profileOf(step.use).use,
@@ -246,8 +264,8 @@ export async function describeTalk(
       findings: run?.next.local && local.findings(run.id).map(describeFinding),
       finalChecks: run?.checks?.map(describeEarlier),
       blockedAgents:
-        run?.blocks &&
-        withUnsent(run.blocks, (id) => !!projects.assignment(id))
+        blocks &&
+        withUnsent(blocks, (id) => !!projects.assignment(id))
           .filter((b) => blockState(b).kind !== "looking")
           .map(historyOf),
       doneInThisConversation: actionsOf(ducky, talk),
@@ -345,7 +363,7 @@ async function perform(
   if (request.do !== "send" && !workflows.run(run.id))
     return refuse(
       409,
-      "The task is still at its design, and the owner decides about it on its page. You can only send an answer to its designer.",
+      "The task is still at its design. You can only send an answer to its designer.",
     );
   const { id, state } = run;
   const last = lastCheck(run);

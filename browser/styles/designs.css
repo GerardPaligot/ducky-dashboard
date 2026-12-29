@@ -79,3 +79,42 @@
   font-size: 13px;
   font-weight: 600;
 }
+.design-history {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+  font-size: 12px;
+}
+.task-line > div > .design-history {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.design-history b {
+  font-weight: 560;
+}
+.design-history :is(small, li li) {
+  color: var(--mid);
+}
+.popup .design-history small {
+  display: inline;
+}
+.popup .design-history p {
+  margin-block: 2px 0;
+  color: var(--mid);
+  overflow-wrap: anywhere;
+}
+.design-history ul {
+  margin-top: 4px;
+  padding-left: 16px;
+  list-style: disc;
+}
+.ask-changes {
+  margin-top: 12px;
+}
+.ask-changes label {
+  display: block;
+  margin-bottom: 8px;
+}

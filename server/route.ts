@@ -1,6 +1,7 @@
 import {
   type Access,
   type BlockKey,
+  type DesignKey,
   type CheckKey,
   type FixKey,
   type Lead,
@@ -25,6 +26,9 @@ export const refuse = (status: number, error: string): Answer => ({
   body: { error },
 });
 
+// Why an answer is a refusal.
+export const errorIn = ({ body }: Answer) => (body as { error?: string }).error;
+
 // A request that `access.ts` let through.
 export interface Call {
   // The parts that the path names, such as ":id", still encoded.
@@ -42,6 +46,8 @@ export interface Call {
   lesson?: string;
   // The blocked agent that the caller looks at. Only for its own route.
   block?: BlockKey;
+  // The design that the caller reads. Only for its own route.
+  design?: DesignKey;
   // The conversation of a task that asks. Only for its own routes.
   talk?: TalkKey;
   // The review that the caller sends. Only for its own route.
