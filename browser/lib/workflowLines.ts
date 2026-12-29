@@ -26,6 +26,7 @@ import {
   titleAt,
   triggers,
   useAt,
+  usesIn,
   workersAt,
   workflowOf,
 } from "../../shared/workflows-bots.ts";
@@ -100,6 +101,7 @@ export function setupOf(
       ...saved,
       design: botsAt("design", saved, bots).at(0)?.id,
       review: reviewers.length ? reviewers.map((b) => b.id) : undefined,
+      uses: usesIn(saved, reviewers),
       fix: only("fix"),
       final: only("final"),
       ci: healerOf(saved, bots)?.id,

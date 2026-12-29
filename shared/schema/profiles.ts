@@ -115,6 +115,18 @@ export const profiles = [
     shares: false,
   },
   {
+    id: "test-checker",
+    label: "Test checker",
+    use: "Check the tests",
+    description:
+      "Add small bugs to a temporary copy of the change, one at a time, and report those that no test catches.",
+    requiresPR: true,
+    edits: false,
+    pushes: false,
+    review: "posts",
+    shares: false,
+  },
+  {
     id: "interface-reviewer",
     label: "Interface reviewer",
     use: "Review the interface",

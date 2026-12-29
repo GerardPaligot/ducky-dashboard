@@ -15,15 +15,17 @@ import { reviewAsks, timesAsked } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
 import {
+  countBugs,
   reportFormat,
   reportLimits,
   reportRows,
   reportRules,
+  reportLabel,
   reportState,
   type Reporter,
   type ReportWay,
 } from "../shared/reports.ts";
-import { testsProduct } from "../shared/testing.ts";
+import { checksTests, testsProduct } from "../shared/testing.ts";
 import { opensItself } from "../shared/workflows-steps.ts";
 import { type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
@@ -117,6 +119,7 @@ export type Work = {
   // Its launch, or its message in the shape of one.
   record: Assignment;
   profile: ProfileId;
+  step: StepId;
   botId?: string;
 };
 
@@ -148,7 +151,8 @@ export function workOf(
       : run.next.open
         ? openingOf(run, projects)
         : code && askedIn(code, sent!));
-  return record && { run, record, profile: found.use, botId: found.by };
+  const { by: botId, step, use: profile } = found;
+  return record && { run, record, profile, step, botId };
 }
 
 // Adds to a prompt how to send the report, just before the start. So no record has it, and the
@@ -228,13 +232,15 @@ export async function describeReports(
       const found = reports.find((r) => r.id === id);
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
-      const { checked, commit, criteria, findings, notChecked, said } = found;
+      const { bugs, checked, commit, criteria, findings, notChecked } = found;
+      const { said } = found;
+      const tests = found.tests && reportLabel(found);
       return {
         ...who,
         report: {
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
-          ...{ checked, notChecked, criteria, findings, said },
+          ...{ checked, notChecked, criteria, findings, said, tests, bugs },
         },
       };
     }),
@@ -293,17 +299,26 @@ const pathsIn = (texts: string[]) =>
         !/(^|\/)\.\.?(\/|$)/u.test(word),
     );
 
+// The bugs of a check of the tests. A proof that the final check asks for can need none.
+const bugsOf = ({ profile, step }: Work, { bugs }: SentReport) =>
+  checksTests(profile) && (step !== "final" || bugs?.tried.length)
+    ? bugs
+    : undefined;
+
 // Why Ducky does not take this report. `titles` are those that it cannot have.
 export async function problemsIn(
   ducky: Context,
-  { profile, record }: Work,
+  work: Work,
   project: DuckyProject,
   report: SentReport,
   titles: string[],
   way: ReportWay,
 ): Promise<Problem[]> {
+  const { profile, record, step } = work;
   const reviews = canPost(profile);
-  const { checked, commit, criteria = [], findings, notChecked } = report;
+  const bugs = bugsOf(work, report);
+  const { checked, commit, criteria = [] } = report;
+  const { findings, notChecked } = report;
   const said = Array.isArray(findings) ? findings : [];
   const texts = [
     ...checked.flatMap(({ how, result, what }, i) =>
@@ -319,6 +334,11 @@ export async function problemsIn(
     ...criteria.map(({ about: text }, i) => ({
       ...{ at: `report.criteria.${i}.about`, text },
     })),
+    ...(bugs?.tried ?? []).flatMap(({ about, caughtBy = "" }, i) =>
+      Object.entries({ about, caughtBy }).map(([name, text]) => ({
+        ...{ at: `report.bugs.tried.${i}.${name}`, text },
+      })),
+    ),
     ...said.flatMap(({ about, proof }, i) =>
       Object.entries({
         about,
@@ -380,6 +400,27 @@ export async function problemsIn(
           },
         ]
       : []),
+    ...(checksTests(profile) && step !== "final" && !bugs
+      ? [
+          {
+            at: "report.bugs",
+            problem:
+              "Give each bug that you added, or an empty list if there was none.",
+          },
+        ]
+      : []),
+    // It must never look as if there was nothing to do.
+    ...(bugs &&
+    !bugs.tried.length &&
+    !bugs.nothingToBreak === !notChecked.length
+      ? [
+          {
+            at: "report.bugs",
+            problem:
+              "Without a bug, either say in `notChecked` why the tests could not be checked, or add `nothingToBreak`.",
+          },
+        ]
+      : []),
     ...texts.flatMap(({ at, text }) => {
       const leak = leakOf(text, files, titles);
       return leak ? [{ at, problem: `It has ${leak}. Leave that out.` }] : [];
@@ -390,15 +431,19 @@ export async function problemsIn(
 // The report as Ducky keeps it. `found` is the number of findings that it got itself.
 export function toReport(
   id: string,
-  { botId, profile, run }: Work,
-  { criteria, findings, ...report }: SentReport,
+  work: Work,
+  sent: SentReport,
   found?: number,
 ): LocalReport {
+  const { botId, profile, run } = work;
+  const { bugs: _, criteria, findings, ...report } = sent;
   const said = Array.isArray(findings) ? findings : undefined;
+  const bugs = bugsOf(work, sent);
   return {
     ...{ id, runId: run.id, botId, profile, at: new Date().toISOString() },
     ...{ ...report, criteria },
-    state: reportState({ ...report, criteria }),
+    state: reportState({ ...report, bugs, criteria }),
+    ...(bugs && { tests: countBugs(bugs), bugs: bugs.tried }),
     ...(canPost(profile) && {
       findings: found ?? said?.length ?? (findings as number | undefined),
       said,

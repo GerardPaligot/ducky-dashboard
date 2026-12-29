@@ -12,6 +12,7 @@ import { type Workflow } from "../../shared/schema/workflows.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
 import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
+import { openWorkflows } from "./workflows.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
 import {
   blockSince,
@@ -106,6 +107,49 @@ for (const [name, store] of Object.entries(withGuardian))
     assert.equal(needsCopy(), true);
     assert.equal(s.version(), 18);
   });
+
+test("A check of the tests needs a newer release, in a workflow, alone and saved", () => {
+  const alone = { profile: "test-checker", prompt: "" } as ApprovedLaunch;
+  const next = { profile: "auto", prompt: "", workflow: { review: [alone] } };
+  for (const launch of [alone, next as ApprovedLaunch]) {
+    const db = new DatabaseSync(":memory:");
+    raiseForLaunch(db, launch);
+    assert.equal(formatOf(db), 27);
+    db.close();
+    assert.equal(knowsLaunch(26, launch), false);
+    assert.equal(knowsLaunch(27, launch), true);
+  }
+  const db = openWorkflows(":memory:");
+  const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+  const saved = {
+    ...{ sourceId: "/app", on: true, openPR: true },
+    review: [first, second],
+  };
+  db.save(saved);
+  assert.deepEqual(db.list(), [saved]);
+  db.save({ ...saved, uses: { [second]: "test-checker" } });
+  db.removeBot(first);
+  const left = { ...saved, review: [second] };
+  assert.deepEqual(db.list(), [
+    { ...left, uses: { [second]: "test-checker" } },
+  ]);
+  // Without its bot, nothing of it stays.
+  db.removeBot(second);
+  assert.ok(!("uses" in db.list()[0]));
+  db.close();
+});
+
+test("A saved workflow needs a newer release only with this choice", () => {
+  const raised = (uses?: Record<string, "test-checker">) => {
+    const db = new DatabaseSync(":memory:");
+    raiseForSteps(db, { uses });
+    const format = formatOf(db);
+    db.close();
+    return format;
+  };
+  assert.equal(raised(), 0);
+  assert.equal(raised({ [crypto.randomUUID()]: "test-checker" }), 27);
+});
 
 test("A review of the interface needs a newer release, in a workflow and alone", () => {
   const alone = { profile: "interface-reviewer", prompt: "" } as ApprovedLaunch;

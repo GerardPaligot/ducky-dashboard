@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { hasUse, kindFor } from "../../shared/schema/kinds.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   author,
@@ -9,7 +10,14 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { hasCode } from "../../shared/tasks.ts";
-import { noPlace, triggers, useAt } from "../../shared/workflows-bots.ts";
+import {
+  noPlace,
+  reviewsOf,
+  reviewUse,
+  triggers,
+  useAt,
+  usesIn,
+} from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   type WorkflowLine as LineState,
@@ -191,13 +199,43 @@ function FailedCI({ save, setup: { bots, workflow } }: WorkflowLineProps) {
   );
 }
 
+// What a reviewer does, for a kind that has several reviews.
+function ReviewChoice({
+  bot,
+  save,
+  setup: { reviewers, workflow },
+}: Pick<WorkflowLineProps, "save" | "setup"> & { bot: Bot }) {
+  const uses = reviewsOf(bot.kind);
+  if (uses.length < 2) return null;
+  const use = reviewUse(workflow, bot);
+  return (
+    <section className="review-use" aria-label={"What " + bot.name + " does"}>
+      <Choose
+        name="What does it do?"
+        explain={<Explain of="reviewUse" />}
+        options={uses.map((value) => ({ value, name: profileOf(value).use }))}
+        value={use}
+        choose={(value) =>
+          save({
+            uses: usesIn(
+              { uses: { ...workflow.uses, [bot.id]: value } },
+              reviewers,
+            ),
+          })
+        }
+      />
+      <small>{profileOf(use).description}</small>
+    </section>
+  );
+}
+
 function Reviewers({
   missing,
   project,
   save,
   setup,
 }: WorkflowLineProps & Pick<LineState, "missing">) {
-  const { bots, most, reviewers } = setup;
+  const { bots, most, reviewers, workflow } = setup;
   const full = reviewers.length >= most;
   const others = (bot: Bot) => reviewers.filter((b) => b.id !== bot.id);
   const fitting = bots.filter((b) => useAt("review", b.kind));
@@ -227,9 +265,17 @@ function Reviewers({
               const left = others(bot);
               const next =
                 left.length < reviewers.length ? left : [...reviewers, bot];
-              save({ review: next.length ? next.map((b) => b.id) : undefined });
+              save({
+                review: next.length ? next.map((b) => b.id) : undefined,
+                uses: usesIn(workflow, next),
+              });
             }}
-            more={(bot) => <ReviewRule {...{ project, bot, reviewers }} />}
+            more={(bot) => (
+              <>
+                <ReviewRule {...{ project, bot, reviewers }} />
+                <ReviewChoice {...{ bot, save, setup }} />
+              </>
+            )}
           />
           {reason && <small>{reason}</small>}
         </section>

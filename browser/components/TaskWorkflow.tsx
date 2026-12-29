@@ -5,6 +5,7 @@ import { recommendationOf } from "../../shared/asking.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { progressOf } from "../../shared/progress.ts";
+import { reportLabel } from "../../shared/reports.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
 import {
   author,
@@ -36,6 +37,7 @@ import { DesignSteps } from "./DesignSteps.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { GoesOn } from "./Quotas.tsx";
+import { reportTone } from "./Reports.tsx";
 import { needsYou, StepBot, StepRow, states } from "./Steps.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
@@ -51,6 +53,14 @@ const reviews = {
 function stateOf(run: ShownRun, step: ShownRun["steps"][number]) {
   const { state } = run;
   const became = stepOf(run, step);
+  // A check of the tests says its number, or that it could not check them, also after the
+  // other steps.
+  const report = run.reports?.find((r) => r.id === step.requestId);
+  if (report?.tests && (became === "done" || became === "review-done"))
+    return {
+      ...(report.state === "unchecked" ? reviews.unsure : reviews.done),
+      ...{ tone: reportTone(report), label: reportLabel(report) },
+    };
   switch (became) {
     case "asks":
       return { ...states.stopped, label: "Asks you" };

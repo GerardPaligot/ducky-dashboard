@@ -397,7 +397,7 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 | **Optimizer**      | [Improve performance](#improve-and-review-performance), and keep only proven gains.    | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                                                                                                      |
 | **Simplifier**     | [Simplify existing code](#simplify-code).                                              | [Find the code to remove](#simplify-code), and try each removal.                                                                                                                                   |
 | **Reviewer**       | –                                                                                      | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                |
-| **Tester**         | –                                                                                      | [Use the product](#test-a-pull-request), and try each success criterion.                                                                                                                           |
+| **Tester**         | –                                                                                      | [Use the product](#test-a-pull-request), and try each success criterion. [Check that its tests notice a bug](#check-the-tests-of-a-pull-request).                                                  |
 | **Designer**       | –                                                                                      | [Look at the screens](#review-the-interface) that it changes, and compare them with the rest of the app.                                                                                           |
 | **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                     |
 | **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).              | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                         |
@@ -718,6 +718,26 @@ The agent needs a way to take an image. If the project does not explain one, wri
 - **A web page.** "Start the app with `npm run demo -- --port <free port>`. Take the images with Playwright, 1280 pixels wide and 390 pixels wide."
 - **An Android app.** "Start the emulator `Pixel_9`, install the debug build and sign in with the test account of the README. Take the images with `adb exec-out screencap -p`. There is no wide screen."
 
+### Check the tests of a pull request
+
+A **Tester** can also check if the tests of a change would notice a bug. It adds small bugs to a temporary copy of the change, one at a time, and looks if a test fails. Create the bot with **New bot**, then choose **Check tests** on a pull request. In the [workflow](#let-the-bots-continue-the-work-of-each-other), select the Tester as a reviewer and choose **Check the tests** under **What does it do?**. Until you do, a Tester tests the change, as before.
+
+One bot does one review for each task. To test the change and check its tests, create two Testers.
+
+It is worth its time when a wrong result costs a lot and is hard to see, such as in a calculation, a right of access or the deletion of data. It can take 30 minutes, and each bug runs tests on your Mac. For small changes, use [a rule](#skip-a-reviewer-that-the-change-does-not-need) so that it reviews only the files that matter.
+
+- The agent first runs the tests of the change as they are. If they fail or cannot run, it stops and says so. It installs nothing, so the project must explain how to run its tests in a new worktree.
+- It then adds 10 bugs at most to the changed lines, the most harmful first, and runs only the tests about this code. If the project already has a tool for this, it uses it. After 30 minutes, it stops and says how many bugs it did not try.
+- A bug is caught only if a test fails because of it. If no test fails, the agent shows that the bug really changes the result. Otherwise, it leaves the bug out.
+- Each bug that no test caught is one finding, a missing test. The author adds or corrects the test, and changes neither the code nor another test to make it pass. The agent can [post its findings on GitHub](#post-the-review-on-github).
+- The task shows a number such as **8 of 10 bugs caught** as the state of the step. The [report](#read-the-reports-of-the-bots) lists each bug with the test that caught it. A [final check](#end-with-a-final-check) reads both.
+
+Ten caught bugs do not prove that the code is right. They only show that the tests notice these ten. The number also says nothing about code that the pull request did not change, and Ducky never holds back a merge because of it.
+
+If the tests could not be checked, the task says **Tests not checked**. If the agent posts on GitHub, its review has one sentence about it, even without a finding. If only documentation, settings or tests of something else changed, there is **Nothing to break**, and it posts nothing.
+
+The bugs stay in the temporary copy. The prompt forbids to commit, push or post one, and the agent checks at the end that its worktree has no change. It runs the code of the pull request, so a pull request from a fork has no **Check tests** button, and Ducky refuses the start.
+
 ### Review the interface
 
 A **Designer** looks at the screens that a pull request changes. Before you merge, it finds what does not look or behave like the rest of the screen and the rest of the app. Its method is in the prompt, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot**, then choose **Review interface** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other). There, its rule can [limit it to the files of the interface](#skip-a-reviewer-that-the-change-does-not-need).
@@ -804,7 +824,7 @@ These are rules in a prompt, not a wall. The agent runs on your Mac with your ri
 
 An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Designer**, **Documenter** or **Guardian** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
-- The agent sends one review, with a comment on the line of each finding. If the project corrects only [bugs and missing tests](#choose-what-the-author-corrects), the improvements are in the text of the review instead. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
+- The agent sends one review, with a comment on the line of each finding. If the project corrects only [bugs and missing tests](#choose-what-the-author-corrects), the improvements are in the text of the review instead. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), [a check of the tests that was not possible](#check-the-tests-of-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
 - A new review leaves out what an open comment already says.
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task, under **Pull requests**, when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
@@ -985,7 +1005,7 @@ A workflow says once which bot continues when another one finishes. A task then 
 
    A project without GitHub has no line **Pull request**, **Conflicts** or **Rules from the reviews**.
 
-   - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
+   - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. Under a selected **Tester**, **What does it do?** has **Test the change** and [**Check the tests**](#check-the-tests-of-a-pull-request). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - A change is saved at once. If Ducky refuses it, the line says why and shows the earlier choice again.
    - The icon beside a name explains it in a few words, with a link to this guide when there is more to say. It opens with the mouse, the keyboard or a tap, and Escape closes it.
    - A step that cannot work says **Cannot work**. Open its line to read why, and to solve it. If a bot got another kind that does not fit any more, choose **Remove it here**.
@@ -1083,7 +1103,7 @@ The bots of a workflow tell Ducky once what they checked, how, and with which re
 - These report: each reviewer, each bot that fixes something, and the author when Ducky asks it to commit or to open the pull request. An author that opens the pull request by itself reports only when it [repairs the main branch](#repair-the-main-branch) or [applies rules](#apply-them). The **Architect** and the **Chief of Staff** never report.
 - **Checked**: the bot checked all that it names. **Not all checked**: it left something out, or a criterion. **Nothing checked**: it checked nothing. **No report**: it ended without one.
 - **About an older commit** means that the work changed since.
-- Select a bot to read its report. A **Tester** has one line for each success criterion: met, not met or not checked. It names the criterion by its number and a few words of its own.
+- Select a bot to read its report. A **Tester** has one line for each success criterion: met, not met or not checked. It names the criterion by its number and a few words of its own. One that [checks the tests](#check-the-tests-of-a-pull-request) has the bugs that it added, each with the test that caught it.
 - When a bot starts, Ducky adds how to send the report after the prompt that you approved. The form of the start says so.
 - An agent wrote each text, and it can be wrong. Ducky shows it as plain text. It refuses a report with a secret, a path of your Mac, or a title or link of a task in Asana.
 - **No report** stops nothing. The final check knows it, and so do you.

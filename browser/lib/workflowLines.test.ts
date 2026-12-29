@@ -312,3 +312,17 @@ test("the rules from the reviews say how far they are", () => {
   assert.deepEqual(says(applied), ["you", "Not in the project yet"]);
   assert.deepEqual(says(applied, [{ ...run, pull }]), ["off", "When you ask"]);
 });
+
+test("a reviewer that got another kind takes no other review with it", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const usesOf = (kind: KindId) =>
+    setupOf(project, {
+      bots: [bot("Tester", kind, { id })],
+      workflows: {
+        saved: [{ ...empty, review: [id], uses: { [id]: "test-checker" } }],
+        runs: [],
+      },
+    } as unknown as Snapshot).workflow.uses;
+  assert.deepEqual(usesOf("tester"), { [id]: "test-checker" });
+  assert.equal(usesOf("reviewer"), undefined);
+});

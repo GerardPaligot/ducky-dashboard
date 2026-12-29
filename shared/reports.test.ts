@@ -2,6 +2,8 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  countBugs,
+  reportLabel,
   reportRows,
   reportRules,
   reportState,
@@ -43,6 +45,42 @@ test("A report says if all, a part or nothing was checked", () => {
     reportState(report({ checked: [], notChecked: [missed] })),
     "unchecked",
   );
+});
+
+test("A check of the tests says its number, and never looks fine when it was not possible", () => {
+  const says = (caught: number, of: number, more: Partial<SentReport> = {}) => {
+    const { bugs = { notTried: 0 }, ...others } = more;
+    const tried = Array.from({ length: of }, (_, i) => ({
+      about: "Bug " + i,
+      ...(i < caught && { caughtBy: "A test" }),
+    }));
+    const sent = report({ ...others, bugs: { ...bugs, tried } });
+    const state = reportState(sent);
+    return [reportLabel({ state, tests: countBugs(sent.bugs!) }), state];
+  };
+  const late = { tried: [], notTried: 2 };
+  const none = { ...late, notTried: 0, nothingToBreak: true as const };
+  assert.deepEqual(says(8, 10), ["8 of 10 bugs caught", "checked"]);
+  assert.deepEqual(says(1, 1), ["1 of 1 bug caught", "checked"]);
+  assert.deepEqual(says(3, 5, { bugs: late }), [
+    ...["3 of 5 bugs caught, 2 not tried", "partly"],
+  ]);
+  assert.equal(says(3, 5, { notChecked: [missed] })[1], "partly");
+  assert.deepEqual(says(0, 0, { bugs: none }), ["Nothing to break", "checked"]);
+  // That the tests ran, and failed, is no check of them.
+  for (const more of [{ notChecked: [missed] }, { bugs: late }])
+    assert.deepEqual(says(0, 0, more), ["Tests not checked", "unchecked"]);
+  // The others say their state, as before.
+  assert.equal(reportLabel({ state: "partly" }), "Not all checked");
+});
+
+test("Only a check of the tests is asked for its bugs", () => {
+  const rules = reportRules("alone", "test-checker");
+  assert.match(rules, /"bugs":\{"tried":\[\{"about":/);
+  assert.match(rules, /`bugs\.tried` has one line .*never its code/);
+  assert.doesNotMatch(rules, /criteri/);
+  for (const use of ["tester", "reviewer", "auto"] as const)
+    assert.doesNotMatch(reportRules("alone", use), /bugs/);
 });
 
 test("An empty report and one that is too long are refused, with the reason", () => {

@@ -19,6 +19,7 @@ import { limitsOf, reviewersName } from "./limits.ts";
 import { conditionOf } from "./rules.ts";
 import { fitsKind, type Bot } from "./schema/bots.ts";
 import { kindOf } from "./schema/kinds.ts";
+import { profileOf } from "./schema/profiles.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import {
   teamId,
@@ -203,7 +204,10 @@ export function workDifferences(
       : (bots.find((bot) => bot.id === worker)?.name ?? "Nobody");
   const at = (team: Team, id: TriggerId) =>
     workersAt(id, team.workflow)
-      .map((worker) => nameIn(team, worker))
+      .map((worker) => {
+        const use = team.workflow.uses?.[worker];
+        return nameIn(team, worker) + (use ? ` (${profileOf(use).use})` : "");
+      })
       .join(", ") || "Nobody";
   const when = (team: Team, name: string) => {
     const bot = team.bots.find(
@@ -471,6 +475,14 @@ function toTeam(edit: TeamEdit, link: Following, places: Places): TeamEdit {
     ...added,
   ];
   workflow.review = review.length ? [...new Set(review)] : undefined;
+  const uses = { ...workflow.uses };
+  for (const id of new Set([...is, ...was])) {
+    const use = next.uses?.[id];
+    if (use === now.uses?.[id]) continue;
+    if (use) uses[back(id)] = use;
+    else delete uses[back(id)];
+  }
+  workflow.uses = Object.keys(uses).length ? uses : undefined;
   return { on: "workflow", request: { type: "save", workflow } };
 }
 

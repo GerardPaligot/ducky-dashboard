@@ -96,7 +96,7 @@ export function openLocal(path: string) {
     reportHeads(): Map<string, ReportHead[]> {
       const heads = db
         .prepare(
-          `SELECT json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said')
+          `SELECT json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.bugs')
             AS record FROM localReports ORDER BY rowid`,
         )
         .all()
@@ -226,7 +226,7 @@ export function openLocal(path: string) {
           "UPDATE localReviews SET record=json_remove(record, '$.note') WHERE runId=?",
         ).run(runId);
         db.prepare(
-          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said') WHERE runId=?",
+          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.bugs') WHERE runId=?",
         ).run(runId);
       });
     },

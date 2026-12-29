@@ -1588,7 +1588,10 @@ test("A PR from a fork is never tested, looked at or simplified, because the age
   const f = await bound();
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
-  const uses = ["tester", "interface-reviewer", "simplifier"] as const;
+  const uses = [
+    ...(["tester", "test-checker"] as const),
+    ...(["interface-reviewer", "simplifier"] as const),
+  ];
   const launch = async (profile: (typeof uses)[number], taskId?: string) => {
     const detail = await f.get("projects/" + project.id);
     const request: LaunchRequest = {
@@ -1621,6 +1624,7 @@ test("A PR from a fork is never tested, looked at or simplified, because the age
   for (const profile of uses) assert.equal((await launch(profile)).status, 200);
   assert.deepEqual(f.titles, [
     "Bound work · Test the change",
+    "Bound work · Check the tests",
     "Bound work · Review the interface",
     "Bound work · Find the code to remove",
   ]);

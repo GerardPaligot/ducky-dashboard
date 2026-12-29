@@ -11,10 +11,11 @@ import {
   type ReportState,
   type SentReport,
   type ShownReport,
+  type TriedBugs,
 } from "./schema/reports.ts";
 import { proofWay } from "./schema/proofs.ts";
 import { type Run, type StepId } from "./schema/workflows.ts";
-import { testsProduct } from "./testing.ts";
+import { checksTests, testsProduct } from "./testing.ts";
 
 export const reportNames: Record<ShownReport["state"], string> = {
   checked: "Checked",
@@ -23,11 +24,40 @@ export const reportNames: Record<ShownReport["state"], string> = {
   missing: "No report",
 };
 
+// The numbers of a check of the tests, which stay when its texts are gone.
+export const countBugs = ({ notTried, tried }: TriedBugs) => ({
+  caught: tried.filter((b) => b.caughtBy).length,
+  ...{ of: tried.length, notTried },
+});
+
+// The state in words. A check of the tests says its numbers, and never looks as if everything
+// was fine when it could not check them.
+export function reportLabel({
+  state,
+  tests,
+}: Pick<ShownReport, "state" | "tests">) {
+  if (!tests) return reportNames[state];
+  const { caught, notTried, of } = tests;
+  if (!of)
+    return state === "checked" ? "Nothing to break" : "Tests not checked";
+  return `${caught} of ${of} ${of === 1 ? "bug" : "bugs"} caught${notTried ? `, ${notTried} not tried` : ""}`;
+}
+
 export function reportState({
+  bugs,
   checked,
   criteria = [],
   notChecked,
-}: Pick<SentReport, "checked" | "criteria" | "notChecked">): ReportState {
+}: Pick<
+  SentReport,
+  "bugs" | "checked" | "criteria" | "notChecked"
+>): ReportState {
+  if (bugs) {
+    const isPart = notChecked.length > 0 || bugs.notTried > 0;
+    if (!isPart) return "checked";
+    // That the tests ran, and failed, checks nothing.
+    return bugs.tried.length ? "partly" : "unchecked";
+  }
   if (!checked.length) return "unchecked";
   return notChecked.length || criteria.some((c) => c.state === "not checked")
     ? "partly"
@@ -45,6 +75,12 @@ export const reportFormat = (way: ReportWay, profile: ProfileId) => ({
   ...(testsProduct(profile) && {
     criteria: [{ number: 1, about: "…", state: "met, not met or not checked" }],
   }),
+  ...(checksTests(profile) && {
+    bugs: {
+      tried: [{ about: "…", caughtBy: "<test that failed because of it>" }],
+      notTried: 0,
+    },
+  }),
   ...(way === "alone" &&
     canPost(profile) && {
       findings: [
@@ -61,6 +97,11 @@ export const reportLimits = (profile: ProfileId) => [
   ...(testsProduct(profile)
     ? [
         "`criteria` has one line for each success criterion: its number, a few words of your own, and its state.",
+      ]
+    : []),
+  ...(checksTests(profile)
+    ? [
+        '`bugs.tried` has one line for each bug that you added: in words what was broken, never its code, and the test that caught it. Leave `caughtBy` out if none did. `notTried` is how many you had no time for. If there was nothing to break, or no bug changed a result, `tried` is `[]` and you add `"nothingToBreak":true`. If the tests could not be checked, `tried` is `[]` and `notChecked` says why. Leave `bugs` out only if you check the points of a final check and add no bug.',
       ]
     : []),
   "Never write the value of a secret, a path of this computer, or a text that you copied from a task.",
@@ -179,8 +220,8 @@ export function reportRows(
     const { by, id, use } = launch;
     const report = reports.find((r) => r.id === id);
     if (report) {
-      const { commit, findings, state } = report;
-      return [{ id, by, use, state, commit, findings }];
+      const { commit, findings, state, tests } = report;
+      return [{ id, by, use, state, commit, findings, tests }];
     }
     return hasEnded(run, launch) ? [{ id, by, use, state: "missing" }] : [];
   });

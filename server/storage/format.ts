@@ -74,6 +74,10 @@ export const onThisMac = 25;
 // Until this format, no bot looked at the interface.
 const screens = 26;
 
+// Until this format, a reviewer of a workflow did the only review of its kind, and no bot
+// checked the tests of a change.
+const testChecks = 27;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ answer, asked, events, step }: Block) =>
@@ -101,6 +105,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "design-checker": designs,
   "result-checker": endings,
   "interface-reviewer": screens,
+  "test-checker": testChecks,
 };
 
 // The same for each kind, without those that came with the kinds.
@@ -137,6 +142,8 @@ export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
 type Steps = {
   design?: unknown;
   review?: (string | { profile: ProfileId })[];
+  // What the reviewers of a saved workflow do, when that is not the usual.
+  uses?: Record<string, ProfileId>;
   final?: unknown;
   local?: { stays?: true };
 };
@@ -144,13 +151,14 @@ type Steps = {
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
 const stepsSince = (steps: Steps = {}) => {
-  const { design, review = [], final, local: inDucky } = steps;
+  const { design, review = [], uses, final, local: inDucky } = steps;
   return Math.max(
     design ? designs : 0,
     inDucky ? (inDucky.stays ? onThisMac : local) : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
     promptsSince(steps),
+    uses ? testChecks : 0,
     // The bots of a workflow raised it themselves.
     ...review.map((step) =>
       typeof step === "string" ? 0 : (usesSince[step.profile] ?? 0),

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { findingDays } from "../../shared/local.ts";
-import { reportNames } from "../../shared/reports.ts";
+import { reportLabel } from "../../shared/reports.ts";
 import { taskReview, type TaskReview } from "../../shared/schema/local.ts";
 import {
   type LocalReport,
@@ -13,10 +13,17 @@ import { Kind, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";
 
-export const reportTones: Record<ShownReport["state"], string> = {
+const tones: Record<ShownReport["state"], string> = {
   ...{ checked: "passed", partly: "waiting", unchecked: "waiting" },
   missing: "idle",
 };
+
+// A bug that no test caught is something to look at, also when everything was checked.
+export const reportTone = ({
+  state,
+  tests,
+}: Pick<ShownReport, "state" | "tests">) =>
+  tests && tests.caught < tests.of ? "waiting" : tones[state];
 
 // The reports of a task with their texts.
 export const useReports = ({ id, reports = [] }: ShownRun) =>
@@ -72,7 +79,7 @@ export function Reports({
 }
 
 function Report({
-  shown: { by, commit, findings, state, use },
+  shown: { by, commit, findings, state, tests, use },
   report,
   last,
 }: {
@@ -92,12 +99,14 @@ function Report({
       <span className="report-bot">
         <StepBot by={by} use={use} />
       </span>
-      <Status tone={reportTones[state]}>{reportNames[state]}</Status>
+      <Status tone={reportTone({ state, tests })}>
+        {reportLabel({ state, tests })}
+      </Status>
       {facts.length > 0 && <small>{facts.join(" · ")}</small>}
     </>
   );
   if (!report) return <li className="report-head">{head}</li>;
-  const { checked, criteria, notChecked, said } = report;
+  const { bugs, checked, criteria, notChecked, said } = report;
   return (
     <li>
       <details>
@@ -120,6 +129,19 @@ function Report({
               {criteria.map(({ about, number, state }) => (
                 <li key={number}>
                   {number}. {about}: <b>{state}</b>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!!bugs?.length && (
+          <>
+            <h5>Bugs added to a copy of the change</h5>
+            <ul>
+              {bugs.map(({ about, caughtBy }, i) => (
+                <li key={i}>
+                  {about}: <b>{caughtBy ? "caught" : "not caught"}</b>
+                  <small>{caughtBy ?? "No test failed"}</small>
                 </li>
               ))}
             </ul>

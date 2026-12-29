@@ -366,7 +366,8 @@ export function BotForm({
         {usesOf(kind).some(testsProduct) && (
           <small>
             If the project does not explain how to start the app with test data
-            and how to take a screenshot of it, write it here.
+            and how to take a screenshot of it, write it here. To check the
+            tests, it only needs to know how to run them.
           </small>
         )}
         {usesOf(kind).some(reviewsInterface) && (

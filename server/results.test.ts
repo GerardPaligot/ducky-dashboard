@@ -190,7 +190,7 @@ test("A finding without a line is known by its place in the text of the review",
   );
 });
 
-for (const use of ["tester", "interface-reviewer"] as const)
+for (const use of ["tester", "test-checker", "interface-reviewer"] as const)
   test(`The text of a review by a ${use} is not a finding, and its comments are`, async (t) => {
     const f = await reviewing(t, { final: lead });
     const { w, first, second } = f;

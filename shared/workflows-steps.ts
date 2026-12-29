@@ -25,7 +25,7 @@ import {
   comparesDesign,
   firstWorkflow,
   healerOf,
-  useAt,
+  reviewUse,
   workflowOf,
 } from "./workflows-bots.ts";
 
@@ -368,7 +368,7 @@ export function stepsAfter(
           ...byBot(
             ids.review[bot.id],
             bot,
-            useAt("review", bot.kind)!,
+            reviewUse(workflow, bot),
             !inDucky && bot.comments && comments ? { comments } : {},
           ),
           ...(request.design?.kind === "follow" &&

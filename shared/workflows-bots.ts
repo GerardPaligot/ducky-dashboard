@@ -8,6 +8,7 @@ import {
   hasUse,
   kindOf,
   kindsWith,
+  usesOf,
   type KindId,
 } from "./schema/kinds.ts";
 import { reviewersName } from "./limits.ts";
@@ -94,6 +95,28 @@ export const triggersFor = (stays: boolean) =>
 // What a trigger asks of a bot of this kind. Undefined when it does not fit.
 export const useAt = (id: TriggerId, kind: KindId) =>
   triggerOf(id).uses.find((use) => hasUse(kind, use));
+
+// The reviews that a bot of this kind can do, the usual first.
+export const reviewsOf = (kind: KindId) => usesOf(kind).filter(canPost);
+
+// What each reviewer does that does not do the usual review of its kind. One that changed its
+// kind since does the usual one again.
+export function usesIn(
+  { uses = {} }: Pick<Workflow, "uses">,
+  reviewers: Pick<Bot, "id" | "kind">[],
+): Workflow["uses"] {
+  const chosen = reviewers.flatMap(({ id, kind }) => {
+    const use = uses[id];
+    return use && reviewsOf(kind).indexOf(use) > 0 ? [[id, use] as const] : [];
+  });
+  return chosen.length ? Object.fromEntries(chosen) : undefined;
+}
+
+// What this reviewer does in the workflow. It has one review there.
+export const reviewUse = (
+  workflow: Pick<Workflow, "uses">,
+  bot: Pick<Bot, "id" | "kind">,
+): ProfileId => usesIn(workflow, [bot])?.[bot.id] ?? reviewsOf(bot.kind)[0];
 
 // Whether a reviewer of this kind compares the change with its design.
 export const comparesDesign = (kind: KindId) =>

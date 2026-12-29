@@ -173,6 +173,7 @@ export function openWorkflows(path: string) {
         const {
           design,
           review = [],
+          uses = {},
           fix,
           final,
           ci,
@@ -181,9 +182,11 @@ export function openWorkflows(path: string) {
         } = workflow;
         if ([design, ...review, fix, final, ci, conflicts].includes(id)) {
           const left = review.filter((bot) => bot !== id);
+          const { [id]: _, ...does } = uses;
           this.save({
             ...others,
             ...(left.length && { review: left }),
+            ...(Object.keys(does).length && { uses: does }),
             ...(fix !== id && { fix }),
             ...(design !== id && { design }),
             ...(final !== id && { final }),

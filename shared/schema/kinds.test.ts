@@ -30,7 +30,7 @@ const table: Record<KindId, Uses> = {
   },
   simplifier: { task: ["code-simplifier"], pull: ["simplifier"] },
   reviewer: { pull: ["reviewer"] },
-  tester: { pull: ["tester"] },
+  tester: { pull: ["tester", "test-checker"] },
   designer: { pull: ["interface-reviewer"] },
   documenter: {
     task: ["docs-writer"],
