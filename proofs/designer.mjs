@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { profileOf } from "../shared/schema/profiles.ts";
-import { bot } from "./lib/bots.mjs";
-import { prove, proveDemo } from "./lib/demo.mjs";
+import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
-import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 
 // The bot that looks at the screens, from its form to its answer.
@@ -94,7 +92,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
-    /pull\/8431 at a{40}[\s\S]*Look at each changed screen[\s\S]*Use only test data[\s\S]*You may publish one review[\s\S]*If a changed screen was not seen[\s\S]*The design system is in `docs\/design-system\.md`\./,
+    /pull\/8431 at a{40}[\s\S]*See each changed screen[\s\S]*Use only test data[\s\S]*You may publish one review[\s\S]*If a changed screen was not seen[\s\S]*The design system is in `docs\/design-system\.md`\./,
   );
   await views("launch", dialog);
   await button("Start Designer").focus();
@@ -140,25 +138,4 @@ await proveDemo(async (demo) => {
   await button("Update 2 projects").click();
   await rows.getByText("Designer", { exact: true }).waitFor();
   console.log("a Designer has its form, its place, its button and its answer");
-});
-
-// Outside the demo: it runs the code of the pull request, so never the one of a fork.
-await prove(async ({ page, base, button, openMore }) => {
-  const { synthetic, scoped, projectId } = await answerProject(page);
-  synthetic.bots.push(
-    bot("p1", "Designer", { kind: "designer", picture: "snail" }),
-    bot("p1", "Guardian", { kind: "guardian", picture: "shell" }),
-  );
-  const visit = async (fork) => {
-    scoped.prs[0].isCrossRepository = fork;
-    await page.goto("about:blank");
-    await page.goto(`${base}/#projects/${projectId}/tasks/123`);
-    await openMore();
-    await button("Review security").waitFor();
-  };
-  await visit(false);
-  await button("Review interface").waitFor();
-  await visit(true);
-  assert.equal(await button("Review interface").count(), 0);
-  console.log("a pull request from a fork has no review of its interface");
 });

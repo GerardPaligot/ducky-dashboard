@@ -119,7 +119,7 @@ export const profiles = [
     label: "Interface reviewer",
     use: "Review the interface",
     description:
-      "Look at the changed screens and report what does not look or behave like the rest of the app, without editing code.",
+      "Report where the changed screens differ from the rest of the app, without editing code.",
     requiresPR: true,
     edits: false,
     pushes: false,

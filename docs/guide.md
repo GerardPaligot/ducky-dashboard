@@ -569,7 +569,7 @@ To review, open the task and choose **Read the design**. This opens the line **D
 
 The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, then reads the design. It follows the steps in their order, with its own model and its own instructions. It does not compare approaches again and starts no other agent. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
 
-After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the designer is done. The builder is not told about it. The lines **Design** and **History** say who approved, when and why. If you later stop a new design of the same task, you can still read the one that you approved.
+After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the Architect is done. The builder is not told about it. The lines **Design** and **History** say who approved, when and why. If you later stop a new design of the same task, you can still read the one that you approved.
 
 The design is a Markdown file in the folder `specs` of the worktree. Its name comes from the task. Git ignores it, so it is not in the pull request. If your project does not ignore it yet, Ducky adds a rule to the local file `.git/info/exclude`, and never changes `.gitignore`. [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees) keeps the worktree while its design, or a later change of it, waits for you.
 
@@ -628,12 +628,12 @@ This happens at most twice for a task. Then the task needs you, with **Design ca
 Before you approve a design, another bot can challenge it. This is useful when a mistake would cost a lot, for example in a data format, a public API or a change that is hard to undo. For a small design, reading it yourself is enough. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), with **Plan the meals of a week**.
 
 1. In the design, choose **Ask for a second opinion**. The form shows each **Challenger** of the project. If there is none, choose **Create a bot**.
-2. Choose **Start Critic**, where Critic is the name of your bot. Nothing starts before. It works in the worktree of the design, so it needs the same tool as the designer. It cannot be planned for later.
+2. Choose **Start Critic**, where Critic is the name of your bot. Nothing starts before. It works in the worktree of the design, so it needs the same tool as the Architect. It cannot be planned for later.
 3. Read **Second opinion** below the design. It has at most five points, the most serious first. Each one says what goes wrong, in which case, and what to change. If the bot found nothing serious, it says so.
 
 - The bot reads the version of the design that the page showed. It changes no code and does not change the design.
 - While it works, you cannot approve, because the builder needs the same worktree. Choose **Stop Critic** to end it. If it fails or gives no opinion, the page says why, and you can approve or ask again.
-- **Send to Sage** first shows the message, then sends it to the designer. Sage changes the design, or says in its conversation why it does not follow a point. You can send an opinion once. If Sage cannot take a message, the page says why. **Copy the opinion** always works.
+- **Send to Sage** first shows the message, then sends it to the Architect. Sage changes the design, or says in its conversation why it does not follow a point. You can send an opinion once. If Sage cannot take a message, the page says why. **Copy the opinion** always works.
 - If the design changed since, the page says that the opinion is about an earlier version. You can then ask for a new one. The page shows only the last one.
 - The opinion is a file next to the design, with the same rules. It is not in the pull request, and Ducky never shares it.
 

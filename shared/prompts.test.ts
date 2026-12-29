@@ -65,7 +65,7 @@ const guarding = {
 };
 
 // The use that came with the Designer.
-const looking = { "interface-reviewer": "64ffc0b67fdbfb0c" };
+const looking = { "interface-reviewer": "8ca5d3441004c0b7" };
 
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
@@ -92,9 +92,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since.
 const everything = {
-  "GitHub Issues": "f6037f313c335b05",
-  "Asana project": "094791961631da2c",
-  "Asana parent task": "a39e96b1bd079fa0",
+  "GitHub Issues": "a4a7a9c55fa95bba",
+  "Asana project": "8574a212e584b4ce",
+  "Asana parent task": "71f5f2dba31fe135",
 };
 
 test("Every message stays the same for each kind of task list", () => {

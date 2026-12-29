@@ -516,7 +516,7 @@ test("What refuses a bot names the trigger as the project knows it", () => {
 
 test("In Ducky, a review of the interface sends its answer also when nothing visible changed", () => {
   const [{ prompt: text }] = steps([bot(2, "interface-reviewer")]).review!;
-  assert.match(text, /If nothing visible changed, start and report nothing/);
+  assert.match(text, /If nothing is visible, start and report nothing/);
   // Ducky waits for an empty list, and "post" means "send to Ducky" there.
   assert.match(text, /"post" means "send to Ducky"/);
   assert.match(text, /Without a finding, send `\{"findings":\[\]\}`/);
@@ -530,7 +530,7 @@ test("In Ducky, a review of the app says which part it did not see", () => {
       .find((line) => line.includes('"note"'));
   assert.equal(
     said("interface-reviewer"),
-    'If a changed screen was not seen, also because the app does not start, add `"note"`: which and why, in one sentence.',
+    'If a changed screen was not seen, also if the app does not start, add `"note"`: which and why, in one sentence.',
   );
   assert.equal(
     said("tester"),

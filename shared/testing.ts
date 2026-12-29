@@ -25,8 +25,7 @@ const gaps: Partial<
     complete: "every criterion tested",
   },
   "interface-reviewer": {
-    missing:
-      "a changed screen was not seen, also because the app does not start",
+    missing: "a changed screen was not seen, also if the app does not start",
     which: "which",
     complete: "every changed screen seen",
   },

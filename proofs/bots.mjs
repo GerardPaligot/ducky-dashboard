@@ -180,7 +180,7 @@ await proveDemo(async (demo) => {
       "snail",
       true,
       [
-        "Look at the changed screens and report what does not look or behave like the rest of the app, without editing code.",
+        "Report where the changed screens differ from the rest of the app, without editing code.",
       ],
     ],
     [
@@ -594,7 +594,8 @@ await prove(async (tools) => {
   await other.locator(".row.bot").getByText("Implementer").waitFor();
   await other.close();
 
-  // A test runs the code of the pull request, so a fork has no button and no start.
+  // A test and a review of the interface run the code of the pull request, so a fork has
+  // no button and no start.
   const pull = (isCrossRepository) => ({
     ...{ number: 7, title: "Sample change", branch: "topic", taskId: "42" },
     ...{ url: "https://github.com/example/app/pull/7", review: "pending" },
@@ -602,6 +603,7 @@ await prove(async (tools) => {
   });
   const team = [
     bot(root, "Tester", { kind: "tester", picture: "rat", settings }),
+    bot(root, "Designer", { kind: "designer", picture: "snail", settings }),
     bot(root, "Reviewer", { kind: "reviewer", settings }),
   ];
   const refusal = dialog.getByText(
@@ -611,12 +613,14 @@ await prove(async (tools) => {
   await openMore();
   await button("Review PR").waitFor();
   assert.equal(await button("Test PR").count(), 0);
+  assert.equal(await button("Review interface").count(), 0);
   await button("Review PR").click();
   assert(await mate("Reviewer").isChecked());
   await launch.click({ trial: true });
   assert.equal(await refusal.count(), 0);
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
   await openMore();
+  await button("Review interface").waitFor();
   await button("Test PR").click();
   assert(await mate("Tester").isChecked());
   await launch.click({ trial: true });
