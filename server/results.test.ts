@@ -190,34 +190,35 @@ test("A finding without a line is known by its place in the text of the review",
   );
 });
 
-test("The text of a product test is not a finding, and its comments are", async (t) => {
-  const f = await reviewing(t, { final: lead });
-  const { w, first, second } = f;
-  const { requestId } = await byHand(w, "tester");
-  w.state.texts = [
-    { id: "90.1", review: 90, at: now(), launch: requestId },
-    { id: "91.1", review: 91, at: now(), launch: first },
-  ];
-  f.comment(by(requestId, 11));
-  await f.rest(...[first, second, requestId].map((id) => w.agent(id)));
-  w.pass(3);
-  await f.observe();
-  const { findings } = await f.show();
-  assert.deepEqual(
-    findings.map((x) => [x.id, x.stepId]),
-    [
-      ["11", requestId],
-      ["91.1", first],
-    ],
-  );
-  // The final check judges the same ones.
-  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
-  const { body } = await ask(w);
-  assert.deepEqual(body.findings.map((x: { id: string }) => x.id).sort(), [
-    "11",
-    "91.1",
-  ]);
-});
+for (const use of ["tester", "interface-reviewer"] as const)
+  test(`The text of a review by a ${use} is not a finding, and its comments are`, async (t) => {
+    const f = await reviewing(t, { final: lead });
+    const { w, first, second } = f;
+    const { requestId } = await byHand(w, use);
+    w.state.texts = [
+      { id: "90.1", review: 90, at: now(), launch: requestId },
+      { id: "91.1", review: 91, at: now(), launch: first },
+    ];
+    f.comment(by(requestId, 11));
+    await f.rest(...[first, second, requestId].map((id) => w.agent(id)));
+    w.pass(3);
+    await f.observe();
+    const { findings } = await f.show();
+    assert.deepEqual(
+      findings.map((x) => [x.id, x.stepId]),
+      [
+        ["11", requestId],
+        ["91.1", first],
+      ],
+    );
+    // The final check judges the same ones.
+    assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+    const { body } = await ask(w);
+    assert.deepEqual(body.findings.map((x: { id: string }) => x.id).sort(), [
+      "11",
+      "91.1",
+    ]);
+  });
 
 test("The answer of the author says what became of a finding, and one commit can fix several", async (t) => {
   const f = await reviewing(t);

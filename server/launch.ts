@@ -74,7 +74,12 @@ import {
 import { codeName, tasksIn, tasksOf } from "../services/index.ts";
 import { pausedReason, toolOff, usesTool } from "../shared/services.ts";
 import { screenshotFolder } from "../shared/screenshots.ts";
-import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
+import {
+  forkRefused,
+  refusesFork,
+  reviewsInterface,
+  testsProduct,
+} from "../shared/testing.ts";
 import {
   canFollow,
   canShare,
@@ -1305,14 +1310,17 @@ export async function launch(
       if (repaired) return error(409, repaired + " Nothing was started.");
     }
     const current = await checkAuthor(listing);
-    const design = reviewsArchitecture(profile)
-      ? giveDesign(
-          services.git,
-          { designs, projects },
-          project,
-          pr ?? { ...local!, isCrossRepository: false },
-        )
-      : undefined;
+    const compares = reviewsArchitecture(profile);
+    // The approved design can name the one of the screens.
+    const design =
+      compares || reviewsInterface(profile)
+        ? giveDesign(
+            services.git,
+            { designs, projects },
+            project,
+            pr ?? { ...local!, isCrossRepository: false },
+          )
+        : undefined;
     const { file, opinion } = planning.design ?? {};
     // The owner saw the prompt with a design, so nothing else has the one without.
     const seen =
@@ -1547,7 +1555,8 @@ export async function launch(
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
-      approved: design?.approved,
+      // Only this review says on the page that it compared the change with it.
+      approved: compares ? design?.approved : undefined,
       findings: sent,
       account,
       instructions: instructionsOf(request),

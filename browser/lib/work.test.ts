@@ -1041,7 +1041,7 @@ test("A design needs attention once, and its designer again only for other work"
     [{ kind: "working" }, "Writing the design", "running"],
     [review, "Design to review", "waiting"],
     [missing, "No design", "waiting"],
-    [{ ...review, failed: true }, "Designer failed", "waiting"],
+    [{ ...review, failed: true }, "Design failed", "waiting"],
     [{ ...approved, changed: true }, "Design changed", "waiting"],
   ] as const;
   for (const [state, text, tone] of notes) {

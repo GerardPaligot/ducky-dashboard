@@ -206,6 +206,22 @@ export const agents: Agent[] = [
     unread: true,
     updatedAt: ago(27),
   },
+  {
+    id: "demo-designer",
+    orchestrator: "paseo",
+    canStop: true,
+    canOpen: false,
+    workspace: { id: "downloads-interface", name: "Downloads interface" },
+    prNumber: 8427,
+    prVia: "request",
+    provider: "claude",
+    account: "claude",
+    title: nameOf("demo-designer"),
+    taskId: asanaTasks[4].id,
+    taskLinks: [{ taskId: asanaTasks[4].id, via: "agent" }],
+    status: "done",
+    updatedAt: ago(24),
+  },
   // One for each label, on the same task. They started before Ducky named its agents,
   // so each has another title.
   ...(

@@ -55,6 +55,14 @@ export const kinds = [
     own: [],
   },
   {
+    // It looks at screens. The code also says "designer" for the bot that writes the
+    // technical design of a task, which is an Architect.
+    ...{ id: "designer", name: "Designer", picture: "snail" },
+    task: [],
+    pull: ["interface-reviewer"],
+    own: [],
+  },
+  {
     ...{ id: "documenter", name: "Documenter", picture: "rabbit" },
     task: ["docs-writer"],
     pull: ["docs-reviewer", "docs-updater"],

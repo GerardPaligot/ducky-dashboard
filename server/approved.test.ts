@@ -71,6 +71,30 @@ test("The reviewer of the architecture reads the version approved last, and no o
     assert.deepEqual(await memory.git.entries(s.root, commit), []);
 });
 
+test("The reviewer of the interface reads the approved design too, and works alone", async (t) => {
+  const s = await reviewed(t);
+  const designer: Bot = {
+    ...{ ...s.bots[1], id: uuid(9), name: "Bot 9", picture: "snail" },
+    kind: "designer",
+  };
+  assert.equal((await s.save(designer)).status, 200);
+  s.bots.push(designer);
+  s.workflow.review = [uuid(9)];
+  await s.post("workflows", { type: "save", workflow: s.workflow });
+  const { build } = await s.designed();
+  await s.approve();
+  await s.opened(build);
+  const [asked] = s.askedOf(build.workflow!.review![0].requestId);
+  assert.equal(designIn(asked.prompt, s.root), "# Plan\n\nKeep it small.\n");
+  const { assignments } = await s.read();
+  const launch = assignments!.find((a) => a.requestId === asked.requestId)!;
+  assert.equal(launch.profile, "interface-reviewer");
+  // It runs the app, so it gets a worktree of its own.
+  assert.equal(launch.worktreeId, undefined);
+  // The page shows only the review of the architecture as the one that compared it.
+  assert.equal(launch.approved, undefined);
+});
+
 test("Without an approved design, a reviewer that only the design starts leaves, with what only it needs", async (t) => {
   const s = await reviewed(t, { review: [uuid(8)] });
   const { build } = await s.start();

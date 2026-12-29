@@ -30,6 +30,7 @@ await proveDemo(async (demo) => {
     "Assistant",
     "Challenger",
     "Chief of Staff",
+    "Designer",
     "Documenter",
     "Guardian",
     "Implementer",
@@ -175,6 +176,14 @@ await proveDemo(async (demo) => {
       ],
     ],
     [
+      "Designer",
+      "snail",
+      true,
+      [
+        "Report where the changed screens differ from the rest of the app, without editing code.",
+      ],
+    ],
+    [
       "Challenger",
       "dog",
       false,
@@ -189,7 +198,7 @@ await proveDemo(async (demo) => {
     await views(kind.toLowerCase() + "-form", dialog);
   }
   await button("Cancel").click();
-  // Only the bot that tests must know how to start the app.
+  // The bot that tests must know how to start the app and take screenshots.
   await button("New bot").click();
   const hint = dialog.getByText(
     "If the project does not explain how to start the app with test data and how to take a screenshot of it, write it here.",
@@ -585,7 +594,8 @@ await prove(async (tools) => {
   await other.locator(".row.bot").getByText("Implementer").waitFor();
   await other.close();
 
-  // A test runs the code of the pull request, so a fork has no button and no start.
+  // A test and a review of the interface run the code of the pull request, so a fork has
+  // no button and no start.
   const pull = (isCrossRepository) => ({
     ...{ number: 7, title: "Sample change", branch: "topic", taskId: "42" },
     ...{ url: "https://github.com/example/app/pull/7", review: "pending" },
@@ -593,6 +603,7 @@ await prove(async (tools) => {
   });
   const team = [
     bot(root, "Tester", { kind: "tester", picture: "rat", settings }),
+    bot(root, "Designer", { kind: "designer", picture: "snail", settings }),
     bot(root, "Reviewer", { kind: "reviewer", settings }),
   ];
   const refusal = dialog.getByText(
@@ -602,12 +613,14 @@ await prove(async (tools) => {
   await openMore();
   await button("Review PR").waitFor();
   assert.equal(await button("Test PR").count(), 0);
+  assert.equal(await button("Review interface").count(), 0);
   await button("Review PR").click();
   assert(await mate("Reviewer").isChecked());
   await launch.click({ trial: true });
   assert.equal(await refusal.count(), 0);
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
   await openMore();
+  await button("Review interface").waitFor();
   await button("Test PR").click();
   assert(await mate("Tester").isChecked());
   await launch.click({ trial: true });

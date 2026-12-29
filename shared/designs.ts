@@ -345,7 +345,7 @@ export function designLabel({
       return state.failed
         ? {
             tone: "failed",
-            label: "Designer failed",
+            label: "Design failed",
             detail: "Its run failed, so this design may not be complete.",
           }
         : decides !== "lead"
@@ -363,7 +363,7 @@ export function designLabel({
       if (state.asks)
         return { tone: "waiting", label: "Needs you", detail: state.reason };
       return state.failed
-        ? { tone: "failed", label: "Designer failed", detail: state.reason }
+        ? { tone: "failed", label: "Design failed", detail: state.reason }
         : { tone: "waiting", label: "No design", detail: state.reason };
     case "approved":
       return state.changed

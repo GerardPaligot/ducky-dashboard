@@ -150,6 +150,7 @@ await proveDemo(async (demo) => {
     "Review architecture",
     "Simplify PR",
     "Test PR",
+    "Review interface",
     "Review documentation",
     "Review security",
     "Choose a bot",
