@@ -60,11 +60,11 @@ import { pausedReason } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
 import { hasCode, taskName } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
-import { workflowOf } from "../shared/workflows.ts";
+import { workflowOf } from "../shared/workflows-bots.ts";
 import { type JudgeKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { waitingDesigns } from "./decisions.ts";
-import { type Planning } from "./launch.ts";
+import { type Planning } from "./launch-planning.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
@@ -80,7 +80,7 @@ import {
   type Next,
   type Starting,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;

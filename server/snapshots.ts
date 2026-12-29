@@ -25,7 +25,7 @@ import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
-import { showRun } from "../shared/workflows.ts";
+import { showRun } from "../shared/workflows-runs.ts";
 import { type Agents, type Starts } from "./agents.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";

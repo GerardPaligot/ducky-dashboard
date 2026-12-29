@@ -23,7 +23,7 @@ import {
   type ReportWay,
 } from "../shared/reports.ts";
 import { testsProduct } from "../shared/testing.ts";
-import { opensItself } from "../shared/workflows.ts";
+import { opensItself } from "../shared/workflows-steps.ts";
 import { type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";

@@ -25,7 +25,7 @@ import { heldUntil } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { canGoOn } from "./turns.ts";
 import { alone } from "./worktrees.ts";
-import { type Turn } from "./workflows.ts";
+import { type Turn } from "./workflows-types.ts";
 
 // The code service starts the CI of a new commit after some seconds. Without any after
 // this time, the pull request has none.

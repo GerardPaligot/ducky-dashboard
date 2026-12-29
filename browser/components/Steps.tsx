@@ -8,7 +8,7 @@ import {
 import { type ReactNode } from "react";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { author } from "../../shared/schema/workflows.ts";
-import { authorName } from "../../shared/workflows.ts";
+import { authorName } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { BotTag } from "./BotTag.tsx";
 

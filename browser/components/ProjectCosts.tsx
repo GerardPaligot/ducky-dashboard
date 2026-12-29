@@ -1,5 +1,10 @@
 import { type ReactNode } from "react";
-import { costText, isUnknown } from "../lib/costs.ts";
+import {
+  compactionCount,
+  contextSize,
+  costText,
+  isUnknown,
+} from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { taskHash } from "../lib/navigation.ts";
 import { amountText } from "../lib/results.ts";
@@ -47,6 +52,37 @@ function Shares({ title, parts }: { title: string; parts: Part[] }) {
     </div>
   );
 }
+
+// How large the contexts of the agents of each bot get.
+const Contexts = ({ bots }: Pick<CostPeriod, "bots">) => (
+  <div className="cost-contexts">
+    <table>
+      <caption>Context of each bot</caption>
+      <thead>
+        <tr>
+          <th scope="col">Bot</th>
+          <th scope="col">Usual largest context</th>
+          <th scope="col">Compactions for each agent</th>
+        </tr>
+      </thead>
+      <tbody>
+        {bots.map(({ botId, compactions, largest }) => (
+          <tr key={botId ?? "none"}>
+            <th scope="row">
+              <CostBot botId={botId} />
+            </th>
+            <td>{contextSize(largest)}</td>
+            <td>{compactionCount(compactions)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <p className="muted">
+      The context is what one request sends to the model. The usual one is the
+      median.
+    </p>
+  </div>
+);
 
 export function Figure({
   name,
@@ -131,6 +167,7 @@ function Period({
           ? unread
           : (total.partial ? incomplete + " " : "") + estimate}
       </p>
+      {bots.length > 0 && <Contexts bots={bots} />}
     </>
   );
 }

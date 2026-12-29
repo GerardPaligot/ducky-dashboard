@@ -142,38 +142,6 @@
   gap: 12px;
   margin: 0;
 }
-.launch-form .team [role="switch"] {
-  appearance: none;
-  position: relative;
-  width: 36px;
-  height: 20px;
-  border: 1px solid var(--dim);
-  border-radius: 10px;
-  background: var(--bg);
-  cursor: pointer;
-}
-.team [role="switch"]::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--dim);
-}
-.launch-form .team [role="switch"]:checked {
-  border-color: var(--primary);
-  background: var(--primary);
-}
-.team [role="switch"]:checked::before {
-  left: 19px;
-  background: var(--on);
-}
-.team [role="switch"]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 /* One step under the other, so that any number of steps and any name have room. */
 .team ol {
   display: flex;

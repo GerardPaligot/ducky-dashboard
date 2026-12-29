@@ -17,18 +17,11 @@ import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
-import {
-  askerOf,
-  askersOf,
-  settle,
-  stageOf,
-  versionOf,
-  type Part,
-  type PartId,
-  type PartState,
-  type Stage,
-  type Subject,
-} from "../lib/stage.ts";
+import { settle } from "../lib/stage-lines.ts";
+import { askerOf, askersOf, versionOf } from "../lib/stage-now.ts";
+import { type Part, type PartId, type PartState } from "../lib/stage-path.ts";
+import { type Subject } from "../lib/stage-subject.ts";
+import { stageOf, type Stage } from "../lib/stage.ts";
 import { type Entry } from "../lib/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { TaskCard } from "./TaskCard.tsx";

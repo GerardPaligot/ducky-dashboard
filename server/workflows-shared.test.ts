@@ -17,7 +17,7 @@ import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { type Worktree } from "../shared/schema/worktrees.ts";
-import { fillBlanks } from "../shared/workflows.ts";
+import { fillBlanks } from "../shared/workflows-steps.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
   approvedPart,

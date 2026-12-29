@@ -3,7 +3,7 @@ import {
   type WorktreeCheck,
   type WorktreeList,
 } from "../shared/schema/worktrees.ts";
-import { type Listing } from "./cleanup.ts";
+import { type Listing } from "./cleanup-list.ts";
 import { createSizes } from "./sizes.ts";
 
 // A check reads every worktree, so a page that only asks starts one this rarely.

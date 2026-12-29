@@ -1,5 +1,6 @@
 import { amountOf, type Usage } from "./prices.ts";
 import {
+  type AgentCost,
   type BotCost,
   type Cost,
   type CostPeriod,
@@ -49,8 +50,15 @@ export function addCosts(costs: (Cost | undefined)[]): Cost {
 export interface Spent {
   at: string;
   cost?: Cost;
+  // The helper agent that used it.
+  by?: string;
+  // The largest context of what this has.
+  largest?: number;
+  // How many compactions it has. Absent when they are unknown.
+  compactions?: number;
   // The launch or the message that it was for.
   turn: {
+    agentId?: string;
     // Its request ID. A message that asks for the pull request has the one of the launch.
     launch?: string;
     taskId?: string;
@@ -71,6 +79,50 @@ export function byCost(a?: Cost, b?: Cost) {
   return (b?.amount ?? -1) - (a?.amount ?? -1) || size(b) - size(a);
 }
 
+type Context = Pick<Spent, "by" | "compactions" | "largest">;
+
+// The context of one agent. A helper agent has its own, which says nothing about it.
+export function contextOf(
+  spent: Context[],
+): Pick<AgentCost, "compactions" | "largest"> {
+  const own = spent.filter((s) => !s.by);
+  const sizes = own.flatMap((s) => s.largest ?? []);
+  // Without a message, nobody knows if there was a compaction.
+  if (!sizes.length) return {};
+  const isKnown = own.every(
+    (s) => s.largest === undefined || s.compactions !== undefined,
+  );
+  return {
+    largest: sizes.reduce((a, b) => Math.max(a, b)),
+    ...(isKnown && {
+      compactions: own.reduce((sum, s) => sum + (s.compactions ?? 0), 0),
+    }),
+  };
+}
+
+function medianOf(numbers: number[]) {
+  const sorted = numbers.toSorted((a, b) => a - b);
+  const middle = sorted.length / 2;
+  return Math.round(
+    (sorted[Math.ceil(middle) - 1] + sorted[Math.floor(middle)]) / 2,
+  );
+}
+
+// The usual context of the agents of a bot. An agent with an unknown number is left out.
+function usualOf(spent: Spent[]): Pick<BotCost, "compactions" | "largest"> {
+  const agents = [...Map.groupBy(spent, (s) => s.turn.agentId).values()].map(
+    contextOf,
+  );
+  const sizes = agents.flatMap((a) => a.largest ?? []);
+  const times = agents.flatMap((a) => a.compactions ?? []);
+  return {
+    ...(sizes.length && { largest: medianOf(sizes) }),
+    ...(times.length && {
+      compactions: times.reduce((a, b) => a + b) / times.length,
+    }),
+  };
+}
+
 // What each bot used, the most expensive first. One that nobody could read stays, because
 // it worked.
 const botsIn = (spent: Spent[]): BotCost[] =>
@@ -79,6 +131,7 @@ const botsIn = (spent: Spent[]): BotCost[] =>
       ...(botId && { botId }),
       cost: totalOf(own),
       times: new Set(own.map(({ turn }) => turn.launch ?? turn)).size,
+      ...usualOf(own),
     }))
     .filter(({ cost }) => isUsed(cost) || cost.partial)
     .sort((a, b) => byCost(a.cost, b.cost));

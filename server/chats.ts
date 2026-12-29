@@ -27,7 +27,7 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
-import { chooseAccount, validateModel } from "./launch.ts";
+import { chooseAccount, validateModel } from "./launch-accounts.ts";
 import { hashOf } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";

@@ -10,7 +10,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
-import { approverOf, mergesItself } from "../../shared/workflows.ts";
+import { approverOf, mergesItself } from "../../shared/workflows-deciders.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
 import {

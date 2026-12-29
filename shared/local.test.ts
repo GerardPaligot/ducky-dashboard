@@ -29,19 +29,10 @@ import {
 } from "./schema/local.ts";
 import { canPost, profiles, type ProfileId } from "./schema/profiles.ts";
 import { type Run, type ShownRun } from "./schema/workflows.ts";
-import {
-  firstWorkflow,
-  isReviewedHere,
-  misfit,
-  noPlace,
-  removeFirst,
-  runLabel,
-  settledSteps,
-  showRun,
-  startsNext,
-  stepsAfter,
-  stepState,
-} from "./workflows.ts";
+import { firstWorkflow } from "./workflows-bots.ts";
+import { settledSteps, showRun, startsNext } from "./workflows-runs.ts";
+import { stepsAfter } from "./workflows-steps.ts";
+import { isReviewedHere, runLabel, stepState } from "./workflows-words.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -507,23 +498,6 @@ test("The task says where its review is until its pull request is open", () => {
   assert.equal(asking.steps.find((s) => s.id === "fix")!.requestId, uuid(60));
   assert.equal(runLabel(asking).label, "Waits for you");
   assert.deepEqual(shownLocal.parse(asking.local), asking.local);
-});
-
-test("What refuses a bot names the trigger as the project knows it", () => {
-  const helper = bot(3, "investigator");
-  assert.match(misfit("review", helper)!, /“A pull request opens” needs/);
-  assert.match(
-    misfit("review", helper, true)!,
-    /“The work is committed” needs/,
-  );
-  const reviewer = bot(2, "reviewer");
-  assert.match(
-    noPlace("review", reviewer, [reviewer], 3, true)!,
-    /already in “The work is committed”/,
-  );
-  assert.match(removeFirst(4, 3, true), /^“The work is committed” has 4/);
-  // The others have the same name everywhere.
-  assert.match(misfit("fix", reviewer, true)!, /“A review has findings” needs/);
 });
 
 test("In Ducky, a review of the interface sends its answer also when nothing visible changed", () => {

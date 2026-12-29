@@ -1,5 +1,11 @@
 import { chatJob } from "../../../shared/chat.ts";
-import { byCost, costDays, periodOf, totalOf } from "../../../shared/costs.ts";
+import {
+  byCost,
+  contextOf,
+  costDays,
+  periodOf,
+  totalOf,
+} from "../../../shared/costs.ts";
 import {
   type AgentCost,
   type ProjectCosts,
@@ -7,6 +13,7 @@ import {
 } from "../../../shared/schema/costs.ts";
 import { isUnknown } from "../../lib/costs.ts";
 import {
+  contextAt,
   modelOf,
   startedBy,
   talkSize,
@@ -64,18 +71,26 @@ function talks(): Work[] {
   );
 }
 
-const all = (projectId: string) =>
-  [...launched(), ...works, ...recorded, ...learned, ...talks()].filter(
-    (w) => w.projectId === projectId,
-  );
+function all(projectId: string) {
+  const known = new Set<string>();
+  return [...launched(), ...works, ...recorded, ...learned, ...talks()]
+    .filter((w) => w.projectId === projectId)
+    .map((work) => {
+      const isFirst = !known.has(work.agentId);
+      known.add(work.agentId);
+      return { ...work, ...contextAt(work, isFirst) };
+    });
+}
+
+type Shown = ReturnType<typeof all>[number];
 
 // The most expensive first.
-const grouped = (list: Work[], keyOf: (work: Work) => string) =>
+const grouped = (list: Shown[], keyOf: (work: Shown) => string) =>
   [...Map.groupBy(list, keyOf)]
     .map(([key, works]) => ({ key, works, cost: totalOf(works) }))
     .sort((a, b) => byCost(a.cost, b.cost));
 
-function agentOf(works: Work[]): AgentCost {
+function agentOf(works: Shown[]): AgentCost {
   const [{ agentId, botId }] = works;
   const models = works.flatMap((w) => w.model ?? []);
   return {
@@ -84,11 +99,12 @@ function agentOf(works: Work[]): AgentCost {
     models: [...new Set(models)],
     started: Math.max(...works.map((w) => w.started ?? 0)),
     cost: works.some((w) => w.cost) ? totalOf(works) : undefined,
+    ...contextOf(works),
   };
 }
 
 // The tasks that are completed, or that are not listed any more.
-function mergedOf(list: Work[]) {
+function mergedOf(list: Shown[]) {
   const { tasks } = read();
   return grouped(
     list.filter((w) => w.taskId),
@@ -127,7 +143,8 @@ export const costs: Route[] = [
       const spent = list.map((turn) => ({
         turn,
         at: turn.at,
-        cost: turn.cost,
+        ...{ cost: turn.cost, largest: turn.largest },
+        compactions: turn.compactions,
       }));
       const merged = mergedOf(list);
       return {

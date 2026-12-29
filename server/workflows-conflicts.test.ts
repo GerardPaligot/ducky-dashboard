@@ -8,7 +8,7 @@ import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
-import { conflictsNote } from "../shared/workflows.ts";
+import { conflictsNote } from "../shared/workflows-conflicts.ts";
 import {
   backUp,
   backupFolder,

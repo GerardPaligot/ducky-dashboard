@@ -11,22 +11,21 @@ import {
   type ShownRun,
   type StepId,
 } from "../../shared/schema/workflows.ts";
+import { conflictsNote } from "../../shared/workflows-conflicts.ts";
 import {
   agentsOf,
   canResume,
   canReview,
   canStop,
-  conflictsNote,
   needsLook,
-  opensItself,
   finalAnswer,
-  runLabel,
-  stepNames,
   startsNext,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-runs.ts";
+import { opensItself } from "../../shared/workflows-steps.ts";
+import { runLabel, stepNames } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { stepOf } from "../lib/stage.ts";
+import { stepOf } from "../lib/stage-path.ts";
 import { type Entry, offIn } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";

@@ -210,7 +210,7 @@ test("A run that waited for the same files does not run them again", async () =>
   assert.equal(f.runs(), 1);
 });
 
-const others = ["build", "format", "private", "types"];
+const others = ["build", "format", "lengths", "private", "types"];
 
 // An npm where only `npm test` is the real script. It fails the check that has a file with
 // its name.

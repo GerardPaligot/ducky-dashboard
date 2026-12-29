@@ -2,7 +2,7 @@ import { launchBranch } from "../../shared/launch.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { pullMerged } from "../../shared/workflows.ts";
+import { pullMerged } from "../../shared/workflows-words.ts";
 import { ago } from "./data/basics.ts";
 import { prs } from "./data/workflows.ts";
 import { withRun } from "./runs.ts";

@@ -4,7 +4,7 @@ import { openBlock, placeOf } from "../../shared/blocked.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { blockedNames, runItem } from "../../shared/workflows.ts";
+import { blockedNames, runItem } from "../../shared/workflows-words.ts";
 import {
   answeredIn,
   answersOf,

@@ -16,6 +16,8 @@ type Spending = {
 
 let made = 0;
 
+const now = () => new Date().toISOString();
+
 const line = (value: object) => JSON.stringify(value) + "\n";
 
 // What Claude Code writes for one message, with a text that nobody may see. The model
@@ -48,6 +50,24 @@ export const claudeLine = ({
       },
     },
     ...{ type: "assistant", timestamp: at },
+  });
+
+// What Claude Code writes when it made the conversation shorter.
+export const claudeCompaction = ({
+  id = "compact-" + ++made,
+  at = now(),
+} = {}) =>
+  line({
+    ...{ type: "system", subtype: "compact_boundary", uuid: id, timestamp: at },
+    ...{ content: "secret", compactMetadata: { trigger: "auto" } },
+  });
+
+// Codex writes it in two lines, of which only the first one counts.
+export const codexCompaction = ({ at = now() } = {}) =>
+  line({ timestamp: at, type: "compacted", payload: { message: "secret" } }) +
+  line({
+    ...{ timestamp: at, type: "event_msg" },
+    payload: { type: "context_compacted", text: "secret" },
   });
 
 export const userLine = (text = "secret") =>

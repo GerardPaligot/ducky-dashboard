@@ -16,8 +16,9 @@ import { type Talk, type TalkStart } from "../shared/schema/talks.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Asks, talkJob, talkMessage } from "../shared/talks.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
-import { asStarted, workflowOf } from "../shared/workflows.ts";
-import { type Planning } from "./launch.ts";
+import { workflowOf } from "../shared/workflows-bots.ts";
+import { asStarted } from "../shared/workflows-steps.ts";
+import { type Planning } from "./launch-planning.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
@@ -38,7 +39,7 @@ import {
   type Next,
   type Starting,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 
 // Who gets a message there: the agent, and the launch that says its tool and its provider.

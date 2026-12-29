@@ -6,7 +6,7 @@ import {
   type TalkStart,
 } from "../../../shared/schema/talks.ts";
 import { talkJob } from "../../../shared/talks.ts";
-import { workflowOf } from "../../../shared/workflows.ts";
+import { workflowOf } from "../../../shared/workflows-bots.ts";
 import { ago } from "../data/basics.ts";
 import { saved } from "../data/talks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";

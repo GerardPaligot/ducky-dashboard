@@ -14,7 +14,7 @@ import {
 } from "../../../shared/schema/plans.ts";
 import { type PR } from "../../../shared/schema/pulls.ts";
 import { type Task } from "../../../shared/schema/tasks.ts";
-import { stepsAfter } from "../../../shared/workflows.ts";
+import { stepsAfter } from "../../../shared/workflows-steps.ts";
 import { ago, commitId } from "./basics.ts";
 import {
   bots,

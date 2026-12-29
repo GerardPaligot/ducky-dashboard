@@ -3,7 +3,7 @@ import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
 import { type Records } from "./records.ts";
 import { type FailureLog } from "./sources/problems.ts";
-import { type Sources } from "./sources/index.ts";
+import { type Sources } from "./sources/sources.ts";
 import { openProjects } from "./storage/projects.ts";
 import { type Updates } from "./updates.ts";
 

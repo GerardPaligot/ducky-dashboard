@@ -24,7 +24,8 @@ import {
 } from "../shared/schema/workflows.ts";
 import { NotStarted } from "./orchestrators/index.ts";
 import { backUp, restore } from "./storage/backups.ts";
-import { decide, type Facts, type Turn } from "./workflows.ts";
+import { decide } from "./workflows-decide.ts";
+import { type Facts, type Turn } from "./workflows-types.ts";
 
 const head = "a".repeat(40);
 const start = Date.parse("2026-01-01T00:00:00.000Z");
@@ -1581,7 +1582,7 @@ test("A trigger refuses a bot that does not fit or is not in the project", async
     });
   const wrong = await save({ review: [uuid(3)] });
   assert.equal(wrong.status, 409);
-  assert.match(wrong.body.error, /A pull request opens.*Bot 3/);
+  assert.match(wrong.body.error, /“Review”.*Bot 3/);
   assert.equal((await save({ fix: uuid(77) })).status, 409);
   assert.equal((await save({ sourceId: "/elsewhere" })).status, 403);
   assert.equal((await w.post("workflows", { type: "save" })).status, 400);

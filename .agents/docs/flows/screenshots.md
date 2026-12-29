@@ -2,7 +2,7 @@
 
 The agent of a test takes images before and after a visible change, and the page shows them. `shared/screenshots.ts` has the folder, the limits and what the prompt asks.
 
-1. `launch` in `server/launch.ts` makes Git ignore `ducky-screenshots` in the local exclude file, just before a tester starts. A failure there does not stop the test.
+1. `startAgent` in `server/launch-start.ts` makes Git ignore `ducky-screenshots` in the local exclude file, just before a tester starts. A failure there does not stop the test.
 2. The agent writes its images in that folder of its worktree. The name of a file says what it is, as in `1-home-wide-before.png`: the order, the title, the size and the side. Both images of a pair have the same number, but if the agent counts each image, the title and the size still join them. There is no index file, because the longest instructions of a bot leave no room in the prompt to explain one.
 3. Nothing runs on a timer. `collect` in `server/screenshots.ts` looks at each refresh of the overview, and when a final check asks. It takes the last launch of a tester on the pull request that ended and left images. It never goes back to an earlier launch than the stored one, not even while the agent of that one works again. A worktree can be used again, so a file from before the launch does not count, and the folder belongs to the last tester there. The commit is the `revision` of the launch.
 4. The files are data that nobody checked. `readReal` in `server/real-files.ts` follows no link and stops at 5 MB. `imageIn` in `server/images.ts` reads the whole structure of a PNG or JPEG, and refuses one with something before or after it. A name with another end is only counted.

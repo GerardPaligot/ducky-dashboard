@@ -7,10 +7,11 @@ import {
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { agentsOff, withServices } from "../../shared/services.ts";
-import { stepState } from "../../shared/workflows.ts";
+import { stepState } from "../../shared/workflows-words.ts";
 import { project, run, task, workflow } from "../demo/data/alone.ts";
 import { usesCode } from "./services.ts";
-import { stageOf, subjectOf } from "./stage.ts";
+import { subjectOf } from "./stage-subject.ts";
+import { stageOf } from "./stage.ts";
 import { busyTasks, projectFor, projectProblem, withWorkflow } from "./work.ts";
 
 // The work of a project without a code service, which stays on this Mac.

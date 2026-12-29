@@ -9,7 +9,7 @@ export const testFiles =
   "{browser,deploy,scripts,server,services,shared,testing}/**/*.test.ts";
 
 const neededByAll =
-  /^(package\.json|package-lock\.json|\.nvmrc|tsconfig\.json|(scripts|testing)\/.*(?<!\.test\.ts))$/;
+  /^(package\.json|package-lock\.json|\.nvmrc|tsconfig\.json|(scripts|testing)\/.*(?<!\.test\.ts|\/long-files\.json))$/;
 
 // What differs from the commit where the branch left the default one, committed or not.
 function changes() {
@@ -20,6 +20,13 @@ function changes() {
   ];
   return { base, files: files.join("").split("\0").filter(Boolean) };
 }
+
+const beside = (name, tests) =>
+  tests.filter(
+    (test) =>
+      test === `${name}.test.ts` ||
+      (test.startsWith(name + "-") && !test.slice(name.length).includes("/")),
+  );
 
 // Gives the tests to run, or why every test must run. `read` gives the text of a file.
 export function choose(files, tests, fixtures, read) {
@@ -32,11 +39,15 @@ export function choose(files, tests, fixtures, read) {
     const code = file.match(/^(.*?)(\.?\bfixture)?\.(ts|tsx|mjs)$/);
     if (!code) continue;
     const [, name, fixture] = code;
-    const near = tests.filter(
-      (test) =>
-        test === `${name}.test.ts` ||
-        (test.startsWith(name + "-") && !test.slice(name.length).includes("/")),
-    );
+    let near = beside(name, tests);
+    // `server/plans-new.ts` is a part of `server/plans.ts`, and has its tests.
+    let whole = name;
+    while (!near.length && !fixture && !tests.includes(file)) {
+      const shorter = whole.replace(/-[^-/]*$/, "");
+      if (shorter === whole) break;
+      whole = shorter;
+      near = beside(whole, tests);
+    }
     if (fixture) {
       const what = files.includes(file) ? "changed" : "imports a changed one";
       if (!near.length)

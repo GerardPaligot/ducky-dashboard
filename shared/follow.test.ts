@@ -288,7 +288,7 @@ test("A workflow of its own stays, and the bots still follow", () => {
   assert.deepEqual(standing(app, after, facts)!.workflow, [
     { what: "Workflow", before: "Off", after: "On" },
     {
-      what: "Open the pull request without asking me",
+      what: "The pull request opens by itself",
       ...{ before: "Yes", after: "No" },
     },
   ]);
@@ -881,12 +881,11 @@ test("A project without a code service hears nothing of GitHub or of a pull requ
     return [...bots.flatMap((b) => b.what), ...workflow].map((d) => d.what);
   };
   const onlyThere = [
-    "A pull request has conflicts",
-    "A pull request opens",
-    "If CI failed",
-    "Open the pull request without asking me",
+    "Conflicts",
     "Posts on GitHub",
+    "The pull request opens by itself",
     "Where the bots review",
+    "Who fixes a failed CI",
   ];
   const [there, here] = [
     whatOf(),
@@ -897,7 +896,6 @@ test("A project without a code service hears nothing of GitHub or of a pull requ
     onlyThere.filter((what) => there.includes(what)),
   );
   assert.ok(there.includes("Posts on GitHub"), there.join());
-  assert.ok(here.includes("The work is committed"), here.join());
   assert.deepEqual(whatOf({ repositoryOf: () => undefined }), here);
   // Also when both review in Ducky, where a summary goes to the pull request.
   start.workflows!.places = [

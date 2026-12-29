@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { realGit } from "../../server/git.ts";
 import { createDucky } from "../../server/server.ts";
-import { createSources } from "../../server/sources/index.ts";
+import { createSources } from "../../server/sources/sources.ts";
 
 // Sources where every read fails, and no command starts.
 export const noSources = () =>

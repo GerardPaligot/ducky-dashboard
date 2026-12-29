@@ -5,6 +5,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const older = /already in the default branch, or did not say/;
 const focused = (at) => at.evaluate((el) => el === document.activeElement);
@@ -51,38 +52,30 @@ await proveDemo(async (demo) => {
 
   // It reviews with the others, and only when the change needs it.
   await tabs.getByText("Workflow").click();
-  const opens = map.getByRole("listitem", {
-    name: "A pull request opens",
-    exact: true,
-  });
-  const adding = opens.getByRole("combobox", { name: /^Add a bot/ });
-  const chosen = opens.locator(".chosen-bot");
-  await adding.selectOption({ label: "Reviewer" });
-  await chosen.first().waitFor();
+  const reviewing = workflowIn(page).line("Review");
+  await reviewing.open();
+  await reviewing.bot("Reviewer").click();
   // The page takes no other change of the workflow until then.
   await page.getByText("Workflow saved").waitFor();
-  await adding.focus();
-  await page.keyboard.press("G");
-  await chosen.nth(1).waitFor();
-  assert.match(
-    await chosen.nth(1).innerText(),
-    /^Guardian · Review the security/,
-  );
-  assert(await focused(adding));
+  await later(page.locator(".toast"), { state: "hidden" });
+  await reviewing.bot("Guardian").focus();
+  await page.keyboard.press("Enter");
+  await reviewing.rule("Guardian").waitFor();
+  await reviewing.bot("Guardian").and(page.locator(":focus")).waitFor();
   await later(page.locator(".toast"), { state: "hidden" });
   const rule = map.getByRole("region", { name: "When Guardian reviews" });
-  const choice = rule.getByLabel("When does it review?");
-  await choice.focus();
-  await page.keyboard.press("O");
+  await reviewing.rule("Guardian").focus();
+  await page.keyboard.press("Enter");
+  await rule.getByRole("button", { name: "Only when" }).focus();
+  await page.keyboard.press("Enter");
   const list = rule.getByLabel("A changed file is in this list");
   await list.focus();
   await page.keyboard.type("app/");
   await rule.getByRole("button", { name: "Save", exact: true }).focus();
   await page.keyboard.press("Enter");
   await page.getByText("Choice saved").waitFor();
-  await rule.getByText(/It reviews only when a changed file/).waitFor();
-  await views("workflow", map, opens);
-  await views("workflow-rule", map, rule);
+  await reviewing.rule("Guardian").getByText("Files in its list").waitFor();
+  await views("workflow", map, reviewing.at);
 
   // Its button on a pull request says what it does. The review leaves the code alone.
   await visit("projects/browser/tasks/1000");

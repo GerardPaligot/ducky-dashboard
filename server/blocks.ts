@@ -21,7 +21,9 @@ import {
 import { reasonLimit } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { blockedNames, mergesItself, workflowOf } from "../shared/workflows.ts";
+import { workflowOf } from "../shared/workflows-bots.ts";
+import { mergesItself } from "../shared/workflows-deciders.ts";
+import { blockedNames } from "../shared/workflows-words.ts";
 import { type BlockKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";

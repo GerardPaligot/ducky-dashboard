@@ -56,7 +56,7 @@ deploy/             Mac services, releases and access from other devices
 
 | Command                | What it does                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------- |
-| `npm run check`        | Formatting, types, build, private values and the tests close to your change           |
+| `npm run check`        | Formatting, lengths, types, build, private values and the tests close to your change  |
 | `npm run check -- all` | The same, with every test                                                             |
 | `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
 | `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |

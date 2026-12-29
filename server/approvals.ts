@@ -25,7 +25,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { pausedReason } from "../shared/services.ts";
 import { type Agents } from "./agents.ts";
 import { chiefFor } from "./blocks.ts";
-import { isGone } from "./cleanup.ts";
+import { isGone } from "./cleanup-git.ts";
 import { approverIn, decisionOn } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { hashOf } from "./leads.ts";
@@ -33,7 +33,8 @@ import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { heardBy, toTalk, type Launcher } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { isAtWork } from "./turns.ts";
-import { type createWorkflows, type Next } from "./workflows.ts";
+import { type Next } from "./workflows-types.ts";
+import { type createWorkflows } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
 
 // How long a start or a message can meet only errors before the owner decides.

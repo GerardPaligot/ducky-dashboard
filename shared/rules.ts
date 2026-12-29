@@ -68,6 +68,23 @@ export const conditionOf = ({ files, lines }: Rule) =>
       : []),
   ].join(" and ");
 
+// The same in a few words, for a control that shows it.
+export const ruleState = (rule?: Rule) =>
+  rule
+    ? [
+        ...(rule.files
+          ? [
+              isExceptDocumentation(rule.files)
+                ? "Not for documentation"
+                : "Files in its list",
+            ]
+          : []),
+        ...(rule.lines
+          ? [`${rule.lines} ${rule.lines === 1 ? "line" : "lines"} or more`]
+          : []),
+      ].join(", ")
+    : "Always";
+
 export const ruleOf = (
   rules: ReviewRule[] = [],
   sourceId: string,

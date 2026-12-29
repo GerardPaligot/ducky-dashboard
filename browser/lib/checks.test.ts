@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { mergesItself, runLabel } from "../../shared/workflows.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
+import { runLabel } from "../../shared/workflows-words.ts";
 import { answerLabel, eventText, whatHappened } from "./checks.ts";
 
 const at = "2026-03-10T10:00:00.000Z";

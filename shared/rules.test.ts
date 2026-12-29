@@ -7,6 +7,7 @@ import {
   examplesOf,
   exceptDocumentation,
   isInList,
+  ruleState,
   rulesOf,
   skippedOf,
   whySkipped,
@@ -125,6 +126,16 @@ test("The page says a rule in words", () => {
     "more than documentation changed and at least 50 lines changed",
   );
   assert.equal(conditionOf({ files: ["a"] }), "a changed file is in its list");
+});
+
+test("A control says a rule in a few words", () => {
+  assert.equal(ruleState(), "Always");
+  assert.equal(ruleState({ lines: 1 }), "1 line or more");
+  assert.equal(
+    ruleState({ files: exceptDocumentation, lines: 20 }),
+    "Not for documentation, 20 lines or more",
+  );
+  assert.equal(ruleState({ files: ["a"] }), "Files in its list");
 });
 
 const bots = ["a", "b", "c"].map((name) => ({ id: name }));

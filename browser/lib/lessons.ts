@@ -7,7 +7,7 @@ import {
   type LessonRequest,
 } from "../../shared/schema/lessons.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { pullMerged } from "../../shared/workflows.ts";
+import { pullMerged } from "../../shared/workflows-words.ts";
 
 // Why the rules cannot be applied now. `asked` are those of the form, and `requestId` the
 // launch of this form, which it can send again.

@@ -13,7 +13,7 @@ import { type Snapshot } from "./schema/snapshot.ts";
 import { orchestratorNames } from "./schema/tools.ts";
 import { type Run } from "./schema/workflows.ts";
 import { talkJob } from "./talks.ts";
-import { canResume } from "./workflows.ts";
+import { canResume } from "./workflows-runs.ts";
 
 export type Work = Pick<Snapshot, "prs" | "tasks"> & {
   agents: Agent[];

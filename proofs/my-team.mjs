@@ -3,6 +3,7 @@ import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { isFocused, press, teamOf, touchable } from "./lib/team.mjs";
 import { areaViewsOf, useTheme, viewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 const sentence = /the projects that follow My team change too/;
 
@@ -100,7 +101,7 @@ const everywhere = proveDemo(async (demo) => {
   await bot("Judge").click();
   await button("Delete").click();
   await effect("Poems").getByText("Judge goes away.").waitFor();
-  await effect("Poems").getByText("ended: Judge → Nobody").waitFor();
+  await effect("Poems").getByText("Final check: Judge → Nobody").waitFor();
   await question.getByText("Songs keeps its own workflow.").waitFor();
   await question.getByText("Songs goes without Judge.").waitFor();
   await views("delete");
@@ -120,7 +121,10 @@ const everywhere = proveDemo(async (demo) => {
 
   // The workflow, a rule, the number of reviewers and the switch ask too.
   const rule = map.getByRole("region", { name: "When Keeper reviews" });
-  await button("Change when it reviews").click();
+  const { choice, line, onOff, reviewing: most, toggle } = workflowIn(page);
+  const review = line("Review");
+  await review.open();
+  await review.rule("Keeper").click();
   assert.equal(await rule.locator("textarea").inputValue(), "server/\n*.sql");
   await areas("rule", map, rule);
   await rule.locator("textarea").fill("migrations/");
@@ -128,7 +132,6 @@ const everywhere = proveDemo(async (demo) => {
   await effect("Poems").getByText("When Keeper reviews").waitFor();
   await answer("Update 1 project").click();
   await toast.getByText("Choice saved").waitFor();
-  const most = map.getByLabel("Reviewers for one task");
   await most.selectOption("3");
   await effect("Poems").getByText("Reviewers for one task: 4 → 3").waitFor();
   await answer("Cancel").click();
@@ -137,21 +140,23 @@ const everywhere = proveDemo(async (demo) => {
   await most.selectOption("3");
   await answer("Update 1 project").click();
   await toast.getByText("Limit saved").waitFor();
-  await map.getByLabel("Where do the bots review?").selectOption("ducky");
+  await choice("Where do the bots review?").value("In Ducky first").click();
   await effect("Poems").getByText("On GitHub → In Ducky first").waitFor();
   await answer("Update 1 project").click();
   await question.waitFor({ state: "hidden" });
-  await map.getByRole("switch", { name: /Use this workflow/ }).click();
+  await toggle.click();
   await effect("Poems").getByText("Workflow: On → Off").waitFor();
   await answer("Update 1 project").click();
-  await map.getByText("Off", { exact: true }).waitFor();
+  await onOff("Off");
   await narrow();
   assert(await fits(map));
   await wide();
   await openTab("poems", "workflow");
-  await map.getByText("Off", { exact: true }).waitFor();
+  await onOff("Off");
+  await review.open();
   assert.equal(await most.inputValue(), "3");
   await openTab("songs", "workflow");
+  await review.open();
   assert.equal(await most.inputValue(), "6");
 
   // Its bots are only here: no search and no form to start an agent has them.
@@ -168,16 +173,19 @@ const answers = proveDemo(async (demo) => {
   const { openTab, toast } = teamOf(demo);
   const areas = areaViewsOf(demo);
   const views = viewsOf(demo);
-  const setting = page.getByLabel("Who answers a blocked agent?");
-  const box = map.getByRole("listitem").filter({ has: setting });
+  const blocked = workflowIn(page).line("Blocked agent");
+  const setting = blocked.choice("Who answers a blocked agent?");
+  const box = blocked.at;
   const said = (text) => toast.getByText(text).waitFor();
   await button("My team").click();
-  assert.equal(await setting.inputValue(), "you");
-  assert.deepEqual(await setting.locator("option").allTextContents(), [
+  await blocked.stateIs("You");
+  await blocked.open();
+  await setting.is("You");
+  assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
     ...["You", "Chief of Staff"],
   ]);
   await areas("answers-you", box);
-  await setting.selectOption("lead");
+  await setting.value("Chief of Staff").click();
   await dialog
     .getByRole("heading", {
       name: "Let the Chief of Staff answer for My team?",
@@ -200,50 +208,58 @@ const answers = proveDemo(async (demo) => {
   await views("answers-confirm");
   await button("Cancel").click();
   await dialog.waitFor({ state: "detached" });
-  assert.equal(await setting.inputValue(), "you");
-  await setting.selectOption("lead");
+  await setting.is("You");
+  await setting.value("Chief of Staff").click();
   await button("Let it answer").click();
   await dialog.waitFor({ state: "detached" });
   await said("The Chief of Staff answers from now on");
-  assert.equal(await setting.inputValue(), "lead");
+  await setting.is("Chief of Staff");
   await areas("answers-lead", box);
 
   // It is at once in a project that follows, and one without a Chief of Staff says why not.
   await openTab("poems", "workflow");
-  assert.equal(await setting.inputValue(), "team");
+  await blocked.open();
+  await setting.is("Same as My team");
   await box.getByText("My team says Chief of Staff.").waitFor();
-  await box.getByText("The Chief of Staff reads what the agent").waitFor();
+  await blocked.stateIs("Chief of Staff");
   await areas("answers-follows", box);
   await openTab("songs", "workflow");
-  assert.equal(await setting.inputValue(), "team");
-  await box.getByText("You answer here.").waitFor();
+  await blocked.open();
+  await setting.is("Same as My team");
+  await blocked.stateIs("You");
   await box.getByText("This project has no Chief of Staff.").waitFor();
   await areas("answers-bare", box);
   await openTab("browser", "workflow");
-  await box.getByText("The workflow of this project is off").waitFor();
+  await blocked.open();
+  await box.getByText("The workflow is off here").waitFor();
 
   // You in a project stops it there at once. The way back to My team asks.
   await openTab("poems", "workflow");
-  await setting.selectOption("you");
+  await blocked.open();
+  await setting.value("You").click();
   await said("You answer from now on");
   assert.equal(await dialog.count(), 0);
-  await setting.selectOption("team");
+  await setting.value("Same as My team").click();
   await dialog.getByText("A later change there also changes poems.").waitFor();
   await views("answers-team");
   await button("Cancel").click();
   await dialog.waitFor({ state: "detached" });
-  assert.equal(await setting.inputValue(), "you");
+  await setting.is("You");
 
   // A project with its own choice keeps it, and You in My team asks nothing.
   await openTab("plants", "workflow");
-  assert.equal(await setting.inputValue(), "lead");
+  await blocked.open();
+  await setting.is("Chief of Staff");
   await button("My team").click();
-  await setting.selectOption("you");
+  await blocked.open();
+  await setting.value("You").click();
   await said("You answer from now on");
   assert.equal(await dialog.count(), 0);
   await openTab("plants", "workflow");
-  assert.equal(await setting.inputValue(), "lead");
+  await blocked.open();
+  await setting.is("Chief of Staff");
   await openTab("recipes", "workflow");
+  await blocked.open();
   await box.getByText("My team says You.").waitFor();
 });
 
@@ -374,25 +390,38 @@ const exceptions = proveDemo(async (demo) => {
 
   // The workflow of a project becomes its own in the same way.
   await openTab("poems", "workflow");
-  await map.getByText("This workflow follows My team.").waitFor();
-  const pulls = map.getByLabel("Open the pull request without asking me");
-  await pulls.click();
+  const { line } = workflowIn(page);
+  const pull = line("Pull request");
+  const opening = pull.choice("How does it open?");
+  const standing = map.getByRole("region", { name: "My team", exact: true });
+  await standing.getByText("Follows My team").waitFor();
+  await standing.getByRole("link", { name: "Open My team" }).waitFor();
+  await pull.open();
+  await opening.value("You open it").click();
   await question.getByText("Change the workflow in all projects?").waitFor();
   await answer("Only here").click();
-  const work = following.getByText("This project has its own workflow.");
+  const work = standing.getByText("Changed here");
   await work.waitFor();
-  await following.getByText("without asking me: Yes → No").waitFor();
+  await pull.stateIs("You");
+  // The differences are behind one button, also with the keyboard.
+  await standing.getByRole("button", { name: "1 difference" }).focus();
+  await page.keyboard.press("Enter");
+  const difference = page.getByText("opens by itself: Yes → No");
+  await difference.waitFor();
   await areas("own-workflow", map, work);
-  await pulls.click();
-  await following.getByText("It is the same for now.").waitFor();
+  await page.keyboard.press("Escape");
+  await difference.waitFor({ state: "detached" });
+  await opening.value("By itself").click();
+  await standing.getByText("The same for now").waitFor();
   assert.equal(await question.count(), 0);
-  await pulls.click();
-  await following.getByText("without asking me: Yes → No").waitFor();
+  await later(toast, { state: "hidden" });
+  await opening.value("You open it").click();
+  await standing.getByRole("button", { name: "1 difference" }).waitFor();
   await button("Use My team again for the workflow").click();
-  await effect("Poems").getByText("without asking me: No → Yes").waitFor();
+  await effect("Poems").getByText("opens by itself: No → Yes").waitFor();
   await answer("Use My team again").click();
-  await map.getByText("This workflow follows My team.").waitFor();
-  assert(await pulls.isChecked());
+  await standing.getByText("Follows My team").waitFor();
+  await opening.is("By itself");
 
   // A new bot is only in this project, and My team cannot have its step.
   await openTab("poems");
@@ -403,12 +432,8 @@ const exceptions = proveDemo(async (demo) => {
   await button("Create bot").click();
   await bot("Rhymer").getByText("Only in this project").waitFor();
   await openTab("poems", "workflow");
-  await map
-    .getByLabel(/^A pull request opens/)
-    .getByLabel("Add")
-    .or(map.getByLabel("Add", { exact: true }))
-    .first()
-    .selectOption({ label: "Rhymer" });
+  await line("Review").open();
+  await line("Review").bot("Rhymer").click();
   await question.getByText("so My team cannot have this change").waitFor();
   assert.equal(await answer("In all projects").count(), 0);
   await views("refused");
@@ -493,10 +518,10 @@ const fromProject = proveDemo(async (demo) => {
   await wide();
   // A bot of a step that stays, then an empty step.
   await picked("Taster").getByRole("checkbox").uncheck();
-  await says("“A pull request opens” loses Taster and keeps its other bots.");
+  await says("“Review” loses Taster and keeps its other bots.");
   await never(/Stopwatch reviews only when/);
   await picked("Untangler").getByRole("checkbox").uncheck();
-  await says(/“A pull request has conflicts” loses Untangler, becomes empty/);
+  await says(/“Conflicts” loses Untangler, becomes empty/);
   await text.fill("Look at the slow pages.");
   await button("Replace my team").click();
   await question.getByText("Replace My team in all projects?").waitFor();

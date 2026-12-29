@@ -1,0 +1,376 @@
+import { folderRepository } from "../services/none/index.ts";
+import { hasCode } from "./tasks.ts";
+import { pullAt } from "./links.ts";
+import {
+  launchBranch,
+  launchPrompt,
+  taskWriters,
+  worktreeBlank,
+} from "./launch.ts";
+import { commitPrompt, localBlanks } from "./local.ts";
+import { publishPrompt } from "./publish.ts";
+import { type Bot } from "./schema/bots.ts";
+import { type Commenter } from "./schema/comments.ts";
+import {
+  type ApprovedLaunch,
+  type LaunchRequest,
+  type NextSteps,
+} from "./schema/launch.ts";
+import { canPost, profileOf, type ProfileId } from "./schema/profiles.ts";
+import { type DuckyProject } from "./schema/projects.ts";
+import { type Task } from "./schema/tasks.ts";
+import { author, type Run, type Workflow } from "./schema/workflows.ts";
+import {
+  botsAt,
+  comparesDesign,
+  firstWorkflow,
+  healerOf,
+  useAt,
+  workflowOf,
+} from "./workflows-bots.ts";
+
+// Whether a launch can have next steps: a new agent that writes code from a task, that
+// repairs the default branch, or that writes the rules that the owner accepted.
+export const canFollow = ({
+  profile,
+  taskId,
+  repair,
+  lessons,
+  prNumber,
+  existingAgentId,
+}: Pick<
+  LaunchRequest,
+  "profile" | "taskId" | "repair" | "lessons" | "prNumber" | "existingAgentId"
+>) =>
+  !!(taskId || repair || lessons) &&
+  !prNumber &&
+  !existingAgentId &&
+  taskWriters.some((p) => p.id === profile);
+
+// Whether the agent that writes the code also opens its pull request, because the owner
+// allowed it before the start.
+export const opensItself = ({
+  lessons,
+  repair,
+}: Pick<Run, "lessons" | "repair">) => !!(lessons || repair);
+
+// These stand for what is not known yet, and no real one looks like them.
+const unknown = {
+  prNumber: 900_000_000_001,
+  revision: "0".repeat(40),
+  finding: 900_000_000_002,
+};
+
+// What Ducky fills in the prompts of the steps, and nothing else.
+export const blanks = {
+  prNumber: "<number of the pull request>",
+  revision: "<commit of the pull request>",
+  findings: "<IDs of the comments>",
+};
+
+const withBlanks = (prompt: string) =>
+  prompt
+    .replaceAll(String(unknown.prNumber), blanks.prNumber)
+    .replaceAll(unknown.revision, blanks.revision)
+    .replaceAll(String(unknown.finding), blanks.findings);
+
+// The approved prompt with what is known now. The launch rebuilds the prompt and
+// refuses one that differs, so nothing else can have changed.
+export const fillBlanks = (
+  prompt: string,
+  {
+    prNumber,
+    revision,
+    findings = [],
+  }: { prNumber: number; revision: string; findings?: number[] },
+) =>
+  prompt
+    .replaceAll(blanks.prNumber, String(prNumber))
+    .replaceAll(blanks.revision, revision)
+    .replaceAll(blanks.findings, findings.join(", "));
+
+// The approved prompt of a step with the branch that the tool gave to the launch, which
+// can have a number.
+export const fillBranch = (prompt: string, runId: string, branch: string) =>
+  prompt.replaceAll(launchBranch(runId), branch);
+
+// Whether an approved step can work in the worktree of the pull request. The prompts that
+// were approved before that was possible speak only of a new one.
+export const canShare = ({
+  profile,
+  prompt,
+}: Pick<ApprovedLaunch, "profile" | "prompt">) =>
+  profileOf(profile).shares && prompt.includes(worktreeBlank);
+
+const severalTimes = (
+  { requestId: _, ...step }: ApprovedLaunch,
+  requestIds: string[],
+) => ({ ...step, requestIds });
+
+// Its ID is chosen at each start.
+const anyTime = ({ requestId: _, ...step }: ApprovedLaunch) => step;
+
+// The prompt of a step that comes later. The one of a message can differ from the one of a
+// new agent.
+function promptWithBlanks(
+  step: LaunchRequest,
+  {
+    base,
+    branch,
+    existingAgentId,
+    fix = "",
+    inDucky,
+    project,
+    tasks = [],
+  }: {
+    project: DuckyProject;
+    // The task, when only Ducky has its text.
+    tasks?: Task[];
+    branch: string;
+    base: string;
+    // The branch, when the bots review in Ducky.
+    inDucky?: string;
+    // The launch of the fix, which gets the findings.
+    fix?: string;
+    existingAgentId?: string;
+  },
+) {
+  const url = pullAt(project.repository, unknown.prNumber);
+  const data = {
+    agents: [],
+    errors: {},
+    findings: [{ url, open: [unknown.finding], requestId: fix }],
+    issues: [],
+    projects: [project],
+    prs: [
+      {
+        ...{ number: unknown.prNumber, title: "", url, branch },
+        ...{ baseRefName: base, headRefOid: unknown.revision },
+        review: "unknown" as const,
+      },
+    ],
+    tasks,
+  };
+  // The review and its fix come before the pull request, and without a code service there
+  // is none.
+  const alone =
+    !!inDucky &&
+    (!hasCode(project) ||
+      canPost(step.profile) ||
+      ["findings-fixer", "review-fixer"].includes(step.profile));
+  const filled = {
+    ...step,
+    existingAgentId,
+    prNumber: alone ? undefined : unknown.prNumber,
+    revision: unknown.revision,
+  };
+  const { shares } = profileOf(step.profile);
+  const prompt = launchPrompt(filled, data, shares, inDucky);
+  return withBlanks(
+    alone ? prompt.replaceAll(unknown.revision, localBlanks.commit) : prompt,
+  );
+}
+
+// The final check of a run as the owner approved it, with the rules of this release. The
+// rules can change between the approval and the check.
+export function currentCheck(
+  { id, next }: Pick<Run, "id" | "next">,
+  linked: DuckyProject,
+  base = "",
+  tasks?: Task[],
+) {
+  const { prompt: _, ...check } = next.final!.check;
+  const branch = launchBranch(id);
+  return {
+    ...check,
+    prompt: promptWithBlanks(
+      { ...check, requestId: id },
+      {
+        ...{ project: asStarted(next, linked), branch, base, tasks },
+        inDucky: next.local && branch,
+      },
+    ),
+  };
+}
+
+// The project of some work, as it was when the work started. The work ends in the way that it
+// started, also after the project got a code service.
+export const asStarted = (
+  { local }: Pick<NextSteps, "local">,
+  project: DuckyProject,
+): DuckyProject =>
+  local?.stays
+    ? { ...project, repository: folderRepository(project.sourceId) }
+    : project;
+
+// The workflow that the tasks of a project follow. Without a code service, each one ends on
+// this Mac, also when no bot continues it.
+export function followedBy(
+  project: Pick<DuckyProject, "repository" | "sourceId">,
+  workflows?: Workflow[],
+): Workflow {
+  const own = workflowOf(workflows, project.sourceId);
+  return own.on || hasCode(project)
+    ? own
+    : { ...firstWorkflow(project.sourceId), on: true };
+}
+
+// The steps that follow a launch, as the form shows them and the server checks them.
+export function stepsAfter(
+  request: LaunchRequest,
+  {
+    workflow,
+    bots,
+    project,
+    base,
+    comments,
+    local,
+    ids,
+    tasks,
+  }: {
+    workflow: Workflow;
+    // The task, when only Ducky has its text.
+    tasks?: Task[];
+    bots?: Bot[];
+    project: DuckyProject;
+    // The default branch.
+    base: string;
+    // Who posts the comments of the reviewer.
+    comments?: Commenter;
+    // Present when the bots of this task review in Ducky, and whether its pull request
+    // then says what they found. Without a reviewer, it changes nothing.
+    local?: { summary: boolean };
+    ids: Record<"open" | "fix", string> & {
+      // Of the message that asks for the commit. Only with `local`.
+      commit?: string;
+      // By the ID of the bot, only for the reviewers that the owner wants for this task.
+      review: Record<string, string>;
+      conflicts: string[];
+      // Whether this task has the final check, and whether the owner merges it anyway.
+      final?: { byYou?: boolean };
+      // The bots among the reviewers that only an approved design starts.
+      withDesign?: string[];
+    };
+  },
+): NextSteps {
+  const { repository } = project;
+  const branch = launchBranch(request.requestId);
+  const reviewers = botsAt("review", workflow, bots).filter(
+    (bot) => ids.review[bot.id],
+  );
+  const stays = !hasCode(project);
+  const inDucky = stays || (local && reviewers.length > 0) ? branch : undefined;
+  const prompted = (step: LaunchRequest, existingAgentId?: string) => ({
+    ...step,
+    prompt: promptWithBlanks(step, {
+      ...{ project, branch, base, inDucky, existingAgentId, tasks },
+      fix: ids.fix,
+    }),
+  });
+  const byBot = (
+    requestId: string,
+    bot: Bot,
+    profile: ProfileId,
+    more?: Partial<LaunchRequest>,
+  ) =>
+    prompted({
+      requestId,
+      projectId: request.projectId,
+      taskId: request.taskId,
+      profile,
+      ...bot.settings,
+      bot: { id: bot.id, instructions: bot.instructions },
+      includeRelated: false,
+      instructions: "",
+      ...more,
+    });
+  const [fixer] = botsAt("fix", workflow, bots);
+  const [solver] = botsAt("conflicts", workflow, bots);
+  const [lead] = ids.final ? botsAt("final", workflow, bots) : [];
+  const healer = healerOf(workflow, bots);
+  // The agent that writes the code. It keeps its own setup.
+  const byAuthor = (requestId: string, profile: ProfileId) =>
+    prompted(
+      {
+        requestId,
+        orchestrator: request.orchestrator,
+        projectId: request.projectId,
+        profile,
+        provider: request.provider,
+        instructions: "",
+      },
+      "author",
+    );
+  // Stands for the ID of a step that gets one at each start.
+  const finish = (bot: Bot) =>
+    anyTime(byBot(request.requestId, bot, "final-fixer"));
+  const [first] = ids.conflicts;
+  const solving =
+    workflow.conflicts === author
+      ? byAuthor(first, "conflict-fixer")
+      : solver && byBot(first, solver, "conflict-fixer");
+  // Without comments on the code service, there is nothing to send. Ducky gets every
+  // finding.
+  const posts = inDucky
+    ? reviewers.length > 0
+    : reviewers.some((bot) => bot.comments);
+  return {
+    ...(inDucky && {
+      local: {
+        requestId: ids.commit ?? "",
+        prompt: commitPrompt(branch, base, stays),
+        ...(stays && { stays: true as const }),
+      },
+    }),
+    open:
+      workflow.openPR && !stays
+        ? {
+            requestId: ids.open,
+            prompt: publishPrompt(
+              {
+                ...{ repository, branch, base, files: 0, draft: false },
+                taskId: request.taskId,
+                reviewed: inDucky
+                  ? {
+                      summary: local?.summary ? localBlanks.summary : undefined,
+                    }
+                  : undefined,
+              },
+              false,
+            ),
+          }
+        : undefined,
+    review: reviewers.length
+      ? reviewers.map((bot) => ({
+          ...byBot(
+            ids.review[bot.id],
+            bot,
+            useAt("review", bot.kind)!,
+            !inDucky && bot.comments && comments ? { comments } : {},
+          ),
+          ...(request.design?.kind === "follow" &&
+            comparesDesign(bot.kind) &&
+            ids.withDesign?.includes(bot.id) && { withDesign: true as const }),
+        }))
+      : undefined,
+    fix: !posts
+      ? undefined
+      : workflow.fix === author
+        ? byAuthor(ids.fix, "findings-fixer")
+        : fixer && byBot(ids.fix, fixer, "review-fixer"),
+    final: lead && {
+      check: anyTime(
+        byBot(request.requestId, lead, "final-checker", {
+          lessons: request.lessons,
+        }),
+      ),
+      author: anyTime(byAuthor(request.requestId, "final-fixer")),
+      findings: fixer && finish(fixer),
+      ci: stays ? undefined : healer && finish(healer),
+      // The rules steer every later agent, so only the owner merges them.
+      ...((ids.final?.byYou || request.lessons) && { byYou: true as const }),
+    },
+    conflicts:
+      solving && !stays ? severalTimes(solving, ids.conflicts) : undefined,
+  };
+}

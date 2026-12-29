@@ -3,7 +3,6 @@
 // result.
 import { botsOf, deletedBot, namesake, nameTaken, withBots } from "./bots.ts";
 import { limitsOf, reviewersName, withLimit } from "./limits.ts";
-import { reviewPlaceOf } from "./local.ts";
 import { alwaysNote, alwaysReviews } from "./rules.ts";
 import { type LimitRequest } from "./schema/limits.ts";
 import { teamId, type TeamEdit } from "./schema/team.ts";
@@ -21,7 +20,7 @@ import {
   useAt,
   workersAt,
   workflowOf,
-} from "./workflows.ts";
+} from "./workflows-bots.ts";
 
 export type WorkEdit = Extract<
   WorkflowRequest,
@@ -45,23 +44,19 @@ export function placeOfEdit(edit: TeamEdit, places: Places) {
   return places.bots?.find((b) => b.id === request.id && !b.deleted)?.sourceId;
 }
 
-const isLocal = (places: Places, sourceId: string) =>
-  reviewPlaceOf(places.workflows?.places, sourceId).in === "ducky";
-
 export function workflowProblem(workflow: Workflow, places: Places) {
   const { sourceId } = workflow;
   const { reviewers } = limitsOf(places.limits, sourceId);
-  const inDucky = isLocal(places, sourceId);
   const chosen = workersAt("review", workflow).length;
   if (chosen > reviewers)
-    return `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers, inDucky)}`;
+    return `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers)}`;
   const own = botsOf(places.bots, sourceId);
   for (const { id } of triggers)
     for (const worker of workersAt(id, workflow)) {
       if (worker === author) continue;
       const bot = own.find((b) => b.id === worker);
       const reason = bot
-        ? misfit(id, bot, inDucky)
+        ? misfit(id, bot)
         : "This bot is no longer in this project. Choose another one.";
       if (reason) return reason;
     }
@@ -86,8 +81,7 @@ export function reviewersProblem(
 ) {
   const workflow = workflowOf(places.workflows?.saved, sourceId);
   const chosen = botsAt("review", workflow, places.bots).length;
-  if (chosen > reviewers)
-    return removeFirst(chosen, reviewers, isLocal(places, sourceId));
+  if (chosen > reviewers) return removeFirst(chosen, reviewers);
 }
 
 // A workflow with a lower number of reviewers. The page does not show a bot that has

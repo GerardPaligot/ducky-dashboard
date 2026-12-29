@@ -38,7 +38,7 @@ import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
-import { type Planning } from "./launch.ts";
+import { type Planning } from "./launch-planning.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { toolNames, unanswered } from "./messages.ts";
 import {

@@ -20,7 +20,7 @@ import {
   useAt,
   workersAt,
   workflowOf,
-} from "./workflows.ts";
+} from "./workflows-bots.ts";
 
 export const teamName = "My team";
 
@@ -218,12 +218,12 @@ export function copyOf({ bots, from }: CopyRequest, places: Places): Team {
 export function lostSteps(
   { bots, workflow }: Team,
   left: string[],
-  // Where the bots review, and whether the work stays on this Mac.
-  { inDucky = false, stays = false } = {},
+  // The work stays on this Mac.
+  stays = false,
 ): string[] {
   const nameOf = (id: string) => bots.find((b) => b.id === id)?.name;
   const steps = triggersFor(stays).flatMap(({ id }) => {
-    const title = titleAt(id, inDucky || stays);
+    const title = titleAt(id);
     const here = workersAt(id, workflow);
     const lost = here.filter((worker) => left.includes(worker));
     if (!lost.length) return [];

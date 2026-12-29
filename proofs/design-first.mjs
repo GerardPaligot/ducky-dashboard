@@ -3,8 +3,7 @@ import { defaultFormat, withSteps } from "../shared/designs.ts";
 import { proveDemo } from "./lib/demo.mjs";
 import { teamOf } from "./lib/team.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
-
-const begins = "A task starts";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // The design as the first step of a workflow, in My team, a plan, the bot and the results.
 // `designs.mjs` follows the design of one task.
@@ -13,40 +12,38 @@ await proveDemo(async (demo) => {
   const areas = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { answer, effect, openTab, question } = teamOf(demo);
-  const trigger = map.getByRole("listitem", { name: begins, exact: true });
-  const menu = map.getByRole("combobox", {
-    name: `Bot for “${begins}”`,
-    exact: true,
-  });
-  const approver = map.getByRole("combobox", {
-    name: "Who approves the design?",
-  });
+  const { choice, line, toggle } = workflowIn(page);
+  const design = line("Design");
+  const approver = choice("Who approves the design?");
 
   // My team gives its Architect to the projects, and each one keeps who approves.
   await button("My team").click();
-  await trigger.getByText("Empty. Each task starts with the code.").waitFor();
-  assert.equal(await menu.locator("option").count(), 1);
+  await design.stateIs("Nobody");
+  await design.open();
+  await design.says("This needs an Architect, and My team has none.");
   await button("New bot").click();
   await field("Kind").selectOption({ label: "Architect" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Planner");
   await button("Create bot").click();
   await answer("Update 2 projects").click();
   await dialog.waitFor({ state: "hidden" });
-  await menu.selectOption({ label: "Planner" });
-  await effect("Poems").getByText(`${begins}: Nobody → Planner`).waitFor();
+  await design.bot("Planner").click();
+  await effect("Poems").getByText("Design: Nobody → Planner").waitFor();
   await answer("Update 1 project").click();
   await question.waitFor({ state: "hidden" });
-  await trigger.getByText("You choose who approves it in each").waitFor();
-  assert.equal(await approver.count(), 0);
-  await areas("my-team", map, trigger);
+  await design.says("In each project");
+  assert.equal(await approver.group.count(), 0);
+  await areas("my-team", map, design.at);
   await openTab("poems", "workflow");
-  await trigger.locator(".slot").getByText("Planner").waitFor();
-  await approver.waitFor();
+  await design.stateIs("Planner");
+  await design.open();
+  await approver.group.waitFor();
 
   // Two tools cannot share a worktree, and the page says it before any task starts.
   await openTab("browser", "workflow");
-  await menu.selectOption({ label: "Architect" });
-  await trigger.locator(".slot").getByText("Architect").waitFor();
+  await design.open();
+  await design.bot("Architect").click();
+  await design.stateIs("Architect");
   await openTab("browser");
   await map.getByRole("button", { name: /^Architect/ }).click();
   await button("Change").click();
@@ -67,17 +64,19 @@ await proveDemo(async (demo) => {
   await button("Save bot").click();
   await dialog.waitFor({ state: "hidden" });
   await openTab("browser", "workflow");
-  await trigger.getByText("Architect uses Orca and").waitFor();
-  await trigger.getByText("both need the same tool").waitFor();
+  await design.open();
+  await design.says("Architect uses Orca and");
+  await design.says("both need the same tool");
   // Nobody can give the approval to the Chief of Staff while the workflow is off.
-  assert(await approver.isDisabled());
-  await areas("two-tools", map, trigger);
+  assert(await approver.value("Chief of Staff").isDisabled());
+  await areas("two-tools", map, design.at);
   console.log("a workflow has an Architect, and says when it cannot work");
 
   // With one tool again, the plans of this project have a design too.
-  await map.getByRole("switch", { name: /^Use this workflow/ }).click();
-  await trigger.getByText("Chief of Staff approves each design.").waitFor();
-  assert(await approver.isEnabled());
+  await toggle.click();
+  await design.stateIs("Cannot work");
+  await approver.is("Chief of Staff");
+  assert(await approver.value("Chief of Staff").isEnabled());
   await openTab("browser");
   await map.getByRole("button", { name: /^Architect/ }).click();
   await button("Change").click();

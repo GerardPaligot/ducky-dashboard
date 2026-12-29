@@ -30,6 +30,14 @@ export const costStep = z.enum(["publish", ...profiles.map((p) => p.id)]);
 
 export type CostStep = z.infer<typeof costStep>;
 
+// Absent means unknown, never 0.
+const context = {
+  // The most tokens that one request sent to the model.
+  largest: count.optional(),
+  // How many times the conversation was made shorter.
+  compactions: z.number().min(0).optional(),
+};
+
 // One agent in a task, with the agents that it started itself.
 export const agentCost = z.object({
   agentId: text,
@@ -41,6 +49,7 @@ export const agentCost = z.object({
   started: count,
   // Absent when its records cannot be read. The page then says "Unknown", never 0.
   cost: cost.optional(),
+  ...context,
 });
 
 export type AgentCost = z.infer<typeof agentCost>;
@@ -61,6 +70,8 @@ const botCost = z.object({
   cost,
   // How many launches, messages and conversations used something.
   times: count,
+  // The median and the average of its agents, without those that are unknown.
+  ...context,
 });
 
 export type BotCost = z.infer<typeof botCost>;

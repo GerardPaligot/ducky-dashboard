@@ -5,7 +5,9 @@ import { renameSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentRecord } from "./orchestrators/index.ts";
 import {
+  claudeCompaction,
   claudeLine,
+  codexCompaction,
   codexHead,
   codexModel,
   codexSettings,
@@ -13,7 +15,12 @@ import {
   recordHome,
   userLine,
 } from "./records.fixture.ts";
-import { openRecords, type ReadState, type RecordMessage } from "./records.ts";
+import {
+  openRecords,
+  type ReadState,
+  type RecordCompaction,
+  type RecordMessage,
+} from "./records.ts";
 
 const thread = (n: number) =>
   `01a2430c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -26,16 +33,18 @@ function reader(home: string) {
     states,
     async read(...given: AgentRecord[]) {
       const messages: RecordMessage[] = [];
+      const compactions: RecordCompaction[] = [];
       const missing: string[] = [];
       for (const located of (await records.locate(given)).values()) {
         missing.push(...located.missing);
         for (const file of located.files)
           await records.read(file, states.get(file.key), (found, state) => {
-            messages.push(...found);
+            messages.push(...found.messages);
+            compactions.push(...found.compactions);
             states.set(file.key, state);
           });
       }
-      return { messages, missing };
+      return { compactions, messages, missing };
     },
   };
 }
@@ -231,4 +240,65 @@ test("A conversation that Codex archived goes on where the last read ended", asy
     messages.map((m) => m.input),
     [2],
   );
+});
+
+test("The compactions of Claude Code and Codex are counted, without their text", async () => {
+  const f = recordHome();
+  const r = reader(f.home);
+  const [first, second] = [
+    "2026-12-20T10:00:00.000Z",
+    "2026-12-20T11:00:00.000Z",
+  ];
+  f.add(f.claude("one"), claudeLine());
+  assert.deepEqual((await r.read(claude("one"))).compactions, []);
+  // A text that looks like one says nothing.
+  f.add(f.claude("one"), userLine('"subtype":"compact_boundary"'));
+  f.add(f.claude("one"), claudeCompaction({ id: "c1", at: first }));
+  f.add(f.claude("one"), claudeCompaction({ id: "c2", at: second }));
+  assert.deepEqual((await r.read(claude("one"))).compactions, [
+    { id: "c1", at: first },
+    { id: "c2", at: second },
+  ]);
+  const [id, other] = [thread(1), thread(2)];
+  f.add(f.codex(id), codexHead(id), codexCompaction({ at: first }));
+  f.add(f.codex(id), codexCompaction({ at: second }));
+  f.add(f.codex(other), codexHead(other), codexModel("sample-1"));
+  assert.deepEqual((await r.read(codex(id))).compactions, [
+    { id: `${id}:${first}`, at: first },
+    { id: `${id}:${second}`, at: second },
+  ]);
+  assert.deepEqual((await r.read(codex(other))).compactions, []);
+});
+
+test("A compaction of a helper agent is not one of the agent that started it", async () => {
+  const f = recordHome();
+  const r = reader(f.home);
+  f.add(f.claude("one"), claudeLine());
+  f.add(f.claude("one", "agent-x"), claudeLine(), claudeCompaction());
+  assert.deepEqual((await r.read(claude("one"))).compactions, []);
+  const [id, child] = [thread(1), thread(2)];
+  f.add(f.codex(id), codexHead(id));
+  f.add(f.codex(child), codexHead(child, { parent_thread_id: id }));
+  f.add(f.codex(child), codexCompaction());
+  assert.deepEqual((await r.read(codex(id))).compactions, []);
+  // Its file does not say that they were counted.
+  assert.deepEqual(
+    [...r.states].filter(([, s]) => s.compactions).map(([key]) => key),
+    ["one", id],
+  );
+});
+
+test("A file that was read before the compactions counted is read once more", async () => {
+  const f = recordHome();
+  const r = reader(f.home);
+  f.add(f.claude("one"), claudeLine({ output: 1 }), claudeCompaction());
+  f.add(f.claude("one", "agent-x"), claudeLine({ output: 2 }));
+  await r.read(claude("one"));
+  for (const [key, { compactions, ...state }] of r.states)
+    r.states.set(key, state);
+  const again = await r.read(claude("one"));
+  assert.deepEqual(outputs(again.messages), [1]);
+  assert.equal(again.compactions.length, 1);
+  const { compactions, messages } = await r.read(claude("one"));
+  assert.deepEqual([compactions, messages], [[], []]);
 });

@@ -3,6 +3,7 @@ import { chatJob, chatJobs } from "../shared/chat.ts";
 import {
   addCosts,
   byCost,
+  contextOf,
   costDays,
   costOf,
   isUsed,
@@ -26,10 +27,10 @@ import {
 } from "../shared/schema/tools.ts";
 import { type Found } from "./activity.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { type RecordFile } from "./records.ts";
+import { type ReadState, type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
-import { type ReadPart } from "./storage/costs.ts";
+import { type ReadPart, type SavedMessage } from "./storage/costs.ts";
 import { type Stores } from "./storage/index.ts";
 
 // How many messages are saved together. A transaction for each file takes much longer.
@@ -62,6 +63,9 @@ interface Spent {
   model?: string;
   // The agent that wrote it, when the one of the turn started it.
   by?: string;
+  // The largest context of these messages, and how many compactions came with them.
+  largest?: number;
+  compactions?: number;
 }
 
 // How much of the records of an agent was read.
@@ -71,7 +75,14 @@ const pullKey = (projectId: string, number: number) => projectId + "#" + number;
 
 // What one agent used in an hour with one model. Nothing that Ducky sent is between its
 // messages.
-type Part = Pick<Spent, "at" | "model"> & { cost: Cost; inside?: string };
+type Part = Pick<Spent, "at" | "compactions" | "largest" | "model"> & {
+  cost: Cost;
+  inside?: string;
+};
+
+// What one request sends to the model, and what it leaves in the cache.
+const sizeOf = (usage: SavedMessage) =>
+  usage.input + usage.cacheRead + usage.cacheWrite + usage.cacheWriteLong;
 
 // How long the work of a page can hold back the rest of the server, in milliseconds.
 const pause = 10;
@@ -102,7 +113,7 @@ export function createCosts(
   let waiting = 0;
   // The last read of each file, while it goes on.
   const busy = new Map<string, Promise<void>>();
-  // By agent, until it uses more or gets something from Ducky.
+  // By agent, until it uses more, gets something from Ducky or its compactions change.
   const sums = new Map<string, { cuts: string; parts: Part[] }>();
 
   function save() {
@@ -228,10 +239,17 @@ export function createCosts(
           model,
         ].join(),
     );
-    const parts = [...groups.values()].map((messages) => {
+    const compactions = costs.compactions(agentId);
+    const parts = [...groups.values()].map((messages): Part => {
       const { at, inside, model } = messages.at(-1)!;
-      return { at, inside, model, cost: addCosts(messages.map(costOf)) };
+      return {
+        ...{ at, inside, model, cost: addCosts(messages.map(costOf)) },
+        largest: messages.reduce((most, m) => Math.max(most, sizeOf(m)), 0),
+        ...(compactions && { compactions: 0 }),
+      };
     });
+    for (const at of compactions ?? [])
+      parts.push({ at, cost: noCost, compactions: 1 });
     sums.set(agentId, { cuts: cuts.join(), parts });
     return parts;
   }
@@ -275,11 +293,11 @@ export function createCosts(
       const before = seen.get(agentId);
       if (before) return before;
       const parts = partsOf(agentId, history);
-      for (const { at, cost, inside, model } of parts) {
+      for (const { at, cost, inside, model, ...context } of parts) {
         const turn = turnAt(agentId, at);
         if (!turn || !isWanted(turn)) continue;
         const by = inside ?? (agentId === turn.agentId ? undefined : agentId);
-        spent.push({ turn, at, by, model, cost });
+        spent.push({ turn, at, by, model, cost, ...context });
       }
       const inside = (children.get(agentId) ?? []).map((c) => add(c.agentId));
       const { partial, tool } = known.get(agentId) ?? {};
@@ -288,7 +306,7 @@ export function createCosts(
         // It can have used more since.
         !(tool && silent.has(tool)) &&
         inside.every((i) => i === "whole");
-      const found: Reading = !parts.length
+      const found: Reading = !parts.some((part) => part.model)
         ? "nothing"
         : whole
           ? "whole"
@@ -355,9 +373,9 @@ export function createCosts(
       .then(async () => {
         if (parts.some((part) => part.file === key)) save();
         if (closed) return;
-        await records!.read(file, costs.file(key), (messages, state) => {
-          parts.push({ file: key, agentId, messages, state });
-          waiting += messages.length;
+        await records!.read(file, costs.file(key), (found, state) => {
+          parts.push({ file: key, agentId, ...found, state });
+          waiting += found.messages.length;
           if (waiting >= saveAfter) save();
         });
       });
@@ -393,9 +411,18 @@ export function createCosts(
     save();
     if (closed) return;
     const known = new Map(costs.agents().map((a) => [a.agentId, a]));
+    const counted = costs.contexts();
+    const states = new Map<string, ReadState | undefined>();
+    const stateOf = (key: string) => {
+      if (!states.has(key)) states.set(key, costs.file(key));
+      return states.get(key);
+    };
     // An agent has several when it changed its provider.
     for (const [agentId, rows] of Map.groupBy(found, (r) => r.agentId)) {
       const lost = rows.some((row) => "unread" in row);
+      const places = rows.flatMap((row) =>
+        "unread" in row ? [] : located.get(row)!,
+      );
       const [{ parentId, tool }] = rows;
       // One that cannot be read does not always say who started it.
       const before = lost ? known.get(agentId)?.parentId : undefined;
@@ -404,16 +431,29 @@ export function createCosts(
         partial:
           lost ||
           unread.has(agentId) ||
-          rows
-            .flatMap((row) => ("unread" in row ? [] : located.get(row)!))
-            .some(
-              ({ files, missing, unlisted }) =>
-                unlisted ||
-                // One that was read before it was removed is complete.
-                missing.some((id) => !costs.file(id)) ||
-                files.some(({ key }) => costs.file(key)?.failed),
-            ),
+          places.some(
+            ({ files, missing, unlisted }) =>
+              unlisted ||
+              // One that was read before it was removed is complete.
+              missing.some((id) => !stateOf(id)) ||
+              files.some(({ key }) => stateOf(key)?.failed),
+          ),
       });
+      // Without a whole answer, what was known stays.
+      if (lost || unread.has(agentId) || places.some((p) => p.unlisted))
+        continue;
+      const isKnown = places
+        .flatMap(({ files, missing }) => [
+          ...files.flatMap((file) => (file.inside ? [] : file.key)),
+          ...missing,
+        ])
+        .every((key) => {
+          const state = stateOf(key);
+          return state?.compactions && !state.failed;
+        });
+      if (isKnown === counted.has(agentId)) continue;
+      costs.setContext(agentId, isKnown);
+      sums.delete(agentId);
     }
   }
 
@@ -484,6 +524,7 @@ export function createCosts(
               models: [...new Set(spent.flatMap((s) => s.model ?? []))],
               started: new Set(spent.flatMap((s) => s.by ?? [])).size,
               cost: spent.some((s) => !s.cost) ? undefined : totalOf(spent),
+              ...contextOf(spent),
             },
           ];
         },

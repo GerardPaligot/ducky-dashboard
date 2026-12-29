@@ -6,7 +6,7 @@ import {
   worktreeRemovals,
   worktreeRun,
 } from "../../shared/schema/worktrees.ts";
-import { keepWorktree } from "../cleanup.ts";
+import { keepWorktree } from "../cleanup-remove.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { findWorktree } from "../worktrees.ts";
 

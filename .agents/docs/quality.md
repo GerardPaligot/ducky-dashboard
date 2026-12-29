@@ -22,10 +22,10 @@
 
 ## What to run, and when
 
-CI runs every test, every proof, the types, the build, the format and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/release.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run both files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
+CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/release.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run both files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
-2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
+2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
    ```sh
@@ -73,7 +73,15 @@ CI runs on an Ubuntu computer of the owner, with three runners that have the lab
 `npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. `scripts/choose.mjs` has the rules:
 
 - Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that import it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
-- Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/`, or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in `npm run release -- local`.
+- A part of a file has the tests of that file. Without a test beside `x-part.ts`, those beside `x.ts` run: the last `-part` of the name goes away until there is a test.
+- Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/` (not the list `long-files.json`), or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in `npm run release -- local`.
+
+### The length of a file
+
+A code file has at most 800 lines, also a test or a proof, so that an agent can read the part that it needs. `npm run lengths` refuses a longer one, and says what to do. [The parts of the long features](architecture.md#the-parts-of-the-long-features) shows how to divide one: by subject, never in the middle of one only for the number.
+
+- **The files that were already longer** are in `scripts/long-files.json`, with their number of lines. Such a file can get shorter, but not longer. Put a new test in a file of its own, as `costs-contexts.test.ts` beside `costs.test.ts`. A file that is short again leaves the list.
+- **A new file in this list** needs its reason in `why`. Write one only when the file has a single subject.
 
 ### Nothing personal in the project
 

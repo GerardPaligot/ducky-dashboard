@@ -3,6 +3,7 @@ import { choiceOf } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { teamName } from "../../shared/team.ts";
+import { Explain } from "../components/Explain.tsx";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { TeamProjects } from "../components/TeamProjects.tsx";
@@ -24,15 +25,19 @@ function Team() {
             Nothing starts from this page.
           </p>
           <ProjectBots project={myTeam} />
-          <ProjectWorkflow project={myTeam} showBots={() => {}} />
+          <ProjectWorkflow project={myTeam} />
         </>
       ) : (
         <>
           <NoTeam />
           {/* The choice stays when the last bot goes away, and so does the way back. */}
           {choiceOf(data.workflows?.answering, teamId) === "lead" && (
-            <section className="workflow">
-              <div className="panel trigger">
+            <section>
+              <span className="name-about">
+                <h2>Blocked agent</h2>
+                <Explain of="teamBlocked" />
+              </span>
+              <div className="panel line-content alone">
                 <WhoAnswers project={myTeam} />
               </div>
             </section>

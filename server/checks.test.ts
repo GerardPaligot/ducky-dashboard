@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { type Worktree } from "../shared/schema/worktrees.ts";
 import { createWorktreeCheck } from "./checks.ts";
-import { type Listing } from "./cleanup.ts";
+import { type Listing } from "./cleanup-list.ts";
 import { createSizes } from "./sizes.ts";
 
 const minutes = 60_000;

@@ -14,7 +14,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 
 ## The proposal
 
-1. `propose` in `server/roadmaps.ts` checks the whole plan and answers with everything that is wrong. Nothing is stored and the owner sees nothing until it can work.
+1. `propose` in `server/roadmaps-answers.ts` checks the whole plan and answers with everything that is wrong. Nothing is stored and the owner sees nothing until it can work.
 2. Each step holds the launch that the owner approves, made like the launch form makes it, with the steps of the [workflow](workflows.md). If the tasks of the project start with a [design](designs.md), the launch has its `designer`, which then gets the direction. `without` is the reason of the lead to leave it out. `launch` with `check` does the checks of a real start.
 3. `version` is a digest of all that the owner approves: the prompts, the waits, the reasons, the text of the tasks, [when the reviewers are needed](workflows.md#when-a-reviewer-is-needed) and the steps that already started. Ducky makes the plan again when the owner opens the prompts or approves, and every five minutes. If the version is another one, the approval gets 409, and `changes` says on the card what is different.
 4. A project has at most one approved plan and one proposal. A new proposal takes the place of the last one. The plans of other projects do not count.

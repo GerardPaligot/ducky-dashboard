@@ -235,6 +235,8 @@ for (const words of codeServices()) {
     assert.ok(url.startsWith(words.home) && url.endsWith("/" + number));
     assert.ok(words.url(repository).startsWith(words.home));
     assert.ok(words.commitUrl(repository, "a").startsWith(words.home));
+    const file = words.fileUrl(repository, "docs/a.md");
+    assert.ok(file.startsWith(words.home) && file.endsWith("/docs/a.md"));
     assert.ok(words.pull.isUrl(url) && !words.pull.isUrl(url + "/files"));
     assert.equal(words.pull.repositoryOf(url), repository);
     assert.deepEqual(words.pull.references(`Look at ${url}.`), [url]);

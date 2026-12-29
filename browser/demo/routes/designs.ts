@@ -20,7 +20,8 @@ import {
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type WorkflowRequest } from "../../../shared/schema/workflows.ts";
-import { approverOf, settledSteps } from "../../../shared/workflows.ts";
+import { approverOf } from "../../../shared/workflows-deciders.ts";
+import { settledSteps } from "../../../shared/workflows-runs.ts";
 import { withAnswers } from "../../lib/work.ts";
 import { ago } from "../data/basics.ts";
 import {

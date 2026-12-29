@@ -8,7 +8,7 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { talkOfWork } from "../../shared/talks.ts";
 import { taskName } from "../../shared/tasks.ts";
-import { workflowOf } from "../../shared/workflows.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
 import { runOf } from "./work.ts";
 
 // What the page says about the conversation of a task with the Chief of Staff.

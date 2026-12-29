@@ -1,0 +1,301 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { codeName, codeOf } from "../../services/index.ts";
+import { folderRepository } from "../../services/none/index.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
+import { type KindId } from "../../shared/schema/kinds.ts";
+import { type Lesson } from "../../shared/schema/lessons.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { teamId } from "../../shared/schema/team.ts";
+import {
+  author,
+  type ShownRun,
+  type Workflow,
+} from "../../shared/schema/workflows.ts";
+import { withServices } from "../../shared/services.ts";
+import {
+  cannotWork,
+  setupOf,
+  workflowLines,
+  type WorkflowLineId,
+} from "./workflowLines.ts";
+
+const project: DuckyProject = withServices({
+  id: "00000000-0000-4000-8000-000000000009",
+  ...{ name: "Songs", repository: "example/songs", sourceId: "songs" },
+  ...{ workspaceName: "Main", workspaceId: "main" },
+  tasks: { tracker: "github" },
+});
+const alone: DuckyProject = {
+  ...project,
+  repository: folderRepository("/work/songs"),
+};
+const myTeam = { ...project, id: teamId, sourceId: teamId };
+
+const bot = (name: string, kind: KindId, more: Partial<Bot> = {}): Bot => ({
+  ...{ id: name.toLowerCase(), sourceId: "songs", name, kind },
+  ...{ picture: "cat", instructions: "", comments: true },
+  settings: { provider: "claude", orchestrator: "paseo", account: "" },
+  ...more,
+});
+const bots = [
+  bot("Builder", "implementer"),
+  bot("Reader", "reviewer"),
+  bot("Keeper", "reviewer"),
+  bot("Judge", "chief"),
+];
+const empty: Workflow = { sourceId: "songs", on: true, openPR: true };
+const full: Workflow = {
+  ...empty,
+  review: ["reader", "keeper"],
+  fix: author,
+  final: "judge",
+  conflicts: "builder",
+};
+
+type Extra = {
+  bots?: Bot[];
+  of?: DuckyProject;
+  workflows?: Partial<NonNullable<Snapshot["workflows"]>>;
+  more?: Partial<Snapshot>;
+};
+function linesOf(saved: Workflow, extra: Extra = {}) {
+  const of = extra.of ?? project;
+  const data = {
+    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    ...{ projects: [of], bots: extra.bots ?? bots },
+    workflows: { saved: [saved], runs: [], ...extra.workflows },
+    ...extra.more,
+  } as unknown as Snapshot;
+  const { steps, anyTime } = workflowLines(of, data, setupOf(of, data));
+  const all = [...steps, ...anyTime];
+  return {
+    steps: steps.map((l) => l.title),
+    anyTime: anyTime.map((l) => l.title),
+    all,
+    line: (id: WorkflowLineId) => all.find((l) => l.id === id)!,
+    // What a closed line shows.
+    state(id: WorkflowLineId) {
+      const { bots = [], mark, says } = this.line(id);
+      return [mark, says ?? bots.map((b) => b.name).join(", ")];
+    },
+  };
+}
+const merging = (by: "you" | "lead") => ({
+  merging: [{ sourceId: "songs", by, guarded: [] }],
+});
+
+test("the lines are in the order of the work", () => {
+  const { anyTime, steps } = linesOf(full);
+  assert.deepEqual(steps, [
+    ...["Design", "Code", "Pull request", "Review"],
+    ...["Findings", "Final check", "Merge"],
+  ]);
+  assert.deepEqual(anyTime, [
+    ...["Conflicts", "Blocked agent", "Rules from the reviews"],
+  ]);
+});
+
+test("each line says who does it now", () => {
+  const { state } = linesOf(full);
+  const lines = linesOf(full);
+  const said = (id: WorkflowLineId) => state.call(lines, id);
+  assert.deepEqual(said("design"), ["off", "Nobody"]);
+  assert.deepEqual(said("code"), ["on", "The bot that you choose"]);
+  assert.deepEqual(said("pull"), ["on", "Opens by itself"]);
+  assert.deepEqual(said("review"), ["on", "Reader, Keeper"]);
+  assert.deepEqual(said("fix"), ["on", "The bot that wrote the code"]);
+  assert.deepEqual(said("final"), ["on", "Judge"]);
+  assert.deepEqual(said("merge"), ["you", "You"]);
+  assert.deepEqual(said("conflicts"), ["on", "Builder"]);
+  assert.deepEqual(said("blocked"), ["you", "You"]);
+  assert.deepEqual(said("lessons"), ["off", "Nobody"]);
+  assert.ok(!lines.all.some(cannotWork));
+});
+
+test("a step that the owner took over needs the owner, and the other way round", () => {
+  const you = linesOf({ ...full, openPR: false });
+  assert.deepEqual(you.state("pull"), ["you", "You"]);
+  const lead = linesOf(full, {
+    workflows: {
+      ...merging("lead"),
+      answering: [{ sourceId: "songs", by: "lead" }],
+    },
+  });
+  assert.deepEqual(lead.state("merge"), ["on", "Chief of Staff"]);
+  assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
+});
+
+test("the merge needs a final check", () => {
+  const { final: _, ...without } = full;
+  const you = linesOf(without);
+  assert.deepEqual(you.state("merge"), ["you", "You"]);
+  assert.ok(!cannotWork(you.line("merge")));
+  const lead = linesOf(without, { workflows: merging("lead") });
+  assert.deepEqual(lead.state("merge"), ["you", "Cannot work"]);
+  assert.ok(cannotWork(lead.line("merge")));
+  assert.equal(lead.line("merge").note?.go, "final");
+});
+
+test("an off workflow turns each line off, but not the rules from the reviews", () => {
+  const helper = bot("Helper", "assistant");
+  const { all, state } = linesOf(
+    { ...full, on: false },
+    {
+      bots: [...bots, helper],
+      more: { lessons: { list: [], weekly: [project.id] } },
+    },
+  );
+  assert.deepEqual(
+    all.filter((l) => l.mark !== "off").map((l) => [l.id, l.says]),
+    [["lessons", "Every week"]],
+  );
+  // The lines still say what they would do.
+  assert.deepEqual(state.call(linesOf({ ...full, on: false }), "review"), [
+    "off",
+    "Reader, Keeper",
+  ]);
+});
+
+test("a review in Ducky comes before the pull request", () => {
+  const { steps } = linesOf(full, {
+    workflows: {
+      places: [{ sourceId: "songs", in: "ducky", summary: true }],
+    },
+  });
+  assert.deepEqual(steps, [
+    ...["Design", "Code", "Review", "Findings"],
+    ...["Pull request", "Final check", "Merge"],
+  ]);
+});
+
+test("a project without a code service has no line for a pull request", () => {
+  const { anyTime, state, steps } = linesOf(full, { of: alone });
+  assert.deepEqual(steps, [
+    ...["Design", "Code", "Review", "Findings", "Final check", "Merge"],
+  ]);
+  assert.deepEqual(anyTime, ["Blocked agent"]);
+  assert.deepEqual(state.call(linesOf(full, { of: alone }), "merge"), [
+    "you",
+    "You",
+  ]);
+});
+
+test("a project without bots says what each step lacks", () => {
+  const lines = linesOf({ ...empty, on: false }, { bots: [] });
+  assert.ok(lines.all.every((l) => l.mark === "off"));
+  assert.deepEqual(lines.state("code"), ["off", "Nobody"]);
+  assert.ok(lines.line("code").missing);
+  assert.ok(lines.line("review").missing);
+  assert.deepEqual(lines.line("final").missing, ["final-checker"]);
+  // The bot that wrote the code can do these.
+  assert.equal(lines.line("fix").missing, undefined);
+  assert.equal(lines.line("conflicts").missing, undefined);
+  const on = linesOf(empty, { bots: [] });
+  assert.ok(cannotWork(on.line("code")));
+  assert.ok(!cannotWork(on.line("design")));
+});
+
+test("a bot that does not fit any more leaves its step, which says why", () => {
+  const changed = bots.map((b) =>
+    b.id === "judge" || b.id === "keeper" ? { ...b, kind: "implementer" } : b,
+  ) as Bot[];
+  const lines = linesOf(full, { bots: changed });
+  assert.deepEqual(lines.state("final"), ["you", "Cannot work"]);
+  assert.match(lines.line("final").note!.text, /Judge is an Implementer/);
+  assert.equal(lines.line("final").note!.remove, true);
+  // The other reviewer still reviews.
+  assert.deepEqual(lines.state("review"), ["you", "Reader"]);
+  assert.match(lines.line("review").note!.text, /Keeper/);
+  assert.ok(cannotWork(lines.line("review")));
+});
+
+test("an Architect with another tool than the builder cannot work", () => {
+  const settings = { ...bots[0]!.settings, orchestrator: "orca" };
+  const design = { ...full, design: "sage" };
+  const same = linesOf(design, { bots: [...bots, bot("Sage", "architect")] });
+  assert.deepEqual(same.state("design"), ["on", "Sage"]);
+  const other = linesOf(design, {
+    bots: [...bots, bot("Sage", "architect", { settings })],
+  });
+  assert.deepEqual(other.state("design"), ["you", "Cannot work"]);
+  assert.equal(other.line("design").note!.go, "team");
+});
+
+test("the findings need reviewers that post them, except in Ducky", () => {
+  const quiet = (...ids: string[]) =>
+    bots.map((b) => (ids.includes(b.id) ? { ...b, comments: false } : b));
+  const { review: _, ...without } = full;
+  const nobody = linesOf(without);
+  assert.deepEqual(nobody.state("fix"), ["off", "Nobody reviews"]);
+  assert.equal(nobody.line("fix").note?.go, "review");
+  const some = linesOf(full, { bots: quiet("keeper") });
+  assert.deepEqual(some.state("fix"), ["on", "The bot that wrote the code"]);
+  assert.match(some.line("fix").note!.text, /^Keeper does not post comments/);
+  assert.ok(!cannotWork(some.line("fix")));
+  const all = linesOf(full, { bots: quiet("reader", "keeper") });
+  assert.deepEqual(all.state("fix"), ["you", "Cannot work"]);
+  assert.ok(all.line("fix").note!.text.includes(codeName()));
+  const inDucky = linesOf(full, {
+    bots: quiet("reader", "keeper"),
+    workflows: {
+      places: [{ sourceId: "songs", in: "ducky", summary: true }],
+    },
+  });
+  assert.equal(inDucky.line("fix").note, undefined);
+});
+
+test("My team leaves some choices to each project", () => {
+  const own = bots.map((b) => ({ ...b, sourceId: teamId }));
+  const lines = linesOf(
+    { ...full, sourceId: teamId },
+    { bots: own, of: myTeam },
+  );
+  assert.deepEqual(lines.state("merge"), ["on", "In each project"]);
+  assert.deepEqual(lines.state("lessons"), ["on", "In each project"]);
+  assert.deepEqual(lines.state("review"), ["on", "Reader, Keeper"]);
+  const lead = linesOf(
+    { ...full, sourceId: teamId },
+    {
+      ...{ bots: own, of: myTeam },
+      workflows: { answering: [{ sourceId: teamId, by: "lead" }] },
+    },
+  );
+  assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
+});
+
+test("the rules from the reviews say how far they are", () => {
+  const says = (state: Lesson["state"], runs: unknown[] = []) => {
+    const lesson = {
+      ...{ id: "one", projectId: project.id, createdAt: "", pulls: [] },
+      ...{ rules: [{ id: "a" }, { id: "b" }], state },
+    } as unknown as Lesson;
+    return linesOf(full, {
+      bots: [...bots, bot("Helper", "assistant")],
+      workflows: { runs: runs as ShownRun[] },
+      more: { lessons: { list: [lesson], weekly: [] } },
+    }).state("lessons");
+  };
+  const at = "2026-07-01T10:00:00Z";
+  assert.deepEqual(says({ kind: "working" }), ["on", "An agent reads"]);
+  assert.deepEqual(says({ kind: "proposed", at }), [
+    "you",
+    "2 proposals for you",
+  ]);
+  assert.deepEqual(says({ kind: "stopped", at, reason: "No." }), [
+    "you",
+    "Stopped",
+  ]);
+  assert.deepEqual(says({ kind: "empty", at }), ["off", "When you ask"]);
+
+  // Accepted, until a pull request has them.
+  const launch = "00000000-0000-4000-8000-0000000000b1";
+  const applied = { kind: "applied", at, launch } as const;
+  const run = { id: launch, state: { kind: "working" } };
+  const pull = { url: codeOf(project.repository).pull.url("example/songs", 7) };
+  assert.deepEqual(says(applied, [run]), ["on", "An agent writes them"]);
+  assert.deepEqual(says(applied), ["you", "Not in the project yet"]);
+  assert.deepEqual(says(applied, [{ ...run, pull }]), ["off", "When you ask"]);
+});

@@ -6,7 +6,7 @@ import {
   type WorktreeRun,
 } from "../shared/schema/worktrees.ts";
 import { type WorktreeChecks } from "./checks.ts";
-import { type Removed } from "./cleanup.ts";
+import { type Removed } from "./cleanup-remove.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Updates } from "./updates.ts";
 

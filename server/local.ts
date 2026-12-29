@@ -38,7 +38,7 @@ import {
   type Pull,
   type Review,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 
 // What the reviewers read, and where that change starts.
 export type Work = Required<Pick<LocalWork, "commit" | "start" | "base">>;

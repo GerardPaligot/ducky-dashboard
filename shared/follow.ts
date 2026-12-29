@@ -52,14 +52,13 @@ import {
   type Team,
 } from "./team.ts";
 import {
-  approverOf,
-  answersItself,
-  authorName,
   titleAt,
   triggersFor,
   workersAt,
   workflowOf,
-} from "./workflows.ts";
+} from "./workflows-bots.ts";
+import { approverOf, answersItself } from "./workflows-deciders.ts";
+import { authorName } from "./workflows-words.ts";
 
 // What only the caller knows about the projects.
 export type Facts = {
@@ -206,7 +205,6 @@ export function workDifferences(
     workersAt(id, team.workflow)
       .map((worker) => nameIn(team, worker))
       .join(", ") || "Nobody";
-  const inDucky = stays || b.place.in === "ducky";
   const when = (team: Team, name: string) => {
     const bot = team.bots.find(
       (one) => one.name === name && team.workflow.review?.includes(one.id),
@@ -226,17 +224,17 @@ export function workDifferences(
     ...(stays
       ? []
       : only(
-          "Open the pull request without asking me",
+          "The pull request opens by itself",
           yes(a.workflow.openPR),
           yes(b.workflow.openPR),
         )),
     ...triggersFor(stays).flatMap(({ id }) =>
-      only(titleAt(id, inDucky), at(a, id), at(b, id)),
+      only(titleAt(id), at(a, id), at(b, id)),
     ),
     ...(stays
       ? []
       : only(
-          "If CI failed",
+          "Who fixes a failed CI",
           nameIn(a, a.workflow.ci ?? author),
           nameIn(b, b.workflow.ci ?? author),
         )),
@@ -262,7 +260,7 @@ export function workDifferences(
           placeNames[a.place.in],
           placeNames[b.place.in],
         )),
-    ...(!stays && inDucky && a.place.in === "ducky"
+    ...(!stays && b.place.in === "ducky" && a.place.in === "ducky"
       ? only(
           "Add a summary to the pull request",
           yes(a.place.summary),

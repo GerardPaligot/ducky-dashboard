@@ -26,7 +26,8 @@ import { type TaskSource } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
-import { firstWorkflow, stepsAfter, followedBy } from "../shared/workflows.ts";
+import { firstWorkflow } from "../shared/workflows-bots.ts";
+import { stepsAfter, followedBy } from "../shared/workflows-steps.ts";
 import {
   type Asking,
   type Inventory,
