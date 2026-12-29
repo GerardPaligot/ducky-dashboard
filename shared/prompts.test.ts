@@ -2,8 +2,12 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { setWays } from "../services/ways.ts";
 import { runNothing } from "./final.ts";
 import { lists, messages, rareMessages } from "./prompts.fixture.ts";
+
+// What every installation used before the launcher was a setting.
+setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.

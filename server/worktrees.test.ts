@@ -465,7 +465,6 @@ test("A project offers an agent for reuse only when its checkout is clean", asyn
 });
 
 test("The author keeps its pull request but cannot be reused while a reviewer works", async (t) => {
-  // Overview reads the branches of the followed checkout only.
   const f = fixture(checkout);
   f.paseo.agents.push(f.paseoAgent("author"));
   const s = await serve(t, f);
@@ -488,7 +487,6 @@ test("The author keeps its pull request but cannot be reused while a reviewer wo
 });
 
 test("Every agent in a worktree appears on its pull request, except on the default branch", async (t) => {
-  // Not the followed checkout, so only the linked project knows the branch.
   const f = fixture();
   f.paseo.agents.push(
     f.paseoAgent("first"),

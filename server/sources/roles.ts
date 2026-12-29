@@ -13,10 +13,12 @@ import { type Written } from "../../shared/schema/written.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
 import { type Orchestrator } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
+import { type Way } from "../../services/ways.ts";
 import { type Late } from "./cache.ts";
 import { type Gate } from "./gate.ts";
 import { type Level, type Pace } from "./pace.ts";
-import { type Read } from "./run.ts";
+import { type Read, type Start } from "./run.ts";
+import { type Variables } from "./variables.ts";
 
 // What each role does, whatever the service. `services/<folder>/server.ts` does it for one
 // service. A read rejects when it cannot tell, and never gives an empty answer instead.
@@ -337,8 +339,8 @@ export interface Tools {
   ): (...args: Args) => Promise<T>;
   // The same for a task that is read beside the lists, which a refresh limits.
   linked<T>(load: (key: string) => Promise<T>): (key: string) => Promise<T>;
-  // The repository of the checkout that Ducky follows.
-  followed(): Promise<string | undefined>;
+  // The repositories of the projects in Ducky, in lower case and in order.
+  repositories(): string[];
   // The work of the projects without a task list, the latest first.
   written(): Written[];
   // The place that Ducky reads in the account of this service, in the settings of the owner.
@@ -369,6 +371,13 @@ export interface Adapter {
     tasks?: TasksReads;
     code?: CodeReads;
   };
+  // Only for a service with a `launcher`: runs its command in the way of now.
+  command?(tools: {
+    start: Start;
+    way(): Way;
+    // Only for the public command.
+    variables(): Variables;
+  }): Read;
   // Only for a service that counts what the owner asks it.
   limits?(): Limits;
 }

@@ -6,10 +6,7 @@ import { agentName } from "../shared/names.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
 import { type Action } from "../shared/schema/runs.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../shared/schema/tools.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolOff, usesTool, hasAgents } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
 import {
@@ -38,8 +35,9 @@ import { ok, refuse, type Answer } from "./route.ts";
 export async function placeRun(
   { projects, services }: Context,
   catalog: Catalog,
-  orchestrator: OrchestratorId,
   taskId?: string,
+  // The project that the owner chose. The one of the task wins.
+  sourceId?: string,
 ) {
   const { shown } = linkedProjects(projects, catalog);
   const bound = taskId ? await boundProjects(services, shown, taskId) : [];
@@ -57,24 +55,20 @@ export async function placeRun(
     );
   const silent = bound.find((p) => p.outage?.blocked)?.outage;
   if (silent) return refuse(502, silent.reason + " Try again.");
-  const checkouts = catalog.sources.filter((d) =>
-    bound.length ? d.project.id === bound[0].sourceId : d.project.canStart,
-  );
-  const current =
-    checkouts.find((d) => d.handles[orchestrator]) ?? checkouts[0];
-  if (current) return { current, bound };
-  return catalog.unfollowed || catalog.sources.some((s) => s.unread)
-    ? refuse(
-        502,
-        "Git could not check which project is the current repository. Try again.",
-      )
-    : linkableSources(projects, catalog).some((s) => s.canStart)
-      ? notListed(
-          catalog,
-          "No agent tool has the current repository any more. Choose Add project and its folder.",
-          409,
-        )
-      : refuse(403, "Add the project of DUCKY_REPOSITORY to Ducky first.");
+  const id = bound[0]?.sourceId ?? sourceId;
+  if (!id) return refuse(400, "Choose a project.");
+  const chosen = linkableSources(projects, catalog).find((s) => s.id === id);
+  if (!chosen) return refuse(403, notInDucky);
+  const current = catalog.sources.find((d) => d.project.id === id);
+  if (!current)
+    return notListed(
+      catalog,
+      "No agent tool has this project any more. Choose Add project and its folder.",
+      409,
+    );
+  if (!bound.length && chosen.outage?.blocked)
+    return refuse(502, chosen.outage.reason + " Try again.");
+  return { current, bound };
 }
 
 // Starts an agent from outside a project.
@@ -87,14 +81,17 @@ export async function startRun(
   const { bots, projects, services } = ducky;
   if ([...chatJobs, talkJob].includes(run.profile))
     return refuse(400, onlyFromProject);
-  const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
+  const place = await placeRun(ducky, catalog, run.taskId, run.sourceId);
   if ("status" in place) return place;
   const { current, bound } = place;
   if (run.taskId && isWritten(run.taskId)) return refuse(409, startsInProject);
-  if (bound.length && !bound.some((p) => usesTool(p, run.orchestrator)))
+  const own = bound.length
+    ? bound
+    : projects.all().filter((p) => p.sourceId === current.project.id);
+  if (own.length && !own.some((p) => usesTool(p, run.orchestrator)))
     return refuse(
       409,
-      toolOff(run.orchestrator, bound.find(hasAgents) ?? bound[0]),
+      toolOff(run.orchestrator, own.find(hasAgents) ?? own[0]),
     );
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)
     return refuse(400, "Select a linked pull request from a project task.");
@@ -154,10 +151,8 @@ export async function startRun(
   });
   if (!projects.enabled().has(current.project.id))
     return refuse(403, notInDucky);
-  const base = bound.length
-    ? await defaultBranch(services.git, current.project.id)
-    : "origin/develop";
-  if (!base) return refuse(409, noDefaultBranch(bound.every(hasCode)));
+  const base = await defaultBranch(services.git, current.project.id);
+  if (!base) return refuse(409, noDefaultBranch(own.every(hasCode)));
   if (!projects.reserveGlobal(run, digest, askedAt))
     return replay(projects.globalRun(run.requestId));
   expectName(orchestrator, projects, run.requestId, name);

@@ -107,7 +107,7 @@ describe("release from another repository", { concurrency: 2, skip }, () => {
     assert.equal(refused.ok, false);
     assert.match(
       refused.text,
-      /git fetch https:\S+sample\/ducky\.git main && git switch --detach FETCH_HEAD && npm ci\n.*remote:setup.*\nnpm run release -- latest sample\/ducky/,
+      /git fetch https:\S+sample\/ducky\.git main && git switch --detach FETCH_HEAD && npm ci\nnpm run setup\nnpm run release -- latest sample\/ducky/,
     );
   });
 });

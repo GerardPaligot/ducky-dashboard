@@ -4,6 +4,7 @@ import {
   codeServices,
   taskServices,
 } from "../../services/index.ts";
+import { type Way } from "../../services/ways.ts";
 import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
@@ -56,6 +57,12 @@ const errors: z.ZodType<Problems> = z.object(
     ].map((place) => [place, text.optional()]),
   ),
 );
+
+const way: z.ZodType<Way> = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("public") }),
+  z.object({ kind: z.literal("launcher"), skill: text }),
+  z.object({ kind: z.literal("unknown") }),
+]);
 
 // One line for each field, in alphabetical order.
 export const snapshot = z.object({
@@ -125,6 +132,9 @@ export const snapshot = z.object({
   tasks: z.array(task),
   // The linked projects that are not in `projects`.
   unavailable: z.array(unavailableProject).optional(),
+  // How Ducky asks each service that can have a launcher, by its folder. Only the overview has
+  // them.
+  ways: z.record(text, way).optional(),
   // Those that the owner saved, and those of the tasks. Only the overview has them.
   workflows: shownWorkflows.optional(),
 });

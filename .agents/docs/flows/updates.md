@@ -53,3 +53,17 @@ When the two differ, the status has `other`, and the offer is the first version 
 - `update.json` has no step for the preparation. After a return, an older version reads this file and would refuse a step that it does not know. It ignores `during`.
 - `~/.ducky/update.log` gets one line for each failure: the step, the last 20 lines of its output, the names of the tests that failed, the time waited and the last request. For the restart, the output is what `server.log` got since that start. Only this file has the output, because it can contain private names. No update erases it.
 - The whole output of the job is in `update-output.log`, which the next update from the page replaces.
+
+## The macOS services
+
+`deploy/services.mjs` has the names, the files and the variables of the services. `npm run setup` installs or repairs the server, and `npm run remote:setup` prepares the tunnel too.
+
+**`deploy/mac-services.mjs` never changes, and nothing runs it.** Every version compares the ID of this file on GitHub with the one in `~/.ducky/services`, or with the one of its own release. When they differ, the page refuses the update and gives commands. So a change of one character would stop the update of every installation. It stays as a marker, and setup records its ID. #213 has to decide what replaces it.
+
+1. `deploy/setup.mjs` imports only what Node has, because it runs before `npm ci` and on an old Node. It names everything that is missing, then loads `setup-run.mjs`.
+2. `setup-run.mjs` writes the file of the service, then runs `release.mjs`: `latest` without a current version, or else `restart`. These commands take `release.lock`, so setup only checks it before.
+3. A failure depends on what was there before. Without a current version, setup unloads the service, removes the link `current` and puts the old file back, or removes the new one. With a version and a file, the old file returns and `restart` runs. With a version and no file, such as after a removal, it unloads the service and removes the file.
+4. `unload` always comes before a change of the file. launchd keeps a service whose file is gone, starts it again and again, and holds its port.
+5. `current` without `previous` and without the record `services` is a first installation that was interrupted. Setup forgets it and installs the latest version.
+
+`restart` and `stop` of `release.mjs` are only for setup. `stop` works without a file and without a version.

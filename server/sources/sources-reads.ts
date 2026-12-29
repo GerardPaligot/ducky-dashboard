@@ -1,12 +1,6 @@
-import {
-  codeName,
-  codeOf,
-  services,
-  tasksIn,
-  tasksOf,
-} from "../../services/index.ts";
+import { codeOf, services, tasksIn, tasksOf } from "../../services/index.ts";
 import { none } from "../../services/none/index.ts";
-import { repositoryAt, repositoryOf } from "../../shared/links.ts";
+import { repositoryOf } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import {
   type Pausable,
@@ -16,11 +10,8 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { isRepositoryList } from "../../shared/tasks.ts";
 import { adapters } from "../adapters.ts";
-import { repository as followedFolder } from "../config.ts";
-import { type Git } from "../git.ts";
-import { Refusal } from "../refusal.ts";
 import { type OpenSettings } from "../storage/settings.ts";
-import { cached, quietly, type Late } from "./cache.ts";
+import { type Late } from "./cache.ts";
 import { Paused, createGate } from "./gate.ts";
 import { createLimits } from "./limits.ts";
 import { createPace } from "./pace.ts";
@@ -75,7 +66,6 @@ export const listOf = ({ repository, tasks }: Home) =>
 
 export function createReads(
   read: Read,
-  git: Pick<Git, "originUrl">,
   log: FailureLog | undefined,
   limits: ReturnType<typeof createLimits>,
   settings: OpenSettings,
@@ -109,17 +99,6 @@ export function createReads(
       );
       return value;
     };
-  // The repository of the checkout that Ducky follows.
-  const repo = cached(async () => {
-    const remote = await git.originUrl(followedFolder, 18_000);
-    const found = repositoryAt(remote);
-    if (!found)
-      throw new Refusal(
-        409,
-        `The checkout that Ducky follows has no ${codeName()} origin.`,
-      );
-    return found;
-  }, 60);
   let inFlight = 0;
   const linked =
     <T>(load: (key: string) => Promise<T>) =>
@@ -148,7 +127,7 @@ export function createReads(
     [...services, none].flatMap(({ folder, name }) => {
       const reads = adapters.get(folder)!.create?.({
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
-        followed: () => repo(quietly),
+        repositories: gate.repositories,
         written: () => written(),
         workspace: workspaceOf(folder),
       });

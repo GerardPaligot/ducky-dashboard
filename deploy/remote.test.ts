@@ -2,18 +2,20 @@ import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitId } from "../server/storage/release.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = fileURLToPath(new URL("remote.mjs", import.meta.url));
@@ -30,7 +32,7 @@ function world() {
   // Outside the home, to see what is written in each.
   const target = join(folder("private"), "new");
   const settings = join(home, ".ducky/settings.json");
-  const { DUCKY_DB, DUCKY_REPOSITORY, ...env } = process.env;
+  const { DUCKY_DB, ...env } = process.env;
   return {
     home,
     target,
@@ -120,7 +122,7 @@ test("Each value that is missing or wrong is named, and nothing is written", () 
   const some = w.run(origin, server, "--listen", listen);
   assert.equal(some.status, 1);
   assert.match(some.err, /--folder is missing[^]*--allow is missing/);
-  assert.match(some.err, /DUCKY_REPOSITORY/);
+  assert.match(some.err, /Run npm run setup first/);
   assert.match(w.run().err, /The server is missing/);
   for (const [name, ...args] of [
     ["The address", "http://ducky.example.com", server],
@@ -257,12 +259,65 @@ test(
           ...process.env,
           HOME: w.home,
           DUCKY_DB: "",
-          DUCKY_REPOSITORY: root,
+          ...{ DUCKY_PORT: "", ORCA_CLI_COMMAND: "" },
+          ASANA_ACCESS_TOKEN: "sample-token",
+          // As npm gives it to a script.
+          PATH: [
+            join(root, "node_modules/.bin"),
+            "/sample/npm/bin/node-gyp-bin",
+            process.env.PATH,
+          ].join(":"),
         },
         encoding: "utf8",
       });
+    const none = run(origin, server);
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /Run npm run setup first/);
+    assert.ok(w.untouched());
+    const agents = join(w.home, "Library/LaunchAgents");
+    const service = join(agents, "local.ducky.server.plist");
+    mkdirSync(agents, { recursive: true });
+    // One of before, with what only a return to an older version needs.
+    writeFileSync(
+      service,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>EnvironmentVariables</key><dict>
+<key>DUCKY_REPOSITORY</key><string>/sample</string>
+<key>DUCKY_PORT</key><string>4199</string>
+<key>PATH</key><string>/old</string>
+</dict></dict></plist>`,
+    );
     const plain = run(origin, server);
     assert.equal(plain.status, 0, plain.stderr);
+    const read = (file: string) =>
+      JSON.parse(
+        execFileSync("plutil", ["-convert", "json", "-o", "-", file], {
+          encoding: "utf8",
+        }),
+      );
+    const { PATH, ...variables } = read(service).EnvironmentVariables;
+    assert.deepEqual(variables, {
+      ...{ DUCKY_REPOSITORY: "/sample", DUCKY_PORT: "4199" },
+      ...{ DUCKY_PUBLIC_ORIGIN: origin, DUCKY_REMOTE_PORT: "4180" },
+    });
+    assert.doesNotMatch(PATH, /node_modules\/\.bin|node-gyp-bin/);
+    assert.equal(statSync(service).mode & 0o777, 0o600);
+    const { ProgramArguments: tunnel } = read(
+      join(agents, "local.ducky.tunnel.plist"),
+    );
+    assert.deepEqual(tunnel.slice(-2), [
+      "127.0.0.1:4180:127.0.0.1:4180",
+      server,
+    ]);
+    // The line for the server, then the command that starts both.
+    assert.match(
+      plain.stdout,
+      /restrict,port-forwarding,permitlisten="127\.0\.0\.1:4180".*ssh-ed25519[^]*npm run setup/,
+    );
+    assert.equal(
+      readFileSync(join(w.home, ".ducky/services"), "utf8"),
+      gitId(join(root, "deploy/mac-services.mjs")),
+    );
     assert.match(plain.stdout, /^No gateway files\. Give --folder/);
     assert.match(plain.stdout, /Prepared, not started/);
     assert.deepEqual(w.saved(), { remote: { origin, server } });

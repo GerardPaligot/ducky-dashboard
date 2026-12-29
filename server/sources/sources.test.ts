@@ -19,8 +19,8 @@ const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
 const parentTask: TaskSource = { tracker: "asana", kind: "task", id: "91" };
 
 // Links the Asana project 7, which these tests read.
-function linkedSources(read: Read, origin?: string) {
-  const sources = sourcesOf(read, origin);
+function linkedSources(read: Read) {
+  const sources = sourcesOf(read);
   return {
     ...sources,
     readSources: (ids?: string[], hints?: AgentHints) =>
@@ -39,7 +39,7 @@ const task = {
 };
 test("withholds sensitive assignments and distinguishes restricted data from missing credentials", async () => {
   const { readSources } = linkedSources(async (command, args) => {
-    if (command.endsWith("/asana-agent") && args.includes("tasks"))
+    if (command === "asana-cli" && args.includes("tasks"))
       return { data: [{ ...task, name: "SILO private" }] };
     return fixture(command, args);
   });
@@ -67,7 +67,7 @@ const onGitHub = (args: string[], rows: Rows) =>
 function fixture(command: string, args: string[]) {
   if (args[0] === "projects") return { data: project };
   if (args[0] === "users") return { data: { gid: "9" } };
-  if (command.endsWith("/asana-agent"))
+  if (command === "asana-cli")
     return {
       data: args.includes("workspaces")
         ? [{ gid: "1", name: "example" }]
@@ -1277,7 +1277,7 @@ test("the linked projects share one limit of Asana commands", async () => {
 test("Asana is not asked without a project or a link that uses it", async () => {
   const asked: string[] = [];
   const { readSources } = sourcesOf(async (command, args) => {
-    if (command.endsWith("/asana-agent")) {
+    if (command === "asana-cli") {
       asked.push(args.join(" "));
       throw Error("not installed");
     }
@@ -1443,16 +1443,6 @@ test("a confidential parent task cannot be found or bound by ID", async () => {
     sources.searchTasks("asana", "https://app.asana.com/1/1/task/70"),
     Withheld,
   );
-});
-
-test("a trailing slash on the Git origin still finds the repository", async () => {
-  const { readSources } = linkedSources(
-    async (command, args) => fixture(command, args),
-    "https://github.com/example/app.git/",
-  );
-  const data = await readSources();
-  assert.equal(data.errors.github, undefined);
-  assert.equal(data.prs.length, 1);
 });
 
 test("a list with a failed part is read again on a later refresh", async (t) => {
@@ -2051,7 +2041,7 @@ test("The state of a task is read again when a decision needs it", async () => {
   let reads = 0;
   const { readTaskState } = sourcesOf(async (command, args) => {
     reads++;
-    if (command.endsWith("/asana-agent"))
+    if (command === "asana-cli")
       // Its title is withheld, but not its state.
       return { data: { ...task, name: "SILO private", completed } };
     const state = states[args[2]];
@@ -2098,7 +2088,7 @@ test("The overview knows what the page of an Asana project lists, without a requ
   let asked = 0;
   const sources = sourcesOf(async (command, args) => {
     asked++;
-    if (command.endsWith("/asana-agent") && args.includes("tasks"))
+    if (command === "asana-cli" && args.includes("tasks"))
       return { data: [task, theirs] };
     if (command !== "gh") return fixture(command, args);
     return onGitHub(args, {

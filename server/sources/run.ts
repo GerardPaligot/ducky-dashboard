@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
+import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { services } from "../../services/index.ts";
-import { repository } from "../config.ts";
 
 // The names are in lower case.
 export type Headers = Map<string, string>;
@@ -11,6 +11,15 @@ export type Read = (
   args: string[],
   // Told what the service says next to an answer or a refusal, when its command shows it.
   heard?: (headers: Headers) => void,
+) => Promise<unknown>;
+
+// The same, where a service can choose the program and give it variables. Nothing else gets
+// these.
+export type Start = (
+  command: string,
+  args: string[],
+  heard?: (headers: Headers) => void,
+  as?: { file: string; env?: Record<string, string> },
 ) => Promise<unknown>;
 
 const execute = promisify(execFile);
@@ -30,7 +39,7 @@ function split(text: string) {
   return { headers, body: text.slice(head.length).trim() };
 }
 
-export const run: Read = async (command, args, heard) => {
+export const start: Start = async (command, args, heard, as) => {
   const { env, headers } = services.find((s) => s.runs(command)) ?? {};
   const included = headers?.(args);
   const bodyOf = (text: string) => {
@@ -40,14 +49,14 @@ export const run: Read = async (command, args, heard) => {
     return body;
   };
   const { stdout } = await execute(
-    command,
+    as?.file ?? command,
     included ? [...args, ...included] : args,
     {
-      cwd: repository,
+      cwd: homedir(),
       timeout: 18000,
       maxBuffer: 8388608,
       encoding: "utf8",
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...env, ...as?.env },
     },
   ).catch((error: unknown) => {
     if (error instanceof Error && "stdout" in error)
@@ -58,3 +67,5 @@ export const run: Read = async (command, args, heard) => {
   // Some commands print nothing when they work.
   return body.trim() ? JSON.parse(body) : "";
 };
+
+export const run: Read = (command, args, heard) => start(command, args, heard);

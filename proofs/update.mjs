@@ -15,7 +15,7 @@ const at = new Date().toISOString();
 const live = { commit: id("a"), date: at };
 const previous = { commit: id("b"), date: at };
 const source = {
-  ...{ id: "/work/app", name: "App", canStart: true },
+  ...{ id: "/work/app", name: "App" },
   ...{ repository: "example/app", workspaceCount: 1 },
   workspaces: [{ id: "/work/app", name: "Base" }],
   orchestrators: ["paseo"],
@@ -319,7 +319,7 @@ try {
   await button("Update available").waitFor();
   await page.getByRole("alert").getByText("Failed step: the restart").waitFor();
 
-  const commands = ["npm run remote:setup", "npm run release"];
+  const commands = ["npm run setup", "npm run release"];
   status = {
     live,
     offer: {
@@ -331,7 +331,7 @@ try {
     sending: 0,
   };
   await page.reload();
-  await see("npm run remote:setup");
+  await see("npm run setup");
   assert.equal(await page.getByText("Preparing").count(), 0);
   await see("npm run remote:setup -- gateway");
   assert.equal(await button("Update").count(), 0);

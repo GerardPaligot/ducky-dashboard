@@ -19,14 +19,13 @@ export const accounts: Routes = (ducky) => {
         );
         if (!choice.success || !orchestrator)
           return refuse(400, "Choose a tool and a provider.");
-        // `project` is a checkout. `run` is the task of a run, or empty.
+        // `project` is a checkout. `run` is a task that belongs to a project.
         let sourceId: string | undefined = params.project;
         if (params.run !== undefined) {
           const place = await placeRun(
             ducky,
             await ducky.directory(),
-            orchestrator.id,
-            params.run || undefined,
+            params.run,
           );
           if ("status" in place) return place;
           sourceId = place.current.project.id;

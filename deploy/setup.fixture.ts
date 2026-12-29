@@ -1,0 +1,279 @@
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { basename, join } from "node:path";
+import { type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { mainAnswer } from "../server/fixture.ts";
+import { gitId } from "../server/storage/release.ts";
+
+export const worktree = fileURLToPath(new URL("..", import.meta.url));
+
+export async function freePort() {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as { port: number };
+  probe.close();
+  await once(probe, "close");
+  return port;
+}
+
+// A launchctl that works like the real one, by label. It reads the file of a service once,
+// starts its program again whenever it stops, and forgets it only with `bootout`.
+const launchctl = (state: string) => `#!${process.execPath}
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+const state = ${JSON.stringify(state)};
+mkdirSync(state, { recursive: true });
+const [command, target, file] = process.argv.slice(2);
+const runs = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+const at = (label) => join(state, label);
+if (command === "keep") {
+  const { args, cwd, env, keeps } = JSON.parse(readFileSync(at(target), "utf8"));
+  let child, ends = false;
+  // All that the program started ends with it.
+  const stop = (signal) => { try { process.kill(-child.pid, signal); } catch {} };
+  process.on("SIGTERM", () => { ends = true; stop("SIGTERM"); setTimeout(stop, 2000, "SIGKILL"); });
+  while (!ends) {
+    child = spawn(args[0], args.slice(1), { cwd, env, stdio: "inherit", detached: true });
+    child.on("error", () => {});
+    writeFileSync(at(target) + ".pid", String(child.pid ?? ""));
+    await new Promise((resolve) => child.once("close", resolve).once("error", resolve));
+    stop("SIGKILL");
+    // Like the job of an update, which runs once.
+    if (!keeps) break;
+    if (!ends) await sleep(100);
+  }
+  process.exit(0);
+}
+const label = file ? basename(file, ".plist") : target.split("/").at(-1);
+if (command === "print") {
+  if (!existsSync(at(label))) process.exit(113);
+  const pid = existsSync(at(label) + ".pid") ? readFileSync(at(label) + ".pid", "utf8") : "";
+  if (pid && runs(Number(pid))) console.log("\\tpid = " + pid);
+  process.exit(0);
+}
+appendFileSync(at("calls"), command + " " + label + "\\n");
+if (command === "bootout") {
+  if (!existsSync(at(label))) process.exit(3);
+  const keeper = Number(readFileSync(at(label) + ".keeper", "utf8"));
+  if (keeper && runs(keeper)) process.kill(keeper, "SIGTERM");
+  while (keeper && runs(keeper)) await sleep(20);
+  for (const name of [label, label + ".pid", label + ".keeper"]) rmSync(at(name), { force: true });
+} else if (command === "bootstrap") {
+  if (existsSync(at(label))) process.exit(5);
+  const service = JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" }));
+  // Only the variables of the file, as for the real service.
+  const told = { args: service.ProgramArguments, cwd: service.WorkingDirectory, env: { ...service.EnvironmentVariables, HOME: process.env.HOME }, keeps: service.KeepAlive ?? false };
+  writeFileSync(at(label), JSON.stringify(told));
+  const log = openSync(service.StandardErrorPath, "a");
+  const child = spawn(process.execPath, [process.argv[1], "keep", label], { detached: true, stdio: ["ignore", log, log] });
+  writeFileSync(at(label) + ".keeper", String(child.pid));
+  child.unref();
+} else process.exit(64);
+`;
+
+// An empty home folder, and a folder with only pretend tools.
+export async function pretendMac(t: TestContext) {
+  const root = folder("setup");
+  const [home, bin, state] = ["home", "bin", "state"].map((n) => join(root, n));
+  for (const path of [home, bin]) mkdirSync(path);
+  const tool = (name: string, text: string) =>
+    writeFileSync(join(bin, name), text, { mode: 0o755 });
+  const script = (name: string, text: string) =>
+    tool(name, "#!/bin/sh\n" + text + "\n");
+  // A file without an ending is a module only when its folder says so.
+  writeFileSync(join(bin, "package.json"), '{"type":"module"}');
+  tool("launchctl", launchctl(state));
+  symlinkSync(process.execPath, join(bin, "node"));
+  script("sw_vers", "echo 14.0");
+  script("git", 'echo "git version 2.50.0"');
+  script("claude", "exit 0");
+  script("paseo", "exit 0");
+  const env: NodeJS.ProcessEnv = {
+    HOME: home,
+    PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+    DUCKY_PORT: String(await freePort()),
+    DUCKY_RELEASE_SECONDS: "20",
+    DUCKY_RELEASE_WAIT_SECONDS: "1",
+  };
+  const children: { stop(): void; ended: Promise<unknown> }[] = [];
+  const control = (...args: string[]) =>
+    spawnSync(join(bin, "launchctl"), args, { env, encoding: "utf8" });
+  const loaded = () =>
+    existsSync(state)
+      ? readdirSync(state).filter((name) => /^local\.ducky\.\w+$/.test(name))
+      : [];
+  t.after(async () => {
+    for (const { stop } of children) stop();
+    await Promise.all(children.map(({ ended }) => ended));
+    for (const label of loaded()) control("bootout", "gui/0/" + label);
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const live = join(home, ".ducky");
+  const plist = (name: "server" | "tunnel") =>
+    join(home, `Library/LaunchAgents/local.ducky.${name}.plist`);
+  return {
+    ...{ root, home, bin, env, live, tool, script, plist, control, loaded },
+    // Starts a script of the folder that somebody downloaded.
+    start(file: string, args: string[], more: NodeJS.ProcessEnv = {}) {
+      const child = spawn(process.execPath, [file, ...args], {
+        env: { ...env, ...more },
+        detached: true,
+      });
+      const stop = () => {
+        try {
+          process.kill(-child.pid!, "SIGKILL");
+        } catch {
+          // It ended.
+        }
+      };
+      let text = "";
+      for (const stream of [child.stdout, child.stderr])
+        stream.on("data", (part) => (text += part));
+      const ended = once(child, "close");
+      children.push({ stop, ended });
+      const done = ended.then(([code]) => ({ ok: code === 0, text }));
+      return { done, stop };
+    },
+    calls: () =>
+      existsSync(join(state, "calls"))
+        ? readFileSync(join(state, "calls"), "utf8").trim().split("\n")
+        : [],
+    service: (name: "server" | "tunnel" = "server") =>
+      JSON.parse(
+        execFileSync(
+          "/usr/bin/plutil",
+          ["-convert", "json", "-o", "-", plist(name)],
+          { encoding: "utf8" },
+        ),
+      ),
+    current: () =>
+      existsSync(join(live, "current"))
+        ? basename(readlinkSync(join(live, "current")))
+        : undefined,
+    page: async (port = env.DUCKY_PORT) =>
+      (await fetch(`http://127.0.0.1:${port}/`)).text(),
+  };
+}
+
+// A small Ducky, as a version of GitHub. `broken` is code that runs at its start.
+const app = (version: string, { broken = "", sending = 0 }) => `
+import { createServer } from "node:http";
+import { appendFileSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const { env } = process;
+appendFileSync(env.HOME + "/starts", ${JSON.stringify(version)} + "\\n");
+${broken}
+const db = new DatabaseSync(env.DUCKY_DB || env.HOME + "/.ducky/projects.sqlite");
+db.exec("CREATE TABLE IF NOT EXISTS note (value TEXT)");
+createServer((req, res) => {
+  if (req.url === "/api/update") return res.end('{"sending":${sending}}');
+  res.end(readFileSync("dist/index.html"));
+}).listen(env.DUCKY_PORT || 4179, "127.0.0.1");
+`;
+
+// The folder that somebody downloaded, on a Mac without Ducky.
+export async function newcomer(t: TestContext) {
+  const mac = await pretendMac(t);
+  const ducky = join(mac.root, "ducky");
+  mkdirSync(ducky);
+  for (const name of ["deploy", "server", "services", "shared"])
+    cpSync(join(worktree, name), join(ducky, name), {
+      recursive: true,
+      filter: (path) => !/\.(test|fixture)\.ts$/.test(path),
+    });
+  for (const name of ["package.json", ".nvmrc"])
+    cpSync(join(worktree, name), join(ducky, name));
+  symlinkSync(join(worktree, "node_modules"), join(ducky, "node_modules"));
+  const commits = join(mac.root, "commits");
+  const answer = join(mac.root, "main.json");
+  mac.script(
+    "gh",
+    `echo "$*" >>'${mac.root}/gh-calls'
+case "$2" in
+  graphql) cat '${answer}' ;;
+  */tarball/*) tar -czf - -C '${commits}' "\${2##*/}" ;;
+esac`,
+  );
+  mac.script(
+    "npm",
+    `echo "$*" >>'${mac.root}/npm-calls'
+case "$PWD $1" in '${ducky} ci') ln -s '${worktree}/node_modules' node_modules ;; esac`,
+  );
+  let count = 0;
+  const oids: string[] = [];
+  return {
+    ...mac,
+    ducky,
+    npm: () =>
+      existsSync(join(mac.root, "npm-calls"))
+        ? readFileSync(join(mac.root, "npm-calls"), "utf8").trim().split("\n")
+        : [],
+    // A new commit of main that passed its CI.
+    publish(version: string, how: { broken?: string; sending?: number } = {}) {
+      const oid = String(++count).repeat(40).slice(0, 40);
+      const at = join(commits, oid);
+      const write = (path: string, text: string) => {
+        mkdirSync(join(at, path, ".."), { recursive: true });
+        writeFileSync(join(at, path), text);
+      };
+      cpSync(join(worktree, "deploy"), join(at, "deploy"), { recursive: true });
+      write("package.json", '{"type":"module"}');
+      write("dist/index.html", version);
+      write("node_modules/tsx/dist/cli.mjs", app(version, how));
+      oids.unshift(oid);
+      writeFileSync(
+        answer,
+        JSON.stringify(
+          mainAnswer(
+            oids.map((oid) => ({
+              ...{ oid, state: "SUCCESS" },
+              services: gitId(join(commits, oid, "deploy/mac-services.mjs")),
+              gateway: gitId(join(commits, oid, "deploy/gateway")),
+            })),
+          ),
+        ),
+      );
+      return oid;
+    },
+    setup: (args: string[] = [], more: NodeJS.ProcessEnv = {}) =>
+      mac.start(join(ducky, "deploy/setup.mjs"), args, more).done,
+    starting: (more: NodeJS.ProcessEnv = {}) =>
+      mac.start(join(ducky, "deploy/setup.mjs"), [], more),
+    // What started, the first one first. A broken version starts several times.
+    starts: () =>
+      existsSync(join(mac.home, "starts"))
+        ? readFileSync(join(mac.home, "starts"), "utf8").trim().split("\n")
+        : [],
+    // A tunnel of the owner, which only waits.
+    tunnel() {
+      mkdirSync(join(mac.home, "Library/LaunchAgents"), { recursive: true });
+      mkdirSync(mac.live, { recursive: true });
+      writeFileSync(
+        mac.plist("tunnel"),
+        `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>local.ducky.tunnel</string>
+<key>ProgramArguments</key><array><string>/bin/sleep</string><string>600</string></array>
+<key>EnvironmentVariables</key><dict/><key>KeepAlive</key><true/>
+<key>WorkingDirectory</key><string>${mac.home}</string>
+<key>StandardErrorPath</key><string>${mac.live}/tunnel.log</string></dict></plist>`,
+      );
+    },
+  };
+}

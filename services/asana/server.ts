@@ -45,6 +45,7 @@ import {
   withRelations,
   type AsanaRow,
 } from "./api.ts";
+import { command } from "./command.ts";
 import { asanaTasks, listKey, type AsanaKind } from "./index.ts";
 import { openWorkspace } from "./workspace.ts";
 import { wroteTask } from "./writers.ts";
@@ -61,7 +62,7 @@ function createTasks({
   gate,
   watched,
   linked,
-  followed,
+  repositories,
   workspace: saved,
 }: Tools): TasksReads {
   const { choose, find, list } = openWorkspace({
@@ -131,20 +132,20 @@ function createTasks({
     return data;
   }
 
-  // The key is the task, its workspace and the repository whose pull requests it links. No
-  // part can contain a space.
+  // The key is the task, its workspace and the repositories whose pull requests it links,
+  // with commas between them. No part can contain a space.
   const beside = byKey(
     watched(
       "linked",
       linked(async (key): Promise<Listed | undefined> => {
-        const [id, workspaceId, repository] = key.split(" ");
+        const [id, workspaceId, repositories = ""] = key.split(" ");
         const data = await fetchTask(id, workspaceId).catch(
           (error: unknown) => {
             if (!isMissing(error)) throw error;
           },
         );
         if (!data) return;
-        const { task, ...rest } = toListed(data, repository);
+        const { task, ...rest } = toListed(data, repositories.split(","));
         return { task: { ...task, linkedOnly: true }, ...rest };
       }),
     ),
@@ -152,8 +153,8 @@ function createTasks({
     undefined,
     1024,
   );
-  const besideIn = (workspaceId: string, repository = ""): Linked => {
-    const key = (id: string) => [id, workspaceId, repository].join(" ");
+  const besideIn = (workspaceId: string, names: string[]): Linked => {
+    const key = (id: string) => [id, workspaceId, names.join()].join(" ");
     return {
       due: (id, older) => beside.due(key(id), older),
       peek: (id) => beside.peek(key(id)),
@@ -216,7 +217,7 @@ function createTasks({
     listedFor.set(tree, known);
     const name = repository.toLowerCase();
     const listed =
-      known.get(name) ?? tree.rows.map((row) => toListed(row, name));
+      known.get(name) ?? tree.rows.map((row) => toListed(row, [name]));
     known.set(name, listed);
     return listed;
   }
@@ -283,9 +284,7 @@ function createTasks({
         asks && gate.reads("asana")
           ? await workspace(late).catch(failed)
           : workspace.peek();
-      return workspaceId
-        ? besideIn(workspaceId, await followed().catch(() => undefined))
-        : undefined;
+      return workspaceId ? besideIn(workspaceId, repositories()) : undefined;
     },
     async besideList(home, older) {
       if (home.tasks.tracker !== "asana") return;
@@ -294,7 +293,7 @@ function createTasks({
         gate.isPaused("tasks", keyOf(home))
           ? (workspace.peek() ?? "")
           : await workspace(older ? quietly : undefined),
-        home.repository,
+        [home.repository],
       );
     },
     explain: (error, what, readAt) => explain("Asana", error, { readAt, what }),
@@ -361,7 +360,7 @@ function createTasks({
           "This task is in the Meta section, which Ducky does not show.",
         );
       return {
-        ...toTask(row, home?.repository),
+        ...toTask(row, home?.repository ? [home.repository] : []),
         digest: digestOf(row.name, row.html_notes, row.notes),
       };
     },
@@ -382,5 +381,6 @@ function createTasks({
 }
 
 export default {
+  command,
   create: (tools) => ({ tasks: createTasks(tools) }),
 } satisfies Adapter;

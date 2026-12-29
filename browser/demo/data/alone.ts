@@ -33,7 +33,6 @@ export const source: SourceProject = {
   id: work + "/clock",
   name: "Clock",
   workspaceCount: 1,
-  canStart: false,
   workspaces: [{ id: "ws-12", name: "Main" }],
 };
 

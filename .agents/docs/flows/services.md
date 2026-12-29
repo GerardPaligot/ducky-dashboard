@@ -20,6 +20,17 @@ An account can have several workspaces, and Ducky reads one. `services/asana/wor
 
 Otherwise the search is refused, and the form asks the owner through `/api/task-places`. The choice is refused while a list uses the workspace. `places` in `lists` of a service gives this line its label, so another service can have it too.
 
+## How Asana is asked
+
+`services/ways.ts` has the way of each service now: the public command, a launcher of the owner with its skill, or unknown. The server and the page each have their own copy. The snapshot gives it to the page without the path of the launcher.
+
+1. `server/ways.ts` reads `services.asana.launcher` in `settings.json` at the start. Absent means that nobody decided. It then saves the launcher of the skill `asana-cli` when the database existed before, and `null`, the public command, when it did not. It does not look whether the launcher is there, because a problem of today must not become a choice.
+2. Settings that cannot be read give unknown. No command starts, nothing is saved, the prompts say not to read Asana, and each command and overview tries again.
+3. `server/sources/commands.ts` sends each command to the service that has its own `command`. `services/asana/command.ts` starts the launcher, or `asana-cli` with the variables of `server/sources/variables.ts`. One never replaces the other, also after a failure.
+4. After a failed sign-in, the public command runs once more, only if the shell gives other variables.
+
+The prompts of `services/asana/index.ts` follow the way. With a skill, their text must stay the same, because agents and stored launches have it.
+
 ## A change
 
 `changeServices` in `server/project-services.ts` makes every check before the first change, and again after the last wait.

@@ -1,3 +1,4 @@
+import { type Way } from "../services/ways.ts";
 import { type Git } from "./git.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
@@ -24,6 +25,8 @@ export interface Services extends Sources {
   // Shares each refresh between everything that asks. Tests change what the tools
   // answer between two requests, so without it each request reads again.
   shared?: boolean;
+  // How each service with a launcher is asked now, for the prompts that the page shows.
+  ways?: () => Record<string, Way>;
   // Absent when this server is not the live release.
   updates?: Updates;
 }

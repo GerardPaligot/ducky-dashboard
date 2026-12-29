@@ -113,6 +113,7 @@ await prove(async (tools) => {
       {
         type: "start",
         taskId: "123",
+        sourceId: "p1",
         orchestrator: "paseo",
         account: "one",
         requestId: mutations[1][1].requestId,
@@ -125,4 +126,61 @@ await prove(async (tools) => {
       },
     ],
   ]);
+});
+
+// The project of a run whose task belongs to none.
+await prove(async (tools) => {
+  const { page, base, map, dialog, button, narrow, fits, shot } = tools;
+  const synthetic = await answerOverview(page);
+  const [android] = synthetic.sources;
+  const asked = [];
+  const sent = [];
+  await page.route("**/api/**", (route) => {
+    const req = route.request();
+    if (req.url().includes("/api/accounts?"))
+      asked.push(new URL(req.url()).searchParams.get("project"));
+    if (!req.url().endsWith("/api/action")) return route.fallback();
+    sent.push(req.postDataJSON());
+    return route.fulfill({ json: { id: "example" } });
+  });
+  const project = dialog.getByRole("combobox", { name: /^Project/ });
+  const chosen = () => project.locator("option:checked").innerText();
+  const open = async () => {
+    await page.goto(base);
+    await tools.openTask("Synthetic task");
+    await tools.openMore();
+    await tools.newAgent.click();
+    await project.waitFor();
+  };
+  // Only one project needs no choice.
+  await open();
+  assert.equal(await chosen(), "Android");
+  assert.equal(await button("Start run").isDisabled(), false);
+
+  synthetic.sources = [
+    android,
+    { ...android, id: "p2", name: "Tools", orchestrators: ["orca"] },
+  ];
+  await open();
+  assert.equal(await chosen(), "Choose a project");
+  assert(await button("Start run").isDisabled());
+  await dialog.getByText("Choose a project.", { exact: true }).waitFor();
+  await shot("project-choice");
+  const text = dialog.getByRole("textbox").first();
+  await text.fill("Keep these words");
+  asked.length = 0;
+  await project.selectOption("Android");
+  // What the owner wrote stays, and so does the place on the page.
+  assert.equal(await text.inputValue(), "Keep these words");
+  assert(await project.evaluate((el) => el === document.activeElement));
+  await narrow();
+  assert(await fits(dialog));
+  await shot("project-phone");
+  await button("Start run").click();
+  await map.waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  assert(asked.length && asked.every((id) => id === "p1"));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].sourceId, "p1");
+  assert.match(sent[0].prompt, /Keep these words/);
 });

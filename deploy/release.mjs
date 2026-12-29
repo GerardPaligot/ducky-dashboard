@@ -56,11 +56,16 @@ import {
   repositoryName,
   sameRepository,
 } from "../shared/schema/updates.ts";
+import {
+  labels,
+  live,
+  load,
+  printed,
+  isLoaded,
+  readService as readFile,
+  unload,
+} from "./services.mjs";
 
-const label = "local.ducky.server";
-const domain = "gui/" + process.getuid();
-const plist = servicePlist(label);
-const live = join(homedir(), ".ducky");
 const releases = join(live, "releases");
 const ready = join(live, "ready");
 // A busy Mac can need minutes to start Ducky.
@@ -132,16 +137,12 @@ function point(name, commit) {
 }
 
 function readService() {
-  if (!existsSync(plist))
-    throw new Problem(
-      "Run npm run remote:setup first. It creates the service.",
-    );
-  const service = JSON.parse(
-    run("plutil", ["-convert", "json", "-o", "-", plist]),
-  );
+  const service = readFile("server");
+  if (!service)
+    throw new Problem("Run npm run setup first. It installs the service.");
   if (service.WorkingDirectory !== join(live, "current"))
     throw new Problem(
-      "The service does not start from ~/.ducky/current. Run npm run remote:setup again.",
+      "The service does not start from ~/.ducky/current. Run npm run setup again.",
     );
   return service;
 }
@@ -322,24 +323,8 @@ async function prepare(wanted, date, repository) {
   await build(fromGitHub(wanted, date, repository));
 }
 
-// What launchd says of the service. Undefined when it is not loaded.
-const printed = () => {
-  try {
-    return run("launchctl", ["print", `${domain}/${label}`], {
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    return;
-  }
-};
-const loaded = () => printed() !== undefined;
-const processOf = () => printed()?.match(/^\tpid = (\d+)$/m)?.[1];
-
-async function stop() {
-  if (!loaded()) return;
-  run("launchctl", ["bootout", `${domain}/${label}`], { stdio: "ignore" });
-  while (loaded()) await sleep(200);
-}
+const processOf = () => printed(labels.server)?.match(/^\tpid = (\d+)$/m)?.[1];
+const stop = () => unload(labels.server);
 
 const portOf = (service) => service.EnvironmentVariables?.DUCKY_PORT ?? 4179;
 
@@ -371,7 +356,7 @@ async function start(commit, service) {
   const log = service.StandardErrorPath ?? "";
   const from = existsSync(log) ? statSync(log).size : 0;
   point("current", commit);
-  run("launchctl", ["bootstrap", domain, plist], { stdio: "ignore" });
+  load("server");
   const port = portOf(service);
   const page = readFileSync(join(live, "current/dist/index.html"), "utf8");
   const began = Date.now();
@@ -553,6 +538,28 @@ async function useCopy(copy, commit, service) {
   }
 }
 
+// Only setup asks for it. It must also work after an installation that broke, so a missing
+// file or version is no problem.
+async function stopServices() {
+  commit = linked("current");
+  if (commit && isLoaded(labels.server)) {
+    let service;
+    try {
+      service = readFile("server");
+    } catch {
+      // Nobody can read it, and it goes.
+    }
+    const { DUCKY_PORT } = process.env;
+    await quiet(
+      service ?? { EnvironmentVariables: DUCKY_PORT ? { DUCKY_PORT } : {} },
+    );
+  }
+  finishAnyway();
+  for (const label of Object.values(labels)) await unload(label);
+  if (commit) writeProgress(live, commit, "done");
+  console.log("Ducky is stopped.");
+}
+
 // Each command finds its commit first, so that the progress names it.
 const commands = {
   latest: latestPassed,
@@ -571,6 +578,14 @@ const commands = {
       );
     return { commit };
   },
+  // Only setup asks for these two.
+  restart() {
+    const commit = linked("current");
+    if (!commit)
+      throw new Problem("No version is installed. Run npm run setup.");
+    return { commit };
+  },
+  stop: stopServices,
   restore(copy) {
     const folder = backupFolder(database(readService()));
     const copies = existsSync(folder) ? readdirSync(folder).sort() : [];
@@ -590,6 +605,32 @@ function keepFailure(message, { waited, request, output, tests }) {
   });
 }
 
+async function restart(commit, service) {
+  await quiet(service);
+  finishAnyway();
+  await start(commit, service);
+}
+
+async function change(...rest) {
+  const service = readService();
+  const target = await commands[command](...rest);
+  commit = target.commit;
+  if (target.files) await build(target);
+  // The same commit can have been prepared from the other repository.
+  if (target.repository)
+    describe(
+      join(existsSync(join(releases, commit)) ? releases : ready, commit),
+      { date: target.date, repository: target.repository },
+    );
+  const note = await (command === "restore"
+    ? useCopy(rest[0], commit, service)
+    : command === "restart"
+      ? restart(commit, service)
+      : activate(commit, service, command === "rollback"));
+  writeProgress(live, commit, "done", { message: note });
+  console.log([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
+}
+
 const [command = "latest", ...rest] = process.argv.slice(2);
 const background = command === "prepare";
 let lock;
@@ -604,21 +645,8 @@ try {
     if (!lock)
       throw new Problem("Another release is running. Nothing changed.");
     if (command === "update" || command === "rollback") [commit] = rest;
-    const service = readService();
-    const target = await commands[command](...rest);
-    commit = target.commit;
-    if (target.files) await build(target);
-    // The same commit can have been prepared from the other repository.
-    if (target.repository)
-      describe(
-        join(existsSync(join(releases, commit)) ? releases : ready, commit),
-        { date: target.date, repository: target.repository },
-      );
-    const note = await (command === "restore"
-      ? useCopy(rest[0], commit, service)
-      : activate(commit, service, command === "rollback"));
-    writeProgress(live, commit, "done", { message: note });
-    console.log([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
+    if (command === "stop") await stopServices();
+    else await change(...rest);
   }
 } catch (error) {
   const known = error instanceof Problem;

@@ -4,7 +4,7 @@ import type { Task, TaskSource } from "../shared/schema/tasks.ts";
 
 // Only `import type` for the files of Ducky, here and in the `index.ts` of a service. Node keeps
 // the other imports when it runs a script without a build, and the shared code imports these
-// files. The only other import is `zod`.
+// files. The only other imports are `zod` and `ways.ts`, which imports nothing.
 
 // What Ducky can use a service for. Each role has one contract, and a service has an entry
 // for each role that it does. This half is for the page and the server: words, IDs and
@@ -17,8 +17,18 @@ export interface Service {
   // The command that asks it, as the owner knows it, and what to check when it fails.
   command: string;
   access: string;
+  // What to say when the command is not there.
+  missing?: string;
   // Whether this is the command of the service.
   runs(command: string): boolean;
+  // The owner can choose another program that Ducky runs in place of the command, with the
+  // skill that the agents then use. `ways.ts` says which one it is now.
+  launcher?: {
+    // What every installation used before this was a setting. The command starts with "~/".
+    usual: { command: string; skill: string };
+    // What the public command finds in its environment, and the one that signs it in.
+    variables: { prefix: string; token: string };
+  };
   // It is an app on this computer, so its failures say nothing about the network.
   tool?: true;
   // What its command finds in its environment.

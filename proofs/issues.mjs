@@ -16,7 +16,6 @@ const browser = await chromium.launch({ channel: "chrome" });
 const source = (name) => ({
   id: "/work/" + name,
   name,
-  canStart: name === "app",
   repository: "Example/" + name,
   orchestrators: ["paseo"],
   workspaceCount: 1,
@@ -184,7 +183,7 @@ try {
   await openTask(page, mine.title);
   await button("Start").click();
   await openDetails(dialog);
-  await dialog.getByText(/origin\/HEAD of Example\/notes · notes/).waitFor();
+  await dialog.getByText(/origin\/HEAD of notes/).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
 

@@ -1,4 +1,4 @@
-import { hasCode, isWritten } from "../../shared/tasks.ts";
+import { isWritten } from "../../shared/tasks.ts";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
 import { codeName, codeOf } from "../../services/index.ts";
@@ -22,6 +22,7 @@ import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
 import { type UsedAccount } from "./Quotas.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
+import { runFrom, type RunPlace } from "./RunProject.tsx";
 import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
 import { RelatedOption } from "./TaskState.tsx";
 import { Team } from "./Team.tsx";
@@ -33,7 +34,7 @@ import { lessonProblem } from "../lib/lessons.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
-import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
+import { blockers, linkedTasks, type Entry } from "../lib/work.ts";
 import { redOf, repairUses } from "../../shared/health.ts";
 import {
   canFixFeedback,
@@ -104,6 +105,7 @@ type AgentProps = {
       entry: Entry;
       // The project of the task, when there is one. Its bots do the work.
       home?: DuckyProject;
+      place: RunPlace;
       submit: (value: Action) => void;
     }
 );
@@ -129,9 +131,11 @@ export function NewAgent(props: AgentProps) {
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
   const work = "work" in props ? props.work : undefined;
+  const outside = "place" in props ? props.place : undefined;
   const { data: overview, loading } = useDucky();
   // Without it, the run has no bot and the form asks for its work.
   const home = "home" in props ? props.home : project;
+  const from = runFrom(outside, entry, data, project ?? home);
   const source = draft?.source;
   const plan = draft?.plan;
   const challenge = draft?.challenge;
@@ -178,9 +182,6 @@ export function NewAgent(props: AgentProps) {
   const alone = fixing && reuse;
   // What the button that opened the form asks for, if it says it.
   const wanted = draft?.profile;
-  const place = project
-    ? { project: project.sourceId }
-    : { run: entry?.kind === "Task" ? entry.value.id : "" };
   const detail = useTask(work ? undefined : project, taskId);
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
@@ -201,7 +202,7 @@ export function NewAgent(props: AgentProps) {
   );
   const chosen = useBotChoice({
     sourceId: home?.sourceId,
-    place,
+    place: from.accounts,
     tools,
     enabled: !!home && !reuse && !existing.undecided,
     // The owner chooses between several, except for conflicts.
@@ -235,8 +236,8 @@ export function NewAgent(props: AgentProps) {
   const [opening] = useState(() => firstOrchestrator(tools));
   const run = useAgentChoice({
     tools,
-    place,
-    enabled: !home,
+    place: from.accounts,
+    enabled: !home && !!from.id,
     initial: () => startOfRun(plainUse, opening),
   });
   const choice = home ? chosen.choice : run;
@@ -245,7 +246,10 @@ export function NewAgent(props: AgentProps) {
     plan?.request.includeRelated ?? false,
   );
   const [instructions, setInstructions] = useState(
-    () => plan?.request.instructions ?? initialInstructions(entry),
+    () =>
+      plan?.request.instructions ??
+      outside?.kept.current ??
+      initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
   const settled = broken
@@ -340,18 +344,6 @@ export function NewAgent(props: AgentProps) {
     ...([project, request || undefined, design.on, plan] as const),
     task && [task],
   );
-  const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
-  const base = project
-    ? hasCode(project)
-      ? "origin/HEAD"
-      : "the default branch of this folder"
-    : bound
-      ? hasCode(bound)
-        ? `origin/HEAD of ${bound.repository} · ${bound.name}`
-        : `the default branch of ${bound.name}`
-      : entry?.kind === "Task" && data.projects?.length
-        ? "origin/develop, or origin/HEAD of the project this task belongs to"
-        : "origin/develop";
   const promptOf = (launch?: LaunchRequest | false) =>
     project && launch
       ? launchPrompt(launch, {
@@ -408,6 +400,7 @@ export function NewAgent(props: AgentProps) {
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
     [settled, settled],
+    [outside && !from.id, "Choose a project."],
     [existing.checking, "Looking for its author…"],
     [reuse && !agent, "Choose an agent."],
     [
@@ -461,7 +454,7 @@ export function NewAgent(props: AgentProps) {
   const reasonId = useId();
   // What waits for the owner in Details.
   const needs =
-    (!reuse && choice.problem) ||
+    (!reuse && from.id && choice.problem) ||
     (design.on && design.designer.choice.problem) ||
     clash ||
     (posting && poster.isError && "commenter") ||
@@ -493,7 +486,7 @@ export function NewAgent(props: AgentProps) {
       props.submit({
         ...global,
         type: "start",
-        sourceId: choice.accounts.query.data?.sourceId,
+        sourceId: from.id,
         prompt,
       });
   }
@@ -526,7 +519,7 @@ export function NewAgent(props: AgentProps) {
   const content = (
     <>
       <LaunchTitle
-        project={(home ?? bound)?.name}
+        project={from.name}
         number={number}
         pr={pr ?? sourcePR}
         task={target ?? (source || plan ? undefined : initialTask)}
@@ -561,6 +554,7 @@ export function NewAgent(props: AgentProps) {
         />
       )}
       <fieldset disabled={busy}>
+        {outside?.field}
         {asksTask && (
           <label>
             Task
@@ -670,11 +664,10 @@ export function NewAgent(props: AgentProps) {
               maxLength={
                 project ? instructionLimit.project : instructionLimit.global
               }
-              onChange={(e) =>
-                (design.on ? design.setDirection : setInstructions)(
-                  e.target.value,
-                )
-              }
+              onChange={({ target: { value } }) => {
+                if (outside) outside.kept.current = value;
+                (design.on ? design.setDirection : setInstructions)(value);
+              }}
             />
           </label>
         )}
@@ -693,7 +686,7 @@ export function NewAgent(props: AgentProps) {
               ? "It works in the worktree of the design."
               : reuse || worktree.id
                 ? undefined
-                : `New isolated worktree${sourcePR ? "" : " from " + base}${design.on ? ", for the design and then for the code" : ""}.`
+                : `New isolated worktree${sourcePR ? "" : " from " + from.base}${design.on ? ", for the design and then for the code" : ""}.`
           }
           first={open[0]?.id}
           needs={needs}

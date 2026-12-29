@@ -53,7 +53,7 @@ function reading(folder: string, answers: Read) {
     pace: createPace({ level: () => "normal" }),
     watched: (_, load) => load,
     linked: (load) => load,
-    followed: async () => undefined,
+    repositories: () => [],
     written: () => [],
     workspace: { get: () => undefined, save: () => {} },
   });
