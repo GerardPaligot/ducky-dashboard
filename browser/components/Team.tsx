@@ -174,7 +174,7 @@ export function Team({
           )}
           {quiet.length > 0 && (
             <p>
-              {namesOf(quiet)} {quiet.length > 1 ? "do" : "does"} not post on
+              {namesOf(quiet)} {quiet.length > 1 ? "do" : "does"} not post on{" "}
               {codeName()}.
             </p>
           )}

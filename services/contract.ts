@@ -2,8 +2,9 @@ import type { z } from "zod";
 import type { DuckyProject } from "../shared/schema/projects.ts";
 import type { Task, TaskSource } from "../shared/schema/tasks.ts";
 
-// Only `import type` here and in the `index.ts` of a service. Node keeps the other imports when
-// it runs a script without a build, and the shared code imports these files.
+// Only `import type` for the files of Ducky, here and in the `index.ts` of a service. Node keeps
+// the other imports when it runs a script without a build, and the shared code imports these
+// files. The only other import is `zod`.
 
 // What Ducky can use a service for. Each role has one contract, and a service has an entry
 // for each role that it does. This half is for the page and the server: words, IDs and

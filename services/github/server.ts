@@ -306,7 +306,10 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     wrote: writers.wroteIssue,
     settle,
     completes: createClosings(readIssue),
-    kept: { ...keeps(issueLists, issueAnswer), name: "issues" },
+    kept: {
+      ...keeps(issueLists, issueAnswer),
+      ...{ name: "issues", keyOf: ({ repository }) => repository },
+    },
   };
 
   async function readOpenPR(

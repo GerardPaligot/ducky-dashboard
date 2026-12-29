@@ -177,7 +177,10 @@ function Form({
           open={open.tasks}
           toggle={toggle("tasks")}
           tracker={tracker}
-          options={listServices().map((s) => [s.tracker, s.label])}
+          options={listServices(project.repository).map((s) => [
+            s.tracker,
+            s.label,
+          ])}
           onTracker={(next) => {
             setTracker(next);
             setOpened({ ...opened, tasks: true });

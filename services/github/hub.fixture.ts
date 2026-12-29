@@ -18,6 +18,9 @@ type Pull = {
   [field: string]: unknown;
 };
 
+// What GitHub says of an issue without links to others.
+const none = { nodes: [], totalCount: 0 };
+
 type Repository = Omit<Rows, "pulls"> & { pulls: Pull[]; issues: object[] };
 
 const at = "2026-01-01T00:00:00Z";
@@ -187,6 +190,7 @@ export function hub() {
         url: link(name, "issues", number),
         author: { login: "owner" },
         assignees: [],
+        ...{ blockedBy: none, blocking: none, subIssues: none },
       });
       repositories.set(name, {
         branch: { oid: sha("1"), state: "SUCCESS" },

@@ -37,7 +37,7 @@ export function requestLinks(
   const refs: References = new Map();
   // Those whose tasks are not in the repository first, because nobody mentions one of them
   // without a reason.
-  const named = taskServices().sort(
+  const named = taskServices().toSorted(
     (a, b) => Number(!!a.repositoryOf) - Number(!!b.repositoryOf),
   );
   const heading = headingOf(named);

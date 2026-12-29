@@ -44,6 +44,8 @@ const change = z.object({
 export type TaskRow = z.infer<typeof taskRow>;
 export type Change = z.infer<typeof change>;
 
+const none = { tasks: [], unchecked: 0 };
+
 // Ducky keeps the lists for the time that a page needs.
 const seconds = 60;
 
@@ -61,6 +63,9 @@ function create({ gate, read, watched }: Tools) {
     title: row.title,
     url: tasks!.words.url!(`${repository}/${row.number}`),
     completed: !row.open,
+    // It has no links between tasks and no subtasks.
+    relations: { blockedBy: none, blocking: none },
+    openSubtasks: 0,
   });
   const taskLists = byKey(
     watched("tasks", async (repository) =>
@@ -141,7 +146,10 @@ function create({ gate, read, watched }: Tools) {
       taskLists.forget(partsOf(id).repository);
       beside.forget(id);
     },
-    kept: { ...keeps(taskLists, z.array(taskRow)), name: "sample tasks" },
+    kept: {
+      ...keeps(taskLists, z.array(taskRow)),
+      ...{ name: "sample tasks", keyOf: ({ repository }) => repository },
+    },
   };
 
   // Every pull request, whatever its state.

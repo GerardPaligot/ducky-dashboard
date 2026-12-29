@@ -922,8 +922,10 @@ export function createSources(
             codeFor(project.repository).kept.name,
             project.repository,
           ]);
-        if (tasks?.pausedAt)
-          wanted.push([readsIn(project.tasks).kept.name, listKey(project)]);
+        if (tasks?.pausedAt) {
+          const { keyOf, name } = readsIn(project.tasks).kept;
+          wanted.push([name, keyOf(project)]);
+        }
         if (crashes?.pausedAt)
           for (const kind of kinds)
             wanted.push([reports.name, crashes.app + " " + kind]);

@@ -337,7 +337,9 @@ export function AddProjectChoices({
               onChange();
             }}
             options={[
-              ...listServices().map((s) => [s.tracker, s.label] as const),
+              ...listServices(repository).map(
+                (s) => [s.tracker, s.label] as const,
+              ),
               ["none", noTasks],
             ]}
             text={

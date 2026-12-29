@@ -1,5 +1,5 @@
 import { numberOf, pullAt, repositoryOf } from "../../shared/links.ts";
-import { codeOf } from "../../services/index.ts";
+import { codeServices } from "../../services/index.ts";
 import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
 import { type pages } from "../pages/index.ts";
@@ -114,7 +114,7 @@ export function worktreeRoute(): Omit<WorktreePlace, "projectId"> {
   if (kind === "task")
     return { taskId: item.includes("/") ? undefined : taskFromPath(item) };
   const [, repository, number] = item?.match(/^(.+)\/(\d+)$/) ?? [];
-  return repository && codeOf(repository).isRepository(repository)
+  return repository && codeServices().some((s) => s.isRepository(repository))
     ? { pull: pullAt(repository, number).toLowerCase() }
     : {};
 }

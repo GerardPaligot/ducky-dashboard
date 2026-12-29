@@ -1,9 +1,4 @@
-import {
-  agentServices,
-  codeServices,
-  crashServices,
-  taskServices,
-} from "../../services/index.ts";
+import { shownServices } from "../../services/index.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { serviceIds, type ServiceId } from "../../shared/schema/services.ts";
@@ -12,12 +7,9 @@ import { orchestratorId } from "../../shared/schema/tools.ts";
 import { serviceNames } from "../../shared/services.ts";
 
 // The notice that a page has for each service.
-export const noticeOf: Record<ServiceId, string> = {
-  ...Object.fromEntries(agentServices().map((s) => [s.id, s.id])),
-  ...Object.fromEntries(taskServices().map((s) => [s.id, s.errors])),
-  ...Object.fromEntries(codeServices().map((s) => [s.id, s.errors])),
-  ...Object.fromEntries(crashServices().map((s) => [s.id, s.errors])),
-};
+export const noticeOf: Record<ServiceId, string> = Object.fromEntries(
+  shownServices().map((s) => [s.id, s.errors]),
+);
 
 const isTool = (id: ServiceId) => orchestratorId.safeParse(id).success;
 

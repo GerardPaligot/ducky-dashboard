@@ -1,5 +1,5 @@
-import "./sample.fixture.ts";
 import "../testing/setup.ts";
+import "./sample.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { adapters } from "../server/adapters.ts";
@@ -150,6 +150,9 @@ for (const words of taskServices()) {
     const found = task.parse(listed.find((l) => l.task.id === id)?.task);
     assert.equal(found.url, url);
     assert.ok(!found.completed);
+    // Without them, the page says that Ducky could not read them.
+    assert.ok(found.relations ?? listed.find((l) => l.task.id === id)?.related);
+    assert.equal(typeof found.openSubtasks, "number");
     const own = await tasks.own(home, () => assert.fail("Nothing failed"));
     assert.ok(own.mine.has(id) && own.whole);
     assert.ok(tasks.last(home)!.some((t) => t.id === id));

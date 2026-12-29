@@ -72,6 +72,8 @@ export interface Kept {
 
 export interface TasksReads {
   // The list of a project in its order. A change passes no `late`, and gets the current one.
+  // A service without links between tasks gives empty `relations`, and one without subtasks
+  // gives 0 for `openSubtasks`. Without these, the page says that Ducky could not read them.
   list(
     home: Home,
     late?: Late,
@@ -147,8 +149,9 @@ export interface TasksReads {
     comment(id: string, body: string): Promise<string>;
     close(id: string): Promise<void>;
   };
-  // Its lists in the table of the paused answers. The name is stored.
-  kept: Kept & { name: string };
+  // Its lists in the table of the paused answers. The name and the keys are stored. A key has
+  // the form that the cache uses, which is not always the one of `keyOf` in its words.
+  kept: Kept & { name: string; keyOf(home: Home): string };
 }
 
 // An open pull request, whoever opened it.

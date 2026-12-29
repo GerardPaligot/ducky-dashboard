@@ -1,7 +1,8 @@
-import "../sample.fixture.ts";
 import "../../testing/setup.ts";
+import "../sample.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { upNext } from "../../browser/lib/next.ts";
 import { createSources } from "../../server/sources/index.ts";
 import {
   answer,
@@ -17,6 +18,7 @@ import {
   uuid,
   world,
 } from "../../server/workflows.fixture.ts";
+import { listServices, suggestedTracker } from "../../shared/tasks.ts";
 import { owner, repository, sampleHub } from "./hub.fixture.ts";
 
 const taskId = repository + "/1";
@@ -45,6 +47,10 @@ test("A task goes from its start to its merge in a service that Ducky does not k
     seen.tasks.map((task) => task.id),
     [1, 2, 3].map((number) => `${repository}/${number}`),
   );
+  // Its tasks block nothing and have no subtasks, which is no failed read.
+  const next = upNext(seen, new Set());
+  assert.equal(next.ready.length, 3);
+  assert.equal(next.incomplete, false);
 
   // The agent writes the code, then opens the pull request when Ducky asks for it.
   const request = await w.launch(w.approved());
@@ -90,6 +96,15 @@ test("A task goes from its start to its merge in a service that Ducky does not k
   );
   assert.equal(after.tasks.find((task) => task.id === taskId)?.completed, true);
   assert.deepEqual(after.prs, []);
+});
+
+test("The form offers the tasks of the service that has the repository", () => {
+  const offered = (name: string) => listServices(name).map((s) => s.tracker);
+  assert.deepEqual(offered(repository), ["sample", "asana"]);
+  assert.deepEqual(offered("example/app"), ["github", "asana"]);
+  assert.equal(suggestedTracker(repository, []), "sample");
+  assert.equal(suggestedTracker(repository, [{ tracker: "sample" }]), "asana");
+  assert.equal(suggestedTracker("example/app", []), "github");
 });
 
 test("A service that does not answer is a notice, and never an empty list", async (t) => {

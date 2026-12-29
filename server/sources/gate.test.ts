@@ -210,6 +210,30 @@ test("A pause keeps the last answers for the next start of Ducky", async (t) => 
   );
 });
 
+test("Paused tasks stay after a restart, also with an uppercase letter in the repository", async (t) => {
+  const w = world(t);
+  const uses = (pause: { pausedAt?: string }) =>
+    project("Example/App", github, { tasks: { source: github, ...pause } });
+  const before = await w.read([uses({})]);
+  assert.equal(before.tasks.length, 2);
+  const kept = JSON.parse(
+    JSON.stringify(w.sources.pausedAnswers([uses({ pausedAt })])),
+  );
+  // An earlier version of Ducky finds it with this key.
+  assert.deepEqual(
+    kept.map(({ key, name }: { key: string; name: string }) => [name, key]),
+    [["issues", "Example/App"]],
+  );
+  t.mock.timers.reset();
+  const next = world(t);
+  next.sources.restoreAnswers(kept);
+  const after = await next.read([uses({ pausedAt })]);
+  assert.deepEqual(
+    after.tasks.map((task) => task.id),
+    before.tasks.map((task) => task.id),
+  );
+});
+
 test("A paused list of Asana asks nothing while another list is read", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 10) });
   const answers = hub();

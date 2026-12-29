@@ -1,4 +1,4 @@
-import { tasksIn, tasksOf, taskServices } from "../services/index.ts";
+import { codeOf, tasksIn, tasksOf, taskServices } from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { taskId, type Task, type TaskSource } from "./schema/tasks.ts";
 
@@ -40,18 +40,19 @@ export function taskFromPath(segment: string) {
 
 export const shortName = (repository: string) => repository.split("/")[1];
 
-// The services that a project can choose, the one of its repository first.
-export const listServices = () =>
-  taskServices().sort(
-    (a, b) => Number(!!b.repositoryOf) - Number(!!a.repositoryOf),
-  );
+// The services that a project of this repository can choose. The list of a repository is only
+// at the service that has it, and comes first.
+export const listServices = (repository: string) =>
+  taskServices()
+    .filter((s) => !s.repositoryOf || s.folder === codeOf(repository).folder)
+    .sort((a, b) => Number(!!b.repositoryOf) - Number(!!a.repositoryOf));
 
 // Without the list of the repository, when the folder has that one already.
 export const suggestedTracker = (
   repository: string,
   taken: TaskSource[],
 ): Tracker => {
-  const all = listServices().filter(
+  const all = listServices(repository).filter(
     (s) => !s.repositoryOf || !taken.some(isRepositoryList),
   );
   return (all.find((s) => s.suits?.(repository)) ?? all[0]).tracker;
@@ -72,7 +73,7 @@ export const isRepositoryList = (source: TaskSource) =>
 
 // The list of the issues of a repository, for what needs one before there is a project.
 export function repositoryList() {
-  const { fromText, idIn, prompts, source } = listServices().find(
+  const { fromText, idIn, prompts, source } = taskServices().find(
     (s) => s.idIn && s.prompts.create,
   )!;
   return {

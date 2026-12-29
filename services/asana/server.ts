@@ -360,7 +360,7 @@ function createTasks({
     // Never cached, because a merge without a click can follow. It throws when it cannot
     // tell.
     wrote: async (id) => wroteTask(readAsana, id, await me()),
-    kept: { ...kept, name: "tree" },
+    kept: { ...kept, name: "tree", keyOf },
   };
 }
 

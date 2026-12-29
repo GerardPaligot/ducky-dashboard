@@ -1,8 +1,7 @@
 import {
   agentServices,
-  codeServices,
   crashServices,
-  taskServices,
+  shownServices,
 } from "../services/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import {
@@ -20,12 +19,9 @@ export const roleNames: Record<Role, string> = {
   crashes: "Crashes",
 };
 
-export const serviceNames: Record<ServiceId, string> = {
-  ...orchestratorNames,
-  ...Object.fromEntries(taskServices().map((s) => [s.id, s.label])),
-  ...Object.fromEntries(codeServices().map((s) => [s.id, s.name])),
-  ...Object.fromEntries(crashServices().map((s) => [s.id, s.name])),
-};
+export const serviceNames: Record<ServiceId, string> = Object.fromEntries(
+  shownServices().map((s) => [s.id, s.label]),
+);
 
 // A project with the services that its tasks and its repository say.
 export const withServices = <P extends Omit<DuckyProject, "id" | "services">>(

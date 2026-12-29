@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  codeServices,
-  crashServices,
-  taskServices,
-} from "../../services/index.ts";
+import { crashServices, shownServices } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
@@ -52,12 +48,7 @@ export type ProjectServices = z.infer<typeof projectServices>;
 
 // What the page calls each service of a role, in its order. The entries of a service in two
 // roles have two IDs.
-export const serviceIds = [
-  ...orchestratorId.options,
-  ...taskServices().map((s) => s.id),
-  ...codeServices().map((s) => s.id),
-  ...crashServices().map((s) => s.id),
-];
+export const serviceIds = shownServices().map((s) => s.id);
 
 export type ServiceId = string;
 
