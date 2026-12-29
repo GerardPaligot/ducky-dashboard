@@ -18,7 +18,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## What the agent can read
 
-- The findings of a [review in Ducky](reviews.md) come with their text, while Ducky still has it. The text of a comment on GitHub never goes through Ducky. The agent reads it with `gh`, and `readWith` writes the command: only the comments of the account of the owner that end with 🤖. A thread where a person wrote is not in the list.
+- The findings of a [review in Ducky](reviews.md) come with their text, while Ducky still has it. The text of a comment on GitHub never goes through Ducky. The agent reads it with `gh`, and `ownComments` in `services/github/index.ts` writes the command: only the comments of the account of the owner that end with 🤖. A thread where a person wrote is not in the list.
 - Its key opens `/api/lesson` and nothing else, only on this Mac, and only while the lesson works. The database has only its hash, in the table of the keys of the [final check](workflows.md).
 - Ducky does not lock its tools. As for a reviewer, the prompt says that it changes and posts nothing.
 

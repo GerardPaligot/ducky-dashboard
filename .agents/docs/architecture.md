@@ -44,11 +44,11 @@ Ducky uses a service for a role. The four roles are **agents**, **tasks**, **cod
 | `services/orca`         | Yes    |       |      |         |
 
 - The folder of a service has everything about it: its commands, addresses, IDs, labels, reasons of a failure, limits and sentences in the prompts.
-- `services/<folder>/index.ts` is the half for the page and the server. It has only words, IDs and addresses. `services/contract.ts` has its contract. Use only `import type` in both, and in `services/index.ts` for the contract.
+- `services/<folder>/index.ts` is the half for the page and the server. It has only words, IDs and addresses. `services/contract.ts` has its contract. Use only `import type` in both for the files of Ducky. The only other import is `zod`.
 - `services/<folder>/server.ts` is the half that runs commands. `server/sources/roles.ts` has its contract, except for the agents, where it is `Orchestrator` in `server/orchestrators/index.ts`. The page never loads this half.
 - `services/index.ts` is the only list. Its functions find the service: `tasksOf` and `codeOf` by the form of an ID, `tasksIn` by the list of a project, `toolOf` by an agent tool, `crashesOf` by an app.
 - What only some services can do is an optional part of the contract, such as `completes` or `stop`. The page asks if the part is there. It never compares a name.
-- `services/names.test.ts` fails when a file outside these folders names a service, reads its addresses, starts its command or compares its ID. Its short list says which files may, and why.
+- `services/names.test.ts` fails when a file of `browser/`, `server/` or `shared/` names a service, reads its addresses, starts its command or compares its ID. The tests, their data and the demo are free to. The list `allowed` in this test says which other files may, and why.
 
 ### To add a service
 
@@ -56,7 +56,7 @@ Ducky uses a service for a role. The four roles are **agents**, **tasks**, **cod
 2. Put its name in front of its IDs, as in `name:123`, so that `owns` can tell. Asana and GitHub keep their older forms, because they are stored.
 3. Add its line to `services/index.ts`. The page shows the services in this order.
 4. Add `cases.fixture.ts` to its folder, with false commands. `services/roles.test.ts` then tests its roles. Add its names to `services/names.test.ts`.
-5. If it has a logo, add it to `browser/components/ToolLogo.tsx` or `TrackerLogo.tsx`. Without one, the page shows its first letter.
+5. If it has a logo, add it to `browser/components/ToolLogo.tsx` or `TrackerLogo.tsx`, and its name to the entry of that file in `allowed` of `services/names.test.ts`. Without one, the page shows its first letter.
 
 ## A refresh
 
