@@ -162,7 +162,7 @@ export function createPlanner(
   // The plans that are ready together share one look at the agents too.
   const linked = new WeakMap<Catalog, ReturnType<Agents["linkedAgents"]>>();
 
-  // And what GitHub and Asana say, also a failure. The check just before a start has a
+  // And what the services say, also a failure. The check just before a start has a
   // new catalog, so it asks again, and does not wait behind the questions of the others.
   const newLook = () => ({
     answers: new Map<string, Promise<unknown>>(),
@@ -220,7 +220,7 @@ export function createPlanner(
   async function checkWork(
     request: ApprovedLaunch,
     catalog: Catalog,
-    // Whose answers of GitHub and the tracker are recent enough.
+    // Whose answers of the services are recent enough.
     answers = catalog,
   ): Promise<{
     verdict: Verdict;
@@ -265,7 +265,7 @@ export function createPlanner(
   }
 
   // Whether the work of an agent that writes code has a pull request, in any state. Undefined
-  // when GitHub does not answer.
+  // when the code service does not answer.
   async function hasPull(
     { projectId, requestId }: Assignment,
     { branch, prNumber }: Agent,
@@ -439,7 +439,8 @@ export function createPlanner(
           needsOwner(state) ? `“${title}” needs you first.` : undefined,
         );
     }
-    // Before GitHub is asked, or a long plan would ask for each step that waits.
+    // Before the code service is asked, or a long plan would ask for each step that
+    // waits.
     if (held) return held;
     const commits: string[] = [];
     for (const number of merges) {
@@ -493,7 +494,8 @@ export function createPlanner(
     return true;
   }
 
-  // Who works where. It costs a read of GitHub, so only a plan that has a place asks.
+  // Who works where. It costs a read of the code service, so only a plan that has a place
+  // asks.
   async function look(
     plan: Start,
     catalog: Catalog,

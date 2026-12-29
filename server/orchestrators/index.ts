@@ -533,7 +533,7 @@ export async function discover(
         other.workspace.id === agent.workspace.id &&
         ["running", "waiting"].includes(other.status),
     );
-  // Agents of projects that are not in Ducky count too, and a Paseo agent can work
+  // Agents of projects that are not in Ducky count too, and an agent can work
   // outside its workspace.
   const working: Busy[] = await Promise.all(
     answers.flatMap(({ agents, busy }) => [
@@ -634,7 +634,7 @@ export async function describeAgents(
     const { sourceId: _, crowded: __, parsableTitle, reusable, ...agent } = row;
     const path = paths[i];
     const local = refs.has(path);
-    // A Paseo agent can work outside its workspace, so only its folder counts.
+    // An agent can work outside its workspace, so only its folder counts.
     const checkout = checkouts.find((c) => c.refs.has(path));
     // The conversation of a task only reads there, so it is on no branch.
     const branch =
@@ -673,8 +673,8 @@ export const defaultBranch = (git: Git, cwd: string) =>
     );
   });
 
-// Brings the default branch up to date with GitHub, so that a new worktree has
-// the latest merge. Rejects when GitHub does not answer.
+// Brings the default branch up to date with the code service, so that a new worktree has
+// the latest merge. Rejects when the code service does not answer.
 export async function fetchDefault(
   git: Git,
   cwd: string,

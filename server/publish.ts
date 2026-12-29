@@ -21,7 +21,7 @@ import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import { type Git } from "./git.ts";
 import { NotStarted, real, type Catalog } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
-import { byKey, inBatches, type Late } from "./sources/cache.ts";
+import { byKey, inBatches, type LateIn } from "./sources/cache.ts";
 import { type ReviewedIn } from "./reviews.ts";
 import { alone, busy } from "./worktrees.ts";
 
@@ -146,7 +146,7 @@ export function examinerOf(git: Git) {
   return examiner;
 }
 
-// Finds the work that GitHub does not have, and the agent that can send it.
+// Finds the work that the code service does not have, and the agent that can send it.
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
 // not be read is in neither.
 export async function readWork(
@@ -160,7 +160,7 @@ export async function readWork(
     late,
     sending,
   }: {
-    late?: Late;
+    late?: LateIn;
     // For a request that is about to be sent. It must not block itself.
     sending?: { requestId: string };
   },
@@ -222,7 +222,12 @@ export async function readWork(
       const remote =
         changes || ahead
           ? await services
-              .readBranch(repository, branch, head, sending ? "fresh" : late)
+              .readBranch(
+                repository,
+                branch,
+                head,
+                sending ? "fresh" : late?.(repository),
+              )
               .catch(() => undefined)
           : { pushed: true };
       if (!changes && remote?.pushed) {

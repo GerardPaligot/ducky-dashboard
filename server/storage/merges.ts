@@ -22,7 +22,7 @@ export function openMerges(path: string) {
         "INSERT INTO merges (repository,method) VALUES (?,?) ON CONFLICT(repository) DO UPDATE SET method=excluded.method",
       ).run(repository.toLowerCase(), method);
     },
-    // Before the answer, because it can get lost after GitHub merged.
+    // Before the answer, because it can get lost after the code service merged.
     asked(repository: string) {
       db.prepare("INSERT OR REPLACE INTO mergeTimes VALUES (?,?)").run(
         repository.toLowerCase(),

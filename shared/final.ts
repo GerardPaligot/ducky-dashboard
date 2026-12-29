@@ -276,7 +276,7 @@ export const isTest = (path: string) =>
 // `*` stands for a part of a name, and `**` for any folders. A folder covers everything in
 // it, and a name without a `/` is one of any folder.
 export function matchesPath(pattern: string, path: string) {
-  // GitHub never writes the `./` that some paths begin with.
+  // The code service never writes the `./` that some paths begin with.
   const plain = pattern.replace(/^(\.(\/|$))+/u, "");
   const deep = plain.includes("/") ? plain : "**/" + plain;
   const parts = deep.replace(/\/$/u, "").split(/(\*\*\/|\*\*|\*)/u);

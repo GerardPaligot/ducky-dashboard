@@ -1043,7 +1043,8 @@ export function createRoadmaps(
     return ok();
   }
 
-  // The pull request from the branch of a step. Throws when GitHub does not answer.
+  // The pull request from the branch of a step. Throws when the code service does not
+  // answer.
   async function pullOf(step: Step, repository: string, fresh?: "fresh") {
     const { requestId } = step.launch;
     const known = step.pull ?? workflows.run(requestId)?.pull;
@@ -1168,7 +1169,7 @@ export function createRoadmaps(
           isAwaited("merged") ? "fresh" : undefined,
         );
       } catch {
-        // The end of its agent is certain, also without GitHub.
+        // The end of its agent is certain, also without the code service.
         const { state } = step;
         return {
           ...{ finished, pull: step.pull },
@@ -1221,7 +1222,7 @@ export function createRoadmaps(
       if (outcome && (finished || !isAwaited("finished")))
         return { kind: "ready" };
       if (turn.kind === "lost") return held(turn.reason);
-      // GitHub can show a new pull request late.
+      // The code service can show a new pull request late.
       if (!turn.rested) return { kind: "working" };
       if (turn.kind === "unsure") return held(turn.note);
       if (isAwaited("merged"))

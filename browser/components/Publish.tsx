@@ -13,7 +13,8 @@ import { type Entry } from "../lib/work.ts";
 export const canPublish = ({ status, unsent }: Agent) =>
   !!unsent && ["idle", "done"].includes(status);
 
-// Sends the work of an agent to GitHub, and says what became of the last request.
+// Sends the work of an agent to the code service, and says what became of the last
+// request.
 export function Publish({
   agent,
   data,

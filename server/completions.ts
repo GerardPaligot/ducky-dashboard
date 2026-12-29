@@ -139,7 +139,7 @@ const keptFor = 90 * 24 * 60 * 60_000;
 // How much of a long text of an ended task the pages always have.
 const cutAt = 200;
 
-// How long Ducky tries to complete an issue when GitHub does not answer.
+// How long Ducky tries to complete an issue when the code service does not answer.
 const triesFor = 60 * 60_000;
 
 const callsSomebody =

@@ -46,7 +46,7 @@ import { type LessonEngine } from "./lessons.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { type Services } from "./services.ts";
-import { inBatches, type Late } from "./sources/cache.ts";
+import { inBatches, type LateIn } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
@@ -370,9 +370,12 @@ export function createSnapshots(
       visible,
       restingTasks(visible, assignments),
     );
-    let lateOutcomes: string | undefined;
-    const late: Late = (error, readAt) => {
-      lateOutcomes ??= explain("GitHub", error, { readAt });
+    // By the place of the notice.
+    const lateOutcomes = new Map<string, string>();
+    const late: LateIn = (repository) => (error, readAt) => {
+      const { errors, name } = codeOf(repository);
+      if (!lateOutcomes.has(errors))
+        lateOutcomes.set(errors, explain(name, error, { readAt }));
     };
     const [data, { unsent, sent }, checked] = await Promise.all([
       reading,
@@ -407,7 +410,7 @@ export function createSnapshots(
         )
         .map((a) =>
           services
-            .readAssignedPR(a.prRepository!, a.prNumber!, late)
+            .readAssignedPR(a.prRepository!, a.prNumber!, late(a.prRepository!))
             .catch((error: unknown) => {
               if (error instanceof Paused) return;
               const { errors: place, name } = codeOf(a.prRepository);
@@ -481,7 +484,7 @@ export function createSnapshots(
       },
     );
     data.errors.findings ??= lateFindings;
-    data.errors.github ??= lateOutcomes;
+    for (const [place, problem] of lateOutcomes) data.errors[place] ??= problem;
     const { data: result, unchecked } = await withUnlistedPRs({
       ...data,
       prs,

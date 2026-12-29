@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { id, resourceId, text } from "./basics.ts";
 
-// The work of an agent that GitHub does not have.
+// The work of an agent that the code service does not have.
 export const unsent = z.object({
   repository: text,
   branch: text,
@@ -22,7 +22,7 @@ export const unsent = z.object({
 
 export type Unsent = z.infer<typeof unsent>;
 
-// A request to an agent to send its work to GitHub.
+// A request to an agent to send its work to the code service.
 export const publishRequest = z.strictObject({
   requestId: z.uuid(),
   agentId: id,
@@ -47,7 +47,7 @@ export const publication = z.object({
   createdAt: text,
   // The `updatedAt` of the agent when the request was sent.
   previousUpdate: text,
-  // Set once GitHub had the work after this request.
+  // Set once the code service had the work after this request.
   done: z.boolean().optional(),
 });
 

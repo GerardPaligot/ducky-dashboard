@@ -3,6 +3,7 @@ import { z } from "zod";
 import { graphql } from "./api.ts";
 import { readHealth } from "./health.ts";
 import { type Read } from "../../server/sources/run.ts";
+import { type MainCommit } from "../../server/updates.ts";
 
 // The repository that Ducky itself comes from, not the one it follows.
 export const ownRepository = z
@@ -83,15 +84,7 @@ export async function readMain(read: Read) {
     await graphql(read, ownRepository, fields, "Updates"),
   ).data.repository.object.history;
   const known = new Map(nodes.map((node) => [node.oid, node]));
-  const main: {
-    commit: string;
-    date: string;
-    title: string;
-    url?: string;
-    ci: "passed" | "failed" | "pending" | "none";
-    services?: string;
-    gateway?: string;
-  }[] = [];
+  const main: MainCommit[] = [];
   for (
     let node: (typeof nodes)[number] | undefined = nodes[0];
     node;
@@ -121,5 +114,3 @@ export async function readMain(read: Read) {
   }
   return main;
 }
-
-export type MainCommit = Awaited<ReturnType<typeof readMain>>[number];

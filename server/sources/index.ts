@@ -223,7 +223,7 @@ export function createSources(
     1024,
   );
   // The key is the app, a space and the kind of its reports.
-  const vitals = byKey((key: string) => {
+  const crashReports = byKey((key: string) => {
     const [app, kind] = key.split(" ");
     const load = async () => {
       gate.check("crashes", app);
@@ -237,7 +237,7 @@ export function createSources(
       const [app, id] = key.split(" ");
       gate.check("crashes", app);
       const found = kinds
-        .flatMap((kind) => vitals.peek(app + " " + kind) ?? [])
+        .flatMap((kind) => crashReports.peek(app + " " + kind) ?? [])
         .find((report) => report.id === id);
       if (!found) throw Error("Unknown issue");
       return crashesFor(app).trace(found);
@@ -562,7 +562,7 @@ export function createSources(
       ...([reading, "crashes", app] as const),
       () => {
         const times = kinds.flatMap(
-          (kind) => vitals.readAt(app + " " + kind) ?? [],
+          (kind) => crashReports.readAt(app + " " + kind) ?? [],
         );
         return times.length ? Math.min(...times) : undefined;
       },
@@ -570,7 +570,7 @@ export function createSources(
         (
           await Promise.all(
             kinds.map((kind) =>
-              vitals(
+              crashReports(
                 app + " " + kind,
                 lateIn(own, place, (error, readAt) =>
                   explain(error, app, readAt),
@@ -883,7 +883,7 @@ export function createSources(
     };
   }
   // What a page still shows of a paused service, by the name of its cache.
-  const reports = { ...keeps(vitals, z.array(issue)), name: "reports" };
+  const reports = { ...keeps(crashReports, z.array(issue)), name: "reports" };
   const caches = new Map<string, Kept>(
     [
       reports,

@@ -25,20 +25,21 @@ import { canGoOn } from "./turns.ts";
 import { alone } from "./worktrees.ts";
 import { type Turn } from "./workflows.ts";
 
-// GitHub starts the CI of a new commit after some seconds. Without any after this time,
-// the pull request has none.
+// The code service starts the CI of a new commit after some seconds. Without any after
+// this time, the pull request has none.
 const ciStarts = 2 * 60_000;
 
-// After a merge, GitHub still gives its old answer about the conflicts of the others.
+// After a merge, the code service still gives its old answer about the conflicts of the
+// others.
 const settles = 60_000;
 
-// GitHub has decided long before, so nothing comes any more.
+// The code service has decided long before, so nothing comes any more.
 const decidesWithin = 30 * 60_000;
 
 // What passes by itself takes less. A computer that runs CI can be off for a night.
 export const waitsFor = 24 * 60 * 60_000;
 
-// An answer of GitHub can get lost several times.
+// An answer of the code service can get lost several times.
 const attempts = 3;
 
 export const undecided = `${codeName()} has not decided if the pull request has conflicts. Ducky waits.`;
@@ -74,7 +75,8 @@ export type FinalFacts = {
   merges: boolean;
   // When Ducky last asked for a merge in this repository.
   mergedAt?: string;
-  // When the default branch last held back this merge, or the limit of GitHub all of it.
+  // When the default branch last held back this merge, or the limit of the code service
+  // all of it.
   heldAt?: number;
 };
 
@@ -198,7 +200,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (turn.kind === "lost" && turn.hidden && (acts || moved))
     return { kind: "wait", hidden: turn.hidden, agent: true };
   if (moved) return note({ kind: "outdated", at: new Date(now).toISOString() });
-  // GitHub can show a push late.
+  // The code service can show a push late.
   if (acts && "rested" in turn && !turn.rested)
     if (state.kind === "sent" || turn.kind === "unsure")
       return { kind: "wait", agent: true };
@@ -326,8 +328,8 @@ export const mergeChecked = (
         passes: false,
       };
     try {
-      // Before the rest, because GitHub protects only the commit. The comments, CI and the
-      // base branch have to be the last things that Ducky reads.
+      // Before the rest, because the code service protects only the commit. The comments,
+      // CI and the base branch have to be the last things that Ducky reads.
       const files = await services
         .readChangedFiles(repository, numberOf(url))
         .catch(() => {

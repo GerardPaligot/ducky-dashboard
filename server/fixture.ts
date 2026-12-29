@@ -29,7 +29,7 @@ export function paseoProviders(args: string[], signedOut: string[] = []) {
   };
 }
 
-// GitHub's answer for the commits of main, newest first. Each is a day older.
+// The code service's answer for the commits of main, newest first. Each is a day older.
 export const mainAnswer = (
   commits: {
     oid: string;

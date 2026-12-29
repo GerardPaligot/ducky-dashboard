@@ -94,7 +94,7 @@ export function reviewedIn({
   projects,
   workflows,
 }: Pick<Stores, "local" | "projects" | "workflows">) {
-  // Only once some work is not on GitHub, because this reads every workflow.
+  // Only once some work is not on the code service, because this reads every workflow.
   let runs: Run[] | undefined;
   return (sourceId: string, branch: string) => {
     runs ??= workflows.runs().filter((r) => r.next.local);
@@ -193,7 +193,7 @@ const states: Record<string, ChangedFile["status"]> = {
   ...{ A: "added", D: "removed" },
 };
 
-// What a change has, without GitHub.
+// What a change has, without the code service.
 export async function readFiles(
   git: Git,
   sourceId: string,

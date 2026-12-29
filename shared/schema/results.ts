@@ -78,8 +78,8 @@ export const resultStep = z.object({
   waited: waits,
   // How long its questions waited for the owner. It did not work meanwhile.
   asked: time,
-  // Only for a review. `known` when Ducky read GitHub after its end, and nothing there
-  // lacks the name of its bot. `private` when it posts nothing.
+  // Only for a review. `known` when Ducky read the code service after its end, and
+  // nothing there lacks the name of its bot. `private` when it posts nothing.
   findings: z.enum(["known", "unsure", "private"]).optional(),
   // Absent for one that did not start. Without an amount and tokens, it is unknown.
   cost: z.object({ known: cost.optional() }).optional(),
@@ -91,7 +91,7 @@ export const resultFinding = z.object({
   // The first comment of its thread, or a place in the text of a review.
   id: text,
   pull: pullNumber,
-  // On GitHub.
+  // Its address on the code service.
   url: text,
   // The launch that wrote it. Absent when Ducky does not know.
   stepId: text.optional(),
@@ -201,7 +201,7 @@ export type ResultCause = z.infer<typeof resultCause>;
 export const results = z.object({
   // Only the final checks can be from before this moment.
   since: at,
-  // `owner/name` on GitHub.
+  // Its name, such as `owner/name`.
   repository: text,
   steps: z.array(resultStep),
   findings: z.array(resultFinding),

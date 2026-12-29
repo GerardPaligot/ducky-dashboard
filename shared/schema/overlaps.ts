@@ -6,7 +6,7 @@ const side = z.object({
   item: text,
   // The tasks that the work is for. A pull request can have none.
   taskIds: z.array(text),
-  // Its worktree has newer work than GitHub, so that work was compared.
+  // Its worktree has newer work than the code service, so that work was compared.
   local: z.boolean().optional(),
 });
 

@@ -14,7 +14,7 @@ import { alone } from "./worktrees.ts";
 
 const nothing = " Nothing was merged.";
 
-// Waiting can end it, or Ducky decides again from what GitHub has now.
+// Waiting can end it, or Ducky decides again from what the code service has now.
 export class NotYet extends Refusal {}
 
 const changed = () =>
@@ -30,7 +30,7 @@ type Facts = Awaited<ReturnType<Services["readMergeFacts"]>>;
 const settle = (services: Services, { url, closes }: Facts) =>
   services.settleMerge(url, closes);
 
-// Reads GitHub again and decides if Ducky can merge what it finds there.
+// Reads the code service again and decides if Ducky can merge what it finds there.
 async function check(services: Services, url: string, facts: Facts) {
   if (facts.state === "CLOSED") throw closed();
   const pr = await services.readOpenPR(...target(url)).catch(unreadable(url));
@@ -103,8 +103,8 @@ export async function offerMerge(
   });
 }
 
-// GitHub says if a pull request is merged, so a repeated request finds the merge
-// of the first one and succeeds.
+// The code service says if a pull request is merged, so a repeated request finds the
+// merge of the first one and succeeds.
 export const merge = (
   services: Services,
   merges: Stores["merges"],
@@ -144,7 +144,7 @@ export const merge = (
       await services.mergePull(...target(url), method, head);
       settle(services, facts);
     } catch (error) {
-      // gh can fail, or stop waiting, after GitHub merged.
+      // The command can fail, or stop waiting, after the merge.
       const now = await services.readMergeFacts(...target(url)).catch(() => {
         throw new NotYet(
           502,

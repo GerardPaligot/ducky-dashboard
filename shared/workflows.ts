@@ -560,7 +560,8 @@ export function stepsAfter(
     workflow.conflicts === author
       ? byAuthor(first, "conflict-fixer")
       : solver && byBot(first, solver, "conflict-fixer");
-  // Without comments on GitHub, there is nothing to send. Ducky gets every finding.
+  // Without comments on the code service, there is nothing to send. Ducky gets every
+  // finding.
   const posts = !!inDucky || reviewers.some((bot) => bot.comments);
   return {
     ...(inDucky && {
@@ -1097,7 +1098,7 @@ export function mergerOf(run: Pick<ShownRun, "checks">) {
   return state?.kind === "merged" ? state.by : undefined;
 }
 
-// Whether its bots work on it in Ducky, and GitHub has nothing of it yet.
+// Whether its bots work on it in Ducky, and the code service has nothing of it yet.
 export const isReviewedHere = ({
   local,
   pull,

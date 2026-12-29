@@ -2,7 +2,7 @@ import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { orchestratorId, provider } from "./tools.ts";
 
-// A provider ID in Paseo. In Orca, an account ID or "system" for its default.
+// The ID that the tool gives to an account.
 export const accountId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
 
 const account = z.object({

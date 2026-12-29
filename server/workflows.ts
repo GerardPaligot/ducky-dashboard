@@ -194,7 +194,7 @@ export type Turn =
   // Or it may work, or it did not start yet. `unread` when its tool does not answer.
   // `asks` when it waits for an answer inside its turn, and its tool can give it one.
   | { kind: "working"; note?: string; unread?: true; asks?: Asking }
-  // `rested` once GitHub has had the time to show its work.
+  // `rested` once the code service has had the time to show its work.
   | { kind: "done"; rested: boolean }
   // It is at rest, and its tool cannot tell how it ended.
   | { kind: "unsure"; rested: boolean; note: string }
@@ -230,7 +230,7 @@ export type Pull = {
   branch?: string;
   head?: string;
   draft?: boolean;
-  // Absent while GitHub has not decided.
+  // Absent while the code service has not decided.
   conflicts?: boolean;
   // The commit of its base branch, and the name of that branch.
   base?: string;
@@ -254,7 +254,7 @@ type Found = {
   inText: boolean;
 };
 
-// "unread" when GitHub did not answer.
+// "unread" when the code service did not answer.
 export type Facts = {
   now: number;
   // When its project went on after its last pause, or now while it is paused.
@@ -380,7 +380,7 @@ const outcome = ({ inText, unresolved }: Found, reviews: Review[]) => ({
       .join(" ") || undefined,
 });
 
-// Where to read the reviews that are not on GitHub.
+// Where to read the reviews that are not on the code service.
 const unposted = (reviews: Review[]) =>
   reviews
     .filter((r) => !r.posts)
@@ -620,7 +620,8 @@ export function decide(run: Run, facts: Facts): Decided {
   const found =
     next.conflicts &&
     pull &&
-    // An agent of the final check ends first, and that check waits for GitHub itself.
+    // An agent of the final check ends first, and that check waits for the code service
+    // itself.
     !final?.working &&
     !(final && pull.conflicts === undefined) &&
     // Never between two reviews.
@@ -706,8 +707,8 @@ function follow(run: Run, facts: Facts): Decision {
     if (!pull || !findings || findings === "unread") return wait(step, noCode);
     if (findings.head !== reviewed) return moved;
     const { open } = findings;
-    // GitHub can show a new comment late. With several reviewers, those of one do not
-    // say that the others arrived.
+    // The code service can show a new comment late. With several reviewers, those of one
+    // do not say that the others arrived.
     if (
       (!open.length || posting.length > 1) &&
       posting.some(({ turn }) => turn.kind === "done" && !turn.rested)
@@ -760,13 +761,13 @@ function follow(run: Run, facts: Facts): Decision {
     !(pull && past) && pending(run, step, code, asked ? "open" : "code");
   if (held) return held;
   if (!pull) {
-    // Its agent opens the pull request itself, and GitHub can show it late. Without this
-    // wait, Ducky would ask for another one.
+    // Its agent opens the pull request itself, and the code service can show it late.
+    // Without this wait, Ducky would ask for another one.
     if (opensItself(run) && !asked && "rested" in code && !code.rested)
       return wait("open");
     if (!next.open || asked) {
-      // GitHub can show a new pull request late. While the owner is asked, nothing
-      // happened since.
+      // The code service can show a new pull request late. While the owner is asked,
+      // nothing happened since.
       if (
         at === "open" &&
         !("you" in state) &&
@@ -836,7 +837,7 @@ export type Starting = {
   agentId?: string;
   talk?: true;
   launcher: Launcher;
-  // Absent for a blocked agent, whose start reads nothing from GitHub.
+  // Absent for a blocked agent, whose start reads nothing from the code service.
   readsCode?: true;
   // It shares the worktree of its design, whose branch exists already.
   placed?: true;
@@ -889,8 +890,8 @@ export function createWorkflows(
     posts: !!comments,
   });
 
-  // When the default branch or the limit of GitHub last held back each workflow. That time
-  // does not count as a wait that lasts too long.
+  // When the default branch or the limit of the code service last held back each
+  // workflow. That time does not count as a wait that lasts too long.
   const heldAt = new Map<string, number>();
 
   const unchecked = () => unanswered(services);
@@ -1064,7 +1065,7 @@ export function createWorkflows(
       );
     const turn = async (record: Assignment): Promise<Turn> => {
       const found = await turnOf(record, catalog);
-      // The owner can archive it, and GitHub has what it did.
+      // The owner can archive it, and the code service has what it did.
       return (found.kind === "lost" && found.gone) ||
         (found.kind === "unsure" && found.rested)
         ? { kind: "done", rested: true }
@@ -1756,7 +1757,7 @@ export function createWorkflows(
       if (full) return queue(full);
       if (late) return hold(late);
       const error = "error" in body ? body.error : "The start was refused.";
-      // Everything is on GitHub, so the pull request may be opening by hand.
+      // Everything is on the code service, so the pull request may be opening by hand.
       if (status === 409 && error === nothingToSend)
         return {
           ...wait(step, noWork, true),
@@ -1942,9 +1943,9 @@ export function createWorkflows(
           ? 1
           : 0;
 
-  // Which reviewers this commit does not need. Undefined when GitHub has another one now,
-  // or gives no answer until its limit ends. Without an answer about every file, all of
-  // them review.
+  // Which reviewers this commit does not need. Undefined when the code service has
+  // another one now, or gives no answer until its limit ends. Without an answer about
+  // every file, all of them review.
   async function findSkipped(
     { projectId, rules = {} }: Run,
     { head, number }: Pull,
@@ -2321,7 +2322,8 @@ export function createWorkflows(
       return;
     }
     const facts = await readFacts(run, catalog);
-    // The time until GitHub answers again does not count as a wait that lasts too long.
+    // The time until the code service answers again does not count as a wait that lasts
+    // too long.
     if (services.limits.held()) heldAt.set(run.id, checkedAt);
     let { decision, result }: Decided =
       back && !facts.pull && !facts.project
@@ -2468,7 +2470,7 @@ export function createWorkflows(
     // What a crash must not lose. The other starts would pass in front without the queue.
     const atFinal = () =>
       change({ ...wait("final"), queue: queueAt(run, "final") });
-    // The reviewers of a commit that GitHub does not have.
+    // The reviewers of a commit that the code service does not have.
     const reviewHere = async () => {
       change({ ...wait("review"), queue: queueAt(run, "review") });
       const { commit = "", start = "" } = run.local ?? {};
@@ -2717,7 +2719,8 @@ export function createWorkflows(
   }
 
   // The ready workflows whose pull request has conflicts, or a commit that was not
-  // checked, in the answer that the pages share. So the others ask GitHub for nothing.
+  // checked, in the answer that the pages share. So the others ask the code service for
+  // nothing.
   async function woken(runs: Run[]) {
     // Another review of the task can find more after the others.
     const more = runs.filter(

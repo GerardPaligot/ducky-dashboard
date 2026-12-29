@@ -1,12 +1,12 @@
 import { useId } from "react";
 import { placeNames, reviewPlaceOf } from "../../shared/local.ts";
-import { type ReviewPlace } from "../../shared/schema/local.ts";
+import { onPull, type ReviewPlace } from "../../shared/schema/local.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 
 const notes: Record<ReviewPlace["in"], string> = {
-  github:
+  [onPull]:
     "The pull request opens as soon as the code is written, and your team sees each comment of the bots on it.",
   ducky:
     "The bots review and fix the work on this Mac first, so your team gets one finished pull request, and CI starts later.",

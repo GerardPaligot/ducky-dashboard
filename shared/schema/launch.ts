@@ -189,7 +189,7 @@ export const assignment = z.object({
   // has listed the new one since.
   agentsBefore: z.array(resourceId).optional(),
   listed: z.boolean().optional(),
-  // GitHub showed no conflict after this fix, so a later conflict is a new one.
+  // The code service showed no conflict after this fix, so a later conflict is a new one.
   done: z.boolean().optional(),
   // Set when Ducky started it from a plan, without a click.
   planned: z.boolean().optional(),

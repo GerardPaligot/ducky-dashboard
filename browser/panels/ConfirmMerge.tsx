@@ -187,7 +187,7 @@ function ConfirmMerge({ pr, source }: Props) {
   );
 }
 
-// What GitHub said about it, and which agents are not done with it.
+// What the code service said about it, and which agents are not done with it.
 function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
   const { data } = useDucky();
   const { base, closes, commits, files, unresolved } = offer;

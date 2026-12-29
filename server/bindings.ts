@@ -193,7 +193,7 @@ export async function bindProject(
       ));
   else {
     const slug = createHash("sha256")
-      // Paseo starts from an existing branch of the same name instead of the base.
+      // A tool can start from an existing branch of the same name instead of the base.
       .update(
         [root, tasks.id ?? tasks.tracker, stale?.workspaceId ?? ""].join("\0"),
       )

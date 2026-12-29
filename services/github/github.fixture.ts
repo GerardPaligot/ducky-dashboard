@@ -1,4 +1,4 @@
-// Answers the questions of pulls.ts and github-issues.ts as GitHub does, from short rows.
+// Answers the questions of pulls.ts and issues.ts as GitHub does, from short rows.
 // A list of a row can be a plain array, and what a test does not say has a usual value.
 type Row = { number: number; url: string; [field: string]: unknown };
 

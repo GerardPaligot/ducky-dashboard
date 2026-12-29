@@ -5,7 +5,9 @@ import { commitId, resourceId, text } from "./basics.ts";
 
 // "github" is from before the services and is stored. It means the pull request, in whatever
 // service has it.
-export const reviewPlaces = ["github", "ducky"] as const;
+export const onPull = "github";
+
+const reviewPlaces = [onPull, "ducky"] as const;
 
 // Where the bots review in a checkout. Not a part of its workflow, because an older
 // release refuses one with another field.

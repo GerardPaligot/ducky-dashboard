@@ -115,7 +115,7 @@ export const completionEvent = z.discriminatedUnion("kind", [
     ...{ kind: z.literal("approved"), at },
     comment: z.string().max(resultLimit * 2),
   }),
-  // Ducky asked GitHub to close it, which can have happened.
+  // Ducky asked the code service to close it, which can have happened.
   z.object({ kind: z.literal("closing"), at }),
   z.object({
     ...{ kind: z.literal("completed"), at },

@@ -38,7 +38,7 @@ export function repairProblem(
     return `${now.branch} has a new commit. Close this form, then open it again.`;
 }
 
-// Whether GitHub can run the checks of this commit again.
+// Whether the code service can run the checks of this commit again.
 export const canRerun = (asked: Health, data: Snapshot) => {
   const now = healthOf(asked.repository, data);
   return (
@@ -48,7 +48,7 @@ export const canRerun = (asked: Health, data: Snapshot) => {
   );
 };
 
-// What Ducky knows once GitHub accepted to run them.
+// What Ducky knows once the code service accepted to run them.
 export const withRerun = (data: Snapshot, commit: string): Snapshot => ({
   ...data,
   health: data.health?.map((h) =>

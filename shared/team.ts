@@ -255,7 +255,7 @@ export function whatStarts(
     ...(review.length
       ? [`starts ${review.length} ${review.length > 1 ? "reviews" : "review"}`]
       : []),
-    // Without a review on GitHub, there is nothing to fix.
+    // Without a review on the code service, there is nothing to fix.
     ...(fix && bots.some((b) => b.comments && review.includes(b.id))
       ? ["asks for the fix of the findings"]
       : []),

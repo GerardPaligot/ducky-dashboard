@@ -50,18 +50,19 @@ import { type Move } from "./storage/workflows.ts";
 // Conversations are no step of the work.
 const noWork: ProfileId[] = [...chatJobs, talkJob];
 
-// GitHub is asked again after a failure, each time later.
+// The code service is asked again after a failure, each time later.
 const retryAfter = 10 * 60_000;
 
 const day = 24 * 60 * 60_000;
 
-// A review can still show on GitHub this long after its agent ended.
+// A review can still show on the code service this long after its agent ended.
 const showsWithin = 2 * 60_000;
 
 const urlOf = (repository: string, number: number) =>
   pullAt(repository, number).toLowerCase();
 
-// Where to read a finding. One of Ducky has no place on GitHub but its pull request.
+// Where to read a finding. One of Ducky has no place on the code service but its pull
+// request.
 const pullsOf = (url: string) => codeOf(repositoryOf(url)).pull;
 
 const linkTo = (
@@ -94,7 +95,7 @@ const toSaved = (finding: LocalFinding): SavedFinding => ({
   commit: finding.answer?.kind === "fixed" ? finding.answer.commit : undefined,
 });
 
-// What Ducky keeps of the findings that GitHub has now.
+// What Ducky keeps of the findings that the code service has now.
 function toSave({ texts = [], threads }: Findings) {
   const threaded = threads.flatMap((thread): SavedFinding[] => {
     const { at, fix, id, launch } = thread;
@@ -801,8 +802,9 @@ export function createResults(
 
   return {
     judge,
-    // What the final check has to judge. It reads GitHub, so that nothing is missing, unless
-    // `stamp` says that the pull request did not change since the last time.
+    // What the final check has to judge. It reads the code service, so that nothing is
+    // missing, unless `stamp` says that the pull request did not change since the last
+    // time.
     async toJudge(
       run: Run,
       { repository, sourceId }: DuckyProject,

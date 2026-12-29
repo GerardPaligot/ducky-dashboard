@@ -12,7 +12,6 @@ import {
   type UpdateStatus,
 } from "../shared/schema/updates.ts";
 import { cached } from "./sources/cache.ts";
-import { type MainCommit } from "../services/github/main.ts";
 import { type AllLimits } from "./sources/limits.ts";
 import { copyNeeded } from "./storage/backups.ts";
 import {
@@ -31,6 +30,17 @@ import {
   updateLabel,
   writeProgress,
 } from "./storage/release.ts";
+
+// One commit of the main branch of Ducky itself, with the state of its checks.
+export interface MainCommit {
+  commit: string;
+  date: string;
+  title: string;
+  url?: string;
+  ci: "passed" | "failed" | "pending" | "none";
+  services?: string;
+  gateway?: string;
+}
 
 const short = (commit: string) => commit.slice(0, 7);
 const finished = (step: Progress["step"]) =>
@@ -252,8 +262,8 @@ export function openUpdates({
       run,
       sending,
     };
-    // The release script and the page ask often during a run, so do not wait for GitHub.
-    // Only an update of the same version waits for the preparation.
+    // The release script and the page ask often during a run, so do not wait for the code
+    // service. Only an update of the same version waits for the preparation.
     if (run?.active)
       return {
         ...base,

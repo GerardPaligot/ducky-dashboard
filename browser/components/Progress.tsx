@@ -80,7 +80,8 @@ export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
   const problem = marked ? undefined : toolProblem(agent.orchestrator, data);
   if (agent.status === "running" || (progress.kind === "finished" && !marked))
     return null;
-  // Work that is not on GitHub, or that Ducky could not check, can be forgotten.
+  // Work that is not on the code service, or that Ducky could not check, can be
+  // forgotten.
   const asks =
     !marked && (agent.unpushed || ("note" in progress && progress.note));
   return (

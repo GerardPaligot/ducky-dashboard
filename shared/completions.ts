@@ -1,7 +1,6 @@
-import { privateNames } from "../services/index.ts";
+import { privateNames, tasksOf } from "../services/index.ts";
 // The end of a task that needs no pull request: what its agent and its check are told, where
 // the task is, and what Ducky writes on the issue.
-import { tasksOf } from "../services/index.ts";
 import { askRules, howToAsk } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines } from "./final.ts";
@@ -272,8 +271,9 @@ export const completionLaunches = ({ events }: Events) =>
     e.kind === "sent" || e.kind === "checking" ? [e.requestId] : [],
   );
 
-// The comment that Ducky writes on the issue. Its marks find it again, and GitHub does not
-// show them. `version` is about its text, so another text is another comment.
+// The comment that Ducky writes on the issue. Its marks find it again, and the code
+// service does not show them. `version` is about its text, so another text is another
+// comment.
 export const signedComment = (id: string, version: string, comment: string) =>
   `${comment.trim()}\n\n${markerOf(id)}\n${versionMark(version)}\n🤖`;
 

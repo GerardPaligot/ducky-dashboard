@@ -80,7 +80,7 @@ const textFor = ({ answer }: Block, sent: Sent, i: number) =>
       (sent.answers?.[i] ?? sent.text)
     : answer!.answers[i].message;
 
-// GitHub, Git or the tool of the project did not say yet where the task is.
+// The code service, Git or the tool of the project did not say yet where the task is.
 const isUnclear = (
   { project, pull, unclear, work }: Facts,
   step: BlockedStep,

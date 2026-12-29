@@ -63,8 +63,8 @@ export type Seen = {
     }
   >;
   tasks: string[];
-  // The task lists that were read before. Older versions stored none, or "asana"
-  // for all of Asana.
+  // The task lists that were read before. Older versions stored none, or the name of a
+  // service for all of its lists.
   lists?: string[];
   // The plans that needed the owner, and those that Ducky started.
   plans?: { attention: string[]; started: string[] };
@@ -253,8 +253,8 @@ export async function compare(
       )
       .map((run) => run.pull?.url.toLowerCase()),
   );
-  // The pull requests that Ducky merged, or asked GitHub to merge. The news of a merge
-  // is then the one of its workflow, which says why.
+  // The pull requests that Ducky merged, or asked the code service to merge. The news of
+  // a merge is then the one of its workflow, which says why.
   const merges = (data.workflows?.runs ?? []).flatMap((run) => {
     const last = lastCheck(run);
     const at = last && checkState(last);

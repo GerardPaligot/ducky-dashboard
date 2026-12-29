@@ -6,8 +6,7 @@ import {
   type ServicesRequest,
 } from "../shared/schema/services.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
-import { usesTool } from "../shared/services.ts";
-import { crashesOff } from "../shared/services.ts";
+import { crashesOff, usesTool } from "../shared/services.ts";
 import { isRepositoryList, sameSource, shortName } from "../shared/tasks.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import { type Context } from "./context.ts";

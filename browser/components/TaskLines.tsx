@@ -4,6 +4,7 @@ import {
   assignedTaskIds,
   codeNameAt,
   pullsProblem,
+  repositoryOf,
 } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { botUse } from "../../shared/schema/kinds.ts";
@@ -33,7 +34,6 @@ import {
   pullLabel,
   taskEntry,
 } from "../lib/work.ts";
-import { repositoryOf } from "../../shared/links.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { BlockedAgents } from "./BlockedAgents.tsx";
 import { BotPicture, BotTag, useBotOf } from "./BotTag.tsx";

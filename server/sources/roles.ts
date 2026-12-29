@@ -219,7 +219,8 @@ export interface CodeReads {
   // The last answer, and when it was read. Without a read.
   lastPulls(repository: string): Open[] | undefined;
   pullsReadAt(repository: string): number | undefined;
-  // One pull request, if it is open. Never cached.
+  // One pull request, if it is open. Never cached. A step of a workflow needs its commit,
+  // its base with its commit, and whether it comes from another repository.
   readOpenPR(repository: string, number: number): Promise<PR | undefined>;
   // One of an agent that no list holds, if it is open.
   readAssignedPR(

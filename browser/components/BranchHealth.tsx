@@ -32,7 +32,7 @@ import {
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
-// The others are on the page of GitHub.
+// The others are on the page of the code service.
 const mostChecks = 6;
 
 const Link = ({ href, children }: { href: string; children: string }) => (

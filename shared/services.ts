@@ -51,7 +51,7 @@ export const usesTool = ({ services }: With, tool: OrchestratorId) =>
 export const concerns = (project: With, tool: OrchestratorId) =>
   usesTool(project, tool) || !!project.services.agents.leaving?.includes(tool);
 
-// What to do in a form without a tool, such as "Choose Paseo, Orca or both."
+// What to do in a form without a tool.
 export function chooseTools() {
   const names = agentServices().map((s) => s.name);
   return `Choose ${names.join(", ")} or ${names.length === 2 ? "both" : "several"}.`;

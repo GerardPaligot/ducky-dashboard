@@ -18,7 +18,7 @@ interface Place {
   repository: string;
   // Its local branch. Empty when none is checked out.
   branch: string;
-  // The names that its branch has on GitHub.
+  // The names that its branch has on the code service.
   names: string[];
   agents: string[];
   // When its commit was made, in milliseconds. Absent when Git did not say.
@@ -39,7 +39,7 @@ export interface Owners {
   pulls: string[];
   // Also the ones that ended before its last commit. They decide nothing.
   allPulls: string[];
-  // GitHub did not answer about one of them.
+  // The code service did not answer about one of them.
   silent: boolean;
   standing: Standing;
   // Of its first task and its first pull request that could be read.

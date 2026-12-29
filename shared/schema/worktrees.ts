@@ -74,7 +74,7 @@ export const worktree = z.object({
   // Absent when Ducky could not read it.
   activeAt: z.iso.datetime().optional(),
   files: z.number().optional(),
-  // Commits that are not on GitHub.
+  // Commits that are not on the code service.
   commits: z.number().optional(),
   // One with `talk` is the conversation of a task, which goes away with its worktree.
   agents: z.array(
@@ -125,7 +125,7 @@ export const worktreeRemoval = worktree
 
 export type WorktreeRemoval = z.infer<typeof worktreeRemoval>;
 
-// Changes nothing in Git, Paseo or Orca.
+// Changes nothing in Git or in a tool.
 export const worktreeKeeping = z.strictObject({
   id: resourceId,
   kept: z.boolean(),

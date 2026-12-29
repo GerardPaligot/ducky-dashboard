@@ -24,7 +24,7 @@ async function lines(path: string) {
   return content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
 }
 
-// Counts the files that changed since `known`, a branch that GitHub has.
+// Counts the files that changed since `known`, a branch that the code service has.
 export async function countChanges(git: Git, root: string, known: string) {
   const commit = await git.mergeBase(root, known);
   const [changed, created] = await Promise.all([

@@ -12,6 +12,9 @@ const lackingSeconds = 60;
 // Told why the last reads failed, when an older answer stands for them.
 export type Late = (error: unknown, readAt: number) => void;
 
+// The same for the service of a repository.
+export type LateIn = (repository: string) => Late;
+
 // For a caller that shows an older answer without saying so.
 export const quietly: Late = () => {};
 
@@ -160,7 +163,7 @@ export function byKey<T>(
     replace: (key: string, value: T) => entry(key).replace(value),
     restore: (key: string, value: T, readAt: number) =>
       entry(key).restore(value, readAt),
-    // GitHub names ignore case.
+    // The names of repositories ignore case.
     last(key: string) {
       for (const [known, get] of entries)
         if (known.toLowerCase() === key.toLowerCase() && get.peek())

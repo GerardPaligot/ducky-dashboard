@@ -5,8 +5,7 @@ import {
   readPublished as fetchPublished,
 } from "./api.ts";
 import { isRepository } from "./index.ts";
-import { type Branch } from "../../server/sources/roles.ts";
-import { type Push } from "../../server/sources/roles.ts";
+import { type Branch, type Push } from "../../server/sources/roles.ts";
 import { type Pace } from "../../server/sources/pace.ts";
 import { type Read } from "../../server/sources/run.ts";
 

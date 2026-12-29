@@ -303,7 +303,7 @@ export async function describeCheck(
           : { goal: repairGoal, failedCommit: run.repair }),
       pullRequest: {
         ...{ number, url, repository: project.repository },
-        // What the answer is about, and what GitHub has now.
+        // What the answer is about, and what the code service has now.
         ...{ commit: check.head, base: check.base, headNow: pr?.headRefOid },
         ci: pr && (pr.ci ?? "none"),
         failedChecks: pr?.checks
@@ -312,7 +312,7 @@ export async function describeCheck(
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
       screenshots: images === "unread" ? undefined : images,
-      // Before GitHub had the work.
+      // Before the code service had the work.
       review: run.next.local && {
         ...countFindings(ducky.local.findings(run.id)),
         findings: ducky.local.findings(run.id).map(describeFinding),

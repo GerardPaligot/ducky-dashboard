@@ -6,7 +6,7 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
-import { reviewPlaces, type ReviewPlace } from "../../shared/schema/local.ts";
+import { onPull, type ReviewPlace } from "../../shared/schema/local.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -119,7 +119,7 @@ export function useNextSteps(
     planned?.workflow?.review?.length
       ? planned.workflow.local
         ? "ducky"
-        : reviewPlaces[0]
+        : onPull
       : undefined,
   );
   const place = here ?? saved.in;

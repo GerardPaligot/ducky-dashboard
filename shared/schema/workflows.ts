@@ -164,8 +164,8 @@ export const run = z.object({
   blocks: z.array(block).optional(),
   // Only for a task that is reviewed in Ducky.
   local: localWork.optional(),
-  // The last commit of its pull request, and when Ducky first saw it. GitHub needs some
-  // time to start its CI.
+  // The last commit of its pull request, and when Ducky first saw it. The code service
+  // needs some time to start its CI.
   seenHead: z.object({ commit: text, at: z.iso.datetime() }).optional(),
   // Until when a step waited for an account that is almost used. That time does not count
   // as a wait that lasts too long.

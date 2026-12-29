@@ -24,7 +24,7 @@ import { unsureTools } from "./messages.ts";
 import { real, type Catalog } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
-import { inBatches, type Late } from "./sources/cache.ts";
+import { inBatches, type LateIn } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 
 // `state` changes when the work in the worktree does.
@@ -78,8 +78,8 @@ export async function isRemoved(path: string) {
   return isGone(path);
 }
 
-// Reads what the worktree of each agent has and GitHub does not. An agent that is
-// not in the result did not work last in one.
+// Reads what the worktree of each agent has and the code service does not. An agent that
+// is not in the result did not work last in one.
 async function readWorktrees(
   services: Pick<Services, "git" | "readBranch">,
   catalog: Catalog,
@@ -87,7 +87,7 @@ async function readWorktrees(
   assignments: Assignment[],
   // What each agent had when Git last listed the worktrees of its project.
   known: Map<string, Work | undefined>,
-  late?: Late,
+  late?: LateIn,
 ) {
   const examiner = examinerOf(services.git);
   const work = new Map<string, Work>();
@@ -150,14 +150,16 @@ async function readWorktrees(
         examiner.ahead(place),
       ]);
       const files = changes ? changes.split("\n").length : 0;
-      // GitHub can have a commit whose branch was deleted after the merge.
+      // The code service can have a commit whose branch was deleted after the merge.
       const pushed =
         !ahead ||
         (repository
-          ? await services.readBranch(repository, branch, head, late).then(
-              (remote) => remote.pushed,
-              () => undefined,
-            )
+          ? await services
+              .readBranch(repository, branch, head, late?.(repository))
+              .then(
+                (remote) => remote.pushed,
+                () => undefined,
+              )
           : undefined);
       const commits = pushed === false ? await examiner.countAhead(place) : 0;
       work.set(last.id, {
@@ -348,7 +350,7 @@ export function createProgress(
     assignments: Assignment[],
     requested: Map<string, string>,
     catalog: Catalog,
-    late?: Late,
+    late?: LateIn,
   ) {
     // A title names a number only.
     const repositoryFor = (agent: Agent) =>
@@ -401,7 +403,7 @@ export function createProgress(
     const answers = new Map(
       [...wanted].map(([repository, items]) => [
         repository,
-        services.readOutcomes(repository, [...items], late),
+        services.readOutcomes(repository, [...items], late?.(repository)),
       ]),
     );
     const pulls = new Map<string, Pulls>();
@@ -436,7 +438,7 @@ export function createProgress(
       catalog: Catalog,
       rows: Agent[],
       requested: Map<string, string>,
-      late?: Late,
+      late?: LateIn,
     ): Promise<Checked> {
       const assignments = projects.allAssignments();
       // The label of the others does not depend on it.

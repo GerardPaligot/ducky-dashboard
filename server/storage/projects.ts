@@ -1,3 +1,4 @@
+import { tasksIn } from "../../services/index.ts";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -14,7 +15,8 @@ import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { raiseForUse } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
-// A checkout path, possibly prefixed with its host. Anything else is an old Paseo id.
+// A checkout path, possibly prefixed with its host. Anything else is an old
+// ID of the first tool.
 const isPath = (column: string) =>
   `(${column} GLOB '/*' OR ${column} GLOB '*:/*')`;
 
@@ -33,19 +35,15 @@ const storedServices = z.object({
   crashes: projectServices.shape.crashes,
 });
 
-// The tasks are stored as "asana:project:1", "asana:task:1" or "github".
 const toRow = ({ services, tasks, ...project }: DuckyProject) => ({
   ...project,
-  taskSource:
-    tasks.tracker === "asana"
-      ? ["asana", tasks.kind, tasks.id].join(":")
-      : tasks.tracker,
+  taskSource: tasksIn(tasks).toText(tasks),
   services: JSON.stringify(storedServices.parse(services)),
 });
 
 function fromRow({ taskSource, services, ...row }: Record<string, unknown>) {
-  const [tracker, kind, id] = z.string().parse(taskSource).split(":");
-  const tasks = tracker === "asana" ? { tracker, kind, id } : { tracker };
+  const [tracker, ...parts] = z.string().parse(taskSource).split(":");
+  const tasks = tasksIn({ tracker }).fromText(parts);
   // Null in a project of an older version.
   const stored = storedServices.parse(
     JSON.parse(z.string().nullable().parse(services) ?? "{}"),
@@ -317,7 +315,7 @@ export function openProjects(path: string) {
         .all()
         .map(toPublication);
     },
-    // The same, unless GitHub has its work since.
+    // The same, unless the code service has its work since.
     publications(): Publication[] {
       return this.lastPublications().filter((p) => !p.done);
     },
@@ -469,7 +467,7 @@ export function openProjects(path: string) {
       if (!pending) return;
       transaction(db, () => {
         for (const [id, root] of roots) {
-          // Paseo uses the path as the id of a project without a remote.
+          // A tool can use the path as the ID of a project without a remote.
           if (id === root) continue;
           db.prepare("UPDATE OR IGNORE selection SET id=? WHERE id=?").run(
             root,

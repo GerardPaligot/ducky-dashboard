@@ -10,7 +10,7 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
 
 export type Seen = Pick<Work, "agents" | "prs" | "tasks"> & {
-  // The agents without what only GitHub and the tasks link to them.
+  // The agents without what only the services link to them.
   rows: Agent[];
 };
 

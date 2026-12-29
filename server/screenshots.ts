@@ -281,8 +281,8 @@ export function createScreenshots(
 
   return {
     collect,
-    // Those of the projects on the page. `prs` are the open pull requests that GitHub
-    // listed.
+    // Those of the projects on the page. `prs` are the open pull requests that the code
+    // service listed.
     async shown(
       catalog: Catalog,
       prs: Pick<PR, "url" | "headRefOid">[],
@@ -308,7 +308,7 @@ export function createScreenshots(
       const found = screenshots.image(id);
       return found && hasProject(found.url) ? found : undefined;
     },
-    // Deletes what is no longer needed. Only a sure answer of GitHub counts.
+    // Deletes what is no longer needed. Only a sure answer of the code service counts.
     async clean(now = Date.now()) {
       if (now - cleaned < cleansEvery) return;
       cleaned = now;

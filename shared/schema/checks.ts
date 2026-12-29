@@ -123,7 +123,7 @@ export const checkEvent = z.discriminatedUnion("kind", [
   }),
   // The pull request has another commit, so the answer does not count any more.
   z.object({ kind: z.literal("outdated"), at }),
-  // Ducky asked GitHub for the merge, which can have happened.
+  // Ducky asked the code service for the merge, which can have happened.
   z.object({ kind: z.literal("merging"), at }),
   z.object({ kind: z.literal("merged"), at, by: z.enum(["ducky", "you"]) }),
 ]);

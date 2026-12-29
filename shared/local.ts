@@ -6,7 +6,7 @@ import { leadBlanks } from "./chat.ts";
 import { leakIn, titleIn } from "./lessons.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import {
-  reviewPlaces,
+  onPull,
   findingLimit,
   mostFound,
   type FindingCounts,
@@ -24,7 +24,7 @@ export const reviewPath = "/api/review";
 export const fixesPath = "/api/fixes";
 
 export const placeNames: Record<ReviewPlace["in"], string> = {
-  github: `On ${codeName()}`,
+  [onPull]: `On ${codeName()}`,
   ducky: "In Ducky first",
 };
 
@@ -36,7 +36,7 @@ export const reviewPlaceOf = (
   sourceId: string,
 ): ReviewPlace =>
   all?.find((p) => p.sourceId === sourceId) ?? {
-    ...{ sourceId, in: reviewPlaces[0], summary: true },
+    ...{ sourceId, in: onPull, summary: true },
   };
 
 // These stand for what Ducky knows only when it starts or asks an agent.

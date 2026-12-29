@@ -56,8 +56,8 @@ type Ducky = Pick<
   | "services"
 >;
 
-// `silent` has the projects for which an agent tool or GitHub did not answer, so the
-// list can lack what an earlier one had.
+// `silent` has the projects for which an agent tool or the code service did not answer,
+// so the list can lack what an earlier one had.
 export interface Listing {
   list: WorktreeList;
   silent: string[];
@@ -384,7 +384,7 @@ async function readMissing(
   if (facts.problem) facts.problem += restoreIt;
 }
 
-// How many commits the last fetch did not see. GitHub decides later.
+// How many commits the last fetch did not see. The code service decides later.
 async function readCommits(
   git: Git,
   root: string,
@@ -403,7 +403,8 @@ async function readCommits(
   const ahead = base ? await count("refs/remotes/" + base) : undefined;
   if (ahead === 0) {
     if (branch || !base?.startsWith("origin/")) return 0;
-    // Nothing else holds this commit, so GitHub has to confirm its default branch.
+    // Nothing else holds this commit, so the code service has to confirm its default
+    // branch.
     const tip = await git.tipOf(root, "refs/remotes/" + base);
     facts.pushes = [{ head, tip, branch: base.slice("origin/".length) }];
     return 1;
@@ -592,7 +593,7 @@ async function checkRepository(
         return { id, paths };
       }),
   );
-  // Orca lists every worktree. Paseo lists its own, and has to forget them too.
+  // A tool can list only its own worktrees, and has to forget them too.
   for (const tool of orchestratorId.options)
     for (const path of owned.find((o) => o.id === tool)?.paths ?? []) {
       const id = await real(path);
@@ -610,7 +611,7 @@ async function checkRepository(
   const own = await real(followed);
   // The Git folder that every worktree shares.
   const common = git.sharedFolderOf(root);
-  // The branch that each local one follows on GitHub.
+  // The branch that each local one follows on the code service.
   const upstreams = git.upstreams(root);
   // Each worktree that needs one of them reports its failure.
   for (const shared of [common, upstreams]) shared.catch(() => {});
@@ -726,12 +727,12 @@ async function checkRepository(
     facts.owners = owners.get(facts.id);
     if (decides(facts)) facts.standing = facts.owners?.standing;
     if (!there) {
-      // A missing folder with a branch loses nothing, whatever GitHub has.
+      // A missing folder with a branch loses nothing, whatever the code service has.
       if (!facts.missing)
         facts.problem ??=
           explain(codeName(repository), failure, { what: repository }) +
           " Refresh the page later to check again.";
-      // The last fetch is no proof of what GitHub has now.
+      // The last fetch is no proof of what the code service has now.
       if (facts.commits) facts.commits = undefined;
     } else {
       if (isPublished(facts, there)) facts.commits = 0;
@@ -830,7 +831,7 @@ async function check(
       .map((r) => checkRepository(context, r)),
   );
   return {
-    // Read last, because the owner can choose while GitHub answers.
+    // Read last, because the owner can choose while the code service answers.
     worktrees: found
       .flatMap((r) => r.rows)
       .map((w) => ({ ...w, kept: kept.has(w.id) })),
@@ -917,7 +918,8 @@ function refusal(row: Checked, { head, group }: WorktreeRemoval) {
   return group === "recent" ? usedThisHour : usedThisWeek;
 }
 
-// GitHub took a while to answer. Git keeps new files by itself, but not the rest.
+// The code service took a while to answer. Git keeps new files by itself, but not the
+// rest.
 async function changed(
   { designs, directory, kept, projects, services }: Ducky,
   { id, path, root, head, missing }: Checked,
@@ -1030,7 +1032,7 @@ export function removeWorktree(
   });
 }
 
-// Only Git answers, so the page does not wait for the tools and GitHub.
+// Only Git answers, so the page does not wait for the tools and the services.
 export function keepWorktree(
   git: Git,
   { kept, projects }: Pick<Ducky, "kept" | "projects">,

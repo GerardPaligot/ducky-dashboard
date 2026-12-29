@@ -62,7 +62,7 @@ interface Base {
   name: string;
   // The commit of origin on this Mac.
   tip?: string;
-  // The commits that GitHub gave with the pull requests.
+  // The commits that the code service gave with the pull requests.
   commits: string[];
 }
 
@@ -315,7 +315,7 @@ async function prepare(
     : latest();
 }
 
-// GitHub can have a newer base than this Mac.
+// The code service can have a newer base than this Mac.
 async function findBase(trials: Trials, { tip, commits }: Base) {
   let base = tip;
   for (const commit of commits)

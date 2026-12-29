@@ -6,6 +6,7 @@ import { Refusal } from "../../server/refusal.ts";
 import { inBatches } from "../../server/sources/cache.ts";
 import { NotThere, Withheld, type Listed } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
+import { codeServices } from "../index.ts";
 import { type AsanaKind } from "./index.ts";
 
 export const asana = join(
@@ -183,11 +184,10 @@ export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
         inherited: true,
       }));
   const prUrls = new Set<string>();
-  for (const [url, path] of notes.matchAll(
-    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)\b/gi,
-  ))
-    if (path.toLowerCase() === repo?.toLowerCase())
-      prUrls.add(url.toLowerCase());
+  for (const { pull } of codeServices())
+    for (const url of pull.references(notes))
+      if (pull.repositoryOf(url) === repo?.toLowerCase())
+        prUrls.add(url.toLowerCase());
   return {
     id: t.gid,
     openSubtasks: t.subtasks ? countOpen(t.subtasks) : undefined,

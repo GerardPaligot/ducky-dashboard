@@ -232,7 +232,7 @@ function toOpen(run: Run, facts: Facts): Decision {
       ...(run.local!.sends?.length && { fixed: true as const }),
     };
   }
-  // GitHub can show it late here too.
+  // The code service can show it late here too.
   if (
     opening &&
     (isAtWork(opening) || (opening.kind === "done" && !opening.rested))
@@ -242,7 +242,7 @@ function toOpen(run: Run, facts: Facts): Decision {
   if (turn.kind !== "none") {
     const held = pending(run, step, turn);
     if (held) return held;
-    // GitHub can show a new pull request late.
+    // The code service can show a new pull request late.
     return "rested" in turn && turn.rested
       ? blockedAt(
           step,
@@ -443,7 +443,7 @@ export async function readReady(
   }
 }
 
-// Whether GitHub misses the reviewed commit, or one that fixed a finding.
+// Whether the code service misses the reviewed commit, or one that fixed a finding.
 export async function isBehind(
   { git, sourceId }: Place,
   { local }: Run,

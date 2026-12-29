@@ -3,9 +3,9 @@
 // `edits` is false when it only reads the checkout. `pushes` is set when its prompt lets it
 // push to the branch of a pull request without another question.
 // `review` is set when it only reads a pull request to report on it, so it can start
-// without a task. "posts" can also publish its findings on GitHub, "local" cannot.
-// `shares` is set when several of its agents can work in one worktree at the same time,
-// because they only read it.
+// without a task. "posts" can also publish its findings on the code service, "local"
+// cannot. `shares` is set when several of its agents can work in one worktree at the same
+// time, because they only read it.
 export const profiles = [
   {
     id: "auto",
