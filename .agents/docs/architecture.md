@@ -2,7 +2,7 @@
 
 ```
 page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) ──▶ paseo, orca, git
-                ── POST launch or action ─────────▶    (services/)   ──▶ asana-agent, gh, uv
+                ── POST launch or action ─────────▶    (services/)   ──▶ asana-agent, gh
                                                                      ──▶ ~/.ducky/projects.sqlite
 ```
 
