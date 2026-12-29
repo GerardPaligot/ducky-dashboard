@@ -214,11 +214,9 @@ async function world(
       return {
         tasks: structuredClone(state.tasks),
         prs: [],
-        issues: [],
         errors: {},
       };
     },
-    readTrace: async () => "",
     async sendPush(_, message) {
       state.sent.push(message);
       return true;
@@ -299,7 +297,6 @@ async function world(
     };
     const data = {
       agents: [],
-      issues: [],
       errors: {},
       tasks: state.tasks,
       prs: state.openPR ? [state.openPR] : [],

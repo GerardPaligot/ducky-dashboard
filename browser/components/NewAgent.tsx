@@ -1,7 +1,7 @@
 import { hasCode, isWritten } from "../../shared/tasks.ts";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
-import { codeName, codeOf, crashesOf } from "../../services/index.ts";
+import { codeName, codeOf } from "../../services/index.ts";
 import { Clock, Rocket, Send } from "lucide-react";
 import { useId, useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
@@ -104,15 +104,11 @@ type AgentProps = {
       entry: Entry;
       // The project of the task, when there is one. Its bots do the work.
       home?: DuckyProject;
-      // The project of a crash, which has no task that says it.
-      at?: DuckyProject;
       submit: (value: Action) => void;
     }
 );
 
 function initialInstructions(entry?: Entry) {
-  if (entry?.kind === "Issue")
-    return crashesOf(entry.value.app).prompt(entry.value.kind, entry.value.id);
   if (entry?.kind === "PR") {
     const { url, headRefOid } = entry.value;
     return `Review ${url}${headRefOid ? " at " + headRefOid : ""} using ${codeOf(repositoryOf(url)).command}.`;
@@ -136,7 +132,6 @@ export function NewAgent(props: AgentProps) {
   const { data: overview, loading } = useDucky();
   // Without it, the run has no bot and the form asks for its work.
   const home = "home" in props ? props.home : project;
-  const at = "at" in props ? props.at : undefined;
   const source = draft?.source;
   const plan = draft?.plan;
   const challenge = draft?.challenge;
@@ -185,9 +180,7 @@ export function NewAgent(props: AgentProps) {
   const wanted = draft?.profile;
   const place = project
     ? { project: project.sourceId }
-    : at
-      ? { run: "", of: at.id }
-      : { run: entry?.kind === "Task" ? entry.value.id : "" };
+    : { run: entry?.kind === "Task" ? entry.value.id : "" };
   const detail = useTask(work ? undefined : project, taskId);
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
@@ -347,8 +340,7 @@ export function NewAgent(props: AgentProps) {
     ...([project, request || undefined, design.on, plan] as const),
     task && [task],
   );
-  const bound =
-    at ?? (entry?.kind === "Task" ? projectFor(entry, data) : undefined);
+  const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
     ? hasCode(project)
       ? "origin/HEAD"
@@ -501,7 +493,6 @@ export function NewAgent(props: AgentProps) {
       props.submit({
         ...global,
         type: "start",
-        projectId: at?.id,
         sourceId: choice.accounts.query.data?.sourceId,
         prompt,
       });

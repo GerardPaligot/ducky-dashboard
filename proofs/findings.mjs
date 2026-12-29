@@ -142,7 +142,6 @@ await prove(async (tools) => {
     ],
     prs: [pr],
     findings: [finding],
-    issues: [],
     projects: [
       withServices({
         id,

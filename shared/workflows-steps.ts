@@ -140,7 +140,6 @@ function promptWithBlanks(
     agents: [],
     errors: {},
     findings: [{ url, open: [unknown.finding], requestId: fix }],
-    issues: [],
     projects: [project],
     prs: [
       {

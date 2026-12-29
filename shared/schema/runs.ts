@@ -26,8 +26,6 @@ export const action = z.discriminatedUnion("type", [
     type: z.literal("start"),
     // The checkout whose default account the form showed.
     sourceId: resourceId.optional(),
-    // The project where it starts, such as the one of a crash. A task says it itself.
-    projectId: text.optional(),
     prompt: text.min(1).max(promptLimit.global),
   }),
   z.strictObject({ type: z.literal("stop"), id }),

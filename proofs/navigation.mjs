@@ -26,8 +26,6 @@ await proveDemo(async (demo) => {
     "Pull requests",
     "Reviews",
     "Worktrees",
-    "Crashes",
-    "ANRs",
     "Agents",
     "My team",
     "Devices",
@@ -53,7 +51,7 @@ await proveDemo(async (demo) => {
 
   // An old link opens the home page. So does a notification, in a page that is open.
   const home = map.getByRole("heading", { level: 1, name: "Overview" });
-  for (const hash of ["#connections", "#attention"]) {
+  for (const hash of ["#connections", "#attention", "#crashes", "#anrs"]) {
     await button("Projects").click();
     await page.goto(base + "/?demo" + hash);
     await home.waitFor();
@@ -95,7 +93,6 @@ await proveDemo(async (demo) => {
         "Planned agents",
         "Agents",
         "Pull requests",
-        "Stability",
       ],
     );
     assert.deepEqual(await tiles.locator(".status").allInnerTexts(), [
@@ -125,11 +122,17 @@ await proveDemo(async (demo) => {
     await running.click();
     const top = async (area) => (await area.boundingBox()).y;
     const agents = map.getByRole("heading", { name: /^Agents/ });
-    near(await top(agents), await top(map));
+    // A high window can show the end of the page before they are at its top.
+    const atEnd = await map.evaluate(
+      (el) =>
+        el.scrollTop > 0 &&
+        el.scrollHeight - el.clientHeight - el.scrollTop <= 2,
+    );
+    if (!atEnd) near(await top(agents), await top(map));
     await shot("home-agents-" + name);
     await home.waitFor();
   }
-  for (const name of ["Pull requests", "Reviews", "ANRs", "Crashes"]) {
+  for (const name of ["Pull requests", "Reviews"]) {
     await button(name).click();
     await page.getByRole("heading", { name, exact: true }).waitFor();
   }

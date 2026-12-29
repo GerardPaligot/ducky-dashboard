@@ -99,26 +99,6 @@ export function asanaReference(
   throw new InvalidAsanaQuery();
 }
 
-export async function asanaWorkspace(read: Read) {
-  let id = process.env.DUCKY_ASANA_WORKSPACE;
-  if (!id) {
-    const { data } = z
-      .object({ data: z.array(namedResource) })
-      .parse(await read(asana, ["workspaces", "list", "--opt-fields", "name"]));
-    const matches =
-      data.length === 1
-        ? data
-        : data.filter((x) => /^(duckduckgo|duckduckgo\.com)$/i.test(x.name));
-    if (matches.length !== 1)
-      throw new Refusal(
-        409,
-        "Ducky cannot tell which Asana workspace to read. Set DUCKY_ASANA_WORKSPACE.",
-      );
-    id = matches[0].gid;
-  }
-  return gid.parse(id);
-}
-
 export async function readMe(read: Read) {
   const { data } = z
     .object({ data: z.object({ gid }) })

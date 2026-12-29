@@ -1,7 +1,10 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
-import { type UpdateRequest } from "../../shared/schema/updates.ts";
-import { Changes, gatewayNote } from "../components/Version.tsx";
+import {
+  gatewayNote,
+  type UpdateRequest,
+} from "../../shared/schema/updates.ts";
+import { Changes } from "../components/Version.tsx";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -31,12 +34,22 @@ function ConfirmUpdate({ type }: Props) {
           <Changes offer={status.offer} />
         </div>
       )}
+      {type === "update" && status?.other && (
+        <p className="waiting">
+          This is the first version from {status.repository}. It can run any
+          code on this Mac. Your database, projects, bots and paired devices
+          stay, and you can return to the previous version.
+        </p>
+      )}
       <p>
         Ducky stays available until it restarts, then is away for a few seconds,
         or some minutes on a busy Mac. Running agents are not affected.
       </p>
       {type === "update" && status?.offer?.gateway && (
-        <p className="waiting">{gatewayNote}</p>
+        <>
+          <p className="waiting">{gatewayNote}</p>
+          <pre>{status.offer.gatewayCommands?.join("\n")}</pre>
+        </>
       )}
       {type === "rollback" &&
         (restores ? (
@@ -64,7 +77,14 @@ function ConfirmUpdate({ type }: Props) {
         className="primary"
         disabled={request.isPending}
         onClick={() =>
-          request.mutate({ type, commit: target.commit }, { onSuccess: close })
+          request.mutate(
+            {
+              ...{ type, commit: target.commit },
+              // The server refuses it if another one is chosen now.
+              repository: type === "update" ? status?.repository : undefined,
+            },
+            { onSuccess: close },
+          )
         }
       >
         {type === "update" ? "Confirm update" : "Confirm return"}

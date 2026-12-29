@@ -1,14 +1,12 @@
 import {
   codeName,
   codeOf,
-  crashesOf,
   services,
   tasksIn,
   tasksOf,
 } from "../../services/index.ts";
 import { none } from "../../services/none/index.ts";
 import { repositoryAt, repositoryOf } from "../../shared/links.ts";
-import { issue } from "../../shared/schema/issues.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import {
   type Pausable,
@@ -21,6 +19,7 @@ import { adapters } from "../adapters.ts";
 import { repository as followedFolder } from "../config.ts";
 import { type Git } from "../git.ts";
 import { Refusal } from "../refusal.ts";
+import { type OpenSettings } from "../storage/settings.ts";
 import { cached, quietly, type Late } from "./cache.ts";
 import { Paused, createGate } from "./gate.ts";
 import { createLimits } from "./limits.ts";
@@ -35,10 +34,9 @@ import {
 } from "./roles.ts";
 import { type Read } from "./run.ts";
 
-// What decides where the tasks, the code and the crashes of a project are read.
+// What decides where the tasks and the code of a project are read.
 export type Used = Home & {
-  services?: Pick<ProjectServices, "crashes"> &
-    Partial<Pick<ProjectServices, "code" | "tasks">>;
+  services?: Partial<Pick<ProjectServices, "code" | "tasks">>;
 };
 
 export type AgentHints = {
@@ -59,7 +57,7 @@ export const distinctBy = <T>(items: T[], keyOf: (item: T) => string) => {
 
 export const distinct = (names: string[]) => distinctBy(names, (name) => name);
 
-// How one repository, list or app was read.
+// How one repository or list was read.
 export type State = {
   readAt?: string;
   problem?: string;
@@ -71,8 +69,6 @@ export type States = Record<Pausable, Map<string, State>>;
 
 export type Reading = { errors: Snapshot["errors"]; states: States };
 
-export const kinds = issue.shape.kind.options;
-
 // The name of the list that a problem is about, when it is the one of a repository.
 export const listOf = ({ repository, tasks }: Home) =>
   isRepositoryList(tasks) ? repository : undefined;
@@ -82,6 +78,7 @@ export function createReads(
   git: Pick<Git, "originUrl">,
   log: FailureLog | undefined,
   limits: ReturnType<typeof createLimits>,
+  settings: OpenSettings,
 ) {
   const gate = createGate();
   const pace = createPace(limits);
@@ -134,6 +131,17 @@ export function createReads(
         inFlight--;
       }
     };
+  const workspaceOf = (folder: string): Tools["workspace"] => ({
+    get: () => settings.read().services?.[folder]?.workspace,
+    save: (workspace) =>
+      settings.change((now) => ({
+        ...now,
+        services: {
+          ...now.services,
+          [folder]: { ...now.services?.[folder], workspace },
+        },
+      })),
+  });
   // The stores open after this.
   let written: Tools["written"] = () => [];
   const made = new Map(
@@ -142,6 +150,7 @@ export function createReads(
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
         followed: () => repo(quietly),
         written: () => written(),
+        workspace: workspaceOf(folder),
       });
       return reads ? [[folder, reads] as const] : [];
     }),
@@ -158,7 +167,6 @@ export function createReads(
     return repository === undefined ? undefined : codeFor(repository);
   };
   const isMerged = (url: string) => !!codeAt(url)?.isMerged(url);
-  const crashesFor = (app: string) => made.get(crashesOf(app).folder)!.crashes!;
   // Says why an older answer is shown, once for each place.
   const lateIn =
     (
@@ -204,7 +212,6 @@ export function createReads(
     written: () => written(),
     codeAt,
     codeFor,
-    crashesFor,
     failed,
     gate,
     isMerged,

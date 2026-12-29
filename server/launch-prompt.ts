@@ -66,7 +66,6 @@ export async function checkPrompt(
       findings: open && [{ url: pr!.url, open, requestId }],
       prs: pr ? [pr] : [],
       agents: [],
-      issues: [],
       projects: [project],
       ...(here && { workflows: { saved: [], runs: [here] } }),
     },

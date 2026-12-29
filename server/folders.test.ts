@@ -19,7 +19,6 @@ import { hasAgents } from "../shared/services.ts";
 import { hasCode, hasList, withoutList } from "../shared/tasks.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
-import { Refusal } from "./refusal.ts";
 import { createDucky } from "./server.ts";
 import { openProjects } from "./storage/projects.ts";
 import { all, copying } from "./team.fixture.ts";
@@ -28,7 +27,6 @@ process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
 
 const phone = "https://ducky.example.com";
-const noApp = "Play Console does not show this app.";
 
 function clone(parent: string, name: string) {
   const root = join(parent, name);
@@ -157,15 +155,12 @@ async function world(
       home: tmp,
       orchestrators: [paseo, orca],
       checkTasks: async () => ({}),
-      async checkApp(app) {
-        if (app === "com.example.private") throw new Refusal(409, noApp);
-      },
       async readCommenter(repository) {
         if (github.down) throw Error("secret");
         github.asked.push(repository);
         return { account: "sample-owner", audience: "private" };
       },
-      readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+      readSources: async () => ({ tasks: [], prs: [], errors: {} }),
       readProjectSources: async () => ({ tasks: [], prs: [], errors: {} }),
     },
     phone,
@@ -305,31 +300,21 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.equal(w.changes.length, 2);
   });
 
-  test("A project keeps the services of the form, and an app that cannot be read adds nothing", async (t) => {
+  test("A project keeps the services of the form", async (t) => {
     const w = await world(t);
-    const add = (app: string) => w.link("fresh", ["orca"], { app });
-    const refused = await add("com.example.private");
-    assert.equal(refused.status, 409);
-    assert.match(refused.body.error, /does not show this app/);
-    assert.deepEqual(w.changes, []);
-    assert.deepEqual(w.store.all(), []);
-    const { status, body } = await add("com.example.fresh");
+    const { status, body } = await w.link("fresh", ["orca"]);
     assert.equal(status, 200);
     assert.deepEqual(adds(w.changes), ["orca"]);
-    const { agents, crashes } = body.project.services;
-    assert.deepEqual(agents, { tools: ["orca"] });
-    assert.deepEqual(crashes, { app: "com.example.fresh" });
+    assert.deepEqual(body.project.services.agents, { tools: ["orca"] });
   });
 
   test("Another tool opens the main checkout before the only one that has it is removed", async (t) => {
     const w = await world(t);
-    const { project } = (
-      await w.link("fresh", ["orca"], { app: "com.example.fresh" })
-    ).body;
+    const { project } = (await w.link("fresh", ["orca"])).body;
     const change = () =>
       w.post("projects/services", {
         ...{ projectId: project.id, tools: ["paseo"] },
-        ...{ tasks: project.tasks, app: "com.example.fresh" },
+        tasks: project.tasks,
       });
     w.state.checkout = "refuses";
     const refused = await change();
@@ -342,9 +327,6 @@ describe("Adding a project", { concurrency: 5 }, () => {
     const { projects, unavailable } = (await w.get("snapshot")).body;
     assert.deepEqual(unavailable ?? [], []);
     assert.equal(projects[0].outage, undefined);
-    // The form gets the app, for a link that is made again.
-    const { links } = (await w.check(w.at("fresh"))).body as FolderCheck;
-    assert.equal(links[0].app, "com.example.fresh");
   });
 
   test("Paseo alone gets one workspace for the main checkout", async (t) => {

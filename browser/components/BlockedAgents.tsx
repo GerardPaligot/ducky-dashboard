@@ -4,17 +4,15 @@ import { openBlock, placeOf } from "../../shared/blocked.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { blockedNames, runItem } from "../../shared/workflows-words.ts";
+import { blockedNames } from "../../shared/workflows-words.ts";
 import {
   answeredIn,
-  answersOf,
   blockEventText,
   blockLabel,
   blocksOf,
   isPast,
   type Asking,
 } from "../lib/blocked.ts";
-import { useDucky } from "../lib/ducky.ts";
 import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
@@ -235,31 +233,5 @@ export function AgentAnswer({
         </button>
       </div>
     </form>
-  );
-}
-
-// For a step of a plan: that its agent got answers without the owner.
-export function Unblocked({ runId, title }: { runId: string; title: string }) {
-  const { card, data, open } = useDucky();
-  const run = data.workflows?.runs.find((r) => r.id === runId);
-  const times = answersOf(run?.blocks);
-  if (!times) return null;
-  const entry = card(runItem(runId));
-  return (
-    <p className="step-who">
-      <span>
-        The Chief of Staff answered its agent
-        {times > 1 && ` ${times} times`}.
-      </span>
-      {entry && (
-        <button
-          className="inline-action"
-          aria-label={"Read the answer for " + title}
-          onClick={() => open(entry, "decisions")}
-        >
-          Read it
-        </button>
-      )}
-    </p>
   );
 }

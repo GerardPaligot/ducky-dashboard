@@ -73,16 +73,39 @@ export const listServices = (repository: string) =>
     .filter((s) => !s.repositoryOf || s.folder === codeOf(repository).folder)
     .sort((a, b) => Number(!!b.repositoryOf) - Number(!!a.repositoryOf));
 
+const ownerOf = (repository: string) =>
+  codeOf(repository).ownerOf(repository).toLowerCase();
+
+// The service that most repositories of the same owner use in Ducky. After a tie, the first
+// one of the list.
 // Without the list of the repository, when the folder has that one already.
-export const suggestedTracker = (
+export function suggestedTracker(
   repository: string,
   taken: TaskSource[],
-): Tracker => {
+  projects: Home[],
+): Tracker {
   const all = listServices(repository).filter(
     (s) => !s.repositoryOf || !taken.some(isRepositoryList),
   );
-  return (all.find((s) => s.suits?.(repository)) ?? all[0]).tracker;
-};
+  const { folder } = codeOf(repository);
+  const near = projects.filter(
+    (p) =>
+      codeOf(p.repository).folder === folder &&
+      ownerOf(p.repository) === ownerOf(repository),
+  );
+  const counted = all
+    .map(({ tracker }) => ({
+      tracker,
+      // Two projects of one repository count once.
+      count: new Set(
+        near
+          .filter((p) => p.tasks.tracker === tracker)
+          .map((p) => p.repository.toLowerCase()),
+      ).size,
+    }))
+    .sort((a, b) => b.count - a.count);
+  return counted[0].tracker;
+}
 
 export const isParentTask = (source: TaskSource) =>
   !!tasksIn(source).isParent?.(source);

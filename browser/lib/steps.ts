@@ -81,11 +81,6 @@ export function phaseOf(step: ShownStep, plan: ShownRoadmap, prs: PR[]): Phase {
   return plan.state.kind === "running" ? phase : "waits";
 }
 
-// The owner decides, or merges.
-export const isTheirTurn = (step: ShownStep, plan: ShownRoadmap, prs: PR[]) =>
-  plan.state.kind === "running" &&
-  ["needs", "merge"].includes(phaseOf(step, plan, prs));
-
 const phases: Record<Phase, { tone: string; words: (n: number) => string }> = {
   done: { tone: "passed", words: (n) => `${n} done` },
   works: { tone: "running", words: (n) => `${n} at work` },
@@ -195,6 +190,33 @@ export function waitsUntil(after: After, names: Names) {
 export const startsWhen = (after: After, names: Names) =>
   after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
 
+const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
+  const before = steps.find((s) => s.key === step);
+  return (
+    !!before &&
+    (isOver(before.state) || (until === "finished" && !!before.finished))
+  );
+};
+
+// What a step still waits for, in the few words of its row.
+export function afterSteps(
+  { after }: Pick<ShownStep, "after">,
+  steps: ShownStep[],
+  names: Names,
+) {
+  const left = after.filter((a) => !isMet(a, steps));
+  const parts = until.options.toReversed().flatMap((event) => {
+    const own = left.filter((a) => a.until === event);
+    const many = own.length > 1;
+    return own.length
+      ? [
+          `${listed(own.map((a) => names(a.step)))} ${event === "merged" ? (many ? "are merged" : "is merged") : many ? "finish" : "finishes"}`,
+        ]
+      : [];
+  });
+  return parts.length ? `After ${listed(parts)}` : "Starts at once";
+}
+
 // The line that folds the steps that are over.
 export function overNote(over: ShownStep[]) {
   const left = over.filter((s) => s.state.kind === "left").length;
@@ -266,6 +288,24 @@ export function agentsAtWork({ steps }: ShownRoadmap, data: Snapshot): Agent[] {
   return data.agents.filter(
     (a) => ids.has(a.id) && (a.status === "running" || a.status === "waiting"),
   );
+}
+
+// The step that a task or a work has in a plan, with its number. The plan that runs comes
+// first, then the one that the owner decides about.
+export function stepOfWork(
+  { taskId, workId }: { taskId?: string; workId?: string },
+  { roadmaps = [] }: Snapshot,
+) {
+  const kinds = ["running", "proposed", "stopped", "done", "refused"] as const;
+  for (const kind of kinds)
+    for (const plan of roadmaps.filter((r) => r.state.kind === kind)) {
+      const steps = inOrder(plan.steps);
+      const at = steps.findIndex((s) =>
+        taskId ? s.taskId === taskId : s.launchId === workId,
+      );
+      if (at >= 0)
+        return { plan: { ...plan, steps }, step: steps[at], number: at + 1 };
+    }
 }
 
 // The steps that start without the work of this one when the owner leaves it out.

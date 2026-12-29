@@ -4,14 +4,12 @@ import { github } from "./github/index.ts";
 import { none } from "./none/index.ts";
 import { orca } from "./orca/index.ts";
 import { paseo } from "./paseo/index.ts";
-import { playConsole } from "./play-console/index.ts";
 
 // Every service. To add one: its folder, and one line here. The page shows them in this
 // order.
 export const services: Service[] = [
   asana, //
   github,
-  playConsole,
   paseo,
   orca,
 ];
@@ -35,7 +33,6 @@ const doing = <T extends object>(
 export const agentServices = doing((s) => s.agents);
 export const taskServices = doing((s) => s.tasks);
 export const codeServices = doing((s) => s.code);
-export const crashServices = doing((s) => s.crashes);
 
 export type Code = ReturnType<typeof codeServices>[number];
 
@@ -51,7 +48,7 @@ export const everyTasks = () => [...taskServices(), withoutList];
 export const shownServices = () => [
   ...agentServices().map(({ id, name }) => ({ id, errors: id, label: name })),
   ...taskServices().map(({ errors, id, label }) => ({ id, errors, label })),
-  ...[...codeServices(), ...crashServices()].map(({ errors, id, name }) => ({
+  ...codeServices().map(({ errors, id, name }) => ({
     ...{ id, errors, label: name },
   })),
 ];
@@ -114,10 +111,3 @@ export const closedNames = () =>
 // The services whose tasks nothing outside may show, such as "Asana".
 export const privateNames = () =>
   joined(taskServices().filter((s) => s.private));
-
-// The service that has the crashes of an app, by the form of its ID.
-export const crashesOf = (app: string) =>
-  known(
-    crashServices().find((s) => s.isApp(app)),
-    "this app",
-  );

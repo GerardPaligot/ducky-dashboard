@@ -59,7 +59,6 @@ const data: Snapshot = {
       review: "approved",
     },
   ],
-  issues: [],
   errors: {},
 };
 

@@ -1,20 +1,30 @@
 # The services of a project
 
-`ProjectServices` in `shared/schema/services.ts` is one value of a project, in the column `services`. It has one entry for each role: `agents`, `tasks`, `code` and `crashes`. `shared/services.ts` has the rules that the page and the server share. [The services](../architecture.md#the-services) says how each one does its roles. The bots and the workflow belong to the folder, not to the project. A project can be [without any of them](alone.md).
+`ProjectServices` in `shared/schema/services.ts` is one value of a project, in the column `services`. It has one entry for each role: `agents`, `tasks` and `code`. `shared/services.ts` has the rules that the page and the server share. [The services](../architecture.md#the-services) says how each one does its roles. The bots and the workflow belong to the folder, not to the project. A project can be [without any of them](alone.md).
 
 ## What is read
 
 1. `followServices` in `server/context.ts` gives the projects to `createGate` in `server/sources/gate.ts`, after each change and each read of the tools.
-2. The gate knows each repository, task list and app by its key, so two projects with the same one share its cache. `check` stops a read before its command starts. `forCode` and `forIssues` do it for every command that names a repository.
+2. The gate knows each repository and task list by its key, so two projects with the same one share its cache. `check` stops a read before its command starts. `forCode` and `forIssues` do it for every command that names a repository.
 3. `isUsed` says which agent tools are asked. A folder without tasks uses every tool that has it. The costs also ask a tool where Ducky started an agent before (`wasUsed`). What starts, sends, merges or removes something asks every tool for its agents. `seenBy` then leaves out the tools that the project does not use and that did not answer, except in the cleanup of the worktrees, which removes nothing in doubt.
 4. `servicesOf` in `server/used.ts` makes `uses` for the snapshot: the service, the time of its last good read and its problem. The page makes the column of the project and **Sources** from it, in `browser/lib/services.ts`.
+
+## The Asana workspace
+
+An account can have several workspaces, and Ducky reads one. `services/asana/workspace.ts` finds it, in this order:
+
+1. `DUCKY_ASANA_WORKSPACE`.
+2. The saved one, in `settings.json`.
+3. The only one of the account. It is not saved, because the account can get another one.
+4. The one that all the lists in Ducky are in. It is saved. A paused list counts only when all are paused. A list that is gone does not count. One that does not answer is a failure, and saves nothing.
+
+Otherwise the search is refused, and the form asks the owner through `/api/task-places`. The choice is refused while a list uses the workspace. `places` in `lists` of a service gives this line its label, so another service can have it too.
 
 ## A change
 
 `changeServices` in `server/project-services.ts` makes every check before the first change, and again after the last wait.
 
 - `whyHeld` refuses another task list, or another place for the code, while a plan, a planned agent, a design or a workflow of the project still needs the old one. What the owner wrote does not need the task list, and work that stays on this Mac does not need the code service. A change of the code asks this for every project of the folder.
-- `checkApp` reads the app in its service before it is saved.
 - A tool that the owner removes goes to `agents.leaving`. Ducky still reads it, and `settleLeaving` forgets it when no agent, workflow, design or planned agent of the project needs it. For a silent tool, what it listed last decides. `usesTool` is for something new, and `concerns` for what is already there.
 - One of the tools that stay, if any stays, must have the workspace of the project, or the project would become unavailable. `openMain` opens a main checkout there. A worktree cannot move, so the change is refused.
 
@@ -31,13 +41,9 @@
 - `resumedAt` keeps the time of the pause out of the limits that a step has, and out of the 14 days of a workflow or a plan.
 - The last answer does not change during a pause, so `server/activity.ts` finds nothing new in it and does not ask about a pull request that left the list. What changed meanwhile is news at the first read after the pause.
 
-## Crashes
-
-Each report has the `app` it comes from. The page finds its projects with `projectsOf`, and `crashProject` chooses where its agent starts. The page sends it as `projectId`, and `placeRun` in `server/runs.ts` starts the run in this project.
-
 ## An older database
 
-`adoptServices` in `server/storage/projects.ts` runs once. The first project of the checkout of `DUCKY_REPOSITORY` gets the app that Ducky read for everybody. The other projects get no app. A project without `agents.tools` uses every tool that has its folder, as before.
+The column can have a fourth entry, `crashes`, with the ID of an app. An older version of Ducky read its reports. Nothing reads this entry now, and `rebind` in `server/storage/projects.ts` keeps it in each change, so that the older version finds it after a return. A project without `agents.tools` uses every tool that has its folder.
 
 ## Tests
 

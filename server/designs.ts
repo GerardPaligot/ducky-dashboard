@@ -1,4 +1,5 @@
 import { hasCode } from "../shared/tasks.ts";
+import { chiefOfSteps } from "../shared/talks.ts";
 import { isDeepStrictEqual } from "node:util";
 import { nextOf } from "../shared/approval.ts";
 import { openBlock } from "../shared/blocked.ts";
@@ -424,10 +425,9 @@ export function createDesigns(
     heard?: { shown: ShownDesign["opinion"] },
   ): ShownDesign => ({
     ...rest,
-    blocks: blocks && shownBlocks(blocks, started),
-    ...{ state, ...decisionsOf(design, state) },
-    ...{ stuck: stuckAt(design), designer: by(launch) },
-    opinion: heard?.shown,
+    ...{ blocks: blocks && shownBlocks(blocks, started), designer: by(launch) },
+    ...{ state, ...decisionsOf(design, state), stuck: stuckAt(design) },
+    ...{ opinion: heard?.shown, chief: chiefOfSteps(build.workflow) },
     builder: { requestId: build.requestId, botId: build.bot?.id },
   });
 

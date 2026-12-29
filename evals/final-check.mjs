@@ -184,7 +184,7 @@ function promptFor({ commit, url }, { owner = [], title }, address) {
   };
   const pr = { number, title, url, branch, baseRefName: "main" };
   const data = {
-    ...{ agents: [], errors: {}, findings: [], issues: [], tasks: [] },
+    ...{ agents: [], errors: {}, findings: [], tasks: [] },
     ...{ projects: [project], prs: [{ ...pr, headRefOid: commit }] },
   };
   const words = owner.map((said) => ({ ...said, head: commit }));

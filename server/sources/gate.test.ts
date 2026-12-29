@@ -9,7 +9,6 @@ import { repositoryIn } from "../../services/github/api.ts";
 import { hub } from "../../services/github/hub.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 
-const app = "com.example.app";
 const pausedAt = "2026-01-01T10:00:00.000Z";
 const github: TaskSource = { tracker: "github" };
 const asana: TaskSource = { tracker: "asana", kind: "project", id: "7" };
@@ -43,16 +42,8 @@ function world(t: TestContext) {
   const answers = hub();
   for (const name of ["example/app", "example/other"]) answers.add(name, 2, 2);
   const commands: { command: string; args: string[] }[] = [];
-  let appProblem: Error | undefined;
   const sources = sourcesOf(async (command, args) => {
     commands.push({ command, args });
-    if (command === "uv") {
-      if (appProblem) throw appProblem;
-      if (args.includes("--doctor")) return { status: "ok" };
-      const type = args[args.indexOf("--type") + 1];
-      const id = args[args.indexOf("--package") + 1] + type;
-      return { type, issues: [{ id: id.replaceAll(".", "") }] };
-    }
     return command === "gh" ? answers.run(command, args) : ofAsana(args);
   });
   const read = async (projects: Project[]) => {
@@ -63,15 +54,14 @@ function world(t: TestContext) {
   };
   return {
     ...{ commands, read, sources },
-    refuse: (error?: Error) => void (appProblem = error),
     pass: (minutes: number) => t.mock.timers.tick(minutes * 60_000),
     // The commands that these reads start, by service.
     async starts(work: () => Promise<unknown>) {
       const before = commands.length;
       await work();
-      const count = { gh: 0, uv: 0, asana: 0 };
+      const count = { gh: 0, asana: 0 };
       for (const { command } of commands.slice(before))
-        count[command === "gh" || command === "uv" ? command : "asana"]++;
+        count[command === "gh" ? command : "asana"]++;
       return count;
     },
   };
@@ -79,12 +69,12 @@ function world(t: TestContext) {
 
 test("No command starts for a service that no project uses", async (t) => {
   const w = world(t);
-  const none = { gh: 0, uv: 0, asana: 0 };
+  const none = { gh: 0, asana: 0 };
   assert.deepEqual(await w.starts(() => w.read([])), none);
-  const { asana: tasks, uv } = await w.starts(() =>
+  const { asana: tasks } = await w.starts(() =>
     w.read([project("example/other", github)]),
   );
-  assert.deepEqual([tasks, uv], [0, 0]);
+  assert.equal(tasks, 0);
   // Nor for the repository that Ducky follows, or for a task that an agent names.
   assert.ok(
     !w.commands.some(({ args }) => repositoryIn(args) === "example/app"),
@@ -99,20 +89,14 @@ test("No command starts for a service that no project uses", async (t) => {
   );
 });
 
-test("Two projects with the same repository, list or app share one read", async (t) => {
+test("Two projects with the same repository or list share one read", async (t) => {
   const w = world(t);
-  const more = { crashes: { app } };
-  const one = await w.starts(() =>
-    w.read([project("example/app", asana, more)]),
-  );
+  const one = await w.starts(() => w.read([project("example/app", asana)]));
   t.mock.timers.reset();
   const two = world(t);
   assert.deepEqual(
     await two.starts(() =>
-      two.read([
-        project("example/app", asana, more),
-        project("Example/App", asana, more),
-      ]),
+      two.read([project("example/app", asana), project("Example/App", asana)]),
     ),
     one,
   );
@@ -124,11 +108,9 @@ test("A paused service shows its last answer, asks nothing, and reads again at o
     project("example/app", github, {
       tasks: { source: github, ...pause },
       code: { repository: "example/app", ...pause },
-      crashes: { app, ...pause },
     }),
   ];
   const before = await w.read(uses({}));
-  assert.equal(before.issues.length, 2);
   const readAt = before.states!.code.get("example/app")!.readAt;
   w.pass(600);
   let after: typeof before | undefined;
@@ -154,16 +136,15 @@ test("A paused service shows its last answer, asks nothing, and reads again at o
     await assert.rejects(sources.wrotePull("example/app", 1), /paused/);
     await assert.rejects(sources.wroteTask("example/app#1"), /paused/);
   });
-  assert.deepEqual(during, { gh: 0, uv: 0, asana: 0 });
+  assert.deepEqual(during, { gh: 0, asana: 0 });
   assert.deepEqual(after!.errors, {});
   assert.deepEqual(after!.prs, before.prs);
   assert.deepEqual(after!.tasks, before.tasks);
-  assert.deepEqual(after!.issues, before.issues);
   assert.deepEqual(after!.states!.code.get("example/app"), {
     ...{ readAt, problem: undefined },
   });
   const resumed = await w.starts(() => w.read(uses({})));
-  assert.ok(resumed.gh > 0 && resumed.uv === 2, JSON.stringify(resumed));
+  assert.ok(resumed.gh > 0, JSON.stringify(resumed));
 });
 
 test("A repository is read while one of its projects does not pause it", async (t) => {
@@ -182,20 +163,19 @@ test("A pause keeps the last answers for the next start of Ducky", async (t) => 
     project("example/app", github, {
       tasks: { source: github, ...pause },
       code: { repository: "example/app", ...pause },
-      crashes: { app, ...pause },
     });
   const before = await w.read([uses({})]);
   const kept = JSON.parse(
     JSON.stringify(w.sources.pausedAnswers([uses({ pausedAt })])),
   );
-  assert.equal(kept.length, 4);
+  assert.equal(kept.length, 2);
   assert.deepEqual(w.sources.pausedAnswers([uses({})]), []);
   t.mock.timers.reset();
   const next = world(t);
   next.sources.restoreAnswers(kept);
   next.pass(600);
   let after: typeof before | undefined;
-  const none = { gh: 0, uv: 0, asana: 0 };
+  const none = { gh: 0, asana: 0 };
   assert.deepEqual(
     await next.starts(async () => {
       after = await next.read([uses({ pausedAt })]);
@@ -204,10 +184,6 @@ test("A pause keeps the last answers for the next start of Ducky", async (t) => 
   );
   assert.deepEqual(after!.errors, {});
   assert.equal(after!.prs.length, before.prs.length);
-  assert.deepEqual(
-    after!.issues.map((i) => i.id),
-    before.issues.map((i) => i.id),
-  );
 });
 
 test("Paused tasks stay after a restart, also with an uppercase letter in the repository", async (t) => {
@@ -313,7 +289,6 @@ test("An answer of another version of Ducky is read again", async (t) => {
   const uses = (pause: { pausedAt?: string }) => [
     project("example/app", asana, {
       tasks: { source: asana, ...pause },
-      crashes: { app, ...pause },
     }),
   ];
   await w.read(uses({}));
@@ -324,30 +299,21 @@ test("An answer of another version of Ducky is read again", async (t) => {
     kept.map((answer) => ({ ...answer, value: { rows: [{ gid: 42 }] } })),
   );
   const paused = await next.read(uses({ pausedAt }));
-  assert.deepEqual([paused.tasks, paused.issues], [[], []]);
-  const { asana: tasks, uv } = await next.starts(() => next.read(uses({})));
-  assert.ok(tasks && uv);
+  assert.deepEqual(paused.tasks, []);
+  const { asana: tasks } = await next.starts(() => next.read(uses({})));
+  assert.ok(tasks);
 });
 
 test("Each project says its own problem, and the other ones go on", async (t) => {
   const w = world(t);
-  const said = Object.assign(Error("private"), {
-    stderr: "Play returned HTTP 403. private",
-  });
-  w.refuse(said);
   const data = await w.read([
-    project("example/app", github, { crashes: { app } }),
+    project("example/app", github),
     project("example/missing", github),
   ]);
-  const { code, crashes } = data.states!;
-  assert.match(crashes.get(app)!.problem!, /Play Console/);
+  const { code } = data.states!;
   assert.match(code.get("example/missing")!.problem!, /GitHub/);
   assert.equal(code.get("example/app")!.problem, undefined);
   assert.ok(data.prs.length);
-  assert.doesNotMatch(JSON.stringify([...crashes]), /private/);
-  await assert.rejects(w.sources.checkApp(app), /Check its ID/);
-  w.refuse();
-  await w.sources.checkApp(app);
 });
 
 test("Finds the repository of every kind of command", () => {

@@ -34,7 +34,6 @@ const storedServices = z.object({
   agents: projectServices.shape.agents.default({}),
   tasks: projectServices.shape.tasks.omit({ source: true }).default({}),
   code: projectServices.shape.code.omit({ repository: true }).default({}),
-  crashes: projectServices.shape.crashes,
 });
 
 const toRow = ({ services, tasks, ...project }: DuckyProject) => ({
@@ -505,30 +504,17 @@ export function openProjects(path: string) {
         VALUES ($id,$sourceId,$taskSource,$workspaceId,$name,$workspaceName,$repository,$services)`,
       ).run(toRow(project));
     },
+    // An older version showed the crashes of an app, and needs it after a return. Nothing
+    // else here reads it.
     rebind(project: DuckyProject) {
       raiseFor(project);
       db.prepare(
         `UPDATE projects SET sourceId=$sourceId, taskSource=$taskSource, workspaceId=$workspaceId,
-        name=$name, workspaceName=$workspaceName, repository=$repository, services=$services WHERE id=$id`,
+        name=$name, workspaceName=$workspaceName, repository=$repository,
+        services=CASE WHEN services ->> '$.crashes' IS NULL THEN $services
+          ELSE json_set($services, '$.crashes', json(services -> '$.crashes')) END
+        WHERE id=$id`,
       ).run(toRow(project));
-    },
-    // Until the services, Ducky read the crashes of one app for everybody. It goes to
-    // the project of the checkout that Ducky follows, once. Another project gets none.
-    adoptServices(followed: string, app: string) {
-      const older = db
-        .prepare("SELECT id FROM projects WHERE services IS NULL LIMIT 1")
-        .get();
-      if (!older) return;
-      transaction(db, () => {
-        db.prepare(
-          `UPDATE projects SET services = ? WHERE rowid = (
-            SELECT min(projects.rowid) FROM projects
-              JOIN selection ON selection.id = sourceId
-              WHERE sourceId = ? AND services IS NULL
-          )`,
-        ).run(JSON.stringify({ crashes: { app } }), followed);
-        db.exec("UPDATE projects SET services = '{}' WHERE services IS NULL");
-      });
     },
     list() {
       return db

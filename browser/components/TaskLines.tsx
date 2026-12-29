@@ -47,13 +47,14 @@ import { LocalFindings } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Overlaps } from "./Overlaps.tsx";
 import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
+import { PlanStep } from "./PlanStep.tsx";
 import { Publish } from "./Publish.tsx";
 import { ResultHistory } from "./ResultCard.tsx";
 import { Reports } from "./Reports.tsx";
 import { type CardProps, type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
-import { Deeds } from "./Talk.tsx";
+import { Deeds, Talk } from "./Talk.tsx";
 import { TaskCosts } from "./TaskCosts.tsx";
 import { PlannedAgent, StartsAfter } from "./TaskPlans.tsx";
 import { TaskRelations } from "./TaskState.tsx";
@@ -88,6 +89,7 @@ const lines: Record<LineId, Shown> = {
     Content: ({ subject }) => <Screenshots urls={screensOf(subject)} />,
   },
   steps: { title: "Steps", Content: StepsLine },
+  plan: { title: "Plan", Content: PlanStep },
   agents: { title: "Agents", Content: AgentsLine },
   pulls: { title: "Pull requests", Content: PullsLine },
   overlaps: {
@@ -271,6 +273,7 @@ function AgentsLine({ planning, source, stage, subject }: Props) {
   };
   return (
     <>
+      <Talk subject={subject} />
       {left.map(row)}
       {missing.map((x) => {
         const bot = data.bots?.find((b) => b.id === x.botId);

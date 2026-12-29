@@ -100,7 +100,6 @@ function check(path: string): FolderCheck {
         ...(!hasAgents(p) && { agents: "none" as const }),
         ...{ workspaceId: p.workspaceId, workspaceName: p.workspaceName },
         gone: false,
-        app: p.services.crashes?.app,
       })),
   };
 }

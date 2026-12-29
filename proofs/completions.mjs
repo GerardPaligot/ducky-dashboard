@@ -211,7 +211,7 @@ await prove(async (proof) => {
   await visit("");
   const plan = map.locator(".roadmap").first();
   await plan.getByText(question).first().waitFor();
-  await plan.getByText("Starts when the agent of step 1 finishes").waitFor();
+  await plan.getByText("After step 1 finishes").waitFor();
   await narrow();
   assert(await fits(map));
   await shot("plan-phone");

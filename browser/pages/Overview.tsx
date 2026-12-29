@@ -8,15 +8,14 @@ import { Section, Status } from "../components/ui.tsx";
 import { UpNext } from "../components/UpNext.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { usesCrashes, usesCode } from "../lib/services.ts";
+import { usesCode } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
 import { approvedFilter, isApproved } from "../lib/work.ts";
-import { Issues } from "./Issues.tsx";
 import { Pulls } from "./PullRequests.tsx";
 
 function Overview() {
   const { data, filter, go, open } = useDucky();
-  const { agents, issues, prs } = data;
+  const { agents, prs } = data;
   const active = agents.filter((a) => a.status === "running" && !a.chat);
   const failed = prs.filter((p) => p.ci === "failed");
   const approved = prs.filter(isApproved);
@@ -83,7 +82,6 @@ function Overview() {
           <Pulls data={data} list={prs.slice(0, 4)} open={open} />
         </Section>
       )}
-      {usesCrashes(data) && <Issues list={issues} overview />}
     </>
   );
 }

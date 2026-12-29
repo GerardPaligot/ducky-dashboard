@@ -168,65 +168,67 @@ await prove(async (proof) => {
   await enter(card.getByRole("button", { name: "Open the plan" }));
   await focused(card);
   assert.equal(hash(), `#projects/${projectId}/tasks`);
-  const lines = card.locator(".panel > ol > li > details");
-  assert.deepEqual(await lines.evaluateAll((all) => all.map((d) => d.open)), [
-    ...[false, false, true, false, false],
-  ]);
+  const lines = card.locator(".panel > ol > li");
+  // Only the row that needs the owner has buttons.
+  assert.deepEqual(
+    await lines.evaluateAll((all) =>
+      all.map((li) => li.querySelectorAll(".task-actions button").length),
+    ),
+    [0, 0, 2, 0, 0],
+  );
   await card
     .getByRole("button", { name: "Try again: Example task 6" })
     .waitFor();
   const seventh = lines.nth(3);
-  assert.equal(await seventh.getByText("Keep it small.").isVisible(), false);
-  await seventh.getByText(/^Starts when the work of step 4/).waitFor();
-  await enter(seventh.locator("summary"));
-  await seventh.getByText("Keep it small.").waitFor();
+  assert.equal(await seventh.getByText("Keep it small.").count(), 0);
+  await seventh.getByText("After step 4 is merged", { exact: true }).waitFor();
   assert(await fits(map));
   await shot("plan-steps-phone");
-  // The owner can close the one that was open.
-  await enter(lines.nth(2).locator("summary"));
-  await card
-    .getByRole("button", { name: "Try again: Example task 6" })
-    .waitFor({ state: "hidden" });
-  // A step that starts to need the owner opens again, also after they closed it.
+  // A step that starts to need the owner gets its buttons, and loses them after.
   const fourth = lines.nth(0);
-  for (const open of [true, false]) {
-    await enter(fourth.locator("summary"));
-    assert.equal(await fourth.evaluate((d) => d.open), open);
-  }
-  plan.steps[3].state = { kind: "stopped", reason: "The agent stopped." };
-  await later(
-    card.getByRole("button", { name: "Try again: Example task 4" }),
-    refreshed,
-  );
-  // Also when it gets stuck a second time, after they closed it.
   const again = card.getByRole("button", { name: "Try again: Example task 4" });
-  await enter(fourth.locator("summary"));
-  await again.waitFor({ state: "hidden" });
-  plan.steps[3].state = { kind: "working" };
-  await later(fourth.getByText("At work", { exact: true }), refreshed);
   plan.steps[3].state = { kind: "stopped", reason: "The agent stopped." };
   await later(again, refreshed);
+  await fourth.getByText("The agent stopped.", { exact: true }).waitFor();
+  plan.steps[3].state = { kind: "working" };
+  await later(fourth.getByText("At work", { exact: true }), refreshed);
+  assert.equal(await again.count(), 0);
   // A waiting step says what holds it back now, which is not always a step.
   const note = "No account is under the limit.";
-  plan.steps[6].state = { kind: "waiting", note };
-  await later(seventh.locator("summary").getByText(note), refreshed);
-  assert.equal(await seventh.getByText(note).count(), 1);
-  // It also says when it goes on.
   const account = { orchestrator: "paseo", provider: "claude", account: "one" };
   const until = new Date(Date.now() + 3600000).toISOString();
   const queue = { since: at, account: { ...account, until } };
   plan.steps[6].state = { kind: "waiting", note, queue };
+  await later(seventh.getByText(note), refreshed);
+  assert.equal(await seventh.getByText(note).count(), 1);
+  // Its task says when it goes on.
+  await enter(seventh.locator(".task-title"));
+  await dialog.getByText(/It goes on by itself after the reset/).waitFor();
+  await dialog.getByRole("link", { name: "Change this limit" }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  // Without its task in the lists, the row says it itself.
+  const [taken] = scoped.tasks.splice(
+    scoped.tasks.findIndex((t) => t.id === plan.steps[6].taskId),
+    1,
+  );
   await later(
     seventh.getByText(/^It goes on by itself after the reset/),
     refreshed,
   );
+  await seventh.getByText("Keep it small.").waitFor();
+  await seventh.getByRole("link", { name: "Change this limit" }).waitFor();
+  assert(await fits(map));
+  await shot("plan-without-task-phone");
+  scoped.tasks.push(taken);
+  await later(seventh.locator("button.task-title"), refreshed);
   // The page under a dialog does not take the focus when it gets an answer.
   await enter(card.getByRole("button", { name: "Stop the plan" }));
   await dialog.waitFor();
   await dialog.locator(":focus").waitFor();
   await page.evaluate(() => document.activeElement.blur());
   plan.steps[6].state = { kind: "waiting", note: "It waits." };
-  const under = page.locator("main summary").getByText("It waits.");
+  const under = page.locator("main .task-state").getByText("It waits.");
   await later(under, refreshed);
   assert.equal(await page.locator("main :focus").count(), 0);
   await page.keyboard.press("Escape");
@@ -240,15 +242,13 @@ await prove(async (proof) => {
   );
   await rows.getByText("Example task 9", { exact: true }).waitFor();
 
-  // A plan that the owner stopped asks nothing, so every step is one line.
+  // A plan that the owner stopped asks nothing, so no row has a button.
   plan.state = { kind: "stopped", at };
   await visit("/tasks");
-  await area("Stopped plan").getByText("The agent stopped.").waitFor({
-    state: "attached",
-  });
-  const folded = area("Stopped plan").locator(".panel > ol > li > details");
-  assert.equal(await folded.count(), 5);
-  assert.equal(await folded.and(page.locator("[open]")).count(), 0);
+  const ended = area("Stopped plan");
+  await ended.getByText("Not started", { exact: true }).first().waitFor();
+  assert.equal(await ended.locator(".panel > ol > li").count(), 5);
+  assert.equal(await ended.locator(".task-actions").count(), 0);
 
   // More than five items, then all of them on the board.
   scoped.prs = broken(7);

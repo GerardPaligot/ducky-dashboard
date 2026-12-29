@@ -34,23 +34,15 @@ import {
 } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 
-const projectGone = "This project is not in Ducky any more. Refresh the page.";
-
 // The checkout where a run from outside a project starts.
 export async function placeRun(
   { projects, services }: Context,
   catalog: Catalog,
   orchestrator: OrchestratorId,
   taskId?: string,
-  projectId?: string,
 ) {
   const { shown } = linkedProjects(projects, catalog);
-  const chosen = shown.filter((p) => p.id === projectId);
-  if (projectId && !chosen.length) return refuse(404, projectGone);
-  const bound =
-    taskId && !projectId
-      ? await boundProjects(services, shown, taskId)
-      : chosen;
+  const bound = taskId ? await boundProjects(services, shown, taskId) : [];
   if (!bound)
     return refuse(
       502,
@@ -95,12 +87,7 @@ export async function startRun(
   const { bots, projects, services } = ducky;
   if ([...chatJobs, talkJob].includes(run.profile))
     return refuse(400, onlyFromProject);
-  if (run.taskId && run.projectId)
-    return refuse(400, "Start the task from its project.");
-  const place = await placeRun(
-    ...([ducky, catalog, run.orchestrator] as const),
-    ...([run.taskId, run.projectId] as const),
-  );
+  const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
   if ("status" in place) return place;
   const { current, bound } = place;
   if (run.taskId && isWritten(run.taskId)) return refuse(409, startsInProject);

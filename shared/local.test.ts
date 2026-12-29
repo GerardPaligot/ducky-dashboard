@@ -222,7 +222,7 @@ test("A review by hand of the same pull request writes in Ducky too", () => {
         ...{ prNumber: number, revision: sha("a") },
       },
       {
-        ...{ agents: [], errors: {}, issues: [], tasks: [] },
+        ...{ agents: [], errors: {}, tasks: [] },
         ...{ projects: [project], workflows: { saved: [], runs } },
         prs: [pr, { ...pr, number: 14, url: url.replace("13", "14") }],
       },

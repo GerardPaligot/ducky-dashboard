@@ -1,7 +1,6 @@
 import { type Findings } from "../../shared/findings.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type Health } from "../../shared/schema/health.ts";
-import { type Issue } from "../../shared/schema/issues.ts";
 import { type MergeMethod } from "../../shared/schema/merges.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -126,6 +125,16 @@ export interface TasksReads {
   check(home: Home): Promise<{ name?: string }>;
   // Only for a service whose lists the owner chooses.
   search?(query: string): Promise<FoundList[]>;
+  // Only for a service whose account can have several places, such as workspaces, of which
+  // Ducky reads one. It is `fixed` while a project uses it.
+  places?: {
+    list(): Promise<{
+      places: { id: string; name: string }[];
+      chosen?: string;
+      fixed: boolean;
+    }>;
+    choose(id: string): Promise<void>;
+  };
   // One task, with `digest`. `home` is where to look when no list has it.
   detail(id: string, home?: Partial<Home>): Promise<Task>;
   // Undefined when the task does not exist, or is hidden from this account.
@@ -315,16 +324,6 @@ export interface CodeReads {
   kept: Kept & { name: string };
 }
 
-export interface CrashesReads {
-  // The latest reports of one kind about an app.
-  reports(app: string, kind: Issue["kind"]): Promise<Issue[]>;
-  // One sample of a report.
-  trace(report: Issue): Promise<string>;
-  // An app that nobody can read is refused, before a project uses it.
-  check(app: string): Promise<void>;
-  explain(error: unknown, what?: string, readAt?: number): string;
-}
-
 // What a service gets to do its roles.
 export interface Tools {
   // Every command goes through it.
@@ -342,6 +341,8 @@ export interface Tools {
   followed(): Promise<string | undefined>;
   // The work of the projects without a task list, the latest first.
   written(): Written[];
+  // The place that Ducky reads in the account of this service, in the settings of the owner.
+  workspace: { get(): string | undefined; save(id: string): void };
 }
 
 // What the owner has left at one service that counts the requests of an account.
@@ -367,7 +368,6 @@ export interface Adapter {
   create?(tools: Tools): {
     tasks?: TasksReads;
     code?: CodeReads;
-    crashes?: CrashesReads;
   };
   // Only for a service that counts what the owner asks it.
   limits?(): Limits;

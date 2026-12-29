@@ -108,8 +108,6 @@ async function world(t: TestContext) {
   const reads: string[][] = [];
   const sources = sourcesOf(async (command, args) => {
     const option = (name: string) => args[args.indexOf(name) + 1];
-    if (command === "uv")
-      return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (command !== "gh") {
       if (!state.asana) throw Error("private");
       if (args[0] === "projects")

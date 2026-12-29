@@ -1,19 +1,19 @@
 ---
 name: change-source
-description: Fix or extend how Ducky reads tasks from Asana or GitHub Issues, GitHub pull requests or Play Console crashes and ANRs, or how it links them to agents.
+description: Fix or extend how Ducky reads tasks from Asana or GitHub Issues, or GitHub pull requests, or how it links them to agents.
 ---
 
 # Change a data source
 
-Ducky asks a role, never a service: **tasks**, **code** or **crashes**. `server/sources/roles.ts` has the contract of each role, and `services/contract.ts` the one for its words. Each service has a folder: `services/asana/` (tasks), `services/github/` (tasks and code) and `services/play-console/` (crashes). Its `server.ts` runs the commands, turns their output into shared types and holds the cache times. Its `index.ts` has the words. `server/sources/sources.ts` combines the services, and `server/connections.ts` links agents to tasks and pull requests. Read [The services](../../docs/architecture.md#the-services) first, and the code as [Reading](../../../AGENTS.md#reading) says.
+Ducky asks a role, never a service: **tasks** or **code**. `server/sources/roles.ts` has the contract of each role, and `services/contract.ts` the one for its words. Each service has a folder: `services/asana/` (tasks) and `services/github/` (tasks and code). Its `server.ts` runs the commands, turns their output into shared types and holds the cache times. Its `index.ts` has the words. `server/sources/sources.ts` combines the services, and `server/connections.ts` links agents to tasks and pull requests. Read [The services](../../docs/architecture.md#the-services) first, and the code as [Reading](../../../AGENTS.md#reading) says.
 
-- Only read. Never write to Asana, GitHub or Play Console. There are three exceptions. `mergePull` in `services/github/merges.ts` merges a pull request that the owner confirmed, or that a [final check](../../docs/flows/merge.md#without-a-click) approved in a project where the owner allows it. `rerunChecks` in `health.ts` there starts the [checks of the default branch](../../docs/flows/health.md#the-checks-again) again, after the owner confirmed it. `comment` and `close` in `closings.ts` there complete an issue [without a pull request](../../docs/flows/completions.md).
+- Only read. Never write to Asana or GitHub. There are three exceptions. `mergePull` in `services/github/merges.ts` merges a pull request that the owner confirmed, or that a [final check](../../docs/flows/merge.md#without-a-click) approved in a project where the owner allows it. `rerunChecks` in `health.ts` there starts the [checks of the default branch](../../docs/flows/health.md#the-checks-again) again, after the owner confirmed it. `comment` and `close` in `closings.ts` there complete an issue [without a pull request](../../docs/flows/completions.md).
 - Put what differs between two services in their folders: IDs, links, names and prompts. When the others cannot do it, make it an optional part of the contract. Outside the folders, ask if the part is there and never compare a name. `services/names.test.ts` checks this.
 - Keep the forms of the IDs of Asana and GitHub, because they are stored.
-- Asana goes through the installed `asana-cli` skill, which reads the Keychain. Play Console goes through the installed `android-vitals` skill.
+- Asana goes through the installed `asana-cli` skill, which reads the Keychain.
 - Keep `checkSensitivity` and `checkTask` on every Asana result. A restricted task hides the whole Asana list, on purpose.
 - Keep a failed read distinct from an empty one: set `errors.<source>` and keep the other sources working. The service gives this key as `errors`. For issues it is `githubTasks`, because `github` is for pull requests.
-- Read only what a project uses. Every read about a repository, a task list or an app goes through the gate of `server/sources/gate.ts`. A refused read throws `Paused`, which is no failure. See [The services of a project](../../docs/flows/services.md).
+- Read only what a project uses. Every read about a repository or a task list goes through the gate of `server/sources/gate.ts`. A refused read throws `Paused`, which is no failure. See [The services of a project](../../docs/flows/services.md).
 - Limit calls. A refresh runs every 15 seconds while a page is open. Use `cached` or `byKey` from `cache.ts`, and keep the limits on linked tasks and pull requests. Wrap the read in `watched`, so that the minute check waits for it and its failure is logged. A new read of GitHub goes through `graphql` of `services/github/api.ts` with a name, and gives its cache `pace.rest`. See [The points of GitHub](../../docs/flows/github.md).
 - Pass `late` only for what a page shows. A change must get the current answer or the failure.
 - Say why a read failed with `explain` from `problems.ts`. Never show or log the output of a command.

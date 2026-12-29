@@ -26,7 +26,7 @@ const worktree = (name, digit, more = {}) => ({
 });
 const stays = { reason: undefined, removable: false };
 const snapshot = {
-  ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+  ...{ agents: [], prs: [], tasks: [], projects: [] },
   ...{ sources: [], errors: {}, csrf: "proof" },
 };
 // What the page sends about each worktree.

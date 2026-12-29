@@ -356,7 +356,7 @@ test("A review by hand from another project of the repository writes in Ducky to
     revision: pull.headRefOid,
   };
   const prompt = launchPrompt(request, {
-    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
     ...{ projects: [other], workflows: (await l.read()).workflows },
   });
   assert.match(prompt, /The review of this work is in Ducky/);

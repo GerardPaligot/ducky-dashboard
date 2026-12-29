@@ -140,7 +140,7 @@ const judged = (
 type More = Partial<Snapshot> & { run?: ShownRun; unsent?: true };
 
 const everything = ({ run, unsent: _, ...more }: More): Snapshot => ({
-  ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [task] },
+  ...{ agents: [], errors: {}, prs: [], tasks: [task] },
   projects: [project],
   ...(run && { workflows: { saved: [], runs: [run] } }),
   ...more,

@@ -140,7 +140,7 @@ const request = {
   bot: { id: gardener.id, instructions: gardener.instructions },
 };
 
-const context = { agents: [], errors: {}, issues: [], prs, tasks };
+const context = { agents: [], errors: {}, prs, tasks };
 
 // What it waited for is merged already.
 export const plans: Plan[] = [

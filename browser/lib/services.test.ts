@@ -11,7 +11,7 @@ import {
 } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { withServices } from "../../shared/services.ts";
-import { crashProject, noticesFor, usedServices } from "./services.ts";
+import { noticesFor, usedServices } from "./services.ts";
 import { removedTool, toolsOf } from "./work.ts";
 
 const project = (
@@ -38,7 +38,7 @@ const snapshot = (
   projects: LinkedProject[],
   more: Partial<Snapshot> = {},
 ): Snapshot => ({
-  ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+  ...{ agents: [], errors: {}, prs: [], tasks: [] },
   ...{ fetchedAt: "2026-01-01T00:00:00.000Z", sources: [folder] },
   ...{ projects, ...more },
 });
@@ -99,20 +99,6 @@ test("a notice names its projects, and the page of a project leaves it to the se
     ["backup", "No copy."],
   ]);
   assert.deepEqual(noticesFor(data, broken), [["backup", "No copy."]]);
-});
-
-test("a crash belongs to the project with its app, and the one on screen wins", () => {
-  const crashes = { app: "com.example.App" };
-  const data = snapshot([
-    project("none", []),
-    project("one", [], { crashes }),
-    project("two", [], { crashes }),
-  ]);
-  const crash = { app: "com.example.app" };
-  assert.equal(crashProject(crash, data)?.id, "one");
-  assert.equal(crashProject(crash, data, "two")?.id, "two");
-  assert.equal(crashProject(crash, data, "none")?.id, "one");
-  assert.equal(crashProject({ app: "com.example.other" }, data), undefined);
 });
 
 test("an agent starts only in a tool of its project, and a removed one says so", () => {

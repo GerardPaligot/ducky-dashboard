@@ -148,41 +148,53 @@ test("A new database stores each task source and makes no copy", () => {
   assert.ok(!existsSync(path + ".before-github"));
 });
 
-test("The app of today goes once to the project of the followed checkout, and no other project gets one", () => {
-  const path = file();
-  const db = new DatabaseSync(path);
-  db.exec(previous + launchTables);
-  db.close();
-  const first = openProjects(path);
-  first.enable("/work/tools");
-  first.save({ ...issues, sourceId: "/work/tools" });
-  const apps = (store = first) =>
-    store.all().map((p) => p.services.crashes?.app);
-  assert.deepEqual(apps(), [undefined, undefined, undefined]);
-  first.adoptServices("/work/app", "com.example.app");
-  assert.deepEqual(apps(), ["com.example.app", undefined, undefined]);
-  // Everything else works as before, with every tool that has the folder.
-  assert.ok(first.all().every((p) => !p.services.agents.tools));
-  // The owner takes it away, and it does not come back.
-  const [owner] = first.all();
-  const { crashes: _, ...without } = owner.services;
-  first.rebind({ ...owner, services: without });
-  first.adoptServices("/work/app", "com.example.app");
-  first.close();
-  const again = openProjects(path);
-  assert.deepEqual(apps(again), [undefined, undefined, undefined]);
-  again.close();
-});
-
-test("Nobody gets the app of today when the followed checkout is not in Ducky", () => {
+test("A project from before the services has every tool that has its folder", () => {
   const path = file();
   const db = new DatabaseSync(path);
   db.exec(previous + launchTables);
   db.close();
   const projects = openProjects(path);
-  projects.adoptServices("/work/elsewhere", "com.example.app");
-  assert.ok(projects.all().every((p) => !p.services.crashes));
+  assert.deepEqual(
+    projects.all().map((p) => p.services.agents),
+    [{}, {}],
+  );
   projects.close();
+});
+
+test("The app of a project is not read, and an older version finds it again", () => {
+  const path = file();
+  const projects = openProjects(path);
+  projects.enable("/work/app");
+  for (const project of [backlog, issues]) projects.save(project);
+  // As the version that showed the crashes stored it.
+  const crashes = {
+    ...{ app: "com.example.app", pausedAt: "2026-01-01T10:00:00.000Z" },
+  };
+  const db = new DatabaseSync(path);
+  db.prepare(
+    "UPDATE projects SET services = json_set(services, '$.crashes', json(?)) WHERE id = ?",
+  ).run(JSON.stringify(crashes), id);
+  const stored = () =>
+    db
+      .prepare("SELECT services FROM projects ORDER BY rowid")
+      .all()
+      .map((row) => JSON.parse(String(row.services)));
+  assert.deepEqual(projects.list(), [backlog, issues]);
+  // Every change of the project keeps it, and gives it to no other one.
+  for (const tools of [["orca"], ["paseo"]])
+    for (const project of [backlog, issues])
+      projects.rebind({
+        ...project,
+        services: { ...project.services, agents: { tools } },
+      });
+  const agents = { tools: ["paseo"] };
+  assert.deepEqual(stored(), [
+    { agents, tasks: {}, code: {}, crashes },
+    { agents, tasks: {}, code: {} },
+  ]);
+  assert.ok(projects.list().every((p) => !("crashes" in p.services)));
+  projects.close();
+  db.close();
 });
 
 test("What a project uses and pauses is there after a restart", () => {
@@ -196,7 +208,6 @@ test("What a project uses and pauses is there after a restart", () => {
       agents: { tools: ["orca"] },
       tasks: { source: { tracker: "github" }, pausedAt },
       code: { repository: "example/app", resumedAt: pausedAt },
-      crashes: { app: "com.example.app", pausedAt },
     },
   };
   projects.save(chosen);

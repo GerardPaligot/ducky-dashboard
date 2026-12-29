@@ -427,7 +427,6 @@ export async function world(
   const sources = async () => ({
     ...{
       tasks: tasks.filter((task) => !state.closed.includes(task.id)),
-      issues: [],
       errors: {},
     },
     prs:
@@ -684,7 +683,7 @@ export async function world(
       return {
         ...request,
         prompt: launchPrompt(request, {
-          ...{ agents: [], issues: [], errors: {}, tasks, prs: [], projects },
+          ...{ agents: [], errors: {}, tasks, prs: [], projects },
           health: state.health && [state.health],
           lessons: state.lessons,
         }),
@@ -910,7 +909,7 @@ export async function byHand(
     ...{ revision: pull.headRefOid, ...more },
   };
   const prompt = launchPrompt(request, {
-    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
     projects: [w.project],
     workflows: (await w.read()).workflows,
   });

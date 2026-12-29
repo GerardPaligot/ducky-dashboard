@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
-import { appId, projectServices, serviceStatus } from "./services.ts";
+import { projectServices, serviceStatus } from "./services.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -91,14 +91,12 @@ const added = {
     .default([]),
 };
 
-// The app whose crashes it shows.
 const linkedTo = {
   ...added,
   agents: z.literal("none").optional(),
   tasks: taskSource,
   // Absent for the repository of the origin of the folder.
   code: z.literal("none").optional(),
-  app: appId.optional(),
 };
 
 export const projectRequest = z.union([

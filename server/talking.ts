@@ -52,6 +52,12 @@ type Settings = Pick<
 
 const noWork = "This task is over, or it has no agent.";
 
+// Why another conversation takes the place of the one that this launch opened.
+const whyLost = ({ agentId, orchestrator }: Assignment) =>
+  agentId
+    ? `The earlier conversation is no longer in ${orchestratorNames[orchestrator]}.`
+    : `${orchestratorNames[orchestrator]} did not confirm the start of the earlier conversation.`;
+
 type Work = Pick<Talk, "work" | "projectId" | "taskId" | "title">;
 
 // The work of a workflow, or a task that ends without a pull request.
@@ -160,7 +166,7 @@ export function createTalking(
     };
     const project = projects.list().find((p) => p.id === projectId)!;
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      ...{ agents: [], errors: {}, prs: [] },
       tasks: services.writtenTasks(taskId),
       projects: [projectOf(work, project)],
     });
@@ -260,11 +266,7 @@ export function createTalking(
         return { next: withoutProject(run, step, hidden.kind, hidden.reason) };
       return isAtWork(await turnOf(launch, catalog))
         ? hold("The conversation with the Chief of Staff starts.")
-        : {
-            lost: launch.agentId
-              ? `The earlier conversation is no longer in ${tool}.`
-              : `${tool} did not confirm the start of the earlier conversation.`,
-          };
+        : { lost: whyLost(launch) };
     }
     if (agent.status === "waiting")
       return hold(
@@ -420,10 +422,9 @@ export function createTalking(
         };
         const settings = settingsFor(about);
         if (!settings) return refuse(409, noChief);
-        const after =
-          now?.state.kind === "gone"
-            ? `The earlier conversation is no longer in ${orchestratorNames[now.orchestrator]}.`
-            : undefined;
+        // One whose agent was never asked for is not an earlier conversation.
+        const earlier = now && projects.assignment(now.id);
+        const after = earlier && whyLost(earlier);
         const talk = add(about, settings, after, id);
         const { status, body } = await open(talk, settings, catalog, {}, true);
         if (projects.assignment(id)) return { status: 200, body: { ok: true } };

@@ -1,3 +1,4 @@
+import { chiefOfSteps } from "./talks.ts";
 import {
   askingBlock,
   blockLaunches,
@@ -131,6 +132,7 @@ export function showRun(
       local: showLocal(run.state, local, counts, next.local.stays),
     }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
+    chief: chiefOfSteps(next),
     ...(final?.byYou && { byYou: true as const }),
     ...(reports.length && { reports }),
     conflicts: conflicts && {

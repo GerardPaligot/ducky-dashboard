@@ -7,7 +7,6 @@ await prove(async (tools) => {
   const { page, base, dialog, button, map, shot, pickBot } = tools;
   const { synthetic, projectId } = await answerProject(page);
   const project = "#projects/" + projectId;
-  synthetic.projects[0].services.crashes = { app: "com.example.app" };
   const request = {
     requestId: crypto.randomUUID(),
     projectId,
@@ -134,6 +133,8 @@ await prove(async (tools) => {
     route.fulfill({ status: 503, json: { error: "No answer from your Mac." } }),
   );
   await page.reload();
-  await tools.investigate("Crash sample");
+  await tools.openTask("Synthetic task");
+  await tools.openMore();
+  await tools.newAgent.click();
   await dialog.getByText("No answer from your Mac.").waitFor();
 });

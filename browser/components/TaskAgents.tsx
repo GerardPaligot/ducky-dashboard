@@ -7,6 +7,7 @@ import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { type LineId } from "../lib/navigation.ts";
 import {
   botOfPlan,
   plansOf,
@@ -16,19 +17,41 @@ import {
   toolOfPlan,
   type Planned,
 } from "../lib/planned.ts";
-import { agentEntry, planStatus, taskEntry } from "../lib/work.ts";
+import { type NextMate } from "../lib/step-row.ts";
+import { type ChiefAtWork, chiefAtWork, chiefName } from "../lib/talks.ts";
+import { agentEntry, planStatus } from "../lib/work.ts";
 import { Round } from "./BotTag.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
 import { Status } from "./ui.tsx";
 
-// Who works on a task, or will, in a list.
-export function TaskAgents({ task, agents }: { task: Task; agents: Agent[] }) {
-  const { data, open, pulls } = useDucky();
+type See = (line?: LineId) => void;
+
+// Who works on a task, or will, in a row. `see` opens the task, and is absent when nothing
+// has it.
+export function TaskAgents({
+  task,
+  agents,
+  see,
+  step,
+}: {
+  task: Pick<Task, "id" | "prUrls" | "title">;
+  agents: Agent[];
+  see?: See;
+  // Its step in the plan of the row, and who comes later there.
+  step?: { projectId: string; next: NextMate[] };
+}) {
+  const { data, pulls } = useDucky();
   const plans = [
     ...plansOf(task, agents, data, pulls),
-    ...stepsOf(task, agents, data),
+    // The plans of the project of the row already say it.
+    ...stepsOf(task, agents, data).filter(
+      (s) => s.roadmap.projectId !== step?.projectId,
+    ),
   ];
-  const { shown, more, finished } = teammatesOf(agents, plans);
+  const { shown, more, finished } = teammatesOf(agents, plans, {
+    chief: chiefAtWork(task.id, data),
+    next: step?.next,
+  });
   if (!shown.length) return <small>No agent</small>;
   const left = [
     ...(more ? [`+${more} more`] : []),
@@ -36,25 +59,43 @@ export function TaskAgents({ task, agents }: { task: Task; agents: Agent[] }) {
   ];
   return (
     <ul className="teammates" aria-label={"Agents of " + task.title}>
-      {shown.map((mate) => (
-        <li
-          key={mate.kind + (mate.kind === "agent" ? mate.agent : mate.plan).id}
-        >
-          {mate.kind === "agent" ? (
-            <AgentLine agent={mate.agent} />
-          ) : (
-            <PlanLine plan={mate.plan} task={task} />
-          )}
-        </li>
-      ))}
+      {shown.map((mate) => {
+        switch (mate.kind) {
+          case "agent":
+            return (
+              <li key={"agent" + mate.agent.id}>
+                <AgentLine agent={mate.agent} />
+              </li>
+            );
+          case "plan":
+            return (
+              <li key={"plan" + mate.plan.id}>
+                <PlanLine plan={mate.plan} see={see} />
+              </li>
+            );
+          case "chief":
+            return (
+              <li key={"chief" + mate.chief.id}>
+                <ChiefLine chief={mate.chief} see={see} />
+              </li>
+            );
+          case "next":
+            return (
+              <li key={"next" + mate.next.id}>
+                <NextLine mate={mate.next} see={see} />
+              </li>
+            );
+        }
+      })}
       {left.map((text) => (
         <li key={text}>
-          <button
-            className="others"
-            onClick={() => open(taskEntry(task), "agents")}
-          >
-            {text}
-          </button>
+          {see ? (
+            <button className="others" onClick={() => see("agents")}>
+              {text}
+            </button>
+          ) : (
+            <span className="others">{text}</span>
+          )}
         </li>
       ))}
     </ul>
@@ -79,8 +120,41 @@ function AgentLine({ agent }: { agent: Agent }) {
   );
 }
 
-function PlanLine({ plan, task }: { plan: Planned; task: Task }) {
-  const { data, open } = useDucky();
+// The conversation of the task with the Chief of Staff.
+function ChiefLine({ chief, see }: { chief: ChiefAtWork; see?: See }) {
+  const { open } = useDucky();
+  const { agent, bot, tool, words } = chief;
+  return (
+    <Line
+      picture={bot?.picture}
+      tool={tool}
+      name={bot?.name ?? chiefName}
+      open={
+        agent ? () => open(agentEntry(agent)) : see && (() => see("agents"))
+      }
+    >
+      <Status tone={words.tone ?? ""}>{words.label}</Status>
+    </Line>
+  );
+}
+
+function NextLine({ mate, see }: { mate: NextMate; see?: See }) {
+  const { bot, label, planned, tone } = mate;
+  return (
+    <Line
+      planned={planned}
+      picture={bot?.picture}
+      tool={bot?.settings.orchestrator}
+      name={bot?.name ?? "A teammate that was deleted"}
+      open={see}
+    >
+      <Status tone={tone ?? ""}>{label}</Status>
+    </Line>
+  );
+}
+
+function PlanLine({ plan, see }: { plan: Planned; see?: See }) {
+  const { data } = useDucky();
   const { label, detail } = planSummary(plan, data);
   const waiting = plan.state.kind === "waiting";
   return (
@@ -91,7 +165,7 @@ function PlanLine({ plan, task }: { plan: Planned; task: Task }) {
       name={label}
       detail={detail}
       tone={waiting ? undefined : planStatus(plan, false).tone}
-      open={() => open(taskEntry(task))}
+      open={see}
     >
       {waiting && data.plans?.paused && (
         <small className="waiting">Planned starts are paused</small>
@@ -145,7 +219,8 @@ function Line({
   name: string;
   detail?: string;
   tone?: string;
-  open: () => void;
+  // Absent when there is nothing to open.
+  open?: () => void;
   children?: ReactNode;
 }) {
   const text = useRef<HTMLElement>(null);
@@ -156,18 +231,8 @@ function Line({
     const line = text.current;
     if (line && line.scrollWidth > line.clientWidth) setCut(line);
   }
-  return (
-    <button
-      className="teammate"
-      onClick={() => {
-        hide();
-        open();
-      }}
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()}
-      onBlur={hide}
-    >
+  const face = (
+    <>
       <Round picture={picture} planned={planned}>
         {tool && <ToolLogo tool={tool} />}
       </Round>
@@ -181,6 +246,22 @@ function Line({
         {children}
       </span>
       {cut && detail && <Whole line={cut} text={detail} />}
+    </>
+  );
+  if (!open) return <div className="teammate">{face}</div>;
+  return (
+    <button
+      className="teammate"
+      onClick={() => {
+        hide();
+        open();
+      }}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()}
+      onBlur={hide}
+    >
+      {face}
     </button>
   );
 }

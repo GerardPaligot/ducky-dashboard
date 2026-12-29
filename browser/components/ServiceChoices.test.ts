@@ -42,7 +42,10 @@ test("Only a list that the owner must find keeps the form waiting", () => {
 test("Without an agent tool, the form names only what is left to read", () => {
   assert.match(
     withoutAgents({ list: true, code: true }),
-    /the tasks, pull requests, and crashes\.$/,
+    / You can still read the tasks and pull requests\.$/,
   );
-  assert.match(withoutAgents({ list: false, code: false }), /the crashes\.$/);
+  assert.equal(
+    withoutAgents({ list: false, code: false }),
+    "Nothing starts an agent.",
+  );
 });

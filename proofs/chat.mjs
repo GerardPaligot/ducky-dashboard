@@ -119,7 +119,6 @@ await proveDemo(async (demo) => {
     "Workflow",
     "Results",
     "Code",
-    "Crashes",
     "Overview",
   ]) {
     await tabs.getByText(tab).click();

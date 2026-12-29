@@ -352,7 +352,6 @@ await prove(async (tools) => {
   const overview = () => ({
     agents: [],
     prs: server.prs,
-    issues: [],
     tasks: [task],
     errors: {},
     csrf: "proof",

@@ -4,14 +4,13 @@ import { useDucky } from "../lib/ducky.ts";
 import { accountWarning } from "../lib/launch.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useAction } from "../lib/runs.ts";
-import { crashProject } from "../lib/services.ts";
 import { checkoutOf, taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
 
 type Props = { entry: Entry };
 
 // Starts a run from outside a project. The task can still belong to one.
 function Start({ entry }: Props) {
-  const { close, data, finish, go, projectId, report } = useDucky();
+  const { close, data, finish, go, report } = useDucky();
   const action = useAction((accountChanged, run) => {
     finish();
     go("Overview");
@@ -24,21 +23,12 @@ function Start({ entry }: Props) {
   });
   const bound =
     entry.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
-  const at =
-    entry.kind === "Issue"
-      ? crashProject(entry.value, data, projectId)
-      : undefined;
   const home = bound && data.projects?.find((p) => p.sourceId === bound);
   return (
     <>
       <NewAgent
-        tools={toolsOf(
-          data,
-          at?.sourceId ?? bound ?? checkoutOf(data)?.id,
-          at ?? (home || undefined),
-        )}
+        tools={toolsOf(data, bound ?? checkoutOf(data)?.id, home || undefined)}
         home={home || undefined}
-        at={at}
         data={data}
         cancel={close}
         entry={entry}

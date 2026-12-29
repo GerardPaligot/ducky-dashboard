@@ -43,7 +43,7 @@ async function start(t: TestContext) {
   const { local, remote, routes } = createDucky(
     {
       ...fakeServices,
-      readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+      readSources: async () => ({ tasks: [], prs: [], errors: {} }),
     },
     publicOrigin,
   );
@@ -316,6 +316,7 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/talk": "talk",
       "GET /api/talk/answers/:agent": "talk",
       "POST /api/talk": "talk",
+      "POST /api/update/repository": "mac",
       "POST /api/workflows/folder": "mac",
       "POST /api/pair": "newcomer",
       "GET /api/notifications": "device",

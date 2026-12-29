@@ -68,13 +68,13 @@ await proveDemo(async (demo) => {
     taskChoice,
     mate,
     pickBot,
-    investigate,
+    runOutside,
     attention,
     openMore,
     newAgent,
   } = demo;
   // A run outside any project stays out of the board of this one.
-  await investigate();
+  await runOutside();
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
   await button("Projects").click();

@@ -1,36 +1,52 @@
 import { useMutation } from "@tanstack/react-query";
-import { MessagesSquare } from "lucide-react";
+import { ArrowUpRight, Bot, MessagesSquare } from "lucide-react";
 import { useRef, useState } from "react";
 import { answerNames } from "../../shared/final.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type ShownTalk, type TalkStart } from "../../shared/schema/talks.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
-import { deedNames, talkOfTask } from "../../shared/talks.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { deedNames } from "../../shared/talks.ts";
 import { isLost, openProblem } from "../lib/chats.ts";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
-import { talkLabel, workToTalkAbout } from "../lib/talks.ts";
-import { ago, appLink, offIn } from "../lib/work.ts";
+import { joined } from "../lib/stage-line.ts";
+import { type Subject } from "../lib/stage-subject.ts";
+import { chiefName, conversationOf } from "../lib/talks.ts";
+import { agentEntry, ago, appLink, offIn } from "../lib/work.ts";
 import { useOpening } from "./AgentLink.tsx";
+import { BotPicture } from "./BotTag.tsx";
+import { Reason, Status } from "./ui.tsx";
 
-const talkTo = "Talk to the Chief of Staff";
+const talkTo = "Talk to the " + chiefName;
 
-// The conversation of a task with the Chief of Staff.
-export function Talk({ task }: { task: Task }) {
-  // Only the overview has the conversations.
-  const { data } = useDucky();
+// The conversation of a task with the Chief of Staff, as one row of its agents.
+export function Talk({ subject }: { subject: Subject }) {
+  const { data, open } = useDucky();
   const section = useRef<HTMLElement>(null);
-  const work = workToTalkAbout(task, data);
-  const last = talkOfTask(data.talks, task.id);
-  // Another agent began the task again.
-  const talk =
-    last?.state.kind === "over" && work && work !== last.work
-      ? undefined
-      : last;
-  if (!talk && !work) return null;
-  const agent = data.agents.find((a) => a.id === talk?.agentId);
-  const label = talk && talkLabel(talk);
+  const conversation = conversationOf(subject);
+  if (!conversation) return null;
+  const { agent, asked, bot, projectId, start, talk, tool, words } =
+    conversation;
+  const name = bot?.name ?? chiefName;
+  const face = (
+    <>
+      {bot ? <BotPicture picture={bot.picture} /> : <Bot />}
+      <b>
+        <span>{name}</span>
+        <small>
+          {joined([
+            name !== chiefName && chiefName,
+            tool && orchestratorNames[tool],
+            asked,
+          ])}
+        </small>
+      </b>
+      <Status tone={words.tone ?? ""}>{words.label}</Status>
+    </>
+  );
+  const opens = agent && talk && talk.state.kind !== "unchecked";
+  const problem = opens && openProblem(agent, data);
   return (
     <section
       className="task-talk"
@@ -38,18 +54,29 @@ export function Talk({ task }: { task: Task }) {
       tabIndex={-1}
       ref={section}
     >
-      <h3>Chief of Staff</h3>
-      {talk?.after && <p>{talk.after} This one took its place.</p>}
-      {label && <p className={label.tone}>{label.text}</p>}
-      {talk && agent && talk.state.kind !== "unchecked" && (
-        <OpenTalk agent={agent} over={talk.state.kind === "over"} />
+      <div className="session">
+        {agent ? (
+          <button className="row" onClick={() => open(agentEntry(agent))}>
+            {face}
+          </button>
+        ) : (
+          <div className="row">{face}</div>
+        )}
+        {opens && !problem && (
+          <OpenTalk agent={agent} over={talk.state.kind === "over"} />
+        )}
+      </div>
+      {words.note && <p className="muted">{words.note}</p>}
+      {talk?.after && (
+        <p className="muted">{talk.after} This one took its place.</p>
       )}
-      {work && (!talk || ["failed", "gone"].includes(talk.state.kind)) && (
+      {problem && <p className="muted">{problem}</p>}
+      {start && (
         // Each conversation that it replaces is another request.
         <StartTalk
-          key={talk?.id ?? work}
-          work={talk?.work ?? work}
-          replaces={talk?.id}
+          key={start.replaces ?? start.work}
+          {...start}
+          projectId={projectId}
           // Its button goes away.
           done={() => section.current?.focus()}
         />
@@ -59,24 +86,20 @@ export function Talk({ task }: { task: Task }) {
 }
 
 function OpenTalk({ agent, over }: { agent: Agent; over: boolean }) {
-  const { data } = useDucky();
   const opening = useOpening();
-  const problem = openProblem(agent, data);
-  if (problem) return <p>{problem}</p>;
   const link = appLink(agent);
   const face = (
     <>
-      <MessagesSquare />
-      {over ? "Read the conversation" : talkTo}
+      {over ? "Read the conversation" : talkTo} <ArrowUpRight />
     </>
   );
   return link ? (
-    <a className="secondary" href={link}>
+    <a className="agent-link" href={link}>
       {face}
     </a>
   ) : (
     <button
-      className="secondary"
+      className="agent-link"
       // A disabled button would lose the focus.
       aria-disabled={opening.isPending}
       onClick={() => {
@@ -91,11 +114,11 @@ function OpenTalk({ agent, over }: { agent: Agent; over: boolean }) {
 function StartTalk({
   work,
   replaces,
+  projectId,
   done,
-}: Omit<TalkStart, "id"> & { done: () => void }) {
+}: Omit<TalkStart, "id"> & { projectId?: string; done: () => void }) {
   const { data, notify, refresh, report } = useDucky();
-  const home = data.assignments?.find((a) => a.requestId === work)?.projectId;
-  const off = offIn(home, data);
+  const off = offIn(projectId, data);
   const gone = useGone();
   // A retry repeats this one, so that it never starts two.
   const [id] = useState(() => crypto.randomUUID());
@@ -123,7 +146,7 @@ function StartTalk({
   return (
     <>
       {!replaces && (
-        <p>
+        <p className="muted">
           This starts a conversation about this task. It uses a part of your
           subscription.
         </p>
@@ -131,10 +154,8 @@ function StartTalk({
       <button
         className="secondary"
         disabled={!!off}
-        // The buttons below say it too.
-        title={off}
         // A disabled button would lose the focus.
-        aria-disabled={isPending || !!off}
+        aria-disabled={isPending}
         onClick={() => {
           if (!isPending) mutate();
         }}
@@ -146,6 +167,7 @@ function StartTalk({
             ? "Start another conversation"
             : talkTo}
       </button>
+      <Reason projectId={projectId}>{off}</Reason>
       {error && (
         <p role="alert" className="failed">
           {messageOf(error)}

@@ -11,6 +11,7 @@ import { type NotificationChoices } from "../shared/schema/notifications.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { lockReleases, writeProgress } from "./storage/release.ts";
+import { openSettings } from "./storage/settings.ts";
 import { openUpdates } from "./updates.ts";
 
 const live = "a".repeat(40);
@@ -26,6 +27,7 @@ async function updated(w: World, ...choices: NotificationChoices[]) {
   const { dbPath } = w;
   w.services.updates = openUpdates({
     ...{ folder, app, dbPath, readMain: async () => [] },
+    ...{ own: "example/ducky", urlOf: String, settings: openSettings() },
   });
   await w.restart(() => {
     const devices = openDevices(dbPath);

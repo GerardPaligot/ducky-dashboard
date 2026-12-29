@@ -1,11 +1,10 @@
 import { chooseTools } from "../../shared/services.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
-import { appId } from "../../shared/schema/services.ts";
-import { codeName, crashServices, tasksIn } from "../../services/index.ts";
+import { codeName, tasksIn } from "../../services/index.ts";
 import {
   foundList,
   type FoundList,
@@ -22,13 +21,18 @@ import {
   withoutList,
   type Tracker,
 } from "../../shared/tasks.ts";
-import { read, Refused } from "../lib/connection.ts";
+import { read, Refused, send } from "../lib/connection.ts";
 import { useSettled } from "../lib/settled.ts";
 import { Choice } from "./Choice.tsx";
 
 // The lines of the part Services, for a new project and for one that is in Ducky.
 
 const listsFound = z.object({ lists: z.array(foundList) });
+const placesFound = z.object({
+  places: z.array(z.object({ id: z.string(), name: z.string() })),
+  chosen: z.string().optional(),
+  fixed: z.boolean(),
+});
 
 export const toolList = (ids: OrchestratorId[]) =>
   ids.map((id) => orchestratorNames[id]).join(" and ");
@@ -38,11 +42,13 @@ const listed = (names: (string | false)[]) =>
 
 // What a project without a service of a role still does.
 export const withoutAgents = (has: { list: boolean; code: boolean }) =>
-  `Nothing starts an agent. You can still read the ${listed([
-    has.list && "tasks",
-    has.code && "pull requests",
-    "crashes",
-  ])}.`;
+  "Nothing starts an agent." +
+  (has.list || has.code
+    ? ` You can still read the ${listed([
+        has.list && "tasks",
+        has.code && "pull requests",
+      ])}.`
+    : "");
 
 export const withoutTasks = (agents: boolean) =>
   agents
@@ -189,6 +195,72 @@ export function AgentsChoice({
   );
 }
 
+// The places of an account at a service that Ducky reads one of. Without a chosen one, no
+// list can be searched. A choice that is made for the owner, or that a project uses, needs
+// no line.
+function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
+  const found = useQuery({
+    queryKey: ["task-places", tracker],
+    enabled,
+    retry: false,
+    queryFn: ({ signal }) =>
+      read(
+        "/api/task-places?" + new URLSearchParams({ tracker }),
+        placesFound,
+        {
+          signal,
+        },
+      ),
+  });
+  const choice = useMutation({
+    mutationFn: (id: string) => send("/api/task-places", { tracker, id }),
+    // Also after a failure, because another page can have chosen.
+    onSettled: () => found.refetch(),
+  });
+  const { places = [], fixed, chosen } = found.data ?? {};
+  const asks = places.length > 1 && !fixed;
+  return {
+    chosen,
+    ready:
+      !enabled || (found.isSuccess && !choice.isPending && !(asks && !chosen)),
+    // Nothing can be searched before the owner does something.
+    blocked: found.isError || (asks && !chosen),
+    line: (label: string) =>
+      found.isError ? (
+        <div className="catalog">
+          <p role="alert">{found.error.message}</p>
+          <button onClick={() => found.refetch()}>Retry</button>
+        </div>
+      ) : (
+        asks && (
+          <>
+            <select
+              aria-label={label}
+              value={(choice.isPending && choice.variables) || chosen || ""}
+              onChange={(e) => choice.mutate(e.target.value)}
+            >
+              {!chosen && (
+                <option value="" disabled>
+                  Choose a workspace
+                </option>
+              )}
+              {places.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {choice.isError && (
+              <p role="alert" className="failed">
+                {choice.error.message}
+              </p>
+            )}
+          </>
+        )
+      ),
+  };
+}
+
 export function TasksChoice({
   text,
   options,
@@ -208,9 +280,10 @@ export function TasksChoice({
   const term = useSettled(query.trim());
   const change = useRef<HTMLButtonElement>(null);
   const lists = tracker === "none" ? undefined : tasksIn({ tracker }).lists;
+  const where = usePlaces(tracker, !!lists?.places && open);
   const search = useQuery<FoundList[] | null>({
-    queryKey: ["task-lists", tracker, term],
-    enabled: !!lists && open,
+    queryKey: ["task-lists", tracker, term, where.chosen],
+    enabled: !!lists && open && where.ready,
     retry: false,
     queryFn: ({ signal }) =>
       read(
@@ -250,7 +323,8 @@ export function TasksChoice({
           </label>
         ))}
       </div>
-      {lists && (
+      {lists?.places && where.line(lists.places)}
+      {lists && !(lists.places && where.blocked) && (
         <>
           <input
             type="search"
@@ -354,81 +428,3 @@ export const CodeChoice = ({
     </div>
   </Choice>
 );
-
-// The app that the owner typed, or undefined for a project without crashes.
-export type Crashes = string | undefined;
-
-export const crashesReady = (crashes: Crashes) =>
-  crashes === undefined || appId.safeParse(crashes.trim()).success;
-
-export function CrashesChoice({
-  value,
-  open,
-  toggle,
-  onChange,
-}: Line & { value: Crashes; onChange: (value: Crashes) => void }) {
-  const app = value?.trim();
-  const [{ example, name }] = crashServices();
-  const wrong = !!app && !crashesReady(app);
-  return (
-    <Choice
-      name="Crashes"
-      open={open}
-      change={toggle}
-      text={
-        value === undefined ? (
-          <b>None</b>
-        ) : (
-          <>
-            <b>{name}</b>
-            <small className={app && !wrong ? "" : "waiting"}>
-              {app && !wrong ? app : "Enter the ID of the app."}
-            </small>
-          </>
-        )
-      }
-    >
-      <div className="flex flex-wrap gap-3">
-        {(
-          [
-            ["None", undefined],
-            [name, value ?? ""],
-          ] as const
-        ).map(([label, next]) => (
-          <label key={label}>
-            <input
-              type="radio"
-              name="crashes"
-              checked={(value === undefined) === (next === undefined)}
-              onChange={() => onChange(next)}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-      {value !== undefined && (
-        <>
-          <input
-            aria-label="ID of the app"
-            aria-invalid={wrong}
-            placeholder={example}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-          />
-          {wrong ? (
-            <small role="alert">
-              This is not the ID of an app. It looks like {example}.
-            </small>
-          ) : (
-            <small>
-              Ducky checks that it can read this app before it saves.
-            </small>
-          )}
-        </>
-      )}
-    </Choice>
-  );
-}

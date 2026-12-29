@@ -221,10 +221,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
       return structuredClone(data);
     },
     async readSources() {
-      return { tasks: [], prs: [], issues: [], errors: {} };
-    },
-    async readTrace() {
-      return "";
+      return { tasks: [], prs: [], errors: {} };
     },
   }).local.listen(0, "127.0.0.1");
   t.after(() => server.close());

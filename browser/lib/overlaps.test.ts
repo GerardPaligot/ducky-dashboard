@@ -59,7 +59,6 @@ const view = (...list: Overlap[]): Snapshot => ({
   agents,
   prs: pulls,
   tasks: ["1", "2", "3"].map(task),
-  issues: [],
   errors: {},
   overlaps: { list, leftOut: {} },
 });
