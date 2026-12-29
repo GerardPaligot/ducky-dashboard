@@ -8,6 +8,7 @@ import {
   buildsDesign,
   challengeMethod,
   challengesDesign,
+  designFirst,
   designMethod,
   writesDesign,
 } from "./designs.ts";
@@ -96,14 +97,12 @@ function profilePrompt(
     profile,
     provider,
     comments,
-    design,
-  }: GlobalRequest & Pick<LaunchRequest, "comments" | "design">,
+  }: GlobalRequest & Pick<LaunchRequest, "comments">,
   description: string = profileOf(profile).description,
   // Ducky takes the findings, so the others need not read them in the answer.
   inDucky = false,
 ) {
-  // An approved design took the choices that the skill would take again.
-  const skill = design?.kind === "follow" ? undefined : skills[profile];
+  const skill = skills[profile];
   return [
     skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
     description,
@@ -112,6 +111,14 @@ function profilePrompt(
     .filter(Boolean)
     .join(" ");
 }
+
+// The prompt of a builder as it was when a design took the place of the skill. A start that
+// was approved then still has it.
+export const withoutSkill = (prompt: string) =>
+  [true, false].reduce(
+    (text, none) => text.replace(designFirst(none) + "\n", ""),
+    prompt.replace(/^[/$]dstack:auto /, ""),
+  );
 
 // Whether this use only says to follow instructions, and nobody gave any. A builder has
 // its design, or else its task, and a repair has its failed checks.
@@ -664,7 +671,11 @@ export function launchPrompt(
             writing && designMethod(request, design.format),
             challenge && challengeMethod(challenge.version),
             builds &&
-              buildMethod(project?.repository, design.kind === "follow"),
+              buildMethod(
+                project?.repository,
+                design.kind === "follow",
+                !!skills[request.profile],
+              ),
             performanceMethod(request.profile, code),
             documentationMethod(request.profile, code),
             securityMethod(request.profile, comments?.audience, code),
