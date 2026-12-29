@@ -220,3 +220,13 @@ for (const [days, again] of [
     if (again) assert.match(JSON.stringify(state), again);
     else assert.equal(state.kind, "waiting", JSON.stringify(state));
   });
+
+test("No improvement can be sent after the workflow stopped", async (t) => {
+  const l = await onlyBugs(t);
+  await l.reviews([bug, long]);
+  await l.observe();
+  l.pass(15 * 24 * 60);
+  await l.observe();
+  assert.equal(await l.at(), "stopped fix");
+  assert.equal((await improve(l, long.text)).status, 409);
+});

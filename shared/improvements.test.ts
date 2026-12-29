@@ -57,6 +57,10 @@ test("What the owner sent is not to read any more, and its fix is the last one",
   assert.equal(isImproving({ improved: [row] }), true);
   assert.equal(isImproving({ improved: [{ ...row, done: true }] }), false);
   assert.equal(fixOf({ next, improved: [row] }), uuid(3));
+  // A reviewer that started later can still need the approved fix.
+  const late = { next, late: [uuid(4)] };
+  assert.equal(fixOf({ ...late, improved: [row] }), uuid(3));
+  assert.equal(fixOf({ ...late, improved: [{ ...row, done: true }] }), fix);
 });
 
 test("The author gets the mark of each one, also without a report", () => {

@@ -385,9 +385,11 @@ test("A correction that started after the copy of an update that failed starts o
 
 test("The bug of a skipped reviewer that starts after an improvement goes to the author", async (t) => {
   const w = await onlyBugs(t, { review: [uuid(2), uuid(5)] }, uuid(5));
-  await w.reviewed([w.improvement(1)]);
+  await w.reviewed([w.improvement(1), w.improvement(2)]);
   assert.equal(await w.at(), "ready", JSON.stringify(await w.run()));
   assert.equal((await w.improve(w.key(1))).status, 200);
+  // One correction at a time.
+  assert.equal((await w.improve(w.key(2))).status, 409);
   await w.observe();
   w.end(w.author);
   w.pass(3);
@@ -397,10 +399,16 @@ test("The bug of a skipped reviewer that starts after an improvement goes to the
   const late = w.request.workflow!.review![1].requestId;
   const again = { type: "review", id: w.id, requestId: late };
   assert.equal((await w.post("workflows", again)).status, 200);
+  assert.equal((await w.improve(w.key(2))).status, 409);
   await w.observe();
   await w.reviewed([], [bugThread(late)], 1);
   await w.observe();
   assert.equal(await w.at(), "waiting fix", JSON.stringify(await w.run()));
   assert.equal(w.state.sent.length, length + 1);
-  assert.ok(w.state.sent.at(-1)!.id === w.author);
+  assert.equal(w.state.sent.at(-1)!.id, w.author);
+  // The end of the improvement says nothing about this fix, which is not over.
+  w.state.agents = w.state.agents.filter((a) => a.id !== w.author);
+  w.pass(30);
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(await w.at(), "stopped fix", JSON.stringify(await w.run()));
 });
