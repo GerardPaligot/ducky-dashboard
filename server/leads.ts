@@ -29,14 +29,13 @@ import {
   taskServices,
 } from "../services/index.ts";
 import { hasCode, inProject, listKey, ownsTask } from "../shared/tasks.ts";
+import { designerAt, workflowOf } from "../shared/workflows-bots.ts";
 import {
   approverOf,
   answersItself,
-  designerAt,
   mergesItself,
-  runLabel,
-  workflowOf,
-} from "../shared/workflows.ts";
+} from "../shared/workflows-deciders.ts";
+import { runLabel } from "../shared/workflows-words.ts";
 import { type Lead } from "./access.ts";
 import { historyOf, launchAt } from "./blocks.ts";
 import { type Context } from "./context.ts";

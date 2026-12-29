@@ -5,7 +5,7 @@ import {
   type RunState,
   type ShownRun,
 } from "../../../shared/schema/workflows.ts";
-import { runItem } from "../../../shared/workflows.ts";
+import { runItem } from "../../../shared/workflows-words.ts";
 import { ago } from "./basics.ts";
 import { chief, project, source, spaceQuestion, stepOf } from "./roadmaps.ts";
 

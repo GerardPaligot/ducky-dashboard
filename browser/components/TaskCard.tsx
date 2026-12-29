@@ -18,7 +18,8 @@ import { askedByDesigner } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
 import { type Planning } from "../lib/plans.ts";
-import { isLanded, type Need, type Now } from "../lib/stage.ts";
+import { type Need, type Now } from "../lib/stage-now.ts";
+import { isLanded } from "../lib/stage-subject.ts";
 import {
   agentEntry,
   ago,

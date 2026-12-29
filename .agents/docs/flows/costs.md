@@ -7,9 +7,18 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 1. The adapter of each tool says where the conversations of an agent are (`records` in `services/paseo/server.ts` and `services/orca/server.ts`). Orca has them in its `agent-session-domain.db`, Paseo in the files of its `agents` folder. Neither format is public.
 2. `server/records.ts` finds the files and reads each one from where it stopped, only up to its last whole line. It parses only the lines that have a marker, such as `"type":"assistant"`. A file that is smaller than before is read again from its start.
 3. `server/storage/costs.ts` keeps one row for each message, by its ID. A message that is written or read again only raises its numbers, so nothing counts twice. The rows stay when the file, the agent or the worktree is gone.
-4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more or Ducky sends it something, because a refresh must not add up every message again.
+4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more, it has a new compaction, Ducky learns or no longer knows all its compactions, or Ducky sends it something, because a refresh must not add up every message again.
 
 `observe` reads the records of every agent each minute, in the background. A request for a cost first reads the agents that it is about. Reads of the same file follow each other, so the second one reads only what is new.
+
+## The largest context and the compactions
+
+- **The largest context** of an agent is the most tokens that one of its requests sent, with what it read from the cache and wrote in it. It comes from `costMessages`, so it is also known for older agents.
+- **A compaction** is a line `compact_boundary` of Claude Code, or `compacted` of Codex. Codex also writes an event `context_compacted` about the same one, which does not count. `costCompactions` has one row for each, with only its ID, its agent and its time.
+- **A helper agent** has a context of its own, so its messages and its compactions change neither number. This is also true for an agent that another one started in its tool.
+- **They are known or not.** `costContexts` has the agents whose compactions are all known: each of their files was read since its start by a Ducky that counts them, in the known format. A state without `compactions` in `costFiles` is from an older Ducky, so that file is read once more. For a record that is gone, the number stays unknown.
+- `contextOf` in `shared/costs.ts` gives both numbers of an agent, and `periodOf` the median and the average of the agents of a bot. An unknown number is absent, never 0, and is left out.
+- These are two tables, and not columns of an older one, because an older Ducky has to write in that one after a rollback.
 
 ## Whose cost it is
 

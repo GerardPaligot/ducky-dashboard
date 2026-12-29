@@ -14,7 +14,7 @@ import { usesTool } from "../shared/services.ts";
 import { stable, type Places } from "../shared/team.ts";
 import { renameChats } from "./chats.ts";
 import { type Context } from "./context.ts";
-import { readAccounts } from "./launch.ts";
+import { readAccounts } from "./launch-accounts.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";

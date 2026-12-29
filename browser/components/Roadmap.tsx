@@ -28,7 +28,7 @@ import {
   type ShownStep,
 } from "../../shared/schema/roadmaps.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { mergesItself } from "../../shared/workflows.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { advance } from "../demo/routes/roadmaps.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";

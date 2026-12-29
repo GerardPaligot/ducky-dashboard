@@ -2,3 +2,5 @@ package-lock.json
 proofs/output/
 .claude/skills
 .github/ISSUE_TEMPLATE/
+# One line for each file, so that two branches can each change their own.
+scripts/long-files.json

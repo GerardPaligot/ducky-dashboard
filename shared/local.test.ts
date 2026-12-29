@@ -29,16 +29,10 @@ import {
 } from "./schema/local.ts";
 import { canPost, profiles, type ProfileId } from "./schema/profiles.ts";
 import { type Run, type ShownRun } from "./schema/workflows.ts";
-import {
-  firstWorkflow,
-  isReviewedHere,
-  runLabel,
-  settledSteps,
-  showRun,
-  startsNext,
-  stepsAfter,
-  stepState,
-} from "./workflows.ts";
+import { firstWorkflow } from "./workflows-bots.ts";
+import { settledSteps, showRun, startsNext } from "./workflows-runs.ts";
+import { stepsAfter } from "./workflows-steps.ts";
+import { isReviewedHere, runLabel, stepState } from "./workflows-words.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

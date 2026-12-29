@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addCosts,
+  contextOf,
   costOf,
   designNote,
   noCost,
@@ -118,4 +119,54 @@ test("The tasks with a design are compared with the others once there are five o
   // The two groups are never the same.
   for (const text of [note(1, 1), note(5, 5)])
     assert.match(text!, /Small tasks often have no design/);
+});
+
+const sized = (
+  agentId: string,
+  largest?: number,
+  compactions?: number,
+  botId = "a",
+): Spent => ({
+  ...{ at: new Date().toISOString(), cost: { tokens, amount: 1 } },
+  ...(largest !== undefined && { largest }),
+  ...(compactions !== undefined && { compactions }),
+  turn: { agentId, botId, step: "auto" },
+});
+
+test("The context of an agent leaves out its helper agents", () => {
+  const helper = { ...sized("1", 900, 5), by: "agent-x" };
+  assert.deepEqual(
+    contextOf([sized("1", 100, 0), sized("1", 300, 0), helper]),
+    { largest: 300, compactions: 0 },
+  );
+  assert.deepEqual(contextOf([helper]), {});
+  // A compaction has no message of its own.
+  const twice = [sized("1", undefined, 1), sized("1", undefined, 1)];
+  assert.deepEqual(contextOf([sized("1", 100, 0), ...twice]), {
+    largest: 100,
+    compactions: 2,
+  });
+});
+
+test("What nobody knows of a context is absent, and never 0", () => {
+  assert.deepEqual(contextOf([]), {});
+  assert.deepEqual(contextOf([sized("1"), sized("1")]), {});
+  assert.deepEqual(contextOf([sized("1", 100, 0), sized("1", 200)]), {
+    largest: 200,
+  });
+});
+
+test("A bot has the median context and the average of the compactions of its agents", () => {
+  const usual = (...spent: Spent[]) =>
+    periodOf(7, spent, []).bots.map((b) => [b.botId, b.largest, b.compactions]);
+  const three = [sized("1", 900, 3), sized("2", 100, 0), sized("3", 301, 1)];
+  // The second launch of an agent is not another agent.
+  assert.deepEqual(usual(...three, sized("1", 500, 0)), [["a", 301, 4 / 3]]);
+  // The middle of two, rounded.
+  assert.deepEqual(usual(...three, sized("4", 400, 0)), [["a", 351, 1]]);
+  // One without an answer is left out.
+  assert.deepEqual(usual(...three, sized("5"), sized("6", 301)), [
+    ["a", 301, 4 / 3],
+  ]);
+  assert.deepEqual(usual(sized("7")), [["a", undefined, undefined]]);
 });

@@ -1,6 +1,6 @@
 import { withinLimit } from "../../shared/edits.ts";
 import { limitRequest } from "../../shared/schema/limits.ts";
-import { workflowOf } from "../../shared/workflows.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { notPlain } from "../team.ts";

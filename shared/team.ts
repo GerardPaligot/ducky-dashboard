@@ -20,7 +20,7 @@ import {
   useAt,
   workersAt,
   workflowOf,
-} from "./workflows.ts";
+} from "./workflows-bots.ts";
 
 export const teamName = "My team";
 

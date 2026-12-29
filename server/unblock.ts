@@ -35,9 +35,13 @@ import {
 } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { fillBlanks, fillBranch, opensItself } from "../shared/workflows.ts";
+import {
+  fillBlanks,
+  fillBranch,
+  opensItself,
+} from "../shared/workflows-steps.ts";
 import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
-import { type Planning } from "./launch.ts";
+import { type Planning } from "./launch-planning.ts";
 import { hashOf } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
@@ -54,7 +58,7 @@ import {
   type Next,
   type Starting,
   type Turn,
-} from "./workflows.ts";
+} from "./workflows-types.ts";
 
 // How long Ducky tries to read the last answer of an agent.
 const readsFor = 10 * 60_000;

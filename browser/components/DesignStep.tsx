@@ -11,12 +11,12 @@ import { profiles } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import {
-  approverOf,
   designerAt,
   designRequest,
   twoTools,
   workflowOf,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-bots.ts";
+import { approverOf } from "../../shared/workflows-deciders.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type AgentChoice } from "./AgentFields.tsx";
 import {

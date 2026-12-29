@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const everything = ["build", "format", "test", "types"];
+const everything = ["build", "format", "lengths", "test", "types"];
 const tests = [
   "server/plans.test.ts",
   "server/plans-late.test.ts",
@@ -37,6 +37,7 @@ test("The short check runs the changed tests and those next to the changed code"
   assert.deepEqual(f.ran(), [
     "build",
     "format",
+    "lengths",
     "test -- " + chosen.join(" "),
     "types",
   ]);
@@ -45,11 +46,39 @@ test("The short check runs the changed tests and those next to the changed code"
     assert.match(stdout, new RegExp(`^  ${name}$`, "m"));
 });
 
+test("A part of a file runs the tests of that file", () => {
+  // `plans-late` has a test of its own, and `-` in a folder does not count.
+  const f = repository({
+    changed: ["server/plans-new.ts", "server/tasks-old-part.ts"],
+    untracked: ["server/plans-late.ts", "server/lists-new/other.ts"],
+  });
+  const { stdout } = f.run("check.mjs", []);
+  assert.match(stdout, /^3 of 5 test files/);
+  for (const name of ["plans", "plans-late", "tasks"])
+    assert.match(stdout, new RegExp(`^  server/${name}\\.test\\.ts$`, "m"));
+  // A changed test runs alone.
+  f.git({ changed: ["server/plans-late.test.ts"] });
+  assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
+});
+
+test("The fixture of a part runs every test, because nothing says who uses it", () => {
+  const f = repository({ changed: ["server/plans-old.fixture.ts"] });
+  assert.match(
+    f.run("check.mjs", []).stdout,
+    /^Every test runs, because server\/plans-old\.fixture\.ts changed/,
+  );
+});
+
+test("The list of the long files needs no test", () => {
+  const f = repository({ changed: ["scripts/long-files.json"] });
+  assert.match(f.run("check.mjs", []).stdout, /^0 of 5 test files/);
+});
+
 test("A change without a test next to it runs none", () => {
   const f = repository({ changed: ["docs/guide.md", "browser/App.tsx"] });
   const { status, stdout } = f.run("check.mjs", []);
   assert.equal(status, 0);
-  assert.deepEqual(f.ran(), ["build", "format", "types"]);
+  assert.deepEqual(f.ran(), ["build", "format", "lengths", "types"]);
   assert.match(stdout, /^0 of 5 test files/);
 });
 

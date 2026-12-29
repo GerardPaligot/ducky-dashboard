@@ -45,7 +45,7 @@ import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { type Linked } from "../lib/screen.ts";
 import { crashProject } from "../lib/services.ts";
-import { subjectOf } from "../lib/stage.ts";
+import { subjectOf } from "../lib/stage-subject.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
   checkoutOf,
@@ -71,7 +71,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { handlesConflicts } from "../../shared/workflows.ts";
+import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
 
 function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   const { data: overview, open, pulls: prs, refresh, report } = useDucky();

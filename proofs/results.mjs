@@ -174,7 +174,7 @@ await proveDemo(async (demo) => {
   await own.waitFor();
   assert((await own.innerText()).includes(cost));
   // The bot that was deleted stays here.
-  await area("Costs").getByText("Mole").waitFor();
+  await area("Costs").getByText("Mole").first().waitFor();
   await area("What the reviewers bring").getByText("Mole").waitFor();
   const steps = area("Steps of the workflow");
   assert.deepEqual(await steps.getByRole("rowheader").allInnerTexts(), [

@@ -16,7 +16,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { olderProblem, reviewsSecurity } from "../../../shared/security.ts";
 import { taskRepository } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
-import { followedAs } from "../../../shared/workflows.ts";
+import { followedAs } from "../../../shared/workflows-runs.ts";
 import { merged, unreadable } from "../data/agents.ts";
 import { answers } from "../data/answers.ts";
 import { repository } from "../data/basics.ts";

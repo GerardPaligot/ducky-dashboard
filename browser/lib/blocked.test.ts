@@ -13,7 +13,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { askingBlock } from "../../shared/blocked.ts";
 import { withServices } from "../../shared/services.ts";
-import { runLabel } from "../../shared/workflows.ts";
+import { runLabel } from "../../shared/workflows-words.ts";
 import {
   answererIn,
   answeredIn,

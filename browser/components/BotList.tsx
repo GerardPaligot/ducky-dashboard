@@ -2,7 +2,7 @@ import { Check, PenLine } from "lucide-react";
 import { type ReactNode } from "react";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { author, type Worker } from "../../shared/schema/workflows.ts";
-import { authorName } from "../../shared/workflows.ts";
+import { authorName } from "../../shared/workflows-words.ts";
 import { detailsOf } from "./BotChoice.tsx";
 import { BotPicture } from "./BotTag.tsx";
 

@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { runItem } from "../../shared/workflows.ts";
+import { runItem } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { FinalCheck } from "./FinalChecks.tsx";
 

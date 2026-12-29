@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
-import { type AgentHints } from "./index.ts";
+import { type AgentHints } from "./sources-reads.ts";
 import {
   githubAnswer,
   questionOf,

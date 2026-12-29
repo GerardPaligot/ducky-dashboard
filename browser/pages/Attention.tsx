@@ -55,12 +55,9 @@ import {
 import { type Health } from "../../shared/schema/health.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import {
-  finalAnswer,
-  handlesConflicts,
-  needsLook,
-  runLabel,
-} from "../../shared/workflows.ts";
+import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
+import { finalAnswer, needsLook } from "../../shared/workflows-runs.ts";
+import { runLabel } from "../../shared/workflows-words.ts";
 
 function sinceText(health: Health) {
   const red = redOf(health);

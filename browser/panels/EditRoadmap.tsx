@@ -19,7 +19,8 @@ import {
   type ShownStep,
   type Until,
 } from "../../shared/schema/roadmaps.ts";
-import { canFollow, designerAt, workflowOf } from "../../shared/workflows.ts";
+import { designerAt, workflowOf } from "../../shared/workflows-bots.ts";
+import { canFollow } from "../../shared/workflows-steps.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";

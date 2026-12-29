@@ -16,16 +16,14 @@ import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { type Planning } from "../lib/plans.ts";
-import {
-  askersOf,
-  familyOf,
-  historyOf,
-  lastCommitOf,
-  runWords,
-  screensOf,
-  workOf,
-  type Line as TaskLineState,
-} from "../lib/stage.ts";
+import { lastCommitOf } from "../lib/stage-line-comments.ts";
+import { historyOf } from "../lib/stage-line-history.ts";
+import { workOf } from "../lib/stage-line-overlaps.ts";
+import { screensOf } from "../lib/stage-line-screens.ts";
+import { familyOf } from "../lib/stage-line-tasks.ts";
+import { type Line as TaskLineState } from "../lib/stage-line.ts";
+import { askersOf } from "../lib/stage-now.ts";
+import { runWords } from "../lib/stage-words.ts";
 import {
   age,
   agentEntry,

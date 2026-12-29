@@ -16,8 +16,16 @@ A dashboard for coding agents, tasks (Asana or GitHub Issues), GitHub pull reque
 - Run `npm run check` before a push, then let CI run everything and wait for its result. See [What to run, and when](.agents/docs/quality.md#what-to-run-and-when).
 - Commit, release, deploy or contact the VPS only when the owner asks.
 
+## Reading
+
+- Search for a name first, then read only the functions that matter. Read a whole file only if it is short, or if most of it will change.
+- Always read the code that you change, its callers and its tests.
+- For a question that covers many files, start a helper agent. Ask for a short answer with files and lines, not their content. If you were told not to start other agents, search by yourself.
+- Before a compaction, or after a long search, write down the files and functions that matter. After a compaction, read again only what the next change needs.
+- In `docs/guide.md`, search, then read only the section found. Never read the whole file.
+
 ## Read when needed
 
-- [Architecture](.agents/docs/architecture.md) before a new feature, or a change that spans several folders.
-- [Quality](.agents/docs/quality.md) before writing tests or reviewing.
-- [User guide](docs/guide.md) for what the product does and its settings.
+- The section that matters of [Architecture](.agents/docs/architecture.md), before a new feature or a change that spans several folders.
+- The section that matters of [Quality](.agents/docs/quality.md), before writing tests or reviewing.
+- Search in the [user guide](docs/guide.md) for what the product does and its settings.

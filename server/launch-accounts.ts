@@ -1,0 +1,86 @@
+import { accountFor } from "../shared/launch.ts";
+import { type AccountChoices } from "../shared/schema/accounts.ts";
+import { type GlobalRequest } from "../shared/schema/runs.ts";
+import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
+import { type Orchestrator } from "./orchestrators/index.ts";
+import { type Projects } from "./services.ts";
+
+type Failure = { status: number; body: { error: string } };
+
+export async function readAccounts(
+  orchestrator: Orchestrator,
+  provider: GlobalRequest["provider"],
+): Promise<AccountChoices["accounts"] | Failure> {
+  const accounts = await orchestrator.accounts(provider).catch(() => null);
+  return (
+    accounts ?? {
+      status: 502,
+      body: {
+        error: `Ducky could not read the ${providerNames[provider]} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
+      },
+    }
+  );
+}
+
+export async function chooseAccount(
+  orchestrator: Orchestrator,
+  projects: Projects,
+  sourceId: string,
+  request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
+  // A planned start tries again when the tool could not check the account.
+  planned = false,
+): Promise<string | Failure> {
+  const accounts = await readAccounts(orchestrator, request.provider);
+  if (!Array.isArray(accounts)) return accounts;
+  const wanted = accounts.find((a) => a.id === request.account);
+  if (planned && wanted?.unread)
+    return {
+      status: 502,
+      body: {
+        error: `${orchestratorNames[orchestrator.id]} could not check this ${providerNames[request.provider]} account. Try again.`,
+      },
+    };
+  const preferred = projects.preferredAccount(sourceId, request);
+  return (
+    accountFor({ accounts, preferred }, request.account)?.id ?? {
+      status: 409,
+      body: {
+        error: `Choose a ${providerNames[request.provider]} account that is signed in.`,
+      },
+    }
+  );
+}
+
+export async function validateModel(
+  orchestrator: Orchestrator,
+  {
+    provider,
+    model,
+    reasoning,
+  }: Pick<GlobalRequest, "provider" | "model" | "reasoning">,
+  account?: string,
+) {
+  if (!model && !reasoning) return;
+  const choices = await orchestrator
+    .models(provider, account)
+    .catch(() => null);
+  if (!choices)
+    return {
+      status: 502,
+      body: {
+        error: `Could not check the model in ${orchestratorNames[orchestrator.id]}. Refresh the model list.`,
+      },
+    };
+  const selected = choices.find((m) => m.id === model);
+  if (
+    !selected ||
+    (reasoning && !selected.thinkingOptionIds.includes(reasoning))
+  )
+    return {
+      status: 400,
+      body: {
+        error:
+          "This model or reasoning level is not available. Choose another one.",
+      },
+    };
+}

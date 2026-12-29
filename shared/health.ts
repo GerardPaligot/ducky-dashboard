@@ -8,7 +8,7 @@ import { type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type ShownRun } from "./schema/workflows.ts";
-import { goesOn } from "./workflows.ts";
+import { goesOn } from "./workflows-runs.ts";
 
 // CI needs some time to start after a merge.
 export const startsWithin = 10 * 60_000;

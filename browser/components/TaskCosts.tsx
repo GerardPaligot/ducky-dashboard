@@ -1,5 +1,6 @@
 import { useDucky } from "../lib/ducky.ts";
 import {
+  contextText,
   costStepName,
   costText,
   countText,
@@ -71,7 +72,7 @@ const startedText = (count: number) =>
   count > 0 && `Started ${count} other agent${count > 1 ? "s" : ""}`;
 
 const AgentLine = ({
-  agent: { botId, cost, models, started, steps },
+  agent: { botId, cost, models, started, steps, ...context },
 }: {
   agent: AgentCost;
 }) => {
@@ -82,6 +83,7 @@ const AgentLine = ({
         <CostBot botId={botId} />
         <small>{steps.map(costStepName).join(" · ")}</small>
         {work.length > 0 && <small>{work.join(" · ")}</small>}
+        <small>{contextText(context)}</small>
         {isUnknown(cost) && <small>Ducky could not read its record.</small>}
       </span>
       <Amount cost={cost} />

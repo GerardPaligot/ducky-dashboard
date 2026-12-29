@@ -3,7 +3,7 @@ import "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { hub } from "../../services/github/hub.fixture.ts";
-import { createSources } from "./index.ts";
+import { createSources } from "./sources.ts";
 import { guard } from "./guard.ts";
 import { createLimits } from "./limits.ts";
 import { createFailureLog } from "./problems.ts";

@@ -1,5 +1,9 @@
 import { costOf } from "../../../shared/costs.ts";
-import { type Cost, type CostStep } from "../../../shared/schema/costs.ts";
+import {
+  type AgentCost,
+  type Cost,
+  type CostStep,
+} from "../../../shared/schema/costs.ts";
 import { type Provider } from "../../../shared/schema/tools.ts";
 import { ago } from "./basics.ts";
 import { reviewer, runs } from "./checks.ts";
@@ -105,6 +109,28 @@ const designed: Work = {
 };
 
 export const works = [...others, ...past, designed];
+
+type Context = Pick<AgentCost, "compactions" | "largest">;
+
+const contexts: Record<string, Context> = {
+  // It worked for so long that its conversation was made shorter.
+  ["demo-" + asking.id]: { largest: 372_000, compactions: 2 },
+  // An old record, from before Ducky counted the compactions, that is gone.
+  "demo-past-review": { largest: 140_000 },
+};
+
+// The context of an agent. Its compactions are those of its first launch.
+export function contextAt(
+  { agentId, cost, step, taskId }: Work,
+  isFirst: boolean,
+): Context {
+  if (!cost) return {};
+  const checks = step === "final-checker" && taskId === asking.taskId;
+  const { compactions, largest } = contexts[agentId] ?? {
+    ...{ largest: checks ? 96_000 : 140_000, compactions: 0 },
+  };
+  return { largest, compactions: isFirst ? compactions : compactions && 0 };
+}
 
 // The author of this task started two agents itself.
 export const startedBy: Record<string, number> = { ["demo-" + asking.id]: 2 };

@@ -3,7 +3,7 @@ import { proposal } from "../../shared/schema/roadmaps.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { type Access } from "../access.ts";
 import { describeProject, howToPropose, receivePlan } from "../leads.ts";
-import { mergesItself } from "../../shared/workflows.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { type Routes } from "../route.ts";
 
 const access: Access = { only: "lead" };

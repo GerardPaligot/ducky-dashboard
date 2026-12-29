@@ -86,17 +86,16 @@ import {
   hasEveryPull,
   isWritten,
 } from "../../shared/tasks.ts";
+import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
 import {
   agentsOf,
   endedQuietly,
-  handlesConflicts,
   isWatching,
   lacksProject,
   needsLook,
   resumedState,
-  runLabel,
-  endedAs,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-runs.ts";
+import { runLabel, endedAs } from "../../shared/workflows-words.ts";
 import { below } from "../../shared/stacks.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";

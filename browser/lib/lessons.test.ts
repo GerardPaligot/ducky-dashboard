@@ -9,7 +9,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { pullMerged } from "../../shared/workflows.ts";
+import { pullMerged } from "../../shared/workflows-words.ts";
 import { lessonProblem, unwritten, withLesson, writerOf } from "./lessons.ts";
 import { withServices } from "../../shared/services.ts";
 

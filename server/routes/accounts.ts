@@ -1,6 +1,6 @@
 import { accountDefault } from "../../shared/schema/accounts.ts";
 import { provider } from "../../shared/schema/tools.ts";
-import { readAccounts } from "../launch.ts";
+import { readAccounts } from "../launch-accounts.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { placeRun } from "../runs.ts";

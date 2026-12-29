@@ -20,7 +20,6 @@ import {
 import { hasCode } from "../../shared/tasks.ts";
 import {
   apartFrom,
-  authorName,
   botsAt,
   healerOf,
   misfit,
@@ -29,7 +28,8 @@ import {
   useAt,
   workersAt,
   workflowOf,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-bots.ts";
+import { authorName } from "../../shared/workflows-words.ts";
 import { answererIn, answererNames } from "./blocked.ts";
 import { writerOf } from "./lessons.ts";
 import { counted } from "./results.ts";

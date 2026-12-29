@@ -30,16 +30,16 @@ import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
+import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import {
   finalAnswer,
   followedAs,
   waitsHere,
-  handlesConflicts,
   lacksProject,
   needsLook,
   reviewedTogether,
-  runItem,
-} from "../shared/workflows.ts";
+} from "../shared/workflows-runs.ts";
+import { runItem } from "../shared/workflows-words.ts";
 
 // `told` once the owner knows that it is red. The others that are red are known to Ducky
 // only, because somebody else caused it or it was red before Ducky looked.

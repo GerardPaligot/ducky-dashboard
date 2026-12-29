@@ -22,8 +22,8 @@ const laterId = z.enum(["review", "fix", "final", "conflicts"]);
 
 export type LaterId = z.infer<typeof laterId>;
 
-// Every one of them. Each is a line of `triggers` in `shared/workflows.ts`. The design comes
-// before the code, so it is a record of its own and no step of a run.
+// Every one of them. Each is a line of `triggers` in `shared/workflows-bots.ts`. The design
+// comes before the code, so it is a record of its own and no step of a run.
 export type TriggerId = "design" | LaterId;
 
 // The agent that wrote the code, instead of a bot.

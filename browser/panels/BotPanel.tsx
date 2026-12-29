@@ -35,7 +35,7 @@ import { wayOf } from "../../shared/follow.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { usesOf } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { botsAt, triggers, workflowOf } from "../../shared/workflows.ts";
+import { botsAt, triggers, workflowOf } from "../../shared/workflows-bots.ts";
 
 type Props = {
   project: DuckyProject;

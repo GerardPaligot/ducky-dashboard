@@ -1,5 +1,6 @@
 import { chiefOf, noChief } from "../../shared/blocked.ts";
-import { approverOf, workflowOf } from "../../shared/workflows.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
+import { approverOf } from "../../shared/workflows-deciders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { answererNames } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";

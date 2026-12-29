@@ -21,12 +21,8 @@ import {
 import { tasksOf } from "../services/index.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
-import {
-  chooseAccount,
-  expectName,
-  nameAgent,
-  validateModel,
-} from "./launch.ts";
+import { chooseAccount, validateModel } from "./launch-accounts.ts";
+import { expectName, nameAgent } from "./launch-agents.ts";
 import { linkableSources, linkedProjects } from "./linked.ts";
 import { notInDucky, notListed, unknownProject } from "./messages.ts";
 import {

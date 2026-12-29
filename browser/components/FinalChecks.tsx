@@ -13,7 +13,8 @@ import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { askOf, lastCheck, toTryOf } from "../../shared/final.ts";
 import { reportNames } from "../../shared/reports.ts";
 import { type ShownReport } from "../../shared/schema/reports.ts";
-import { finalAnswer, mergesItself } from "../../shared/workflows.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
+import { finalAnswer } from "../../shared/workflows-runs.ts";
 import {
   answerLabel,
   eventText,

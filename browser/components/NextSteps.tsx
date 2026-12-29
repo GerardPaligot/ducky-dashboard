@@ -17,18 +17,16 @@ import {
   projectStart,
   type StepId,
 } from "../../shared/schema/workflows.ts";
+import { botsAt, comparesDesign, useAt } from "../../shared/workflows-bots.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
 import {
   blanks,
-  botsAt,
   canFollow,
-  comparesDesign,
-  mergesItself,
   opensItself,
-  stepNames,
   stepsAfter,
-  useAt,
   followedBy,
-} from "../../shared/workflows.ts";
+} from "../../shared/workflows-steps.ts";
+import { stepNames } from "../../shared/workflows-words.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
 import { endBlanks } from "../../shared/completions.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";

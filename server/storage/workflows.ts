@@ -13,7 +13,7 @@ import {
   type Run,
   type Workflow,
 } from "../../shared/schema/workflows.ts";
-import { resumedState } from "../../shared/workflows.ts";
+import { resumedState } from "../../shared/workflows-runs.ts";
 import {
   blockSince,
   lessons,

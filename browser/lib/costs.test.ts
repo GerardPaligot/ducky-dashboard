@@ -2,7 +2,7 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addCosts, noCost } from "../../shared/costs.ts";
-import { costText } from "./costs.ts";
+import { compactionCount, contextText, costText } from "./costs.ts";
 
 const tokens = {
   input: 200_000,
@@ -40,4 +40,34 @@ test("what nobody could read is unknown, and never 0", () => {
   });
   // An agent that did nothing yet is known.
   assert.equal(costText(noCost).main, "$0.00");
+});
+
+test("the context of an agent says how often it was compacted", () => {
+  const largest = 231_400;
+  assert.deepEqual(
+    [0, 1, 2].map((compactions) => contextText({ largest, compactions })),
+    [
+      "Largest context 231.4K · Never compacted",
+      "Largest context 231.4K · Compacted once",
+      "Largest context 231.4K · Compacted 2 times",
+    ],
+  );
+});
+
+test("a context that nobody knows is unknown, and never 0", () => {
+  assert.equal(
+    contextText({}),
+    "Largest context: Unknown · Compactions: Unknown",
+  );
+  assert.equal(
+    contextText({ largest: 140_000 }),
+    "Largest context 140K · Compactions: Unknown",
+  );
+});
+
+test("an average of few compactions does not read as none", () => {
+  assert.deepEqual(
+    [undefined, 0, 0.01, 0.04, 0.06, 0.5, 2].map(compactionCount),
+    ["Unknown", "0.0", "<0.1", "<0.1", "0.1", "0.5", "2.0"],
+  );
 });

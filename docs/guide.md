@@ -1656,14 +1656,23 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 Ducky shows what each agent used, as an amount in dollars and a number of tokens. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks), with the task **Remove a plant with its photos**.
 
-- **A task** has **Cost** in its line **Cost and results**: the total, then a line for each agent with its bot, what it did, its model, how many agents it started itself and what it cost. **See the four kinds of tokens** shows input, output, cache read and cache written for each agent, because their prices are very different.
-- **A project** has **Costs** in its **Results** tab, for the last 7 or 30 days: the total, the five most expensive tasks and the part of each bot. The [conversations of the project](#talk-about-a-project) belong to no task. They have their own amount, and they also count in the total and in the bots. The cost for a merged task is at the top of the tab, and the cost of each step is in [**The workflow**](#see-how-the-work-of-a-project-goes).
+- **A task** has **Cost** in its line **Cost and results**: the total, then a line for each agent with its bot, what it did, its model, how many agents it started itself, [how large its context became](#the-largest-context) and what it cost. **See the four kinds of tokens** shows input, output, cache read and cache written for each agent, because their prices are very different.
+- **A project** has **Costs** in its **Results** tab, for the last 7 or 30 days: the total, the five most expensive tasks, the part of each bot and the [context of each bot](#the-largest-context). The [conversations of the project](#talk-about-a-project) belong to no task. They have their own amount, and they also count in the total and in the bots. The cost for a merged task is at the top of the tab, and the cost of each step is in [**The workflow**](#see-how-the-work-of-a-project-goes).
 - **A merged task** shows its cost in the list of the tasks of its project.
 - **With and without a design** compares two averages in the tab **Results** of a project, once a merged task had a design. Each one has the number of its tasks. The cost has everything: the design, its approval, the code, the reviews, the fixes and the final checks. With fewer than five tasks on one side, it is too early to compare. Small tasks often have no design, so the two groups are not the same.
 
 ### The amount is not a bill
 
 It is an estimate at the price of the API. It lets you compare two tasks, two bots or two models. If you pay a subscription, you pay the same whatever the amount says. To see how much of the subscription is left, look at [your accounts](#wait-for-an-account-that-is-almost-used). A past cost keeps the price of its day.
+
+### The largest context
+
+The context is everything that an agent sends to its model with one request: its instructions, the conversation and the code that it read. A large context costs more at each request. When it reaches its limit, the tool makes the conversation shorter, which is a **compaction**. The agent then often reads the same code again.
+
+- **An agent of a task** shows its largest context and how many times it was compacted, such as **Largest context 231K · Compacted 2 times**. A compaction that you ask for counts too.
+- **Context of each bot**, in the **Costs** of a project, compares the bots for the same days as the cost. **Usual largest context** is the median of its agents: half of them had a smaller one. **Compactions for each agent** is an average, so **0.5** means one compaction for two agents. **<0.1** means very few, but not none.
+- **An agent that another agent started** has its own context, so it does not change these numbers.
+- **Unknown** means that no record says it. It does not mean zero. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
 
 ### What is counted
 

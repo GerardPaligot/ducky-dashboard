@@ -9,7 +9,7 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { hasCode } from "../../shared/tasks.ts";
-import { noPlace, triggers, useAt } from "../../shared/workflows.ts";
+import { noPlace, triggers, useAt } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   type WorkflowLine as LineState,

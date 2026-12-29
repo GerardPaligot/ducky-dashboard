@@ -12,7 +12,7 @@ A spec is one GitHub issue of this repository. It says what to build and how to 
 3. Check in the code what Ducky does today. Settle small choices yourself and list them in your reply. Ask only about a choice that changes the goal.
 4. Replace the sample items:
    - **Goal**: one to three results for the owner, not a solution.
-   - **Success criteria**: each item is one behaviour that someone can check on the page or with a test. Include failures and limits. Leave out "works well" and "is fast" without a number. Read [Quality](../../docs/quality.md) before you decide how something is tested. Never set one total that every branch shares, such as a number of processes for all the tests, because each branch then changes the same line.
+   - **Success criteria**: each item is one behaviour that someone can check on the page or with a test. Include failures and limits. Leave out "works well" and "is fast" without a number. Search in [Quality](../../docs/quality.md) for the rule before you decide how something is tested, as [Reading](../../../AGENTS.md#reading) says. Never set one total that every branch shares, such as a number of processes for all the tests, because each branch then changes the same line.
    - **Additional Context**: first `Blocked by:`, with the number of each issue that must be finished before this one and the reason, or `none`. Then what happens today, the decisions already made, and what is out of scope. Name a file only when it saves a search.
 5. Write short, plain sentences. One idea for each bullet. Never include real task titles, names, IDs or secrets. Counts are fine.
 6. Give it a short title that starts with a verb, without a prefix. Use the label `enhancement`, or `bug` for a defect. Put the body in a temporary file:

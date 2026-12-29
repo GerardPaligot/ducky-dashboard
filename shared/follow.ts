@@ -52,14 +52,13 @@ import {
   type Team,
 } from "./team.ts";
 import {
-  approverOf,
-  answersItself,
-  authorName,
   titleAt,
   triggersFor,
   workersAt,
   workflowOf,
-} from "./workflows.ts";
+} from "./workflows-bots.ts";
+import { approverOf, answersItself } from "./workflows-deciders.ts";
+import { authorName } from "./workflows-words.ts";
 
 // What only the caller knows about the projects.
 export type Facts = {
