@@ -165,6 +165,39 @@ test("An idea goes to its conversation while another agent works in the main fol
   assert.equal(f.state.writes.length, 1);
 });
 
+test("An idea needs a request, a project and a tool that still fit", async (t) => {
+  const { w, f, chat } = await open(t);
+  const ask = askOf(w, chat);
+  // This conversation is of another project in the same folder.
+  assert.equal((await w.send(askOf(w, chat, { of: w.other() }))).status, 409);
+  assert.equal((await w.send(ask)).status, 200);
+  const words = { ...askOf(w, chat, { words: "B" }), id: ask.id };
+  assert.deepEqual(await refusal(w, words), [
+    409,
+    "This request ID was already used.",
+  ]);
+  const { status } = await w.post("projects/services", {
+    ...{ projectId: w.linked.id, tools: ["orca"], tasks: w.linked.tasks },
+  });
+  assert.equal(status, 200);
+  assert.match(
+    (await refusal(w, askOf(w, chat, { words: "B" })))[1],
+    /does not use Paseo any more/,
+  );
+  assert.equal(f.state.writes.length, 1);
+});
+
+test("A tool that hides the project does not say that the conversation is gone", async (t) => {
+  const { w, f, chat } = await open(t);
+  f.paseo.projects = f.paseo.projects.slice(1);
+  f.paseo.workspaces = f.paseo.workspaces.slice(2);
+  assert.deepEqual(await refusal(w, askOf(w, chat)), [
+    409,
+    "Paseo does not list this project. Ducky sent nothing.",
+  ]);
+  assert.deepEqual(f.state.writes, []);
+});
+
 test("Orca sends nothing to a terminal", async (t) => {
   const f = fixture();
   f.orca.rows[0].agents.push(f.orcaAgent("chat"));
