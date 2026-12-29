@@ -4,6 +4,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { partLimits } from "../shared/parts.ts";
+import { allParts, type Part } from "../shared/schema/parts.ts";
 import { findingDays, fixesPath, reviewPath } from "../shared/local.ts";
 import { ask, checking, checkers, keyOf, reportOf } from "./final.fixture.ts";
 import {
@@ -12,6 +14,7 @@ import {
   inReview,
   local,
   setPlace,
+  withArchitect,
   type Local,
 } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -39,7 +42,7 @@ async function opensOnly(l: Local, key: string, own: string) {
     );
     // They take a key too, but another one.
     const other =
-      /^\/api\/(blocked|check|compass\/agent|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
+      /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, method + " " + path);
   }
 }
@@ -481,4 +484,73 @@ test("A reviewer with an older prompt can send findings without a kind", async (
   assert.deepEqual([first.kind, first.toRead], [undefined, undefined]);
   assert.deepEqual([second.kind, second.toRead], ["bug", undefined]);
   assert.equal((await l.task()).local!.toRead, 0);
+});
+
+const inPart = (part: Part, n = 0) =>
+  found(`Finding ${n} of ${part}.`, { kind: "improvement", part });
+
+test("A review over the limit of a part is refused, and nothing of it is kept", async (t) => {
+  const l = await inReview(t, withArchitect);
+  const { requestId } = l.reviewers[0];
+  const { prompt } = l.state.started.find((s) => s.requestId === requestId)!;
+  assert.match(prompt, /also has exactly one part: architecture, simplicity/);
+  const { how } = (await l.reads()).body;
+  assert.equal(
+    how.findings[0].part,
+    "architecture or simplicity or documentation",
+  );
+  const full = allParts.flatMap((part) =>
+    Array.from({ length: partLimits[part] }, (_, n) => inPart(part, n)),
+  );
+  const { part: _, ...without } = inPart("simplicity");
+  for (const [findings, at] of [
+    [[...full, inPart("simplicity", 9)], "findings"],
+    [[without], "findings.0.part"],
+  ] as const) {
+    const { body, status } = await l.sends([...findings]);
+    assert.equal(status, 400);
+    assert.deepEqual(
+      body.problems.map((p: { at: string }) => p.at),
+      [at],
+    );
+    assert.deepEqual(body.how, how);
+  }
+  const unread = await l.sends([{ ...full[0], part: "speed" as Part }]);
+  assert.deepEqual([unread.status, unread.body.how], [400, how]);
+  assert.equal((await l.findings()).length, 0);
+  const secret = found("A token is there.", {
+    ...{ secret: true, part: "simplicity" },
+  });
+  assert.equal((await l.sends([...full, secret])).status, 200);
+  const kept = await l.findings();
+  assert.deepEqual(
+    kept.map((f) => f.part),
+    [...full, secret].map((f) => f.part),
+  );
+  // Whoever corrects them reads the part.
+  l.end(l.agent(requestId));
+  await l.observe();
+  const { body } = await l.reads(l.fixKey(), fixesPath);
+  assert.equal(body.findings[0].part, "architecture");
+});
+
+test("A review approved before the parts is taken without them", async (t) => {
+  const l = await local(t, withArchitect);
+  // The words of before had no part.
+  l.sql(
+    `UPDATE workflowRuns SET record=replace(record, 'Part \\"', 'Look at \\"')`,
+  );
+  await l.writes();
+  await l.commits();
+  const { requestId } = l.reviewers[0];
+  const { prompt } = l.state.started.find((s) => s.requestId === requestId)!;
+  assert.doesNotMatch(prompt, /exactly one part|`parts`|"parts"/);
+  const record = (await l.read()).assignments!.find(
+    (a) => a.requestId === requestId,
+  )!;
+  assert.deepEqual([record.kinds, record.parts], [true, undefined]);
+  const { how } = (await l.reads()).body;
+  assert.equal("part" in how.findings[0], false);
+  const many = Array.from({ length: 7 }, (_, n) => found("Finding " + n));
+  assert.equal((await l.sends(many)).status, 200);
 });

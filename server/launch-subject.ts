@@ -1,6 +1,6 @@
 import { canFixFeedback } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
-import { lessonsName, repairName } from "../shared/names.ts";
+import { lessonsName, oldCommits, repairName } from "../shared/names.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { startsOnPull } from "../shared/schema/kinds.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
@@ -27,8 +27,8 @@ export async function readSubject(launching: Launching) {
     catalog,
   } = launching;
   const { taskId, prNumber, revision, profile, repair } = request;
-  const { finishes, learns, applied, findings, conflicts, solving, stale } =
-    job;
+  const { finishes, learns, tests, applied, findings, conflicts } = job;
+  const { solving, stale } = job;
   const { blocked, branch, local, talk } = planning;
 
   const isOurs = (found?: PR) =>
@@ -70,6 +70,9 @@ export async function readSubject(launching: Launching) {
   } else if (learns || applied) {
     data = { tasks: [], prs: [], errors: {} };
     title = lessonsName;
+  } else if (tests) {
+    data = { tasks: [], prs: [], errors: {} };
+    title = oldCommits;
   } else if (taskId) {
     const result = await context(
       services,

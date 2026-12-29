@@ -30,7 +30,6 @@ export const sourceProject = z.object({
   repository: text.optional(),
   workspaceCount: z.number(),
   workspaces: z.array(workspace),
-  canStart: z.boolean(),
   outage: outage.optional(),
 });
 

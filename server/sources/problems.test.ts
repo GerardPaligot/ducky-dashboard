@@ -92,7 +92,7 @@ function world(t: TestContext) {
     return args[0] === "pr" ? pulls : githubAnswer(args, { pulls });
   };
   const log = createFailureLog((line) => lines.push(line));
-  const sources = sourcesOf(guard(run, log, createLimits()), undefined, log);
+  const sources = sourcesOf(guard(run, log, createLimits()), log);
   const refresh = async () => {
     const read = () =>
       sources.readSources([], undefined, [
@@ -288,7 +288,7 @@ test("Each failure has its real reason, and only access asks to check it", () =>
     [
       "Asana",
       said("", { code: "ENOENT" }),
-      "The command asana-cli was not found.",
+      "The command asana-cli was not found. Install it with npm install --global @asana-api/cli.",
     ],
     ["GitHub", said("HTTP 502"), "GitHub answered with an error."],
     [
@@ -374,11 +374,7 @@ test("A limit that comes back in the next hour is a new one", async (t) => {
   github.add("example/app", 5, 10);
   const lines: string[] = [];
   const log = createFailureLog((line) => lines.push(line));
-  const sources = sourcesOf(
-    guard(github.run, log, createLimits()),
-    undefined,
-    log,
-  );
+  const sources = sourcesOf(guard(github.run, log, createLimits()), log);
   const read = () =>
     sources.readProjectSources({ tracker: "github" }, "example/app");
   for (const hour of [1, 2]) {
@@ -394,4 +390,22 @@ test("A limit that comes back in the next hour is a new one", async (t) => {
   }
   assert.deepEqual((await read()).errors, {});
   assert.equal(lines.filter((l) => /works again/.test(l)).length, 2);
+});
+
+test("Without a project of Asana, no Asana command runs and nothing is wrong", async () => {
+  const github = hub();
+  github.add("example/app", 1, 1);
+  const commands: string[] = [];
+  const sources = sourcesOf(async (command, args, heard) => {
+    commands.push(command);
+    return github.run(command, args, heard);
+  });
+  const read = () =>
+    sources.readSources([], undefined, [
+      { tasks: { tracker: "github" }, repository: "example/app" },
+    ]);
+  await read();
+  await sources.arrived();
+  assert.deepEqual((await read()).errors, {});
+  assert.deepEqual([...new Set(commands)], ["gh"]);
 });

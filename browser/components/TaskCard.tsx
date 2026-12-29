@@ -19,12 +19,12 @@ import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
 import { type Planning } from "../lib/plans.ts";
 import { type Need, type Now } from "../lib/stage-now.ts";
+import { placesProblem } from "../lib/run-places.ts";
 import { isLanded } from "../lib/stage-subject.ts";
 import {
   agentEntry,
   ago,
   fixOf,
-  followedProblem,
   prEntry,
   projectFor,
   projectProblem,
@@ -409,7 +409,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps): {
     start: () => show({ kind: "start", entry }),
     reason: home
       ? sourceProblem(data.sources?.find((s) => s.id === home))
-      : followedProblem(data),
+      : placesProblem(entry, data),
   };
 }
 

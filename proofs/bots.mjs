@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { codeOf } from "../services/index.ts";
 import { withServices } from "../shared/services.ts";
 import { architectureMethod } from "../shared/architecture.ts";
+import { allParts } from "../shared/schema/parts.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
@@ -120,18 +121,30 @@ await proveDemo(async (demo) => {
   await button("Plan Builder").click({ trial: true });
   await shot("planned-dark");
 
-  // One click creates both suggested bots, with what the project had saved.
+  // One click creates the three suggested bots, with what the project had saved.
   await project("notes");
   await map.getByText("This project has no bots yet.").waitFor();
   await map
     .getByText(/Codex · Codex demo · low/)
     .nth(1)
     .waitFor();
-  await map.getByText("sample-owner will post the comments").waitFor();
+  await map.getByText("sample-owner will post the comments").nth(1).waitFor();
   await views("suggested", map);
-  await button("Create both").click();
-  await rows.nth(1).waitFor();
+  // On a large screen too, the Architect is under the Reviewer.
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const [reviewer, architect] = await Promise.all(
+    ["Reviewer", "Architect"].map((name) =>
+      map.getByRole("group", { name, exact: true }).boundingBox(),
+    ),
+  );
+  assert.equal(architect.x, reviewer.x);
+  assert(architect.y > reviewer.y);
+  await shot("suggested-large");
+  await wide();
+  await button("Create all three").click();
+  await rows.nth(2).waitFor();
   assert.deepEqual(await rows.locator("b").allInnerTexts(), [
+    "Architect",
     "Implementer",
     "Reviewer",
   ]);
@@ -162,7 +175,7 @@ await proveDemo(async (demo) => {
       "turtle",
       true,
       [
-        "Compare the pull request with its design and the rules of the project, without editing code.",
+        "Review the architecture, simplicity, and documentation, without editing code.",
       ],
     ],
     [
@@ -191,8 +204,13 @@ await proveDemo(async (demo) => {
     ],
   ]) {
     await field("Kind").selectOption({ label: kind });
-    assert.equal(await name.inputValue(), kind);
-    assert(await dialog.getByRole("radio", { name: picture }).isChecked());
+    // Ducky suggested an Architect, so its name and its picture are taken.
+    const taken = kind === "Architect";
+    assert.equal(await name.inputValue(), taken ? "Architect 2" : kind);
+    assert.equal(
+      await dialog.getByRole("radio", { name: picture }).isChecked(),
+      !taken,
+    );
     for (const text of sentences) await says(text);
     assert.equal(await posting.count(), posts ? 1 : 0);
     await views(kind.toLowerCase() + "-form", dialog);
@@ -252,7 +270,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await views("architecture-launch", dialog);
   const review = await readPrompt();
-  assert(review.includes(architectureMethod(codeOf())));
+  assert(review.includes(architectureMethod(codeOf(), allParts)));
   assert(review.endsWith("\nThe rules of the kitchen are in `docs/rules.md`."));
   await button("See the full prompts").click();
   assert.deepEqual(
@@ -372,7 +390,6 @@ await prove(async (tools) => {
         id: root,
         orchestrators: server.orchestrators,
         name: "App",
-        canStart: true,
         repository: "example/app",
         workspaceCount: 1,
         workspaces: [{ id: root, name: "Base" }],

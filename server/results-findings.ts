@@ -1,10 +1,17 @@
 // What Ducky keeps of a finding, from the code service or from a review in Ducky.
+import { bugTestUses } from "../shared/bug-tests.ts";
+import { chatJobs } from "../shared/chat.ts";
 import { type Findings, type Thread } from "../shared/findings.ts";
 import { isHeld, resultKey } from "../shared/improvements.ts";
 import { type LocalFinding } from "../shared/schema/local.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type Fate } from "../shared/schema/results.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { talkJob } from "../shared/talks.ts";
 import { type SavedFinding } from "./storage/results.ts";
+
+// Conversations are no step of the work, and a test on known bugs is no work at all.
+export const noWork: ProfileId[] = [...chatJobs, talkJob, ...bugTestUses];
 
 // `unasked` is only for the page, because it changes with a click.
 export type Known = SavedFinding & { unasked?: true };
@@ -20,18 +27,18 @@ export const toSaved = (finding: LocalFinding): Known => ({
   ...{ id: finding.id, at: finding.at, launch: finding.reviewer },
   fate: fateIn(finding),
   commit: finding.answer?.kind === "fixed" ? finding.answer.commit : undefined,
-  kind: finding.kind,
+  ...{ kind: finding.kind, part: finding.part },
   unasked: isHeld(finding) || undefined,
 });
 
 // What Ducky keeps of the findings that the code service has now.
 export function toSave({ texts = [], threads }: Findings) {
   const threaded = threads.flatMap((thread): SavedFinding[] => {
-    const { at, fix, id, kind, launch, number } = thread;
+    const { at, fix, id, kind, launch, number, part } = thread;
     if (!at) return [];
     return [
       {
-        ...{ id: String(id), at, launch, number, kind },
+        ...{ id: String(id), at, launch, number, kind, part },
         ...{ fate: fateOf(thread), commit: fix },
       },
     ];

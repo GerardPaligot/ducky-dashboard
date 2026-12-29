@@ -1,5 +1,6 @@
 import { sep } from "node:path";
 import { chiefOf, openBlock } from "../shared/blocked.ts";
+import { bugTestUses, jobsOf } from "../shared/bug-tests.ts";
 import { isOver } from "../shared/completions.ts";
 import { askOf, checkState, lastCheck } from "../shared/final.ts";
 import { fixOf } from "../shared/improvements.ts";
@@ -243,6 +244,7 @@ export const heldUntil = (
 // workflows share them.
 export function createSlots({
   bots,
+  bugTests,
   compass,
   completions,
   designs,
@@ -256,6 +258,7 @@ export function createSlots({
 }: Pick<
   Stores,
   | "bots"
+  | "bugTests"
   | "compass"
   | "completions"
   | "designs"
@@ -277,8 +280,13 @@ export function createSlots({
     const found = completions.get(id);
     return !!found?.events.length && !isOver(found);
   };
+  const isTesting = (id: string) =>
+    bugTests
+      .running()
+      .flatMap((test) => jobsOf(test))
+      .some((job) => job.id === id && job.state === "working");
   // An unconfirmed start keeps its place until the owner looked at it.
-  const isOpen = ({ requestId, workflow }: Assignment) => {
+  const isOpen = ({ profile, requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
     return (
       !!starts.startedBy(requestId) ||
@@ -293,7 +301,8 @@ export function createSlots({
           state.kind === "testing"
             ? state.launch === requestId
             : state.kind === "writing" && id === requestId,
-        )
+        ) ||
+      (bugTestUses.includes(profile) && isTesting(requestId))
     );
   };
 
@@ -441,8 +450,8 @@ export function createSlots({
     return chiefOf(bots.list(), sourceId ?? "", final)?.settings ?? build;
   }
 
-  // The plans, the steps of the roadmaps, the designs, the agents of the week and the runs
-  // that waited for a place, the longest first. `count` leaves out the starts that still wait for their account.
+  // The plans, the steps of the roadmaps, the designs, the agents of the week, the tests on
+  // known bugs and the runs that waited for a place, the longest first. `count` leaves out the starts that still wait for their account.
   function waiting(
     runs: Run[],
     catalog: Catalog,
@@ -509,12 +518,21 @@ export function createSlots({
           return [];
         return [{ ...hold.queue, id, createdAt, count: 1, of: projectId }];
       });
+    // Each test starts one agent at a time, so that no work waits behind all of them.
+    const testing = bugTests
+      .running()
+      .flatMap(({ createdAt, id, projectId, state }) =>
+        state.kind === "running" && state.queue
+          ? [{ ...state.queue, id, createdAt, count: 1, of: projectId }]
+          : [],
+      );
     // Several can begin to wait at once.
     const rank = (w: { since: string; createdAt: string; id: string }) =>
       w.since + w.createdAt + w.id;
-    return [...planned, ...designed, ...running, ...learning, ...ending].sort(
-      (a, b) => (rank(a) < rank(b) ? -1 : 1),
-    );
+    return [
+      ...[...planned, ...designed, ...running, ...learning, ...ending],
+      ...testing,
+    ].sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
   }
 
   return {

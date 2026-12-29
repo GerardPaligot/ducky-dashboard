@@ -17,6 +17,8 @@ export async function observe(ducky: Context) {
     designs,
     devices,
     images,
+    bugTestEngine,
+    bugTests,
     lessonEngine,
     lessons,
     overview,
@@ -41,6 +43,7 @@ export async function observe(ducky: Context) {
     );
   const started = () =>
     JSON.stringify([
+      bugTests.running(),
       compass.proposals.list(),
       compass.tests.list(),
       designs.latest(),
@@ -87,6 +90,11 @@ export async function observe(ducky: Context) {
     .tick()
     .catch(() =>
       process.stderr.write("Ducky could not check what the reviews teach.\n"),
+    );
+  await bugTestEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check the tests on known bugs.\n"),
     );
   await compassEngine
     .tick()

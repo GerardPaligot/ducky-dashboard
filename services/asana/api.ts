@@ -1,5 +1,3 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { Refusal } from "../../server/refusal.ts";
@@ -9,10 +7,7 @@ import { type Read } from "../../server/sources/run.ts";
 import { codeServices } from "../index.ts";
 import { type AsanaKind } from "./index.ts";
 
-export const asana = join(
-  homedir(),
-  ".agents/skills/asana-cli/scripts/asana-agent",
-);
+export const asana = "asana-cli";
 
 export const gid = z.string().regex(/^\d+$/);
 
@@ -154,7 +149,11 @@ export function checkTask(
   return notes;
 }
 
-export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
+// `repositories` are those whose pull requests count when the task links them.
+export function toTask(
+  t: z.infer<typeof taskSchema>,
+  repositories: string[],
+): Task {
   const notes = checkTask(t);
   const projects = t.projects?.length
     ? t.projects.map((p) => ({ id: p.gid, name: p.name }))
@@ -163,10 +162,11 @@ export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
         name: p.name,
         inherited: true,
       }));
+  const names = new Set(repositories.map((name) => name.toLowerCase()));
   const prUrls = new Set<string>();
   for (const { pull } of codeServices())
     for (const url of pull.references(notes))
-      if (pull.repositoryOf(url) === repo?.toLowerCase())
+      if (names.has(pull.repositoryOf(url) ?? ""))
         prUrls.add(url.toLowerCase());
   return {
     id: t.gid,
@@ -188,8 +188,8 @@ export type Related = Relation["tasks"][number];
 
 const idsOf = (rows: { gid: string }[]) => rows.map(({ gid }) => gid);
 
-export const toListed = (row: AsanaRow, repo?: string): Listed => ({
-  task: toTask(row, repo),
+export const toListed = (row: AsanaRow, repositories: string[]): Listed => ({
+  task: toTask(row, repositories),
   related:
     row.dependencies && row.dependents
       ? {

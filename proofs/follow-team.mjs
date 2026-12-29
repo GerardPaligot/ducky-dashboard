@@ -94,7 +94,7 @@ const several = proveDemo(async (demo) => {
   await following.getByText("This project follows").waitFor();
   assert.equal(await bot("Judge").count(), 0);
   await bot("Builder").waitFor();
-  assert.equal(await map.getByText("Ducky suggests these two").count(), 0);
+  assert.equal(await map.getByText("Ducky suggests these three").count(), 0);
 });
 
 // What a project must decide first, and what a merge by Ducky says.
@@ -346,7 +346,7 @@ async function serve(page) {
       ...overview.sources,
       {
         ...{ id: sourceId, name, repository: "someone/" + name },
-        ...{ orchestrators: ["paseo"], canStart: true, workspaceCount: 1 },
+        ...{ orchestrators: ["paseo"], workspaceCount: 1 },
         workspaces: [{ id: sourceId, name: "Base" }],
       },
     ];

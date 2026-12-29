@@ -16,7 +16,6 @@ const id = "11111111-1111-4111-8111-111111111111";
 const source = {
   id: "/work/app",
   name: "App",
-  canStart: true,
   repository: "example/app",
   workspaceCount: 1,
   workspaces: [{ id: "/work/app", name: "Base" }],

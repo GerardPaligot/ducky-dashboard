@@ -1,13 +1,13 @@
 import { guard } from "./sources/guard.ts";
 import { createLimits } from "./sources/limits.ts";
-import { existsSync, mkdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import { dirname } from "node:path";
 import { z } from "zod";
 import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { adapters } from "./adapters.ts";
-import { dbPath, repository } from "./config.ts";
+import { dbPath } from "./config.ts";
 import { realGit as git } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
@@ -18,18 +18,17 @@ import {
   repositoryUrl,
 } from "../services/github/main.ts";
 import { createFailureLog } from "./sources/problems.ts";
-import { run } from "./sources/run.ts";
+import { createCommands } from "./sources/commands.ts";
+import { start } from "./sources/run.ts";
+import { createVariables } from "./sources/variables.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/sources.ts";
 import { openSettings, settingsFile } from "./storage/settings.ts";
+import { isFromBefore, openWays } from "./ways.ts";
 
-if (!process.env.DUCKY_REPOSITORY || !existsSync(join(repository, ".git"))) {
-  process.stderr.write(
-    "Copy .env.example to .env and set DUCKY_REPOSITORY to the Git checkout Ducky should follow.\n",
-  );
-  process.exit(1);
-}
 mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+// Before anything opens it, which makes it.
+const fromBefore = isFromBefore(dbPath);
 const chosen = z
   .array(orchestratorId)
   .min(1)
@@ -60,11 +59,20 @@ if (
 }
 const failures = createFailureLog();
 const limits = createLimits();
-const read = guard(run, failures, limits);
 const settings = openSettings(settingsFile(dbPath));
+const ways = openWays(settings, fromBefore, (names) =>
+  createVariables({
+    ...names,
+    env: process.env,
+    shell: userInfo().shell,
+    note: failures.note,
+  }),
+);
+const read = guard(createCommands({ start, ...ways }), failures, limits);
 const services = {
-  ...createSources(read, git, failures, limits, settings),
+  ...createSources(read, failures, limits, settings),
   git,
+  ways: ways.shown,
   failures,
   shared: true,
   dbPath,

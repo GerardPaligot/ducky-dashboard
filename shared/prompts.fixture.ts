@@ -1,3 +1,4 @@
+import { bugTestUses } from "./bug-tests.ts";
 import { chatJobs, chatPrompt, chatRules } from "./chat.ts";
 import { opinionMessage } from "./designs.ts";
 import { globalPrompt, launchPrompt } from "./launch.ts";
@@ -64,6 +65,8 @@ export function messages({ taskId, tasks } = lists[0]) {
     ["opinion", opinionMessage("design.md", "opinion.md")],
   ]);
   for (const { id: profile } of profiles) {
+    // Their agents get the message of a normal review, or one of `bug-tests.ts`.
+    if (bugTestUses.includes(profile)) continue;
     if (chatJobs.includes(profile)) {
       for (const issues of [true, false])
         all.set(

@@ -2,14 +2,18 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { setWays } from "../services/ways.ts";
 import { runNothing } from "./final.ts";
 import { lists, messages, rareMessages } from "./prompts.fixture.ts";
+
+// What every installation used before the launcher was a setting.
+setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.
 const before: Record<string, string> = {
   architect: "59e962ffa8562c26",
-  "architecture-reviewer": "8281c4882b8c79ac",
+  "architecture-reviewer": "272b3e52ad0bc87e",
   auto: "0871d3ada85f1514",
   challenger: "ea82212a774594c9",
   "ci-fixer": "ec5f4d593a5e03e0",
@@ -17,7 +21,7 @@ const before: Record<string, string> = {
   custom: "613f724799a9ac7d",
   "final-checker": "27ce2ed94eb4cb46",
   "final-fixer": "b7f404e3e513c913",
-  "findings-fixer": "62e33b5251cc5242",
+  "findings-fixer": "5fa785746aa105b5",
   investigator: "65a4f827b4e260f6",
   opinion: "405c845dba278927",
   "perf-improver": "0521dddc13836e63",
@@ -25,7 +29,7 @@ const before: Record<string, string> = {
   "project-chat": "bda268b6413c34e3",
   "project-lead": "9b5161ab5798f7d8",
   publish: "45829fce89a8f12b",
-  "review-fixer": "cc5264c2c4819eb8",
+  "review-fixer": "2d340bb0a058b1cf",
   reviewer: "e2f357acbafe1c83",
   simplifier: "fcb16aad8e711585",
   tester: "e6b67bb6bc9778c8",
@@ -100,9 +104,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "d4da76cfbbeb4226",
-  "Asana project": "1d463b22240d5556",
-  "Asana parent task": "962be9ecc55af85b",
+  "GitHub Issues": "00d9b17651bd05e2",
+  "Asana project": "d75f1a7db279662e",
+  "Asana parent task": "153bfe8043fba1ae",
 };
 
 test("Every message stays the same for each kind of task list", () => {

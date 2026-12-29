@@ -1,9 +1,12 @@
 import "../testing/setup.ts";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { setWays } from "../services/ways.ts";
 import { assistant, canCreateIssues, chatPrompt, chatRules } from "./chat.ts";
 import { instructionLimit, promptLimit } from "./schema/launch.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+
+afterEach(() => setWays({}));
 
 const github = {
   name: "App",
@@ -94,6 +97,31 @@ test("It says where the tasks are, and to read them only for a question", () => 
     assert.ok(line?.includes(place), line);
     assert.match(line!, /only when a question needs them/);
   }
+});
+
+test("It says how to read Asana, and only to read it without a skill", () => {
+  const line = (kind: "project" | "task") =>
+    chatRules(asana(kind))
+      .split("\n")
+      .find((l) => l.startsWith("The tasks"))!;
+  const rule =
+    "Only read Asana, unless the owner asked you for a change there.";
+  assert.ok(
+    line("project").startsWith(
+      `The tasks of this project are the tasks of the Asana project at https://app.asana.com/0/42/list. ${rule} Read them with the command \`asana-cli\``,
+    ),
+  );
+  assert.match(line("task"), /are the subtasks of the Asana task at/);
+  setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
+  assert.ok(
+    line("project").startsWith(
+      "The tasks of this project are the tasks of the Asana project at https://app.asana.com/0/42/list. Read them with asana-cli",
+    ),
+  );
+  assert.ok(!line("project").includes(rule));
+  setWays({ asana: { kind: "unknown" } });
+  assert.ok(line("task").includes(`${rule} Ducky cannot read its settings`));
+  assert.doesNotMatch(line("task"), /asana-cli/);
 });
 
 test("Only the switch of a bot allows an issue, and only on GitHub", () => {

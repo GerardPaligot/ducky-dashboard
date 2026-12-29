@@ -574,8 +574,7 @@ both("Comparing two tasks that change other files", async (side) => {
   const far = side.save(github, { "far.txt": "far\n" });
   const folder = side.at("store");
   mkdirSync(folder);
-  const { signal } = new AbortController();
-  const store = watchStore(git.openStore(root, folder, signal));
+  const store = watchStore(git.openStore(root, folder, AbortSignal.any([])));
   await store.create();
   const answers: Answers = { objects: await store.objects() };
   writeFileSync(
@@ -592,6 +591,8 @@ both("Comparing two tasks that change other files", async (side) => {
     await outcome(() => store.has(far)),
     await outcome(() => store.rootHas(far)),
     await outcome(() => git.fetchCommit(folder, root, "f".repeat(40))),
+    await outcome(() => git.fetchCommit(join(root, ".git"), root, far)),
+    await outcome(() => store.rootHas(far)),
   ];
   const join2 = async (x: string, y: string, ours: boolean) => {
     const { tree, paths } = await store.merge(base, x, y, ours);
@@ -613,12 +614,11 @@ both("Comparing two tasks that change other files", async (side) => {
   const [mine, other] = [side.at("mine"), side.at("theirs")];
   side.addWorktree(root, mine, { detach: base });
   side.addWorktree(root, other, { detach: base });
-  const both = await store.merge(
+  ({ paths: answers.conflict } = await store.merge(
     base,
     side.save(mine, { "both.txt": "mine\n", "x.txt": "x\n" }),
     side.save(other, { "both.txt": "theirs\n", "y.txt": "y\n" }),
-  );
-  answers.conflict = both.paths;
+  ));
   const settings = await store.programs(tree);
   answers.programs = [settings.drivers, settings.filters];
   const read = async (cwd: string) => {

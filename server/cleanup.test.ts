@@ -1,6 +1,5 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
-import { checkout } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { link, prepared } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
@@ -754,30 +753,6 @@ test("An agent in a tool that no project uses keeps its worktree", async (t) => 
   assert.equal(state, "stayed");
   await kept(f, topic);
   assert.equal((await find(topic)).group, "active");
-});
-
-test("Ducky keeps the checkout that it follows", async (t) => {
-  const f = fixture();
-  const path = join(f.tmp, "topic");
-  // The followed checkout is a constant, so it becomes a worktree here.
-  f.git(f.root, "worktree", "add", "-q", "-b", "topic", path);
-  const link = readFileSync(join(path, ".git"), "utf8");
-  const dir = f.git(path, "rev-parse", "--git-dir");
-  const saved = join(f.tmp, "saved");
-  execFileSync("mv", [join(checkout, ".git"), saved]);
-  t.after(() => {
-    rmSync(join(checkout, ".git"));
-    execFileSync("mv", [saved, join(checkout, ".git")]);
-    for (const name of ["readme", ".gitignore"]) rmSync(join(checkout, name));
-  });
-  writeFileSync(join(checkout, ".git"), link);
-  writeFileSync(join(dir, "gitdir"), join(checkout, ".git") + "\n");
-  for (const name of ["readme", ".gitignore"])
-    execFileSync("cp", ["-p", join(path, name), join(checkout, name)]);
-  const { find } = await serve(t, f);
-  const row = await find(checkout);
-  assert.deepEqual([row.group, row.removable], ["kept", false]);
-  assert.match(row.note ?? "", /follows/);
 });
 
 function addSubmodule(f: Fixture, tagged = false) {

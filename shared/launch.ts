@@ -19,6 +19,7 @@ import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
 import { interfaceMethod } from "./interface.ts";
 import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
+import { partsFor, removalRule } from "./parts.ts";
 import { performanceMethod } from "./performance.ts";
 import { afterPush } from "./publish.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
@@ -30,6 +31,7 @@ import {
   type LaunchRequest,
   promptLimit,
 } from "./schema/launch.ts";
+import { purposeOf, type Part } from "./schema/parts.ts";
 import {
   canPost,
   profileOf,
@@ -406,6 +408,7 @@ function findingsPrompt(
     `Work in your own worktree, only if it is on \`${branch}\`, with nothing uncommitted and no commit missing from ${name}. Fetch, then fast-forward it to the revision. Otherwise stop. Never reset, stash or switch branch.`,
     `Read the text of the reviews by your account too. It can hold findings that end with 🤖 and have no line in the diff. Check and fix them in the same way, but report on them only in your answer here, never on ${name}.`,
     "Check each finding against the code. Fix it if it is right. You can refuse one that is wrong or not worth the change. Change nothing else.",
+    removalRule,
     "Run the checks of the project before the push. If one fails or cannot run, push nothing, resolve nothing, and explain why here.",
     `Just before the push, check again that the pull request is open with its head at ${revision}. Push normally, and only to \`${branch}\` on origin. Never force push, rebase, merge, approve or request changes. Stop if the push is rejected.`,
     afterPush(repository),
@@ -512,6 +515,8 @@ export function launchPrompt(
   undecided = false,
   // The branch of the work, for a step of a review in Ducky before its pull request.
   local?: string,
+  // What an Architect reviews here. Alone, it reviews everything.
+  parts: readonly Part[] = partsFor([]),
 ): string {
   const { taskId, prNumber, revision, instructions, worktreeId, comments } =
     request;
@@ -616,9 +621,13 @@ export function launchPrompt(
                       ? challengesDesign
                       : design?.kind === "follow"
                         ? buildsDesign
-                        : code.none
-                          ? withoutPull(profileOf(request.profile).description)
-                          : undefined,
+                        : reviewsArchitecture(request.profile)
+                          ? purposeOf(parts)
+                          : code.none
+                            ? withoutPull(
+                                profileOf(request.profile).description,
+                              )
+                            : undefined,
           inDucky,
         ),
     taskId &&
@@ -669,6 +678,7 @@ export function launchPrompt(
             "Check the PR is open, its head belongs to this repository, and the head branch is writable and distinct from the base and default branches. Verify the origin fetch and push URLs. Stop on any mismatch or uncertainty.",
             `Fetch the PR head. ${worktreeId ? "Work in this worktree." : "Use a new clean, isolated detached worktree at the exact revision above."} Never reset, stash, overwrite or include someone else's work. Stop if the head changed.`,
             "Evaluate each comment against current code. Implement only applicable fixes for outstanding feedback. Explain skipped items. Run relevant tests and project checks, review the diff and commit only your verified changes.",
+            removalRule,
             `Only if verification succeeds and fixes were needed, recheck the open PR, head repository, branch and exact original SHA with ${tool} and the remote immediately before pushing. Stop on stale state, unexpected edits or commits, or failed checks. Push only your fast-forward commits to that PR head branch.`,
             afterPush(project?.repository),
             ...robotRules(code),
@@ -694,7 +704,8 @@ export function launchPrompt(
             securityMethod(request.profile, comments?.audience, code),
             request.profile === "code-simplifier" && simplifyCodeMethod,
             request.profile === "simplifier" && simplifyMethod(code),
-            reviewsArchitecture(request.profile) && architectureMethod(code),
+            reviewsArchitecture(request.profile) &&
+              architectureMethod(code, parts),
             testingMethod(request.profile),
             reviewsInterface(request.profile) && interfaceMethod(code),
             checks &&

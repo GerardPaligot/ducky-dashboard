@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
+import { comparing } from "./bug-tests.fixture.ts";
 import { judges, judging } from "./completions.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import {
@@ -590,7 +591,7 @@ describe("Outages", { concurrency: 5 }, () => {
     const data = await w.settled();
     assert.deepEqual(sourceOf(data), {
       ...{ ...project, name: "orca", orchestrators: [] },
-      ...{ workspaceCount: 0, workspaces: [], canStart: false },
+      ...{ workspaceCount: 0, workspaces: [] },
     });
     assert.deepEqual(
       data.unavailable?.map((p) => [p.id, p.sourceId, p.reason]),
@@ -975,6 +976,19 @@ async function inLocalFix(t: TestContext): Promise<Scene> {
   return { w: l, asked: [["/api/fixes", "/api/fixes", key], everything] };
 }
 
+// An agent compares what a reviewer found with the known bugs.
+async function inBugTest(t: TestContext): Promise<Scene> {
+  const { b, path } = await comparing(t);
+  const key = bearer(b.key());
+  return {
+    w: b.w,
+    asked: [
+      ["/api/bug-tests", path],
+      ["/api/comparison", "/api/comparison", key],
+    ],
+  };
+}
+
 // The Chief of Staff checks what an agent found.
 async function inResultCheck(t: TestContext): Promise<Scene> {
   const w = await judging(t);
@@ -1020,7 +1034,7 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
 
 const scenes = {
   ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson, inCompass },
-  ...{ inLocalReview, inLocalFix, inResultCheck },
+  ...{ inBugTest, inLocalReview, inLocalFix, inResultCheck },
 };
 
 test("An answer says why something is missing when a source, a tool or a store fails", async (t) => {

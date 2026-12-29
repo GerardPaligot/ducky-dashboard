@@ -18,6 +18,7 @@ export type Explanation = {
 
 const code = codeName();
 const alone = `use-a-project-without-${code.toLowerCase()}`;
+const testing = "test-a-reviewer-on-known-bugs";
 
 // What the page says only behind an icon.
 export const explanations = {
@@ -73,7 +74,7 @@ export const explanations = {
   },
   review: {
     name: "the review",
-    text: "The reviewers start together, or in groups when there is not enough room. Ducky waits for all of them.",
+    text: "The reviewers start together, or in groups when there is not enough room. Ducky waits for all of them. An Architect reviews the architecture, and also the simplicity and the documentation unless a Simplifier or a Documenter does.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
   place: {
@@ -183,6 +184,16 @@ export const explanations = {
     name: "every week",
     text: `Ducky starts it by itself, at most once a week, when ${weeklyPulls} pull requests were merged since the last time. It counts in the limits of agents, and waits for a free place and for its account.`,
     chapter: "ask-an-agent-to-learn",
+  },
+  sameModel: {
+    name: "the same model",
+    text: "Two bots with the same model can miss the same things. This bot still works, and Ducky holds nothing back. Ducky compares the models that their last agents used.",
+    chapter: testing,
+  },
+  bugTest: {
+    name: "this test",
+    text: "Agents of this bot review old commits again, without knowing which bugs are there. Another agent compares what they found with the known bugs. Nothing is posted, and no result of the bot changes.",
+    chapter: testing,
   },
 } satisfies Record<string, Explanation>;
 

@@ -63,6 +63,17 @@ A step of a [plan](roadmaps.md#a-start-from-code-that-is-not-merged-yet) can sta
 - `POST /api/workflows` with `improve` sends the chosen ones. In Ducky, it sets `askedAt`, and the usual `fix` does the rest. On GitHub, see [the improvements in the text of a review](findings.md#improvements-on-github).
 - The proof goes away with the texts. An older release ignores the new fields and shows a held one as open, so the format does not change.
 
+## The parts of the Architect
+
+- `shared/schema/parts.ts` has the parts, and `shared/parts.ts` their limits, their rules and the check of what an agent sends. No other file has the limits.
+- `stepsAfter` gives an Architect the parts that no other reviewer of the task has. A review that the owner starts by hand has all three.
+- The approved prompt alone says which parts are asked: `partsIn` reads them from its headings. A prompt from before the parts has none, so its agent hears no new rule and `problemsOfParts` checks nothing. `partsAsked` also gives none for a proof that the final check asks for.
+- `giveKinds` adds the rules of the parts after those of the kinds, at a start and after a block. `parts` in the launch record keeps what was asked.
+- The server refuses a finding without a part, one over the limit, or a report without a row for each part. A secret needs a part, but does not count in the limit.
+- An Architect does not try a removal. `removalRule` tells who corrects its finding to run the checks after it.
+- `onlyWithDesign` in `shared/workflows-bots.ts` says if an Architect has only the architecture. Only then it needs a design.
+- `coveredBy` in `browser/lib/coveredParts.ts` finds the reviewers whose part the Architect can take. The click saves the workflow without them.
+
 ## The keys
 
 - `launch` writes a new key in the prompt just before the start, as for a [final check](workflows.md#the-key-of-a-check). Only its hash is stored.

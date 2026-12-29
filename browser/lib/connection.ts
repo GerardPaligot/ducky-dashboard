@@ -1,4 +1,5 @@
 import { type z } from "zod";
+import { setWays } from "../../services/ways.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
 import { answer } from "../demo/server.ts";
 
@@ -63,6 +64,8 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
     signal,
   });
   token = data.csrf ?? "";
+  // Before the page writes a prompt.
+  setWays(data.ways ?? {});
   return data;
 }
 

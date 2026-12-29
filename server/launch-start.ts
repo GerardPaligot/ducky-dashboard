@@ -10,6 +10,7 @@ import {
   worktreeReasons,
 } from "../shared/launch.ts";
 import { markerOf } from "../shared/marker.ts";
+import { partsAsked } from "../shared/parts.ts";
 import { linksTask } from "../shared/links.ts";
 import { agentName } from "../shared/names.ts";
 import { rulesOf } from "../shared/rules.ts";
@@ -198,6 +199,7 @@ export async function startAgent(
       complete;
     // Beside the approved prompt, which has no room for them.
     const kinds = canPost(profile) || undefined;
+    const parts = kinds ? partsAsked(prompt, run, requestId) : [];
     const ruled = kinds
       ? giveKinds(filled, request, { inDucky: !!(here ?? local), project, run })
       : filled;
@@ -425,6 +427,7 @@ export async function startAgent(
       readyAt: planning.readyAt ?? planning.askedAt,
       marked: comments && prompt.includes(markerOf(requestId)),
       kinds,
+      parts: parts.length ? parts : undefined,
     };
     // The wait does not count in the time that a tool has to list the agent.
     const restartClock = () => {

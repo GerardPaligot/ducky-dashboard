@@ -12,7 +12,7 @@ export function Welcome() {
     >
       <FolderPlus />
       <span>
-        <b>Add project</b>
+        <b>Add a project</b>
         <small>Choose its folder to follow its agents and tasks.</small>
       </span>
       <ArrowRight className="ml-auto" />

@@ -47,6 +47,7 @@ export function createGate() {
   let known: Map<string, boolean> | undefined;
   // The key of each list, the folder of its service, and whether it is read.
   let lists: { folder: string; key: string; isRead: boolean }[] = [];
+  let repositories = new Set<string>();
   // The folders of the services whose code is read.
   let codes = new Set<string>();
   const nameOf = (role: Pausable, key: string) =>
@@ -86,6 +87,11 @@ export function createGate() {
         const { folder } = tasksIn(tasks.source);
         return { folder, key, isRead: !isPaused("tasks", key) };
       });
+      repositories = new Set(
+        projects.flatMap(({ services: { code } }) =>
+          codeOf(code.repository).none ? [] : code.repository.toLowerCase(),
+        ),
+      );
       codes = new Set(
         projects.flatMap(({ services: { code } }) =>
           code.pausedAt ? [] : codeOf(code.repository).folder,
@@ -94,6 +100,8 @@ export function createGate() {
     },
     isPaused,
     holdsIssue,
+    // The repositories of the projects, in lower case and in order, also the paused ones.
+    repositories: () => [...repositories].sort(),
     // The keys of the lists of a service that are paused, or of the others.
     lists: (folder: string, paused: boolean) =>
       lists.flatMap((list) =>

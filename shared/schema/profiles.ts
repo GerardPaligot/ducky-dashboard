@@ -1,3 +1,5 @@
+import { allParts, purposeOf } from "./parts.ts";
+
 // What an agent can be asked to do, which the page calls a use. The kind of a bot in
 // `kinds.ts` says which ones it has. `label` is the name of an agent that no bot started.
 // `edits` is false when it only reads the checkout. `pushes` is set when its prompt lets it
@@ -94,8 +96,7 @@ export const profiles = [
     id: "architecture-reviewer",
     label: "Architecture reviewer",
     use: "Review the architecture",
-    description:
-      "Compare the pull request with its design and the rules of the project, without editing code.",
+    description: purposeOf(allParts),
     requiresPR: true,
     edits: false,
     pushes: false,
@@ -437,6 +438,33 @@ export const profiles = [
     use: "Test the principles",
     description:
       "Choose an option in each situation, only from the principles that you get. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // Only the page of a bot starts it. It works on an old commit, whose review stays in
+    // Ducky. Its agent can see this name, so it does not say why somebody asked for it.
+    id: "commit-reviewer",
+    label: "Review of an old commit",
+    use: "Review an old commit",
+    description:
+      "Review one commit and send the findings to Ducky. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // It reads the findings of those reviews, without knowing who wrote them.
+    id: "finding-matcher",
+    label: "Comparison of findings",
+    use: "Compare findings",
+    description:
+      "Say which findings are about the same problem. Do not edit code.",
     requiresPR: false,
     edits: false,
     pushes: false,

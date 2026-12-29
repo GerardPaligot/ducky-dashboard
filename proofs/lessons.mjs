@@ -96,7 +96,7 @@ await proveDemo(async (demo) => {
   });
   await table.waitFor();
   const cells = await table
-    .locator("tbody tr")
+    .locator("tbody tr:not(.part-row)")
     .evaluateAll((rows) =>
       rows.map((row) => [...row.cells].map((cell) => cell.innerText.trim())),
     );

@@ -87,6 +87,7 @@ export const kinds = [
     own: [
       ...(["project-chat", "lesson-finder"] as const),
       ...(["compass-finder", "compass-writer", "compass-tester"] as const),
+      ...(["commit-reviewer", "finding-matcher"] as const),
     ],
   },
   {

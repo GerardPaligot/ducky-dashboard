@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { findingDays } from "../../shared/local.ts";
+import { partNames } from "../../shared/parts.ts";
 import { reportNames } from "../../shared/reports.ts";
 import { taskReview, type TaskReview } from "../../shared/schema/local.ts";
 import {
@@ -9,7 +10,7 @@ import {
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { counted } from "../lib/results.ts";
-import { Kind, Proof } from "./Proof.tsx";
+import { Kind, PartOf, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";
 
@@ -97,7 +98,7 @@ function Report({
     </>
   );
   if (!report) return <li className="report-head">{head}</li>;
-  const { checked, criteria, notChecked, said } = report;
+  const { checked, criteria, notChecked, parts, said } = report;
   return (
     <li>
       <details>
@@ -125,13 +126,30 @@ function Report({
             </ul>
           </>
         )}
+        {!!parts?.length && (
+          <>
+            <h5>Parts</h5>
+            <ul>
+              {parts.map(({ checked, leftOut, part }) => (
+                <li key={part}>
+                  <b>{partNames[part]}</b>: {checked}
+                  {leftOut > 0 && (
+                    <small>
+                      {leftOut} more left out, over the limit of this part.
+                    </small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {!!said?.length && (
           <>
             <h5>Findings</h5>
             <ul>
-              {said.map(({ about, kind, number, proof, secret }) => (
+              {said.map(({ about, kind, number, part, proof, secret }) => (
                 <li key={number}>
-                  <Kind kind={kind} /> {about}
+                  <Kind kind={kind} /> <PartOf part={part} /> {about}
                   <Proof {...{ kind, proof, secret }} />
                 </li>
               ))}

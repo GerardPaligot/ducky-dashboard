@@ -20,7 +20,7 @@ import {
   rule as ruleSchema,
   type Rule,
 } from "../../shared/schema/rules.ts";
-import { comparesDesign, useAt } from "../../shared/workflows-bots.ts";
+import { onlyWithDesign, useAt } from "../../shared/workflows-bots.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isTeam } from "../lib/team.ts";
@@ -42,9 +42,10 @@ export function ReviewRule({
 }) {
   const { data } = useDucky();
   const { sourceId } = project;
-  const first = alwaysReviews(reviewers.map((b) => useAt("review", b.kind)));
+  const uses = reviewers.map((b) => useAt("review", b.kind));
+  const first = alwaysReviews(uses);
   const saved = ruleOf(data.workflows?.rules, sourceId, bot.id);
-  const designed = comparesDesign(bot.kind);
+  const designed = onlyWithDesign(bot.kind, uses);
   const [open, setOpen] = useState(false);
   const [drafting, setDrafting] = useState(!!saved);
   const state = useRef<HTMLButtonElement>(null);
@@ -63,13 +64,7 @@ export function ReviewRule({
         <span className="rule-state">
           {designed ? "With a design" : "Always"}
         </span>
-        <small>
-          {!designed
-            ? alwaysNote(bot.name)
-            : reviewers.length > 1
-              ? onlyDesigned
-              : `${onlyDesigned} Another task gets no review.`}
-        </small>
+        <small>{designed ? onlyDesigned : alwaysNote(bot.name)}</small>
       </>
     );
   return (

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Git } from "./git.ts";
+import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
@@ -11,6 +12,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
+import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees } from "./cleanup-list.ts";
@@ -206,6 +208,12 @@ export function createContext(
             : [],
       )
       .map((id) => projects.assignment(id));
+    const testers = stores.bugTests
+      .running()
+      .filter((test) => test.projectId === projectId)
+      .flatMap((test) => jobsOf(test))
+      .filter((job) => job.state === "working")
+      .map((job) => projects.assignment(job.id));
     const enders = stores.completions
       .open()
       .filter((c) => c.projectId === projectId && c.events.length > 0)
@@ -224,6 +232,7 @@ export function createContext(
         ...enders,
         ...learners,
         ...guides,
+        ...testers,
       ].flatMap((step) => step?.orchestrator ?? []),
     );
   };
@@ -409,6 +418,12 @@ export function createContext(
   const compassEngine = createCompass(proposing, choiceEngine, () =>
     overview.recent(),
   );
+  const bugTestEngine = createBugTests({
+    ...{ services, stores, slots, directory, address },
+    ...{ costEngine, resultEngine, turnOf: workflowEngine.turnOf },
+    projectSnapshot: (project, catalog) =>
+      snapshots.projectSnapshot(project, catalog),
+  });
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string) {
     const catalog = await view();
@@ -506,7 +521,7 @@ export function createContext(
     workflowEngine,
     resultEngine,
     roadmapEngine,
-    ...{ lessonEngine, choiceEngine, compassEngine },
+    ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     quotaReader,
     slots,
     address,
@@ -516,7 +531,9 @@ export function createContext(
     findEnd: (key: string) => findEnd(stores, key),
     findJudge: (key: string) => findJudge(stores, key),
     findFix: (key: string) => findFix(stores, key),
-    findReview: (key: string) => findReview(stores, key),
+    findReview: (key: string) =>
+      findReview(stores, key) ?? bugTestEngine.findReview(key),
+    findComparison: bugTestEngine.findComparison,
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     findCompass: compassEngine.find,

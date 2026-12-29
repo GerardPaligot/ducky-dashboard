@@ -2,7 +2,6 @@
 // together with the launches and the workflows. It decides nothing about a bot.
 import { pullAt, pullsProblem, repositoryOf } from "../shared/links.ts";
 import { codeName, codeOf } from "../services/index.ts";
-import { chatJobs } from "../shared/chat.ts";
 import { timesAsked } from "../shared/final.ts";
 import { type Findings } from "../shared/findings.ts";
 import { launchBranch } from "../shared/launch.ts";
@@ -10,7 +9,7 @@ import { agentIdOf, agentOf, hasRested } from "../shared/launches.ts";
 import { type Cost } from "../shared/schema/costs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { findingId } from "../shared/schema/local.ts";
-import { canPost, type ProfileId } from "../shared/schema/profiles.ts";
+import { canPost } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import {
@@ -35,21 +34,23 @@ import {
   toResultCheck,
   type About,
 } from "../shared/results.ts";
-import { talkJob } from "../shared/talks.ts";
 import { gapOf } from "../shared/testing.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
-import { isUnasked, toSave, toSaved, type Known } from "./results-findings.ts";
+import {
+  isUnasked,
+  noWork,
+  toSave,
+  toSaved,
+  type Known,
+} from "./results-findings.ts";
 import { inBatches, quietly } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { landingOf, writersOf } from "./suspects.ts";
 import { type Judgment, type SavedFinding } from "./storage/results.ts";
 import { type Move } from "./storage/workflows.ts";
-
-// Conversations are no step of the work.
-const noWork: ProfileId[] = [...chatJobs, talkJob];
 
 // The code service is asked again after a failure, each time later.
 const retryAfter = 10 * 60_000;
@@ -671,7 +672,7 @@ export function createResults(
           ...{ id, pull: number, at, fate, commit, lines, importance, problem },
           stepId: fits ? step.id : undefined,
           url: linkTo(url, { id, review }),
-          ...{ byYou: byYou || undefined, kind },
+          ...{ byYou: byYou || undefined, kind, part: found.part },
           unasked:
             found.unasked ||
             (fits && isUnasked(found, runOf.get(step.runId ?? ""))) ||
@@ -943,15 +944,13 @@ export function createResults(
 // The step of the workflow that a launch belongs to.
 function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
   const { conflicts, fix, review } = run.next;
-  const { sends = [] } = run.local ?? {};
+  const isIn = (sent: { requestId: string }[] = []) =>
+    sent.some((s) => s.requestId === requestId);
   if (requestId === run.id) return "code";
   if (requestId === fix?.requestId) return "fix";
-  if (
-    [...sends, ...(run.improved ?? [])].some((s) => s.requestId === requestId)
-  )
-    return "fix";
-  if (run.early?.sends?.some((s) => s.requestId === requestId)) return "update";
-  if (review?.some((r) => r.requestId === requestId)) return "review";
+  if (isIn(run.local?.sends) || isIn(run.improved)) return "fix";
+  if (isIn(run.early?.sends)) return "update";
+  if (isIn(review)) return "review";
   if (conflicts?.requestIds.includes(requestId)) return "conflicts";
   return "final";
 }

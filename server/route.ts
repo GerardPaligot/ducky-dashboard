@@ -1,6 +1,7 @@
 import {
   type Access,
   type BlockKey,
+  type CompareKey,
   type DesignKey,
   type CheckKey,
   type FixKey,
@@ -66,6 +67,8 @@ export interface Call {
   end?: string;
   // The check of a result whose agent asks. Only for its own route.
   judge?: JudgeKey;
+  // The findings that the caller compares. Only for its own route.
+  compare?: CompareKey;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;

@@ -26,7 +26,7 @@ const everywhere = proveDemo(async (demo) => {
   // What belongs to a project is not there, and nothing says that it is a copy.
   for (const text of [
     ...["Who merges?", "Agents at the same time", "Use as my team"],
-    ...["Ducky suggests these two", /\bcop(y|ies|ied)\b/i],
+    ...["Ducky suggests these three", /\bcop(y|ies|ied)\b/i],
   ])
     assert.equal(await map.getByText(text).count(), 0, text);
 
@@ -568,7 +568,7 @@ const fromProject = proveDemo(async (demo) => {
   assert.equal(await map.getByRole("checkbox").count(), 0);
   await areaViewsOf(demo)("empty", map);
   await openTab("notes");
-  await map.getByText("Ducky suggests these two").waitFor();
+  await map.getByText("Ducky suggests these three").waitFor();
   assert.equal(await button("Follow My team").count(), 0);
 });
 

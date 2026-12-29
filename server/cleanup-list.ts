@@ -26,7 +26,7 @@ import {
   titleOf,
   unreadable,
 } from "./cleanup-groups.ts";
-import { expandHome, repository as followed } from "./config.ts";
+import { expandHome } from "./config.ts";
 import { type Context } from "./context.ts";
 import { decisionOn, undecided } from "./decisions.ts";
 import { toolNames } from "./messages.ts";
@@ -173,7 +173,6 @@ async function checkRepository(
         : `Its project has no ${codeName()} origin, so Ducky cannot check its commits. Set origin to its ${codeName()} address, then refresh the page.`;
   const agentsOf = await findAgents(catalog);
   const base = await defaultBranch(git, root).catch(() => null);
-  const own = await real(followed);
   // The Git folder that every worktree shares.
   const common = git.sharedFolderOf(root);
   // The branch that each local one follows on the code service.
@@ -193,11 +192,9 @@ async function checkRepository(
         ? "It is the main checkout."
         : linked.has(id) || catalog.sources.some((s) => s.project.id === id)
           ? "A project in Ducky or in an agent tool uses it."
-          : id === own
-            ? "Ducky follows this checkout."
-            : folders.some((path) => path !== id && inside(path, id))
-              ? "Another worktree is inside it."
-              : undefined,
+          : folders.some((path) => path !== id && inside(path, id))
+            ? "Another worktree is inside it."
+            : undefined,
       running: busy(catalog, id, assignments, context.publications),
       design: context.designAt(row),
       agents: agentsOf(id),

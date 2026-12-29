@@ -51,7 +51,7 @@ function world(pages: Record<string, Page>, more: Partial<Snapshot> = {}) {
   const names = Object.keys(pages);
   const sources = names.map((name): SourceProject => ({
     ...{ id: "/work/" + name, name, repository: "example/" + name },
-    ...{ orchestrators: ["paseo"], canStart: false },
+    ...{ orchestrators: ["paseo"] },
     ...{ workspaceCount: 0, workspaces: [] },
   }));
   const projects = names.map((name): LinkedProject =>

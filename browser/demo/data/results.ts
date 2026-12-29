@@ -1,3 +1,4 @@
+import { allParts } from "../../../shared/schema/parts.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type ProfileId } from "../../../shared/schema/profiles.ts";
 import { toResultCheck } from "../../../shared/results.ts";
@@ -189,6 +190,9 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
         stepId: unmarked && by === 0 ? undefined : step.id,
         at: step.endedAt!,
         ...(fate === "fixed" && { commit: fixedBy, lines: 6 + ((i * 5) % 37) }),
+        // It found the older ones before it had parts.
+        ...(step.botId === turtle.id &&
+          i < 18 && { part: allParts[(i / 3 + j) % allParts.length] }),
         ...(judged && {
           importance: worth(step, values[(i * 3 + by * 2 + j) % values.length]),
           problem: `${number}-${by}-${j}`,
@@ -332,6 +336,7 @@ const recent = runs.map((run, i): Work => {
       }),
       // In the text of a review, so it has no thread.
       finding(5, design, {
+        part: "documentation",
         ...{ importance: "none", problem: "99-5", fate: "unknown" },
         url: pullUrl(number) + "#pullrequestreview-995",
       }),

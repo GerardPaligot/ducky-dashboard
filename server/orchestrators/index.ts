@@ -2,8 +2,8 @@ import { codeName, firstTool } from "../../services/index.ts";
 import { repositoryAt } from "../../shared/links.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
 import { type Account } from "../../shared/schema/accounts.ts";
@@ -20,7 +20,7 @@ import {
 } from "../../shared/schema/tools.ts";
 import { taskReferences } from "../../shared/tasks.ts";
 import { type Address } from "../../shared/unavailable.ts";
-import { expandHome, repository } from "../config.ts";
+import { expandHome } from "../config.ts";
 import { type Git, type Worktrees } from "../git.ts";
 import { Refusal } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
@@ -31,7 +31,7 @@ import { createMemory, remember, type Memory } from "./memory.ts";
 export const execute = promisify(execFile);
 
 export const options = {
-  cwd: repository,
+  cwd: homedir(),
   timeout: 15000,
   maxBuffer: 8 * 1024 * 1024,
 };
@@ -223,7 +223,7 @@ export const requestStart = 1025;
 
 // Node reports the same code when the folder the command runs in is missing.
 export const notInstalled = (error: unknown) =>
-  (error as NodeJS.ErrnoException).code === "ENOENT" && existsSync(options.cwd);
+  (error as NodeJS.ErrnoException).code === "ENOENT";
 
 // Remote paths carry a host prefix, so they are not absolute and stay unchanged.
 export const real = async (path: string) =>
@@ -237,8 +237,6 @@ export interface Origin {
   address: Address;
   // The exit code of Git, for the log.
   code: number;
-  // Its Git folder, which its worktrees share.
-  folder: string;
 }
 
 // The inventory with real paths.
@@ -266,7 +264,7 @@ async function withRealPaths(inventory: Inventory): Promise<Inventory> {
 }
 
 export async function readOrigin(git: Git, root: string): Promise<Origin> {
-  const [{ remote, code }, folder] = await Promise.all([
+  const [{ remote, code }] = await Promise.all([
     git.originUrl(root).then(
       (remote) => ({ remote, code: 0 }),
       (error) => {
@@ -276,6 +274,7 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
         throw error;
       },
     ),
+    // Rejects for a folder that Git cannot read at all.
     git.sharedFolder(root),
   ]);
   const repository = repositoryAt(remote);
@@ -284,7 +283,6 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
       ? { kind: "known", repository }
       : { kind: remote ? "other" : "none" },
     code,
-    folder,
   };
 }
 
@@ -481,7 +479,6 @@ export async function discover(
       without.code.has(root) ? stateHere(git, root) : originState(git, root),
     ),
   };
-  memory.followed ??= await git.sharedFolder(repository).catch(() => undefined);
   const sources = await Promise.all(
     [...projects].map(async ([id, { name, git: isGit, handles }]) => {
       const enabled = active.has(id);
@@ -506,7 +503,6 @@ export async function discover(
         workspaces: enabled
           ? matches.map(([id, { name }]) => ({ id, name }))
           : [],
-        canStart: !!memory.followed && origin?.folder === memory.followed,
       };
       return {
         ...{ project, enabled, handles, git: isGit },
@@ -582,8 +578,6 @@ export async function discover(
     known,
     absent,
     ambiguous: new Set(answers.flatMap((a) => a.ambiguous ?? [])),
-    // Git could not tell which checkout Ducky follows.
-    unfollowed: !memory.followed,
     memory,
     // What Git answers now, or its failure.
     git: reads,
@@ -637,37 +631,31 @@ export async function describeAgents(
   );
   const list = async (root: string): Promise<Worktrees> =>
     (await catalog.worktrees(root)) ?? new Map();
-  const [followed, checkouts] = await Promise.all([
-    projectId ? undefined : list(repository),
-    Promise.all(
-      sources.map(async ({ project }) => {
-        const [refs, base] = await Promise.all([
-          list(project.id),
-          catalog.defaultBranch(project.id),
-        ]);
-        return { refs, base, repository: project.repository };
-      }),
-    ),
-  ]);
-  const refs = followed ?? checkouts[0].refs;
+  const checkouts = await Promise.all(
+    sources.map(async ({ project }) => {
+      const [refs, base] = await Promise.all([
+        list(project.id),
+        catalog.defaultBranch(project.id),
+      ]);
+      return { refs, base, repository: project.repository };
+    }),
+  );
   const known = checkouts.flatMap(({ refs }) => [...refs.keys()]);
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
   return rows.map((row, i) => {
     const { sourceId: _, crowded: __, parsableTitle, reusable, ...agent } = row;
     const path = paths[i];
-    const local = refs.has(path);
     // An agent can work outside its workspace, so only its folder counts.
     const checkout = checkouts.find((c) => c.refs.has(path));
     // The conversation of a task only reads there, so it is on no branch.
-    const branch =
-      (!row.talk && (refs.get(path) ?? checkout?.refs.get(path))?.branch) ||
-      undefined;
+    const branch = (!row.talk && checkout?.refs.get(path)?.branch) || undefined;
     // Worktrees can be inside the main checkout, so the longest path wins.
     const place = known
       .filter((root) => path === root || path.startsWith(root + sep))
       .sort((a, b) => b.length - a.length)[0];
-    const pr = local && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
-    const ids = local ? taskReferences(parsableTitle) : [];
+    // The same number is another pull request in another repository.
+    const pr = checkout?.repository && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
+    const ids = checkout ? taskReferences(parsableTitle) : [];
     return {
       ...agent,
       checkout: place,
@@ -681,6 +669,7 @@ export async function describeAgents(
           : undefined,
       taskId: agent.taskId ?? (ids.length === 1 ? ids[0] : undefined),
       prNumber: pr ? Number(pr[1]) : undefined,
+      prRepository: pr ? checkout?.repository : undefined,
       prVia: pr ? "title" : undefined,
     };
   });

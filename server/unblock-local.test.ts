@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { fixesPath, reviewPath } from "../shared/local.ts";
 import { ask as askWith, keyOf } from "./final.fixture.ts";
-import { follow, found, setPlace, skip } from "./local.fixture.ts";
+import {
+  follow,
+  found,
+  setPlace,
+  skip,
+  withArchitect,
+} from "./local.fixture.ts";
 import { answer, ask, asks, looks, planned } from "./unblock.fixture.ts";
 import { uuid, type World } from "./workflows.fixture.ts";
 
@@ -49,6 +55,23 @@ test("An agent that committed nothing gets an answer, and then commits", async (
   assert.doesNotMatch(prompt, /open the pull request against/);
   await f.commits();
   assert.equal((await l.at())[1], "waiting review");
+});
+
+test("An Architect that sent nothing still knows its parts after an answer", async (t) => {
+  const h = await here(t, withArchitect!.prepare);
+  const { w, f } = h;
+  await f.writes();
+  await f.commits();
+  const { requestId } = w.state.started.at(-1)!;
+  w.state.answers[w.agent(requestId)] = "Must I start the app?";
+  w.end(w.agent(requestId));
+  const { prompt } = await unblocks(h, "Review it");
+  assert.equal(prompt.split("also has exactly one part").length, 2);
+  const own = keyOf(prompt);
+  const finding = found("Two owners.");
+  assert.equal((await f.sends([finding], own)).status, 400);
+  const parted = { ...finding, part: "architecture" as const };
+  assert.equal((await f.sends([parted], own)).status, 200);
 });
 
 test("A reviewer that sent nothing gets an answer with another key", async (t) => {

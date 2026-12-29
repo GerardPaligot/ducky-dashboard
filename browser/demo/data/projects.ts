@@ -29,7 +29,6 @@ export const tools: SourceProject = {
   name: "Developer tools",
   repository: "example/tools",
   workspaceCount: 1,
-  canStart: false,
   workspaces: [{ id: "ws-4", name: "Tooling" }],
 };
 
@@ -40,7 +39,6 @@ export const pantry: SourceProject = {
   name: "Pantry",
   repository: owner + "/pantry",
   workspaceCount: 0,
-  canStart: false,
   workspaces: [],
 };
 
@@ -51,7 +49,6 @@ export const sources: SourceProject[] = [
     name: "Android",
     repository,
     workspaceCount: 5,
-    canStart: true,
     workspaces: [
       ...["Browser UI", "Autofill", "Performance", "Privacy"].map(
         (name, i) => ({ name, id: "ws-" + i }),
@@ -65,7 +62,6 @@ export const sources: SourceProject[] = [
     name: "Notes",
     repository: notes,
     workspaceCount: 1,
-    canStart: false,
     workspaces: [{ id: "ws-5", name: "Main" }],
   },
   // Without tasks, so its card asks for them.
@@ -75,7 +71,6 @@ export const sources: SourceProject[] = [
     name: "Journal",
     repository: "example/journal",
     workspaceCount: 0,
-    canStart: false,
     workspaces: [],
   },
   // No agent tool has it any more.
@@ -85,7 +80,6 @@ export const sources: SourceProject[] = [
     name: "Sketches",
     repository: "example/sketches",
     workspaceCount: 0,
-    canStart: false,
     workspaces: [],
   },
 ];
