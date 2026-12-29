@@ -346,7 +346,7 @@ async function serve(page) {
       ...overview.sources,
       {
         ...{ id: sourceId, name, repository: "someone/" + name },
-        ...{ orchestrators: ["paseo"], canStart: true, workspaceCount: 1 },
+        ...{ orchestrators: ["paseo"], workspaceCount: 1 },
         workspaces: [{ id: sourceId, name: "Base" }],
       },
     ];

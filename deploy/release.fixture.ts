@@ -32,6 +32,7 @@ import { mainAnswer } from "../server/fixture.ts";
 const script = fileURLToPath(new URL("release.mjs", import.meta.url));
 // The repository that the owner chooses instead of the one of package.json.
 export const other = "sample/ducky";
+const remote = fileURLToPath(new URL("remote.mjs", import.meta.url));
 export const setup = fileURLToPath(
   new URL("mac-services.mjs", import.meta.url),
 );
@@ -56,14 +57,15 @@ export async function world(
   probe.close();
   const live = join(home, ".ducky");
   const serverLog = join(root, "server.log");
-  const plist = (folder: string, log = serverLog) =>
+  const service = join(agents, "local.ducky.server.plist");
+  const plist = (folder: string, log = serverLog, more = "") =>
     writeFileSync(
-      join(agents, "local.ducky.server.plist"),
+      service,
       `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>WorkingDirectory</key><string>${folder}</string>
 ${log && `<key>StandardErrorPath</key><string>${log}</string>`}
-<key>EnvironmentVariables</key><dict><key>DUCKY_PORT</key><string>${port}</string></dict>
+<key>EnvironmentVariables</key><dict><key>DUCKY_PORT</key><string>${port}</string>${more}</dict>
 </dict></plist>`,
     );
   plist(join(live, "current"));
@@ -155,7 +157,6 @@ esac
     DUCKY_RELEASE_WAIT_SECONDS: String(wait),
     DUCKY_PREPARE_SECONDS: String(limit),
     // For the setup.
-    DUCKY_REPOSITORY: app,
     DUCKY_PORT: String(port),
   };
   const git = (...args: string[]) =>
@@ -301,10 +302,13 @@ createServer((req, res) => {
       readFileSync(join(root, "downloads"), "utf8").trim().split("\n"),
     commit,
     run,
-    setup: () => start(setup, ["https://ducky.example.com", "user@server"]),
+    setup: () => start(remote, ["https://ducky.example.com", "user@server"]),
     release,
     publish,
     plist,
+    service,
+    // What launchd was told, without its answers.
+    isRunning: () => existsSync(pid),
     git,
     link: (name: string, commit: string) => {
       rmSync(join(live, name));

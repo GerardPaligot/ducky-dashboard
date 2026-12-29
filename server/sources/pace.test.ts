@@ -23,12 +23,7 @@ function world(t: TestContext) {
   github.add(other, 5, 30);
   const limits = createLimits();
   const log = createFailureLog(() => {});
-  const sources = createSources(
-    guard(github.run, log, limits),
-    { originUrl: async () => `https://github.com/${app}.git` },
-    log,
-    limits,
-  );
+  const sources = createSources(guard(github.run, log, limits), log, limits);
   const now = { working: [] as string[], waiting: [] as string[] };
   const refresh = async () => {
     sources.pace.follow(now);

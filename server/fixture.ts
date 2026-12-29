@@ -1,11 +1,10 @@
 import { folder } from "../testing/folder.ts";
 import { memory } from "./repositories.fixture.ts";
 
-// A checkout for tests. Import it first, because config.ts reads the variable once.
+// A checkout for tests.
 export const checkout = folder("checkout");
 memory.init(checkout, "git@github.com:example/android.git");
 memory.setDefault(checkout, "develop");
-process.env.DUCKY_REPOSITORY = checkout;
 
 // What Paseo answers about its providers. `claude-personal` is a second account.
 export function paseoProviders(args: string[], signedOut: string[] = []) {

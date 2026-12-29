@@ -1,15 +1,25 @@
 // Prepares the access from other devices: the files of the gateway in a folder of the owner,
 // then the services of this Mac. It never contacts the server. `gateway` writes only the files.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { isIP, isIPv4 } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { dbPath, expandHome } from "../server/config.ts";
-import { servicePlist } from "../server/storage/release.ts";
+import { recordServices } from "../server/storage/release.ts";
 import { openSettings, settingsFile } from "../server/storage/settings.ts";
 import { checkFolder, writeGateway } from "./gateway.mjs";
+import {
+  domain,
+  files,
+  key,
+  labels,
+  live,
+  readService,
+  serverEnv,
+  writeServer,
+  writeTunnel,
+} from "./services.mjs";
 
 const usage =
   "Usage: npm run remote:setup -- [gateway] [https://ducky.example.com] [user@server] [--folder <folder> --listen <address:port> --allow <address>]";
@@ -17,17 +27,6 @@ const usage =
 function stop(lines) {
   console.error(lines.join("\n"));
   process.exit(1);
-}
-
-// What the services of today say, for a setup from before the settings had it.
-function service(name) {
-  const plist = servicePlist("local.ducky." + name);
-  if (!existsSync(plist)) return {};
-  return JSON.parse(
-    execFileSync("plutil", ["-convert", "json", "-o", "-", plist], {
-      encoding: "utf8",
-    }),
-  );
 }
 
 function read() {
@@ -49,7 +48,6 @@ function read() {
   }
 }
 
-// The same rules as in `mac-services.mjs`.
 const isOrigin = (text) =>
   URL.canParse(text) &&
   text.startsWith("https://") &&
@@ -68,6 +66,11 @@ function isListen(text) {
 
 const given = read();
 const { only } = given;
+// The versions of Ducky compare this file with their own.
+const services = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
+// What the services of today say, for a setup from before the settings had it.
+const service = readService("server");
+const running = service?.EnvironmentVariables ?? {};
 const settings = openSettings(settingsFile(dbPath));
 let known;
 try {
@@ -75,12 +78,11 @@ try {
 } catch (error) {
   stop([error.message]);
 }
-const origin =
-  given.origin ??
-  known?.origin ??
-  service("server").EnvironmentVariables?.DUCKY_PUBLIC_ORIGIN;
+const origin = given.origin ?? known?.origin ?? running.DUCKY_PUBLIC_ORIGIN;
 const server =
-  given.server ?? known?.server ?? service("tunnel").ProgramArguments?.at(-1);
+  given.server ??
+  known?.server ??
+  readService("tunnel")?.ProgramArguments?.at(-1);
 const folder = given.folder ?? known?.gateway?.folder;
 const listen = given.listen ?? known?.gateway?.listen;
 const allow = given.allow ?? known?.gateway?.allow;
@@ -106,9 +108,8 @@ if (wantsGateway) {
     all.every((ip) => isIP(ip)),
   );
 }
-// The script of the services needs it, and runs last.
-if (!only && !process.env.DUCKY_REPOSITORY)
-  problems.push("Set DUCKY_REPOSITORY in .env first.");
+if (!only && !service)
+  problems.push("Run npm run setup first. It installs Ducky on this Mac.");
 if (problems.length) stop([...problems, "Nothing was written.", usage]);
 
 if (wantsGateway) writeGateway(path, { origin, listen, allow });
@@ -133,9 +134,30 @@ if (server) {
     "The values were not saved, because the server is not known. Give user@server to save them.",
   );
 if (!only) {
-  const script = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
-  const { status } = spawnSync(process.execPath, [script, origin, server], {
-    stdio: "inherit",
-  });
-  process.exitCode = status ?? 1;
+  const localPort =
+    process.env.DUCKY_REMOTE_PORT || running.DUCKY_REMOTE_PORT || "4180";
+  writeServer(
+    serverEnv(running, {
+      ...process.env,
+      DUCKY_PUBLIC_ORIGIN: origin,
+      DUCKY_REMOTE_PORT: localPort,
+    }),
+  );
+  const line = writeTunnel(server, localPort);
+  recordServices(live, services);
+  console.log(`Prepared, not started:
+${[key, ...Object.values(files())].map((path) => "  " + path).join("\n")}
+
+1. Add this line to ~/.ssh/authorized_keys on ${server}:
+
+${line}
+
+2. Then restart Ducky with the access:
+
+npm run setup
+
+To turn the access from other devices off:
+
+launchctl bootout ${domain}/${labels.tunnel}
+rm '${files().tunnel}'`);
 }

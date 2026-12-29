@@ -76,9 +76,8 @@ function labelled(data: Snapshot): Agent[] {
 function overview(): Snapshot {
   const data = withTalks(withChats(withOutage(read())));
   const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
-  // The pull requests of the followed repository need no project.
   const shown = (name = repository) =>
-    name === repository || data.sources!.some((s) => s.repository === name);
+    data.sources!.some((s) => s.repository === name);
   const agents = labelled(data).filter(
     ({ prRepository, taskId, workspace }) => {
       const project = data.projects!.find(

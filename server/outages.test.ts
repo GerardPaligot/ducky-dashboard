@@ -590,7 +590,7 @@ describe("Outages", { concurrency: 5 }, () => {
     const data = await w.settled();
     assert.deepEqual(sourceOf(data), {
       ...{ ...project, name: "orca", orchestrators: [] },
-      ...{ workspaceCount: 0, workspaces: [], canStart: false },
+      ...{ workspaceCount: 0, workspaces: [] },
     });
     assert.deepEqual(
       data.unavailable?.map((p) => [p.id, p.sourceId, p.reason]),

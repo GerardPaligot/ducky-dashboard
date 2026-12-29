@@ -628,6 +628,7 @@ export function createSnapshots(
       ...showLearned(visible),
       limits: limits.get(),
       points: services.limits.status(),
+      ways: services.ways?.(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),

@@ -1,5 +1,5 @@
 import { codeName, toolOf } from "../services/index.ts";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { type Assignment } from "../shared/schema/launch.ts";
 import {
   type DuckyProject,
@@ -391,7 +391,7 @@ export function linkableSources(
   projects: Projects,
   catalog: Catalog,
 ): SourceProject[] {
-  const { memory, sources } = catalog;
+  const { sources } = catalog;
   return [...projects.enabled()].map((id) => {
     const source = sources.find((s) => s.project.id === id);
     const own = projects.all().filter((p) => p.sourceId === id);
@@ -407,9 +407,6 @@ export function linkableSources(
     };
     return {
       ...project,
-      // Also when Git or a tool is silent, so that the page does not ask to add it.
-      canStart:
-        source?.project.canStart || memory.followed === join(id, ".git"),
       outage: outageOf(
         catalog,
         id,

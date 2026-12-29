@@ -718,10 +718,6 @@ export function taskCheckout(task: Task, { projects = [] }: Snapshot) {
   return ids.size === 1 ? [...ids][0] : undefined;
 }
 
-// The checkout where a run without a project starts.
-export const checkoutOf = (data: Snapshot) =>
-  data.sources?.find((p) => p.canStart);
-
 // The tools that know a checkout, that its project uses, and that are answering. None
 // while Git cannot read it. Without a project, one that a project of this checkout uses.
 export function toolsOf(
@@ -767,14 +763,6 @@ export function removedTool(
 // Why nothing can start in a checkout now.
 export const sourceProblem = (source?: SourceProject) =>
   source?.outage?.blocked ? source.outage.reason : undefined;
-
-// Why a run without a project cannot start now.
-export function followedProblem(data: Snapshot) {
-  const followed = checkoutOf(data);
-  return followed
-    ? sourceProblem(followed)
-    : "Add the project of DUCKY_REPOSITORY to Ducky first.";
-}
 
 // Why nothing can start in a project now. Only the overview has the latest answer.
 export function projectProblem(

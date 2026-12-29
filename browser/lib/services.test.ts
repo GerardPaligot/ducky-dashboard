@@ -31,7 +31,6 @@ const project = (
 const folder: SourceProject = {
   ...{ id: "/work/app", name: "app", repository: "example/app" },
   ...{ orchestrators: ["paseo", "orca"], workspaceCount: 0, workspaces: [] },
-  canStart: false,
 };
 
 const snapshot = (

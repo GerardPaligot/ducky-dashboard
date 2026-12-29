@@ -14,6 +14,8 @@ description: Run, test and visually check Ducky. Use before calling any code cha
    curl -s http://127.0.0.1:4199/api/snapshot | jq '{errors, agents: (.agents | length), tasks: (.tasks | length), prs: (.prs | length)}'
    ```
 
+   A scratch database uses the public `asana-cli`, with the token of the shell. To check with the launcher of the owner, write `{"services":{"asana":{"launcher":{"command":"<its whole path>","skill":"<its skill>"}}}}` in a `settings.json` beside the scratch database before the start.
+
    Print counts and `errors`, not the snapshot. It is large and holds work data. Stop the server when done.
 
 ## The owner's running copy

@@ -80,7 +80,6 @@ export const source: SourceProject = {
   name: "Poems",
   repository: owner + "/poems",
   workspaceCount: 1,
-  canStart: false,
   workspaces: [{ id: "ws-10", name: "Main" }],
 };
 

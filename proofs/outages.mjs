@@ -200,7 +200,7 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
   await map.getByText(project.name, { exact: true }).click();
   await map.getByText("The workspace is gone.").waitFor();
 
-  // A run without a project needs the followed one, unless a tool only is silent.
+  // A run of a task without a project needs one in Ducky whose tool answers.
   const refused = async (sources, reason) => {
     synthetic.sources = sources;
     await button("Refresh").click();
@@ -210,7 +210,6 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
     await dialog.getByText(reason).first().waitFor();
     await button("Close").click();
   };
-  const other = { ...source, canStart: false };
-  await refused([other], "Add the project of DUCKY_REPOSITORY to Ducky");
-  await refused([{ ...other, canStart: true, outage }], outage.reason);
+  await refused([], "Add a project first.");
+  await refused([{ ...source, outage }], outage.reason);
 });

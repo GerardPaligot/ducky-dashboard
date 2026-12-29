@@ -194,9 +194,9 @@ export const gatewayCommands = (other?: Other) => [
   "npm run remote:setup -- gateway",
 ];
 
-// The setup knows the address and the server of today.
+// The setup keeps the address and the server of today.
 export const servicesCommands = (other?: Other) => [
   refreshFolder(other),
-  "npm run remote:setup",
+  "npm run setup",
   other ? `npm run release -- latest ${other.repository}` : "npm run release",
 ];

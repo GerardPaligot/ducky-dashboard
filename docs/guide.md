@@ -2,34 +2,78 @@
 
 Keep the local port private. The live dashboard shows work data and can control local agents. Open it at the exact address <http://127.0.0.1:4179/>, because Ducky refuses other names. The [demo](http://127.0.0.1:4179/?demo) uses synthetic data and simulated actions.
 
+## Install Ducky
+
+Ducky works only on macOS for now. The [README](../README.md#run-it) lists what it needs.
+
+1. Download the project, and open a terminal in its folder.
+2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
+3. Open the address that it prints, which is <http://127.0.0.1:4179/> without another setting. Allow access if macOS asks whether `node` can read your folders.
+4. On **Overview**, choose **Add a project**, then [the folder](#choose-projects) of one of your repositories.
+5. Open a task of the project. Choose **Start** or **New agent**, then **Create a bot**. The form is already filled in. Choose **Create bot**, then **Start Implementer**, which has the name of the bot.
+
+Ducky starts with your Mac, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+
+### Repair or remove it
+
+- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
+- **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
+- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data.
+
 ## Settings in `.env`
 
-Put these in `.env`, then restart Ducky. Variables set in the shell win. How many agents run at the same time is not here. You choose it [in the page](#choose-how-many-agents-run-at-the-same-time).
+Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A variable that you remove from `.env` stays in the service, and setup names it. Give it another value, or remove Ducky and install it again. How many agents run at the same time is not here. You choose it [in the page](#choose-how-many-agents-run-at-the-same-time).
 
-| Variable                | Meaning                                                       |
-| ----------------------- | ------------------------------------------------------------- |
-| `DUCKY_REPOSITORY`      | Required. The Git checkout whose project gets the global runs |
-| `DUCKY_ORCHESTRATORS`   | `paseo`, `orca` or both, separated by a comma. Default: both  |
-| `DUCKY_ASANA_WORKSPACE` | Numeric workspace GID. It wins over the choice in the page    |
-| `DUCKY_DB`              | Database path. Default: `~/.ducky/projects.sqlite`            |
-| `DUCKY_PORT`            | Local port. Default: 4179                                     |
-| `DUCKY_PUBLIC_ORIGIN`   | Public address for paired devices. Turns the second port on   |
-| `DUCKY_REMOTE_PORT`     | Port for paired devices. Default: 4180                        |
-| `ORCA_CLI_COMMAND`      | Orca's command, if it has another name or path                |
+| Variable                | Meaning                                                      |
+| ----------------------- | ------------------------------------------------------------ |
+| `DUCKY_ORCHESTRATORS`   | `paseo`, `orca` or both, separated by a comma. Default: both |
+| `DUCKY_ASANA_WORKSPACE` | Numeric workspace GID. It wins over the choice in the page   |
+| `DUCKY_DB`              | Database path. Default: `~/.ducky/projects.sqlite`           |
+| `DUCKY_PORT`            | Local port. Default: 4179                                    |
+| `DUCKY_PUBLIC_ORIGIN`   | Public address for paired devices. Turns the second port on  |
+| `DUCKY_REMOTE_PORT`     | Port for paired devices. Default: 4180                       |
+| `ORCA_CLI_COMMAND`      | Orca's command, if it has another name or path               |
 
 ### What Ducky keeps in `settings.json`
 
-`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), the [repository of the updates](#change-where-the-updates-come-from) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
+`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
 
-Without this file, Ducky uses its defaults. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
+Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
 - **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky only reads and drives the local Orca, not paired environments or SSH hosts.
-- **Both**. Configure Codex or Claude Code with the dstack skills on your approved account. In the followed checkout, verify that `git rev-parse --verify origin/develop` succeeds before starting a global run.
-- **Asana**. Set up the `asana-cli` skill at `~/.agents/skills/asana-cli`. Run its `scripts/doctor` check. The approved `scripts/asana-agent` launcher uses your macOS Keychain. With several workspaces, Ducky can ask you [which one to read](#choose-the-asana-workspace).
-- **GitHub**. In the followed checkout, check `git remote get-url origin` and `gh auth status`. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
+- **Both**. Configure Codex or Claude Code with the dstack skills on your approved account.
+- **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
+- **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
+
+### Connect Asana
+
+Ducky reads Asana with the public command `asana-cli`.
+
+1. Run `npm install --global @asana-api/cli`.
+2. Create a personal access token in the developer console of Asana.
+3. Put it in the profile of your shell, such as `~/.zshrc`: `export ASANA_ACCESS_TOKEN=…`. If your Asana config names another variable, set that one. Its name must start with `ASANA_`.
+
+Ducky asks your login shell for the variables that start with `ASANA_`, and keeps them in memory only. After you change the token, Ducky reads it again by itself when a sign-in fails, at most once a minute. With several workspaces, Ducky can ask you [which one to read](#choose-the-asana-workspace).
+
+**This token can write and delete in Asana, without a confirmation.** Know this before you use it:
+
+- Ducky only reads Asana. Its prompts tell the agents to only read too, unless you ask for a change. These prompts are the only protection.
+- Every program that you start from that shell can read the token.
+- Ducky never gives it to an agent. An agent has it only if its tool passes on the variables of your shell. This is not checked for Paseo and Orca.
+
+If you have your own launcher for Asana, such as one that asks before a change, Ducky can use it instead:
+
+```sh
+npm run setup -- launcher asana ~/path/to/launcher skill-name
+npm run setup -- launcher asana public   # returns to the public command
+```
+
+The launcher gets the same arguments as `asana-cli`. The agents get the name of its skill in their prompts, so that no prompt goes around it. Ducky then uses only this launcher. If it fails, the page says so, and Ducky never tries the public command.
+
+An installation from before this setting keeps the launcher of the skill `asana-cli`, in `~/.agents/skills/asana-cli`. The first start saves it, so you have nothing to do.
 
 ## Choose orchestrators
 
@@ -1600,13 +1644,13 @@ A request goes through these parts. `ducky.example.com` stands for your own name
 
 To set it up:
 
-1. Run the setup.
+1. [Install Ducky](#install-ducky) first. Then prepare the access.
 
    ```sh
    npm run remote:setup -- https://ducky.example.com user@server
    ```
 
-   It creates a dedicated SSH key and two macOS services, starts nothing, and prints the remaining steps. Connect to the server over SSH once before, so that its host key is known.
+   It creates a dedicated SSH key, writes the services of Ducky and of the tunnel, starts nothing, and prints the remaining steps. The last one is `npm run setup`, which starts both. Connect to the server over SSH once before, so that its host key is known.
 
 2. On the server, choose one of the two:
    - **With the gateway**, [write its files](#write-the-files-of-the-gateway), copy them to the server and start them with Docker Compose. Then forward `https://ducky.example.com` to the address that you gave as `--listen`.
@@ -1674,7 +1718,7 @@ The terminal shows the details itself. If the Mac restarts during one of these c
 
 Two kinds of update need more:
 
-- **The macOS services change.** Ducky does not install this update, from the page or with `npm run release`, until you run the setup of that version. Both show the commands to run on your Mac. A rollback keeps the current services and tells you when the older version was made for others. After a change in `.env`, run the setup again too, then the release.
+- **The macOS services change.** Ducky does not install this update, from the page or with `npm run release`, until you run `npm run setup` of that version. Both show the commands to run on your Mac. A rollback keeps the current services and tells you when the older version was made for others. After a change in `.env`, run `npm run setup` again too.
 - **The gateway changes.** The page and the terminal say so. If you use the gateway, run the commands that they show in this folder on your Mac. Then copy the files to your server, if one of them says `written`.
   - The first command brings this folder to the new version, because an update never changes it. With old templates, the files would say `same`. For a version from another repository, it is `git fetch https://github.com/owner/name.git main && git switch --detach FETCH_HEAD && npm ci`.
   - The first time, also give `--folder`, `--listen` and `--allow`, as in [Write the files of the gateway](#write-the-files-of-the-gateway).
@@ -2181,7 +2225,7 @@ If Paseo, Orca or Git does not answer, your linked projects stay in the list and
 - Actions that need the silent tool are disabled and give the reason. If the other tool also knows the project, you can start a new agent there.
 - A planned agent waits. It is not cancelled. A workflow waits too, and says for what.
 - You get no notification, and nothing appears in **Since you left**, because a tool stopped or came back.
-- The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, take it out of `DUCKY_ORCHESTRATORS` and restart Ducky.
+- The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, set `DUCKY_ORCHESTRATORS` in `.env` to the tool that stays, then run `npm run setup`.
 
 Sometimes everything answers, but not what you linked: another GitHub address or none, no workspace, or two projects with the same name. One such answer can be wrong, for example when the Mac is very busy.
 
@@ -2300,7 +2344,7 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
 - Start an agent from the work it is for. In a linked project, open a task and choose **Start**, or open the panel of a pull request or an agent and choose **New agent**. For a question or an idea without a task, use a [conversation of the project](#talk-about-a-project). In a project without a task list, choose [**New work**](#write-the-work-yourself). For other work without a task, start in Paseo or Orca, or create a task first. Ducky still shows the agent.
-- You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request of the followed repository that belongs to no linked project has **Run with dstack** for this. Work that belongs to no linked project starts an independent agent in the project of `DUCKY_REPOSITORY`, in a fresh worktree based on `origin/develop`. Add this project to Ducky first. Until then, the button is disabled and says so. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Work that needs a linked PR is available in projects only. Agent instructions can change files.
+- You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request that belongs to no linked project has **Run with dstack** for this. For work that belongs to no linked project, the form has the field **Project**. Choose where the agent starts. With only one project in Ducky, it is already chosen. A pull request starts in the project of its repository. The agent is independent and gets a fresh worktree from the default branch of that project. Without a project, the button is disabled and says so. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there, without this field. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues while the page of their project is open. On the home page, a change that GitHub does not report with the issue, such as a link between two issues, can take five minutes, and so can any change of an issue [in a quiet project](#when-few-github-requests-are-left). Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky changes a task only to [complete a GitHub issue](#complete-a-task-that-needs-no-pull-request). Starting a run sends work to the orchestrator.
 - Allow one minute for changes of pull requests, also in a project where nothing happens. It can be longer when [few requests are left](#when-few-github-requests-are-left). Ducky lists up to 100 open PRs you authored and 100 that request your review, in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - All your tabs and devices share one refresh. It starts at most 15 seconds after the last one while a page is open, and every minute without one. The page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** starts a new one.

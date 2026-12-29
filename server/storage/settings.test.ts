@@ -25,7 +25,13 @@ test("A change keeps what this version does not know", () => {
   const path = join(folder("settings"), "settings.json");
   const later = {
     launcher: { path: "/work/launcher" },
-    services: { asana: { workspace: "1", skill: "sample" } },
+    services: {
+      asana: {
+        ...{ workspace: "1", skill: "sample" },
+        launcher: { command: "/work/launcher", skill: "sample", later: true },
+      },
+      other: { launcher: null },
+    },
     remote: {
       ...{ origin: "https://ducky.example.com", server: "user@server" },
       gateway: { folder: "/work", listen: "", allow: [], later: true },
@@ -46,6 +52,10 @@ test("A file that Ducky cannot read stays as it is", () => {
     "[]",
     '{"updates":{"repository":"../.."}}',
     '{"services":{"asana":{"workspace":1}}}',
+    // A launcher always has a whole path and a skill.
+    '{"services":{"asana":{"launcher":{"command":"/work/launcher"}}}}',
+    '{"services":{"asana":{"launcher":{"command":"launcher","skill":"a"}}}}',
+    '{"services":{"asana":{"launcher":{"command":"/work/a","skill":"-a b"}}}}',
     '{"remote":{"origin":"https://ducky.example.com"}}',
   ]) {
     writeFileSync(path, text);
