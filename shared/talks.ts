@@ -2,7 +2,8 @@ import { codeOf } from "../services/index.ts";
 // The conversation of a task with the Chief of Staff: what its agent is told, what it can do
 // when the owner asks, and which one a task has.
 import { fillLead, leadBlanks } from "./chat.ts";
-import { type LaunchRequest } from "./schema/launch.ts";
+import { type kinds } from "./schema/kinds.ts";
+import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type ShownTalk, type TalkDeed } from "./schema/talks.ts";
@@ -125,6 +126,27 @@ export const deedNames = {
   resume: "Resumed the workflow",
   stop: "Stopped the workflow",
 } satisfies Record<TalkDeed, string>;
+
+type ChiefUse = Extract<(typeof kinds)[number], { id: "chief" }>["own"][number];
+
+// What Ducky asks there. A new use of the Chief of Staff needs its name here, and is a
+// message in the conversation too.
+export const requestNames = {
+  "design-checker": "design",
+  "block-checker": "blocked agent",
+  "result-checker": "result",
+  "final-checker": "final check",
+} satisfies Record<Exclude<ChiefUse, "project-lead" | typeof talkJob>, string>;
+
+// What Ducky asked this agent, in the order of `requestNames`.
+export const requestsTo = (agentId: string, launches: Assignment[] = []) =>
+  Object.entries(requestNames).flatMap(([use, name]) => {
+    const count = launches.filter(
+      (a) =>
+        a.profile === use && a.agentId === agentId && a.status === "started",
+    ).length;
+    return count ? [{ name, count }] : [];
+  });
 
 // The conversation of the work of this launch.
 export const talkOfWork = (talks: ShownTalk[] | undefined, work: string) =>

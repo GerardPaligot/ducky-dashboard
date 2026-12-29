@@ -95,8 +95,8 @@
     width: 100%;
   }
 }
-.task-talk {
-  margin-bottom: 14px;
+.popup .task-talk {
+  margin: 0;
   overflow-wrap: anywhere;
 }
 .task-talk:focus {
@@ -105,11 +105,17 @@
 .task-talk:focus-visible {
   outline: 2px solid var(--accent);
 }
+.task-talk :is(.agent-link, .status) {
+  white-space: normal;
+}
+@media (max-width: 670px) {
+  .task-talk .session .agent-link {
+    width: auto;
+  }
+}
 .popup .task-talk .secondary {
   width: fit-content;
-  margin-block: 6px 0;
-  padding: 7px 10px;
-  color: var(--mid);
+  margin-block: 6px;
 }
 .talk-deeds {
   margin-top: 14px;

@@ -52,7 +52,7 @@ import { Reports } from "./Reports.tsx";
 import { type CardProps, type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
-import { Deeds } from "./Talk.tsx";
+import { Deeds, Talk } from "./Talk.tsx";
 import { TaskCosts } from "./TaskCosts.tsx";
 import { PlannedAgent, StartsAfter } from "./TaskPlans.tsx";
 import { TaskRelations } from "./TaskState.tsx";
@@ -266,6 +266,7 @@ function AgentsLine({ planning, source, stage, subject }: Props) {
   };
   return (
     <>
+      <Talk subject={subject} />
       {left.map(row)}
       {missing.map((x) => {
         const bot = data.bots?.find((b) => b.id === x.botId);

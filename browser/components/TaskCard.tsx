@@ -40,7 +40,6 @@ import { MergeButton, MergeNote } from "./Merge.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { ResultCard } from "./ResultCard.tsx";
 import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
-import { Talk } from "./Talk.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
 import { nobodyYet, PlannedAgent } from "./TaskPlans.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
@@ -473,7 +472,6 @@ function More({
       </summary>
       {task && (
         <>
-          <Talk task={task} />
           {stage.now.kind !== "start" && (
             <div>
               <button
