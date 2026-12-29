@@ -51,6 +51,10 @@ export interface Author {
   merge(cwd: string, name: string): string;
   // The text that Git keeps with this ID.
   textOf(cwd: string, id: string): string;
+  // Merges a branch with the changes of both sides, without a conflict.
+  join(cwd: string, name: string): string;
+  // Puts the commits after `start` on top of another commit, without a conflict.
+  replay(cwd: string, onto: string, start: string): string;
 }
 
 export type Entry = { id: string; mode: string };

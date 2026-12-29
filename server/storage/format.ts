@@ -77,16 +77,21 @@ const screens = 26;
 // Until this format, no agent proposed or tested the principles of a project.
 export const compass = 27;
 
+// Until this format, no step of a plan started from code that was not merged yet.
+export const early = 28;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ answer, asked, events, step }: Block) =>
-  answer || asked || step === "design"
-    ? questions
-    : events.some((e) => e.kind === "sent" && e.by === "ducky")
-      ? restarts
-      : step === "review" || step === "fix"
-        ? local
-        : blocks;
+  step === "update"
+    ? early
+    : answer || asked || step === "design"
+      ? questions
+      : events.some((e) => e.kind === "sent" && e.by === "ducky")
+        ? restarts
+        : step === "review" || step === "fix"
+          ? local
+          : blocks;
 
 // The first format with each use, without those from before the formats.
 const usesSince: Partial<Record<ProfileId, number>> = {
@@ -128,6 +133,7 @@ export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
   return (
     promptsSince(launch) <= format &&
     ((!designer && !undesigned) || format >= designs) &&
+    (!workflow?.update || format >= early) &&
     (!workflow?.local ||
       format >= (workflow.local.stays ? onThisMac : local)) &&
     [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
@@ -145,14 +151,16 @@ type Steps = {
   review?: (string | { profile: ProfileId })[];
   final?: unknown;
   local?: { stays?: true };
+  update?: unknown;
 };
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
 const stepsSince = (steps: Steps = {}) => {
-  const { design, review = [], final, local: inDucky } = steps;
+  const { design, review = [], final, local: inDucky, update } = steps;
   return Math.max(
     design ? designs : 0,
+    update ? early : 0,
     inDucky ? (inDucky.stays ? onThisMac : local) : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
@@ -232,4 +240,6 @@ export const canWaitLong = (steps: Step[]) =>
 
 export function raiseForWaits(db: DatabaseSync, steps: Step[]) {
   if (canWaitLong(steps)) raiseFormat(db, longWaits.format);
+  if (steps.some((s) => s.after.some((a) => a.until === "code")))
+    raiseFormat(db, early);
 }

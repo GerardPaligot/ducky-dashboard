@@ -224,7 +224,7 @@ await proveDemo(async (demo) => {
     await project("plants");
     await overview();
     await atWork.getByText("1 ready to merge", { exact: true }).waitFor();
-    await atWork.getByText("6 wait", { exact: true }).waitFor();
+    await atWork.getByText("5 wait", { exact: true }).waitFor();
     await enter(openPlan);
     await atWork.getByText("5 of 17 done").waitFor();
     // The bar has the numbers, so no sentence says them again.

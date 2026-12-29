@@ -33,6 +33,17 @@ test("Without a step, what waited for it keeps its place in the order", () => {
   ]);
 });
 
+test("Only a step that waited for code can wait for code below a removed one", () => {
+  const code = (step: string) => ({ step, until: "code" as const });
+  const waitsAfter = (own: After) =>
+    withoutStep([node("a"), node("b", code("a")), node("c", ...own)], "b").at(
+      -1,
+    )!.after;
+  assert.deepEqual(waitsAfter([merged("b")]), [merged("a")]);
+  assert.deepEqual(waitsAfter([finished("b")]), [merged("a")]);
+  assert.deepEqual(waitsAfter([code("b")]), [code("a")]);
+});
+
 test("Each step comes after those that it waits for", () => {
   const steps = [
     node("c", merged("a"), finished("b")),

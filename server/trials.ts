@@ -20,6 +20,8 @@ import { atMost, byKey, cached } from "./sources/cache.ts";
 export interface Work {
   commit: string;
   unread: string[];
+  // The commit that a task started from, with code of other tasks that is not merged yet.
+  start?: string;
 }
 
 export interface Snapshot extends Work {
@@ -33,6 +35,8 @@ export interface Snapshot extends Work {
 }
 
 export class UnfinishedMerge extends Error {}
+
+const keyOf = ({ commit, start }: Work) => [commit, start].join("/");
 
 const nanoseconds = 1_000_000_000n;
 
@@ -95,9 +99,17 @@ export async function openTrials(
   // Brings the work up to date, where the base wins. So the lines that already conflict
   // with it are gone. `stuck` are the files that Git could still not merge.
   const settled = keep(async (key) => {
-    const [base, work] = key.split(" ");
-    const { tree, paths } = await ask.merge(base, base, work, true);
-    const commit = await ask.commitTree(tree, work, base);
+    const [base, side] = key.split(" ");
+    const [work, start] = side.split("/");
+    const { tree, paths } = await ask.merge(
+      ...([base, base, work, true] as const),
+      start || undefined,
+    );
+    // With a start, only the base and the changes of the task itself. The history of the
+    // task would bring the other code back.
+    const commit = await ask.commitTree(
+      ...([tree, ...(start ? [] : [work]), base] as const),
+    );
     const changed = await ask.changed(base, commit);
     return { commit, stuck: paths, changed };
   }, 300);
@@ -229,16 +241,16 @@ export async function openTrials(
       }
     },
     // Whether there is something to compare. Undefined when Git could not tell.
-    async changes(base: string, { commit, unread }: Work) {
-      const known = await settled(base + " " + commit);
-      return known && known.changed.length + unread.length > 0;
+    async changes(base: string, work: Work) {
+      const known = await settled(base + " " + keyOf(work));
+      return known && known.changed.length + work.unread.length > 0;
     },
     // Undefined when Git could not try.
     async compare(base: string, a: Work, b: Work) {
       const [found, inA, inB] = await Promise.all([
-        tried([base, a.commit, b.commit].join(" ")),
-        settled(base + " " + a.commit),
-        settled(base + " " + b.commit),
+        tried([base, keyOf(a), keyOf(b)].join(" ")),
+        settled(base + " " + keyOf(a)),
+        settled(base + " " + keyOf(b)),
       ]);
       if (!found || !inA || !inB) return;
       const allA = new Set([...inA.changed, ...a.unread]);

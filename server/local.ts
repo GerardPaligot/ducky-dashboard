@@ -8,8 +8,10 @@ import {
   secretNote,
   unansweredIn,
 } from "../shared/local.ts";
+import { type Early } from "../shared/schema/early.ts";
 import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import { type Below, commandOf, endOf, type Update } from "./early-updates.ts";
 import { authorWorks } from "./final.ts";
 import { type Git } from "./git.ts";
 import {
@@ -17,6 +19,7 @@ import {
   noDefaultBranch,
   forkHere,
 } from "./orchestrators/index.ts";
+import { ownStart } from "./own-changes.ts";
 import {
   beforeLate,
   blockedAt,
@@ -38,6 +41,7 @@ import {
   type Pull,
   type Review,
   type Turn,
+  type Waiting,
 } from "./workflows-types.ts";
 
 // What the reviewers read, and where that change starts.
@@ -59,6 +63,9 @@ export type LocalFacts = {
   opening?: Turn;
   // It has no pull request, so it ends with the last commit on this Mac.
   stays?: true;
+  // Only for a task that started from code that was not merged yet, until its branch has
+  // the merged code, and only while none of its agents works.
+  early?: { below: Below | "unread"; update?: Update | "unread" };
 };
 
 const openPull = ({ pull }: Facts) =>
@@ -95,9 +102,11 @@ function inTheWay(run: Run, facts: Facts, step: StepId): Next | undefined {
     return stop(
       step,
       [
-        facts.local!.stays && !run.next.review
-          ? "The worktree of this work changed since its last commit."
-          : "The worktree of this work changed since the review, so nothing was sent.",
+        step === "update"
+          ? "The worktree of this work is not ready for the merged code."
+          : facts.local!.stays && !run.next.review
+            ? "The worktree of this work changed since its last commit."
+            : "The worktree of this work changed since the review, so nothing was sent.",
         ...tree.changes,
       ].join(" "),
     );
@@ -165,11 +174,14 @@ function toFix(run: Run, facts: Facts): Decision | undefined {
   const open = unansweredIn(findings, run.local);
   const missing = open.filter((f) => last?.findings.includes(f.id));
   // The author works again, on what came after its answers.
-  const opens = facts.turns.open.kind !== "none" && !openPull(facts);
-  if (last && fix.kind !== "none" && (missing.length || !opens)) {
+  const { open: opening, update } = facts.turns;
+  const goesOn =
+    (opening.kind !== "none" && !openPull(facts)) ||
+    (!!update && update.kind !== "none");
+  if (last && fix.kind !== "none" && (missing.length || !goesOn)) {
     // Its answers say more than how it ended.
-    const goesOn = isAtWork(fix) && (fix.kind !== "unsure" || missing.length);
-    const held = goesOn ? pending(run, step, fix) : undefined;
+    const works = isAtWork(fix) && (fix.kind !== "unsure" || missing.length);
+    const held = works ? pending(run, step, fix) : undefined;
     if (held) return held;
     if (missing.length)
       return blockedAt(
@@ -211,6 +223,57 @@ function toFix(run: Run, facts: Facts): Decision | undefined {
       commit: (tree as { head: string }).head,
     }
   );
+}
+
+// The merged code of the tasks that this one started from, before its pull request. Its
+// branch says more than how an agent ended.
+function toUpdate(run: Run, facts: Facts): Decision | undefined {
+  const { early, next } = run;
+  if (!early || early.end) return;
+  const step = "update";
+  const { below, update } = facts.local!.early ?? {};
+  const { code, update: last } = facts.turns;
+  if (last && isAtWork(last)) {
+    // The owner reads its question, because no approved message can answer it.
+    const { blocked: _, ...held } = pending(run, step, last) as Waiting;
+    return held;
+  }
+  if (!below)
+    return code.kind === "working"
+      ? wait(step, authorWorks(code))
+      : still(run, step);
+  if (below === "unread") return still(run, step, noCode);
+  if (below.kind !== "merged") return wait(step, below.note);
+  const pull = openPull(facts);
+  if (pull) return { kind: "updated", end: endOf(below, undefined, pull) };
+  if (!update || update === "unread") return still(run, step, unreadGit);
+  const held = inTheWay(run, facts, step);
+  if (held) return held;
+  const { conflicts } = update.next;
+  if (update.isDone && update.lastBy !== "fixer")
+    return { kind: "updated", end: endOf(below, update, undefined) };
+  if (update.lastBy && !update.isDone)
+    return stop(
+      step,
+      [
+        last?.kind === "lost" && last.reason,
+        "The branch of this task does not have the merged code yet. Read the answer of its agent, then choose Resume.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  if (conflicts.length && !update.lastBy && !next.conflicts)
+    return stop(
+      step,
+      `The merged code conflicts with this work in ${listed(conflicts)}, and nobody fixes conflicts in this project. Run \`${commandOf(early, update.next)}\` in its worktree and solve them, then choose Resume.`,
+    );
+  return {
+    ...{ kind: "local", step, commit: update.head, next: update.next },
+    by:
+      conflicts.length && !update.lastBy && next.update?.fixer
+        ? "fixer"
+        : "author",
+  };
 }
 
 // The end of a task that stays on this Mac. Nothing may be left there without a commit.
@@ -287,8 +350,13 @@ function toOpen(run: Run, facts: Facts): Decision {
 
 // The steps in their order, up to a task that is ready. It only reads its arguments.
 export function followLocal(run: Run, facts: Facts): Decision {
+  const below = facts.local!.early?.below;
+  // Its code cannot come any more, so more work on it can be for nothing.
+  if (typeof below === "object" && below.kind === "lost" && "step" in run.state)
+    return wait(run.state.step, below.note, true);
   if (!run.local?.commit) return toCommit(run, facts);
-  const next = () => toFix(run, facts) ?? toOpen(run, facts);
+  const next = () =>
+    toFix(run, facts) ?? toUpdate(run, facts) ?? toOpen(run, facts);
   // The Chief of Staff answers a blocked agent first. A late reviewer reads what follows.
   if (
     run.late &&
@@ -365,8 +433,10 @@ const gone = "The worktree of this work is gone.";
 
 export async function readTree(
   place: Place,
-  { local, next, resumed }: Run,
+  { early, local, next, resumed }: Run,
   pull: Pull | undefined,
+  // The branch has the merged code that it waited for.
+  isUpdated?: boolean,
 ): Promise<LocalFacts["tree"]> {
   try {
     const found = await readPlace(place);
@@ -387,8 +457,11 @@ export async function readTree(
       sends.length > 0 ||
       !!resumed ||
       !!next.local?.stays ||
+      !!early?.end ||
       pull?.head === head;
     const fits =
+      // A replay gives its commits other IDs, so the update checks the branch itself.
+      (!!early && !early.end && (!!early.sends?.length || isUpdated)) ||
       [commit, accepted].includes(head) ||
       (moves && (await place.git.contains(place.sourceId, head, commit)));
     const all = [...changes, ...(fits ? [] : ["It is at another commit."])];
@@ -411,6 +484,7 @@ export async function readReady(
     isLate,
     pull,
     stays,
+    early,
   }: {
     // The last answer of the author. Only when it was asked for a commit.
     answer?: () => Promise<string | undefined>;
@@ -418,6 +492,8 @@ export async function readReady(
     pull?: Pull;
     // Its project had no code service when it started, whatever it has now.
     stays?: true;
+    // It started from code that was not merged yet.
+    early?: Early;
   },
 ): Promise<LocalFacts["ready"]> {
   const { git, sourceId } = place;
@@ -425,9 +501,10 @@ export async function readReady(
     const base = stays ? "" : await defaultBranch(git, sourceId);
     if (base === null) return { reason: noDefaultBranch() };
     const ref = "refs/remotes/" + base;
+    const name = base.slice("origin/".length);
     const from = async (commit: string): Promise<Work> => ({
-      ...{ commit, start: await git.mergeBase(sourceId, ref, commit) },
-      base: base.slice("origin/".length),
+      ...{ commit, base: name },
+      start: await ownStart(git, sourceId, { commit, base: name, early }),
     });
     const nothing = {
       reason: stays
@@ -475,7 +552,9 @@ export async function readReady(
             "The last commit of the worktree is not the one that the agent named. Read its answer.",
         };
       if (stays) return fromHere(tree.head);
-      return (await git.beyondRef(sourceId, tree.head, ref))
+      // The code below an early start is not its own.
+      return tree.head !== early?.start &&
+        (await git.beyondRef(sourceId, tree.head, ref))
         ? from(tree.head)
         : nothing;
     };

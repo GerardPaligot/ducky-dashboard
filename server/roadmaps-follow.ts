@@ -142,12 +142,21 @@ export function createFollowing(
     let finished = ended || (!wasAsked && turn.kind === "done") || undefined;
     // Without a code service, the owner merges the branch and the workflow sees it.
     const here = run?.next.local?.stays && (run.local?.done ? "done" : "open");
-    const isAwaited = (until: Until) =>
+    const isWaitedFor = (until: Until) =>
       withoutLeft(steps).some(
         (s) =>
           !hasStarted(s.state) &&
           s.after.some((a) => a.step === step.key && a.until === until),
       );
+    // A step that starts from its code, or that did, needs its merge later.
+    const isAwaited = (until: "finished" | "merged") =>
+      isWaitedFor(until) ||
+      (until === "merged" &&
+        (isWaitedFor("code") ||
+          steps.some(({ launch }) => {
+            const { early } = workflows.run(launch.requestId) ?? {};
+            return !early?.end && early?.from.some((f) => f.id === requestId);
+          })));
     const paused = pausedReason(access.project, "code");
     if (paused)
       return {
@@ -196,7 +205,12 @@ export function createFollowing(
       if (outcome?.state === "CLOSED")
         return held(`#${outcome.number} was closed without a merge.`);
       if (ending?.kind === "needsYou") return held(ending.reason, true);
-      if (ending?.kind === "finished" && !isAwaited("merged"))
+      if (
+        ending?.kind === "finished" &&
+        (!isAwaited("merged") ||
+          // It changed nothing, so there is no code to start from.
+          (!run?.local?.commit && !isWaitedFor("merged")))
+      )
         return { kind: "done" };
       if (run && !run.dismissed) {
         const { state } = run;

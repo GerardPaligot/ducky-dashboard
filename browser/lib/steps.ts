@@ -164,11 +164,13 @@ export type Names = ReturnType<typeof namesOf>;
 
 const events: Record<Until, (name: string) => string> = {
   finished: (name) => `the agent of ${name} finishes`,
+  code: (name) => `the code of ${name} is ready`,
   merged: (name) => `the work of ${name} is merged`,
 };
 
 const manyEvents: typeof events = {
   finished: (name) => `the agents of ${name} finish`,
+  code: (name) => `the code of ${name} is ready`,
   merged: (name) => `the work of ${name} is merged`,
 };
 
@@ -190,6 +192,13 @@ export function waitsUntil(after: After, names: Names) {
 export const startsWhen = (after: After, names: Names) =>
   after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
 
+// What a row says about one step, and about several.
+const rows: Record<Until, [string, string]> = {
+  finished: ["finishes", "finish"],
+  code: ["is ready", "are ready"],
+  merged: ["is merged", "are merged"],
+};
+
 const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
   const before = steps.find((s) => s.key === step);
   return (
@@ -207,10 +216,9 @@ export function afterSteps(
   const left = after.filter((a) => !isMet(a, steps));
   const parts = until.options.toReversed().flatMap((event) => {
     const own = left.filter((a) => a.until === event);
-    const many = own.length > 1;
     return own.length
       ? [
-          `${listed(own.map((a) => names(a.step)))} ${event === "merged" ? (many ? "are merged" : "is merged") : many ? "finish" : "finishes"}`,
+          `${listed(own.map((a) => names(a.step)))} ${rows[event][own.length > 1 ? 1 : 0]}`,
         ]
       : [];
   });

@@ -88,9 +88,25 @@ test("a new version keeps the steps that are over", async () => {
     [
       ...["water", "find", "backup", "calendar", "units", "photo", "weather"],
       // The last one did not start, so the new version leaves it out.
-      ...["note", "space", "garden", "fresh"],
+      ...["note", "timeline", "space", "garden", "fresh"],
     ],
   );
+});
+
+test("a step that started early opens its pull request after the merge", async () => {
+  const { id } = await planOf("plants");
+  const stateOf = async (key: string) =>
+    (await planOf("plants")).steps.find((s) => s.key === key)!.state.kind;
+  while ((await stateOf("photo")) !== "done") {
+    assert.equal(await stateOf("timeline"), "review");
+    advance(id);
+  }
+  advance(id);
+  const { pull, state } = (await planOf("plants")).steps.find(
+    (s) => s.key === "timeline",
+  )!;
+  assert.equal(state.kind, "ready");
+  assert.ok((await overview()).prs.some((p) => p.url === pull?.url));
 });
 
 test("the work of a plan goes on until every step is over", async () => {

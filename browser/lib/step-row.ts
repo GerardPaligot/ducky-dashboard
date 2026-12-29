@@ -97,7 +97,14 @@ export function nowOfStep(
             ? runLabel(run)
             : undefined;
       return said
-        ? { tone: said.tone, text: said.label }
+        ? {
+            ...{ tone: said.tone, text: said.label },
+            // Its work is ready, so only this says what it waits for.
+            why:
+              run?.state.kind === "waiting" && run.state.step === "update"
+                ? runLabel(run).detail
+                : undefined,
+          }
         : { tone, text: state.note ?? label };
     }
     case "ready": {

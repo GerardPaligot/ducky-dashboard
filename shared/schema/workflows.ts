@@ -10,6 +10,7 @@ import {
   merging,
   words,
 } from "./checks.ts";
+import { early } from "./early.ts";
 import { corrects } from "./finding-kinds.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
@@ -57,8 +58,12 @@ export const workflow = z.strictObject({
 
 export type Workflow = z.infer<typeof workflow>;
 
-// `commit` is only for a task that is reviewed in Ducky before its pull request.
-export const stepId = z.enum(["code", "commit", "open", ...laterId.options]);
+// `commit` is only for a task that is reviewed in Ducky before its pull request, and `update`
+// only for one that started from code that was not merged yet.
+export const stepId = z.enum([
+  ...["code", "commit", "update", "open"],
+  ...laterId.options,
+] as const);
 
 export type StepId = z.infer<typeof stepId>;
 
@@ -173,6 +178,8 @@ export const run = z.object({
   blocks: z.array(block).optional(),
   // Only for a task that is reviewed in Ducky.
   local: localWork.optional(),
+  // Only for a task that started from code that was not merged yet.
+  early: early.optional(),
   // The last commit of its pull request, and when Ducky first saw it. The code service
   // needs some time to start its CI.
   seenHead: z.object({ commit: text, at: z.iso.datetime() }).optional(),
@@ -242,11 +249,16 @@ export const shownRun = run
     ...{ next: true, done: true, reviews: true },
     ...{ resumed: true, seenHead: true, settled: true, heldUntil: true },
     ...{ rules: true, skipped: true, late: true, restored: true },
-    again: true,
+    ...{ again: true, early: true },
   })
   .extend({
     // Present when its bots review in Ducky, and its pull request opens after that.
     local: shownLocal.optional(),
+    // Present when it started from code that was not merged yet: the messages that bring the
+    // merged code into its branch, and whether it has it.
+    updates: z
+      .object({ ids: z.array(z.uuid()), done: z.literal(true).optional() })
+      .optional(),
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
     // does.
     conflicts: z

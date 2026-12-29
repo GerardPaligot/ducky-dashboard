@@ -27,6 +27,7 @@ import { type Agents } from "./agents.ts";
 import { mergeOf } from "./final.ts";
 import { createCompletions } from "./completions.ts";
 import { undecided as openDesigns } from "./decisions.ts";
+import { createEarly, createUpdates } from "./early-updates.ts";
 import { type DesignEngine } from "./designs.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
@@ -41,7 +42,14 @@ import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import { toStart, type Slots } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import { noCode, isStarted, stop, wait } from "./turns.ts";
+import {
+  git as unreadGit,
+  isStarted,
+  noCode,
+  still,
+  stop,
+  wait,
+} from "./turns.ts";
 import { createTalking } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
@@ -116,7 +124,11 @@ export function createWorkflows(
   const { accept, branchesFor, openingByHand } = pulls;
   const conflicts = createConflicts(stores);
   const { fixesOf, nextFix } = conflicts;
-  const onMac = createHere(services, stores, { branchesFor, openingByHand });
+  const early = createEarly(services, stores, pulls);
+  const updates = createUpdates(services, stores, starts);
+  const onMac = createHere(
+    ...([services, stores, { branchesFor, openingByHand }, early] as const),
+  );
   const { endHere, lookingHere, noteEnd } = onMac;
   const reviewing = createReviews(services, stores, {
     ...{ directory, startLocal, turnOf, wasStarted },
@@ -156,7 +168,7 @@ export function createWorkflows(
   });
   const { readFacts } = createFacts(
     ...([services, stores, turnOf, pulls, conflicts, onMac] as const),
-    ...([reviewing, final] as const),
+    ...([reviewing, final, early] as const),
   );
   const questions = createQuestions(stores, designers, { turnOf, unblock });
   const { advanceDesign, answerBlocked, asksInTask, mayAsk, noteWaiting } =
@@ -246,6 +258,7 @@ export function createWorkflows(
       // Its agent ended without the code, because the design cannot work.
       if (id === "code" && back && !pull) return false;
       if (id === "commit") return !!run.local?.commit;
+      if (id === "update") return !!run.early?.end;
       // The end of a correction of improvements is not the one of the approved fix.
       if (
         id === "fix" &&
@@ -416,7 +429,17 @@ export function createWorkflows(
       case "local":
         return decision.step === "review"
           ? reviewHere(round)
-          : fixHere(round, decision);
+          : decision.step === "update"
+            ? updates.send(round, decision)
+            : fixHere(round, decision);
+      case "updated": {
+        if (!(await updates.finish(run, decision.end)))
+          return change(still(run, "update", unreadGit));
+        run = workflows.run(run.id)!;
+        // What follows is about the commits that the branch has now. The owner can have
+        // stopped it meanwhile.
+        return run.early?.end && advance(run, catalog);
+      }
       case "committed":
         return;
       default:
@@ -445,6 +468,9 @@ export function createWorkflows(
     const resumed = resumeImproved(run);
     workflows.resume(id, again);
     if (resumed) workflows.change(id, resumed);
+    // The branch says if the merged code is there. Without it, its agent gets it again.
+    if (run.early && "step" in state && state.step === "update")
+      workflows.change(id, { early: { ...run.early, sends: undefined } });
     if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
   }

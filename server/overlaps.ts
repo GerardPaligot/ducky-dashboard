@@ -9,6 +9,7 @@ import {
   repositoryOf,
 } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type EarlyStart } from "../shared/schema/early.ts";
 import { type Overlap, type Overlaps } from "../shared/schema/overlaps.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot as Shown } from "../shared/schema/snapshot.ts";
@@ -56,6 +57,8 @@ interface Side {
   stack?: number;
   tree?: Tree;
   updated: number;
+  // It has code of other tasks that is not merged yet.
+  early?: EarlyStart;
 }
 
 interface Base {
@@ -210,6 +213,10 @@ function mostRecent(sides: Side[]) {
   };
 }
 
+// Whether a task started from the code of the other one, which it then has.
+const startsFrom = ({ early }: Side, { taskIds }: Side) =>
+  !!early?.from.some((f) => taskIds.includes(f.taskId));
+
 // Two that could conflict once one of them is merged.
 function pairsOf(projectId: string, sides: Side[]): Omit<Pair, "base">[] {
   const sorted = [...sides].sort((a, b) => a.item.localeCompare(b.item));
@@ -220,7 +227,9 @@ function pairsOf(projectId: string, sides: Side[]): Omit<Pair, "base">[] {
         (b) =>
           a.base === b.base &&
           (a.stack === undefined || a.stack !== b.stack) &&
-          !a.taskIds.some((id) => b.taskIds.includes(id)),
+          !a.taskIds.some((id) => b.taskIds.includes(id)) &&
+          !startsFrom(a, b) &&
+          !startsFrom(b, a),
       )
       .map((b) => ({
         key: JSON.stringify([projectId, a.item, b.item]),
@@ -369,6 +378,7 @@ async function planOf(
   data: Shown,
   catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
   isOver: (agent: Agent) => boolean,
+  startOn: StartOn,
 ): Promise<Plan> {
   const nothing = { project, pairs: [], leftOut: 0 };
   const root = project.sourceId;
@@ -386,7 +396,9 @@ async function planOf(
     if (!(await isRemoved(join(path, ".git")).catch(() => false)))
       present.set(path, tree);
   const { recent, leftOut } = mostRecent(
-    sides.in(present, main ? branchOf(main) : undefined),
+    sides
+      .in(present, main ? branchOf(main) : undefined)
+      .map((side) => ({ ...side, early: startOn(root, side.branch) })),
   );
   const pairs = pairsOf(project.id, recent);
   if (!pairs.length) return { project, pairs: [], leftOut };
@@ -401,9 +413,30 @@ async function planOf(
   };
 }
 
+// How a task started whose branch still has code of other ones that is not merged.
+type StartOn = (sourceId: string, branch: string) => EarlyStart | undefined;
+
+// The start of the work, while its commit still has it.
+async function withStart(
+  trials: Trials,
+  { early }: Side,
+  prepared: Prepared,
+): Promise<Prepared> {
+  if (!early || !("work" in prepared)) return prepared;
+  const { start } = early;
+  const { work } = prepared;
+  return (await trials.contains(work.commit, start))
+    ? { ...prepared, work: { ...work, start } }
+    : prepared;
+}
+
 // Finds the tasks in progress that Git cannot merge together. It compares them in the
 // background, and only what changed.
-export function createOverlaps({ git }: { git: Git }) {
+export function createOverlaps(
+  { git }: { git: Git },
+  // Reads the tasks once for each answer.
+  startsNow: () => StartOn = () => () => undefined,
+) {
   const stop = new AbortController();
   // By checkout. What was read from a worktree is only in its store.
   const stores = new Map<
@@ -448,7 +481,10 @@ export function createOverlaps({ git }: { git: Git }) {
       sides.map((side) => {
         const read = readOf(root, side);
         const stopped = !!read?.running && !side.tree?.running;
-        return [side.published, side.tree?.head, seenIn(read), stopped];
+        return [
+          ...[side.published, side.tree?.head, seenIn(read), stopped],
+          side.early?.start,
+        ];
       }),
     ]);
 
@@ -473,8 +509,15 @@ export function createOverlaps({ git }: { git: Git }) {
         return [
           side,
           {
-            work: store && prepare(store.trials, side, read),
-            seen: [side.published, read?.head, seenIn(read), false],
+            work:
+              store &&
+              prepare(store.trials, side, read).then((found) =>
+                withStart(store.trials, side, found),
+              ),
+            seen: [
+              ...[side.published, read?.head, seenIn(read), false],
+              side.early?.start,
+            ],
           },
         ];
       }),
@@ -525,9 +568,13 @@ export function createOverlaps({ git }: { git: Git }) {
       const before = known;
       const plans: Plan[] = [];
       const due: Plan[] = [];
+      const startOn = startsNow();
       for (const project of data.projects ?? [])
         try {
-          const plan = await planOf(git, project, data, catalog, isOver);
+          const plan = await planOf(
+            ...([git, project, data, catalog, isOver] as const),
+            startOn,
+          );
           plans.push(plan);
           if (plan.pairs.length) due.push(plan);
         } catch {

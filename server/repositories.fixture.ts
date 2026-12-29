@@ -47,6 +47,7 @@ export {
   type Author,
   type Failure,
 } from "./repositories-parts.fixture.ts";
+import { createJoins } from "./repositories-joins.fixture.ts";
 
 // Repositories in memory, which answer the questions of `git.ts` without a process. The
 // files of a worktree and the links between the Git folders are on the disk, because
@@ -456,6 +457,16 @@ export function createRepositories() {
     return path.includes(" ") ? `"${path}"` : path;
   };
 
+  const joins = createJoins({
+    ...{ ask, commitOf, commonOf, countLines, find, history, idOf },
+    ...{ keepTree, treeOf },
+    advance(cwd, id) {
+      const { repo, place } = withFiles(cwd);
+      show(cwd, id, true);
+      moveHead(repo, place, id);
+    },
+  });
+
   const answers: Git = {
     sharedFolder: (cwd) => ask("sharedFolder", cwd, () => find(cwd).shared),
     sharedFolderOf: (cwd) => ask("sharedFolderOf", cwd, () => find(cwd).shared),
@@ -739,40 +750,6 @@ export function createRepositories() {
           ),
         );
       }),
-    commitsBetween: (cwd, from, to) =>
-      ask("commitsBetween", cwd, () => {
-        const found = find(cwd);
-        const [a, b] = [from, to].map((name) => idOf(found, name));
-        const before = history(found.repo, a);
-        const between = [...history(found.repo, b)].filter(
-          (id) => !before.has(id),
-        );
-        if (between.some((id) => commitOf(found.repo, id).parents.length > 1))
-          unknown("the order of the commits of a merge");
-        return between.map((id) => ({
-          id,
-          title: (commitOf(found.repo, id).message ?? "").split("\n")[0],
-        }));
-      }),
-    sizeOf: (cwd, commit) =>
-      ask("sizeOf", cwd, () => {
-        const found = find(cwd);
-        const { repo } = found;
-        const id = idOf(found, commit);
-        const [parent] = commitOf(repo, id).parents;
-        const now = treeOf(repo, id);
-        const old: Tree = parent ? treeOf(repo, parent) : new Map();
-        const sizes = [...new Set([...old.keys(), ...now.keys()])]
-          .filter((path) => !same(old.get(path), now.get(path)))
-          .map((path) => countLines(repo, old.get(path), now.get(path)));
-        return {
-          id,
-          lines: sizes.reduce(
-            (sum, { added = 0, removed = 0 }) => sum + added + removed,
-            0,
-          ),
-        };
-      }),
     patchSince: (cwd) =>
       ask("patchSince", cwd, () => unknown("how Git writes a patch")),
     patchOfNew: (cwd) =>
@@ -861,6 +838,7 @@ export function createRepositories() {
     removeWorktree: (root, path) =>
       ask("removeWorktree", root, () => removePlace(root, path, false)),
 
+    ...joins.answers,
     fetchCommit: (store, root, commit) =>
       ask("fetchCommit", root, () => {
         const { remote } = remoteOf(root);
@@ -982,11 +960,11 @@ export function createRepositories() {
           store.commits.set(id, { tree, parents, at: 1 });
           return id;
         }),
-      merge: (_base, a, b, ours = false) =>
+      merge: (_base, a, b, ours = false, known) =>
         inStore(
           "merge",
           (all) => {
-            const common = commonOf(all, a, b);
+            const common = known ?? commonOf(all, a, b);
             if (!common) return unknown("a merge without a common commit");
             const [old, mine, other] = [common, a, b].map((c) =>
               treeOf(all, c),
@@ -1139,6 +1117,7 @@ export function createRepositories() {
   }
 
   const author: Author = {
+    ...joins.author,
     init(path, origin) {
       mkdirSync(path, { recursive: true });
       const top = realpathSync(path);

@@ -21,6 +21,7 @@ import {
   type Step,
 } from "../shared/schema/roadmaps.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Task } from "../shared/schema/tasks.ts";
 import { provider } from "../shared/schema/tools.ts";
 import { pausedReason } from "../shared/services.ts";
 import { tasksOf } from "../services/index.ts";
@@ -50,6 +51,7 @@ import {
   isFixed,
   keepsOldUse,
   misshaped,
+  notEarlyIn,
   wantedOf,
 } from "./roadmaps-shape.ts";
 import { errorIn } from "./route.ts";
@@ -172,7 +174,7 @@ export function createPreparing(
 
   // The launch that the owner approves. It keeps its IDs, so the same plan stays the same.
   function launchFor(
-    { taskId, direction, without }: ProposedStep,
+    { after, taskId, direction, without }: ProposedStep,
     bot: Bot,
     profile: ProfileId,
     ground: Ground,
@@ -227,6 +229,7 @@ export function createPreparing(
                   conflicts?.requestIds ??
                   [1, 2, 3].map(() => randomUUID() as string),
                 final: {},
+                update: after.some((a) => a.until === "code"),
               },
             })
           : undefined,
@@ -286,15 +289,38 @@ export function createPreparing(
       return "Ducky does not know if an earlier step started an agent on this task.";
   }
 
+  // Why the finished work of these steps is needed, and not only their code.
+  function whyMerged(
+    task: Task | undefined,
+    below: Pick<Step, "key" | "taskId">[],
+  ) {
+    if (!task || !below.length) return;
+    const { name } = tasksOf(task.id);
+    if (!task.relations) throw new Unread(`Ducky cannot check ${name}.`);
+    const { blockedBy, blocking } = task.relations;
+    const linked = [...blockedBy.tasks, ...blocking.tasks];
+    const blocked = below.find((b) => linked.some((t) => t.id === b.taskId));
+    if (blocked)
+      return `Its task and the one of “${blocked.key}” block each other in ${name}, so it needs the finished result. Wait for the merge instead.`;
+    if (blockedBy.unchecked || blocking.unchecked)
+      return `Ducky cannot read every task that blocks this one or waits for it in ${name}. Wait for the merge instead.`;
+  }
+
   async function prepareStep(
     wanted: ProposedStep,
     ground: Ground,
     own: Set<string>,
+    // Every step that it can wait for.
+    keys: Pick<Step, "key" | "taskId">[],
     known?: Step,
   ): Promise<Step> {
     const { catalog, project } = ground;
     const { key, taskId, botId, direction, reason, after } = wanted;
     const { task, problem: taskProblem } = await readTask(taskId, project);
+    // Of the steps whose code it waits for, also in the plan that this one changes.
+    const below = after.flatMap(({ step, until }) =>
+      until === "code" ? (keys.find((k) => k.key === step) ?? []) : [],
+    );
     const bot = botsOf(bots.list(), project.sourceId).find(
       (b) => b.id === botId,
     );
@@ -318,7 +344,8 @@ export function createPreparing(
         : undefined) ??
       // First whether the task is of this project, so that nothing says what else is.
       (await check(launch, catalog, old)) ??
-      takenBy(taskId, ground, own);
+      takenBy(taskId, ground, own) ??
+      whyMerged(task, below);
     const step: Step = {
       ...{ key, taskId, botId, direction, reason, after, launch, problem },
       // Kept for when the project has an Architect again.
@@ -489,13 +516,17 @@ export function createPreparing(
       steps.set(
         step.key,
         await prepareStep(
-          ...[step, ground, own],
+          ...([step, ground, own] as const),
+          [...fixed, ...left],
           value.steps.find((s) => s.key === step.key),
         ),
       );
     });
     // What started since the proposal can make it impossible.
-    const wrong = misshaped(left, fixed, bots.list());
+    const wrong = misshaped(
+      ...([left, fixed, bots.list()] as const),
+      notEarlyIn(project, stores),
+    );
     const problemOf = (key: string) =>
       wrong.find((p) => (p.step ?? left.at(-1)?.key) === key)?.problem;
     const waiting = fixed.filter((s) => s.state.kind === "waiting");

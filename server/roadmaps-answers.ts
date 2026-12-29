@@ -22,6 +22,7 @@ import { type Following } from "./roadmaps-follow.ts";
 import { type Preparing, Unread } from "./roadmaps-prepare.ts";
 import {
   misshaped,
+  notEarlyIn,
   type Problem,
   wantedOf,
   withNewIds,
@@ -43,7 +44,7 @@ export function createAnswers(
   preparing: Preparing,
   following: Following,
 ) {
-  const { bots, designs, projects, roadmaps } = stores;
+  const { bots, designs, projects, roadmaps, workflows } = stores;
   const { checkedAt, fixedIn, prepare, renew, revisedBy, versionOf } =
     preparing;
   const { catchUp } = following;
@@ -83,7 +84,10 @@ export function createAnswers(
       const running = approved?.state.kind === "running" ? approved : undefined;
       const team = botsOf(bots.list(), project.sourceId);
       const problems = [
-        ...misshaped(steps, fixedIn(running), team),
+        ...misshaped(
+          ...([steps, fixedIn(running), team] as const),
+          notEarlyIn(project, stores),
+        ),
         ...steps.flatMap(({ key, botId, use }): Problem[] => {
           const bot = team.find((b) => b.id === botId);
           return !bot
@@ -176,7 +180,11 @@ export function createAnswers(
       );
     });
     if (lacks) return refuse(409, changed);
-    const [problem] = misshaped(wanted, fixedIn(revisedBy(value)), team);
+    const project = projects.list().find((p) => p.id === value.projectId);
+    const [problem] = misshaped(
+      ...([wanted, fixedIn(revisedBy(value)), team] as const),
+      project && notEarlyIn(project, stores),
+    );
     if (problem) {
       const step = value.steps.find((s) => s.key === problem.step);
       return refuse(
@@ -354,11 +362,13 @@ export function createAnswers(
       roadmaps.changeStep(id, launchId, late);
       return refuse(409, stepChanged);
     }
+    const launch = withNewIds(step.launch);
     roadmaps.changeStep(id, launchId, {
-      ...again,
-      launch: withNewIds(step.launch),
-      ...{ finished: undefined, pull: undefined },
+      ...{ ...again, launch, finished: undefined, pull: undefined },
     });
+    // What started from its code waits for the new one, or it would wait forever.
+    workflows.moveEarly(launchId, launch.requestId);
+    designs.moveEarly(launchId, launch.requestId);
     return ok();
   }
   return { approve, edit, failed, inTurn, propose, send, shownAs, solve };

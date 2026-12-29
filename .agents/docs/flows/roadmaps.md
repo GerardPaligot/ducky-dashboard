@@ -24,7 +24,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 
 1. The approval is one write of one record, in the table `roadmaps`. An older release ignores the table and starts nothing.
 2. There is no second engine. `server/starts.ts` gives the planned starts and the waiting steps of the running plans as one list, and `server/plans.ts` starts both. `server/slots.ts` counts both.
-3. Just before a step starts, `checkOthers` in `server/plans.ts` checks that no other agent works on its task, with the rules in `shared/occupied.ts`. The proposal and the approval check the same facts, which `server/others.ts` reads. A step has the condition `steps`. `checkBefore` reads what each step before it became, and asks GitHub about their merges only once none of them holds it back. A merge must be in `origin/HEAD` before the next step starts from it.
+3. Just before a step starts, `checkOthers` in `server/plans.ts` checks that no other agent works on its task, with the rules in `shared/occupied.ts`. The proposal and the approval check the same facts, which `server/others.ts` reads. A step has the condition `steps`. `checkBefore` reads what each step before it became, and asks GitHub about their merges only once none of them holds it back. A merge must be in `origin/HEAD` before the next step starts from it. A step that waits for `code` starts [before that merge](#a-start-from-code-that-is-not-merged-yet).
 4. `follow` finds what became of a step that started, from its launch record, its workflow, its agent and the pull request of its branch. While its design is open, the step works or waits for the owner (`designOf`), and it is never done. If something does not answer, the step keeps its state. So a silence never starts, skips or fails a step. An agent without a pull request finishes its step only when it [says so](completions.md). With a question, or without an answer, the step needs the owner. `server/observe.ts` calls it before the planner, and it asks GitHub again for a pull request whose merge another step waits for. So that step starts in the check that sees the merge.
 5. A step that needs the owner is `stopped`, `unconfirmed` or `held`. It holds only the steps that wait for it. `retry` gives a started step new IDs, because a launch ID is only for one start. `leave` lets the others go on without it. They then wait for what it waited for, see `withoutLeft`.
 6. The launch record is the only proof of a start, as for a planned start. A start without an answer is `unconfirmed` and never happens again by itself.
@@ -36,6 +36,18 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 12. The 14 days of a step start again each time a step of its plan is over. `movedAt` of the plan is that moment, and `changeStep` in `server/storage/roadmaps.ts` sets it. `since` does not move, because it also says which starts the owner already answered.
 13. A database restore takes the plans from the replaced database, because they say what the owner decided since. Without it, Ducky pauses all planned starts.
 14. A step that waits for more than ten others raises the format of the database to 12, also when it could only get there once the owner leaves out other steps. An older release accepts that click, and then cannot read the plan. See `mostWaits` in `server/storage/format.ts`. A restore of an older copy shortens such a wait and stops the step, so the owner checks it. It drops a proposal with one.
+
+## A start from code that is not merged yet
+
+`until` has three values, from the weakest to the strictest: `finished`, `code` and `merged`. With `code`, the step starts from the committed work of the other one. The approved prompts do not change, and hold the messages of the step `update` (`next.update`).
+
+1. `whyNoCodeWait` in `shared/workflows-steps.ts` says why a project cannot have this wait, for the page, the server and the lead. `whyMerged` in `server/roadmaps-prepare.ts` refuses it for two tasks that block each other, at the proposal and again at the approval.
+2. `checkBefore` in `server/plans-steps.ts` gives the steps whose code is needed in `early`, beside `commits`. A step that started early counts only once it is merged: `earlyDepth` in `shared/early.ts` is 1.
+3. `joinStart` in `server/early.ts` finds the commit to start from. It takes the last commit of the branch, or the reviewed one while an agent works there. Several branches are joined with `tryJoin` and `commitJoin` of `server/git-joins.ts`, without a checkout. A conflict starts nothing, and the step waits for the merges.
+4. `keepCommit` holds that commit with a reference below `refs/ducky/early/`, so Git cannot remove it. `finish` drops it.
+5. `fillEarly` changes the prompt just before the start. It says which code the worktree has. With a design, the builder gets the start of the designer.
+6. `run.early` has the start, the depth and `from`, the launches below it. [The review](reviews.md#a-start-from-code-that-is-not-merged-yet) and the step `update` read it. A **Try again** of the earlier step gives it new IDs, and `moveEarly` puts them there.
+7. The first plan with such a wait raises the format of the database to 28, because an older release cannot read it.
 
 ## The page
 

@@ -9,7 +9,15 @@ export function promptsOf(
   bots: Bot[],
 ) {
   const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
-  const { local, open, review = [], fix, final, conflicts } = workflow ?? {};
+  const {
+    local,
+    open,
+    review = [],
+    fix,
+    update,
+    final,
+    conflicts,
+  } = workflow ?? {};
   const opening = open ? [{ title: stepNames.open, prompt: open.prompt }] : [];
   const titled = (title: string, name?: string) =>
     name ? `${name} · ${title}` : title;
@@ -39,6 +47,14 @@ export function promptsOf(
           },
         ]
       : []),
+    ...[update?.fixer, update?.author].flatMap((step) =>
+      step
+        ? {
+            title: titled(stepNames.update, nameOf(step.bot?.id)),
+            prompt: step.prompt,
+          }
+        : [],
+    ),
     ...(local ? opening : []),
     ...(final
       ? [

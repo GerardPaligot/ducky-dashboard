@@ -7,11 +7,7 @@ import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import {
-  type Run,
-  type StepId,
-  type LaterId,
-} from "../shared/schema/workflows.ts";
+import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { fillBlanks, fillBranch } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
@@ -93,7 +89,7 @@ export function createStarts(
   };
 
   // The launch or the message of a step is the only proof that it started.
-  const wasStarted = (step: "open" | "commit" | LaterId, requestId: string) =>
+  const wasStarted = (step: Exclude<StepId, "code">, requestId: string) =>
     step === "open" || step === "commit"
       ? projects.publication(requestId)
       : projects.assignment(requestId);
@@ -302,7 +298,7 @@ export function createStarts(
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },
-          ...{ branch, gate, stays },
+          ...{ branch, gate, stays, commits: step === "commit" },
         },
         (prompt) => reporting(run.id, requestId, prompt, code.profile),
       );
@@ -359,7 +355,10 @@ export function createStarts(
   // keeps holds it.
   function startLocal(
     run: Run,
-    { commit, step }: { step: "review" | "fix" | "final"; commit: string },
+    {
+      commit,
+      step,
+    }: { step: "review" | "fix" | "update" | "final"; commit: string },
     approved: ApprovedLaunch,
     branch: string,
     catalog: Catalog,

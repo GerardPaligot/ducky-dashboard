@@ -19,8 +19,9 @@ import {
   type ShownStep,
   type Until,
 } from "../../shared/schema/roadmaps.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
 import { designerAt, workflowOf } from "../../shared/workflows-bots.ts";
-import { canFollow } from "../../shared/workflows-steps.ts";
+import { canFollow, whyNoCodeWait } from "../../shared/workflows-steps.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
@@ -75,6 +76,13 @@ function Form({ opened }: { opened: ShownRoadmap }) {
   const designer =
     project &&
     designerAt(workflowOf(data.workflows?.saved, project.sourceId), data.bots);
+  const { places, saved } = data.workflows ?? {};
+  const noCodeWait =
+    project &&
+    whyNoCodeWait(project, {
+      inDucky: reviewPlaceOf(places, project.sourceId).in === "ducky",
+      ...{ bots: data.bots, workflows: saved },
+    });
   const unsaid = steps.some(
     (s) => s.without !== undefined && !s.without.trim(),
   );
@@ -108,6 +116,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
             steps={steps}
             earlier={earlier}
             designer={designer}
+            noCodeWait={noCodeWait}
             edit={(part) => edit(step.key, part)}
             remove={() => {
               setSteps(withoutStep(steps, step.key));
@@ -171,6 +180,7 @@ function StepFields({
   steps,
   earlier,
   designer,
+  noCodeWait,
   edit,
   remove,
 }: {
@@ -184,6 +194,8 @@ function StepFields({
   earlier: Pick<ShownStep, "key" | "title" | "use">[];
   // Who designs each task of the project first.
   designer?: Bot;
+  // Why no step of the project can wait for code that is not merged yet.
+  noCodeWait?: string;
   edit: (part: Partial<Draft>) => void;
   remove: () => void;
 }) {
@@ -313,6 +325,16 @@ function StepFields({
               onChange={(e) => change(i, { until: e.target.value as Until })}
             >
               <option value="finished">Its agent finishes</option>
+              <option
+                value="code"
+                disabled={!!noCodeWait || !canMerge(other)}
+                title={
+                  noCodeWait ??
+                  (canMerge(other) ? undefined : "Its teammate writes no code.")
+                }
+              >
+                Its code is ready
+              </option>
               <option value="merged" disabled={!canMerge(other)}>
                 Its pull request is merged
               </option>

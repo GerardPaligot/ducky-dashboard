@@ -181,6 +181,10 @@ export function toStart(
         ? [launcherOf(fix)]
         : [];
     }
+    case "update": {
+      const send = run.early?.sends?.at(-1);
+      return send && missing(send) ? [launcherOf(next.update?.[send.by])] : [];
+    }
     case "final": {
       const last = lastCheck(run);
       const at = last && checkState(last);

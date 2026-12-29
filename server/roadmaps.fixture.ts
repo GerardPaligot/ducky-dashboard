@@ -10,8 +10,10 @@ import {
   type RoadmapRequest,
   type ShownRoadmap,
   type ShownStep,
+  type Until,
 } from "../shared/schema/roadmaps.ts";
 import { type Task } from "../shared/schema/tasks.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { memory } from "./repositories.fixture.ts";
 import { onGitHub, uuid, world, type Home } from "./workflows.fixture.ts";
@@ -35,7 +37,7 @@ export const step = (n: number, more: object = {}) => ({
   ...{ reason: "It comes now.", ...more },
 });
 
-export const after = (...keys: (string | [string, "finished" | "merged"])[]) =>
+export const after = (...keys: (string | [string, Until])[]) =>
   keys.map((key) =>
     typeof key === "string"
       ? { step: key, until: "merged" }
@@ -48,8 +50,9 @@ export async function leadWorld(
   t: TestContext,
   settings: Partial<Workflow> = { on: false },
   home: Home = onGitHub,
+  tool: OrchestratorId = "paseo",
 ) {
-  const w = await world(t, settings, "paseo", home);
+  const w = await world(t, settings, tool, home);
   const { services, state } = w;
   const tasks = new Map<string, Task>(
     [1, 2, 3, 4].map((n) => [

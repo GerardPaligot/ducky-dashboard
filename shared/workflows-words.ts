@@ -11,6 +11,7 @@ import { finalAnswer } from "./workflows-runs.ts";
 export const stepNames: Record<StepId, string> = {
   code: "Write the code",
   commit: "Commit the work",
+  update: "Get the merged code",
   open: "Open the pull request",
   review: "Review it",
   fix: "Fix the findings",
@@ -60,7 +61,7 @@ export const isReviewedHere = ({
   !!local &&
   !pull &&
   state.kind === "waiting" &&
-  ["commit", "review", "fix", "open"].includes(state.step);
+  ["commit", "review", "fix", "update", "open"].includes(state.step);
 
 export const reviewedHereNote = "In review on this Mac";
 
@@ -153,6 +154,7 @@ export function runLabel(run: ShownRun): {
       const at = {
         code: "Writing the code",
         commit: "Committing the work",
+        update: "Getting the merged code",
         open: "Opening the pull request",
         review: pull ? `Reviewing #${pull.number}` : "Reviewing",
         fix: "Fixing the findings",

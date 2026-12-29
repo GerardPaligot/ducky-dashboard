@@ -12,7 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
   createGit,
   realGit,
@@ -20,149 +20,19 @@ import {
   type Programs,
   type Store,
 } from "./git.ts";
+import {
+  type Answers,
+  both,
+  compared,
+  outcome,
+  plain,
+  project,
+  url,
+  watch,
+} from "./git-both.fixture.ts";
 import { ignoreSettings, realAuthor, run } from "./real-git.fixture.ts";
 import { landingOf, writersOf } from "./suspects.ts";
-import {
-  createRepositories,
-  type Author,
-  type Failure,
-} from "./repositories.fixture.ts";
-
-// The settings of this Mac must not change an answer.
-process.env.GIT_CONFIG_GLOBAL = "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
-
-type Files = Record<string, string | null>;
-
-interface Side extends Author {
-  git: Git;
-  tmp: string;
-  at: (...names: string[]) => string;
-  // Writes these files. Null deletes one.
-  write: (cwd: string, files: Files) => void;
-  // Adds these files and commits them.
-  save: (cwd: string, files?: Files, at?: number) => string;
-}
-
-// What the two sides were asked, so that no question is without a check.
-const compared = new Set<string>();
-
-const watch = <T extends object>(target: T, start = ""): T =>
-  new Proxy(target, {
-    get(from, name) {
-      compared.add(start + String(name));
-      return Reflect.get(from, name);
-    },
-  });
-
-function open(author: Author, git: Git): Side {
-  const tmp = folder("both");
-  const at = (...names: string[]) => join(tmp, ...names);
-  const write = (cwd: string, files: Files) => {
-    for (const [name, text] of Object.entries(files)) {
-      const path = join(cwd, name);
-      if (text === null) rmSync(path, { recursive: true });
-      else {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
-      }
-    }
-  };
-  return {
-    ...author,
-    ...{ git: watch(git), tmp, at, write },
-    save(cwd, files = {}, time) {
-      write(cwd, files);
-      author.add(cwd);
-      return author.commit(cwd, "Work", time);
-    },
-  };
-}
-
-const plain = (value: unknown): unknown =>
-  value instanceof Map
-    ? { map: [...value].map(plain) }
-    : value instanceof Set
-      ? { set: [...value] }
-      : Array.isArray(value)
-        ? value.map(plain)
-        : value && typeof value === "object"
-          ? Object.fromEntries(
-              Object.entries(value).map(([key, v]) => [key, plain(v)]),
-            )
-          : value;
-
-// The answer, or how it failed.
-const outcome = async (answer: () => unknown) => {
-  try {
-    return { answer: await answer() };
-  } catch (error) {
-    const { code, killed, signal } = error as Record<string, unknown>;
-    return { failed: { code, killed, signal } };
-  }
-};
-
-type Answers = Record<string, unknown>;
-
-// Runs the same steps on both sides. Each commit has its own name in the answers, and
-// the folder is the same.
-function both(
-  name: string,
-  steps: (side: Side) => Promise<Answers>,
-  // What must be there, so that two empty answers do not pass.
-  check?: (answers: any) => void,
-) {
-  test(name, async () => {
-    const memory = createRepositories();
-    const answers = [];
-    for (const side of [open(memory, memory.git), open(realAuthor, realGit)]) {
-      const names = new Map<string, string>();
-      const commit: Author["commit"] = (...args) => {
-        const id = side.commit(...args);
-        names.set(id, "commit " + (names.size + 1));
-        return id;
-      };
-      const save: Side["save"] = (...args) => {
-        const id = side.save(...args);
-        names.set(id, "commit " + (names.size + 1));
-        return id;
-      };
-      const found = await steps({ ...side, commit, save });
-      const text = JSON.stringify(plain(found))
-        .replaceAll(side.tmp, "TMP")
-        .replace(/[0-9a-f]{40}/g, (id) => names.get(id) ?? id);
-      // The order of a set says nothing.
-      answers.push(
-        JSON.parse(text, (key, v) => (key === "set" ? v.sort() : v)),
-      );
-    }
-    const [ours, real] = answers;
-    assert.deepEqual(ours, real);
-    check?.(real);
-  });
-}
-
-const url = "git@github.com:example/app.git";
-
-// A project with origin, and a worktree on the branch topic.
-function project(side: Side) {
-  const [github, root, tree] = ["github", "app", "topic"].map((n) =>
-    side.at(n),
-  );
-  side.init(github);
-  side.save(github, {
-    "one.txt": "one\ntwo\n",
-    "deep/two.txt": "2\n",
-    ".gitignore": "*.log\n/build/\nsecret.env\n",
-  });
-  side.init(root, url);
-  side.connect(root, github);
-  side.fetch(root);
-  side.setDefault(root, "main");
-  side.reset(root, "origin/main");
-  side.addWorktree(root, tree, { create: "topic", from: "origin/main" });
-  return { github, root, tree };
-}
+import { createRepositories, type Failure } from "./repositories.fixture.ts";
 
 both("Where a checkout is", async (side) => {
   const { root, tree } = project(side);
@@ -821,6 +691,13 @@ const calls: {
   after: (git, cwd, head) => git.after(cwd, head, "main"),
   commitsBetween: (git, cwd, head) => git.commitsBetween(cwd, head, "main"),
   sizeOf: (git, cwd, head) => git.sizeOf(cwd, head),
+  tryJoin: (git, cwd, head) => git.tryJoin(cwd, head, "main"),
+  commitJoin: (git, cwd, head) => git.commitJoin(cwd, head, [head]),
+  keepCommit: (git, cwd, head) => git.keepCommit(cwd, "one", head),
+  dropCommit: (git, cwd) => git.dropCommit(cwd, "one"),
+  hasMerges: (git, cwd, head) => git.hasMerges(cwd, head, "main"),
+  marksOf: (git, cwd, head) => git.marksOf(cwd, head, "main"),
+  markOf: (git, cwd, head) => git.markOf(cwd, head),
   changedSince: (git, cwd, head) => git.changedSince(cwd, head),
   statusSince: (git, cwd, head) => git.statusSince(cwd, head),
   linesSince: (git, cwd, head) => git.linesSince(cwd, head),
@@ -1008,38 +885,6 @@ test("The repository in memory answers every other question of the real Git", ()
     [],
   );
 });
-
-both(
-  "The commits between two others, the latest first",
-  async (side) => {
-    const { git } = side;
-    const root = side.at("between");
-    side.init(root);
-    const first = side.save(root, { "a.txt": "1" });
-    const [second, third] = ["Fix: the list | now", "Fix the name"].map(
-      (title, i) => {
-        side.write(root, { "a.txt": String(i + 2) });
-        side.add(root);
-        return side.commit(root, title);
-      },
-    );
-    return {
-      all: await git.commitsBetween(root, first, third),
-      one: await git.commitsBetween(root, second, third),
-      none: await git.commitsBetween(root, third, first),
-      unknown: await outcome(() =>
-        git.commitsBetween(root, "f".repeat(40), third),
-      ),
-    };
-  },
-  ({ all, none, one }) => {
-    assert.deepEqual(
-      all.map((c: { title: string }) => c.title),
-      ["Fix the name", "Fix: the list | now"],
-    );
-    assert.deepEqual([one.length, none], [1, []]);
-  },
-);
 
 both("The commits of a branch, and the size of each one", async (side) => {
   const { git } = side;

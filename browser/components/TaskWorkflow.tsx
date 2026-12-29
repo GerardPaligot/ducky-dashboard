@@ -84,6 +84,8 @@ function stateOf(run: ShownRun, step: ShownRun["steps"][number]) {
 const byHand: Record<StepId, string> = {
   code: "You can start another agent on this task.",
   commit: "You can still choose Open PR on its agent.",
+  update:
+    "Its work contains code that is not merged yet, so Ducky does not send it.",
   open: "You can still choose Open PR on its agent.",
   review:
     "You can still choose Review PR on its pull request, or send the findings that are already there.",

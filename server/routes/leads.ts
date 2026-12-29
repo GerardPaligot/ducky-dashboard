@@ -4,6 +4,7 @@ import { hasCode } from "../../shared/tasks.ts";
 import { type Access } from "../access.ts";
 import { describeProject, howToPropose, receivePlan } from "../leads.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
+import { notEarlyIn } from "../roadmaps-shape.ts";
 import { type Routes } from "../route.ts";
 
 const access: Access = { only: "lead" };
@@ -43,7 +44,10 @@ export const leads: Routes = (ducky) => [
             at: path.join("."),
             problem: message,
           })),
-          how: howToPropose(automatic, false, !!project && !hasCode(project)),
+          how: howToPropose(
+            ...([automatic, false, !!project && !hasCode(project)] as const),
+            project && notEarlyIn(project, ducky),
+          ),
         },
       };
     },

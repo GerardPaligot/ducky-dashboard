@@ -151,6 +151,8 @@ export const findDesigned = (
   publications: Publication[],
   // Without a code service, the default branch of this Mac and the one of origin count.
   onThisMac: boolean,
+  // Where it started, when that was not the default branch.
+  start?: string,
 ) =>
   findShared(
     git,
@@ -161,6 +163,7 @@ export const findDesigned = (
     assignments,
     publications,
     async (id, head) => {
+      if (start) return head === start ? undefined : hasCommits;
       const own = await (
         onThisMac
           ? countHere(git, sourceId, head)

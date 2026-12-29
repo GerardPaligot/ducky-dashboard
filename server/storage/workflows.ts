@@ -21,6 +21,7 @@ import {
   raiseForSteps,
   repairs,
 } from "./format.ts";
+import { moveEarly } from "./early.ts";
 import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
@@ -341,6 +342,10 @@ export function openWorkflows(path: string) {
       if (known && !known.dismissed && known.state.kind !== "stopped")
         replace({ ...known, ...value });
     },
+    // The earlier step started again, so its launch has another ID. What a later one started
+    // from stays the same.
+    moveEarly: (from: string, to: string) =>
+      moveEarly(db, "workflowRuns", from, to),
     // Every one with an answer of its final check, the latest first, and without its
     // prompts.
     checked: (): Checked[] =>

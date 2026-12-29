@@ -19,6 +19,8 @@ A project can have its review on this Mac, before the pull request. The run is a
 3. `fix`: one message has all the findings without an answer. A bot that fixes them works only in the worktree of the author, which `findLocal` finds, because the branch can be in no second one. Without that worktree, `launch` starts nothing: the step waits if the worktree is busy or unreadable, and otherwise the owner is asked. `sends` stores each message before it goes out. A finding that comes later gets one more message. When an answer is missing, `unanswered` is true and the owner chooses `resend` or `anyway`. When nobody can fix them, `sends` is empty and only `anyway` is left. A message that could not start keeps the reason in `failed`, and Ducky does not try it again before the owner acts. A reason that can pass by itself is not kept.
 4. `open`: `reviewSummary` fills the blank of the approved prompt. It shortens the texts before it leaves a finding out. `reviewedIn` gives the same summary to **Open PR** once the review is over, whichever agent sends the work. The approved prompt says if there is one, and the setting of the project only where the owner opens the pull requests. After **Stop**, there is no summary, but the author still sends the commits of who fixed the findings. An open secret holds this step, and the button of the owner too. After a click on **Open PR**, `opening` is the turn of that agent, so the run waits for nobody until it ended.
 
+A task that started from code that was not merged yet has the step [`update`](#a-start-from-code-that-is-not-merged-yet) before `open`.
+
 The owner can open the pull request earlier. Reviewers that share the worktree do not hold back **Open PR**, as long as the worktree is clean at the reviewed commit. The review then goes on in Ducky.
 
 `isBehind` waits until GitHub has the reviewed commit and those of the fixes. A rebase or a squash replaces them, so the owner can accept the last commit of the pull request: `anyway` with `head`. `accepted` keeps this one commit, apart from the consent about the missing answers, and another push asks again.
@@ -28,6 +30,18 @@ The owner can open the pull request earlier. Reviewers that share the worktree d
 An open finding or an open secret also stops a [merge without a click](merge.md#without-a-click). `whyHeld` says why. A finding or an answer that is newer than the start of the last final check gives `again`, so another check reads it first. The gate just before the merge looks at this too.
 
 A reviewer that the owner starts later waits for whoever fixes the findings, and for an answer of the Chief of Staff to a blocked agent. It then reads what that left.
+
+## A start from code that is not merged yet
+
+A step of a [plan](roadmaps.md#a-start-from-code-that-is-not-merged-yet) can start from the work of another one. Its run has `early`. Until `early.end` is there, the default branch lacks code that the branch has.
+
+- `ownStart` and `ownChange` in `server/own-changes.ts` give the changes of the task alone, for the reviewers, the rules, the lists of files and the check of the findings. Never compare such a branch with the default branch by hand.
+- `update` comes between `fix` and `open`. `toUpdate` in `server/local.ts` decides it from two facts of `server/early-updates.ts`: `readEarlier` says what the earlier work became, and `readUpdate` whether the branch has the merged code. Git alone answers the second one. The end of an agent proves nothing.
+- `way` is `merge` when the merged code still has the commits of the start. After a squash or a rebase it is `replay`: only the commits of the task move, so their IDs change. `movedIn` finds the new ones with `markOf`, and `moveCommits` writes them in the findings, the reviews and the reports. A mark contains the address of the author, so it stays in memory.
+- `early.sends` has each message before it goes out, with a random ID. Its launch record is the proof, as for `sends` of a fix. When Ducky expects a conflict, `fixer` gets the first message and `author` the second one.
+- `finish` moves the commits before it writes `early.end`, so a crash in between does all of it again.
+- `heldEarly` in `server/reviews.ts` refuses **Open PR** until then, also after a stop. If the owner opened a pull request by hand, `end.way` is `pull` and the usual fix of the conflicts does the rest.
+- When the earlier work is lost, because its pull request was closed or its step left out, the run waits for the owner. A silence of Git or GitHub changes nothing.
 
 ## The findings
 

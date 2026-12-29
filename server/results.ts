@@ -950,6 +950,7 @@ function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
     [...sends, ...(run.improved ?? [])].some((s) => s.requestId === requestId)
   )
     return "fix";
+  if (run.early?.sends?.some((s) => s.requestId === requestId)) return "update";
   if (review?.some((r) => r.requestId === requestId)) return "review";
   if (conflicts?.requestIds.includes(requestId)) return "conflicts";
   return "final";

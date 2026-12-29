@@ -41,6 +41,7 @@ import { historyOf, launchAt } from "./blocks.ts";
 import { type Context } from "./context.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { notEarlyIn } from "./roadmaps-shape.ts";
 import { type Stores } from "./storage/index.ts";
 
 export const hashOf = (key: string) =>
@@ -66,6 +67,8 @@ export const howToPropose = (
   designs = false,
   // Without a code service, the owner merges on this Mac.
   alone = false,
+  // Why no step can wait for code that is not merged yet.
+  notEarly?: string,
 ) => ({
   send: 'JSON: {"steps":[…],"message":{…}}. The message is optional.',
   step: {
@@ -81,7 +84,11 @@ export const howToPropose = (
         "Optional. Each task that writes code starts with a design here. For a small task that needs none, say why in one sentence, and it starts with the code. The owner sees it before the approval, and can change it.",
     }),
     after:
-      'What it waits for: [{"step":"<key>","until":"finished"}] for the end of the agent of that step, or "merged" for the merge of ' +
+      'What it waits for: [{"step":"<key>","until":"finished"}] for the end of the agent of that step, ' +
+      (notEarly
+        ? ""
+        : '"code" for its committed code, before its review ends, ') +
+      'or "merged" for the merge of ' +
       (alone ? "its branch by the owner" : "its pull request") +
       ", which can come later. It starts once all of them are done. Without it, the step starts at once.",
   },
@@ -100,6 +107,9 @@ export const howToPropose = (
       : automatic
         ? "Ducky merges a pull request after the answer Merge of its final check, and the owner merges the others. You never merge. Say which steps wait for a merge."
         : "Only the owner merges. Say which steps wait for that.",
+    notEarly
+      ? `No step can wait for "code" here. ${notEarly}`
+      : 'Use "code" for two tasks that only change the same code, and "merged" for a task that needs the finished result of the other one. A step that waited for "code" is itself waited for until its merge.',
   ],
 });
 
@@ -151,6 +161,7 @@ export function describe(
     approved,
     proposed,
     said = {},
+    notEarly,
   }: {
     limits: Limits;
     // Absent when a tool did not answer.
@@ -160,6 +171,8 @@ export function describe(
     proposed?: ShownRoadmap;
     // The last answer of the agent of each step that needs the owner.
     said?: Record<string, string>;
+    // Why no step can wait for code that is not merged yet.
+    notEarly?: string;
   },
 ) {
   const { assignments = [], projects = [] } = data;
@@ -363,7 +376,10 @@ export function describe(
     },
     plan: approved ? planOf(approved) : "There is no approved plan.",
     proposal: proposed ? planOf(proposed) : "No proposal waits for the owner.",
-    how: howToPropose(automatic, !!designer, !hasCode(project)),
+    how: howToPropose(
+      ...([automatic, !!designer, !hasCode(project)] as const),
+      notEarly,
+    ),
   });
 }
 
@@ -447,6 +463,7 @@ async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
           : slots.free(catalog, project.sourceId),
       readAt: new Date(Date.now() - age).toISOString(),
       ...{ approved, proposed, said },
+      notEarly: notEarlyIn(project, ducky),
     }),
   );
 }

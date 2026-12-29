@@ -1,3 +1,4 @@
+import { continuesFrom } from "./early.ts";
 import { codeOf } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
 import { lookingNote } from "./schema/blocks.ts";
@@ -153,9 +154,7 @@ export const buildMethod = (
   const { none } = codeOf(repository);
   const where = none ? "your answer or a commit" : "the pull request";
   return [
-    none
-      ? "This worktree already has your branch, without a commit of its own. It starts where the default branch of this folder was, so fetch nothing."
-      : `This worktree already has your branch, without a commit of its own. First run \`git fetch origin\`, then \`git merge --ff-only --no-overwrite-ignore origin/HEAD\`, to start from the latest default branch of ${repository}. Stop if one of them fails.`,
+    continuesFrom(repository),
     follow
       ? `Then read the tech design in \`${fileBlank}\`. It is approved, so follow it, with its steps in their order, and check the result as it says. The recommended answer to each of its questions counts.`
       : "The design step ended without a design, so work from the task.",

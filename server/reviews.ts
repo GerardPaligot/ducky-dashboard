@@ -1,6 +1,5 @@
 // What the agents of a review in Ducky read, and what they send: a reviewer its findings,
 // and who fixes them one answer for each.
-import { forkHere } from "./orchestrators/index.ts";
 import { pullAt } from "../shared/links.ts";
 import { privateNames, tasksIn } from "../services/index.ts";
 import { hasCode } from "../shared/tasks.ts";
@@ -8,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { lastCheck } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { isHeld } from "../shared/improvements.ts";
-import { isLaunchBranch } from "../shared/launch.ts";
+import { isLaunchBranch, launchBranch } from "../shared/launch.ts";
 import {
   countFindings,
   fillLocal,
@@ -34,12 +33,11 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { proofWay } from "../shared/schema/proofs.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type FixKey, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
-import { type Git } from "./git.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
+import { ownChange, ownWork } from "./own-changes.ts";
 import { problemsIn, toReport, workOf } from "./reports.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
@@ -110,6 +108,16 @@ export function giveKey(
   });
 }
 
+// Why the work of a task that started early stays on this Mac. Nothing updates the branch of
+// one that was stopped any more.
+function heldEarly(run?: Run) {
+  if (!run?.early || run.early.end) return;
+  const titles = run.early.from.map((f) => `“${f.title}”`).join(", ");
+  return run.dismissed
+    ? `This task was stopped before it got the merged code of ${titles}, so Ducky does not send its work.`
+    : `This work contains code of ${titles} that is not merged yet. Ducky opens its pull request after that.`;
+}
+
 // What the review in Ducky changes about sending the work of a branch: who sends it, what its
 // pull request says, and why it has to wait.
 export function reviewedIn({
@@ -127,7 +135,15 @@ export function reviewedIn({
         projects.list().find((p) => p.id === r.projectId)?.sourceId ===
           sourceId,
     );
-    if (!run) return;
+    if (!run) {
+      // The list leaves out one that was stopped once its task has a newer one.
+      const id = branch.slice(
+        launchBranch("").length,
+        launchBranch("").length + 36,
+      );
+      const early = isLaunchBranch(id, branch) && heldEarly(workflows.run(id));
+      return early ? { early } : undefined;
+    }
     const findings = local.findings(run.id);
     // The owner approved the message with or without it. Where the owner opens the pull
     // request, there is no message, so the project says it.
@@ -159,6 +175,7 @@ export function reviewedIn({
         : undefined,
       // The end of its workflow replaces no secret.
       blocked: secretNote(countFindings(findings)),
+      early: heldEarly(run),
     };
   };
 }
@@ -174,6 +191,21 @@ export function forgetTexts({
     const at = workflows.endedAt(id);
     if (at && Date.parse(at) < since) local.forget(id);
   }
+}
+
+// How a task started whose branch still has code of other ones that is not merged.
+export function startsNow({
+  projects,
+  workflows,
+}: Pick<Stores, "projects" | "workflows">) {
+  const runs = workflows.runs().filter((r) => r.early && !r.early.end);
+  return (sourceId: string, branch: string) =>
+    runs.find(
+      (r) =>
+        isLaunchBranch(r.id, branch) &&
+        projects.list().find((p) => p.id === r.projectId)?.sourceId ===
+          sourceId,
+    )?.early;
 }
 
 export type ReviewedIn = () => ReturnType<typeof reviewedIn>;
@@ -211,49 +243,12 @@ function reviewed(ducky: Context, { requestId }: ReviewKey) {
   return { ...{ run, launch, project, owner }, commit: launch.revision };
 }
 
-const states: Record<string, ChangedFile["status"]> = {
-  ...{ A: "added", D: "removed" },
-};
-
-// What a change has, without the code service.
-export async function readFiles(
-  git: Git,
-  sourceId: string,
-  start: string,
-  commit: string,
-): Promise<ChangedFile[]> {
-  const [files, lines] = await Promise.all([
-    git.statusSince(sourceId, start, commit),
-    git.linesSince(sourceId, start, commit),
-  ]);
-  return files.map(({ path, status }) => {
-    const { added = 0, removed = 0 } = lines.get(path) ?? {};
-    return {
-      ...{ path, lines: added + removed },
-      status: states[status] ?? "changed",
-    };
-  });
-}
-
 // Where the change of a reviewer starts, and its files.
 async function readChange(
   { services }: Context,
   { commit, project, run }: NonNullable<ReturnType<typeof reviewed>>,
 ) {
-  const { git } = services;
-  const { base, start: known } = run.local!;
-  const start =
-    commit === run.local!.commit
-      ? known!
-      : run.next.local?.stays
-        ? ((await forkHere(git, project.sourceId, commit))?.start ?? known!)
-        : await git.mergeBase(
-            project.sourceId,
-            "refs/remotes/origin/" + base,
-            commit,
-          );
-  const files = await readFiles(git, project.sourceId, start, commit);
-  return { start, files };
+  return ownChange(services.git, project.sourceId, ownWork(run, commit));
 }
 
 const outcomeOf = ({ answer }: LocalFinding) =>

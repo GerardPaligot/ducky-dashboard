@@ -41,6 +41,7 @@ const partOf: Record<StepId, PartId> = {
   conflicts: "pull",
   review: "review",
   fix: "review",
+  update: "review",
   final: "final",
 };
 

@@ -12,6 +12,7 @@ import {
   designMethod,
   writesDesign,
 } from "./designs.ts";
+import { startOf, startsAt, updatePrompt } from "./early.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
 import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
@@ -153,11 +154,6 @@ const externalOf = ({ none }: Code) =>
     : externalContent;
 
 // Where a new worktree of a project starts.
-const startOf = ({ none }: Code, repository?: string) =>
-  none
-    ? "the default branch of this folder on this Mac"
-    : `origin/HEAD of ${repository}`;
-
 export const unreadCommenter = (repository?: string) =>
   `Ducky could not read your ${codeName(repository)} account.`;
 
@@ -558,7 +554,9 @@ export function launchPrompt(
     (local !== undefined || (!!pr && !!reviewedHere(pr.url, data)));
   // The commit that is reviewed or fixed without a pull request.
   const alone = local !== undefined && !prNumber && revision;
-  const answers = alone && !inDucky && !checks && !endsHere;
+  // Its branch gets the code that it started from, once that is merged.
+  const updates = alone && request.profile === "conflict-fixer";
+  const answers = alone && !inDucky && !checks && !endsHere && !updates;
   const documents = request.profile === "docs-updater" && pr;
   // These start from the pull request, not from the default branch.
   const fixes =
@@ -568,19 +566,27 @@ export function launchPrompt(
     finishes ||
     endsHere ||
     documents ||
-    answers;
+    answers ||
+    updates;
   const rules = answers
     ? fixRules(request, local, project?.repository)
-    : conflicts
-      ? conflictPrompt(request, project?.repository, conflicts)
-      : endsHere
-        ? finishHere(request, local)
-        : finishes
-          ? finishPrompt(request, project?.repository, finishes)
-          : documents
-            ? documentationPrompt(request, project?.repository, documents)
-            : findings &&
-              findingsPrompt(request, project?.repository, pr!, findings.open);
+    : updates
+      ? updatePrompt(request, local)
+      : conflicts
+        ? conflictPrompt(request, project?.repository, conflicts)
+        : endsHere
+          ? finishHere(request, local)
+          : finishes
+            ? finishPrompt(request, project?.repository, finishes)
+            : documents
+              ? documentationPrompt(request, project?.repository, documents)
+              : findings &&
+                findingsPrompt(
+                  request,
+                  project?.repository,
+                  pr!,
+                  findings.open,
+                );
   const task =
     taskId &&
     request.includeRelated !== false &&
@@ -598,19 +604,21 @@ export function launchPrompt(
           request,
           answers
             ? "Check the findings of the review, fix the valid ones and verify."
-            : repair
-              ? repairs
-              : learned
-                ? applies
-                : writing
-                  ? writesDesign
-                  : challenge
-                    ? challengesDesign
-                    : design?.kind === "follow"
-                      ? buildsDesign
-                      : code.none
-                        ? withoutPull(profileOf(request.profile).description)
-                        : undefined,
+            : updates
+              ? "Bring the merged code into this work, and check that it still fits."
+              : repair
+                ? repairs
+                : learned
+                  ? applies
+                  : writing
+                    ? writesDesign
+                    : challenge
+                      ? challengesDesign
+                      : design?.kind === "follow"
+                        ? buildsDesign
+                        : code.none
+                          ? withoutPull(profileOf(request.profile).description)
+                          : undefined,
           inDucky,
         ),
     taskId &&
@@ -628,7 +636,7 @@ export function launchPrompt(
       [
         `This worktree is ${worktreeBlank}.`,
         `- If it is shared, other agents can work in it too. ${alone ? `It is on the branch of the work. Check that it is at ${revision}, and that nothing is uncommitted. Stop otherwise.` : onBranch} ${staysOut(request.profile)}`,
-        `- If it is new, it starts at ${startOf(code, project?.repository)}. Check out ${alone ? revision : "the PR head"} detached before working.`,
+        `- If it is new, it starts at ${startOf(project?.repository)}. Check out ${alone ? revision : "the PR head"} detached before working.`,
       ].join("\n"),
     !undecided &&
       !worktreeId &&
@@ -636,11 +644,11 @@ export function launchPrompt(
       !fixes &&
       !inTalk &&
       (!design || writing) &&
-      `This isolated worktree starts at ${startOf(code, project?.repository)}.${alone ? ` Check out ${revision} detached before working.` : ""}`,
+      `${startsAt(startOf(project?.repository))}${alone ? ` Check out ${revision} detached before working.` : ""}`,
     request.existingAgentId &&
       !fixes &&
       !inTalk &&
-      `Use a new clean isolated worktree from ${startOf(code, project?.repository)}. Leave existing work untouched.${testsProduct(request.profile) ? " Your images still go in the worktree where you started." : ""}`,
+      `Use a new clean isolated worktree from ${startOf(project?.repository)}. Leave existing work untouched.${testsProduct(request.profile) ? " Your images still go in the worktree where you started." : ""}`,
     task && task.parentId && "Parent task " + task.parentId,
     children.length &&
       "Child tasks " +

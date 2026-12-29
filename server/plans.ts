@@ -37,24 +37,25 @@ import { codeName, codeOf, tasksIn, tasksOf } from "../services/index.ts";
 import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
+import { latestDefault } from "./default-branch.ts";
+import { createJoining } from "./early.ts";
 import { type DesignEngine } from "./designs.ts";
 import { type Planning } from "./launch-planning.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { toolNames, unanswered } from "./messages.ts";
 import {
   defaultBranch,
-  fetchDefault,
   type Catalog,
   type Directory,
 } from "./orchestrators/index.ts";
-import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
+import { createStepCheck, stop, type Verdict, wait } from "./plans-steps.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
-import { createStarts, type Start, type StepCondition } from "./starts.ts";
+import { createStarts, type Start } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
@@ -62,12 +63,6 @@ import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
-
-// `commits` are the merges that the new worktree must contain.
-type Verdict = PlanState | { kind: "ready"; commits?: string[] };
-
-const wait = (note?: string): Verdict => ({ kind: "waiting", note });
-const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
 
 // What the tools and the trackers said about who works where.
 type Seen = Others & { catalog: Catalog };
@@ -146,20 +141,6 @@ export function createPlanner(
   const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
   const unreadCode = ({ repository }: DuckyProject) =>
     wait(unanswered(services, codeOf(repository)));
-  // The fetches that did not begin yet. Plans that are ready together share one,
-  // and Git refuses two at the same time.
-  const queued = new Map<string, ReturnType<typeof fetchDefault>>();
-  function update({ sourceId, ...project }: DuckyProject) {
-    const known = queued.get(sourceId);
-    if (known) return known;
-    const next = alone("fetch " + sourceId, () => {
-      queued.delete(sourceId);
-      return fetchDefault(git, sourceId, hasCode(project));
-    });
-    queued.set(sourceId, next);
-    return next;
-  }
-
   // The plans that are ready together share one look at the agents too.
   const linked = new WeakMap<Catalog, ReturnType<Agents["linkedAgents"]>>();
 
@@ -417,48 +398,8 @@ export function createPlanner(
     );
   }
 
-  // Whether every step before this one is done. A step that needs the owner never stops
-  // the ones that wait for it. They start once the owner solved it.
-  async function checkBefore(
-    { roadmap, step }: StepCondition,
-    project: DuckyProject,
-    catalog: Catalog,
-  ): Promise<Verdict> {
-    const steps = withoutLeft(roadmaps.get(roadmap)?.steps ?? []);
-    const after = steps.find((s) => s.key === step)?.after ?? [];
-    const merges: number[] = [];
-    let held: Verdict | undefined;
-    for (const { step: key, until } of after) {
-      const before = steps.find((s) => s.key === key);
-      if (!before) return stop("A step that it waits for is not in the plan.");
-      const { finished, pull, state, title } = before;
-      if (until === "finished" && finished) continue;
-      const run = workflows.run(before.launch.requestId);
-      // The owner merges such work, or says that it is done, and nothing names its commit.
-      if (until === "merged" && run?.next.local?.stays && run.local?.done)
-        continue;
-      if (until === "merged" && state.kind === "done" && pull)
-        merges.push(pull.number);
-      else
-        held ??= wait(
-          needsOwner(state) ? `“${title}” needs you first.` : undefined,
-        );
-    }
-    // Before the code service is asked, or a long plan would ask for each step that
-    // waits.
-    if (held) return held;
-    const commits: string[] = [];
-    for (const number of merges) {
-      const { verdict } = await checkCondition(
-        { type: "pr", number },
-        project,
-        catalog,
-      );
-      if (verdict.kind !== "ready") return verdict;
-      commits.push(...(verdict.commits ?? []));
-    }
-    return { kind: "ready", commits };
-  }
+  const checkBefore = createStepCheck({ roadmaps, workflows }, checkCondition);
+  const { joinStart } = createJoining(services, { projects, workflows });
 
   // The worktree starts from this Mac's copy of the default branch.
   async function prepare(
@@ -478,7 +419,7 @@ export function createPlanner(
     try {
       if ((await git.branchesOf(sourceId, launchBranch(id))).length)
         return again;
-      const latest = await update(home);
+      const latest = await latestDefault(git, home);
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
       return wait(
@@ -692,6 +633,12 @@ export function createPlanner(
         return wait(
           `The merge is not in the default branch on ${codeName(project.repository)} yet.`,
         );
+    const joined = verdict.early?.length
+      ? await joinStart(
+          ...([plan.id, verdict.early, main!, project, catalog] as const),
+        )
+      : {};
+    if ("kind" in joined) return joined;
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return wait("Ducky is restarting for an update.");
     try {
@@ -702,7 +649,7 @@ export function createPlanner(
         start(plan.request, catalog, {
           ...{ planned: true, always: plan.always },
           ...{ rules: plan.rules, corrects: plan.corrects },
-          asApproved: plan.asApproved,
+          ...{ asApproved: plan.asApproved, early: joined.early },
           readyAt:
             plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
           ...{ approvedBot: true, approvedSteps: true },

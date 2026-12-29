@@ -6,6 +6,7 @@ import {
   type Design,
   type DesignEnd,
 } from "../../shared/schema/designs.ts";
+import { moveEarly } from "./early.ts";
 import { blockSince, raiseFormat, raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
@@ -84,6 +85,8 @@ export function openDesigns(path: string) {
           others.forEach(replace);
         });
     },
+    // The builder starts from the same code as its designer.
+    moveEarly: (from: string, to: string) => moveEarly(db, "designs", from, to),
     // Without an end, nobody decided.
     setEnd(id: string, end?: DesignEnd) {
       const known = get(id);
