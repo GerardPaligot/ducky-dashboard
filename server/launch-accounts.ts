@@ -1,7 +1,8 @@
 import { accountFor } from "../shared/launch.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
-import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
+import { toolName } from "../shared/tool-names.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 
@@ -16,7 +17,7 @@ export async function readAccounts(
     accounts ?? {
       status: 502,
       body: {
-        error: `Ducky could not read the ${providerNames[provider]} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
+        error: `Ducky could not read the ${toolName({ orchestrator: orchestrator.id, provider })} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
       },
     }
   );
@@ -37,7 +38,7 @@ export async function chooseAccount(
     return {
       status: 502,
       body: {
-        error: `${orchestratorNames[orchestrator.id]} could not check this ${providerNames[request.provider]} account. Try again.`,
+        error: `${orchestratorNames[orchestrator.id]} could not check this ${toolName(request)} account. Try again.`,
       },
     };
   const preferred = projects.preferredAccount(sourceId, request);
@@ -45,7 +46,7 @@ export async function chooseAccount(
     accountFor({ accounts, preferred }, request.account)?.id ?? {
       status: 409,
       body: {
-        error: `Choose a ${providerNames[request.provider]} account that is signed in.`,
+        error: `Choose a ${toolName(request)} account that is signed in.`,
       },
     }
   );

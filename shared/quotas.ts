@@ -5,7 +5,8 @@ import {
   type Quotas,
   type QuotaWindow,
 } from "./schema/quotas.ts";
-import { orchestratorNames, providerNames } from "./schema/tools.ts";
+import { orchestratorNames } from "./schema/tools.ts";
+import { toolName } from "./tool-names.ts";
 
 export const windowNames: Record<QuotaWindow["kind"], string> = {
   session: "Session",
@@ -60,6 +61,6 @@ export const quotaNote = (
   { orchestrator, provider }: AccountRef,
   { kind, used }: QuotaWindow,
 ) =>
-  `The ${providerNames[provider]} account in ${orchestratorNames[orchestrator]} ` +
+  `The ${toolName({ orchestrator, provider })} account in ${orchestratorNames[orchestrator]} ` +
   // Never more than it is, or 89.6 would look like the limit.
   `used ${Math.floor(used)}% of its limit for the ${windowNames[kind].toLowerCase()}.`;

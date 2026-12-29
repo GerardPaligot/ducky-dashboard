@@ -7,9 +7,9 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import {
   provider as knownProvider,
-  providerNames,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { removeTimeout } from "../../server/git.ts";
 import { Refusal } from "../../server/refusal.ts";
 import { type Adapter } from "../../server/sources/roles.ts";
@@ -243,7 +243,7 @@ export function createOrca(
     account: string,
     start: () => Promise<T>,
   ): Promise<T & { account?: string }> {
-    const name = providerNames[provider];
+    const name = toolName({ orchestrator: "orca", provider });
     const turn = (turns.get(provider) ?? Promise.resolve()).then(async () => {
       const before = await readAccounts(provider).catch(() => {
         throw new NotStarted(

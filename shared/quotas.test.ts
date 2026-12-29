@@ -71,6 +71,6 @@ test("The reason names the tool, never the account", () => {
   const note = quotaNote(ref, session(92.7));
   assert.equal(
     note,
-    "The Claude Code account in Orca used 92% of its limit for the session.",
+    "The Claude account in Orca used 92% of its limit for the session.",
   );
 });

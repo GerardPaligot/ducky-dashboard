@@ -7,10 +7,10 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import {
   orchestratorNames,
-  providerNames,
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { worktreeOffer } from "../../shared/schema/worktrees.ts";
 import { read } from "../lib/connection.ts";
 import { AgentFields, type AgentChoice } from "./AgentFields.tsx";
@@ -125,7 +125,7 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
       changed: settings && orchestrator !== settings.orchestrator,
     },
     {
-      text: providerNames[provider],
+      text: toolName({ orchestrator, provider }),
       changed: settings && provider !== settings.provider,
     },
     ...(account && settings?.account && account.id !== settings.account
@@ -222,7 +222,7 @@ export function LaunchDetails({
     ...(agent
       ? [
           { text: orchestratorNames[agent.orchestrator] },
-          { text: providerNames[agent.provider] },
+          { text: toolName(agent) },
           { text: "Its current model" },
         ]
       : [

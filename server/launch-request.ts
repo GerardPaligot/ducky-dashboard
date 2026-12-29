@@ -5,6 +5,7 @@ import { endBlanks } from "../shared/completions.ts";
 import { lacksInstructions, longestPrompt } from "../shared/launch.ts";
 import { repairUses } from "../shared/health.ts";
 import { applyUses } from "../shared/lessons.ts";
+import { lacksSkill } from "../shared/skills.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { talkJob } from "../shared/talks.ts";
@@ -102,6 +103,8 @@ export function refuseRequest(
   if (prompt.length > longest)
     return error(400, "Check the launch options and instructions.");
   if (chatJobs.includes(profile)) return error(400, onlyFromProject);
+  const lacking = lacksSkill(profile, request);
+  if (lacking) return error(400, lacking);
   if (ends && !planning.fillEnd)
     return error(400, "Start this agent from its task.");
   if (

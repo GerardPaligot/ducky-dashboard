@@ -270,7 +270,7 @@ await proveDemo(async (demo) => {
 
   // A step and a planned agent wait for the account, and link to the setting.
   const reason =
-    "The Claude Code account in Paseo used 94% of its limit for the session.";
+    "The Claude account in Paseo used 94% of its limit for the session.";
   const goesOn = /It goes on by itself after the reset, (at|on) \S/;
   const change = { name: "Change this limit" };
   await goTo(taskAt("plants", 93));

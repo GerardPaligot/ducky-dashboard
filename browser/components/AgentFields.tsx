@@ -4,9 +4,9 @@ import { accountFor } from "../../shared/launch.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import {
   orchestratorNames,
-  providerNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
@@ -168,7 +168,7 @@ export function SetupLine({ choice }: { choice: AgentChoice }) {
     <>
       {[
         orchestratorNames[orchestrator],
-        providerNames[provider],
+        toolName({ orchestrator, provider }),
         choice.accounts.account?.name,
         choice.current?.model ?? model ?? "Default model",
         reasoning ?? "Default reasoning",

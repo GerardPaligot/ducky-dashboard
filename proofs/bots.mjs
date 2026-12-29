@@ -584,7 +584,7 @@ await prove(async (tools) => {
   await says(server.refused);
   server.refused = undefined;
   await button("Create bot").click();
-  await setup.getByText(/^Paseo · Claude Code/).waitFor();
+  await setup.getByText(/^Paseo · Claude/).waitFor();
   assert(await mate("Coder").isChecked());
   assert.equal(await notes.inputValue(), "Mine");
   await launch.click({ trial: true });

@@ -11,12 +11,14 @@ import {
   type Quota,
   type QuotaLimit,
 } from "../../shared/schema/quotas.ts";
-import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useLimitChange } from "../lib/limits.ts";
 import { useQuotas, whenText } from "../lib/quotas.ts";
 import { ago } from "../lib/work.ts";
 import { useAccountName } from "./Accounts.tsx";
+import { type AgentChoice } from "./AgentFields.tsx";
 
 // An older number says its age.
 const fresh = 5 * 60_000;
@@ -82,6 +84,31 @@ export function AccountUse({ account }: { account: AccountRef }) {
 
 export type UsedAccount = { ref: AccountRef; name: string };
 
+// The accounts that a start uses. Ducky does not know the one of every agent.
+export function usedAccounts(
+  choices: AgentChoice[],
+  // The agent that exists and gets the work instead.
+  agent?: Omit<AccountRef, "account"> & { account?: string },
+): UsedAccount[] {
+  if (agent)
+    return agent.account
+      ? [
+          {
+            name: "The account of this agent",
+            ref: { ...agent, account: agent.account },
+          },
+        ]
+      : [];
+  return choices.flatMap(({ accounts: { account, orchestrator, provider } }) =>
+    account
+      ? {
+          name: account.name,
+          ref: { orchestrator, provider, account: account.id },
+        }
+      : [],
+  );
+}
+
 // Warns about the accounts of a start that are over the limit. The owner still decides.
 export function QuotaWarnings({
   accounts,
@@ -133,7 +160,8 @@ function Account({ quota, limit }: { quota: Quota; limit: QuotaLimit }) {
     <div className="quota-account">
       <b>{name ?? problem}</b>{" "}
       <small>
-        {providerNames[provider]} · {orchestratorNames[orchestrator]}
+        {toolName({ orchestrator, provider })} ·{" "}
+        {orchestratorNames[orchestrator]}
       </small>
       <Windows quota={quota} limit={limit} />
     </div>

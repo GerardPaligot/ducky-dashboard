@@ -8,6 +8,7 @@ import { profiles } from "../shared/schema/profiles.ts";
 import { type Action } from "../shared/schema/runs.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolOff, usesTool, hasAgents } from "../shared/services.ts";
+import { lacksSkill } from "../shared/skills.ts";
 import { talkJob } from "../shared/talks.ts";
 import {
   taskRepository,
@@ -97,6 +98,8 @@ export async function startRun(
     return refuse(400, "Select a linked pull request from a project task.");
   if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))
     return refuse(400, "Enter instructions.");
+  const lacking = lacksSkill(run.profile, run);
+  if (lacking) return refuse(400, lacking);
   if (run.prompt !== globalPrompt(run))
     return refuse(409, "Review the updated prompt.");
   const digest = createHash("sha256").update(JSON.stringify(run)).digest("hex");

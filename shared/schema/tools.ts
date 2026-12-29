@@ -11,8 +11,3 @@ export const orchestratorNames: Record<OrchestratorId, string> =
 export const provider = z.enum(["claude", "codex"]);
 
 export type Provider = z.infer<typeof provider>;
-
-export const providerNames: Record<Provider, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-};

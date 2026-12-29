@@ -8,10 +8,10 @@ import { teamId } from "../../shared/schema/team.ts";
 import {
   orchestratorNames,
   provider as knownProvider,
-  providerNames,
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { read, send } from "../lib/connection.ts";
 
 // Where the default account comes from: a checkout, or wherever a run starts. My team and
@@ -90,7 +90,7 @@ export const ActiveAccountNote = ({
 }) => (
   <small>
     {orchestratorNames[orchestrator]} also uses this account for the next{" "}
-    {providerNames[provider]} agents that you start there by hand.
+    {toolName({ orchestrator, provider })} agents that you start there by hand.
   </small>
 );
 
@@ -113,11 +113,11 @@ export function accountProblem({
   const wanted = picked ?? preferred;
   const known = accounts.find((a) => a.id === wanted);
   if (!accounts.length)
-    return `${tool} has no ${providerNames[provider]} account.`;
+    return `${tool} has no ${toolName({ orchestrator, provider })} account.`;
   if (!wanted)
     return accounts.length > 1
       ? "Choose an account."
-      : `The ${providerNames[provider]} account is signed out in ${tool}.`;
+      : `The ${toolName({ orchestrator, provider })} account is signed out in ${tool}.`;
   return [
     (picked ? "The selected account" : "The default account of this project") +
       (known ? `, ${known.name},` : ""),
@@ -174,8 +174,8 @@ export function AccountField({
     return account ? null : (
       <small role="alert">
         {accounts.length
-          ? `The ${providerNames[provider]} account is signed out in ${tool}. Sign in there, then `
-          : `${tool} has no ${providerNames[provider]} account. Add one there, then `}
+          ? `The ${toolName({ orchestrator, provider })} account is signed out in ${tool}. Sign in there, then `
+          : `${tool} has no ${toolName({ orchestrator, provider })} account. Add one there, then `}
         <button onClick={() => query.refetch()}>retry</button>.
       </small>
     );

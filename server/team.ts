@@ -9,7 +9,8 @@ import {
   type TeamEdit,
   type TeamRequest,
 } from "../shared/schema/team.ts";
-import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
+import { toolName } from "../shared/tool-names.ts";
 import { usesTool } from "../shared/services.ts";
 import { stable, type Places } from "../shared/team.ts";
 import { renameChats } from "./chats.ts";
@@ -96,7 +97,7 @@ function checkSetups({ directory, projects, services }: Context) {
     if (!Array.isArray(list))
       return { why: `${name}: ${list.body.error}`, unsure: true };
     const account = list.find((a) => a.id === settings.account);
-    const what = `${providerNames[provider]} account of ${name}`;
+    const what = `${toolName(settings)} account of ${name}`;
     if (account?.unread)
       return {
         why: `${tool} could not check the ${what}. Try again.`,

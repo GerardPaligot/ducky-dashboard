@@ -51,7 +51,7 @@ import {
   type Provider,
 } from "./schema/tools.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
-import { skills } from "./skills.ts";
+import { openingOf } from "./skills.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { codeName, codeOf, tasksOf } from "../services/index.ts";
@@ -104,9 +104,9 @@ function profilePrompt(
   // Ducky takes the findings, so the others need not read them in the answer.
   inDucky = false,
 ) {
-  const skill = skills[profile];
+  const opening = openingOf(profile, provider);
   return [
-    skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
+    opening.kind === "skill" && opening.text,
     description,
     canPost(profile) && !comments && !inDucky && "Report findings locally.",
   ]
@@ -690,7 +690,7 @@ export function launchPrompt(
               buildMethod(
                 project?.repository,
                 design.kind === "follow",
-                !!skills[request.profile],
+                openingOf(request.profile, request.provider).kind === "skill",
               ),
             performanceMethod(request.profile, code),
             documentationMethod(request.profile, code),
