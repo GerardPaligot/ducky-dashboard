@@ -128,6 +128,11 @@ test("Every message stays the same for each kind of task list", () => {
   );
 });
 
+// The same messages for Claude, whose skills start with another mark.
+test("Every message stays the same for Claude", () => {
+  assert.equal(digest([...messages(lists[0], "claude")]), "6fe7d8f5bb2776a9");
+});
+
 // The uses that only read what others did.
 const deciding = ["design-checker", "final-checker", "result-checker"];
 

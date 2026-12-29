@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { paseoProviders } from "../../server/fixture.ts";
 import { memory } from "../../server/repositories.fixture.ts";
 import { createPaseo, paseo } from "./server.ts";
 import { describeAgents, discover } from "../../server/orchestrators/index.ts";
@@ -603,4 +604,84 @@ test("Paseo is asked who is signed in only when its accounts change, and by each
     (await p.quotas()).map((q) => q.account),
     ["claude", "other"],
   );
+});
+
+test("The commands for Claude and Codex are those of before", async () => {
+  for (const [provider, account, model, effort] of [
+    ["claude", "claude-personal", "claude-opus-5-5[1m]", "high"],
+    ["codex", "codex", "gpt-5.6-sol", "xhigh"],
+  ] as const) {
+    const asked: string[][] = [];
+    const tool = createPaseo(async (args) => {
+      asked.push(args);
+      if (args[0] === "provider")
+        return args[1] === "models" ? [] : paseoProviders(args);
+      if (args[0] === "workspace")
+        return {
+          ...{ workspaceId: "ws", project: "P", isolation: "worktree" },
+          ...{ background: false, name: "one", cwd: "/ducky-test/one" },
+        };
+      return { agentId: "agent", status: "sent" };
+    });
+    const commands = async (act: () => Promise<unknown>) => {
+      asked.length = 0;
+      await act();
+      return asked;
+    };
+    const input = {
+      ...{ requestId: "one", provider, account, name: "Name" },
+      prompt: "$dstack:auto Do it.",
+    };
+    const launched = (...options: string[]) => [
+      ...["run", "--json", "--no-wait", "--provider", account, ...options],
+      ...["--workspace", "ws", "--label", "ducky=one", "--title", "Name"],
+      ...["--", "$dstack:auto Do it."],
+    ];
+    assert.deepEqual(
+      await commands(() =>
+        tool.launch(
+          { root, handle: "p", name: "P" },
+          ...(["origin/main", "ducky/one"] as const),
+          { ...input, model, reasoning: effort },
+        ),
+      ),
+      [
+        [
+          ...["workspace", "create", "--json", "--isolation", "worktree"],
+          ...["--mode", "branch-off", "--base", "origin/main"],
+          ...["--new-branch", "ducky/one", "--project", "p", "--path", root],
+          "--no-background",
+        ],
+        launched("--model", model, "--thinking", effort),
+      ],
+    );
+    assert.deepEqual(
+      await commands(() => tool.launchIn("ws", input, async () => {})),
+      [launched()],
+    );
+    const agent = {
+      ...{ id: "agent", title: "Agent", provider, account, canStop: true },
+      ...{ orchestrator: "paseo", canOpen: false, updatedAt: "2026-01-01" },
+      status: "idle" as const,
+    };
+    assert.deepEqual(
+      await commands(() => tool.send(agent, "Go on.", async () => {})),
+      [
+        [
+          ...["send", "--json", "--no-wait", "--behavior", "queue"],
+          ...["--", "agent", "Go on."],
+        ],
+      ],
+    );
+    const others = provider === "claude" ? ["claude"] : ["codex"];
+    assert.deepEqual(await commands(() => tool.accounts(provider)), [
+      ["provider", "ls", "--json"],
+      ...[...others, "claude-personal", "opencode-local"].map((id) => [
+        ...["provider", "diagnostic", id, "--json"],
+      ]),
+    ]);
+    assert.deepEqual(await commands(() => tool.models(provider, account)), [
+      ["provider", "models", account, "--json"],
+    ]);
+  }
 });
