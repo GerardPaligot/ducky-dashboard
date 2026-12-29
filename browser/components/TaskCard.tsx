@@ -1,3 +1,5 @@
+import { agentsOff, hasAgents } from "../../shared/services.ts";
+import { WrittenDone } from "./FinishedWork.tsx";
 import { Bot, GitMerge, Play, Plus } from "lucide-react";
 import { type ComponentType, type ReactNode } from "react";
 import { canFixFeedback } from "../../shared/launch.ts";
@@ -6,12 +8,17 @@ import { mergeRefusal } from "../../shared/merge.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { below } from "../../shared/stacks.ts";
-import { inProject, taskRepository } from "../../shared/tasks.ts";
+import {
+  inProject,
+  taskRepository,
+  isWritten,
+  startsInProject,
+} from "../../shared/tasks.ts";
 import { askedByDesigner } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
 import { type Planning } from "../lib/plans.ts";
-import { isMerged, type Need, type Now } from "../lib/stage.ts";
+import { isLanded, type Need, type Now } from "../lib/stage.ts";
 import {
   agentEntry,
   ago,
@@ -357,7 +364,7 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
           </button>
         ))}
       </div>
-      <Reason>{problem}</Reason>
+      <Reason projectId={bound?.id}>{problem}</Reason>
       {merges && <FirstScreenshots url={pr.url} />}
     </>
   );
@@ -365,7 +372,12 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
 
 // How a new agent starts on this task. Without `start`, `reason` says why it cannot. The
 // page of its project has a form of its own.
-function useStart({ project, source, subject: { task, view } }: PartProps) {
+function useStart({ project, source, subject: { task, view } }: PartProps): {
+  start?: () => void;
+  reason?: string;
+  // The project that the reason is about, if no project is on screen.
+  home?: string;
+} {
   const { data, projectId, show } = useDucky();
   if (!task) return {};
   if (project)
@@ -375,6 +387,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps) {
     };
   if (projectId)
     return { reason: "Open the task in its project to start an agent." };
+  if (isWritten(task.id)) return { reason: startsInProject };
   const entry = taskEntry(task);
   if (taskRepository(task.id) && !projectFor(entry, view))
     return {
@@ -383,6 +396,15 @@ function useStart({ project, source, subject: { task, view } }: PartProps) {
         : "Link this repository as a project first.",
     };
   const home = taskCheckout(task, data);
+  const holders = data.projects?.filter(
+    (p) => p.sourceId === home && inProject(task, p),
+  );
+  // The checkout answers, but none of its projects lets an agent start.
+  if (holders?.length && !holders.some(hasAgents))
+    return {
+      start: () => show({ kind: "start", entry }),
+      ...{ reason: agentsOff, home: holders[0]!.id },
+    };
   return {
     start: () => show({ kind: "start", entry }),
     reason: home
@@ -393,7 +415,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps) {
 
 function StartCard(props: Of<"start"> & Props) {
   const { task } = props.subject;
-  const { reason, start } = useStart(props);
+  const { home, reason, start } = useStart(props);
   return (
     <>
       {task && <BlockedBy task={task} />}
@@ -403,9 +425,10 @@ function StartCard(props: Of<"start"> & Props) {
             <Play />
             Start
           </button>
+          {task && isWritten(task.id) && <WrittenDone id={task.id} />}
         </div>
       )}
-      <Reason>{reason}</Reason>
+      <Reason projectId={home}>{reason}</Reason>
     </>
   );
 }
@@ -478,12 +501,23 @@ function More({
           </div>
         </>
       )}
-      {task && stage.now.kind !== "completed" && !(run && isMerged(run)) && (
+      {task && stage.now.kind !== "completed" && !(run && isLanded(run)) && (
         <div className="empty:hidden">
           <TaskCleanup task={task} />
         </div>
       )}
       {run && <EndRun run={run} change={change} />}
+      {/* A workflow that ends on this Mac has its own end. */}
+      {task &&
+        isWritten(task.id) &&
+        !task.completed &&
+        !run?.local?.stays &&
+        stage.now.kind !== "start" && (
+          <div>
+            <WrittenDone id={task.id} />
+            <small>The work leaves the lists. Its agent goes on.</small>
+          </div>
+        )}
       {prs.map((pr) => (
         <PullReviews key={pr.url} {...props} pr={pr} />
       ))}
@@ -505,7 +539,7 @@ function PullReviews({ pr, ...props }: PartProps & { pr: PR }) {
           start={start}
         />
       </div>
-      <Reason>{problem}</Reason>
+      <Reason projectId={bound.id}>{problem}</Reason>
     </div>
   );
 }

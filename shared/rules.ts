@@ -18,12 +18,12 @@ export const exceptDocumentation = documentation.map(
   (pattern) => "!" + pattern,
 );
 
-// Which of these reviewers always reviews, so that no pull request goes without a review.
+// Which of these reviewers always reviews, so that no work goes without a review.
 export const alwaysReviews = (uses: (ProfileId | undefined)[]) =>
   Math.max(0, uses.indexOf("reviewer"));
 
 export const alwaysNote = (name: string) =>
-  `${name} always reviews, so that no pull request goes without a review.`;
+  `${name} always reviews, so that no work goes without a review.`;
 
 // The order of the lines changes nothing.
 export function isInList(list: string[], path: string) {

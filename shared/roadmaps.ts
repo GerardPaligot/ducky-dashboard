@@ -9,6 +9,7 @@ import {
   type StepState,
 } from "./schema/roadmaps.ts";
 import { below } from "./stacks.ts";
+import { finishedHere } from "./workflows.ts";
 
 export const roadmapItem = (id: string) => "Roadmap:" + id;
 
@@ -124,6 +125,7 @@ export type StepLabel =
   | "At work"
   | "In review"
   | "Pull request open"
+  | typeof finishedHere
   | "Ready to merge"
   | "Done"
   | "Left out";
@@ -144,6 +146,8 @@ export function stepLabel(
     case "review":
       return { tone: "running", label: "In review" };
     case "ready": {
+      // Without a code service, the owner merges the branch on this Mac.
+      if (state.here) return { tone: "passed", label: finishedHere };
       const merge = mergeOf({ pull }, prs);
       if (!merge || merge.refusal)
         return { tone: "idle", label: "Pull request open" };

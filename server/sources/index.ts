@@ -1,14 +1,16 @@
+import { toTask } from "../../shared/written.ts";
 import { z } from "zod";
 import {
   codeName,
   codeOf,
   codeServices,
   crashesOf,
+  everyTasks,
   services,
   tasksIn,
   tasksOf,
-  taskServices,
 } from "../../services/index.ts";
+import { none } from "../../services/none/index.ts";
 import {
   isAt,
   numberOf,
@@ -29,7 +31,7 @@ import {
   type Task,
   type TaskSource,
 } from "../../shared/schema/tasks.ts";
-import { isRepositoryList, listKey } from "../../shared/tasks.ts";
+import { hasEveryPull, isRepositoryList, listKey } from "../../shared/tasks.ts";
 import { adapters } from "../adapters.ts";
 import { repository as followedFolder } from "../config.ts";
 import { type Git } from "../git.ts";
@@ -49,6 +51,7 @@ import {
   type Listed,
   type Open,
   type TasksReads,
+  type Tools,
 } from "./roles.ts";
 import { type Read } from "./run.ts";
 
@@ -184,11 +187,14 @@ export function createSources(
         inFlight--;
       }
     };
+  // The stores open after this.
+  let written: Tools["written"] = () => [];
   const made = new Map(
-    services.flatMap(({ folder, name }) => {
+    [...services, none].flatMap(({ folder, name }) => {
       const reads = adapters.get(folder)!.create?.({
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
         followed: () => repo(quietly),
+        written: () => written(),
       });
       return reads ? [[folder, reads] as const] : [];
     }),
@@ -278,7 +284,7 @@ export function createSources(
   ): Promise<Task[]> {
     const found = new Map(listed.map(({ task }) => [task, task]));
     await Promise.all(
-      taskServices().map(async (service) => {
+      everyTasks().map(async (service) => {
         const own = listed.filter(({ task }) => service.owns(task.id));
         const tasks = own.length
           ? await readsOf(service).relate?.(own, options)
@@ -603,7 +609,7 @@ export function createSources(
     const repositories = distinct(projects.map((p) => p.repository));
     const [lists, healthRows, prs, issues] = await Promise.all([
       Promise.all(
-        taskServices().map(async (service) => ({
+        everyTasks().map(async (service) => ({
           service,
           rows: await readLists(service, projects, reading),
         })),
@@ -744,7 +750,7 @@ export function createSources(
     return prs.filter(
       ({ pr }) =>
         // The project is the repository.
-        isRepositoryList(source) ||
+        hasEveryPull({ tasks: source }) ||
         numbers.has(pr.number) ||
         (!pr.isCrossRepository && hints?.branches.includes(pr.branch)) ||
         urls.has(pr.url.toLowerCase()) ||
@@ -841,7 +847,7 @@ export function createSources(
     const candidates = [...unlisted, ...assignmentTaskIds];
     const beside = new Map<string, Linked>();
     if (list)
-      for (const other of taskServices())
+      for (const other of everyTasks())
         if (candidates.some(other.owns)) {
           const found = await readsOf(other).besideList(home, older);
           if (found) beside.set(other.tracker, found);
@@ -945,6 +951,14 @@ export function createSources(
         if (readAt !== undefined && value !== undefined)
           caches.get(name)?.restore(key, value, readAt);
     },
+    followWritten(read: Tools["written"]) {
+      written = read;
+    },
+    // What a prompt needs of a task that only Ducky has.
+    writtenTasks: (id?: string) =>
+      written()
+        .filter((w) => w.id === id)
+        .map(toTask),
     checkApp: (app: string) => crashesFor(app).check(app),
     // A list that nobody can read is refused. The name comes from the list, if it has one.
     checkTasks: (home: Home) => readsIn(home.tasks).check(home),

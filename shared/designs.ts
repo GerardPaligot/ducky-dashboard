@@ -1,3 +1,4 @@
+import { codeOf } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
 import { lookingNote } from "./schema/blocks.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -137,20 +138,33 @@ export function whyStuck(answer: string) {
 
 // Where the builder works, and what it follows. Without the last option, Git replaces an
 // ignored file when the default branch has one with the same name.
-export const buildMethod = (repository: string | undefined, follow: boolean) =>
-  [
-    `This worktree already has your branch, without a commit of its own. First run \`git fetch origin\`, then \`git merge --ff-only --no-overwrite-ignore origin/HEAD\`, to start from the latest default branch of ${repository}. Stop if one of them fails.`,
+export const buildMethod = (
+  repository: string | undefined,
+  follow: boolean,
+) => {
+  const where = codeOf(repository).none
+    ? "your answer or a commit"
+    : "the pull request";
+  return [
+    codeOf(repository).none
+      ? "This worktree already has your branch, without a commit of its own. It starts where the default branch of this folder was, so fetch nothing."
+      : `This worktree already has your branch, without a commit of its own. First run \`git fetch origin\`, then \`git merge --ff-only --no-overwrite-ignore origin/HEAD\`, to start from the latest default branch of ${repository}. Stop if one of them fails.`,
     follow
       ? `Then read the tech design in \`${fileBlank}\`. It is approved, so follow it, with its steps in their order, and check the result as it says. The recommended answer to each of its questions counts.`
       : "The design step ended without a design, so work from the task.",
     ...(follow
       ? [
-          "Do not compare approaches again, and start no other agent. You can make a small choice that the design does not cover. Name each one in the pull request.",
+          "Do not compare approaches again, and start no other agent. You can make a small choice that the design does not cover. Name each one in " +
+            where +
+            ".",
           `If the design cannot work, build nothing else instead. Leave your work in this worktree, and end your turn with a line that begins with "${cannotWork}" and says why, with what you found.`,
-          "Never name or link this file in the pull request, because nobody else can open it. Do not change, commit or delete it.",
+          "Never name or link this file in " +
+            where +
+            ", because nobody else can open it. Do not change, commit or delete it.",
         ]
       : []),
   ].join("\n");
+};
 
 export const opinionBlank = "<file of the opinion>";
 

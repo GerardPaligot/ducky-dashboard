@@ -13,8 +13,8 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { concerns } from "../shared/services.ts";
-import { shortName } from "../shared/tasks.ts";
+import { concerns, hasAgents } from "../shared/services.ts";
+import { hasCode, shortName } from "../shared/tasks.ts";
 import {
   whyUnavailable,
   type Address,
@@ -61,6 +61,8 @@ export function outageOf(
   sourceId: string,
   // Whether a tool listed it just now.
   listed: boolean,
+  // Without a code service, the origin does not matter.
+  linksCode = true,
 ): Outage | undefined {
   const { errors, known, memory, sources } = catalog;
   const knows = errors.filter((id) => {
@@ -68,7 +70,8 @@ export function outageOf(
     return !roots || roots.has(sourceId);
   });
   const tools = listed || knows.length ? knows : errors;
-  const unread = !!sources.find((s) => s.project.id === sourceId)?.unread;
+  const unread =
+    linksCode && !!sources.find((s) => s.project.id === sourceId)?.unread;
   if (!tools.length && !unread) return;
   const times = [
     ...tools.map((id) => known.get(id)?.at),
@@ -96,11 +99,20 @@ function locate(
   const { sourceId, workspaceId, repository } = project;
   if (!enabled.has(sourceId)) return { reason: "removed" };
   const source = catalog.sources.find((s) => s.project.id === sourceId);
-  if (source && !source.unread && repositoryIn(source.origin) !== repository)
+  // Without a code service, the origin of the folder can be anything.
+  const linksCode = hasCode(project);
+  if (
+    linksCode &&
+    source &&
+    !source.unread &&
+    repositoryIn(source.origin) !== repository
+  )
     return { reason: "repository", address: source.origin?.address };
   const found = catalog.workspaces.get(workspaceId);
   const workspace = found?.root === sourceId ? found : undefined;
-  const listed = !!workspace && answered(workspace.handles);
+  // Nothing has to list the folder of a project without an agent tool.
+  const listed =
+    !hasAgents(project) || (!!workspace && answered(workspace.handles));
   // A tool that did not answer may know the workspace, also when it failed only once
   // and the page does not say it yet.
   if (!listed && !catalog.errors.length && !catalog.older.length)
@@ -110,7 +122,7 @@ function locate(
   return {
     ...project,
     workspaceName: workspace?.name ?? project.workspaceName,
-    outage: outageOf(catalog, sourceId, listed),
+    outage: outageOf(catalog, sourceId, listed, linksCode),
   };
 }
 
@@ -382,7 +394,9 @@ export function linkableSources(
   const { memory, sources } = catalog;
   return [...projects.enabled()].map((id) => {
     const source = sources.find((s) => s.project.id === id);
-    const linked = projects.all().find((p) => p.sourceId === id)?.repository;
+    const own = projects.all().filter((p) => p.sourceId === id);
+    const linked = own.find(hasCode)?.repository;
+    const linksCode = !own.length || own.some(hasCode);
     const project = source?.project ?? {
       id,
       name: linked ? shortName(linked) : basename(id),
@@ -396,7 +410,13 @@ export function linkableSources(
       // Also when Git or a tool is silent, so that the page does not ask to add it.
       canStart:
         source?.project.canStart || memory.followed === join(id, ".git"),
-      outage: outageOf(catalog, id, !!source && answered(source.handles)),
+      outage: outageOf(
+        catalog,
+        id,
+        (!!own.length && !own.some(hasAgents)) ||
+          (!!source && answered(source.handles)),
+        linksCode,
+      ),
     };
   });
 }

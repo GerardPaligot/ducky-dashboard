@@ -16,6 +16,8 @@ import {
   cleanCheckout,
   defaultBranch,
   type Catalog,
+  refOf,
+  countHere,
 } from "./orchestrators/index.ts";
 
 // Whether an agent works in this worktree, or is about to. The mates do not count.
@@ -147,6 +149,8 @@ export const findDesigned = (
   tool: OrchestratorId,
   assignments: Assignment[],
   publications: Publication[],
+  // Without a code service, the default branch of this Mac and the one of origin count.
+  onThisMac: boolean,
 ) =>
   findShared(
     git,
@@ -157,9 +161,13 @@ export const findDesigned = (
     assignments,
     publications,
     async (id, head) => {
-      const own = await defaultBranch(git, sourceId)
-        .then((base) => git.beyondRef(id, head, "refs/remotes/" + base))
-        .catch(() => null);
+      const own = await (
+        onThisMac
+          ? countHere(git, sourceId, head)
+          : defaultBranch(git, sourceId).then((base) =>
+              git.beyondRef(id, head, refOf(`${base}`)),
+            )
+      ).catch(() => null);
       if (own === null) return worktreeReasons.unreadable;
       if (own) return hasCommits;
     },

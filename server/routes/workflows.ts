@@ -1,10 +1,13 @@
+import { existsSync } from "node:fs";
 import { codeName } from "../../services/index.ts";
 import { type TaskReview } from "../../shared/schema/local.ts";
 import {
+  folderRequest,
   workflowRequest,
   type ProjectStart,
 } from "../../shared/schema/workflows.ts";
-import { startBranch } from "../orchestrators/index.ts";
+import { hasCode } from "../../shared/tasks.ts";
+import { noDefaultBranch, startBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { explain } from "../sources/problems.ts";
 import { notPlain } from "../team.ts";
@@ -19,10 +22,11 @@ export const workflows: Routes = (ducky) => [
       const base = await startBranch(
         ducky.services.git,
         found.project.sourceId,
+        hasCode(found.project),
       );
       return base
         ? ok({ base } satisfies ProjectStart)
-        : refuse(409, "Set origin/HEAD before launching a worktree.");
+        : refuse(409, noDefaultBranch(hasCode(found.project)));
     },
   },
   {
@@ -56,6 +60,21 @@ export const workflows: Routes = (ducky) => [
         reviews: ducky.local.reviews(id),
         findings: ducky.local.findings(id),
       } satisfies TaskReview);
+    },
+  },
+  {
+    // The page names the work, and never a path.
+    method: "POST",
+    path: "/api/workflows/folder",
+    access: { only: "mac", refusal: "Open this folder on your Mac." },
+    async answer(call) {
+      const { data } = folderRequest.safeParse(call.value);
+      const path = data && ducky.workflows.run(data.id)?.local?.end?.path;
+      if (!path || !existsSync(path))
+        return refuse(404, "This folder is not on this Mac any more.");
+      call.failure = "This Mac did not open the folder.";
+      await ducky.services.openFolder(path);
+      return ok();
     },
   },
   {

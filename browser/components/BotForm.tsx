@@ -1,3 +1,5 @@
+import { hasCode } from "../../shared/tasks.ts";
+import { homeOf } from "../../services/none/index.ts";
 import { tasksIn } from "../../services/index.ts";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
@@ -22,7 +24,11 @@ import {
   type KindId,
 } from "../../shared/schema/kinds.ts";
 import { pictures } from "../../shared/schema/pictures.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
+import {
+  profileOf,
+  withoutPull,
+  type ProfileId,
+} from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { talkJob } from "../../shared/talks.ts";
@@ -44,11 +50,23 @@ export const concurrency =
 
 const listed = new Intl.ListFormat("en", { type: "disjunction" });
 
+// What a use says to do in a project whose work stays on this Mac.
+const doneHere = (use: ProfileId) =>
+  use === "findings-fixer"
+    ? "Check the findings of the review, fix the valid ones and verify."
+    : withoutPull(profileOf(use).description);
+
+// Whether a bot can do this there. A workflow asks for the others without a pull request.
+const runsWithoutPull = (use: ProfileId) =>
+  !["conflict-fixer", "ci-fixer", "review-fixer", "docs-updater"].includes(use);
+
 // Where a bot of this kind can do something.
-function placesOf(kind: KindId, use: ReturnType<typeof usesOf>[number]) {
+function placesOf(kind: KindId, use: ProfileId, stays: boolean) {
   const places = [
     ...(usesAt(kind, "task").includes(use) ? ["on a task"] : []),
-    ...(usesAt(kind, "pull").includes(use) ? ["on a pull request"] : []),
+    ...(!stays && usesAt(kind, "pull").includes(use)
+      ? ["on a pull request"]
+      : []),
   ];
   if (places.length) return listed.format(places);
   if (use === talkJob) return "in a conversation of the task";
@@ -58,14 +76,27 @@ function placesOf(kind: KindId, use: ReturnType<typeof usesOf>[number]) {
 }
 
 // One sentence for each thing that a bot of this kind can be asked to do.
-export const Uses = ({ kind }: { kind: KindId }) => (
+export const Uses = ({
+  kind,
+  stays = false,
+}: {
+  kind: KindId;
+  // The work of the project stays on this Mac.
+  stays?: boolean;
+}) => (
   <ul className="uses" aria-label={`What ${kindOf(kind).name} means`}>
-    {usesOf(kind).map((use) => (
-      <li key={use}>
-        <b>{profileOf(use).use}</b> <span>{placesOf(kind, use)}</span>
-        <small>{profileOf(use).description}</small>
-      </li>
-    ))}
+    {usesOf(kind)
+      .filter((use) => !stays || runsWithoutPull(use))
+      .map((use) => {
+        const { description, use: name } = profileOf(use);
+        return (
+          <li key={use}>
+            <b>{stays ? withoutPull(name) : name}</b>{" "}
+            <span>{placesOf(kind, use, stays)}</span>
+            <small>{stays ? doneHere(use) : description}</small>
+          </li>
+        );
+      })}
   </ul>
 );
 
@@ -123,7 +154,9 @@ export function BotForm({
   const creates = kind === "assistant";
   const chats = leads || creates;
   const drawing = usesOf(kind).some(designs);
-  const commenting = useCommenter(project.id, postable && !inTeam);
+  // Without a code service, every review goes to Ducky.
+  const posts = postable && (inTeam || hasCode(project));
+  const commenting = useCommenter(project.id, posts && !inTeam);
   const choice = useAgentChoice({
     tools,
     place: placeOf(sourceId),
@@ -196,7 +229,9 @@ export function BotForm({
   return (
     <>
       <small>
-        {inTeam ? project.name : `${project.name} · ${project.repository}`}
+        {inTeam
+          ? project.name
+          : `${project.name} · ${homeOf(project.repository)}`}
       </small>
       <fieldset disabled={change.isPending}>
         <label>
@@ -236,9 +271,9 @@ export function BotForm({
             ))}
           </select>
         </label>
-        <Uses kind={kind} />
+        <Uses kind={kind} stays={!inTeam && !hasCode(project)} />
         <AgentFields choice={choice} />
-        {postable && (
+        {posts && (
           <>
             <CommentsOption checked={posting} onChange={setPosting} />
             {posting && !inTeam && <CommenterNote {...commenting} />}

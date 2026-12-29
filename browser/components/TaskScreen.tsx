@@ -41,6 +41,7 @@ const partNames: Record<PartId, string> = {
   review: "Review",
   final: "Final check",
   merged: "Merged",
+  ended: "Done",
   work: "Work",
   completed: "Completed",
 };

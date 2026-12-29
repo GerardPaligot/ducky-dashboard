@@ -412,4 +412,10 @@ export type ProfileId = (typeof profiles)[number]["id"];
 
 export const profileOf = (id: ProfileId) => profiles.find((p) => p.id === id)!;
 
+// A sentence about a use, for a project whose work stays on this Mac.
+export const withoutPull = (said: string) =>
+  said
+    .replace(/ (on|without) a pull request/g, "")
+    .replaceAll("pull request", "work");
+
 export const canPost = (id: ProfileId) => profileOf(id).review === "posts";

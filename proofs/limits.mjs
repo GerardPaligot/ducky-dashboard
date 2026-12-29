@@ -13,7 +13,7 @@ const change = "Change this limit";
 const parts = ({ page, map, now }) => ({
   // The limit of the Mac on Settings, or the one of a project in its tab.
   running: map.getByLabel("Agents at the same time"),
-  reviewing: map.getByLabel("Reviewers for one pull request"),
+  reviewing: map.getByLabel("Reviewers for one task"),
   slow: map.getByText(
     "Several agents at the same time can make the Mac slow.",
     { exact: true },
@@ -253,7 +253,7 @@ await proveDemo(async (demo) => {
   );
   await opens.getByText("It takes up to 6 bots").waitFor();
   const full = opens.getByText(
-    "“A pull request opens” is full, because “Reviewers for one pull request” is 2. Remove a bot first, or choose a higher number.",
+    "“A pull request opens” is full, because “Reviewers for one task” is 2. Remove a bot first, or choose a higher number.",
   );
   const adding = opens.getByRole("combobox", { name: /^Add a bot/ });
   for (const [resize, name] of [

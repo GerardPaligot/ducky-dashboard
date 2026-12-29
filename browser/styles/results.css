@@ -330,3 +330,16 @@ a.result-link {
     padding: 12px;
   }
 }
+/* The name of a branch is often wider than a phone. */
+.finished-work > div {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.finished-work code,
+.finished-files code {
+  overflow-wrap: anywhere;
+}
+.finished-files {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}

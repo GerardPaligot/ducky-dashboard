@@ -415,11 +415,14 @@ export function choicesFor(
     !!value.restored ||
     ["asks", "kept", "question", "silent", "stopped"].includes(state.kind) ||
     (isHeld && ["complete", "finished"].includes(state.kind));
-  const canComplete = !!tasksOf(value.taskId).completes;
+  const { completes, own } = tasksOf(value.taskId);
+  const canComplete = !!completes;
   return {
     complete: decides && canComplete && !isHeld && state.kind !== "question",
     // Ducky writes only to some services.
-    completeThere: decides && !canComplete,
+    completeThere: decides && !canComplete && !own,
+    // The owner wrote the task in Ducky.
+    done: decides && !!own,
     send: decides && !value.unread && !value.restored,
     stop: !value.restored && goesOn.includes(state.kind),
     resume: state.kind === "stopped" || !!value.restored,

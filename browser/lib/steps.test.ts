@@ -85,7 +85,7 @@ test("a step says when it starts, also after a step of the plan that it changes"
   assert.equal(startsWhen([], names), "Starts at once");
   assert.equal(
     startsWhen([finished("a"), merged("b"), merged("old")], names),
-    "Starts when the agent of step 1 finishes, the pull request of step 2 is merged, and the pull request of “Task old” is merged",
+    "Starts when the agent of step 1 finishes, the work of step 2 is merged, and the work of “Task old” is merged",
   );
 });
 
@@ -97,7 +97,7 @@ test("a step that waits for many others names each one once", () => {
       [finished("a"), ...["b", "c", "d", "e", "f"].map(merged)],
       names,
     ),
-    "Starts when the agent of step 1 finishes and the pull requests of step 2, step 3, step 4, step 5, and step 6 are merged",
+    "Starts when the agent of step 1 finishes and the work of step 2, step 3, step 4, step 5, and step 6 is merged",
   );
   assert.equal(
     startsWhen(["a", "b", "c", "d", "e", "f"].map(finished), names),
@@ -114,11 +114,11 @@ test("the merges that a plan waits for are in the order of the steps", () => {
   ];
   assert.equal(
     mergeNote(steps, namesOf(steps)),
-    "Step 3 and step 4 wait until you merge the pull request of step 1 and step 2. Only you can merge.",
+    "Step 3 and step 4 wait until you merge the work of step 1 and step 2. Only you can merge.",
   );
   assert.equal(
     mergeNote(steps, namesOf(steps), true),
-    "Step 3 and step 4 wait for the merge of the pull request of step 1 and step 2. Ducky merges after the final check, or asks you.",
+    "Step 3 and step 4 wait for the merge of the work of step 1 and step 2. Ducky merges after the final check, or asks you.",
   );
   // What started or was left out waits for nothing.
   const later = [
@@ -140,11 +140,11 @@ test("a long plan is summed up with numbers", () => {
   const long = chain(30);
   assert.equal(
     mergeNote(long, namesOf(long)),
-    "29 steps wait until you merge 29 pull requests. Only you can merge.",
+    "29 steps wait until you merge the work of 29 steps. Only you can merge.",
   );
   assert.equal(
     mergeNote(long, namesOf(long), true),
-    "29 steps wait for the merge of 29 pull requests. Ducky merges after the final check, or asks you.",
+    "29 steps wait for the merge of the work of 29 steps. Ducky merges after the final check, or asks you.",
   );
   assert.equal(
     approvalProblem(roadmap(long), namesOf(long)),
@@ -156,7 +156,7 @@ test("a long plan is summed up with numbers", () => {
   ];
   assert.equal(
     mergeNote(many, namesOf(many)),
-    "Step 7 waits until you merge 6 pull requests. Only you can merge.",
+    "Step 7 waits until you merge the work of 6 steps. Only you can merge.",
   );
   // What is merged already does not count.
   const some = many.map((s, i) =>
@@ -164,7 +164,7 @@ test("a long plan is summed up with numbers", () => {
   );
   assert.equal(
     mergeNote(some, namesOf(some)),
-    "Step 7 waits until you merge the pull request of step 5 and step 6. Only you can merge.",
+    "Step 7 waits until you merge the work of step 5 and step 6. Only you can merge.",
   );
   // The few pull requests to merge first keep their names.
   const wide = [
@@ -173,7 +173,7 @@ test("a long plan is summed up with numbers", () => {
   ];
   assert.equal(
     mergeNote(wide, namesOf(wide)),
-    "7 steps wait until you merge the pull request of step 1. Only you can merge.",
+    "7 steps wait until you merge the work of step 1. Only you can merge.",
   );
 });
 

@@ -1,3 +1,5 @@
+import { homeOf } from "../../services/none/index.ts";
+import { hasAgents } from "../../shared/services.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Tracker } from "../../shared/tasks.ts";
@@ -43,11 +45,12 @@ function cardsOf(
   const linked = [
     ...projects
       .filter((p) => p.sourceId === id)
-      .map(({ id, name, outage, repository, tasks }) => ({
+      .map(({ id, name, outage, repository, services, tasks }) => ({
         ...{ id, name, repository, source, hasPage: true },
         tracker: tasks.tracker,
         problem: outage && silent,
-        ...lost,
+        // The owner chose to have none.
+        ...(hasAgents({ services }) && lost),
         // Everything answered, but not what the link says. That can still be wrong.
         ...(outage?.since && {
           problem: "Checking it again",
@@ -94,7 +97,10 @@ export function projectCards({
     ...cards.filter((c) => !c.hasPage),
   ].map((card) => ({
     ...card,
-    repository: sameName(card).length > 1 ? card.repository : undefined,
+    repository:
+      sameName(card).length > 1
+        ? card.repository && homeOf(card.repository)
+        : undefined,
   }));
 }
 

@@ -267,7 +267,7 @@ test("The list says what a step waits for, by its title", () => {
   };
   assert.deepEqual(says({ after: [{ step: "first", until: "merged" }] }), {
     label: "Cook is planned",
-    detail: "Starts when the pull request of “Task first” is merged",
+    detail: "Starts when the work of “Task first” is merged",
   });
   assert.equal(says({}).detail, "Starts at once");
   const lost = { kind: "unconfirmed", reason: "Nobody confirmed it." } as const;

@@ -1,6 +1,7 @@
 import { asana } from "./asana/index.ts";
 import type { Service } from "./contract.ts";
 import { github } from "./github/index.ts";
+import { none } from "./none/index.ts";
 import { orca } from "./orca/index.ts";
 import { paseo } from "./paseo/index.ts";
 import { playConsole } from "./play-console/index.ts";
@@ -38,6 +39,13 @@ export const crashServices = doing((s) => s.crashes);
 
 export type Code = ReturnType<typeof codeServices>[number];
 
+// Those that a project can have, with what stands for no service. For what reads or checks
+// one project, never for a choice or a sentence.
+const { command, folder, name } = none;
+const withoutList = { ...none.tasks!, command, folder, name };
+const withoutCode = { ...none.code!, command, folder, name };
+export const everyTasks = () => [...taskServices(), withoutList];
+
 // What the page shows of each service, in the order of the roles. A service with two roles has
 // two entries. `errors` is the key of its failed reads.
 export const shownServices = () => [
@@ -71,21 +79,21 @@ export const toolNames = (word: "and" | "or") =>
 // The service of a task, by the form of its ID.
 export const tasksOf = (id: string) =>
   known(
-    taskServices().find((s) => s.owns(id)),
+    everyTasks().find((s) => s.owns(id)),
     "this task",
   );
 
 // The service of the list of a project.
 export const tasksIn = ({ tracker }: { tracker: string }) =>
   known(
-    taskServices().find((s) => s.tracker === tracker),
+    everyTasks().find((s) => s.tracker === tracker),
     "this list",
   );
 
 // The service that has a repository, by the form of its name.
 export const codeOf = (repository = "") =>
   known(
-    codeServices().find((s) => s.owns(repository)),
+    [...codeServices(), withoutCode].find((s) => s.owns(repository)),
     "this repository",
   );
 

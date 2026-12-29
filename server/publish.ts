@@ -1,4 +1,5 @@
 import { codeName, toolOf } from "../services/index.ts";
+import { folderRepository } from "../services/none/index.ts";
 import { createHash } from "node:crypto";
 import { publishPrompt } from "../shared/publish.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -19,7 +20,13 @@ import { expandHome } from "./config.ts";
 import { accessTo, originProblem, seenAt } from "./linked.ts";
 import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import { type Git } from "./git.ts";
-import { NotStarted, real, type Catalog } from "./orchestrators/index.ts";
+import {
+  NotStarted,
+  real,
+  type Catalog,
+  branchOf,
+  countHere,
+} from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
 import { byKey, inBatches, type LateIn } from "./sources/cache.ts";
 import { type ReviewedIn } from "./reviews.ts";
@@ -124,6 +131,11 @@ function openExaminer(git: Git) {
   // These answers depend on the commit and on origin only, so they never expire.
   const ahead = kept(git.beyondOrigin, Infinity, 2048);
   const count = kept(git.countBeyondOrigin, Infinity, 1024);
+  const here = kept(
+    (_path, head, _origin, root) => countHere(git, root, head),
+    examinedSeconds,
+    1024,
+  );
   return {
     // The uncommitted changes of a worktree.
     changes: (place: Place, rows: Agent[]) =>
@@ -134,6 +146,8 @@ function openExaminer(git: Git) {
     // A commit that no branch of origin has, or nothing.
     ahead: (place: Place) => ahead(keyOf(place)),
     countAhead: (place: Place) => count(keyOf(place)),
+    // For a folder without a code service: the commits that its default branch misses.
+    countHere: (place: Place, root: string) => here(keyOf(place, root)),
   };
 }
 
@@ -161,8 +175,9 @@ export async function readWork(
     sending,
   }: {
     late?: LateIn;
-    // For a request that is about to be sent. It must not block itself.
-    sending?: { requestId: string };
+    // For a request that is about to be sent. It must not block itself. With `stays`, it is
+    // about a commit, and the work stays on this Mac.
+    sending?: { requestId: string; stays?: boolean };
   },
 ) {
   const { git } = services;
@@ -190,7 +205,8 @@ export async function readWork(
       const paths = [...places.keys()].filter(
         (path) => catalog.workspaces.get(path)?.root === sourceId,
       );
-      if (!repository || !paths.length) return [];
+      const stays = sending ? !!sending.stays : !repository;
+      if ((!repository && !stays) || !paths.length) return [];
       const [trees, base, origin] = await Promise.all([
         catalog.git.worktrees(sourceId).catch(() => undefined),
         catalog.git.defaultBranch(sourceId).catch(() => null),
@@ -202,71 +218,76 @@ export async function readWork(
         return tree?.branch &&
           !tree.main &&
           !checkouts.has(path) &&
-          "origin/" + tree.branch !== base
-          ? [{ path, sourceId, repository, base, origin, ...tree }]
+          tree.branch !== branchOf(base)
+          ? [{ path, sourceId, repository, stays, base, origin, ...tree }]
           : [];
       });
     }),
   );
-  await inBatches(
-    found.flat(),
-    async ({ path, sourceId, repository, base, origin, branch, head }) => {
-      const place = { path, head, origin };
-      const agents = places.get(path)!;
-      const local = await Promise.all([
-        sending ? git.uncommitted(path) : examiner.changes(place, rows),
-        sending ? git.beyondOrigin(path, head) : examiner.ahead(place),
-      ]).catch(() => undefined);
-      if (!local) return;
-      const [changes, ahead] = local;
-      const remote =
-        changes || ahead
-          ? await services
-              .readBranch(
-                repository,
-                branch,
-                head,
-                sending ? "fresh" : late?.(repository),
-              )
-              .catch(() => undefined)
-          : { pushed: true };
-      if (!changes && remote?.pushed) {
-        for (const agent of agents) sent.add(agent.id);
-        return;
-      }
-      const here = reviewedIn(sourceId, branch);
-      const agent =
-        agents.find((a) => a.id === here?.author) ??
-        ownerOf(agents, assignments);
-      if (!agent) return;
-      const files = await examiner
-        .files(place, rows, { branch, base })
-        .catch(() => undefined);
-      if (files === undefined) return;
-      const seen = seenAt(projects, catalog, sourceId);
-      unsent.set(agent.id, {
-        repository,
-        branch,
-        base: base.slice("origin/".length),
-        files,
-        prNumber: remote?.prNumber,
-        taskId: workTaskOf(agent),
-        ...(here?.reviewed && { reviewed: here.reviewed }),
-        draft: projects.prefersDraft(sourceId),
-        blocked: seen.errors.length
-          ? uncheckedTools(seen)
-          : !remote
-            ? unreadBranch(repository)
-            : (whyBlocked(
-                ...([agent, path, catalog, assignments, publications] as const),
-                // The push changes nothing of what they read.
-                !changes && head === here?.readers?.commit
-                  ? here.readers.agents
-                  : undefined,
-              ) ?? here?.blocked),
-      });
-    },
-  );
+  await inBatches(found.flat(), async (found) => {
+    const { path, sourceId, stays, base, origin, branch, head } = found;
+    const repository = found.repository ?? folderRepository(sourceId);
+    const place = { path, head, origin };
+    const agents = places.get(path)!;
+    const local = await Promise.all([
+      sending ? git.uncommitted(path) : examiner.changes(place, rows),
+      stays
+        ? sending && countHere(git, sourceId, head)
+        : sending
+          ? git.beyondOrigin(path, head)
+          : examiner.ahead(place),
+    ]).catch(() => undefined);
+    if (!local) return;
+    const [changes, ahead] = local;
+    const remote = stays
+      ? { pushed: !ahead, prNumber: undefined }
+      : changes || ahead
+        ? await services
+            .readBranch(
+              repository,
+              branch,
+              head,
+              sending ? "fresh" : late?.(repository),
+            )
+            .catch(() => undefined)
+        : { pushed: true };
+    if (!changes && remote?.pushed) {
+      for (const agent of agents) sent.add(agent.id);
+      return;
+    }
+    // Nobody can ask for more than the commit there, and its workflow does.
+    if (stays && !sending) return;
+    const here = reviewedIn(sourceId, branch);
+    const agent =
+      agents.find((a) => a.id === here?.author) ?? ownerOf(agents, assignments);
+    if (!agent) return;
+    const files = await examiner
+      .files(place, rows, { branch, base })
+      .catch(() => undefined);
+    if (files === undefined) return;
+    const seen = seenAt(projects, catalog, sourceId);
+    unsent.set(agent.id, {
+      repository,
+      branch,
+      base: branchOf(base),
+      files,
+      prNumber: remote?.prNumber,
+      taskId: workTaskOf(agent),
+      ...(here?.reviewed && { reviewed: here.reviewed }),
+      draft: projects.prefersDraft(sourceId),
+      blocked: seen.errors.length
+        ? uncheckedTools(seen)
+        : !remote
+          ? unreadBranch(repository)
+          : (whyBlocked(
+              ...([agent, path, catalog, assignments, publications] as const),
+              // The push changes nothing of what they read.
+              !changes && head === here?.readers?.commit
+                ? here.readers.agents
+                : undefined,
+            ) ?? here?.blocked),
+    });
+  });
   return { unsent, sent };
 }
 
@@ -301,6 +322,8 @@ export async function publish(
     // The tool of the agent.
     tool: OrchestratorId;
     branch: string;
+    // For the commit of work that stays on this Mac.
+    stays?: boolean;
     gate: () => string | undefined;
   },
 ) {
@@ -361,7 +384,7 @@ export async function publish(
       rows.filter((a) => a.workspace?.id === path),
       workTaskOf,
       reviewedIn,
-      { sending: { requestId } },
+      { sending: { requestId, stays: workflow?.stays } },
     );
     const unsent = work.unsent.get(agentId);
     if (!unsent)

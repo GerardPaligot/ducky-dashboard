@@ -28,7 +28,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames, provider } from "../../shared/schema/tools.ts";
 import { goesOn } from "../../shared/workflows.ts";
-import { Status } from "./ui.tsx";
+import { Status, Reason } from "./ui.tsx";
 
 const comments = (count: number) =>
   `${count} robot ${count === 1 ? "comment is" : "comments are"} not resolved`;
@@ -108,15 +108,11 @@ function Offer({
               : "Ducky could not check it."}
           </span>
         </p>
-        <button
-          className="secondary"
-          disabled={!!problem}
-          title={problem}
-          onClick={newAgent}
-        >
+        <button className="secondary" disabled={!!problem} onClick={newAgent}>
           <Plus />
           Start another agent
         </button>
+        <Reason projectId={project.id}>{problem}</Reason>
         {failure}
       </>
     );

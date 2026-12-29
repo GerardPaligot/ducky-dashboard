@@ -1,3 +1,5 @@
+import { folderRepository } from "../services/none/index.ts";
+import { hasCode } from "./tasks.ts";
 import { pullAt } from "./links.ts";
 import { reviewsArchitecture } from "./architecture.ts";
 import {
@@ -57,6 +59,7 @@ import {
   type ProfileId,
 } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import { type Task } from "./schema/tasks.ts";
 import { orchestratorNames, type OrchestratorId } from "./schema/tools.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
@@ -408,8 +411,11 @@ function promptWithBlanks(
     fix = "",
     inDucky,
     project,
+    tasks = [],
   }: {
     project: DuckyProject;
+    // The task, when only Ducky has its text.
+    tasks?: Task[];
     branch: string;
     base: string;
     // The branch, when the bots review in Ducky.
@@ -433,12 +439,14 @@ function promptWithBlanks(
         review: "unknown" as const,
       },
     ],
-    tasks: [],
+    tasks,
   };
-  // The review and its fix come before the pull request.
+  // The review and its fix come before the pull request, and without a code service there
+  // is none.
   const alone =
     !!inDucky &&
-    (canPost(step.profile) ||
+    (!hasCode(project) ||
+      canPost(step.profile) ||
       ["findings-fixer", "review-fixer"].includes(step.profile));
   const filled = {
     ...step,
@@ -457,18 +465,38 @@ function promptWithBlanks(
 // rules can change between the approval and the check.
 export function currentCheck(
   { id, next }: Pick<Run, "id" | "next">,
-  project: DuckyProject,
+  linked: DuckyProject,
   base = "",
+  tasks?: Task[],
 ) {
   const { prompt: _, ...check } = next.final!.check;
   const branch = launchBranch(id);
+  const project = next.local?.stays ? withoutCode(linked) : linked;
   return {
     ...check,
     prompt: promptWithBlanks(
       { ...check, requestId: id },
-      { project, branch, base, inDucky: next.local && branch },
+      { project, branch, base, inDucky: next.local && branch, tasks },
     ),
   };
+}
+
+// A project as it was before it got a code service, for work that ends as it started.
+const withoutCode = (project: DuckyProject): DuckyProject => ({
+  ...project,
+  repository: folderRepository(project.sourceId),
+});
+
+// The workflow that the tasks of a project follow. Without a code service, each one ends on
+// this Mac, also when no bot continues it.
+export function followedBy(
+  project: Pick<DuckyProject, "repository" | "sourceId">,
+  workflows?: Workflow[],
+): Workflow {
+  const own = workflowOf(workflows, project.sourceId);
+  return own.on || hasCode(project)
+    ? own
+    : { ...firstWorkflow(project.sourceId), on: true };
 }
 
 // The steps that follow a launch, as the form shows them and the server checks them.
@@ -482,8 +510,11 @@ export function stepsAfter(
     comments,
     local,
     ids,
+    tasks,
   }: {
     workflow: Workflow;
+    // The task, when only Ducky has its text.
+    tasks?: Task[];
     bots?: Bot[];
     project: DuckyProject;
     // The default branch.
@@ -511,11 +542,13 @@ export function stepsAfter(
   const reviewers = botsAt("review", workflow, bots).filter(
     (bot) => ids.review[bot.id],
   );
-  const inDucky = local && reviewers.length > 0 ? branch : undefined;
+  const stays = !hasCode(project);
+  const inDucky = stays || (local && reviewers.length > 0) ? branch : undefined;
   const prompted = (step: LaunchRequest, existingAgentId?: string) => ({
     ...step,
     prompt: promptWithBlanks(step, {
-      ...{ project, branch, base, inDucky, existingAgentId, fix: ids.fix },
+      ...{ project, branch, base, inDucky, existingAgentId, tasks },
+      fix: ids.fix,
     }),
   });
   const byBot = (
@@ -562,29 +595,35 @@ export function stepsAfter(
       : solver && byBot(first, solver, "conflict-fixer");
   // Without comments on the code service, there is nothing to send. Ducky gets every
   // finding.
-  const posts = !!inDucky || reviewers.some((bot) => bot.comments);
+  const posts = inDucky
+    ? reviewers.length > 0
+    : reviewers.some((bot) => bot.comments);
   return {
     ...(inDucky && {
       local: {
         requestId: ids.commit ?? "",
-        prompt: commitPrompt(branch, base),
+        prompt: commitPrompt(branch, base, stays),
+        ...(stays && { stays: true as const }),
       },
     }),
-    open: workflow.openPR
-      ? {
-          requestId: ids.open,
-          prompt: publishPrompt(
-            {
-              ...{ repository, branch, base, files: 0, draft: false },
-              taskId: request.taskId,
-              reviewed: inDucky
-                ? { summary: local?.summary ? localBlanks.summary : undefined }
-                : undefined,
-            },
-            false,
-          ),
-        }
-      : undefined,
+    open:
+      workflow.openPR && !stays
+        ? {
+            requestId: ids.open,
+            prompt: publishPrompt(
+              {
+                ...{ repository, branch, base, files: 0, draft: false },
+                taskId: request.taskId,
+                reviewed: inDucky
+                  ? {
+                      summary: local?.summary ? localBlanks.summary : undefined,
+                    }
+                  : undefined,
+              },
+              false,
+            ),
+          }
+        : undefined,
     review: reviewers.length
       ? reviewers.map((bot) => ({
           ...byBot(
@@ -611,11 +650,12 @@ export function stepsAfter(
       ),
       author: anyTime(byAuthor(request.requestId, "final-fixer")),
       findings: fixer && finish(fixer),
-      ci: healer && finish(healer),
+      ci: stays ? undefined : healer && finish(healer),
       // The rules steer every later agent, so only the owner merges them.
       ...((ids.final?.byYou || request.lessons) && { byYou: true as const }),
     },
-    conflicts: solving && severalTimes(solving, ids.conflicts),
+    conflicts:
+      solving && !stays ? severalTimes(solving, ids.conflicts) : undefined,
   };
 }
 
@@ -662,11 +702,12 @@ function reviewOf(
 
 const showLocal = (
   state: Run["state"],
-  { anyway, commit, sends = [] }: LocalWork = {},
+  { anyway, commit, done, end, sends = [] }: LocalWork = {},
   counts = countFindings([]),
+  stays?: true,
 ): ShownLocal => ({
   ...counts,
-  commit,
+  ...{ commit, stays, end, done },
   sends: sends.map((s) => s.requestId),
   ...(anyway && { anyway: true as const }),
   ...(state.kind === "waiting" &&
@@ -715,7 +756,9 @@ export function showRun(
   };
   return {
     ...run,
-    ...(next.local && { local: showLocal(run.state, local, counts) }),
+    ...(next.local && {
+      local: showLocal(run.state, local, counts, next.local.stays),
+    }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
     ...(final?.byYou && { byYou: true as const }),
     conflicts: conflicts && {
@@ -759,7 +802,7 @@ export function showRun(
             },
           ]
         : []),
-      ...(next.local ? [opening] : []),
+      ...(next.local && !next.local.stays ? [opening] : []),
       ...(final
         ? [
             {
@@ -784,11 +827,13 @@ export const isWatching = ({
   state,
   dismissed,
   conflicts,
+  local,
   steps,
-}: Pick<ShownRun, "state" | "dismissed" | "conflicts" | "steps">) =>
+}: Pick<ShownRun, "state" | "dismissed" | "conflicts" | "local" | "steps">) =>
   state.kind === "ready" &&
   !dismissed &&
-  (!!conflicts || steps.some((s) => s.id === "final"));
+  // On this Mac, Ducky watches for the merge into the default branch.
+  (!!conflicts || !!local?.stays || steps.some((s) => s.id === "final"));
 
 // What the final check of a ready task says: the owner can merge it, or has to decide.
 // Undefined without a final check.
@@ -1111,6 +1156,14 @@ export const isReviewedHere = ({
 
 export const reviewedHereNote = "In review on this Mac";
 
+// The end of a task without a code service, and how it ended since.
+export const finishedHere = "Finished on this Mac";
+
+export const endedAs = {
+  you: "You said that it is done.",
+  branch: "The default branch has this work.",
+} as const;
+
 // What to say about a workflow, in a list and on its task.
 export function runLabel(run: ShownRun): {
   tone: string;
@@ -1119,6 +1172,8 @@ export function runLabel(run: ShownRun): {
 } {
   const { state, steps, pull, checks } = run;
   const by = mergerOf(run);
+  const { done, stays } = run.local ?? {};
+  if (done) return { tone: "passed", label: "Done", detail: endedAs[done.by] };
   // It is over, and not stopped.
   if (by)
     return {
@@ -1129,6 +1184,19 @@ export function runLabel(run: ShownRun): {
   switch (state.kind) {
     case "ready": {
       const answer = finalAnswer(run);
+      if (stays && answer?.kind !== "asks")
+        return {
+          tone: "passed",
+          label: finishedHere,
+          detail: [
+            answer?.reason,
+            state.open && findings(state.open) + ".",
+            state.note,
+            "No CI.",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        };
       if (answer?.kind === "asks")
         return {
           tone: "waiting",
@@ -1214,9 +1282,11 @@ export function runLabel(run: ShownRun): {
 
 // What each step of a workflow became.
 export function stepState(run: ShownRun, id: StepId) {
-  const { result, state, steps } = run;
+  const { local, result, state, steps } = run;
   if (id === "final" && state.kind !== "ready") {
     if (state.step !== "final") return "next";
+    // The owner ended work that was ready, so its last check has an answer.
+    if (local?.done && lastCheck(run)?.answer) return "done";
     return state.kind === "stopped" ? "stopped" : "now";
   }
   if (state.kind === "ready" || result) {

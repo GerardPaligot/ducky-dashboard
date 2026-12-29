@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { useState } from "react";
 import { repositoryOf } from "../../shared/links.ts";
 import { fateNames, importanceNames, unjudged } from "../../shared/results.ts";
@@ -237,13 +238,15 @@ function Recorded({
           )}
         </>
       )}
-      <CausedBy
-        projectId={project.id}
-        results={results}
-        items={[{ taskId: task.id }, ...numbers.map((pull) => ({ pull }))]}
-        pull={numbers[0]}
-        title={task.title}
-      />
+      {hasCode(project) && (
+        <CausedBy
+          projectId={project.id}
+          results={results}
+          items={[{ taskId: task.id }, ...numbers.map((pull) => ({ pull }))]}
+          pull={numbers[0]}
+          title={task.title}
+        />
+      )}
     </>
   );
 }

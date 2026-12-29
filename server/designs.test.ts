@@ -1,5 +1,5 @@
 import "../testing/setup.ts";
-import { taskId, uuid, unfilled } from "./workflows.fixture.ts";
+import { onGitHub, taskId, uuid, unfilled } from "./workflows.fixture.ts";
 import { file, kindOf, refused, studio, type Form } from "./designs.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test } from "node:test";
@@ -371,6 +371,43 @@ test("The builder waits until the worktree has only the design", async (t) => {
   assert.equal((await s.detail()).blocked, undefined);
   assert.equal(s.builds().length, 0);
 });
+
+for (const shares of [true, false])
+  test(`Without a code service, a design is built in a folder that shares ${shares ? "a" : "no"} commit with its origin`, async (t) => {
+    const s = await studio(t, {
+      home: {
+        ...onGitHub,
+        tasks: () => ({ tracker: "asana", kind: "project", id: "7" }),
+        idOf: (n) => String(100 + n),
+        without: { code: "none" },
+      },
+    });
+    if (shares) memory.reset(s.root, "origin/main");
+    memory.commit(s.root, "Only on this Mac");
+    await s.designed();
+    memory.commit(s.github, "Only on origin");
+    memory.fetch(s.root);
+    assert.equal((await s.detail()).blocked, undefined);
+    const start = memory.id(s.tree);
+    memory.commit(s.tree, "Too early");
+    assert.match((await s.detail()).blocked ?? "", /made a commit/);
+    memory.reset(s.tree, start);
+    assert.equal((await s.approve()).status, 200);
+    // Its builder commits on this Mac, and the review starts there.
+    const author = s.agent(s.ids.build);
+    s.write("Done.", "app.ts");
+    s.end(author);
+    await s.observe();
+    memory.add(s.tree);
+    const commit = memory.commit(s.tree, "Work");
+    s.state.answers[author] = "Ready for review: " + commit;
+    s.end(author);
+    await s.observe();
+    const { local, steps } = await s.run();
+    assert.deepEqual([local?.stays, local?.commit], [true, commit]);
+    assert.ok(steps.find((step) => step.id === "review")?.requestId);
+    assert.deepEqual(s.state.merges, []);
+  });
 
 test("A design that changed since the page showed it starts nothing", async (t) => {
   const s = await studio(t, { tool: "orca" });

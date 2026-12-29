@@ -191,6 +191,101 @@ const form = proveDemo(async (demo) => {
   );
 });
 
+// A project loses its services one by one with the keyboard, and gets its code back.
+const none = proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, narrow, wide, fits, tabs } = demo;
+  const { part, line, openForm, openProject } = servicesOf(demo);
+  const save = button("Save");
+  async function reach(target) {
+    for (let i = 0; i < 40 && !(await focused(target)); i++)
+      await page.keyboard.press("Tab");
+    assert(await focused(target));
+  }
+  async function press(target, key = "Enter") {
+    await reach(target);
+    await page.keyboard.press(key);
+  }
+  const saved = async () => {
+    await press(save);
+    await dialog.waitFor({ state: "hidden" });
+  };
+  const off = (name) => part.getByRole("listitem").filter({ hasText: name });
+
+  // The work of another project of the folder holds the code of this one too.
+  await openForm("Browser");
+  await button("Change code").click();
+  await line("Code").getByLabel("None").check();
+  await save.click();
+  await dialog
+    .getByRole("alert")
+    .getByText(/^Code cannot change while.*Nothing was changed\.$/)
+    .waitFor();
+  await button("Cancel").click();
+
+  // The issues of the repository leave with its code.
+  await openForm("poems");
+  await press(button("Change code"));
+  await reach(line("Code").getByLabel("GitHub"));
+  await page.keyboard.press("ArrowDown");
+  await line("Code").getByText("Every project of this folder gets").waitFor();
+  await line("Tasks").getByText("The tasks in GitHub Issues need").waitFor();
+  await line("Tasks").getByText("You write the title and the text").waitFor();
+  await shot("none-code-dark");
+  await press(button("Change agents"));
+  await press(line("Agents").getByLabel("None"), "Space");
+  await line("Agents").getByText("You can still read the crashes.").waitFor();
+  await line("Agents")
+    .getByText(/^Agents at work in .* stay/)
+    .waitFor();
+  assert.equal(await dialog.getByText(/does not answer now/).count(), 0);
+  await shot("none-form-dark");
+  await narrow();
+  assert(await fits(dialog));
+  await shot("none-form-phone-dark");
+  await saved();
+
+  // The column says what is off, and that nothing failed.
+  await openProject("poems");
+  const closed = part.getByRole("button", { name: "No services" });
+  await closed.waitFor();
+  await press(closed);
+  await off("Agents").getByText("Nothing starts an agent.").waitFor();
+  assert(await fits(map));
+  await shot("none-column-phone-dark");
+  await wide();
+  await off("Code").getByText("without a pull request or CI").waitFor();
+  assert.equal(await part.locator(".status:visible").count(), 0);
+  await shot("none-column-dark");
+  await button("Light mode").click();
+  await shot("none-column-light");
+
+  // With agents again, the owner has work to write, and the bots review here.
+  await press(button("Change services"));
+  await line("Agents").getByText("None", { exact: true }).waitFor();
+  await press(button("Change agents"));
+  await press(line("Agents").getByLabel(/^Paseo/), "Space");
+  await saved();
+  await off("Tasks").getByText("You write each piece of work").waitFor();
+  await tabs.getByText("Workflow").click();
+  const place = map.getByRole("region", { name: "Where the bots review" });
+  await place.getByText("This is the only choice").waitFor();
+  assert.equal(await place.getByRole("switch").count(), 0);
+  await place.scrollIntoViewIfNeeded();
+  await shot("only-in-ducky-light");
+
+  // The folder still has its origin, so the code can come back.
+  await button("Change services").click();
+  await press(button("Change code"));
+  await reach(line("Code").getByLabel("None"));
+  await page.keyboard.press("ArrowUp");
+  await press(button("Change tasks"));
+  await dialog.getByLabel("GitHub Issues").check();
+  await shot("code-back-light");
+  await saved();
+  await off("Code").getByText("GitHub", { exact: true }).waitFor();
+  await place.getByRole("combobox").waitFor();
+});
+
 // A service that fails is on the projects that use it, and nowhere else.
 const problem = prove(async (tools) => {
   const { page, base, map, button, shot, narrow, fits } = tools;
@@ -231,6 +326,24 @@ const problem = prove(async (tools) => {
   assert(await fits(map));
   await shot("problem-phone-dark");
   await tools.wide();
+  // Its folder lost the origin, so its code can only leave.
+  await page.route("**/api/folder?**", (route) =>
+    route.fulfill({
+      json: {
+        ...{ id: first.sourceId, name: "app", added: true },
+        tools: ["paseo", "orca"].map((id) => ({ id, known: true })),
+        ...{ workspaces: [], links: [] },
+      },
+    }),
+  );
+  await button("Change services").click();
+  const code = tools.dialog.getByRole("group", { name: "Code", exact: true });
+  await code.getByText("The folder does not have this origin").waitFor();
+  await button("Change code").click();
+  await code.getByLabel("None").check();
+  await code.getByText("The work ends on this Mac").waitFor();
+  await shot("origin-gone-dark");
+  await button("Cancel").click();
   await openProject("Other");
   await part.getByText("GitHub", { exact: true }).waitFor();
   assert.equal(await map.getByText(failure).count(), 0);
@@ -304,4 +417,4 @@ const relink = prove(async (tools) => {
   assert.equal(sent[1].app, undefined);
 });
 
-await Promise.all([column, form, problem, relink]);
+await Promise.all([column, form, none, problem, relink]);

@@ -1,3 +1,5 @@
+import { Reason } from "./ui.tsx";
+import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { Check as Done, Copy, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { askReasons, recommendationOf } from "../../shared/asking.ts";
@@ -19,7 +21,7 @@ import {
 import { useCopy } from "../lib/copy.ts";
 import { type Draft } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { ago, type Entry } from "../lib/work.ts";
+import { ago, type Entry, offIn } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { MergeButton, MergeNote } from "./Merge.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
@@ -239,7 +241,7 @@ export function OwnWords({
 export function FinalAnswer({
   run,
   source,
-  change: { act, busy },
+  change,
   draft,
   write,
   seeFinding,
@@ -256,7 +258,10 @@ export function FinalAnswer({
   // It is not the last answer any more, and a merge would take the new commit.
   changed: boolean;
 }) {
+  const { act, busy } = change;
   const { data, pulls } = useDucky();
+  const off = offIn(run.projectId, data);
+  const stays = !!run.local?.stays;
   const recommended = recommendationOf(run);
   const sends = recommended?.do === "send" ? recommended : undefined;
   const message = sends?.message ?? "";
@@ -273,7 +278,8 @@ export function FinalAnswer({
   const author = nameOf(run.botId);
   const checker = nameOf(run.steps.find((s) => s.id === "final")?.by);
   const home = data.projects?.find((p) => p.id === run.projectId);
-  const automatic = !run.byYou && !!home && mergesItself(home.sourceId, data);
+  const automatic =
+    !stays && !run.byYou && !!home && mergesItself(home.sourceId, data);
   const pr = pulls.find((p) => p.url.toLowerCase() === pull?.url.toLowerCase());
   const asks = state.kind === "asks";
   const secret = !!run.local?.secrets && seeFinding;
@@ -284,13 +290,23 @@ export function FinalAnswer({
       : (recommended?.do ?? "send");
   const look = (name: string) => (main === name ? "primary" : "secondary");
   const buttons = {
-    merge: pr && !changed && (
-      <MergeButton
+    merge: stays ? (
+      <DoneButton
         key="merge"
-        pr={pr}
-        source={source}
+        run={run}
+        change={change}
         main={main === "merge"}
       />
+    ) : (
+      pr &&
+      !changed && (
+        <MergeButton
+          key="merge"
+          pr={pr}
+          source={source}
+          main={main === "merge"}
+        />
+      )
     ),
     send: (
       <button
@@ -307,7 +323,7 @@ export function FinalAnswer({
       <button
         key="check"
         className={look("check")}
-        disabled={busy}
+        disabled={busy || !!off}
         onClick={() =>
           act({
             ...{ type: "recheck", id, check },
@@ -346,13 +362,18 @@ export function FinalAnswer({
         gets nothing.
       </p>
       {automatic && <p>If the next answer is Merge, Ducky merges it.</p>}
+      <Reason projectId={run.projectId}>{off}</Reason>
     </>
   );
   if (!asks)
     return (
       <>
         {pr && <MergeNote pr={pr} />}
-        <div className="now-buttons">{buttons.merge}</div>
+        {stays && <FinishedWork run={run} />}
+        <div className="now-buttons">
+          {buttons.merge}
+          {stays && <TakeWork run={run} />}
+        </div>
         {pull && <FirstScreenshots url={pull.url} />}
         <details className="more" open={open}>
           <summary>Ask for a change, or for a new check</summary>
@@ -376,7 +397,10 @@ export function FinalAnswer({
     <>
       {state.because && <Because reason={state.because} />}
       {recommended?.do === "merge" && (
-        <p>The Chief of Staff recommends to merge it.</p>
+        <p>
+          The Chief of Staff recommends to{" "}
+          {stays ? "take it as it is" : "merge it"}.
+        </p>
       )}
       {recommended?.do === "check" && (
         <p>
@@ -391,6 +415,7 @@ export function FinalAnswer({
       </details>
       {field}
       {pr && <MergeNote pr={pr} />}
+      {stays && <FinishedWork run={run} />}
       <div className="now-buttons">
         {secret && (
           <button className="primary" onClick={secret}>
@@ -399,8 +424,9 @@ export function FinalAnswer({
         )}
         {/* A secret in the review stops a merge. */}
         {order
-          .filter((name) => name !== "merge" || !secret)
+          .filter((name) => name !== "merge" || stays || !secret)
           .map((name) => buttons[name])}
+        {stays && <TakeWork run={run} />}
       </div>
     </>
   );

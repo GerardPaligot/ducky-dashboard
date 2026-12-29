@@ -30,7 +30,13 @@ import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
-import { age, designEntry, projectFor, projectProblem } from "../lib/work.ts";
+import {
+  age,
+  designEntry,
+  projectFor,
+  projectProblem,
+  offIn,
+} from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AskForChanges } from "./AskForChanges.tsx";
 import { BotTag } from "./BotTag.tsx";
@@ -235,6 +241,7 @@ export function DesignReview({ design }: { design: ShownDesign }) {
   const challenged = open && opinion?.state?.kind === "working";
   const project = projectFor(designEntry(design), data);
   const problem = projectProblem(project, data);
+  const off = offIn(project?.id, data);
   // One whole opinion is enough for each version.
   const askable =
     state.kind === "review" &&
@@ -395,7 +402,9 @@ export function DesignReview({ design }: { design: ShownDesign }) {
         <div className="decision">
           <span>
             A teammate can look for problems first. This is optional.
-            <Reason>{blocked ? undefined : problem}</Reason>
+            <Reason projectId={project?.id}>
+              {blocked ? undefined : problem}
+            </Reason>
           </span>
           <button
             className="secondary"
@@ -445,10 +454,13 @@ export function DesignReview({ design }: { design: ShownDesign }) {
             {same
               ? `${next} says that this version cannot work.`
               : `${next} gets exactly this version.`}
+            {!back && <Reason projectId={project?.id}>{off}</Reason>}
           </span>
           <button
             className="primary"
-            disabled={!shown || newer || !!blocked || same || busy}
+            disabled={
+              !shown || newer || !!blocked || same || busy || (!back && !!off)
+            }
             onClick={() =>
               shown && act({ type: "approve", id, version: shown.version })
             }
@@ -460,10 +472,13 @@ export function DesignReview({ design }: { design: ShownDesign }) {
       )}
       {state.kind === "missing" && !challenged && !back && (
         <div className="decision">
-          <span>{next} can also work from the task.</span>
+          <span>
+            {next} can also work from the task.
+            <Reason projectId={project?.id}>{off}</Reason>
+          </span>
           <button
             className="secondary"
-            disabled={!file.data || !!blocked || busy}
+            disabled={!file.data || !!blocked || busy || !!off}
             onClick={() => act({ type: "skip", id })}
           >
             <FastForward />

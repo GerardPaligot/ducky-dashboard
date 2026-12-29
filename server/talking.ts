@@ -74,7 +74,7 @@ export function createTalking(
       how: Omit<Planning, "planned" | "approvedBot">,
       byOwner?: true,
     ) => ReturnType<Starting["begin"]>;
-    services: Pick<Services, "readOutcomes">;
+    services: Pick<Services, "readOutcomes" | "writtenTasks">;
     start: (
       run: Holder,
       starting: Starting,
@@ -154,7 +154,8 @@ export function createTalking(
     };
     const project = projects.list().find((p) => p.id === projectId)!;
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      tasks: services.writtenTasks(taskId),
       projects: [project],
     });
     return launchFor(

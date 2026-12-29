@@ -69,14 +69,14 @@ A project is in Ducky because you added its folder. Paseo and Orca keep their ow
    - Select a folder marked **Git repository** to choose it. A folder inside a repository or a worktree works too: Ducky then uses the main checkout and says so.
    - The list shows only the names of folders. It never shows files or hidden folders, and a link that leads outside your home folder is not there.
    - On your Mac, you can also enter a path, which can be outside your home folder. A paired device cannot.
-   - The folder must be in a Git repository with a GitHub origin. Ducky says what to do about any other folder, and changes nothing.
+   - The folder must be in a Git repository. Ducky says what to do about any other folder, and changes nothing. A repository without an origin, or with one that is not on GitHub, works too: its project [has no code service](#use-a-project-without-github).
    - If macOS does not let Ducky read a folder, allow it on your Mac in **System Settings**, under **Privacy & Security**, then **Files and Folders**. The other folders still work.
 3. Check the summary. Under **Services**, it has one line for each [service of the project](#choose-the-services-of-a-project). Choose **Change** on a line to choose something else.
-   - **Agents**. If Paseo or Orca already has the folder, Ducky uses it and adds the folder to no other tool. If none has it, Ducky adds it to your default orchestrator, or to the other one when the default is not available. Under **Change**, you can take Paseo, Orca or both. Paseo projects need unique names, because Paseo reports only the project name of a workspace. Ducky does not add a second project with the same name there.
-   - **Tasks**. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others. You can also choose **No tasks for now**, then **Choose tasks** later on its card.
+   - **Agents**. If Paseo or Orca already has the folder, Ducky uses it and adds the folder to no other tool. If none has it, Ducky adds it to your default orchestrator, or to the other one when the default is not available. Under **Change**, you can take Paseo, Orca or both. Paseo projects need unique names, because Paseo reports only the project name of a workspace. Ducky does not add a second project with the same name there. With **None**, the project [starts no agent](#without-an-agent-tool).
+   - **Tasks**. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others. With **None**, you [write the work yourself](#write-the-work-yourself). You can also choose **Choose later**, then **Choose tasks** later on its card.
      - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
      - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
-   - **Code**. It is always GitHub, with the repository of the origin of the folder.
+   - **Code**. It is GitHub, with the repository of the origin of the folder, or **None**. Without a GitHub origin, **None** is the only choice, and the form says what this changes.
    - **Crashes**. It is **None** until you choose **Play Console** and enter the ID of the app, such as `com.example.app`. Ducky checks that it can read this app before it adds the project. If it cannot, the form gives the reason.
    - **Workspace**. It is the main checkout. Ducky asks for another one only when the main checkout already has other tasks. Under **Change**, you can also use an existing workspace. **Create worktree** creates a visible worktree from `origin/HEAD` with the chosen tool, which may run the setup commands of the repository. Check them first.
    - **Bots**. This line is there when [My team](#set-up-your-team-once) has bots. With **Follow My team**, the project gets them and each later change of them. **No bots for now** gives it none. Ducky first checks whose repository it is, and [chooses one of the two](#add-a-project-with-your-team).
@@ -101,7 +101,7 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the o
 
 ### Find a project
 
-**Projects** has one card for each linked project. It shows the first letter or digit of the name, the name, and **GitHub** or **Asana**. Select the card to open the project. The color of the letter never changes, and has no meaning. Two projects of one repository have two cards. When two cards have the same name, they also show their repository.
+**Projects** has one card for each linked project. It shows the first letter or digit of the name, the name, and where its tasks are: **GitHub**, **Asana**, or **This Mac** when it has no task list. Select the card to open the project. The color of the letter never changes, and has no meaning. Two projects of one repository have two cards. When two cards have the same name, they also show their repository.
 
 - A folder that you added without tasks comes after the projects. Its card has a dashed border. Select it to choose the tasks.
 - When something is wrong, a short line takes the place of **GitHub** or **Asana**, for example **No answer for now**. Open the project to read the whole reason. For a folder without tasks, open the menu **⋯** of its card. When a project is not available, **Choose tasks** in this menu links its tasks again.
@@ -113,14 +113,14 @@ To take a project out of Ducky, choose **⋯** on its card, then **Remove from D
 
 ## Choose the services of a project
 
-A project says which services it uses, and Ducky reads only those. Two projects with the same repository, task list, or app share one read.
+A project says which services it uses, and Ducky reads only those. Each one is optional. Only a Git folder is needed. Two projects with the same repository, task list, or app share one read.
 
-| Service     | What it can be                   | Can be paused |
-| ----------- | -------------------------------- | ------------- |
-| **Agents**  | Paseo, Orca, or both             | No            |
-| **Tasks**   | GitHub Issues or Asana           | Yes           |
-| **Code**    | GitHub, from the folder's origin | Yes           |
-| **Crashes** | Play Console or none             | Yes           |
+| Service     | What it can be                            | Can be paused |
+| ----------- | ----------------------------------------- | ------------- |
+| **Agents**  | Paseo, Orca, both, or none                | No            |
+| **Tasks**   | GitHub Issues, Asana, or none             | Yes           |
+| **Code**    | GitHub, from the folder's origin, or none | Yes           |
+| **Crashes** | Play Console or none                      | Yes           |
 
 ### See how the services are
 
@@ -139,7 +139,51 @@ This works from your Mac and from a paired device.
 - **Another task list.** The bots, the workflow, the conversations, the history, and the worktrees stay. An agent that worked on a task of the old list stays on the page, with the link to its task. The list cannot change while a plan, a planned agent, a design, or a workflow of the project is not finished. The form names what must end first.
 - **An agent tool that you add.** Ducky adds the folder to this tool.
 - **An agent tool that you remove.** Its agents stay on the page until they end, and nothing new starts there. A bot or a planned agent that uses this tool says so and waits until you choose another one. If the project works in the main checkout, Ducky opens it in the tool that stays. If it works in a worktree, a tool cannot leave while it is the only one that has this worktree.
+- **Code.** The work in progress ends in the way that it started, and only the next work changes. You cannot choose **None** while a plan, a planned agent, a design or a workflow of the project still needs its pull request. The form names what must end first. An agent without a workflow keeps its commits in its worktree. To open its pull request, choose **GitHub** again. **Code** is one choice for the whole folder, so its other projects change too.
 - **An app.** Ducky checks that it can read the app. The project then has the tab **Crashes**, with the ANRs too.
+
+### Use a project without GitHub
+
+A folder that is not on GitHub works like any other project, until its last step. The bots write the code, review it, fix it and check it, and you get a finished branch on this Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/clock), which has only a Git folder and an agent tool.
+
+For example, you have a folder `clock` with a small web page. It was never pushed.
+
+1. Choose **Add project**, then the folder `clock`. **Code** is **None**. Under **Tasks**, choose **None** too. Choose **Add**.
+2. In the **Team** tab, create a bot that writes the code and one that reviews it. A **Chief of Staff** is needed only for the final check. In the **Workflow** tab, choose who reviews.
+3. In the **Overview** tab, choose **New work**. Write a title, such as "Show the time in two cities", and what the agent must do. Choose **Start**.
+4. The bot commits its work in a worktree of its own. The reviewers read it, their findings are fixed, and the Chief of Staff checks the result. All of this [happens in Ducky](#review-in-ducky-before-the-pull-request).
+5. You get one notification, and the task is in **Needs you** as **Finished on this Mac**. It has the name of the branch, its last commit, the files that changed and the answer of the final check.
+6. Choose **Open the folder** to try the work, or **Copy the branch name**. Then merge the branch yourself, for example with `git merge` in the main checkout.
+7. Within a minute, Ducky sees that the default branch of your folder contains the work, and the task is done. After another kind of merge, such as a squash, choose **Done** yourself. **Done** changes no file and no branch.
+
+What is different from a project on GitHub:
+
+- **Nobody pushes.** This is also true when the folder has an origin somewhere else. The prompts of the agents forbid it.
+- **The default branch** of your folder is the one of its origin, `main` or `master`. If it has none of them, it is the branch that was in use when you chose **None** for **Code**.
+- **A new worktree** starts from this default branch. If the folder has an origin that answers, it starts from the default branch there, unless yours already has all of it, or the two have no commit in common.
+- **There is no CI.** The bot that writes the code runs the checks of the project before it commits. The task says **No CI**, and never that CI passed.
+- **Ducky never merges**, and does not fix conflicts with the default branch.
+- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has the steps, the Chief of Staff and the costs, but not what counts merges and comments. The agent that [learns from the reviews](#learn-from-the-reviews) is not there either.
+- **A worktree is safe to remove** only when the default branch contains its work. After a squash, Ducky cannot tell, so the worktree stays in **Needs a look**.
+
+GitHub Issues needs GitHub for the code. The tasks can be in Asana, or you [write the work yourself](#write-the-work-yourself). For a task in Asana, **Done** ends the work in Ducky, and you complete the task there.
+
+If you push the folder to GitHub later, choose **GitHub** for **Code** in [its services](#change-the-services).
+
+### Write the work yourself
+
+Without a task list, **New work** in the **Overview** tab takes the place of a task. You write a title and a text, and choose the bot in the same form.
+
+- This text is the goal of the work. The agents of the review, of the fixes and of the final check read it too. It does not change after the start. To say more, send a message to the agent, or start another work.
+- The work has the same card and the same panel as a task, with its agents, its workflow and its result. It is under **Work** until it is done.
+- With GitHub for the code, the work ends in a pull request as usual. Its merge ends the work when a workflow follows it. Without a workflow, choose **Done** after the merge.
+- Ducky is not a task list. It keeps this text for one piece of work, not a list of ideas. The [Assistant](#start-with-an-assistant) writes the text of an idea in the conversation, and you copy it into **New work**.
+- A [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) needs tasks, so its conversation is not there. The Chief of Staff can still do the final check.
+- When you choose a task list later, the work in progress goes on until it is done.
+
+### Without an agent tool
+
+You can read the tasks, the pull requests and the crashes of the project. Everything that starts an agent is off, and says why. **Open Services** beside the reason leads to the choice of an agent tool.
 
 ### Pause a service
 
@@ -200,14 +244,14 @@ The page of a project has six tabs. Try them in the [sample project](http://127.
 
 | Tab          | What it has                                                                                                                                                                                              |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview** | **Needs you**, the progress of the plan, then **Ready to start**                                                                                                                                         |
+| **Overview** | **Needs you**, the progress of the plan, then **Ready to start**. Without a task list, it has [**Work**](#write-the-work-yourself)                                                                       |
 | **Tasks**    | The full [plan](#follow-a-plan-or-stop-it), then the other tasks. The name is **Subtasks** when you linked a parent task                                                                                 |
 | **Team**     | The [bots](#create-the-bots-of-a-project), each with [its cost and its main result](#compare-the-bots-of-a-project), then the agents. The finished agents are closed together at the end                 |
 | **Workflow** | [Which bot continues](#let-the-bots-continue-the-work-of-each-other) when another one finishes, the limits, and how an agent [learns from the reviews](#ask-an-agent-to-learn)                           |
 | **Results**  | [How the work goes, what each step and the Chief of Staff did](#see-how-the-work-of-a-project-goes), the [costs](#see-what-the-work-costs) and [**What the reviewers bring**](#what-the-reviewers-bring) |
 | **Code**     | The pull requests, then the [worktrees](#clean-up-one-project)                                                                                                                                           |
 
-A project that uses Play Console also has the tab [**Crashes**](#see-the-crashes-and-the-anrs).
+A project that uses Play Console also has the tab [**Crashes**](#see-the-crashes-and-the-anrs). A project without a task list does not have the tab **Tasks**, and one without a code service shows no pull requests.
 
 - **The plan** has a small card in **Overview**. It says how many steps are done. Its bar has one part for each step, and the words below say how many work, need you, wait or are ready to merge. **Open the plan** opens the full plan in **Tasks**. Without a plan, or when you refused it, there is no card.
 - **Ready to start** has at most five tasks that are **Ready**, in the same order as [**Up next**](#choose-projects). The tasks that a plan still has to do are not there, nor those whose step is done. A task that you left out, or that a stopped plan did not finish, can be there again. **All tasks** opens the tab **Tasks**.
@@ -218,7 +262,7 @@ A project that uses Play Console also has the tab [**Crashes**](#see-the-crashes
 
 The board shows the work of a project in columns. Choose **Board** beside the name of the project. Its number says how many items need you. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/browser/board).
 
-- The columns are **Needs you**, **Working**, **Waiting** and **Approved**. When nobody works on some open tasks, they are in one more column, **Open tasks**.
+- The columns are **Needs you**, **Working**, **Waiting** and **Approved**. The last one is for pull requests. When nobody works on some open tasks, they are in one more column, **Open tasks**.
 - Select a card to open its panel. To find a card, write in the filter above the columns.
 - To go back to the page of the project, choose any tab.
 - To go back to the list of projects, choose **Projects** in the sidebar. On a phone, the sidebar shows only its icons.
@@ -328,7 +372,7 @@ Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) f
 5. If the bot needs to know something else, such as a constraint, a file or a link, write it. You can leave it empty.
 6. To change something for this time only, open **Details**. It has the start, now or [later](#plan-an-agent-for-later), the orchestrator, the account, the model, the reasoning level, and the parent and subtask IDs. The bot does not change. The line of **Details** marks each choice that differs from the bot. If something there needs you, **Details** opens by itself.
 7. Choose **See the full prompts** to check what each agent will receive. There is one tab for each step. A prompt has the instructions of the bot, then yours. If it is too long, the form says by how much and does not start.
-8. Choose **Start**, followed by the name of the bot. Ducky creates an isolated worktree from `origin/HEAD` and starts the agent there. If the button is off, the reason is next to it.
+8. Choose **Start**, followed by the name of the bot. Ducky creates an isolated worktree from `origin/HEAD` and starts the agent there. In a project [without GitHub](#use-a-project-without-github), it starts from the default branch of the folder. If the button is off, the reason is next to it.
 
 Setup scripts and agent instructions can change local files. The task then shows [who works on it and since when](#see-where-a-task-is). Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
 
@@ -1128,7 +1172,7 @@ Each reviewer uses your subscription, and the task waits for it. A reviewer can 
 | `*.sql`          | Every SQL file, in any folder.                                      |
 | `!docs/`         | Takes this folder away. Without another kind of line, all is added. |
 
-- One reviewer always reviews, so that no pull request goes without a review. It is the first one of the kind **Reviewer**, or the first of the list. This also counts for one task, among the reviewers that you keep.
+- One reviewer always reviews, so that no work goes without a review. It is the first one of the kind **Reviewer**, or the first of the list. This also counts for one task, among the reviewers that you keep.
 - A renamed file counts with its old and its new name. A deleted file counts too. The number is the added and the removed lines together.
 - Ducky decides just before the first review, and again if the pull request gets a new commit before it. If GitHub does not give every file, all the reviewers start.
 - A skipped reviewer starts no agent and takes no place. Under **Steps**, the task says **Skipped: only documentation changed**, and offers **Start it anyway**.
@@ -1143,7 +1187,7 @@ If you go back to a release of Ducky without this setting, every reviewer starts
 
 By default, the pull request opens first and the bots review it on GitHub. A project can do it the other way around: the bots review and fix the work on this Mac, and GitHub gets one finished pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/songs/tasks).
 
-Open a project, choose **Workflow**, then **Where do the bots review?** under **A pull request opens**, or under **The work is committed** when it is **In Ducky first**. It is **On GitHub** until you change it.
+Open a project, choose **Workflow**, then **Where do the bots review?** under **A pull request opens**, or under **The work is committed** when it is **In Ducky first**. It is **On GitHub** until you change it. In a project [without GitHub](#use-a-project-without-github), the bots always review in Ducky, and no pull request follows.
 
 |                            | On GitHub                                                      | In Ducky first                                                |
 | -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -1199,7 +1243,7 @@ A finding about a secret stays **Open** after its fix, because the secret is sti
 
 ### Choose how many bots review a pull request
 
-Open a project, choose **Workflow**, then **Reviewers for one pull request**, from 1 to 10. It is 6 until you change it.
+Open a project, choose **Workflow**, then **Reviewers for one task**, from 1 to 10. It is 6 until you change it.
 
 - When **A pull request opens** has this number of bots, it is full. Remove a bot, or choose a higher number.
 - You cannot choose a number below the bots that are there. The menu says how many to remove first.
@@ -1247,7 +1291,7 @@ The instructions of the Assistant cover four uses:
 - **Find ideas.** It proposes a few, and says what each one is worth.
 - **Answer questions across tasks.** It says which task, pull request or file each answer comes from.
 - **Read outside context**, such as a page, a document or a task that you name. It looks for another one only when you ask.
-- **Turn an idea into a task.** It first looks for one that already covers the idea.
+- **Turn an idea into a task.** It first looks for one that already covers the idea. Without a task list, it writes the text here and creates nothing.
 
 ### Start a conversation
 
@@ -1754,11 +1798,11 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 
 A worktree is a copy of a project where an agent works. Open **Worktrees** to choose the ones to clean and the ones to keep. The page lists every worktree of the projects in Ducky, including the ones without an agent. Ducky checks them when you open the page, then every five minutes. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
 
-| Section            | What it holds                                                                                                                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ready to clean** | All its work is on GitHub, no agent is running, and its task or pull request is finished or nobody worked there for seven days                                                                |
-| **Needs a look**   | Its work is finished or had no activity for seven days, but some files are not committed or some commits are not on GitHub. Or Ducky could not check everything. Or its folder is gone        |
-| **In use**         | An agent is running or waiting there, there was activity in the last seven days, its task or pull request is open, Ducky never removes it, such as the main checkout, or you chose to keep it |
+| Section            | What it holds                                                                                                                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ready to clean** | All its work is on GitHub, or in the default branch for a project [without GitHub](#use-a-project-without-github), no agent is running, and its task or pull request is finished or nobody worked there for seven days |
+| **Needs a look**   | Its work is finished or had no activity for seven days, but some files are not committed or some commits are not on GitHub. Or Ducky could not check everything. Or its folder is gone                                 |
+| **In use**         | An agent is running or waiting there, there was activity in the last seven days, its task or pull request is open, Ducky never removes it, such as the main checkout, or you chose to keep it                          |
 
 **Needs a look** and **In use** are closed when you open the page. Click one to open it. Each row has the title of its task, or else of its pull request, its agent or its branch. Below, it says why the worktree is in this section and what you can do. **Details** has the path, the branch, the commit, the files, the agents and the pull request.
 

@@ -317,7 +317,7 @@ test("A workflow of its own compares the same bots, also with other names", () =
   };
   places = done({ type: "here", edit }, places).after;
   assert.deepEqual(standing(app, places, facts)!.workflow, [
-    { what: "Reviewers for one pull request", before: "4", after: "5" },
+    { what: "Reviewers for one task", before: "4", after: "5" },
   ]);
 });
 

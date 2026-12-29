@@ -45,6 +45,9 @@ export const questions = 23;
 
 const shortPrompt = 8192;
 
+// The same until projects without a service, whose prompts have the text of the owner.
+const longPrompt = 9216;
+
 // The first format that can read each prompt of a launch or of the steps of a task.
 const promptsSince = (value: unknown): number =>
   typeof value !== "object" || value === null
@@ -53,15 +56,20 @@ const promptsSince = (value: unknown): number =>
         0,
         ...Object.entries(value).map(([key, part]) =>
           key === "prompt" && typeof part === "string"
-            ? part.length > shortPrompt
-              ? questions
-              : 0
+            ? part.length > longPrompt
+              ? onThisMac
+              : part.length > shortPrompt
+                ? questions
+                : 0
             : promptsSince(part),
         ),
       );
 
 // Until this format, no agent said how a task without a pull request ended.
 export const endings = 24;
+
+// Until this format, every project had an agent tool, a list of tasks and a code service.
+export const onThisMac = 25;
 
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
@@ -107,7 +115,8 @@ export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
   return (
     promptsSince(launch) <= format &&
     ((!designer && !undesigned) || format >= designs) &&
-    (!workflow?.local || format >= local) &&
+    (!workflow?.local ||
+      format >= (workflow.local.stays ? onThisMac : local)) &&
     [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
       knowsUse(format, use),
     )
@@ -122,7 +131,7 @@ type Steps = {
   design?: unknown;
   review?: (string | { profile: ProfileId })[];
   final?: unknown;
-  local?: unknown;
+  local?: { stays?: true };
 };
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
@@ -131,7 +140,7 @@ const stepsSince = (steps: Steps = {}) => {
   const { design, review = [], final, local: inDucky } = steps;
   return Math.max(
     design ? designs : 0,
-    inDucky ? local : 0,
+    inDucky ? (inDucky.stays ? onThisMac : local) : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
     promptsSince(steps),

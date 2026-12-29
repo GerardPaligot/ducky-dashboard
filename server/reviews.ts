@@ -1,5 +1,6 @@
 // What the agents of a review in Ducky read, and what they send: a reviewer its findings,
 // and who fixes them one answer for each.
+import { forkHere } from "./orchestrators/index.ts";
 import { pullAt } from "../shared/links.ts";
 import { privateNames, tasksIn } from "../services/index.ts";
 import { randomBytes } from "node:crypto";
@@ -223,11 +224,13 @@ async function readChange(
   const start =
     commit === run.local!.commit
       ? known!
-      : await git.mergeBase(
-          project.sourceId,
-          "refs/remotes/origin/" + base,
-          commit,
-        );
+      : run.next.local?.stays
+        ? ((await forkHere(git, project.sourceId, commit))?.start ?? known!)
+        : await git.mergeBase(
+            project.sourceId,
+            "refs/remotes/origin/" + base,
+            commit,
+          );
   const files = await readFiles(git, project.sourceId, start, commit);
   return { start, files };
 }
@@ -296,8 +299,12 @@ export async function describeReview(
       ...{ commit, base: run.local!.base, startsAt: change?.start },
       files:
         change?.files ??
-        `Ducky could not list them. Compare with origin/${run.local!.base} yourself.`,
-      pullRequest: run.pull ?? "None yet.",
+        `Ducky could not list them. Compare with ${run.next.local?.stays ? "" : "origin/"}${run.local!.base} yourself.`,
+      pullRequest:
+        run.pull ??
+        (run.next.local?.stays
+          ? "None. This work stays on this Mac."
+          : "None yet."),
       earlierFindings: ducky.local.findings(run.id).map(describeFinding),
       ...{ data, how: howToReview },
       only: `This key opens ${reviewPath} and nothing else.`,

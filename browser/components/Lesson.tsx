@@ -191,7 +191,7 @@ function Proposals({
             Close
           </button>
         </div>
-        <Reason>{problem}</Reason>
+        <Reason projectId={project?.id}>{problem}</Reason>
         <small className="muted block">
           <b className="name">Close</b> drops the proposals and applies nothing,
           and you cannot undo it. The rules that you refused stay refused. The

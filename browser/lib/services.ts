@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { shownServices } from "../../services/index.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
@@ -99,3 +100,7 @@ export const crashProject = (
 
 export const usesCrashes = ({ projects = [] }: Snapshot) =>
   projects.some((p) => p.services.crashes);
+
+// Not once every project ends its work on this Mac.
+export const usesCode = ({ projects = [] }: Snapshot) =>
+  !projects.length || projects.some(hasCode);

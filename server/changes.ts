@@ -2,14 +2,21 @@ import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type AgentChanges, type FilePatch } from "../shared/schema/changes.ts";
 import { type Git } from "./git.ts";
-import { defaultBranch } from "./orchestrators/index.ts";
+import { defaultBranch, forkHere } from "./orchestrators/index.ts";
 
 const fileLimit = 300;
 
 const patchLimit = 200_000;
 
-async function locate(git: Git, cwd: string) {
+async function locate(git: Git, cwd: string, alone = false) {
   const root = await git.topFolder(cwd);
+  if (alone) {
+    const fork = await forkHere(git, root, "HEAD");
+    return {
+      ...{ root, commit: fork?.start ?? "HEAD" },
+      base: fork?.base ?? "the last commit",
+    };
+  }
   const branch = await defaultBranch(git, root);
   // Without a default branch, only work that is not committed can be shown.
   const commit = branch ? await git.mergeBase(root, branch) : "HEAD";
@@ -39,8 +46,10 @@ const states = { A: "added", D: "deleted" } as const;
 export async function readChanges(
   git: Git,
   cwd: string,
+  // Its folder has no code service.
+  alone?: boolean,
 ): Promise<AgentChanges> {
-  const { root, commit, base } = await locate(git, cwd);
+  const { root, commit, base } = await locate(git, cwd, alone);
   const [changed, totals, created] = await Promise.all([
     git.statusSince(root, commit),
     git.linesSince(root, commit),
@@ -77,8 +86,9 @@ export async function readPatch(
   git: Git,
   cwd: string,
   path: string,
+  alone?: boolean,
 ): Promise<FilePatch | undefined> {
-  const { root, commit } = await locate(git, cwd);
+  const { root, commit } = await locate(git, cwd, alone);
   let patch = await git.patchSince(root, commit, path);
   if (!patch) {
     if (!(await git.untracked(root)).includes(path)) return;

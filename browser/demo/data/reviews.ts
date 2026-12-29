@@ -1,3 +1,4 @@
+import { review as alone } from "./alone.ts";
 import { countFindings, secretNote } from "../../../shared/local.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -339,6 +340,7 @@ export const reviews = new Map<string, TaskReview>(
 );
 
 reviews.set(...largest);
+reviews.set(...alone);
 
 export const runs = started.map(
   ({ id, pull, reviewers, sends, state, task }): ShownRun => {

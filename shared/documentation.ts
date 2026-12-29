@@ -1,3 +1,4 @@
+import { readBase } from "./base.ts";
 import { codeOf, type Code } from "../services/index.ts";
 import { afterPush } from "./publish.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
@@ -15,10 +16,10 @@ const onlyIt =
 
 const correctFirst = "Correct a text that exists before you add a new one.";
 
-const compareIt = ({ command }: Code) => [
+const compareIt = (code: Code) => [
   "Read the description of the pull request and its task, if any.",
   // A workflow has its prompts approved before the pull request and its base exist.
-  `Read its base branch with ${command} and fetch it. Look only at what the pull request changes since their merge base.`,
+  `${readBase(code)} Look only at what the pull request changes since their merge base.`,
   findIt,
 ];
 

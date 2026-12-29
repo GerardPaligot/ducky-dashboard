@@ -76,6 +76,8 @@ export interface AgentsWords {
 export interface CodeWords {
   // Its ID on the page.
   id: string;
+  // It stands for no service: the work stays on this Mac.
+  none?: true;
   // Where its site begins.
   home: string;
   // The keys of its failed reads in the snapshot. `account` is for not knowing who the
@@ -150,6 +152,8 @@ export interface TasksWords {
   // What the page calls the service of this role, and its ID there.
   id: string;
   label: string;
+  // It stands for no list: the owner writes the goal of each piece of work in Ducky.
+  own?: true;
   // Where its site begins.
   home: string;
   // The key of its failed reads in the snapshot, and their name in the menu.

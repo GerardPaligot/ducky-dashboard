@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { ChevronRight, CopyPlus, Plus, Users } from "lucide-react";
 import { useId, useState } from "react";
 import { byCost } from "../../shared/costs.ts";
@@ -39,7 +40,7 @@ export const ProjectBots = ({ project }: { project: DuckyProject }) =>
   ) : (
     <>
       <CountedBots project={project} />
-      <Reviewers project={project} />
+      {hasCode(project) && <Reviewers project={project} />}
     </>
   );
 
@@ -194,7 +195,8 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
   const { report } = useDucky();
   const implementer = useSuggested(project, "implementer");
   const reviewer = useSuggested(project, "reviewer");
-  const commenting = useCommenter(project.id, true);
+  const posts = hasCode(project);
+  const commenting = useCommenter(project.id, posts);
   const both = [implementer, reviewer];
   const change = useBotChange(() => report("Two bots created"));
   const bots = both.flatMap(({ bot }) => (bot ? [bot] : []));
@@ -212,7 +214,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
             <b>
               <BotTag bot={look} />
             </b>
-            <Uses kind={kind} />
+            <Uses kind={kind} stays={!posts} />
             <small className="block muted wrap-anywhere">
               <SetupLine choice={choice} />
             </small>
@@ -220,7 +222,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
             {(choice.problem || choice.changed) && (
               <AgentFields choice={choice} />
             )}
-            {canReview(kind) && <CommenterNote {...commenting} />}
+            {posts && canReview(kind) && <CommenterNote {...commenting} />}
           </fieldset>
         ))}
       </div>

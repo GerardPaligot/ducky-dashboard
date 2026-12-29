@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useIsFetching } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
@@ -174,7 +175,9 @@ function Start({
   return (
     <section className="follow-start" aria-label={name}>
       <h3>{name}</h3>
-      {repository && <Readers source={source} repository={repository} />}
+      {repository && hasCode({ repository }) && (
+        <Readers source={source} repository={repository} />
+      )}
       <ul>
         {team.bots.map((bot) => {
           const { id, keep } = start.bots.find((b) => b.from === bot.id)!;

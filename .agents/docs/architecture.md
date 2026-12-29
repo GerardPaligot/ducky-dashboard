@@ -47,6 +47,7 @@ Ducky uses a service for a role. The four roles are **agents**, **tasks**, **cod
 - `services/<folder>/index.ts` is the half for the page and the server. It has only words, IDs and addresses. `services/contract.ts` has its contract. Use only `import type` in both for the files of Ducky. The only other import is `zod`.
 - `services/<folder>/server.ts` is the half that runs commands. `server/sources/roles.ts` has its contract, except for the agents, where it is `Orchestrator` in `server/orchestrators/index.ts`. The page never loads this half.
 - `services/index.ts` is the only list. Its functions find the service: `tasksOf` and `codeOf` by the form of an ID, `tasksIn` by the list of a project, `toolOf` by an agent tool, `crashesOf` by an app.
+- `services/none/` answers for a role that [a project does not have](flows/alone.md). It is not in this list, because it is no service.
 - What only some services can do is an optional part of the contract, such as `completes` or `stop`. The page asks if the part is there. It never compares a name.
 - `services/names.test.ts` fails when a file of `browser/`, `server/` or `shared/` names a service, reads its addresses, starts its command or compares its ID. The tests, their data and the demo are free to. The list `allowed` in this test says which other files may, and why.
 
@@ -88,8 +89,8 @@ Every page, phone and minute check shares one refresh:
 
 ## Decisions
 
-- **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue. Only `owns` of each service reads this form.
-- **A project says which [services](flows/services.md) it uses.** `ProjectServices` has one entry for each role: agents, tasks, code and crashes. The page, the reads and the routes take the service from there, never from a setting for everybody.
+- **Each project names its own task source**: an Asana project or parent task, the GitHub Issues of its repository, or [what the owner writes](flows/alone.md). The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue, and `work:` starts the text of the owner. Only `owns` of each service reads this form.
+- **A project says which [services](flows/services.md) it uses.** `ProjectServices` has one entry for each role: agents, tasks, code and crashes. Each one is optional: [without it](flows/alone.md), the rest still works. The page, the reads and the routes take the service from there, never from a setting for everybody.
 - **A project is in Ducky because the owner added its [folder](flows/folders.md).** Paseo and Orca can know other projects. Nothing about them reaches the page.
 - **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The last answers of a [paused service](flows/services.md#a-pause) are the exception, because nothing reads them again after a restart. The files of `server/storage/` say what.
 - **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `keepInventories` keeps the last answers of the agent tools and `server/orchestrators/memory.ts` those of Git, until Ducky stops and for reading only. An action uses `directory()`, which has only fresh answers and asks only the tools that a project uses. With `"every"`, it asks all of them. A launch, a message, a merge and a cleanup need this, because the owner can start an agent in any tool. So does the form where the owner chooses the tools (`everyTool`). `server/linked.ts` decides if a linked project is shown, blocked or gone.

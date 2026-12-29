@@ -1,32 +1,39 @@
 import { chooseTools } from "../shared/services.ts";
 import { createHash, randomUUID } from "node:crypto";
+import { basename } from "node:path";
 import {
   type DuckyProject,
   type ProjectRequest,
 } from "../shared/schema/projects.ts";
 import {
+  hasCode,
   ownsTask,
   taskRepository,
   sameSource,
   shortName,
 } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
+import { folderRepository } from "../services/none/index.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import {
   examine,
   isGone,
+  noOrigin,
   openMain,
   register,
   toolsFor,
   workspacesOf,
 } from "./folders.ts";
+import { type Git } from "./git.ts";
 import { notListed, unknownProject } from "./messages.ts";
 import {
   defaultBranch,
+  noDefaultBranch,
+  withLocalDefaults,
   sourceRef,
   type Catalog,
 } from "./orchestrators/index.ts";
-import { chosenFor } from "./project-services.ts";
+import { chosenFor, whyMisplaced } from "./project-services.ts";
 import { ok, refuse } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 
@@ -65,20 +72,30 @@ export async function bindProject(
   device: boolean,
 ) {
   const { orchestrators } = services;
+  // The project is not there yet, so nothing else knows that its code stays here.
+  const startAt = (git: Git, root: string) =>
+    defaultBranch(
+      withLocalDefaults(git, () => "code" in data && data.code === "none"),
+      root,
+    );
+  const isIn = (root: string) => projects.enabled().has(root);
   let catalog = await directory();
   const folder = await examine(services.git, catalog, data.sourceId, {
     home: services.home,
     device,
     added: projects.enabled(),
   });
-  const { root, repository } = folder;
+  const { root } = folder;
   const tools = toolsFor(catalog, orchestrators, folder);
   const missing = tools.filter(
     (t) => !t.known && data.orchestrators.includes(t.id),
   );
   const problem = missing.find((t) => t.problem)?.problem;
   if (problem) return refuse(409, problem + " Nothing was changed.");
-  if (!missing.length && !tools.some((t) => t.known))
+  const isIdle = "agents" in data && data.agents === "none";
+  if (isIdle && data.orchestrators.length)
+    return refuse(400, "Choose the agent tools, or None.");
+  if (!isIdle && !missing.length && !tools.some((t) => t.known))
     return notListed(catalog, chooseTools(), 400);
   const add = async () => {
     if (!missing.length) return folder.source!;
@@ -97,9 +114,17 @@ export async function bindProject(
     return ok();
   }
   const { app, tasks } = data;
-  const wanted = data.orchestrators.length ? data.orchestrators : undefined;
+  const isAlone = data.code === "none";
+  if (!isAlone && !folder.repository) return refuse(400, noOrigin());
+  const repository =
+    isAlone || !folder.repository ? folderRepository(root) : folder.repository;
+  const refused = whyMisplaced(root, repository, tasks);
+  if (refused) return refuse(409, refused);
+  const wanted =
+    isIdle || data.orchestrators.length ? data.orchestrators : undefined;
+  const base = isAlone ? await services.git.localDefault(root) : undefined;
   const chosen = (known?: DuckyProject) =>
-    chosenFor(known, repository, { app, tasks, tools: wanted });
+    chosenFor(known, { base, repository }, { app, tasks, tools: wanted });
   const usable = tools
     .filter(
       (t) =>
@@ -119,25 +144,58 @@ export async function bindProject(
   const existing = current.find(
     (p) => p.sourceId === root && sameSource(p.tasks, tasks),
   );
+  const differs = (p: DuckyProject) => hasCode(p) === isAlone;
+  if (
+    current.some(
+      (p) =>
+        p.sourceId === root && differs(p) && (p !== existing || isIn(root)),
+    )
+  )
+    return refuse(
+      409,
+      "Code is one choice for the whole folder, and another choice is in use. Change it in the services of its project." +
+        " Nothing was changed.",
+    );
   const stale =
-    existing && isGone(existing, repository, workspaces) ? existing : undefined;
+    existing && (differs(existing) || isGone(existing, repository, workspaces))
+      ? existing
+      : undefined;
   // A missing workspace may only be hidden by the tool that did not answer.
   if (stale && catalog.errors.length) return notListed(catalog, "");
   if (existing && !stale) {
     const same =
       "workspaceId" in data
-        ? existing.workspaceId === data.workspaceId
+        ? isIdle || existing.workspaceId === data.workspaceId
         : existing.workspaceName === data.workspaceName;
     if (!same) return refuse(409, tasksIn(tasks).taken.linked);
     if (app && app !== existing.services.crashes?.app)
       await services.checkApp(app);
-    await add();
+    const source = await add();
+    // It can have had no agent tool, and a tool does not list each main checkout.
+    if (
+      !isIdle &&
+      existing.workspaceId === root &&
+      !reached().some((w) => w.id === root)
+    )
+      await openMain(
+        orchestrators.filter((o) => usable.includes(o.id)),
+        source,
+        directory,
+      );
     const project = { ...existing, services: chosen(existing) };
     projects.rebind(project);
     projects.enable(root);
     return ok({ project });
   }
-  if ("workspaceId" in data) {
+  if (isIdle) {
+    if (!("workspaceId" in data) || data.workspaceId !== root)
+      return refuse(
+        400,
+        "A project without an agent tool uses the main checkout of its folder.",
+      );
+    if (current.some((p) => p.workspaceId === root && p.id !== stale?.id))
+      return refuse(409, "This workspace already has a project.");
+  } else if ("workspaceId" in data) {
     // The main checkout may not be open in a tool yet.
     if (
       data.workspaceId !== root &&
@@ -172,18 +230,24 @@ export async function bindProject(
           unknownProject(data.orchestrator, catalog),
       );
   }
-  const base =
-    "workspaceId" in data ? undefined : await defaultBranch(services.git, root);
-  if (base === null)
-    return refuse(400, "Set origin/HEAD or use the main checkout.");
+  const start =
+    "workspaceId" in data ? undefined : await startAt(services.git, root);
+  if (start === null)
+    return refuse(
+      400,
+      isAlone
+        ? noDefaultBranch(false)
+        : "Set origin/HEAD or use the main checkout.",
+    );
   const { name = shortName(repository) } = await services.checkTasks({
     ...{ repository, tasks },
   });
   if (app) await services.checkApp(app);
 
-  const source = await add();
   let workspace;
-  if ("workspaceId" in data)
+  if (isIdle) workspace = { id: root, name: basename(root) };
+  else if ("workspaceId" in data) {
+    const source = await add();
     workspace =
       reached().find((w) => w.id === data.workspaceId) ??
       (await openMain(
@@ -191,7 +255,8 @@ export async function bindProject(
         source,
         directory,
       ));
-  else {
+  } else {
+    const source = await add();
     const slug = createHash("sha256")
       // A tool can start from an existing branch of the same name instead of the base.
       .update(
@@ -203,7 +268,7 @@ export async function bindProject(
       .find((o) => o.id === data.orchestrator)!
       .createWorkspace(
         sourceRef(source, data.orchestrator)!,
-        base!,
+        start!,
         "ducky/" + slug,
         data.workspaceName,
       );

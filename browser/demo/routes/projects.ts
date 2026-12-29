@@ -10,13 +10,23 @@ import {
 } from "../../../shared/schema/services.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
-import { type FoundList, type Task } from "../../../shared/schema/tasks.ts";
 import {
+  type FoundList,
+  type Task,
+  type TaskSource,
+} from "../../../shared/schema/tasks.ts";
+import {
+  hasCode,
+  hasList,
   inProject,
   isParentTask,
+  isRepositoryList,
+  isWritten,
   sameSource,
   shortName,
 } from "../../../shared/tasks.ts";
+import { tasksIn } from "../../../services/index.ts";
+import { folderRepository } from "../../../services/none/index.ts";
 import { folders } from "../data/folders.ts";
 import { asanaProjects, pantry, parentTasks, tools } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
@@ -192,15 +202,82 @@ function remove(sourceId: string) {
   }));
 }
 
+const unchanged = " Nothing was changed.";
+
+export const noOrigin =
+  "This repository has no GitHub origin. Set the remote origin to its GitHub address, or choose None for Code.";
+
+// The repository of a project after a choice of code.
+function repositoryFor(sourceId: string, code?: "none") {
+  if (code) return folderRepository(sourceId);
+  const { repository } = checkouts().find((s) => s.id === sourceId) ??
+    folders.find((f) => f.id === sourceId) ?? { repository: undefined };
+  if (!repository) throw new Refusal(409, noOrigin + unchanged);
+  return repository;
+}
+
+function checkTasks(repository: string, all: TaskSource[]) {
+  const wrong = all.find(
+    (tasks) => isRepositoryList(tasks) && !hasCode({ repository }),
+  );
+  if (wrong)
+    throw new Refusal(
+      409,
+      `The tasks in ${tasksIn(wrong).label} need the code there too. Choose None or another service for Tasks.${unchanged}`,
+    );
+}
+
+const nameOf = (tasks: TaskSource, repository: string) =>
+  hasList({ tasks }) && tasks.id
+    ? search(tasks.id)[0].name
+    : shortName(repository);
+
+type LinkRequest = Extract<ProjectRequest, { tasks: unknown }>;
+
+// What the server refuses before it changes anything.
+function checkLink({ agents, code, sourceId, tasks, ...rest }: LinkRequest) {
+  checkTasks(repositoryFor(sourceId, code), [tasks]);
+  const { projects, sources } = read();
+  const isAdded = sources!.some((s) => s.id === sourceId);
+  const own = projects!.filter((p) => p.sourceId === sourceId);
+  const linked = own.find((p) => sameSource(p.tasks, tasks));
+  if (own.some((p) => hasCode(p) === !!code && (p !== linked || isAdded)))
+    throw new Refusal(
+      409,
+      "Code is one choice for the whole folder, and another choice is in use. Change it in the services of its project." +
+        unchanged,
+    );
+  if (!agents || linked) return;
+  if (!("workspaceId" in rest) || rest.workspaceId !== sourceId)
+    throw new Refusal(
+      400,
+      "A project without an agent tool uses the main checkout of its folder.",
+    );
+  if (own.some((p) => p.workspaceId === sourceId))
+    throw new Refusal(409, "This workspace already has a project.");
+}
+
 // Links tasks to a workspace, and makes the workspace when it is a new one.
-function link(
-  request: Extract<ProjectRequest, { tasks: unknown }>,
-): DuckyProject {
-  const { app, orchestrators, sourceId, tasks } = request;
+function link(request: LinkRequest): DuckyProject {
+  const { agents, app, code, orchestrators, sourceId, tasks } = request;
+  const chosen = {
+    agents: {
+      tools: agents || orchestrators.length ? orchestrators : undefined,
+    },
+    crashes: app ? { app } : undefined,
+  };
   const linked = read().projects!.find(
     (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
   );
-  if (linked) return linked;
+  if (linked) {
+    const project = {
+      ...linked,
+      services: { ...linked.services, ...chosen },
+    };
+    save(project);
+    return project;
+  }
+  const repository = repositoryFor(sourceId, code);
   const source = read().sources!.find((p) => p.id === sourceId)!;
   const existing =
     "workspaceId" in request &&
@@ -216,20 +293,17 @@ function link(
       sourceId,
       workspaceId: workspace.id,
       workspaceName: workspace.name,
-      tasks,
-      name: tasks.id ? search(tasks.id)[0].name : shortName(source.repository!),
-      repository: source.repository!,
+      ...{ tasks, repository },
+      name: nameOf(tasks, repository),
     },
-    {
-      agents: { tools: orchestrators.length ? orchestrators : undefined },
-      crashes: app ? { app } : undefined,
-    },
+    chosen,
   );
   change((old) => ({
     ...old,
     projects: [...old.projects!, project],
     sources: old.sources!.map((p) =>
-      p.id === sourceId && !existing
+      // Only a tool has workspaces.
+      p.id === sourceId && !existing && !agents
         ? {
             ...p,
             workspaceCount: p.workspaceCount + 1,
@@ -256,56 +330,77 @@ function checkApp(app?: string) {
     );
 }
 
-function changeServices({ app, projectId, tasks, tools }: ServicesRequest) {
+// Refuses while Ducky works on what needs the task list or the code of these projects.
+function checkHeld(ids: string[], needs: "code" | "tasks") {
+  const { plans, workflows } = read();
+  const isFree = (taskId?: string) =>
+    needs === "tasks" && !!taskId && isWritten(taskId);
+  const held = [
+    ...plans!.list
+      .filter(
+        ({ request: { projectId, taskId } }) =>
+          ids.includes(projectId) && !isFree(taskId),
+      )
+      .map((p) => `the planned agent of “${p.title}”`),
+    ...workflows!.runs
+      .filter(
+        (r) =>
+          ids.includes(r.projectId) &&
+          !r.dismissed &&
+          r.state.kind !== "stopped" &&
+          !isFree(r.taskId) &&
+          !(needs === "code" && r.local?.stays),
+      )
+      .map((r) => `the workflow of “${r.title}”`),
+  ];
+  if (held.length)
+    throw new Refusal(
+      409,
+      `${needs === "code" ? "Code" : "The task list"} cannot change while Ducky works on it. End this first: ${held.join(", ")}.${unchanged}`,
+    );
+}
+
+function changeServices(request: ServicesRequest) {
+  const { app, code, projectId, tasks, tools } = request;
   const project = projectOf(projectId);
   const { services, sourceId } = project;
-  const { plans, projects, workflows } = read();
-  if (!sameSource(project.tasks, tasks)) {
-    const held = [
-      ...plans!.list
-        .filter((p) => p.request.projectId === projectId)
-        .map((p) => `the planned agent of “${p.title}”`),
-      ...workflows!.runs
-        .filter(
-          (r) =>
-            r.projectId === projectId &&
-            !r.dismissed &&
-            r.state.kind !== "stopped",
-        )
-        .map((r) => `the workflow of “${r.title}”`),
-    ];
-    if (held.length)
-      throw new Refusal(
-        409,
-        `The task list cannot change while Ducky works on it. End this first: ${held.join(", ")}. Nothing was changed.`,
-      );
-    if (
-      projects!.some(
-        (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
-      )
-    )
-      throw new Refusal(
-        409,
-        "Another project of this folder already has these tasks. Choose others. Nothing was changed.",
-      );
-  }
+  const others = read().projects!.filter(
+    (p) => p.sourceId === sourceId && p.id !== projectId,
+  );
+  const isSame = sameSource(project.tasks, tasks);
+  const movesCode = hasCode(project) === !!code;
+  if (!isSame) checkHeld([projectId], "tasks");
+  if (movesCode) checkHeld([projectId, ...others.map((p) => p.id)], "code");
+  if (others.some((p) => sameSource(p.tasks, tasks)))
+    throw new Refusal(
+      409,
+      "Another project of this folder already has these tasks. Choose others." +
+        unchanged,
+    );
+  const repository = movesCode
+    ? repositoryFor(sourceId, code)
+    : project.repository;
+  checkTasks(repository, [tasks, ...others.map((p) => p.tasks)]);
   if (app !== services.crashes?.app) checkApp(app);
   add({ sourceId, orchestrators: tools });
   save({
-    ...project,
-    tasks,
-    name: sameSource(project.tasks, tasks)
-      ? project.name
-      : tasks.id
-        ? search(tasks.id)[0].name
-        : shortName(project.repository),
+    ...{ ...project, repository, tasks },
+    name: isSame ? project.name : nameOf(tasks, repository),
     services: {
       ...services,
       agents: { tools },
       tasks: { source: tasks },
+      code: movesCode ? { repository } : services.code,
       crashes: app ? { ...services.crashes, app } : undefined,
     },
   });
+  // The projects of a folder share their worktrees, so they have the same code.
+  if (movesCode)
+    for (const other of others)
+      save({
+        ...{ ...other, repository },
+        services: { ...other.services, code: { repository } },
+      });
 }
 
 export const projects: Route[] = [
@@ -324,6 +419,7 @@ export const projects: Route[] = [
     path: "/api/projects",
     answer({ value }: Call<ProjectRequest>) {
       if ("tasks" in value) {
+        checkLink(value);
         checkApp(value.app);
         add(value);
         return { project: link(value) };

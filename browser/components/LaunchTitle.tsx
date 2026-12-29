@@ -40,7 +40,7 @@ export function LaunchTitle({
   const item = number
     ? "#" + number
     : task
-      ? taskLabel(task.id)
+      ? !draft?.writes && taskLabel(task.id)
       : entry?.kind === "PR"
         ? "#" + entry.value.number
         : entry?.kind === "Issue" && crashesOf(entry.value.app).name;
@@ -51,7 +51,9 @@ export function LaunchTitle({
           ? `Fix ${repair.branch}`
           : lessons
             ? "Write the accepted rules"
-            : from?.title}
+            : draft?.writes
+              ? "New work"
+              : from?.title}
       </Dialog.Title>
       <p className="place">
         {[

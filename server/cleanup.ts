@@ -1,3 +1,4 @@
+import { folderRepository } from "../services/none/index.ts";
 import { codeName, toolOf } from "../services/index.ts";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
@@ -28,6 +29,7 @@ import {
   real,
   type Catalog,
   type Source,
+  countHere,
 } from "./orchestrators/index.ts";
 import {
   readOwners,
@@ -384,6 +386,13 @@ async function readMissing(
   if (facts.problem) facts.problem += restoreIt;
 }
 
+// The same for a folder without a code service, where only the default branch counts.
+function readCommitsHere(git: Git, root: string, facts: Facts) {
+  const { head, branch } = facts;
+  if (branch) facts.names = [branch];
+  return countHere(git, root, head);
+}
+
 // How many commits the last fetch did not see. The code service decides later.
 async function readCommits(
   git: Git,
@@ -579,7 +588,10 @@ async function checkRepository(
   const { ducky, catalog, assignments, linked, folders, unlisted } = context;
   const { services } = ducky;
   const { git } = services;
-  const { repository } = source.project;
+  const { alone } = source;
+  const repository =
+    source.project.repository ??
+    (alone ? folderRepository(source.project.id) : undefined);
   const down = [...catalog.errors];
   const managers = new Map<string, NonNullable<Facts["manager"]>>();
   const owned = await Promise.all(
@@ -666,12 +678,10 @@ async function checkRepository(
         .committedAt(root, row.head)
         .then((seconds) => seconds * 1000)
         .catch(() => undefined);
-      facts.commits = await readCommits(
-        git,
-        root,
-        base,
-        upstreams,
-        facts,
+      facts.commits = await (
+        alone
+          ? readCommitsHere(git, root, facts)
+          : readCommits(git, root, base, upstreams, facts)
       ).catch(() => {
         facts.problem ??= unreadable(facts);
         return undefined;
@@ -747,6 +757,7 @@ async function checkRepository(
       path: facts.path,
       root,
       missing,
+      alone: alone || undefined,
       project: source.project.name,
       sourceIds,
       main: facts.main,
@@ -912,7 +923,10 @@ function refusal(row: Checked, { head, group }: WorktreeRemoval) {
   }
   if (row.note) return row.note;
   if (row.files) return "It has files that are not committed.";
-  if (row.commits) return `It has commits that are not on ${codeName()}.`;
+  if (row.commits)
+    return row.alone
+      ? "It has commits that are not in the default branch."
+      : `It has commits that are not on ${codeName()}.`;
   if (row.pr) return "Its pull request is open.";
   if (row.doubt) return row.doubt;
   return group === "recent" ? usedThisHour : usedThisWeek;

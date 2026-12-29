@@ -264,6 +264,31 @@ both("What a test asks about a repository", async (side) => {
   return answers;
 });
 
+both(
+  "The default branch of a folder without origin",
+  async (side) => {
+    const { git } = side;
+    const root = side.at("app");
+    side.init(root);
+    const answers: Answers = { empty: await git.localDefault(root) };
+    side.save(root, { "one.txt": "one\n" });
+    side.addWorktree(root, side.at("tree"), { create: "topic" });
+    answers.main = await git.localDefault(side.at("tree"));
+    side.branch(root, "master");
+    answers.both = await git.localDefault(root);
+    side.checkout(root, "master");
+    side.deleteRef(root, "refs/heads/main");
+    answers.master = await git.localDefault(root);
+    side.renameBranch(root, "trunk");
+    answers.other = await git.localDefault(side.at("tree"));
+    side.checkout(root, { detach: "HEAD" });
+    answers.detached = await git.localDefault(root);
+    return answers;
+  },
+  ({ main, master, other }) =>
+    assert.deepEqual([main, master, other], ["main", "master", "trunk"]),
+);
+
 both("The branches, and what they have", async (side) => {
   const { github, root, tree } = project(side);
   const { git } = side;
@@ -737,6 +762,7 @@ const calls: {
   originUrl: (git, cwd) => git.originUrl(cwd),
   worktrees: (git, cwd) => git.worktrees(cwd),
   defaultBranch: (git, cwd) => git.defaultBranch(cwd),
+  localDefault: (git, cwd) => git.localDefault(cwd),
   originBranches: (git, cwd) => git.originBranches(cwd),
   originCommits: (git, cwd) => git.originCommits(cwd, ["main"]),
   branchesOf: (git, cwd) => git.branchesOf(cwd, "main"),

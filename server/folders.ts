@@ -8,6 +8,8 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
+import { hasAgents } from "../shared/services.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { readFolder, showable } from "./browse.ts";
 import { expandHome } from "./config.ts";
 import { type Git } from "./git.ts";
@@ -123,13 +125,12 @@ export async function examine(
       throw new Refusal(502, unreadOrigin + " Try again.");
     }),
   );
-  if (!repository)
-    throw new Refusal(
-      400,
-      `This repository has no ${codeName()} origin. Set the remote origin to its ${codeName()} address, then try again.`,
-    );
   return { root, moved, repository, source: find(root) };
 }
+
+// Why a project of this folder cannot have a code service.
+export const noOrigin = () =>
+  `This repository has no ${codeName()} origin. Set the remote origin to its ${codeName()} address, or choose None for Code.`;
 
 export type Folder = Awaited<ReturnType<typeof examine>>;
 
@@ -184,11 +185,11 @@ export const workspacesOf = (catalog: Catalog, root: string) =>
 // Whether a link leads nowhere now. A tool that did not answer may hide its workspace.
 export const isGone = (
   link: DuckyProject,
-  repository: string,
+  repository: string | undefined,
   workspaces: { id: string }[],
 ) =>
-  link.repository !== repository ||
-  !workspaces.some((w) => w.id === link.workspaceId);
+  (hasCode(link) && link.repository !== repository) ||
+  (hasAgents(link) && !workspaces.some((w) => w.id === link.workspaceId));
 
 export async function checkFolder(
   git: Git,
@@ -215,6 +216,8 @@ export async function checkFolder(
       .map((p) => ({
         name: p.name,
         tasks: p.tasks,
+        ...(!hasCode(p) && { code: "none" as const }),
+        ...(!hasAgents(p) && { agents: "none" as const }),
         workspaceId: p.workspaceId,
         workspaceName: p.workspaceName,
         gone: !catalog.errors.length && isGone(p, repository, workspaces),

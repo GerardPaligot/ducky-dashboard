@@ -1,3 +1,4 @@
+import { written } from "../../shared/schema/written.ts";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -567,6 +568,15 @@ function takeMoves(db: DatabaseSync, theirs: DatabaseSync, id: string) {
     insert(db, "runMoves", row);
 }
 
+// What the owner wrote for the work without a task list. Nothing else has it.
+function takeWritten(db: DatabaseSync, theirs: DatabaseSync) {
+  if (!has(db, "writtenWorks") || !has(theirs, "writtenWorks")) return;
+  for (const row of theirs.prepare("SELECT * FROM writtenWorks").all()) {
+    written.parse(recordOf(row));
+    insert(db, "writtenWorks", row, "OR REPLACE");
+  }
+}
+
 // Takes from the replaced database what started since the copy.
 function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   if (theirs.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
@@ -580,6 +590,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     return row ? recordOf(row) : undefined;
   };
   const format = formatOf(db);
+  takeWritten(db, theirs);
   // Its steps stay as in the copy, because the release that goes live wrote them there. It
   // may not know every blocked agent, or their launches.
   const findRun = (id: string) => {

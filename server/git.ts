@@ -161,6 +161,24 @@ export function createGit(patience = 1) {
       });
       return base.startsWith("origin/") ? base : null;
     },
+    // The branch that a folder without origin/HEAD starts from: main, master, or the one of
+    // its main checkout. Undefined when it has no branch.
+    async localDefault(cwd: string) {
+      const ref = "refs/heads/";
+      const found = lines(
+        await line(
+          cwd,
+          ...["for-each-ref", "--format=%(refname)"],
+          ...[ref + "main", ref + "master"],
+        ),
+      ).map((name) => name.slice(ref.length));
+      const named = ["main", "master"].find((name) => found.includes(name));
+      if (named) return named;
+      const all = parseWorktrees(
+        await ask(cwd, usual, ...["worktree", "list", "--porcelain", "-z"]),
+      );
+      return [...all.values()].find((w) => w.main)?.branch || undefined;
+    },
     // One line for each branch of origin, with its commit.
     originBranches: (cwd: string) =>
       line(

@@ -1,5 +1,6 @@
 // What a bot brought, from the facts of `schema/results.ts`. The page, the demo and the
 // export share this, so a number is the same everywhere.
+import { hasCode } from "./tasks.ts";
 import { addCosts } from "./costs.ts";
 import { isAlone } from "./final.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -701,7 +702,9 @@ export function numbersOf(
   const cost = used(period);
   if (!cost && !steps.length && !checksIn(results, { ...of, span }).length)
     return;
-  const kind = mainKind(bot, steps);
+  const main = mainKind(bot, steps);
+  // Without a code service, there is no pull request to count.
+  const kind = main === "check" || hasCode(results) ? main : "other";
   return {
     cost: cost?.cost,
     main: mainIn(results, kind, { ...of, span }, cost),

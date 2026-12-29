@@ -12,8 +12,11 @@ import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { authorWorks } from "./final.ts";
 import { type Git } from "./git.ts";
-import { noDefaultBranch } from "./launch.ts";
-import { defaultBranch } from "./orchestrators/index.ts";
+import {
+  defaultBranch,
+  noDefaultBranch,
+  forkHere,
+} from "./orchestrators/index.ts";
 import {
   beforeLate,
   blockedAt,
@@ -54,13 +57,17 @@ export type LocalFacts = {
   gone?: string;
   // The agent that the owner asked for the pull request with Open PR, since the last fix.
   opening?: Turn;
+  // It has no pull request, so it ends with the last commit on this Mac.
+  stays?: true;
 };
 
 const openPull = ({ pull }: Facts) =>
   pull && pull !== "unread" && pull.state === "OPEN" ? pull : undefined;
 
 const anyway = (facts: Facts) =>
-  openPull(facts) ? "go on anyway" : "open the pull request anyway";
+  openPull(facts) || facts.local?.stays
+    ? "go on anyway"
+    : "open the pull request anyway";
 
 // What the owner can do with findings that stay without an answer.
 const anywayNote = (facts: Facts) => `You can ${anyway(facts)}.`;
@@ -88,7 +95,9 @@ function inTheWay(run: Run, facts: Facts, step: StepId): Next | undefined {
     return stop(
       step,
       [
-        "The worktree of this work changed since the review, so nothing was sent.",
+        facts.local!.stays && !run.next.review
+          ? "The worktree of this work changed since its last commit."
+          : "The worktree of this work changed since the review, so nothing was sent.",
         ...tree.changes,
       ].join(" "),
     );
@@ -204,7 +213,21 @@ function toFix(run: Run, facts: Facts): Decision | undefined {
   );
 }
 
+// The end of a task that stays on this Mac. Nothing may be left there without a commit.
+function toEnd(run: Run, facts: Facts): Decision {
+  const step = run.local!.sends?.length ? "fix" : "commit";
+  const counts = countFindings(facts.local!.findings);
+  return (
+    inTheWay(run, facts, step) ?? {
+      ...{ kind: "ready", note: secretNote(counts) },
+      open: run.next.review ? counts.open : undefined,
+      ...(run.local!.sends?.length && { fixed: true as const }),
+    }
+  );
+}
+
 function toOpen(run: Run, facts: Facts): Decision {
+  if (facts.local!.stays) return toEnd(run, facts);
   const { behind, findings, opening } = facts.local!;
   const step = "open";
   const pull = openPull(facts);
@@ -342,7 +365,7 @@ const gone = "The worktree of this work is gone.";
 
 export async function readTree(
   place: Place,
-  { local, resumed }: Run,
+  { local, next, resumed }: Run,
   pull: Pull | undefined,
 ): Promise<LocalFacts["tree"]> {
   try {
@@ -350,12 +373,21 @@ export async function readTree(
     if (!found)
       return {
         head: "",
-        changes: [gone, "Open its pull request from its branch."],
+        changes: [
+          gone,
+          next.local?.stays
+            ? "Its branch has its commits. Choose Done once you have them."
+            : "Open its pull request from its branch.",
+        ],
       };
     const { changes, head } = found;
     const { accepted, commit = "", sends = [] } = local ?? {};
     // Who fixes the findings commits there, and so can the owner.
-    const moves = sends.length > 0 || !!resumed || pull?.head === head;
+    const moves =
+      sends.length > 0 ||
+      !!resumed ||
+      !!next.local?.stays ||
+      pull?.head === head;
     const fits =
       [commit, accepted].includes(head) ||
       (moves && (await place.git.contains(place.sourceId, head, commit)));
@@ -378,22 +410,36 @@ export async function readReady(
     answer,
     isLate,
     pull,
+    stays,
   }: {
     // The last answer of the author. Only when it was asked for a commit.
     answer?: () => Promise<string | undefined>;
     isLate: boolean;
     pull?: Pull;
+    // Its project had no code service when it started, whatever it has now.
+    stays?: true;
   },
 ): Promise<LocalFacts["ready"]> {
   const { git, sourceId } = place;
   try {
-    const base = await defaultBranch(git, sourceId);
-    if (!base) return { reason: noDefaultBranch };
+    const base = stays ? "" : await defaultBranch(git, sourceId);
+    if (base === null) return { reason: noDefaultBranch() };
     const ref = "refs/remotes/" + base;
     const from = async (commit: string): Promise<Work> => ({
       ...{ commit, start: await git.mergeBase(sourceId, ref, commit) },
       base: base.slice("origin/".length),
     });
+    const nothing = {
+      reason: stays
+        ? "The agent committed nothing, or the default branch already has it. Read its answer."
+        : "The agent committed nothing. Read its answer.",
+    };
+    const fromHere = async (commit: string) => {
+      const fork = await forkHere(git, sourceId, commit);
+      if (!fork) return { reason: noDefaultBranch(false) };
+      const { start, base } = fork;
+      return fork.beyond ? { commit, start, base } : nothing;
+    };
     const fromPull = async () => {
       const head = pull!.head!;
       const isHere = await git.commitAt(sourceId, head).then(
@@ -428,11 +474,10 @@ export async function readReady(
           reason:
             "The last commit of the worktree is not the one that the agent named. Read its answer.",
         };
-      if (!(await git.beyondRef(sourceId, tree.head, ref)))
-        return {
-          reason: "The agent committed nothing. Read its answer.",
-        };
-      return from(tree.head);
+      if (stays) return fromHere(tree.head);
+      return (await git.beyondRef(sourceId, tree.head, ref))
+        ? from(tree.head)
+        : nothing;
     };
     if (isLate) return await (pull ? fromPull() : fromTree());
     const found = answer && (await fromTree());

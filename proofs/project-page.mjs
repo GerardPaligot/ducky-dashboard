@@ -177,7 +177,7 @@ await prove(async (proof) => {
     .waitFor();
   const seventh = lines.nth(3);
   assert.equal(await seventh.getByText("Keep it small.").isVisible(), false);
-  await seventh.getByText(/^Starts when the pull request of step 4/).waitFor();
+  await seventh.getByText(/^Starts when the work of step 4/).waitFor();
   await enter(seventh.locator("summary"));
   await seventh.getByText("Keep it small.").waitFor();
   assert(await fits(map));

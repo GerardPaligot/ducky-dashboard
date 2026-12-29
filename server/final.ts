@@ -78,6 +78,9 @@ export type FinalFacts = {
   // When the default branch last held back this merge, or the limit of the code service
   // all of it.
   heldAt?: number;
+  // The work stays on this Mac, so it has no CI, no conflicts that anybody knows and no
+  // merge.
+  stays?: true;
 };
 
 export type FinalStep =
@@ -111,6 +114,7 @@ export const asked = (reason: string, now = Date.now()) => ({
 // Why the commit cannot be checked yet.
 function notYet(run: Run, facts: FinalFacts): FinalStep | undefined {
   const { heldAt = 0, now, pull, seenAt } = facts;
+  if (facts.stays) return whileCoding(facts);
   if (pull.draft)
     return forYou(`#${pull.number} is a draft. Mark it ready for review.`);
   if (pull.conflicts)
@@ -227,7 +231,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       return {
         kind: "note",
         event: asked(
-          "The agent that got the work back pushed nothing. " +
+          `The agent that got the work back ${facts.stays ? "committed" : "pushed"} nothing. ` +
             over(turn, "Read its answer."),
           now,
         ),

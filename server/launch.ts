@@ -20,6 +20,7 @@ import {
   launchPrompt,
   unreadCommenter,
   worktreeReasons,
+  longestPrompt,
 } from "../shared/launch.ts";
 import { reviewedHere } from "../shared/local.ts";
 import { repairUses } from "../shared/health.ts";
@@ -34,7 +35,6 @@ import { type Health } from "../shared/schema/health.ts";
 import {
   approvedLaunch,
   conflictLimit,
-  promptLimit,
   type ApprovedLaunch,
   type Assignment,
   type NextSteps,
@@ -49,7 +49,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { taskContext } from "../shared/schema/tasks.ts";
+import { taskContext, type Task } from "../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   provider,
@@ -57,7 +57,10 @@ import {
 } from "../shared/schema/tools.ts";
 import { talkJob } from "../shared/talks.ts";
 import {
+  hasCode,
+  hasEveryPull,
   inProject,
+  isWritten,
   ownsTask,
   taskLabel,
   isRepositoryList,
@@ -71,7 +74,7 @@ import {
   canShare,
   showRun,
   stepsAfter,
-  workflowOf,
+  followedBy,
 } from "../shared/workflows.ts";
 import { giveDesign } from "./approved.ts";
 import { expandHome } from "./config.ts";
@@ -92,9 +95,11 @@ import {
 } from "./messages.ts";
 import {
   NotStarted,
+  branchOf,
   cleanCheckout,
   defaultBranch,
   describeAgents,
+  noDefaultBranch,
   sourceRef,
   type Catalog,
   type Directory,
@@ -145,6 +150,7 @@ export async function context(
   const inRepository = isRepositoryList(project.tasks);
   if (
     !listed &&
+    !isWritten(taskId) &&
     (tasksOf(taskId).tracker !== project.tasks.tracker ||
       (inRepository && !ownsTask(project, taskId)))
   )
@@ -194,8 +200,6 @@ export async function context(
     problem: linked.problem,
   };
 }
-
-export const noDefaultBranch = "Set origin/HEAD before launching a worktree.";
 
 const unreadPull = (repository: string, problem = "") =>
   `Ducky could not read the pull request on ${codeName(repository)}. ${problem}`.trim();
@@ -515,11 +519,13 @@ async function checkSteps(
   request: ApprovedLaunch,
   // What the pull request says about a review in Ducky.
   place: ReviewPlace,
+  // The task, when only Ducky has its text.
+  tasks: Task[],
 ): Promise<{ status: number; error: string } | undefined> {
   const { local, open, review, fix, final, conflicts } = request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
   const base = await defaultBranch(services.git, project.sourceId);
-  if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
+  if (!base) return refuse(409, noDefaultBranch(hasCode(project)));
   let comments;
   if (review?.some((r) => r.comments))
     try {
@@ -532,10 +538,10 @@ async function checkSteps(
           explain(codeName(project.repository), error),
       );
     }
-  const workflow = workflowOf(workflows.list(), project.sourceId);
+  const workflow = followedBy(project, workflows.list());
   const expected = stepsAfter(request, {
-    ...{ workflow, bots: bots.list(), project, comments },
-    base: base.slice("origin/".length),
+    ...{ workflow, tasks, bots: bots.list(), project, comments },
+    base: branchOf(base),
     // A repair, and the rules of the project, have their pull request first.
     local:
       local && !request.repair && !request.lessons
@@ -604,6 +610,9 @@ export async function launch(
     repair,
     lessons,
   } = request;
+  const longest = longestPrompt(taskId);
+  if (prompt.length > longest)
+    return error(400, "Check the launch options and instructions.");
   if (chatJobs.includes(profile)) return error(400, onlyFromProject);
   const checks = profile === "final-checker";
   const finishes = profile === "final-fixer";
@@ -689,7 +698,7 @@ export async function launch(
   const existing = replay();
   if (existing) return existing;
   if (!request.existingAgentId && !usesTool(project, request.orchestrator))
-    return error(409, toolOff(request.orchestrator));
+    return error(409, toolOff(request.orchestrator, project));
   const paused = pausedReason(
     project,
     ...(taskId ? (["tasks"] as const) : []),
@@ -762,6 +771,7 @@ export async function launch(
       (await checkSteps(
         ...([services, projects, bots, workflows, project, request] as const),
         workflows.placeOf(project.sourceId),
+        services.writtenTasks(request.taskId),
       ));
     if (refused) return error(refused.status, refused.error);
   }
@@ -769,7 +779,8 @@ export async function launch(
   const conflicts = profile === "conflict-fixer";
   // A workflow reads the pull request again and decides again, instead of asking the
   // owner to do it.
-  const solving = (conflicts || checks || finishes) && !!planning.workflow;
+  const solving =
+    (conflicts || checks || finishes) && !!planning.workflow && !planning.local;
   const stale =
     solving ||
     replies ||
@@ -859,8 +870,7 @@ export async function launch(
       !data.prs.some((p) => p.number === prNumber) &&
       !(
         found &&
-        (isRepositoryList(project.tasks) ||
-          data.tasks.some((t) => linksTask(found, t)))
+        (hasEveryPull(project) || data.tasks.some((t) => linksTask(found, t)))
       )
     ) {
       // The task that links it can be in the part that is missing.
@@ -905,7 +915,7 @@ export async function launch(
       409,
       "An update of the documentation requires a current head branch in this repository.",
     );
-  if (finishes && (!revision || !pr || !canFixFeedback(pr)))
+  if (finishes && !local && (!revision || !pr || !canFixFeedback(pr)))
     return error(
       409,
       "The work can only go on in a current head branch of this repository.",
@@ -992,7 +1002,7 @@ export async function launch(
             : "The prompt would now be different. Refresh the task and review it.",
     );
   // The owner cannot shorten it any more when the builder starts.
-  const excess = expected.length - promptLimit.project;
+  const excess = expected.length - longest;
   if (planning.check && request.design?.kind === "without" && excess > 0)
     return error(
       400,
@@ -1246,6 +1256,7 @@ export async function launch(
               request.orchestrator,
               others(),
               projects.publications(),
+              !hasCode(project),
             );
   // `place` is the worktree to share, and `apart` why a reviewer gets a new one instead.
   const begin = async (
@@ -1465,7 +1476,7 @@ export async function launch(
       });
     } else {
       const base = await defaultBranch(services.git, source.project.id);
-      if (!base) return error(409, noDefaultBranch);
+      if (!base) return error(409, noDefaultBranch(hasCode(project)));
       start = () =>
         orchestrator.launch(
           ref,

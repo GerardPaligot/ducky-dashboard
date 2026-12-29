@@ -337,7 +337,7 @@ test("A trigger takes as many reviewers as its project allows, each one once", (
   assert.match(why(1, 2, 3)!, /already in/);
   assert.match(
     why(3, 3, 3)!,
-    /is full, because “Reviewers for one pull request” is 3\./,
+    /is full, because “Reviewers for one task” is 3\./,
   );
   assert.match(why(3, 3, 3)!, /choose a higher number/);
   // There is no higher number.

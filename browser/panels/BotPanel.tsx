@@ -1,3 +1,4 @@
+import { hasCode, hasList } from "../../shared/tasks.ts";
 import { tasksIn } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
@@ -23,7 +24,12 @@ import { type Popup } from "../lib/popup.ts";
 import { isTeam } from "../lib/team.ts";
 import { factsOf } from "../lib/follow.ts";
 import { agentEntry } from "../lib/work.ts";
-import { canCreateIssues, leadJob, talkOf } from "../../shared/chat.ts";
+import {
+  canCreateIssues,
+  leadJob,
+  talkOf,
+  noPlans,
+} from "../../shared/chat.ts";
 import { designs, hasSteps } from "../../shared/designs.ts";
 import { wayOf } from "../../shared/follow.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
@@ -135,7 +141,9 @@ function Details({
   // The question about My team then says all of it.
   const asks = wayOf({ on: "bots", request }, data, factsOf(data)) === "ask";
   const [deleting, setDeleting] = useState(asked && !asks);
-  const commenting = useCommenter(project.id, bot.comments && !inTeam);
+  const stays = !inTeam && !hasCode(project);
+  const posts = bot.comments && !inTeam && !stays;
+  const commenting = useCommenter(project.id, posts);
   const botOf = useBotOf();
   const agents = data.agents.filter((a) => botOf(a)?.id === bot.id);
   const planned = (data.plans?.list ?? []).filter(
@@ -143,7 +151,7 @@ function Details({
   ).length;
   const workflow = workflowOf(data.workflows?.saved, bot.sourceId);
   const { places } = data.workflows ?? {};
-  const inDucky = reviewPlaceOf(places, bot.sourceId).in === "ducky";
+  const inDucky = stays || reviewPlaceOf(places, bot.sourceId).in === "ducky";
   const used = triggers
     .filter(({ id }) => botsAt(id, workflow, [bot]).length > 0)
     .map((trigger) => ({ id: trigger.id, title: titleOf(trigger, inDucky) }));
@@ -156,7 +164,7 @@ function Details({
       {detailsOf(bot).map((kind) => (
         <p key={kind}>{kind}</p>
       ))}
-      <Uses kind={bot.kind} />
+      <Uses kind={bot.kind} stays={stays} />
       <BotState key={setupKey(bot)} bot={bot} project={project} />
       {standing && (
         <>
@@ -168,19 +176,22 @@ function Details({
           )}
         </>
       )}
-      {bot.comments && !inTeam && <CommenterNote {...commenting} />}
+      {posts && <CommenterNote {...commenting} />}
       {!talkOf(bot) ? (
         <p className="muted">{concurrency}</p>
       ) : talkOf(bot) === leadJob ? (
         <p>
-          It proposes who does what, and in which order. Nothing starts before
-          you approve its plan on the page of the project.
+          {!inTeam && !hasList(project)
+            ? noPlans
+            : "It proposes who does what, and in which order. Nothing starts before you approve its plan on the page of the project."}
         </p>
       ) : (
         <p>
           {canCreateIssues(project, bot)
             ? `It can create an ${tasksIn(project.tasks).words.noun} on ${tasksIn(project.tasks).name}, each after you say yes to its text.`
-            : "It creates no issue or task. It gives you the text."}
+            : hasList(project)
+              ? "It creates no issue or task. It gives you the text."
+              : "It writes the title and the text of an idea in the conversation. You start the work with them."}
         </p>
       )}
       <div className="flex flex-wrap gap-2 my-4">

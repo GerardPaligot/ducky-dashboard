@@ -58,7 +58,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
-import { taskName } from "../shared/tasks.ts";
+import { hasCode, taskName } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
 import { workflowOf } from "../shared/workflows.ts";
 import { type JudgeKey } from "./access.ts";
@@ -67,7 +67,7 @@ import { waitingDesigns } from "./decisions.ts";
 import { type Planning } from "./launch.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
-import { type Catalog } from "./orchestrators/index.ts";
+import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { heardBy, silent, toTalk } from "./slots.ts";
@@ -719,7 +719,8 @@ export function createCompletions(
       ...{ includeRelated: false, instructions: "" },
     };
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      tasks: services.writtenTasks(value.taskId),
       projects: [project],
     });
     const next = await start(
@@ -860,6 +861,10 @@ export function createCompletions(
     return found?.state === "complete";
   }
 
+  // Who completed a task that Ducky did not. What the owner wrote here ends only here.
+  const outside = ({ taskId }: Completion) =>
+    tasksOf(taskId).own ? "you" : "elsewhere";
+
   function complete(
     value: Completion,
     by: Event<"completed">["by"],
@@ -894,7 +899,8 @@ export function createCompletions(
     const found = (why: string) => ({
       asks: `The check says that the result is complete: ${judged.reason} ${why}`,
     });
-    const { completes, name } = tasksOf(value.taskId);
+    const { completes, name, own } = tasksOf(value.taskId);
+    if (own) return found("Read it, then choose Done.");
     if (!completes)
       return found(
         `Ducky never writes in ${name}, so complete the task there.`,
@@ -1089,7 +1095,9 @@ export function createCompletions(
       if (!tree) return "gone";
       const found = await Promise.all([
         git.uncommitted(workspaceId),
-        git.beyondOrigin(workspaceId, tree.head),
+        hasCode(project)
+          ? git.beyondOrigin(workspaceId, tree.head)
+          : countHere(git, project.sourceId, tree.head),
       ]);
       return found.some(Boolean);
     } catch {
@@ -1153,7 +1161,7 @@ export function createCompletions(
     if (await wasAnswered(value))
       return void note(value, { kind: "answered", at: now() });
     if (pausedReason(project, "tasks")) return;
-    if (await wasCompleted(value)) complete(value, "elsewhere");
+    if (await wasCompleted(value)) complete(value, outside(value));
   }
 
   async function goOn(id: string, catalog: Catalog, checkedAt: number) {
@@ -1187,7 +1195,7 @@ export function createCompletions(
     }
     // The issue can be closed by a request whose answer was lost, which `close` finds.
     if (state.kind !== "closing" && (await wasCompleted(value)))
-      return void complete(value, "elsewhere");
+      return void complete(value, outside(value));
     if (state.kind === "back") {
       const same = completions.list().filter((c) => c.taskId === value.taskId);
       const times = same.reduce((sum, c) => sum + timesBack(c), 0);

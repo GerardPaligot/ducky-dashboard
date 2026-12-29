@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { taskServices } from "../../services/index.ts";
+import { everyTasks } from "../../services/index.ts";
 import { text } from "./basics.ts";
 import { pr } from "./pulls.ts";
 
@@ -36,6 +36,8 @@ export const task = z.object({
   author: text.optional(),
   due: text.optional(),
   completed: z.boolean().optional(),
+  // Its goal, for work that the owner wrote in Ducky.
+  text: text.optional(),
   // Changes with its title and its description. Only a read of this task alone has it.
   digest: text.optional(),
   // One that was closed for another reason, such as "not planned".
@@ -65,14 +67,14 @@ export interface TaskSource {
 export const taskSource: z.ZodType<TaskSource> = z
   .strictObject({ tracker: text, kind: text.optional(), id: text.optional() })
   .refine((source) =>
-    taskServices().some(
+    everyTasks().some(
       (s) => s.tracker === source.tracker && s.source.safeParse(source).success,
     ),
   );
 
 // The ID of a task in one of the services.
 export const taskId = text.refine((id) =>
-  taskServices().some((s) => s.owns(id) && s.isId(id)),
+  everyTasks().some((s) => s.owns(id) && s.isId(id)),
 );
 
 export type Task = z.infer<typeof task>;

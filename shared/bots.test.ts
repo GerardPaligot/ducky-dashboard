@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { folderRepository } from "../services/none/index.ts";
 import { botOf, botProblem, formatExcess, sameBot } from "./bots.ts";
 import { launchStarts } from "./cleared.ts";
 import { defaultFormat } from "./designs.ts";
@@ -81,6 +82,17 @@ test("Only a designer has a format", () => {
   assert.ok(saves(designer));
   assert.ok(!saves({ ...designer, kind: "implementer" }));
   assert.ok(!saves({ ...designer, format: " \n" }));
+});
+
+test("A folder without a code service also has room for a format", () => {
+  const designer = bot("one", { kind: "architect" });
+  const excess = (length: number) =>
+    formatExcess(
+      { ...designer, format: "a".repeat(length) },
+      folderRepository("/Users/me/app"),
+    );
+  assert.equal(excess(1), 0);
+  assert.ok(excess(promptLimit.project) > 0);
 });
 
 test("A format says by how many characters the prompt is too long", () => {

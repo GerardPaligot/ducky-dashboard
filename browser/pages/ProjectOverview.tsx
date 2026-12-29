@@ -1,14 +1,22 @@
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { hasList } from "../../shared/tasks.ts";
+import { Reason } from "../components/ui.tsx";
+import {
+  ArrowRight,
+  CircleCheck,
+  ChevronRight,
+  CircleDashed,
+  Plus,
+} from "lucide-react";
 import { useContext } from "react";
 import { PlanCard } from "../components/PlanCard.tsx";
-import { Busy } from "../components/TaskState.tsx";
+import { Busy, TaskState } from "../components/TaskState.tsx";
 import { SuggestionRow } from "../components/UpNext.tsx";
 import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isUnsure } from "../lib/needs.ts";
 import { upNext } from "../lib/next.ts";
 import { roadmapsOf, takenTasks } from "../lib/steps.ts";
-import { queue } from "../lib/work.ts";
+import { queue, projectProblem, taskEntry } from "../lib/work.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { Attention } from "./Attention.tsx";
@@ -17,12 +25,17 @@ type Props = { project: DuckyProject; data: Snapshot };
 
 const most = 5;
 
-// What needs the owner, then where the plan is, then what can start.
+// What needs the owner, then where the plan is, then what can start. Without a task list, it
+// has the work that the owner wrote.
 export const ProjectOverview = (props: Props) => (
   <>
     <NeedsYou {...props} />
     <PlanCard project={props.project} />
-    <ReadyToStart {...props} />
+    {hasList(props.project) ? (
+      <ReadyToStart {...props} />
+    ) : (
+      <OwnWork {...props} />
+    )}
   </>
 );
 
@@ -85,6 +98,53 @@ function ReadyToStart({ project, data }: Props) {
         <div className="panel">
           {free.slice(0, most).map((suggestion) => (
             <SuggestionRow key={suggestion.task.id} {...suggestion} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// The work of a project without a task list. It leaves once it is done.
+function OwnWork({ project, data }: Props) {
+  const { data: overview, open, show } = useDucky();
+  const problem = projectProblem(project, overview);
+  const work = data.tasks.filter((t) => !t.linkedOnly && !t.completed);
+  return (
+    <section aria-label="Work">
+      <h2>
+        Work
+        <code>{work.length}</code>
+        <button
+          className="primary ml-auto"
+          disabled={!!problem}
+          onClick={() => show({ kind: "launch", writes: true })}
+        >
+          <Plus />
+          New work
+        </button>
+      </h2>
+      <Reason projectId={project.id}>{problem}</Reason>
+      <p className="muted">
+        {work.length
+          ? "What you wrote for the agents of this project, until it is done."
+          : "This project has no task list. Write what you want, and an agent does it."}
+      </p>
+      {work.length > 0 && (
+        <div className="panel">
+          {work.map((task) => (
+            <button
+              key={task.id}
+              className="row task"
+              onClick={() => open(taskEntry(task))}
+            >
+              <CircleDashed />
+              <b>
+                {task.title}
+                <TaskState task={task} data={data} />
+              </b>
+              <ChevronRight />
+            </button>
           ))}
         </div>
       )}

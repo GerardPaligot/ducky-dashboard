@@ -556,7 +556,7 @@ test("One reviewer more than the project allows is refused, and so is a number b
   assert.equal((await allow(6)).status, 200);
   const { status, body } = await save(7);
   assert.equal(status, 409);
-  assert.match(body.error, /“Reviewers for one pull request” is 6\./);
+  assert.match(body.error, /“Reviewers for one task” is 6\./);
   assert.equal(await saved(), 6);
 
   const low = await allow(4);

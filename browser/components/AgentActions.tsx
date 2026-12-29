@@ -34,6 +34,8 @@ export type Draft = {
   // The task to work on, when no address names it.
   task?: Task;
   prNumber?: number;
+  // New work for a project without a task list. The owner writes its title and its text.
+  writes?: true;
   // The plan that this form changes.
   plan?: Plan;
   // The broken branch to repair, as the page showed it.
@@ -170,7 +172,7 @@ export function AgentActions({
           Reuse agent
         </button>
       </div>
-      <Reason>{refusal}</Reason>
+      <Reason projectId={project.id}>{refusal}</Reason>
     </div>
   );
 }

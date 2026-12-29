@@ -43,6 +43,13 @@ type With = Pick<DuckyProject, "services">;
 export const usesTool = ({ services }: With, tool: OrchestratorId) =>
   services.agents.tools?.includes(tool) ?? true;
 
+// Whether an agent can start in this project at all.
+export const hasAgents = ({ services }: With) =>
+  services.agents.tools?.length !== 0;
+
+export const agentsOff =
+  "This project has no agent tool, so nothing can start here. Choose one in its services.";
+
 // Also a tool that the owner removed, while its agents still work.
 export const concerns = (project: With, tool: OrchestratorId) =>
   usesTool(project, tool) || !!project.services.agents.leaving?.includes(tool);
@@ -54,8 +61,10 @@ export function chooseTools() {
 }
 
 // Why no new agent of a project can be in this tool.
-export const toolOff = (tool: OrchestratorId) =>
-  `This project does not use ${orchestratorNames[tool]} any more. Choose another agent tool, or turn it on in the services of the project.`;
+export const toolOff = (tool: OrchestratorId, project?: With) =>
+  project && !hasAgents(project)
+    ? agentsOff
+    : `This project does not use ${orchestratorNames[tool]} any more. Choose another agent tool, or turn it on in the services of the project.`;
 
 const paused = (role: "Code" | "Tasks") =>
   `${role} ${role === "Code" ? "is" : "are"} paused in this project. Turn ${role === "Code" ? "it" : "them"} on in the services of the project.`;

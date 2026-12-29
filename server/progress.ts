@@ -21,7 +21,7 @@ import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
 import { unsureTools } from "./messages.ts";
-import { real, type Catalog } from "./orchestrators/index.ts";
+import { real, type Catalog, type Source } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type LateIn } from "./sources/cache.ts";
@@ -95,10 +95,13 @@ async function readWorktrees(
   const failed = new Set<string>();
   const trees = new Map<
     string,
-    { branch: string; head: string; origin: string; repository?: string }
+    Pick<Source, "alone"> &
+      Record<"branch" | "head" | "origin" | "root", string> & {
+        repository?: string;
+      }
   >();
   await Promise.all(
-    catalog.sources.map(async ({ git: isGit, enabled, project }) => {
+    catalog.sources.map(async ({ alone, git: isGit, enabled, project }) => {
       if (!isGit || !enabled) return;
       try {
         const [found, origin] = await Promise.all([
@@ -106,7 +109,10 @@ async function readWorktrees(
           catalog.git.originState(project.id),
         ]);
         for (const [path, tree] of found)
-          trees.set(path, { ...tree, origin, repository: project.repository });
+          trees.set(path, {
+            ...{ ...tree, alone, origin, root: project.id },
+            repository: project.repository,
+          });
       } catch {
         failed.add(project.id);
       }
@@ -142,31 +148,43 @@ async function readWorktrees(
   await inBatches([...places], async ([path, agents]) => {
     const last = lastIn(agents, assignments);
     if (!last || last.status === "running") return;
-    const { branch, head, origin, repository } = trees.get(path)!;
+    const { alone, branch, head, origin, repository, root } = trees.get(path)!;
     const place = { path, head, origin };
     try {
       const [changes, ahead] = await Promise.all([
         examiner.changes(place, rows),
-        examiner.ahead(place),
+        alone ? examiner.countHere(place, root) : examiner.ahead(place),
       ]);
       const files = changes ? changes.split("\n").length : 0;
       // The code service can have a commit whose branch was deleted after the merge.
       const pushed =
         !ahead ||
-        (repository
-          ? await services
-              .readBranch(repository, branch, head, late?.(repository))
-              .then(
-                (remote) => remote.pushed,
-                () => undefined,
-              )
-          : undefined);
-      const commits = pushed === false ? await examiner.countAhead(place) : 0;
+        (alone
+          ? false
+          : repository
+            ? await services
+                .readBranch(repository, branch, head, late?.(repository))
+                .then(
+                  (remote) => remote.pushed,
+                  () => undefined,
+                )
+            : undefined);
+      const commits =
+        pushed !== false
+          ? 0
+          : alone
+            ? Number(ahead)
+            : await examiner.countAhead(place);
       work.set(last.id, {
         state: [head, changes].join("\n"),
         unpushed:
           files || commits
-            ? { files, commits, branch: branch || undefined }
+            ? {
+                files,
+                commits,
+                branch: branch || undefined,
+                ...(alone && { alone }),
+              }
             : undefined,
         worktreeProblem:
           pushed === undefined

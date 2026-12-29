@@ -1,3 +1,4 @@
+import { hasCode } from "../../shared/tasks.ts";
 import { codeName } from "../../services/index.ts";
 import { Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -65,8 +66,10 @@ export function ProjectWorkflow({
   const [refusal, setRefusal] = useState<{ id: TriggerId; bot: Bot }>();
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
+  // Without a code service, there is no pull request, and the work ends on this Mac.
+  const stays = !inTeam && !hasCode(project);
   const inDucky =
-    reviewPlaceOf(data.workflows?.places, sourceId).in === "ducky";
+    stays || reviewPlaceOf(data.workflows?.places, sourceId).in === "ducky";
   const only = (id: "fix" | "final" | "conflicts") =>
     saved[id] === author ? author : botsAt(id, saved, bots).at(0)?.id;
   const idsOf = (list: Bot[]) =>
@@ -326,9 +329,11 @@ export function ProjectWorkflow({
           {id === "design" &&
             " It writes a design first, and the bot that writes the code follows it."}
           {id === "final" &&
-            " It reads the task, the changes, CI and every comment, and changes nothing. Then it answers Merge, Send back or Ask you."}
+            (stays
+              ? " It reads the task, the changes and every finding, and changes nothing. Then the work is finished, goes back to a bot, or waits for your answer."
+              : " It reads the task, the changes, CI and every comment, and changes nothing. Then it answers Merge, Send back or Ask you.")}
         </small>
-        {id === "final" && chosen && (
+        {id === "final" && chosen && !stays && (
           <>
             <label>
               If CI failed
@@ -396,7 +401,9 @@ export function ProjectWorkflow({
             <small>
               {inTeam
                 ? "When this is off, it is also off in the projects that follow."
-                : "When this is off, no bot starts by itself after another one, none fixes conflicts, and Ducky merges nothing, also for a task that already started."}
+                : stays
+                  ? "When this is off, no bot starts by itself after another one, also for a task that already started. The work still ends on this Mac."
+                  : "When this is off, no bot starts by itself after another one, none fixes conflicts, and Ducky merges nothing, also for a task that already started."}
             </small>
           </span>
         </label>
@@ -415,6 +422,7 @@ export function ProjectWorkflow({
       <ProjectLimits
         sourceId={sourceId}
         reviewing={reviewers.length}
+        inDucky={inDucky}
         change={limiting}
       />
       <div className="workflow">
@@ -427,20 +435,24 @@ export function ProjectWorkflow({
                   ? "The design is approved, and a bot writes the code"
                   : "You start a bot that writes the code"}
               </b>
-              <label className="workflow-option">
-                <input
-                  type="checkbox"
-                  checked={workflow.openPR}
-                  onChange={(e) => save({ openPR: e.target.checked })}
-                />
-                Open the pull request without asking me
-              </label>
+              {!stays && (
+                <label className="workflow-option">
+                  <input
+                    type="checkbox"
+                    checked={workflow.openPR}
+                    onChange={(e) => save({ openPR: e.target.checked })}
+                  />
+                  Open the pull request without asking me
+                </label>
+              )}
               <small>
-                {!workflow.openPR
-                  ? "The workflow waits until you choose Open PR."
-                  : inDucky && reviewers.length > 0
-                    ? "When every finding has an answer, Ducky asks the bot to open the pull request."
-                    : "When the bot finishes without a failure, Ducky asks it to open the pull request."}
+                {stays
+                  ? "When the bot finishes without a failure, Ducky asks it to run the checks of the project and to commit the work on its own branch. Nobody pushes it."
+                  : !workflow.openPR
+                    ? "The workflow waits until you choose Open PR."
+                    : inDucky && reviewers.length > 0
+                      ? "When every finding has an answer, Ducky asks the bot to open the pull request."
+                      : "When the bot finishes without a failure, Ducky asks it to open the pull request."}
               </small>
             </li>
             {triggers
@@ -450,15 +462,26 @@ export function ProjectWorkflow({
               <b>The work is finished</b>
               {inTeam ? (
                 <p>You choose who merges in each project.</p>
+              ) : stays ? (
+                <p>
+                  It stays on this Mac, and you merge it yourself. Ducky sees by
+                  itself when the default branch has it. After a squash, choose
+                  Done.
+                </p>
               ) : (
                 <WhoMerges project={project} checked={!!workflow.final} />
               )}
             </li>
           </ol>
           <div className="any-time">
-            <h3>At any time until it is merged</h3>
+            <h3>
+              {stays
+                ? "At any time until it is finished"
+                : "At any time until it is merged"}
+            </h3>
             <ul>
-              {triggers.filter((t) => t.id === "conflicts").map(slotOf)}
+              {!stays &&
+                triggers.filter((t) => t.id === "conflicts").map(slotOf)}
               <li className="panel trigger">
                 <b>An agent stops before its step is done</b>
                 <WhoAnswers project={project} />

@@ -251,11 +251,14 @@ export async function describeCheck(
   await ducky.images.collect(catalog).catch(() => {});
   const { run, check } = waitingFor(ducky, key) ?? {};
   const project = projects.list().find((p) => p.id === run?.projectId);
-  if (!run?.pull || !check || !project) return over();
-  const { number, url } = run.pull;
-  const pr = await services
-    .readOpenPR(project.repository, number)
-    .catch(() => undefined);
+  const stays = run?.next.local?.stays;
+  if (!run || !(run.pull || stays) || !check || !project) return over();
+  const { pull } = run;
+  const pr =
+    pull &&
+    (await services
+      .readOpenPR(project.repository, pull.number)
+      .catch(() => undefined));
   const work = {
     ...{ agents: catalog.agents, errors: {} },
     ...{ assignments: projects.allAssignments(), projects: projects.list() },
@@ -265,7 +268,7 @@ export async function describeCheck(
     .catch(() => undefined);
   let images: ReturnType<typeof describeImages> | "unread";
   try {
-    images = describeImages(ducky, url, check.head);
+    images = pull && describeImages(ducky, pull.url, check.head);
   } catch {
     images = "unread";
   }
@@ -274,7 +277,8 @@ export async function describeCheck(
     .flatMap((r) => projects.assignment(r.requestId) ?? [])
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const notRead = [
-    !pr &&
+    pull &&
+      !pr &&
       `Ducky could not read the pull request on ${codeName(project.repository)}.`,
     pr?.ci === "unknown" && "Ducky could not read the result of CI.",
     pr &&
@@ -289,7 +293,13 @@ export async function describeCheck(
       readAt: new Date().toISOString(),
       notRead,
       ...(run.taskId
-        ? { task: { id: run.taskId, title: run.title } }
+        ? {
+            task: {
+              ...{ id: run.taskId, title: run.title },
+              // Nobody can read it anywhere else.
+              text: services.writtenTasks(run.taskId).at(0)?.text,
+            },
+          }
         : run.lessons
           ? {
               goal: lessonsGoal,
@@ -301,8 +311,14 @@ export async function describeCheck(
               })),
             }
           : { goal: repairGoal, failedCommit: run.repair }),
-      pullRequest: {
-        ...{ number, url, repository: project.repository },
+      // It stays on this Mac, so it has no pull request and no CI.
+      work: stays && {
+        ...{ commit: check.head, startsAt: run.local?.start },
+        ...{ defaultBranch: check.base, ci: "none" },
+      },
+      pullRequest: pull && {
+        ...{ number: pull.number, url: pull.url },
+        repository: project.repository,
         // What the answer is about, and what the code service has now.
         ...{ commit: check.head, base: check.base, headNow: pr?.headRefOid },
         ci: pr && (pr.ci ?? "none"),

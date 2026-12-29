@@ -4,10 +4,18 @@ import { useId, useState } from "react";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import {
   pausable,
+  role as roles,
   type PauseRequest,
+  type Role,
   type ServiceStatus,
 } from "../../shared/schema/services.ts";
-import { roleNames, serviceNames, statusLine } from "../../shared/services.ts";
+import {
+  hasAgents,
+  roleNames,
+  serviceNames,
+  statusLine,
+} from "../../shared/services.ts";
+import { hasCode, hasList } from "../../shared/tasks.ts";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { since } from "../lib/work.ts";
@@ -84,13 +92,28 @@ function Service({
   );
 }
 
+// What a project does without a service of a role, for each role that has none.
+const missingIn = (project: LinkedProject): Partial<Record<Role, string>> => ({
+  ...(!hasAgents(project) && { agents: "Nothing starts an agent." }),
+  ...(!hasList(project) && {
+    tasks: hasAgents(project)
+      ? "You write each piece of work, and there are no plans of the Chief of Staff."
+      : "Without an agent tool, there is no work to write.",
+  }),
+  ...(!hasCode(project) && {
+    code: "The work ends on this Mac, without a pull request or CI.",
+  }),
+});
+
 // The services of a project: a column at the right, or one line that opens on a phone.
 export function ProjectServices({ project }: { project: LinkedProject }) {
   const { show } = useDucky();
   const [open, setOpen] = useState(false);
   const list = useId();
-  const { uses = [] } = project;
-  if (!uses.length) return null;
+  if (!project.uses) return null;
+  const missing = missingIn(project);
+  const uses = project.uses.filter((s) => !missing[s.role]);
+  if (!uses.length && !Object.keys(missing).length) return null;
   return (
     <section
       className={"services" + (open ? " open" : "")}
@@ -102,17 +125,37 @@ export function ProjectServices({ project }: { project: LinkedProject }) {
         aria-controls={list}
         onClick={() => setOpen(!open)}
       >
-        <Status tone={uses.some((s) => s.problem) ? "failed" : "passed"}>
-          {statusLine(uses)}
-        </Status>
+        {uses.length ? (
+          <Status tone={uses.some((s) => s.problem) ? "failed" : "passed"}>
+            {statusLine(uses)}
+          </Status>
+        ) : (
+          "No services"
+        )}
         <ChevronDown />
       </button>
       <div id={list}>
         <h2>Services</h2>
         <ul>
-          {uses.map((service) => (
-            <Service key={service.id} project={project} service={service} />
-          ))}
+          {roles.options.map((role) =>
+            missing[role] ? (
+              <li key={role}>
+                <span className="label">{roleNames[role]}</span>
+                <span className="muted">None</span>
+                <small>{missing[role]}</small>
+              </li>
+            ) : (
+              uses
+                .filter((service) => service.role === role)
+                .map((service) => (
+                  <Service
+                    key={service.id}
+                    project={project}
+                    service={service}
+                  />
+                ))
+            ),
+          )}
         </ul>
         <button
           className="textbtn"

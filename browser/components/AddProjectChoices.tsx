@@ -6,12 +6,21 @@ import {
 } from "./OrchestratorSelect.tsx";
 import {
   AgentsChoice,
+  chosenTasks,
   CodeChoice,
   CrashesChoice,
   crashesReady,
+  listedWith,
+  LostList,
+  taskOptions,
   TasksChoice,
   toolList,
+  toolsIn,
+  withoutAgents,
+  withoutTasks,
   type Crashes,
+  type Listed,
+  type Tools,
 } from "./ServiceChoices.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -25,13 +34,14 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { agentServices, tasksIn, toolOf } from "../../services/index.ts";
+import { folderRepository } from "../../services/none/index.ts";
 import {
-  listServices,
+  hasList,
   sameSource,
   shortName,
   sourceLink,
   suggestedTracker,
-  type Tracker,
+  withoutList,
 } from "../../shared/tasks.ts";
 
 const moves = {
@@ -78,38 +88,63 @@ export function AddProjectChoices({
   const known = tools.filter((t) => t.known).map((t) => t.id);
   // Those of the project. At first, the ones that have the folder, or a tool that can
   // get it.
-  const [wanted, setWanted] = useState<OrchestratorId[]>(() => {
+  const [wanted, setWanted] = useState<Tools>(() => {
     const open = tools.filter((t) => !t.problem).map((t) => t.id);
     return known.length || !open.length ? known : [firstOrchestrator(open)];
   });
   // Ducky took a tool because none had the folder. When one has it after all, only
   // the owner can want another one.
   const [decided, setDecided] = useState(false);
-  if (!decided && known.length && wanted.some((id) => !known.includes(id)))
+  if (
+    !decided &&
+    known.length &&
+    toolsIn(wanted).some((id) => !known.includes(id))
+  )
     setWanted(known);
-  const missing = tools.filter((t) => !t.known && wanted.includes(t.id));
-  const adding = missing.map((t) => t.id);
   const kept = links.filter((l) => !l.gone);
-  const [tracker, setTracker] = useState<Tracker | "none">(() => {
+  const [alone, setAlone] = useState(() =>
+    links.some((l) => l.code === "none"),
+  );
+  const code = !!repository && !alone;
+  // The repository of the project, with or without a code service.
+  const home = code ? repository : folderRepository(folder.id);
+  const [{ lost, tracker }, setListed] = useState<Listed>(() => {
     // The links of a removed project come back. Without a tool, the project needs
     // one, not more tasks.
-    if (added ? !known.length : kept.length) return "none";
-    return suggestedTracker(
-      repository,
-      kept.map((l) => l.tasks),
-    );
+    if (added ? !known.length : kept.length) return { tracker: "none" };
+    const taken = kept.map((l) => l.tasks);
+    // Nothing says which list a folder without a code service could have.
+    const { tracker } = withoutList(folder.id);
+    return {
+      tracker:
+        code || taken.some((tasks) => !hasList({ tasks }))
+          ? suggestedTracker(home, taken)
+          : tracker,
+    };
   });
-  const [chosen, setChosen] = useState<FoundList>();
-  const [name, setName] = useState(shortName(repository));
-  const service = tracker === "none" ? undefined : tasksIn({ tracker });
-  // The owner must still choose a list of the service.
-  const unchosen = chosen ? undefined : service?.lists;
-  const tasks: TaskSource | undefined =
-    service && !unchosen
-      ? { tracker, ...(chosen && { kind: chosen.kind, id: chosen.id }) }
+  // A removed project without an agent tool comes back as it was. Any other one only needs
+  // its folder.
+  const returning =
+    !added && tracker === "none" && kept.every((l) => l.agents === "none")
+      ? kept.at(0)
       : undefined;
+  const [chosen, setChosen] = useState<FoundList>();
+  const suggested = repository ? shortName(repository) : folder.name;
+  const [name, setName] = useState(suggested);
+  const service = tracker === "none" ? undefined : tasksIn({ tracker });
+  const tasks =
+    tracker === "none" ? undefined : chosenTasks(tracker, chosen, folder.id);
+  // The owner must still choose a list of the service.
+  const unchosen = tasks ? undefined : service?.lists;
+  const idle = !!returning || (tracker !== "none" && wanted === "none");
   // A folder without tasks has every tool that knows it.
-  const own = tracker === "none" ? [...new Set([...known, ...wanted])] : wanted;
+  const own = idle
+    ? []
+    : tracker === "none"
+      ? [...new Set([...known, ...toolsIn(wanted)])]
+      : toolsIn(wanted);
+  const missing = tools.filter((t) => !t.known && own.includes(t.id));
+  const adding = missing.map((t) => t.id);
   const usable = tools
     .filter((t) => own.includes(t.id) && !t.problem)
     .map((t) => t.id);
@@ -126,7 +161,7 @@ export function AddProjectChoices({
   );
   const [placed, setPlace] = useState<Place>("main");
   // Other tasks can have the main checkout.
-  const place = placed === "main" && !mainFree ? "new" : placed;
+  const place = idle ? "main" : placed === "main" && !mainFree ? "new" : placed;
   const [workspace, setWorkspace] = useState("");
   // Until the owner chooses, the tool of the worktree follows the tools above.
   const [picked, setPicked] = useState<OrchestratorId>();
@@ -136,39 +171,43 @@ export function AddProjectChoices({
   const [opened, setOpened] = useState<{
     tools?: boolean;
     tasks?: boolean;
+    code?: boolean;
     crashes?: boolean;
     workspace?: boolean;
     bots?: boolean;
   }>(added && tracker !== "none" ? { tasks: true } : {});
   const open = {
-    tools: !usable.length,
+    tools: !idle && !usable.length,
     tasks: !!unchosen,
+    code: false,
     crashes: !crashesReady(crashes),
     workspace: !mainFree,
     bots: false,
     ...opened,
   };
-  const team = useTeamLine({ folder, tools: usable });
+  const team = useTeamLine({ folder, tools: usable, home, code, idle });
   const toggle = (id: keyof typeof open) =>
     setOpened({ ...opened, [id]: !open[id] });
 
   const alive = !!linked && !linked.gone;
   const conflict = alive
     ? service?.taken.chosen
-    : !tasks || place !== "new"
-      ? undefined
-      : workspaces.some((w) => w.name === name.trim())
-        ? "Use the existing workspace or enter a new name."
-        : name.trim() && !workspaceTitle.safeParse(name).success
-          ? "Enter a workspace name of 120 characters at most that does not start with a hyphen."
-          : undefined;
+    : tasks && idle && !mainFree
+      ? "The main checkout has other tasks, and a project without an agent tool needs it. Choose an agent tool."
+      : !tasks || place !== "new"
+        ? undefined
+        : workspaces.some((w) => w.name === name.trim())
+          ? "Use the existing workspace or enter a new name."
+          : name.trim() && !workspaceTitle.safeParse(name).success
+            ? "Enter a workspace name of 120 characters at most that does not start with a hyphen."
+            : undefined;
   const silent = missing.filter((t) => t.problem);
   const teamReady = !team.checking && !team.problem;
   const ready =
     teamReady &&
     !conflict &&
     !silent.length &&
-    !!usable.length &&
+    (idle || !!usable.length) &&
     (!tasks || crashesReady(crashes)) &&
     (tasks
       ? place === "main" ||
@@ -176,12 +215,17 @@ export function AddProjectChoices({
           ? !!name.trim() && usable.includes(builder)
           : others.some((w) => w.id === workspace))
       : tracker === "none" && (!added || adding.length > 0 || team.following));
-  function choose(next: typeof tracker) {
-    setTracker(next);
+  function choose(next: Listed) {
+    setListed(next);
     setChosen(undefined);
-    setName(shortName(repository));
+    setName(suggested);
     onChange();
   }
+  // What Ducky saves about a project beside its folder.
+  const linkOf = (tasks: TaskSource, app?: string) => ({
+    ...{ tasks, app, code: code ? undefined : ("none" as const) },
+    agents: idle ? ("none" as const) : undefined,
+  });
   const submit = () => {
     setDecided(true);
     // The check that runs after a failure must not choose again.
@@ -190,8 +234,12 @@ export function AddProjectChoices({
       request: {
         sourceId: folder.id,
         orchestrators: tasks ? own : adding,
+        ...(returning && {
+          ...linkOf(returning.tasks, returning.app),
+          workspaceId: returning.workspaceId,
+        }),
         ...(tasks && {
-          ...{ tasks, app: crashes?.trim() },
+          ...linkOf(tasks, crashes?.trim()),
           ...(place === "new"
             ? { workspaceName: name.trim(), orchestrator: builder }
             : { workspaceId: place === "main" ? folder.id : workspace }),
@@ -201,9 +249,10 @@ export function AddProjectChoices({
     });
   };
   const sourceName = (tasks: TaskSource) =>
-    sourceLink({ tasks, repository }).label;
-  const noTasks = kept.length ? "No other tasks" : "No tasks for now";
+    sourceLink({ tasks, repository: home }).label;
+  const noTasks = kept.length ? "No other tasks" : "Choose later";
   const opens =
+    !idle &&
     !workspaces.some((w) => w.id === folder.id) &&
     !usable.some((tool) => toolOf(tool).listsCheckout);
   const opener = agentServices().find((s) => !s.listsCheckout);
@@ -236,7 +285,7 @@ export function AddProjectChoices({
     return (
       <>
         <p role="status">
-          <b>{repository}</b> is in Ducky.
+          <b>{repository ?? folder.name}</b> is in Ducky.
           {team.following && !busy && " It does not follow My team yet."}
         </p>
         <fieldset key="form" disabled={busy || asking.busy}>
@@ -276,12 +325,12 @@ export function AddProjectChoices({
     <>
       <fieldset key="form" disabled={busy}>
         <Choice
-          name="Repository"
+          name={repository ? "Repository" : "Folder"}
           change={onLeave}
           text={
             <>
               <b ref={arrive} tabIndex={-1}>
-                {repository}
+                {repository ?? folder.name}
               </b>
               <small>{folder.id}</small>
               {folder.moved && (
@@ -301,17 +350,31 @@ export function AddProjectChoices({
           <h3 id={heading}>Services</h3>
           <AgentsChoice
             tools={tools}
-            chosen={own}
+            chosen={idle ? "none" : own}
             fixed={tracker === "none"}
-            open={open.tools}
-            toggle={() => toggle("tools")}
+            open={!returning && open.tools}
+            toggle={returning ? undefined : () => toggle("tools")}
             onChange={(chosen) => {
               setDecided(true);
               setWanted(chosen);
+              // The box that has the focus stays there.
+              setOpened({ ...opened, tools: true });
               onChange();
             }}
             notes={
               <>
+                {idle && (
+                  <small>
+                    {withoutAgents({
+                      list: hasList({
+                        tasks: returning?.tasks ?? { tracker },
+                      }),
+                      code,
+                    })}
+                    {returning &&
+                      " You can change this later in the services of the project."}
+                  </small>
+                )}
                 {known.some((id) => own.includes(id)) && !open.tools && (
                   <small>
                     {adding.length > 0 &&
@@ -329,19 +392,19 @@ export function AddProjectChoices({
             open={open.tasks}
             toggle={() => toggle("tasks")}
             tracker={tracker}
-            onTracker={choose}
+            onTracker={(tracker) => {
+              choose({ tracker });
+              // Only a project keeps a choice of code, and there is none yet.
+              if (tracker === "none" && !links.length) setAlone(false);
+              setOpened({ ...opened, tasks: true });
+            }}
             onChosen={(source) => {
               setChosen(source);
               setName(source.name);
               setOpened({ ...opened, tasks: false });
               onChange();
             }}
-            options={[
-              ...listServices(repository).map(
-                (s) => [s.tracker, s.label] as const,
-              ),
-              ["none", noTasks],
-            ]}
+            options={[...taskOptions(home), ["none", noTasks]]}
             text={
               <>
                 {links.length > 0 && (
@@ -362,23 +425,55 @@ export function AddProjectChoices({
                   </ul>
                 )}
                 {!tasks ? (
-                  <b className={unchosen ? "waiting" : ""}>
-                    {unchosen ? "Choose " + unchosen.what : noTasks}
-                  </b>
+                  <>
+                    <b className={unchosen ? "waiting" : ""}>
+                      {unchosen ? "Choose " + unchosen.what : noTasks}
+                    </b>
+                    {!unchosen && !kept.length && (
+                      <small>
+                        Ducky adds only the folder. You choose its tasks later,
+                        on its card.
+                      </small>
+                    )}
+                  </>
                 ) : (
                   <>
                     <b>{chosen?.name ?? service?.label}</b>
                     <small>
                       {chosen
                         ? sourceName(tasks) + (links.length ? " · New" : "")
-                        : service?.words.readers}
+                        : hasList({ tasks })
+                          ? service?.words.readers
+                          : withoutTasks(!idle)}
                     </small>
+                    <LostList lost={lost} />
                   </>
                 )}
               </>
             }
           />
-          <CodeChoice repository={repository} />
+          <CodeChoice
+            repository={repository}
+            chosen={code}
+            open={open.code}
+            toggle={service && !links.length ? () => toggle("code") : undefined}
+            onChange={(next) => {
+              setAlone(!next);
+              const listed = listedWith({ lost, tracker }, next);
+              if (listed.tracker !== tracker) choose(listed);
+              onChange();
+            }}
+            notes={
+              service &&
+              repository &&
+              links.length > 0 && (
+                <small>
+                  It is the same for every project of this folder. You can
+                  change it in the services of one of them.
+                </small>
+              )
+            }
+          />
           {tasks && (
             <CrashesChoice
               value={crashes}
@@ -396,12 +491,17 @@ export function AddProjectChoices({
         {tasks && !alive && (
           <Choice
             name="Workspace"
-            open={open.workspace}
-            change={() => toggle("workspace")}
+            open={!idle && open.workspace}
+            change={idle ? undefined : () => toggle("workspace")}
             text={
               place === "main" ? (
                 <>
                   <b>Main checkout</b>
+                  {idle && (
+                    <small>
+                      A project without an agent tool uses no other place.
+                    </small>
+                  )}
                   {opens && opener && (
                     <small>
                       Ducky opens it as a workspace in {opener.name}.
@@ -413,8 +513,11 @@ export function AddProjectChoices({
                   <b>New worktree</b>
                   <small>
                     {!mainFree && "The main checkout has other tasks. "}
-                    Ducky creates it from origin/HEAD with{" "}
-                    {orchestratorNames[builder]}, which may run the setup
+                    Ducky creates it from{" "}
+                    {code
+                      ? "origin/HEAD"
+                      : "the default branch of this folder"}{" "}
+                    with {orchestratorNames[builder]}, which may run the setup
                     commands of the repository.
                   </small>
                 </>

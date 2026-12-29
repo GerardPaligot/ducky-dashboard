@@ -1,3 +1,4 @@
+import { finishHere } from "./written.ts";
 import { linksTask } from "../../../shared/links.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -141,6 +142,7 @@ export const launch: Route[] = [
       change((old) => startAgent(old, value));
       if (value.repair) setTimeout(finishRepair, 4000, value);
       if (value.lessons) apply(value);
+      setTimeout(finishHere, 4000, value.requestId);
       if (value.profile === "conflict-fixer")
         setTimeout(finishPush, 4000, value, { conflicts: false });
       if (value.profile === "findings-fixer") {

@@ -48,7 +48,9 @@ const launchFields = {
 
 export const instructionLimit = { project: 4096, global: 8192 };
 
-export const promptLimit = { project: 9216, global: 10_240 };
+// One with a task that only Ducky has holds its text too, with a quote before each line. A
+// text of only empty lines is three times as long there.
+export const promptLimit = { project: 9216, global: 10_240, written: 22_016 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
@@ -92,7 +94,8 @@ export const launchRequest = z.strictObject({
 
 export type LaunchRequest = z.infer<typeof launchRequest>;
 
-const prompt = text.min(1).max(promptLimit.project);
+// `launch` knows the shorter limit of the other tasks.
+const prompt = text.min(1).max(promptLimit.written);
 
 // How many times Ducky fixes the conflicts of one pull request.
 export const conflictLimit = 3;
@@ -118,7 +121,14 @@ const repeated = launchRequest.omit({ requestId: true }).extend({ prompt });
 export const nextSteps = z.strictObject({
   // Present when its bots review in Ducky, before its pull request: the message that asks
   // the author to commit the work.
-  local: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
+  local: z
+    .strictObject({
+      requestId: z.uuid(),
+      prompt,
+      // Its project had no code service at the start, so the work ends on this Mac.
+      stays: z.literal(true).optional(),
+    })
+    .optional(),
   // The message that asks for the pull request. Absent when the owner asks for it.
   open: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
   // They start together, on the same commit.

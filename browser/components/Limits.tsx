@@ -6,7 +6,6 @@ import {
   type Queue,
 } from "../../shared/schema/limits.ts";
 import { titleOf, triggers } from "../../shared/workflows.ts";
-import { reviewPlaceOf } from "../../shared/local.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
@@ -67,17 +66,18 @@ export function MacLimit({ change }: { change: Change }) {
 export function ProjectLimits({
   sourceId,
   reviewing,
+  inDucky = false,
   change: { act, error, limits },
 }: {
   sourceId: string;
   // How many bots review now. Absent when the project has no bots.
   reviewing?: number;
+  // Whether they review before there is a pull request.
+  inDucky?: boolean;
   change: Change;
 }) {
   const { running, reviewers } = limitsOf(limits, sourceId);
   const inTeam = isTeam({ sourceId });
-  const { places } = useDucky().data.workflows ?? {};
-  const inDucky = reviewPlaceOf(places, sourceId).in === "ducky";
   const above =
     running && limits.running !== "none" && running > limits.running;
   return (

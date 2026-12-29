@@ -96,6 +96,10 @@ export const realAuthor: Author = {
           : ["--detach", to.detach];
     run(cwd, "checkout", "-q", ...how);
   },
+  merge(cwd, name) {
+    run(cwd, "merge", "-q", "--no-ff", "-m", "Merge " + name, name);
+    return run(cwd, "rev-parse", "HEAD");
+  },
   reset: (cwd, name) => void run(cwd, "reset", "-q", "--hard", name),
   textOf: (cwd, id) =>
     execFileSync("git", ["cat-file", "blob", id], { cwd, encoding: "utf8" }),

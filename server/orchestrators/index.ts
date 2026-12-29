@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { isAbsolute, sep } from "node:path";
+import { basename, isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
 import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -345,6 +345,7 @@ export async function discover(
     memory = createMemory(),
     saved,
     tools,
+    without = { code: new Set(), agents: new Set() },
   }: {
     adopt?: (
       projects: Map<string, string>,
@@ -354,6 +355,9 @@ export async function discover(
     // The repository that a project was linked with.
     saved?: (root: string) => string | undefined;
     tools?: Pick<Tools, "use" | "used">;
+    // The folders whose projects have no code service, and those that have a project
+    // without an agent tool.
+    without?: Record<"agents" | "code", Set<string>>;
   } = {},
 ) {
   // The tools that did not answer.
@@ -439,6 +443,13 @@ export async function discover(
       workspaces.set(path, workspace);
     }
   }
+  // No tool has to know the folder of a project that starts no agent.
+  for (const root of without.agents) {
+    if (!projects.has(root))
+      projects.set(root, { name: basename(root), git: true, handles: {} });
+    if (!workspaces.has(root))
+      workspaces.set(root, { root, name: basename(root), handles: {} });
+  }
   // The last answer when `read` fails, if the caller accepts it.
   const recall = async <K, T>(
     known: Parameters<typeof remember<K, T>>[0],
@@ -483,9 +494,12 @@ export async function discover(
         orchestrators: answers
           .map((a) => a.tool.id)
           .filter((tool) => handles[tool]),
-        repository: unread
-          ? (saved?.(id) ?? repositoryIn(origin))
-          : repositoryIn(origin),
+        // Nothing may ask the code service that the origin names.
+        repository: without.code.has(id)
+          ? undefined
+          : unread
+            ? (saved?.(id) ?? repositoryIn(origin))
+            : repositoryIn(origin),
         workspaceCount: matches.length,
         workspaces: enabled
           ? matches.map(([id, { name }]) => ({ id, name }))
@@ -498,6 +512,8 @@ export async function discover(
         unread,
         // What Git says now.
         origin: unread ? undefined : origin,
+        // Its work stays on this Mac.
+        alone: without.code.has(id),
       };
     }),
   );
@@ -654,7 +670,7 @@ export async function describeAgents(
       branchRepository:
         branch &&
         checkout?.base !== undefined &&
-        checkout.base !== "origin/" + branch
+        (checkout.base === null || branchOf(checkout.base) !== branch)
           ? checkout.repository
           : undefined,
       taskId: agent.taskId ?? (ids.length === 1 ? ids[0] : undefined),
@@ -662,6 +678,125 @@ export async function describeAgents(
       prVia: pr ? "title" : undefined,
     };
   });
+}
+
+const remote = "origin/";
+
+// The name of a default branch, such as "main" for "origin/main".
+export const branchOf = (base: string) =>
+  base.startsWith(remote) ? base.slice(remote.length) : base;
+
+// Where Git keeps a default branch. One without "origin/" is only on this Mac.
+export const refOf = (base: string) =>
+  (base.startsWith(remote) ? "refs/remotes/" : "refs/heads/") + base;
+
+// The default branch of a folder without a code service, on this Mac and on its origin.
+// Undefined when it has no commit. Rejects when Git does not answer.
+export async function branchHere(git: Git, cwd: string) {
+  const branch =
+    branchOf((await git.defaultBranch(cwd)) ?? "") ||
+    (await git.localDefault(cwd));
+  if (!branch) return;
+  const refs = [];
+  for (const ref of [refOf(branch), refOf(remote + branch)])
+    if (
+      await git.commitAt(cwd, ref).then(
+        () => true,
+        () => false,
+      )
+    )
+      refs.push(ref);
+  return refs.length ? { branch, refs } : undefined;
+}
+
+// The last commit that two of them have in common. Undefined for an origin that began with
+// another commit than the folder.
+const commonOf = (git: Git, cwd: string, ref: string, commit: string) =>
+  git.mergeBase(cwd, ref, commit).catch((error) => {
+    if (error?.code === 1) return undefined;
+    throw error;
+  });
+
+// The same as one name for a new worktree. The owner merges on this Mac, so its branch can
+// have more than the one of origin.
+async function baseHere(git: Git, cwd: string) {
+  const { branch = "", refs = [] } = (await branchHere(git, cwd)) ?? {};
+  const [here, there] = refs;
+  if (!here) return null;
+  const isLocal = there
+    ? (await git.contains(cwd, here, there)) ||
+      !(await commonOf(git, cwd, here, there))
+    : here === refOf(branch);
+  return isLocal ? branch : remote + branch;
+}
+
+// Git for Ducky, where a folder without a code service has the default branch above. Every
+// other question is about the commits, and its answer is the same.
+export function withLocalDefaults(
+  given: Git,
+  isLocal: (root: string) => boolean,
+  // The default branch that Ducky saw in this folder, when its code became "none".
+  knownIn: (root: string) => string | undefined = () => undefined,
+): Git {
+  const known = async (cwd: string) => {
+    const main = async () =>
+      [...(await given.worktrees(cwd))].find(([, tree]) => tree.main)?.[0];
+    const name = knownIn(cwd) ?? knownIn((await main()) ?? "");
+    const isThere =
+      name &&
+      (await given.commitAt(cwd, refOf(name)).then(
+        () => true,
+        () => false,
+      ));
+    return isThere ? name : undefined;
+  };
+  // The branch of the main checkout can change for a moment, so what Ducky saw is first.
+  const git: Git = Object.assign(Object.create(given) as Git, {
+    localDefault: async (cwd: string) =>
+      (await known(cwd)) ?? given.localDefault(cwd),
+  });
+  return Object.assign(Object.create(git) as Git, {
+    async defaultBranch(cwd: string) {
+      if (isLocal(cwd)) return baseHere(git, cwd);
+      const set = await git.defaultBranch(cwd);
+      if (set || !knownIn(cwd)) return set;
+      // A first push to a new code service does not set origin/HEAD.
+      const { branch = "", refs = [] } = (await branchHere(git, cwd)) ?? {};
+      if (!branch) return null;
+      return refs.includes(refOf(remote + branch)) ? remote + branch : branch;
+    },
+  });
+}
+
+// Where the work of a commit starts there. Each of the two branches can be behind the other,
+// so the later start counts. `beyond` is false once one of them has the commit.
+export async function forkHere(git: Git, cwd: string, commit: string) {
+  const { branch, refs } = (await branchHere(git, cwd)) ?? { refs: [] };
+  if (!branch) return;
+  let start = "";
+  let beyond = true;
+  for (const ref of refs) {
+    const found = await commonOf(git, cwd, ref, commit);
+    if (!found) continue;
+    if (!start || (await git.contains(cwd, found, start))) start = found;
+    if (await git.contains(cwd, ref, commit)) beyond = false;
+  }
+  return start ? { start, base: branch, beyond } : undefined;
+}
+
+// How many commits are not in the default branch. The one of this Mac and the one of origin
+// both count, and nothing else is a proof. Rejects when there is none.
+export async function countHere(git: Git, cwd: string, commit: string) {
+  const { refs = [] } = (await branchHere(git, cwd)) ?? {};
+  if (!refs.length) throw Error("no default branch");
+  const counts = refs.map((ref) => git.countBeyond(cwd, commit, ref));
+  return Math.min(...(await Promise.all(counts)));
+}
+
+// Brings the branch of origin up to date, if there is one and it answers.
+async function refreshHere(git: Git, cwd: string) {
+  const { branch } = (await branchHere(git, cwd)) ?? {};
+  if (branch) await git.refreshBranch(cwd, branch).catch(() => {});
 }
 
 // Null when origin/HEAD is not set. Rejects when Git does not answer.
@@ -673,14 +808,23 @@ export const defaultBranch = (git: Git, cwd: string) =>
     );
   });
 
+export const noDefaultBranch = (linksCode = true) =>
+  linksCode
+    ? "Set origin/HEAD before launching a worktree."
+    : "Make the first commit in this folder before you start an agent.";
+
 // Brings the default branch up to date with the code service, so that a new worktree has
 // the latest merge. Rejects when the code service does not answer.
 export async function fetchDefault(
   git: Git,
   cwd: string,
+  // Without a code service, nothing has to answer.
+  linksCode = true,
 ): Promise<{ base: string } | { reason: string }> {
+  if (!linksCode) await refreshHere(git, cwd);
   const base = await defaultBranch(git, cwd);
-  if (!base) return { reason: "Set origin/HEAD before launching a worktree." };
+  if (!base) return { reason: noDefaultBranch(linksCode) };
+  if (!linksCode) return { base };
   const current = await git.remoteDefault(cwd);
   if (!current) throw Error(codeName() + " named no default branch");
   if ("origin/" + current !== base)
@@ -696,7 +840,13 @@ export async function fetchDefault(
 export async function startBranch(
   git: Git,
   cwd: string,
+  linksCode = true,
 ): Promise<string | null> {
+  if (!linksCode) {
+    await refreshHere(git, cwd);
+    const base = await defaultBranch(git, cwd);
+    return base && branchOf(base);
+  }
   const base = await defaultBranch(git, cwd);
   if (!base) return null;
   const branch = base.slice("origin/".length);

@@ -44,6 +44,7 @@ import { ChangePlan, PlanButtons, startProblem } from "./Plans.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { ducky, you, type Mate } from "./Team.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
+import { ServicesLink } from "./ui.tsx";
 
 // The planned agents of a task, with the steps of the plans that run. `view` has the
 // agents that the page shows with it.
@@ -228,7 +229,8 @@ function Held({
   const reasons = [...new Set([note, problem])].filter((r) => r !== undefined);
   return reasons.map((reason) => (
     <p key={reason} className="waiting">
-      {reason}{" "}
+      {reason}
+      <ServicesLink reason={reason} projectId={projectId} />{" "}
       {reason === note && (
         <>
           <GoesOn queue={waiting?.queue} />
@@ -354,11 +356,15 @@ function Afterwards({
     ...(fix
       ? [[[fix.bot ? mate(fix.bot) : author], "fixes"] as [Mate[], string]]
       : []),
-    ...(local ? [opening] : []),
+    ...(local && !local.stays ? [opening] : []),
     ...(final
       ? [[[mate(final.check.bot)], "checks it"] as [Mate[], string]]
       : []),
-    final && !final.byYou && home && mergesItself(home.sourceId, data)
+    final &&
+    !final.byYou &&
+    !local?.stays &&
+    home &&
+    mergesItself(home.sourceId, data)
       ? [[ducky], "merges"]
       : [[you], "merge"],
   ];

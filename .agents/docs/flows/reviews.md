@@ -8,6 +8,7 @@ A project can have its review on this Mac, before the pull request. The run is a
 - The choice of one task is `next.local`, the message that asks for the commit. Its presence is the choice. The server builds the steps again with it, so a later change of the project moves no task. A step of a [plan of the Chief of Staff](roadmaps.md) takes the choice of the project.
 - A [repair](health.md#the-repair) and the run that applies [rules](lessons.md) stay on GitHub, because their agent opens the pull request itself. So does a task without a reviewer.
 - `run.local` is on each run of this kind that the page gets, and on no other one. Ask it, never the setting.
+- In a project [without a code service](alone.md), this is the only place, and the run ends without `open`.
 
 ## The steps
 

@@ -19,6 +19,7 @@ import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
 import * as judged from "./data/results.ts";
 import * as learned from "./data/lessons.ts";
+import * as alone from "./data/alone.ts";
 import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
@@ -46,6 +47,7 @@ let data = team.withFollowers({
     ...largest.agents,
     ...limited.agents,
     ...songs.agents,
+    ...alone.agents,
     ...conversations,
   ],
   assignments: [
@@ -59,6 +61,7 @@ let data = team.withFollowers({
     ...largest.assignments,
     ...limited.assignments,
     ...songs.assignments,
+    ...alone.assignments,
   ],
   bots: [
     ...bots,
@@ -70,6 +73,7 @@ let data = team.withFollowers({
     ...learned.bots,
     ...team.bots,
     ...songs.bots,
+    ...alone.bots,
   ],
   completions: ended.completions,
   errors: {},
@@ -92,7 +96,13 @@ let data = team.withFollowers({
   ],
   projects: [
     ...projects,
-    ...[recipes.project, plants.project, songs.project, team.project],
+    ...[
+      recipes.project,
+      plants.project,
+      songs.project,
+      team.project,
+      alone.project,
+    ],
   ],
   prs: [
     ...prs,
@@ -108,7 +118,7 @@ let data = team.withFollowers({
   screenshots,
   sources: [
     ...sources,
-    ...[recipes.source, plants.source, songs.source, team.source],
+    ...[recipes.source, plants.source, songs.source, team.source, alone.source],
   ],
   starred: ["notes"],
   suggestions,
@@ -122,11 +132,12 @@ let data = team.withFollowers({
     ...largest.tasks,
     ...limited.tasks,
     ...songs.tasks,
+    ...alone.tasks,
   ],
   workflows: {
     saved: [
       ...recipes.workflows.saved,
-      ...[checked.workflow, team.workflow, songs.workflow],
+      ...[checked.workflow, team.workflow, songs.workflow, alone.workflow],
     ],
     places: [songs.place],
     runs: [
@@ -137,6 +148,7 @@ let data = team.withFollowers({
       largest.run,
       ...limited.runs,
       ...songs.runs,
+      alone.run,
     ],
     answering: [blocked.answering],
     merging: [checked.merging],

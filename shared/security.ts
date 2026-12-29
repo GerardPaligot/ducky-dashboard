@@ -22,12 +22,12 @@ export function securityMethod(
   use: ProfileId,
   // Who can read the comments of a review that posts.
   audience?: Commenter["audience"],
-  { command }: Code = codeOf(),
+  { command, none }: Code = codeOf(),
 ) {
   if (use === "security-reviewer")
     return [
       // A workflow has its prompts approved before the pull request and its base exist.
-      "Read the task, then the project's security rules. Fetch the base. Report only what this pull request adds or makes easier to use.",
+      `Read the task, then the project's security rules. ${none ? "" : "Fetch the base. "}Report only what this pull request adds or makes easier to use.`,
       whereToLook,
       "From a fork, or if unsure, only read and run no code.",
       whereToTry,
@@ -57,9 +57,12 @@ export function securityMethod(
       "Look for the same problem in the rest of the code. Correct each place, or name it in your answer here.",
       whereToTry,
       secrets,
-      `If you are asked to open a pull request, check with ${command} if the repository is public. If it is, or if you cannot tell, its commits, title and description say what was wrong and how you corrected it, not how to use it. They never name a problem that stays in the code.`,
+      !none &&
+        `If you are asked to open a pull request, check with ${command} if the repository is public. If it is, or if you cannot tell, its commits, title and description say what was wrong and how you corrected it, not how to use it. They never name a problem that stays in the code.`,
       "Report how you proved the problem and the correction.",
-    ].join("\n");
+    ]
+      .filter(Boolean)
+      .join("\n");
 }
 
 // What the last line of a review of the security says about problems that were there before

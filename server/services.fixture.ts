@@ -34,6 +34,7 @@ export const fakeServices: Services = {
     audience: "public",
   }),
   sendPush: async () => true,
+  openFolder: async () => {},
   git: memory.git,
   orchestrators: [],
   home: folder("home"),

@@ -5,13 +5,25 @@ import {
   type ProjectServices,
   type ServicesRequest,
 } from "../shared/schema/services.ts";
+import { type TaskSource } from "../shared/schema/tasks.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
+import { type Run } from "../shared/schema/workflows.ts";
+import { tasksIn } from "../services/index.ts";
 import { crashesOff, usesTool } from "../shared/services.ts";
-import { isRepositoryList, sameSource, shortName } from "../shared/tasks.ts";
+import { folderRepository } from "../services/none/index.ts";
+import {
+  hasCode,
+  hasList,
+  isRepositoryList,
+  isWritten,
+  sameSource,
+  shortName,
+  withoutList,
+} from "../shared/tasks.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import { type Context } from "./context.ts";
 import { undecided } from "./decisions.ts";
-import { examine, openMain, register, toolsFor } from "./folders.ts";
+import { examine, noOrigin, openMain, register, toolsFor } from "./folders.ts";
 import { notInDucky } from "./messages.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
@@ -21,10 +33,25 @@ const unchanged = " Nothing was changed.";
 const sameTasks =
   "Another project of this folder already has these tasks. Choose others.";
 
+// Why a project cannot have this list.
+export function whyMisplaced(
+  root: string,
+  repository: string,
+  tasks: TaskSource,
+) {
+  if (isRepositoryList(tasks) && !hasCode({ repository }))
+    return `The tasks in ${tasksIn(tasks).label} need the code there too. Choose None or another service for Tasks.${unchanged}`;
+  if (!hasList({ tasks }) && !sameSource(tasks, withoutList(root)))
+    return "Open this form again, then choose the tasks." + unchanged;
+}
+
 // The services of a project after a choice. What stays the same keeps its pause.
+// Where the code of a project is.
+type Place = Pick<ProjectServices["code"], "base" | "repository">;
+
 export function chosenFor(
   known: DuckyProject | undefined,
-  repository: string,
+  { base = known?.services.code.base, repository }: Place,
   {
     app,
     tasks,
@@ -51,20 +78,28 @@ export function chosenFor(
               list?.hadIssues ??
               ((list && isRepositoryList(list.source)) || undefined),
           },
-    code: { ...code, repository },
+    code: {
+      ...(code?.repository === repository && code),
+      ...(base && { base }),
+      repository,
+    },
     crashes: app ? { ...(crashes?.app === app && crashes), app } : undefined,
   };
 }
 
-// The work that needs the task list of a project, in the words of the page.
+// The work that needs the task list of a project, in the words of the page. What the owner
+// wrote needs none. Without `needs`, it is the work that needs its code service.
 function workOn(
   stores: Pick<
     Stores,
     "designs" | "plans" | "projects" | "roadmaps" | "workflows"
   >,
   id: string,
+  needs: "code" | "tasks",
 ) {
   const { plans, roadmaps, workflows } = stores;
+  const isFree = ({ next, taskId }: Pick<Run, "next" | "taskId">) =>
+    needs === "code" ? !!next.local?.stays : !!taskId && isWritten(taskId);
   return [
     ...roadmaps
       .list()
@@ -75,46 +110,74 @@ function workOn(
       .map(({ steps }) => `the plan with “${steps[0].title}”`),
     ...plans
       .list()
-      .filter((p) => p.request.projectId === id)
+      .filter(
+        ({ request: { projectId, taskId } }) =>
+          projectId === id &&
+          !(needs === "tasks" && taskId && isWritten(taskId)),
+      )
       .map((p) => `the planned agent of “${p.title}”`),
     ...undecided(stores)
-      .filter((d) => d.projectId === id)
+      .filter(
+        (d) =>
+          d.projectId === id && !(needs === "tasks" && isWritten(d.taskId)),
+      )
       .map((d) => `the design of “${d.title}”`),
     ...workflows
       .runs()
       .filter(
-        (r) => r.projectId === id && !r.dismissed && r.state.kind !== "stopped",
+        (r) =>
+          r.projectId === id &&
+          !r.dismissed &&
+          r.state.kind !== "stopped" &&
+          !isFree(r),
       )
       .map((r) => `the workflow of “${r.title}”`),
   ];
 }
 
-// Why the task list of a project cannot change now. The owner ends these first.
-function whyHeld(stores: Parameters<typeof workOn>[0], id: string) {
-  const work = workOn(stores, id);
+// Why the task list or the code of a project cannot change now. The owner ends these first.
+function whyHeld(
+  stores: Parameters<typeof workOn>[0],
+  ids: string[],
+  needs: "code" | "tasks",
+) {
+  const work = ids.flatMap((id) => workOn(stores, id, needs));
   if (!work.length) return;
   const more = work.length - 5;
   const names = [
     ...work.slice(0, 5),
     ...(more > 0 ? [`${more} more`] : []),
   ].join(", ");
-  return `The task list cannot change while Ducky works on it. End this first: ${names}.${unchanged}`;
+  return `${needs === "code" ? "Code" : "The task list"} cannot change while Ducky works on it. End this first: ${names}.${unchanged}`;
 }
 
 // Everything that can be refused is checked before the first change.
 export async function changeServices(
   ducky: Context,
-  { projectId, ...wanted }: ServicesRequest,
+  { projectId, code, ...wanted }: ServicesRequest,
   device: boolean,
 ): Promise<Answer> {
   const { everyTool, projects, services } = ducky;
   const find = () => projects.list().find((p) => p.id === projectId);
   const project = find();
   if (!project) return refuse(404, notInDucky);
-  const { repository, sourceId } = project;
+  const { sourceId } = project;
   const { app, tasks } = wanted;
   const isSame = sameSource(project.tasks, tasks);
-  const held = isSame ? undefined : whyHeld(ducky, projectId);
+  // Code is one choice for the whole folder, because its projects share their worktrees.
+  const isAlone = code === "none";
+  const movesCode = hasCode(project) === isAlone;
+  const together = () => projects.all().filter((p) => p.sourceId === sourceId);
+  const heldNow = () =>
+    (isSame ? undefined : whyHeld(ducky, [projectId], "tasks")) ??
+    (movesCode
+      ? whyHeld(
+          ducky,
+          together().map((p) => p.id),
+          "code",
+        )
+      : undefined);
+  const held = heldNow();
   if (held) return refuse(409, held);
   const others = () =>
     projects
@@ -132,13 +195,24 @@ export async function changeServices(
     device,
     added: projects.enabled(),
   });
-  if (folder.repository !== repository) {
-    const { fact, help } = whyUnavailable("repository", repository, {
+  if (!isAlone && !folder.repository)
+    return refuse(409, noOrigin() + unchanged);
+  const repository =
+    isAlone || !folder.repository
+      ? folderRepository(sourceId)
+      : folder.repository;
+  if (!movesCode && repository !== project.repository) {
+    const { fact, help } = whyUnavailable("repository", project.repository, {
       kind: "known",
-      repository: folder.repository,
+      repository,
     });
     return refuse(409, `${fact} ${help}${unchanged}`);
   }
+  const misplaced = together()
+    .map((p) => (p.id === projectId ? tasks : p.tasks))
+    .map((list) => whyMisplaced(sourceId, repository, list))
+    .find(Boolean);
+  if (misplaced) return refuse(409, misplaced);
   const tools = toolsFor(catalog, services.orchestrators, folder);
   // One that it had can be silent for a moment, which is no reason to lose it.
   const missing = tools.filter(
@@ -150,11 +224,14 @@ export async function changeServices(
   const problem = missing.find((t) => t.problem)?.problem;
   if (problem) return refuse(409, problem + unchanged);
   // Its workspace must stay in a tool that Ducky asks.
-  const place = catalog.workspaces.get(project.workspaceId);
+  const workspace = catalog.workspaces.get(project.workspaceId);
   if (
+    wanted.tools.length &&
     project.workspaceId !== sourceId &&
-    place &&
-    !wanted.tools.some((id) => place.handles[id] || catalog.errors.includes(id))
+    workspace &&
+    !wanted.tools.some(
+      (id) => workspace.handles[id] || catalog.errors.includes(id),
+    )
   )
     return refuse(
       409,
@@ -176,6 +253,7 @@ export async function changeServices(
   // A tool can have the folder and not its main checkout, where this project works.
   const main = listed.workspaces.get(sourceId);
   if (
+    wanted.tools.length &&
     project.workspaceId === sourceId &&
     source &&
     !wanted.tools.some((id) => main?.handles[id] || listed.errors.includes(id))
@@ -185,21 +263,40 @@ export async function changeServices(
       source,
       everyTool,
     );
+  const base =
+    movesCode && isAlone
+      ? await services.git.localDefault(sourceId)
+      : undefined;
   // What happened meanwhile counts, and nothing below waits.
   const now = find();
   if (!now) return refuse(404, notInDucky);
-  const late = isSame ? undefined : whyHeld(ducky, projectId);
+  const late = heldNow();
   if (late) return refuse(409, late);
-  if (!sameSource(now.tasks, project.tasks) || others())
+  if (
+    !sameSource(now.tasks, project.tasks) ||
+    now.repository !== project.repository ||
+    others()
+  )
     return refuse(
       409,
       "This project changed meanwhile. Open its services again." + unchanged,
     );
+  const place = { base, repository };
   const changed = {
-    ...{ ...now, name, tasks },
-    services: chosenFor(now, repository, wanted),
+    ...{ ...now, name, tasks, repository },
+    services: chosenFor(now, place, wanted),
   };
   projects.rebind(changed);
+  if (movesCode)
+    for (const other of together())
+      if (other.id !== projectId)
+        projects.rebind({
+          ...{ ...other, repository },
+          services: chosenFor(other, place, {
+            tasks: other.tasks,
+            app: other.services.crashes?.app,
+          }),
+        });
   return ok({ project: changed });
 }
 

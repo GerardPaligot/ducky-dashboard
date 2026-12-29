@@ -316,7 +316,8 @@ export function createUnblock(
       ...{ includeRelated: false, instructions: "" },
     };
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      tasks: services.writtenTasks(run.taskId),
       projects: [project],
     });
     return begin(
@@ -355,7 +356,7 @@ export function createUnblock(
   function promptOf(
     run: Run,
     { launch, step }: Blocked,
-    { branch, pull }: Facts,
+    { branch, here, pull }: Facts,
   ): string | undefined {
     const { conflicts, final, fix, local, open, review } = run.next;
     if (step === "code" || step === "design") return;
@@ -367,10 +368,17 @@ export function createUnblock(
         fillBranch(fillLocal(prompt, { commit }), run.id, branch!),
         run.id,
       );
-    const { number, head } = (typeof pull === "object" ? pull : {}) as Pull;
+    const work = typeof here === "object" ? here.pull : pull;
+    const { number, head } = (typeof work === "object" ? work : {}) as Pull;
     const known = { prNumber: number, revision: head! };
     const fill = (prompt: string, findings?: number[]) =>
-      fillBranch(fillBlanks(prompt, { ...known, findings }), run.id, branch!);
+      fillBranch(
+        local?.stays
+          ? fillLocal(prompt, { commit: head! })
+          : fillBlanks(prompt, { ...known, findings }),
+        run.id,
+        branch!,
+      );
     if (step === "fix" && !local) {
       const { findings } = projects.assignment(fix!.requestId)!;
       return fill(
@@ -436,7 +444,7 @@ export function createUnblock(
     )
       return wait(step, "Another agent works on the branch of this task.");
     const isOnPull =
-      ["conflicts", "final"].includes(block.step) ||
+      (["conflicts", "final"].includes(block.step) && !run.next.local?.stays) ||
       (!run.next.local && ["review", "fix"].includes(block.step));
     const pull = isOnPull ? (facts.pull as Pull) : undefined;
     const request: ApprovedLaunch = {
@@ -480,6 +488,7 @@ export function createUnblock(
                 design: block.step === "design",
                 step: promptOf(run, block, facts),
                 opens: opensItself(run),
+                stays: !!run.next.local?.stays,
               }),
           }),
       },

@@ -15,6 +15,8 @@ export interface Services extends Sources {
   // The folder where the owner browses. Tests give a temporary one.
   home: string;
   sendPush: Send;
+  // Shows a folder of this Mac to the owner.
+  openFolder: (path: string) => Promise<unknown>;
   failures?: FailureLog;
   // The files where the providers keep what the agents did. Without it, their cost is
   // unknown.

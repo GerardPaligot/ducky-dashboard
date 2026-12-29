@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { type Git } from "./git.ts";
 import { join } from "node:path";
 import { completionLaunches } from "../shared/completions.ts";
-import { concerns } from "../shared/services.ts";
+import { concerns, hasAgents } from "../shared/services.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -31,6 +33,7 @@ import {
 import {
   discover,
   keepInventories,
+  withLocalDefaults,
   type Catalog,
   type Directory,
   type Orchestrator,
@@ -63,14 +66,41 @@ const isGoingOn = ({ status, unread }: Pick<Agent, "status" | "unread">) =>
 
 // What the routes share.
 export function createContext(
-  services: Services,
+  given: Services,
   publicOrigin?: string,
   // Where an agent on this Mac reaches Ducky.
   address = () => "",
 ) {
   // The page token.
   const csrf = randomBytes(32).toString("hex");
-  const stores = openStores(services.dbPath);
+  const stores = openStores(given.dbPath);
+  // Code is a choice for the whole folder. The agent tools are one for each project.
+  const isAlone = (root: string) =>
+    projects.list().some((p) => p.sourceId === root && !hasCode(p));
+  const baseIn = (root: string) =>
+    projects.all().find((p) => p.sourceId === root && p.services.code.base)
+      ?.services.code.base;
+  // One object for each Git, because the caches of its answers belong to it.
+  const gits = new WeakMap<Git, Git>();
+  const services = Object.create(given, {
+    git: {
+      get: () => {
+        const { git } = given;
+        const known = gits.get(git) ?? withLocalDefaults(git, isAlone, baseIn);
+        gits.set(git, known);
+        return known;
+      },
+    },
+  }) as Services;
+  const without = () => {
+    const linked = projects.list();
+    const rootsOf = (own: (project: DuckyProject) => boolean) =>
+      new Set(linked.filter(own).map((p) => p.sourceId));
+    return {
+      agents: rootsOf((p) => !hasAgents(p)),
+      code: rootsOf((p) => !hasCode(p)),
+    };
+  };
   const {
     answers,
     bots,
@@ -91,6 +121,7 @@ export function createContext(
   }
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
+  services.followWritten(stores.written.list);
   // Whether something in Ducky needs this tool. An agent of a removed project that works
   // without a click still takes a place.
   const isUsed = (tool: OrchestratorId) => {
@@ -228,6 +259,7 @@ export function createContext(
         memory,
         saved,
         tools,
+        without: without(),
       },
     );
     if (memory.followed)
@@ -259,7 +291,8 @@ export function createContext(
     const linked = projects.list();
     const catalog = await read(
       asked(kept),
-      (root) => linked.find((p) => p.sourceId === root)?.repository,
+      (root) =>
+        linked.find((p) => p.sourceId === root && hasCode(p))?.repository,
     );
     return withLinkedOrigins(projects, {
       ...catalog,
@@ -323,6 +356,7 @@ export function createContext(
     designEngine,
   );
   const approvalEngine = createApprovals(
+    services,
     stores,
     designEngine,
     workflowEngine,

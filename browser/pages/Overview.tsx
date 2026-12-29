@@ -8,7 +8,7 @@ import { Section, Status } from "../components/ui.tsx";
 import { UpNext } from "../components/UpNext.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { usesCrashes } from "../lib/services.ts";
+import { usesCrashes, usesCode } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
 import { approvedFilter, isApproved } from "../lib/work.ts";
 import { Issues } from "./Issues.tsx";
@@ -32,18 +32,22 @@ function Overview() {
       tone: "running",
       show: () => agentList.current?.scrollIntoView(),
     },
-    {
-      label: "CI failed",
-      count: failed.length,
-      tone: "failed",
-      show: () => showPulls("failed"),
-    },
-    {
-      label: "Approved",
-      count: approved.length,
-      tone: "passed",
-      show: () => showPulls(approvedFilter),
-    },
+    ...(!usesCode(data)
+      ? []
+      : [
+          {
+            label: "CI failed",
+            count: failed.length,
+            tone: "failed",
+            show: () => showPulls("failed"),
+          },
+          {
+            label: "Approved",
+            count: approved.length,
+            tone: "passed",
+            show: () => showPulls(approvedFilter),
+          },
+        ]),
   ];
   return (
     <>
@@ -70,13 +74,15 @@ function Overview() {
           open={open}
         />
       </Section>
-      <Section
-        title="Pull requests"
-        count={prs.length}
-        go={() => go("Pull requests")}
-      >
-        <Pulls data={data} list={prs.slice(0, 4)} open={open} />
-      </Section>
+      {usesCode(data) && (
+        <Section
+          title="Pull requests"
+          count={prs.length}
+          go={() => go("Pull requests")}
+        >
+          <Pulls data={data} list={prs.slice(0, 4)} open={open} />
+        </Section>
+      )}
       {usesCrashes(data) && <Issues list={issues} overview />}
     </>
   );

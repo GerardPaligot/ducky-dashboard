@@ -1,3 +1,4 @@
+import { hasCode } from "../shared/tasks.ts";
 import { isDeepStrictEqual } from "node:util";
 import { nextOf } from "../shared/approval.ts";
 import { openBlock } from "../shared/blocked.ts";
@@ -35,13 +36,7 @@ import { canFollow, settledSteps, shownBlocks } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import { isGone } from "./cleanup.ts";
 import { approverIn, decisionOn, returning } from "./decisions.ts";
-import {
-  launch,
-  noDefaultBranch,
-  readyAgents,
-  stepIds,
-  type Planning,
-} from "./launch.ts";
+import { launch, readyAgents, stepIds, type Planning } from "./launch.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { uncheckedTools, unknownProject, unsureTools } from "./messages.ts";
 import {
@@ -49,6 +44,7 @@ import {
   defaultBranch,
   type Catalog,
   type Directory,
+  noDefaultBranch,
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -535,6 +531,7 @@ export function createDesigns(
         launch.orchestrator,
         projects.allAssignments(),
         projects.publications(),
+        !hasCode(project),
       );
       if (!("reason" in found)) return;
       switch (found.reason) {
@@ -744,7 +741,7 @@ export function createDesigns(
     let path;
     try {
       const base = await defaultBranch(git, sourceId);
-      if (!base) return refuse(409, noDefaultBranch);
+      if (!base) return refuse(409, noDefaultBranch(hasCode(project)));
       path = await nameSpec(git, sourceId, base, title);
       // Projects of one repository can share the rules.
       const same = new Set(

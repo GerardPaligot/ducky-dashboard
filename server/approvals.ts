@@ -1,6 +1,7 @@
 // What follows a design without a click: the Chief of Staff reads it, its changes go to the
 // designer, the builder starts once it is approved, and a design that cannot work comes
 // back. `shared/approval.ts` says what is next, and `designs.ts` starts the builder.
+import { type Services } from "./services.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fillApproval, nextOf, openReturn } from "../shared/approval.ts";
@@ -47,6 +48,7 @@ type Found = { hold?: DesignHold } | { you: string } | "again";
 type Seen = Awaited<ReturnType<DesignEngine["find"]>>;
 
 export function createApprovals(
+  services: Pick<Services, "writtenTasks">,
   stores: Stores,
   designEngine: Pick<DesignEngine, "approve" | "find" | "whyBlocked">,
   {
@@ -208,7 +210,8 @@ export function createApprovals(
       ...{ includeRelated: false, instructions: "" },
     };
     const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      ...{ agents: [], errors: {}, issues: [], prs: [] },
+      tasks: services.writtenTasks(run.taskId),
       projects: [project],
     });
     const next = await start(

@@ -19,12 +19,15 @@ export const PickedBots = ({
   left,
   onLeft,
   children,
+  inDucky,
 }: {
   bots: Bot[];
   left: string[];
   onLeft: (left: string[]) => void;
   // What the form says about a bot that it takes.
   children: (bot: Bot) => ReactNode;
+  // Without a code service, nothing is posted.
+  inDucky?: boolean;
 }) => (
   <ul className="picked-bots launch-form">
     {bots.map((bot) => {
@@ -53,7 +56,9 @@ export const PickedBots = ({
                 <small key={kind}>{kind}</small>
               ))}
               {children(bot)}
-              {bot.comments && <small>Posts its reviews on {codeName()}</small>}
+              {bot.comments && !inDucky && (
+                <small>Posts its reviews on {codeName()}</small>
+              )}
               {bot.createsIssues && <small>Can create issues</small>}
             </>
           )}

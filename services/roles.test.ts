@@ -61,6 +61,7 @@ function reading(folder: string, answers: Read) {
     watched: (_, load) => load,
     linked: (load) => load,
     followed: async () => undefined,
+    written: () => [],
   });
   return { state, reads };
 }

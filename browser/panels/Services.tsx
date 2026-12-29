@@ -3,12 +3,21 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   AgentsChoice,
+  chosenTasks,
   CodeChoice,
   CrashesChoice,
   crashesReady,
+  listedWith,
+  LostList,
+  taskOptions,
   TasksChoice,
   toolList,
+  toolsIn,
+  withoutAgents,
+  withoutTasks,
   type Crashes,
+  type Listed,
+  type Tools,
 } from "../components/ServiceChoices.tsx";
 import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
@@ -19,11 +28,13 @@ import { useSaved } from "../lib/saved.ts";
 import { folderCheck, type FolderCheck } from "../../shared/schema/folders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ServicesRequest } from "../../shared/schema/services.ts";
-import { type FoundList, type TaskSource } from "../../shared/schema/tasks.ts";
-import { usesTool } from "../../shared/services.ts";
+import { type FoundList } from "../../shared/schema/tasks.ts";
+import { hasAgents, usesTool } from "../../shared/services.ts";
 import { tasksIn } from "../../services/index.ts";
+import { folderRepository } from "../../services/none/index.ts";
 import {
-  listServices,
+  hasCode,
+  hasList,
   sameSource,
   sourceLink,
   type Tracker,
@@ -94,8 +105,19 @@ function Form({
       )
       .map((t) => t.id),
   );
-  const [chosen, setChosen] = useState(used);
-  const [tracker, setTracker] = useState<Tracker>(before.tracker);
+  const [wanted, setWanted] = useState<Tools>(
+    hasAgents(project) ? used : "none",
+  );
+  const chosen = toolsIn(wanted);
+  // The one that the project can have. The folder may have lost its origin since.
+  const hadCode = hasCode(project);
+  const repository = hadCode ? project.repository : folder.repository;
+  const [code, setCode] = useState(hadCode);
+  const home =
+    code && repository ? repository : folderRepository(project.sourceId);
+  const [{ lost, tracker }, setListed] = useState<Listed>({
+    tracker: before.tracker,
+  });
   const [found, setFound] = useState<Partial<Record<Tracker, FoundList>>>(() =>
     before.kind && before.id
       ? {
@@ -108,16 +130,15 @@ function Form({
   const list = found[tracker];
   const [crashes, setCrashes] = useState<Crashes>(services.crashes?.app);
   const [opened, setOpened] = useState<
-    Partial<Record<"tools" | "tasks" | "crashes", boolean>>
+    Partial<Record<"tools" | "tasks" | "code" | "crashes", boolean>>
   >({});
   const { label, lists, words } = tasksIn({ tracker });
-  const tasks: TaskSource | undefined = !lists
-    ? { tracker }
-    : list && { tracker, kind: list.kind, id: list.id };
+  const tasks = chosenTasks(tracker, list, project.sourceId);
   const usable = chosen.some((id) => !tools.find((t) => t.id === id)?.problem);
   const open = {
-    tools: !chosen.length,
+    tools: wanted !== "none" && !chosen.length,
     tasks: !tasks,
+    code: false,
     crashes: !crashesReady(crashes),
     ...opened,
   };
@@ -144,22 +165,33 @@ function Form({
     .map((t) => t.id);
   const removed = used.filter((id) => !chosen.includes(id));
   const moved = tasks && !sameSource(tasks, before);
-  const ready = chosen.length > 0 && !!tasks && crashesReady(crashes);
+  const ready =
+    (wanted === "none" || chosen.length > 0) &&
+    !!tasks &&
+    crashesReady(crashes);
   return (
     <>
       <fieldset disabled={busy}>
         <AgentsChoice
           tools={tools}
-          chosen={chosen}
+          chosen={wanted}
           open={open.tools}
           toggle={toggle("tools")}
           onChange={(next) => {
-            setChosen(next);
+            setWanted(next);
             setOpened({ ...opened, tools: true });
             saving.reset();
           }}
           notes={
             <>
+              {wanted === "none" && (
+                <small>
+                  {withoutAgents({
+                    list: hasList({ tasks: { tracker } }),
+                    code,
+                  })}
+                </small>
+              )}
               {adding.length > 0 && (
                 <small>Ducky adds the folder to {toolList(adding)}.</small>
               )}
@@ -177,12 +209,9 @@ function Form({
           open={open.tasks}
           toggle={toggle("tasks")}
           tracker={tracker}
-          options={listServices(project.repository).map((s) => [
-            s.tracker,
-            s.label,
-          ])}
+          options={taskOptions(home)}
           onTracker={(next) => {
-            setTracker(next);
+            setListed({ tracker: next });
             setOpened({ ...opened, tasks: true });
             saving.reset();
           }}
@@ -198,9 +227,13 @@ function Form({
               </b>
               {tasks && (
                 <small>
-                  {words.readers ?? sourceLink({ ...project, tasks }).label}
+                  {hasList({ tasks })
+                    ? (words.readers ??
+                      sourceLink({ repository: home, tasks }).label)
+                    : withoutTasks(wanted !== "none")}
                 </small>
               )}
+              <LostList lost={lost} />
               {moved && (
                 <small>
                   The bots, the workflow, the history and the worktrees of the
@@ -210,7 +243,33 @@ function Form({
             </>
           }
         />
-        <CodeChoice repository={project.repository} />
+        <CodeChoice
+          repository={repository}
+          chosen={code}
+          open={open.code}
+          toggle={toggle("code")}
+          onChange={(next) => {
+            setCode(next);
+            setListed(listedWith({ lost, tracker }, next));
+            saving.reset();
+          }}
+          notes={
+            <>
+              {hadCode && !folder.repository && code && (
+                <small className="waiting">
+                  The folder does not have this origin any more. Set it again,
+                  or choose None.
+                </small>
+              )}
+              {code !== hadCode && (
+                <small className="waiting">
+                  Every project of this folder gets this choice. Work in
+                  progress ends in the way that it started.
+                </small>
+              )}
+            </>
+          }
+        />
         <CrashesChoice
           value={crashes}
           open={open.crashes}
@@ -243,7 +302,7 @@ function Form({
           onClick={() =>
             saving.mutate({
               ...{ projectId: project.id, tools: chosen, tasks: tasks! },
-              app: crashes?.trim(),
+              ...{ code: code ? undefined : "none", app: crashes?.trim() },
             })
           }
         >

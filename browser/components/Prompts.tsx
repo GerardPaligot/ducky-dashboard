@@ -2,11 +2,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { type Bot } from "../../shared/schema/bots.ts";
-import {
-  conflictLimit,
-  promptLimit,
-  type NextSteps,
-} from "../../shared/schema/launch.ts";
+import { conflictLimit, type NextSteps } from "../../shared/schema/launch.ts";
 import { Added, Blanks, sentBack } from "./NextSteps.tsx";
 
 export type Prompt = {
@@ -55,8 +51,7 @@ export function promptsOf(
       : {
           ...prompt,
           text,
-          excess:
-            text.length - (prompt.id === "start" ? limit : promptLimit.project),
+          excess: text.length - limit,
         },
   );
 }

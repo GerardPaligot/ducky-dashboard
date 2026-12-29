@@ -13,7 +13,7 @@ import { solvesConflicts } from "../../shared/workflows.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { Status } from "./ui.tsx";
+import { Status, Reason } from "./ui.tsx";
 
 // Names each pull request that has conflicts, and offers to fix them.
 export function Conflicts({
@@ -69,22 +69,24 @@ export function Conflicts({
               {refusal ? (
                 <p className="muted">{refusal}</p>
               ) : (
-                <button
-                  className="secondary"
-                  disabled={!!problem}
-                  title={problem}
-                  onClick={() =>
-                    show({
-                      kind: "launch",
-                      profile: "conflict-fixer",
-                      source,
-                      from,
-                    })
-                  }
-                >
-                  <GitMerge />
-                  Fix conflicts
-                </button>
+                <>
+                  <button
+                    className="secondary"
+                    disabled={!!problem}
+                    onClick={() =>
+                      show({
+                        kind: "launch",
+                        profile: "conflict-fixer",
+                        source,
+                        from,
+                      })
+                    }
+                  >
+                    <GitMerge />
+                    Fix conflicts
+                  </button>
+                  <Reason projectId={home?.id}>{problem}</Reason>
+                </>
               )}
             </>
           )}

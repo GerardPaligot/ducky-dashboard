@@ -1,3 +1,4 @@
+import { readBase } from "./base.ts";
 import { type Code } from "../services/index.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 
@@ -26,11 +27,11 @@ export const fillApproved = (prompt: string, how: string) =>
 
 // How its agents review. The bot adds only what is special to its project, and a prompt
 // must keep room for that.
-export const architectureMethod = ({ command, name }: Code) =>
+export const architectureMethod = (code: Code) =>
   [
     "Read the description of the pull request and its task, if any.",
     // A workflow has its prompts approved before the pull request and its base exist.
-    `Read its base branch with ${command} and fetch it. Look only at what the pull request adds since their merge base. Do not run its code.`,
+    `${readBase(code)} Look only at what the pull request adds since their merge base. Do not run its code.`,
     `The design that the owner approved: ${approvedBlank}`,
     "Read the written rules on the base branch, such as AGENTS.md and architecture documents.",
     "Report only what you can prove:",
@@ -41,6 +42,6 @@ export const architectureMethod = ({ command, name }: Code) =>
     "Each finding names the rule or what was agreed, and gives one concrete consequence.",
     "Never post more than five, most serious first. Keep the others in your answer here, with older problems and preferences without a rule.",
     "Leave bugs, speed, extra code and missing tests to other reviewers.",
-    `The design is private. On ${name}, describe a problem in your own words. Never quote it, name its file or say where it is.`,
+    `The design is private. ${code.none ? "In Ducky" : "On " + code.name}, describe a problem in your own words. Never quote it, name its file or say where it is.`,
     "Without a finding, post nothing and say here what you checked.",
   ].join("\n");

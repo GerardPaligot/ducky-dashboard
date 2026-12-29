@@ -28,7 +28,7 @@ import {
   codeServices,
   taskServices,
 } from "../services/index.ts";
-import { inProject, listKey, ownsTask } from "../shared/tasks.ts";
+import { hasCode, inProject, listKey, ownsTask } from "../shared/tasks.ts";
 import {
   approverOf,
   answersItself,
@@ -62,7 +62,12 @@ export function findLead(
     : undefined;
 }
 
-export const howToPropose = (automatic: boolean, designs = false) => ({
+export const howToPropose = (
+  automatic: boolean,
+  designs = false,
+  // Without a code service, the owner merges on this Mac.
+  alone = false,
+) => ({
   send: 'JSON: {"steps":[…],"message":{…}}. The message is optional.',
   step: {
     key: "Your short name for the step, such as api. Lowercase letters, numbers and dashes.",
@@ -77,7 +82,9 @@ export const howToPropose = (automatic: boolean, designs = false) => ({
         "Optional. Each task that writes code starts with a design here. For a small task that needs none, say why in one sentence, and it starts with the code. The owner sees it before the approval, and can change it.",
     }),
     after:
-      'What it waits for: [{"step":"<key>","until":"finished"}] for the end of the agent of that step, or "merged" for the merge of its pull request, which can come later. It starts once all of them are done. Without it, the step starts at once.',
+      'What it waits for: [{"step":"<key>","until":"finished"}] for the end of the agent of that step, or "merged" for the merge of ' +
+      (alone ? "its branch by the owner" : "its pull request") +
+      ", which can come later. It starts once all of them are done. Without it, the step starts at once.",
   },
   message: {
     agentId:
@@ -88,10 +95,12 @@ export const howToPropose = (automatic: boolean, designs = false) => ({
   rules: [
     `One plan at a time, with at most ${stepLimit} steps that are not over. A step is over when it is done or left out. One that waits, works, is in review, is ready to merge or needs the owner is not over.`,
     "While a plan runs, a new one changes only the steps that did not start. Send every step that must still start, without those that started. The new steps can wait for those. As steps end, you can add others: stepsThatYouCanAdd in places says how many.",
-    "A step that writes code continues with the workflow of the project: the review, the fixes, the final check and the conflicts. So give it no step of its own.",
-    automatic
-      ? "Ducky merges a pull request after the answer Merge of its final check, and the owner merges the others. You never merge. Say which steps wait for a merge."
-      : "Only the owner merges. Say which steps wait for that.",
+    `A step that writes code continues with the workflow of the project: the review, the fixes${alone ? " and the final check" : ", the final check and the conflicts"}. So give it no step of its own.`,
+    alone
+      ? "This project has no pull requests. The work of a step ends on its branch on this Mac, and only the owner merges it. Say which steps wait for that."
+      : automatic
+        ? "Ducky merges a pull request after the answer Merge of its final check, and the owner merges the others. You never merge. Say which steps wait for a merge."
+        : "Only the owner merges. Say which steps wait for that.",
   ],
 });
 
@@ -278,10 +287,14 @@ export function describe(
     readAt,
     notRead,
     project: {
-      ...{ name: project.name, repository: project.repository },
-      whoMerges: automatic
-        ? "Ducky, after the answer Merge of the final check. Else the owner."
-        : "The owner",
+      name: project.name,
+      repository: hasCode(project)
+        ? project.repository
+        : "None. This project is a Git folder on this Mac.",
+      whoMerges:
+        automatic && hasCode(project)
+          ? "Ducky, after the answer Merge of the final check. Else the owner."
+          : "The owner",
       whoAnswersABlockedAgent: answersItself(project.sourceId, data)
         ? "The Chief of Staff, in a separate look at each one. Else the owner. You cannot answer an agent here."
         : "The owner",
@@ -351,7 +364,7 @@ export function describe(
     },
     plan: approved ? planOf(approved) : "There is no approved plan.",
     proposal: proposed ? planOf(proposed) : "No proposal waits for the owner.",
-    how: howToPropose(automatic, !!designer),
+    how: howToPropose(automatic, !!designer, !hasCode(project)),
   });
 }
 

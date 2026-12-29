@@ -65,6 +65,8 @@ export interface Author {
   ): void;
   // Moves the branch, and gives the files of this commit back.
   reset(cwd: string, name: string): void;
+  // Merges a branch with a commit of its own, which has the files of that branch.
+  merge(cwd: string, name: string): string;
   // The text that Git keeps with this ID.
   textOf(cwd: string, id: string): string;
 }
@@ -610,6 +612,16 @@ export function createRepositories() {
       }).catch((error) => {
         if (error.code === 1) return null;
         throw error;
+      }),
+    localDefault: (cwd) =>
+      ask("localDefault", cwd, () => {
+        const { places, refs } = find(cwd).repo;
+        const named = ["main", "master"].find((n) => refs.has(heads + n));
+        const main = places.find((p) => p.name === null);
+        return (
+          named ??
+          (main && "branch" in main.head ? main.head.branch : undefined)
+        );
       }),
     originBranches: (cwd) =>
       ask("originBranches", cwd, () =>
@@ -1383,6 +1395,20 @@ export function createRepositories() {
       const id = idOf(found, name);
       show(cwd, id, true);
       moveHead(found.repo, found.place, id);
+    },
+    merge(cwd, name) {
+      const { repo, place } = withFiles(cwd);
+      const other = idOf(find(cwd), name);
+      const { tree } = commitOf(repo, other);
+      const parents = [headOf(repo, place)!, other];
+      const id = sha("commit", tree, ...parents, String(++made));
+      repo.commits.set(id, {
+        ...{ tree, parents, at: later() },
+        message: "Merge " + name,
+      });
+      show(cwd, id, true);
+      moveHead(repo, place, id);
+      return id;
     },
     textOf(cwd, id) {
       const text = find(cwd).repo.texts.get(id);

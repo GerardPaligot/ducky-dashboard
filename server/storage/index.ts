@@ -28,6 +28,7 @@ import { openTalks } from "./talks.ts";
 import { openTeam } from "./team.ts";
 import { openTools } from "./tools.ts";
 import { openWorkflows } from "./workflows.ts";
+import { openWritten } from "./written.ts";
 
 // Without a path, nothing outlives the server.
 export function openStores(dbPath?: string) {
@@ -64,6 +65,7 @@ export function openStores(dbPath?: string) {
     team: openTeam(path),
     tools: openTools(path),
     workflows: openWorkflows(path),
+    written: openWritten(path),
   };
   stores.team.relink(stores.bots.list());
   return {
