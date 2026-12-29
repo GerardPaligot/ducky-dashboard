@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 import { later, openLine } from "./lib/page.mjs";
+import { press } from "./lib/team.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 
 // A project with only a Git folder and an agent tool. Its work ends on this Mac. And one
 // without an agent tool.
-
-const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
 // What such a project does not have, and how Ducky stores that.
 const never = /GitHub|pull request|CI passed|folder:|work:/i;
@@ -25,15 +24,6 @@ const stepsOf = (demo) => {
     },
     said: (text) =>
       page.locator(".toast").filter({ hasText: text }).first().waitFor(),
-    async press(target, key = "Enter") {
-      let isThere = await focused(target);
-      for (let i = 0; i < 90 && !isThere; i++) {
-        await page.keyboard.press("Tab");
-        isThere = await focused(target);
-      }
-      assert(isThere);
-      await page.keyboard.press(key);
-    },
     openWork: async (title) => {
       await work.getByRole("button", { name: title }).click();
       await dialog.getByRole("heading", { name: title }).waitFor();
@@ -46,7 +36,7 @@ const stepsOf = (demo) => {
 const finished = proveDemo(async (demo) => {
   const { page, base, map, dialog, button, now } = demo;
   const { narrow, wide, fits } = demo;
-  const { tab, work, visit, said, press, openWork } = stepsOf(demo);
+  const { tab, work, visit, said, openWork } = stepsOf(demo);
   const views = areaViewsOf(demo);
   const title = "Show the time in two cities";
   await page
@@ -60,7 +50,14 @@ const finished = proveDemo(async (demo) => {
   );
   for (const name of ["Team", "Workflow", "Results", "Code", "Overview"]) {
     await tab(name).click();
-    if (name === "Team") await map.getByText("Worked 1 time").first().waitFor();
+    if (name === "Team") {
+      await map.getByText("Worked 1 time").first().waitFor();
+      // What My team changes here.
+      await button("Follow My team").click();
+      await dialog.getByText("The work is committed").waitFor();
+      assert.doesNotMatch(await dialog.innerText(), /GitHub|pull request/i);
+      await button("Cancel").click();
+    }
     if (name === "Results") await map.getByText("Clockmaker").first().waitFor();
     if (name === "Workflow") {
       await map.getByText("This is the only choice").waitFor();
@@ -118,7 +115,7 @@ const finished = proveDemo(async (demo) => {
 const whole = proveDemo(async (demo) => {
   const { page, map, dialog, button, now } = demo;
   const { shot, narrow, wide, fits, pickFolder } = demo;
-  const { tab, work, said, press } = stepsOf(demo);
+  const { tab, work, said } = stepsOf(demo);
   const { keyboard } = page;
   await button("Projects").click();
   await button("Add project").click();
@@ -127,6 +124,11 @@ const whole = proveDemo(async (demo) => {
     .getByRole("group", { name: "Tasks", exact: true })
     .getByText("You write the title and the text")
     .waitFor();
+  const bots = dialog.getByRole("group", { name: "Bots", exact: true });
+  await bots
+    .getByText(/The work stays on this Mac, and you merge\.$/)
+    .waitFor();
+  assert.doesNotMatch(await bots.innerText(), /pull request|GitHub/);
   await press(button("Add"));
   await map.getByRole("heading", { level: 1, name: "scratch" }).waitFor();
   // It follows My team, so its bots and its workflow are there.
@@ -152,7 +154,7 @@ const whole = proveDemo(async (demo) => {
     await dialog.getByText("Write a title.").waitFor();
     assert(await start.isDisabled());
     const field = dialog.getByRole("textbox", { name: /^Title/ });
-    await press(field, "a");
+    await press(field, { use: "a" });
     await field.fill("");
     await keyboard.type(title.slice(0, 5));
     await field.fill(title);
@@ -161,7 +163,9 @@ const whole = proveDemo(async (demo) => {
     await keyboard.type("Show how many stars there are.");
     await dialog.getByText("Choose a teammate.").waitFor();
     assert(await start.isDisabled());
-    await press(dialog.getByRole("radio", { name: /^Builder/ }), "Space");
+    await press(dialog.getByRole("radio", { name: /^Builder/ }), {
+      use: "Space",
+    });
     await later(start.and(page.locator(":enabled")));
     // The steps say who does what, and nobody opens a pull request.
     const steps = dialog.getByRole("list", { name: "Next steps" });

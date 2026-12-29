@@ -14,7 +14,13 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isNumbered } from "../shared/launch.ts";
-import { type Git, type Programs, type Store, type Worktrees } from "./git.ts";
+import {
+  isBelow,
+  type Git,
+  type Programs,
+  type Store,
+  type Worktrees,
+} from "./git.ts";
 
 // Repositories in memory, which answer the questions of `git.ts` without a process. The
 // files of a worktree and the links between the Git folders are on the disk, because
@@ -621,6 +627,21 @@ export function createRepositories() {
         return (
           named ??
           (main && "branch" in main.head ? main.head.branch : undefined)
+        );
+      }),
+    refs: (cwd, names) =>
+      ask("refs", cwd, () => {
+        const { repo } = find(cwd);
+        return new Map(
+          refsIn(repo, "refs")
+            .filter(([ref]) => names.some((n) => ref === n || isBelow(ref, n)))
+            .map(([ref, commit]) => [
+              ref,
+              {
+                commit,
+                to: ref === remotes + "HEAD" ? remotes + repo.fallback : "",
+              },
+            ]),
         );
       }),
     originBranches: (cwd) =>

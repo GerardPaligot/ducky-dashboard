@@ -75,6 +75,7 @@ export function TeamNotes({
   team,
   commenting,
   advice,
+  stays,
 }: {
   // Where the bots come from, with all of them.
   from: Team;
@@ -85,22 +86,26 @@ export function TeamNotes({
   commenting?: ReturnType<typeof useCommenter>;
   // What to check in the lists of files.
   advice: string;
+  // The work of this project stays on this Mac.
+  stays?: boolean;
 }) {
   const conditions = conditionsOf(team);
   return (
     <div className="team-notes">
-      <p>{whatStarts(team.workflow, team.bots)}</p>
+      <p>{whatStarts(team.workflow, team.bots, stays)}</p>
       <p>
         {reviewersName}: {team.reviewers}
       </p>
       {commenting && team.bots.some((b) => b.comments) && (
         <CommenterNote {...commenting} short />
       )}
-      {lostSteps(from, left, from.place.in === "ducky").map((step) => (
-        <p key={step} className="waiting">
-          {step}
-        </p>
-      ))}
+      {lostSteps(from, left, { inDucky: from.place.in === "ducky", stays }).map(
+        (step) => (
+          <p key={step} className="waiting">
+            {step}
+          </p>
+        ),
+      )}
       {conditions.map(({ bot, rule }) => (
         <p key={bot.id}>
           {bot.name} reviews only when {conditionOf(rule)}.

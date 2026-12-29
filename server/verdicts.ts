@@ -263,9 +263,11 @@ export async function describeCheck(
     ...{ agents: catalog.agents, errors: {} },
     ...{ assignments: projects.allAssignments(), projects: projects.list() },
   };
-  const findings = await ducky.resultEngine
-    .toJudge(run, project, pr && stampOf(pr, work))
-    .catch(() => undefined);
+  const findings =
+    pull &&
+    (await ducky.resultEngine
+      .toJudge(pull, project, pr && stampOf(pr, work))
+      .catch(() => undefined));
   let images: ReturnType<typeof describeImages> | "unread";
   try {
     images = pull && describeImages(ducky, pull.url, check.head);
@@ -284,7 +286,10 @@ export async function describeCheck(
     pr &&
       pr.unresolved === undefined &&
       "Ducky could not read which comments are open.",
-    !findings && "Ducky could not list the findings. Answer without them.",
+    // Those of other work are all in `review`.
+    pull &&
+      !findings &&
+      "Ducky could not list the findings. Answer without them.",
     images === "unread" &&
       "Ducky could not read the images of the test. Answer without them.",
   ].filter((text) => typeof text === "string");

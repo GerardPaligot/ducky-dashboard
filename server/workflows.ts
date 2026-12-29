@@ -24,6 +24,7 @@ import { holdsMerges } from "../shared/health.ts";
 import {
   isLaunchBranch,
   justLaunched,
+  isNumbered,
   launchBranch,
 } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
@@ -149,6 +150,7 @@ import {
   type Directory,
   noDefaultBranch,
   branchHere,
+  countBeyondAll,
   forkHere,
   countHere,
 } from "./orchestrators/index.ts";
@@ -171,6 +173,7 @@ import {
   type Slots,
   withOwner,
 } from "./slots.ts";
+import { byKey } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import {
   beforeLate,
@@ -368,8 +371,13 @@ function withTime(next: Next): RunState {
     : { ...state, at: new Date().toISOString() };
 }
 
+const branches = "refs/heads/";
+
 const noWork =
   "The agent has no work to send. Read its answer, or open the pull request.";
+
+// For work that stays on this Mac.
+const noWorkHere = "The agent has no work to finish. Read its answer.";
 
 const restoredHere =
   "Ducky was restored from a copy, so it starts nothing more for this task by itself. Look at its agents, then choose Resume.";
@@ -1141,9 +1149,16 @@ export function createWorkflows(
 
   // The local branches that can be the one of the launch. Without any, the name that
   // Ducky asked for.
-  async function branchesFor({ id }: Run, sourceId: string): Promise<string[]> {
+  async function branchesFor(
+    { id }: Run,
+    sourceId: string,
+    // Every branch of the folder, when the caller has them.
+    all?: string[],
+  ): Promise<string[]> {
     const asked = launchBranch(id);
-    const found = await services.git.branchesOf(sourceId, asked);
+    const found =
+      all?.filter((branch) => isNumbered(asked, branch)) ??
+      (await services.git.branchesOf(sourceId, asked));
     if (found.length > 1) return found;
     const [branch = asked] = found;
     const place = projects.assignment(id)?.workspaceId;
@@ -1407,27 +1422,60 @@ export function createWorkflows(
     return found;
   }
 
+  // The branches of the agents in a folder without a code service, and the commits of its
+  // default branch.
+  async function readFolder(sourceId: string) {
+    const { git } = services;
+    const [refs, main] = await Promise.all([
+      git.refs(sourceId, [branches + launchBranch("")]),
+      branchHere(git, sourceId),
+    ]);
+    return {
+      commits: main?.commits ?? [],
+      heads: new Map(
+        [...refs].map(([ref, { commit }]) => [
+          ref.slice(branches.length),
+          commit,
+        ]),
+      ),
+    };
+  }
+
+  // Whether a default branch has a commit. The key holds the commits of both, so the answer
+  // never changes.
+  const isIn = byKey(
+    async (key) => {
+      const [root, head, commits] = JSON.parse(key) as [
+        string,
+        string,
+        string[],
+      ];
+      return !(await countBeyondAll(services.git, root, head, commits));
+    },
+    Infinity,
+    undefined,
+    1024,
+  );
+
   // The last commit of work that stays on this Mac. Once its branch is gone, the last one
   // that Ducky saw.
   async function readHere(
     run: Run,
     sourceId: string,
     branch: string,
+    { commits, heads }: Awaited<ReturnType<typeof readFolder>>,
   ): Promise<Exclude<Facts["here"], "unread">> {
-    const { git } = services;
     const { base, commit, end } = run.local!;
-    const exists = (await git.branchesOf(sourceId, branch)).includes(branch);
-    const head = exists
-      ? await git.commitAt(sourceId, "refs/heads/" + branch)
-      : (end?.commit ?? lastCheck(run)?.head ?? commit!);
-    const { refs = [] } = (await branchHere(git, sourceId)) ?? {};
-    const has = refs.map((ref) => git.contains(sourceId, ref, head));
+    const head =
+      heads.get(branch) ?? end?.commit ?? lastCheck(run)?.head ?? commit!;
     return {
       pull: {
         ...{ number: 0, url: "", state: "OPEN", branch, head, into: base },
         ...{ conflicts: false, draft: false },
       },
-      merged: (await Promise.all(has)).some(Boolean),
+      merged:
+        commits.length > 0 &&
+        (await isIn(JSON.stringify([sourceId, head, commits]))),
     };
   }
 
@@ -1436,7 +1484,10 @@ export function createWorkflows(
     const project = projects.list().find((p) => p.id === run.projectId);
     if (!project || !run.next.local?.stays || !run.local?.commit || !branch)
       return;
-    return readHere(run, project.sourceId, branch).catch(() => "unread");
+    const { sourceId } = project;
+    return readFolder(sourceId)
+      .then((folder) => readHere(run, sourceId, branch, folder))
+      .catch(() => "unread");
   }
 
   // What the owner finds at the end of such work.
@@ -1868,7 +1919,11 @@ export function createWorkflows(
       // Everything is on the code service, so the pull request may be opening by hand.
       if (status === 409 && error === nothingToSend)
         return {
-          ...wait(step, noWork, true),
+          ...wait(
+            step,
+            workflows.run(run.id)?.next.local?.stays ? noWorkHere : noWork,
+            true,
+          ),
           blocked: "code",
         };
       // It is missing once an origin was added again.
@@ -2822,17 +2877,25 @@ export function createWorkflows(
       workflows.review(id, reviews);
   }
 
-  // What Git says about work that stays on this Mac, without a question to a tool.
-  async function lookHere(run: Run) {
-    const project = projects.list().find((p) => p.id === run.projectId);
-    if (!project || !run.local?.commit) return;
-    const names = await branchesFor(run, project.sourceId);
-    if (names.length !== 1) return;
-    return readHere(run, project.sourceId, names[0]);
+  // What Git says about work that stays on this Mac, without a question to a tool. One check
+  // of all tasks reads each folder once, because finished work can wait for days.
+  function lookingHere() {
+    const folders = new Map<string, ReturnType<typeof readFolder>>();
+    return async (run: Run) => {
+      const project = projects.list().find((p) => p.id === run.projectId);
+      if (!project || !run.local?.commit) return;
+      const { sourceId } = project;
+      const reading = folders.get(sourceId) ?? readFolder(sourceId);
+      folders.set(sourceId, reading);
+      const folder = await reading;
+      const names = await branchesFor(run, sourceId, [...folder.heads.keys()]);
+      if (names.length !== 1) return;
+      return readHere(run, sourceId, names[0], folder);
+    };
   }
 
   // A pull request that ended needs nobody, and neither does its workflow.
-  async function retire(run: Run) {
+  async function retire(run: Run, lookHere: ReturnType<typeof lookingHere>) {
     const { id, checks, pull, projectId, state } = run;
     const project = projects.list().find((p) => p.id === projectId);
     if (!project) return;
@@ -2867,7 +2930,7 @@ export function createWorkflows(
   // The ready workflows whose pull request has conflicts, or a commit that was not
   // checked, in the answer that the pages share. So the others ask the code service for
   // nothing.
-  async function woken(runs: Run[]) {
+  async function woken(runs: Run[], lookHere: ReturnType<typeof lookingHere>) {
     // Another review of the task can find more after the others.
     const more = runs.filter(
       (run) =>
@@ -3317,7 +3380,8 @@ export function createWorkflows(
         return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
-      const awake = await woken(list);
+      const lookHere = lookingHere();
+      const awake = await woken(list, lookHere);
       await Promise.all([
         ...open.map(({ build, id }) =>
           alone("workflow " + build.requestId, async () => {
@@ -3337,7 +3401,7 @@ export function createWorkflows(
               .catch(() => {});
             await (run.state.kind === "waiting" || awake.has(id)
               ? advance(run, catalog)
-              : retire(run).catch(() => {}));
+              : retire(run, lookHere).catch(() => {}));
           }),
         ),
       ]);

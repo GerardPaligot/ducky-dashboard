@@ -25,6 +25,7 @@ import {
   real,
   type Catalog,
   branchOf,
+  countBeyondAll,
   countHere,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -92,7 +93,8 @@ function whyBlocked(
       : `${tool} cannot send a message to this agent.`;
 }
 
-// A worktree in one state. `origin` is the state of the branches of origin.
+// A worktree in one state. `origin` is the state of the branches of origin, or the commits of
+// the default branch in a folder without a code service.
 export type Place = { path: string; head: string; origin: string };
 
 // Reading the files of a large checkout is slow, and a settled agent rarely has
@@ -132,8 +134,9 @@ function openExaminer(git: Git) {
   const ahead = kept(git.beyondOrigin, Infinity, 2048);
   const count = kept(git.countBeyondOrigin, Infinity, 1024);
   const here = kept(
-    (_path, head, _origin, root) => countHere(git, root, head),
-    examinedSeconds,
+    (_path, head, origin, root) =>
+      countBeyondAll(git, root, head, origin.split(" ").filter(Boolean)),
+    Infinity,
     1024,
   );
   return {

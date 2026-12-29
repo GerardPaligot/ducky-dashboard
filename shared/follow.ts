@@ -1,4 +1,5 @@
 import { codeName } from "../services/index.ts";
+import { hasCode } from "./tasks.ts";
 // How the projects follow My team. Their bots and their workflow stay in the usual tables,
 // so nothing that starts an agent knows about this. A change of My team computes them all
 // again, and the page, the server and the demo share this computation: what the page shows
@@ -31,7 +32,12 @@ import {
   type TeamRequest,
 } from "./schema/team.ts";
 import { orchestratorNames, providerNames } from "./schema/tools.ts";
-import { author, type Worker, type Workflow } from "./schema/workflows.ts";
+import {
+  author,
+  type TriggerId,
+  type Worker,
+  type Workflow,
+} from "./schema/workflows.ts";
 import {
   conditionsOf,
   copyOf,
@@ -50,7 +56,7 @@ import {
   answersItself,
   authorName,
   titleAt,
-  triggers,
+  triggersFor,
   workersAt,
   workflowOf,
 } from "./workflows.ts";
@@ -141,7 +147,8 @@ const only = (what: string, a?: string, b?: string): Difference[] =>
 const text = (what: string, a = "", b = ""): Difference[] =>
   a === b ? [] : [{ what }];
 
-export function botDifferences(a: Bot, b: Bot): Difference[] {
+// Without a code service, a bot posts nowhere.
+export function botDifferences(a: Bot, b: Bot, stays = false): Difference[] {
   const { settings: from } = a;
   const { settings: to } = b;
   return [
@@ -167,23 +174,39 @@ export function botDifferences(a: Bot, b: Bot): Difference[] {
       to.reasoning ?? "Default",
     ),
     ...text("Instructions", a.instructions, b.instructions),
-    ...only("Posts on " + codeName(), yes(a.comments), yes(b.comments)),
+    ...(stays
+      ? []
+      : only("Posts on " + codeName(), yes(a.comments), yes(b.comments))),
     ...only("Can create issues", yes(a.createsIssues), yes(b.createsIssues)),
     ...text("Format of the design", a.format, b.format),
   ];
 }
 
-// The two can be about different places, so this compares the names of their bots.
-export function workDifferences(a: Team, b: Team): Difference[] {
+// Whether the work of this folder stays on this Mac. Its source then has no repository.
+export function staysIn(
+  { repositoryOf }: Pick<Facts, "repositoryOf">,
+  sourceId: string,
+) {
+  const repository = repositoryOf(sourceId);
+  return !repository || !hasCode({ repository });
+}
+
+// The two can be about different places, so this compares the names of their bots. What needs
+// a pull request changes nothing where the work stays on this Mac.
+export function workDifferences(
+  a: Team,
+  b: Team,
+  stays: boolean,
+): Difference[] {
   const nameIn = ({ bots }: Team, worker?: Worker) =>
     worker === author
       ? authorName
       : (bots.find((bot) => bot.id === worker)?.name ?? "Nobody");
-  const at = (team: Team, id: (typeof triggers)[number]["id"]) =>
+  const at = (team: Team, id: TriggerId) =>
     workersAt(id, team.workflow)
       .map((worker) => nameIn(team, worker))
       .join(", ") || "Nobody";
-  const inDucky = b.place.in === "ducky";
+  const inDucky = stays || b.place.in === "ducky";
   const when = (team: Team, name: string) => {
     const bot = team.bots.find(
       (one) => one.name === name && team.workflow.review?.includes(one.id),
@@ -200,19 +223,23 @@ export function workDifferences(a: Team, b: Team): Difference[] {
       a.workflow.on ? "On" : "Off",
       b.workflow.on ? "On" : "Off",
     ),
-    ...only(
-      "Open the pull request without asking me",
-      yes(a.workflow.openPR),
-      yes(b.workflow.openPR),
-    ),
-    ...triggers.flatMap(({ id }) =>
+    ...(stays
+      ? []
+      : only(
+          "Open the pull request without asking me",
+          yes(a.workflow.openPR),
+          yes(b.workflow.openPR),
+        )),
+    ...triggersFor(stays).flatMap(({ id }) =>
       only(titleAt(id, inDucky), at(a, id), at(b, id)),
     ),
-    ...only(
-      "If CI failed",
-      nameIn(a, a.workflow.ci ?? author),
-      nameIn(b, b.workflow.ci ?? author),
-    ),
+    ...(stays
+      ? []
+      : only(
+          "If CI failed",
+          nameIn(a, a.workflow.ci ?? author),
+          nameIn(b, b.workflow.ci ?? author),
+        )),
     ...only(reviewersName, String(a.reviewers), String(b.reviewers)),
     ...both.flatMap((name): Difference[] => {
       const [was, is] = [when(a, name), when(b, name)];
@@ -228,12 +255,14 @@ export function workDifferences(a: Team, b: Team): Difference[] {
           ? [{ what }]
           : [{ what, before: was.says, after: is.says }];
     }),
-    ...only(
-      "Where the bots review",
-      placeNames[a.place.in],
-      placeNames[b.place.in],
-    ),
-    ...(inDucky && a.place.in === "ducky"
+    ...(stays
+      ? []
+      : only(
+          "Where the bots review",
+          placeNames[a.place.in],
+          placeNames[b.place.in],
+        )),
+    ...(!stays && inDucky && a.place.in === "ducky"
       ? only(
           "Add a summary to the pull request",
           yes(a.place.summary),
@@ -557,7 +586,13 @@ function begin(
   return sync(withLink(next, link), link, team, facts);
 }
 
-function effectOf(sourceId: string, before: Places, after: Places): TeamEffect {
+function effectOf(
+  sourceId: string,
+  before: Places,
+  after: Places,
+  facts: Facts,
+): TeamEffect {
+  const stays = staysIn(facts, sourceId);
   const [was, is] = [teamAt(sourceId, before), teamAt(sourceId, after)];
   const team = teamAt(teamId, after);
   const [oldTeam, link] = [teamAt(teamId, before), linkOf(after, sourceId)];
@@ -572,6 +607,7 @@ function effectOf(sourceId: string, before: Places, after: Places): TeamEffect {
   const work = workDifferences(
     renamed(was, (id) => is.bots.find((b) => b.id === id)?.name),
     is,
+    stays,
   );
   // A bot that goes away also leaves a workflow that is the project's own.
   const workflow =
@@ -598,7 +634,7 @@ function effectOf(sourceId: string, before: Places, after: Places): TeamEffect {
       ...is.bots.flatMap((bot): TeamEffect["bots"] => {
         const old = was.bots.find((b) => b.id === bot.id);
         if (!old) return [{ ...show(bot), how: "added", what: [] }];
-        const what = botDifferences(old, bot);
+        const what = botDifferences(old, bot, stays);
         return what.length ? [{ ...show(bot), how: "changed", what }] : [];
       }),
       ...was.bots
@@ -822,7 +858,7 @@ export function outcomeOf(
       throw new Stop("Add this project to Ducky first.", 403);
     const after = change(request, before, facts);
     const followers = sources.filter((id) => linkOf(after, id));
-    const projects = followers.map((id) => effectOf(id, before, after));
+    const projects = followers.map((id) => effectOf(id, before, after, facts));
     const asking =
       ["all", "follow", "update"].includes(request.type) ||
       (request.type === "set" && request.as === "team");
@@ -862,6 +898,7 @@ export function firstStart(sourceId: string, places: Places): FollowStart {
 export function standing(sourceId: string, places: Places, facts: Facts) {
   const link = linkOf(places, sourceId);
   if (!link) return;
+  const stays = staysIn(facts, sourceId);
   const team = teamAt(teamId, places);
   const project = teamAt(sourceId, places);
   const own = project.bots.filter(
@@ -886,11 +923,11 @@ export function standing(sourceId: string, places: Places, facts: Facts) {
         theirs,
         link: known,
         bot,
-        differences: bot && known?.as ? botDifferences(theirs, bot) : [],
+        differences: bot && known?.as ? botDifferences(theirs, bot, stays) : [],
       };
     }),
     workflow: link.ownWorkflow
-      ? workDifferences(renamed(team, nameHere), project)
+      ? workDifferences(renamed(team, nameHere), project, stays)
       : [],
     // What the next update changes. An older release does not know who follows.
     behind:

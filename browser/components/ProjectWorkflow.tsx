@@ -24,6 +24,7 @@ import {
   stepNames,
   titleOf,
   triggers,
+  triggersFor,
   useAt,
   workersAt,
   workflowOf,
@@ -480,8 +481,9 @@ export function ProjectWorkflow({
                 : "At any time until it is merged"}
             </h3>
             <ul>
-              {!stays &&
-                triggers.filter((t) => t.id === "conflicts").map(slotOf)}
+              {triggersFor(stays)
+                .filter((t) => t.id === "conflicts")
+                .map(slotOf)}
               <li className="panel trigger">
                 <b>An agent stops before its step is done</b>
                 <WhoAnswers project={project} />

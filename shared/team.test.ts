@@ -127,8 +127,23 @@ test("The line says what the workflow starts by itself", () => {
   );
 });
 
+test("Without a code service, the line says that the work stays on this Mac", () => {
+  const says = (more: Partial<Workflow> = {}) =>
+    whatStarts({ ...workflow, ...more }, [bot("Dog", "reviewer")], true);
+  assert.equal(
+    says({ review: ["Dog"] }),
+    "After you start a bot, the workflow starts 1 review, asks for the fix of the findings, and starts a final check by itself. The work stays on this Mac, and you merge.",
+  );
+  assert.equal(
+    says({ on: false }),
+    "The workflow is off, so nothing starts by itself.",
+  );
+});
+
 test("Each step says which bot it loses", () => {
   const lost = (...left: string[]) => lostSteps(teamAt(root, places()), left);
+  const here = (...left: string[]) =>
+    lostSteps(teamAt(root, places()), left, { stays: true });
   assert.deepEqual(lost(), []);
   assert.deepEqual(lost("Cat", "Dog"), [
     "“A pull request opens” loses Cat and Dog and keeps its other bots.",
@@ -140,6 +155,11 @@ test("Each step says which bot it loses", () => {
   assert.deepEqual(lost("Hen"), [
     "When CI failed, the bot that wrote the code gets the work back, and not Hen.",
   ]);
+  // Without a code service, there is no pull request and no CI.
+  assert.deepEqual(here("Cat", "Dog"), [
+    "“The work is committed” loses Cat and Dog and keeps its other bots.",
+  ]);
+  assert.deepEqual(here("Hen"), []);
   // Without a final check, nobody asks for it.
   assert.deepEqual(lost("Hen", "Duck"), [
     "“Everything else ended” loses Duck, becomes empty and starts nothing.",

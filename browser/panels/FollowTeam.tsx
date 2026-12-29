@@ -3,7 +3,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useIsFetching } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import { botDifferences, firstStart, outcomeOf } from "../../shared/follow.ts";
+import {
+  botDifferences,
+  firstStart,
+  outcomeOf,
+  staysIn,
+} from "../../shared/follow.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -146,6 +151,7 @@ function Start({
     data,
     factsOf(data),
   );
+  const stays = staysIn(factsOf(data), sourceId);
   const effect = "projects" in outcome ? outcome.projects[0] : undefined;
   // What My team changes in the workflow, also while the project keeps its own.
   const used = outcomeOf(
@@ -194,7 +200,7 @@ function Start({
               text={
                 own ? `Takes the place of ${own.name}` : "New in this project"
               }
-              list={own ? botDifferences(own, bot) : []}
+              list={own ? botDifferences(own, bot, stays) : []}
               onKeep={(keep) => change(bot.id, { keep })}
             >
               {same.length > 0 && same.length + rivals.length > 2 && (

@@ -1,6 +1,6 @@
 # Ducky
 
-Ducky shows your coding agents, tasks, GitHub pull requests and Play Console issues on one page. Each project takes its tasks from Asana or from GitHub Issues. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
+Ducky shows your coding agents, tasks, GitHub pull requests and Play Console issues on one page. Each project takes its tasks from Asana, from GitHub Issues or from what you write. A Git folder is enough for a project, also without GitHub. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
 
 ## Run it
 

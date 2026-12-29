@@ -100,6 +100,16 @@ const sourceText = (source: TaskSource) => tasksIn(source).toText(source);
 export const sameSource = (a: TaskSource, b: TaskSource) =>
   sourceText(a) === sourceText(b);
 
+// The tasks that nothing on another service may show. `taskId` is the one of the reader, and
+// only its agents get what the owner wrote in Ducky.
+export const privateTasks = (taskId?: string) =>
+  [
+    ...taskServices().flatMap((s) =>
+      s.private ? "a task on " + s.private.site : [],
+    ),
+    ...(taskId && isWritten(taskId) ? ["the task that the owner wrote"] : []),
+  ].join(" or ");
+
 // Whether the list is the one of the repository. The project then has every pull request
 // of it too.
 export const isRepositoryList = (source: TaskSource) =>

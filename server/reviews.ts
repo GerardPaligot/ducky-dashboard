@@ -3,6 +3,7 @@
 import { forkHere } from "./orchestrators/index.ts";
 import { pullAt } from "../shared/links.ts";
 import { privateNames, tasksIn } from "../services/index.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { randomBytes } from "node:crypto";
 import { isLaunchBranch } from "../shared/launch.ts";
 import {
@@ -265,7 +266,7 @@ export const howToReview = {
   rules: [
     `At most ${mostFound} findings, each with one problem. Without a finding, send an empty list.`,
     `A text and the note have one line and at most ${findingLimit} characters. The note, the line and secret are optional.`,
-    `No value of a secret, no path of this computer, and nothing from a task in ${privateNames()}.`,
+    `No value of a secret, no path of this computer, and nothing from a task in ${privateNames()} or from what the owner wrote in Ducky.`,
   ],
 };
 
@@ -319,14 +320,17 @@ const incorrect = (error: string, problems: Problem[], how: object) => ({
   body: { error, problems, how },
 });
 
-// The titles of private tasks, which a pull request must not show.
-const titlesFor = async (ducky: Context, project: DuckyProject) =>
-  tasksIn(project.tasks).private
+// The titles of private tasks, which a pull request must not show. Without a code service,
+// only the owner reads the findings.
+const titlesFor = async (ducky: Context, project: DuckyProject) => {
+  if (!hasCode(project)) return [];
+  return tasksIn(project.tasks).private
     ? readTitles(
         ...([ducky.services, ducky, () => ducky.overview.recent()] as const),
         project,
       )
     : titlesOfRuns(ducky);
+};
 
 const uncheckedTitles = () =>
   unchecked(`the titles of the tasks in ${privateNames()}`);

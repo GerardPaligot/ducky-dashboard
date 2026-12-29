@@ -22,6 +22,7 @@ import {
   type TeamRequest,
 } from "./schema/team.ts";
 import { author, type Workflow } from "./schema/workflows.ts";
+import { folderRepository } from "../services/none/index.ts";
 import { teamAt, withWork, type Places } from "./team.ts";
 
 const [app, site, far] = ["/ducky-test/app", "/ducky-test/site", "/far"];
@@ -863,4 +864,66 @@ test("The Architect of My team goes to the projects, and the choice of who appro
     );
   // An empty project starts with the default. The other one keeps what the owner chose.
   assert.deepEqual(after.workflows!.approving, [{ sourceId: app, by: "you" }]);
+});
+
+test("A project without a code service hears nothing of GitHub or of a pull request", () => {
+  const start = first();
+  start.workflows!.places = [
+    { sourceId: teamId, in: "github", summary: false },
+  ];
+  const request: TeamRequest = {
+    type: "follow",
+    projects: [firstStart(app, start)],
+  };
+  const whatOf = (more?: Partial<Facts>) => {
+    const { projects } = done(request, start, more);
+    const { bots, workflow } = projects[0];
+    return [...bots.flatMap((b) => b.what), ...workflow].map((d) => d.what);
+  };
+  const onlyThere = [
+    "A pull request has conflicts",
+    "A pull request opens",
+    "If CI failed",
+    "Open the pull request without asking me",
+    "Posts on GitHub",
+    "Where the bots review",
+  ];
+  const [there, here] = [
+    whatOf(),
+    whatOf({ repositoryOf: () => folderRepository(app) }),
+  ];
+  assert.deepEqual(
+    there.filter((what) => !here.includes(what)).toSorted(),
+    onlyThere.filter((what) => there.includes(what)),
+  );
+  assert.ok(there.includes("Posts on GitHub"), there.join());
+  assert.ok(here.includes("The work is committed"), here.join());
+  assert.deepEqual(whatOf({ repositoryOf: () => undefined }), here);
+  // Also when both review in Ducky, where a summary goes to the pull request.
+  start.workflows!.places = [
+    { sourceId: teamId, in: "ducky", summary: true },
+    { sourceId: app, in: "ducky", summary: false },
+  ];
+  const summary = "Add a summary to the pull request";
+  assert.ok(whatOf().includes(summary));
+  assert.ok(!whatOf({ repositoryOf: () => undefined }).includes(summary));
+  // The same for what the project changes itself later.
+  const { after } = done(request, start);
+  const mine = after.bots!.map((b) =>
+    b.sourceId === app && b.name === "Reader" ? { ...b, comments: false } : b,
+  );
+  const link = after.follows!.find((f) => f.sourceId === app)!;
+  const own = {
+    ...after,
+    bots: mine,
+    follows: [
+      { ...link, bots: link.bots.map((b) => ({ ...b, as: "own" as const })) },
+    ],
+  };
+  const changed = (more: Partial<Facts> = {}) =>
+    standing(app, own, { ...facts, ...more })!.bots.flatMap((b) =>
+      b.differences.map((d) => d.what),
+    );
+  assert.deepEqual(changed(), ["Posts on GitHub"]);
+  assert.deepEqual(changed({ repositoryOf: () => undefined }), []);
 });

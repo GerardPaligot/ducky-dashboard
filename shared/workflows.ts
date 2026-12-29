@@ -171,6 +171,10 @@ export const titleOf = ({ localTitle, title }: Trigger, inDucky: boolean) =>
 export const titleAt = (id: TriggerId, inDucky: boolean) =>
   titleOf(triggerOf(id), inDucky);
 
+// Without a code service, nothing has conflicts on a pull request.
+export const triggersFor = (stays: boolean) =>
+  triggers.filter((t) => !stays || t.id !== "conflicts");
+
 // What a trigger asks of a bot of this kind. Undefined when it does not fit.
 export const useAt = (id: TriggerId, kind: KindId) =>
   triggerOf(id).uses.find((use) => hasUse(kind, use));
@@ -471,21 +475,27 @@ export function currentCheck(
 ) {
   const { prompt: _, ...check } = next.final!.check;
   const branch = launchBranch(id);
-  const project = next.local?.stays ? withoutCode(linked) : linked;
   return {
     ...check,
     prompt: promptWithBlanks(
       { ...check, requestId: id },
-      { project, branch, base, inDucky: next.local && branch, tasks },
+      {
+        ...{ project: asStarted(next, linked), branch, base, tasks },
+        inDucky: next.local && branch,
+      },
     ),
   };
 }
 
-// A project as it was before it got a code service, for work that ends as it started.
-const withoutCode = (project: DuckyProject): DuckyProject => ({
-  ...project,
-  repository: folderRepository(project.sourceId),
-});
+// The project of some work, as it was when the work started. The work ends in the way that it
+// started, also after the project got a code service.
+export const asStarted = (
+  { local }: Pick<NextSteps, "local">,
+  project: DuckyProject,
+): DuckyProject =>
+  local?.stays
+    ? { ...project, repository: folderRepository(project.sourceId) }
+    : project;
 
 // The workflow that the tasks of a project follow. Without a code service, each one ends on
 // this Mac, also when no bot continues it.
@@ -1248,7 +1258,10 @@ export function runLabel(run: ShownRun): {
           checking === "sent"
             ? "Finishing the work"
             : checking === "merge" || checking === "merging"
-              ? "Merging"
+              ? // Ducky merges nothing there.
+                run.local?.stays
+                ? "Finishing the work"
+                : "Merging"
               : "Final check",
         conflicts: "Fixing conflicts",
       }[state.step];

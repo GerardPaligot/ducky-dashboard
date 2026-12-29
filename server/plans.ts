@@ -433,6 +433,10 @@ export function createPlanner(
       if (!before) return stop("A step that it waits for is not in the plan.");
       const { finished, pull, state, title } = before;
       if (until === "finished" && finished) continue;
+      const run = workflows.run(before.launch.requestId);
+      // The owner merges such work, or says that it is done, and nothing names its commit.
+      if (until === "merged" && run?.next.local?.stays && run.local?.done)
+        continue;
       if (until === "merged" && state.kind === "done" && pull)
         merges.push(pull.number);
       else
@@ -478,7 +482,9 @@ export function createPlanner(
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
       return wait(
-        `Ducky cannot get the latest default branch from ${codeName()}.`,
+        hasCode(home)
+          ? `Ducky cannot get the latest default branch from ${codeName()}.`
+          : "Ducky cannot read the default branch of the folder.",
       );
     }
   }

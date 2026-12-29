@@ -86,3 +86,33 @@ test("Every reviewer has a prompt for work that stays on this Mac", () => {
       assert.match(review[0].prompt, /> Count the words/, use);
     }
 });
+
+test("Whoever writes on a pull request leaves out what the owner wrote in Ducky", () => {
+  const url = "https://github.com/example/app/pull/7";
+  const pr = {
+    ...{ number: 7, url, branch: "fix", headRefOid: "a".repeat(40) },
+    conflicts: true,
+  };
+  const there = {
+    ...data,
+    projects: [{ ...project, repository: "example/app" }],
+    prs: [pr],
+    findings: [{ url, open: [5], requestId: uuid(8) }],
+  } as unknown as Snapshot;
+  const says = (profile: ProfileId, taskId: string) =>
+    launchPrompt(
+      {
+        ...{ ...asks(profile), taskId, prNumber: 7, revision: pr.headRefOid },
+        comments: { account: "sample-owner", audience: "public" },
+      },
+      there,
+    );
+  for (const use of [
+    ...(["reviewer", "review-fixer", "findings-fixer"] as const),
+    "final-fixer" as const,
+  ]) {
+    const text = "or the task that the owner wrote, such as its ID";
+    assert.ok(says(use, id).includes(text), use);
+    assert.ok(!says(use, "example/app#1").includes(text), use);
+  }
+});

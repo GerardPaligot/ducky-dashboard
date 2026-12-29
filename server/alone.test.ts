@@ -4,13 +4,15 @@ import { rmSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { globalPrompt } from "../shared/launch.ts";
 import { startsInProject } from "../shared/tasks.ts";
-import { stepState } from "../shared/workflows.ts";
+import { runLabel, stepState } from "../shared/workflows.ts";
 import { aloneWorld, type Alone } from "./alone.fixture.ts";
 import { type WorktreeList } from "../shared/schema/worktrees.ts";
 import { talkPath } from "../shared/talks.ts";
 import { ask, keyOf, question } from "./final.fixture.ts";
 import { found } from "./local.fixture.ts";
+import { branchHere, withLocalDefaults } from "./orchestrators/index.ts";
 import { memory } from "./repositories.fixture.ts";
+import { folder } from "../testing/folder.ts";
 import { lead, noteOf, uuid } from "./workflows.fixture.ts";
 
 // A project whose work stays on this Mac.
@@ -31,7 +33,7 @@ async function finished(
   const commit = await l.commits();
   await l.reviews();
   await l.observe();
-  return Object.assign(l, { commit });
+  return Object.assign(l, { commit, start: w.start });
 }
 
 const branchOf = ({ request }: Alone) => "ducky/" + request.requestId;
@@ -121,6 +123,82 @@ test("After a squash, only the owner can tell that the work is done", async (t) 
   assert.equal((await taskOf(l))!.completed, true);
 });
 
+test("More finished work asks Git nothing more at each check", async (t) => {
+  const l = await finished(t);
+  const questions = async () => {
+    await l.observe();
+    memory.asked();
+    await l.observe();
+    const asked = memory.asked().map(({ name }) => name);
+    return asked.filter((n) =>
+      /refs|branches|commitAt|contains|beyond/i.test(n),
+    );
+  };
+  const one = await questions();
+  const next = await l.start("Count the lines", "Show how many lines it has.");
+  await next.writes();
+  await next.commits();
+  await next.reviews();
+  await next.observe();
+  assert.equal((await next.task()).state.kind, "ready");
+  assert.deepEqual(await questions(), one);
+  l.main.merge(branchOf(next));
+  await l.observe();
+  assert.equal((await next.task()).local!.done?.by, "branch");
+});
+
+test("Git that does not answer is no missing branch, so the work waits", async (t) => {
+  const w = await aloneWorld(t);
+  const l = await w.start();
+  await l.writes();
+  const next = {
+    ...{ id: "work:" + uuid(90), title: "Count the lines" },
+    text: "Show how many lines it has.",
+  };
+  await w.post("written", { ...next, projectId: w.project.id });
+  w.tasks.push({ ...next, url: "" } as (typeof w.tasks)[number]);
+  await w.plan("earlier", {
+    ...w.approved({ taskId: next.id }),
+    workflow: undefined,
+  });
+  w.end("earlier");
+  const noBranchRead = "Ducky cannot read the default branch of the folder.";
+  const answers = memory.fail("slow", "refs");
+  t.after(answers);
+  await l.commits();
+  const plan = async () => (await l.read()).plans!.list[0];
+  assert.deepEqual((await plan())?.state, {
+    ...{ kind: "waiting", note: noBranchRead },
+  });
+  assert.equal(await l.at(), "waiting commit", await noteOf(l));
+  const before = l.state.started.length;
+  answers();
+  await l.observe();
+  assert.equal(await l.at(), "waiting review", await noteOf(l));
+  // The reviewer and the planned agent.
+  assert.equal(l.state.started.length, before + 2);
+});
+
+test("A refresh asks Git again about finished work only after something changed", async (t) => {
+  const l = await finished(t);
+  const look = async () => {
+    // Longer than Ducky keeps the files of a worktree.
+    l.pass(1);
+    memory.asked();
+    const { agents } = await l.read();
+    const asked = memory.asked().map(({ name }) => name);
+    return {
+      asked: asked.filter((n) => /beyond|commitAt|localDefault/i.test(n)),
+      commits: agents.find((a) => a.id === l.author)!.unpushed?.commits,
+    };
+  };
+  assert.equal((await look()).commits, 1);
+  assert.deepEqual(await look(), { asked: [], commits: 1 });
+  l.main.merge(branchOf(l));
+  const after = await look();
+  assert.deepEqual([after.commits, after.asked], [undefined, ["countBeyond"]]);
+});
+
 test("The work ends with one notification", async (t) => {
   const l = await finished(t);
   for (const _ of [1, 2, 3]) await l.observe();
@@ -160,11 +238,16 @@ test("The final check reads the work without a pull request, and sends it back",
   assert.equal(body.work.commit, first);
   assert.equal(body.pullRequest, undefined);
   assert.match(body.task.text, /number of words/);
+  // Its findings are in the review, so nothing is missing.
+  assert.deepEqual(body.notRead, []);
   const sends = async (value: object) => {
     const { status, body } = await ask(l, value, keyOf(check().prompt));
     assert.equal(status, 200, JSON.stringify(body));
+    // What the page says until the next check of Ducky.
+    const { label } = runLabel(await l.task());
     l.end(l.agent(check().requestId));
     await l.observe();
+    return label;
   };
   await sends({
     ...{ answer: "back", to: "findings", commit: first },
@@ -179,10 +262,11 @@ test("The final check reads the work without a pull request, and sends it back",
   l.end(l.author);
   await l.observe();
   await l.observe();
-  await sends({
+  const merging = await sends({
     ...{ answer: "merge", commit: second, decisions: [] },
     reason: "Every criterion is met.",
   });
+  assert.equal(merging, "Finishing the work");
   const run = await l.task();
   assert.equal(run.state.kind, "ready", JSON.stringify(run.state));
   assert.equal(run.local!.end!.commit, second);
@@ -190,6 +274,18 @@ test("The final check reads the work without a pull request, and sends it back",
   // Nothing merged it.
   assert.deepEqual([l.state.merges, l.commands], [[], []]);
   assert.notEqual(memory.id(l.root, "main"), second);
+});
+
+test("An agent that changed nothing sends the owner to its answer, not to a pull request", async (t) => {
+  const w = await aloneWorld(t);
+  const l = await w.start();
+  l.says("Which language is it for?");
+  l.pass(30);
+  await l.observe();
+  await l.observe();
+  const note = await noteOf(l);
+  assert.match(note!, /has no work to finish. Read its answer/);
+  assert.doesNotMatch(note!, /pull request/);
 });
 
 test("Without a workflow, the work still ends on this Mac", async (t) => {
@@ -260,6 +356,36 @@ test("A branch that the owner only tries is not the default branch", async (t) =
   l.main.merge(branchOf(l));
   await l.observe();
   assert.equal((await l.task()).local!.done?.by, "branch");
+});
+
+test("The default branch is the one of origin, then what Ducky saw, then main", async () => {
+  const there = folder("there");
+  memory.init(there);
+  memory.commit(there, "base");
+  memory.renameBranch(there, "develop");
+  const root = folder("here");
+  memory.init(root, there);
+  memory.connect(root, there);
+  memory.fetch(root);
+  memory.reset(root, "origin/develop");
+  for (const name of ["develop", "trunk"]) memory.branch(root, name);
+  const found = async (seen?: string) => {
+    const git = withLocalDefaults(
+      memory.git,
+      () => true,
+      () => seen,
+    );
+    const { branch, commits, refs } = (await branchHere(git, root)) ?? {};
+    assert.equal(commits?.length, refs?.length);
+    return [branch, refs?.length];
+  };
+  assert.deepEqual(await found(), ["main", 1]);
+  assert.deepEqual(await found("trunk"), ["trunk", 1]);
+  // One that is gone says nothing.
+  assert.deepEqual(await found("gone"), ["main", 1]);
+  memory.setDefault(root, "develop");
+  assert.deepEqual(await found(), ["develop", 2]);
+  assert.deepEqual(await found("trunk"), ["develop", 2]);
 });
 
 test("The owner answers the final check in the conversation of the work", async (t) => {

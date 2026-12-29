@@ -1,4 +1,4 @@
-import { codeName, codeOf, taskServices } from "../services/index.ts";
+import { codeName, codeOf } from "../services/index.ts";
 // The review of a task in Ducky, before its pull request: what its agents are told, what
 // a finding can hold, and what the pull request says about it.
 import { answeredBefore } from "./asking.ts";
@@ -17,6 +17,7 @@ import {
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type ShownRun } from "./schema/workflows.ts";
 import { reviewsSecurity } from "./security.ts";
+import { privateTasks } from "./tasks.ts";
 import { testsProduct } from "./testing.ts";
 
 export const reviewPath = "/api/review";
@@ -123,12 +124,10 @@ const callWith = (path: string, key: string) =>
 const keyRules =
   "That key is for this one answer. Never show it, write it in a file or give it to an agent, and use no other address of Ducky.";
 
-const hidden = (none?: true) => {
-  if (none)
-    return "Never write the value of a secret or a path of this computer there.";
-  const sites = taskServices().flatMap((s) => s.private?.site ?? []);
-  return `Never write the value of a secret, a path of this computer, or anything from a task on ${sites.join(" or ")}, because the pull request can show this text to others.`;
-};
+const hidden = (none?: true, taskId?: string) =>
+  none
+    ? "Never write the value of a secret or a path of this computer there."
+    : `Never write the value of a secret, a path of this computer, or anything from ${privateTasks(taskId)}, because the pull request can show this text to others.`;
 
 // How a reviewer gives its findings to Ducky, instead of a review on the pull request. The methods
 // of the uses speak of a pull request, so this says what that means here.
@@ -137,7 +136,8 @@ export function reviewRules(
     profile,
     prNumber,
     revision,
-  }: Pick<LaunchRequest, "profile" | "prNumber" | "revision">,
+    taskId,
+  }: Pick<LaunchRequest, "profile" | "prNumber" | "revision" | "taskId">,
   repository?: string,
 ) {
   const { name, none } = codeOf(repository);
@@ -153,7 +153,7 @@ export function reviewRules(
     '{"findings":[{"file":"path/in/the/repository","line":12,"type":"fix","text":"…"}]}',
     `Each finding is one problem, ${mostFound} at most. Its type is fix, feat, perf, refactor, test, docs, style, build or ci. Its text has at most two sentences and ${findingLimit} characters, on one line. Leave \`line\` out if there is none.`,
     'If a commit has a secret, add `"secret":true`, and name only its file and its kind.',
-    hidden(none),
+    hidden(none, taskId),
     'Without a finding, send `{"findings":[]}`. That is a good answer, and Ducky needs it.',
     testsProduct(profile)
       ? 'If criteria were not tested, also because the product does not start, add `"note"`: how many and why, in one sentence.'
@@ -167,7 +167,7 @@ export function reviewRules(
 
 // How who fixes the findings gets them and answers them.
 export function fixRules(
-  revision: string | undefined,
+  { revision, taskId }: Pick<LaunchRequest, "revision" | "taskId">,
   branch: string,
   repository?: string,
 ) {
@@ -188,7 +188,7 @@ export function fixRules(
     `Then answer every finding at once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
     '{"answers":[{"id":"…","answer":"fixed","commit":"<full SHA of your commit>"},{"id":"…","answer":"refused","reason":"…"}]}',
     `A reason is one sentence on one line, with at most ${findingLimit} characters. If a finding is about a secret in a commit, add \`"secret":true\`. Only the owner can replace it, also after your fix.`,
-    hidden(none),
+    hidden(none, taskId),
     "Ducky says if it took the answers. If it refuses them, correct what it names and send them again. Then end your turn, with nothing uncommitted.",
     none
       ? "Change no other service."

@@ -1,6 +1,7 @@
 import { activityLabels, prNeeds, quietDays } from "../../shared/attention.ts";
 import { healthOf, redOf } from "../../shared/health.ts";
 import { pullsProblem, taskPRs } from "../../shared/links.ts";
+import { hasCode } from "../../shared/tasks.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -40,7 +41,8 @@ export function isUnsure(project: LinkedProject, data: Snapshot) {
     uses.some(
       (s) => s.problem && !s.limited && !s.pausedAt && s.role !== "crashes",
     ) ||
-    (!services.code.pausedAt &&
+    (hasCode(project) &&
+      !services.code.pausedAt &&
       // One notice about the pull requests replaces the one about the checks.
       (health
         ? !!health.late

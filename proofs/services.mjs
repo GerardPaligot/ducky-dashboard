@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
+import { press } from "./lib/team.mjs";
 
 const focused = (target) =>
   target.evaluate((el) => el === document.activeElement);
@@ -196,15 +197,6 @@ const none = proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, narrow, wide, fits, tabs } = demo;
   const { part, line, openForm, openProject } = servicesOf(demo);
   const save = button("Save");
-  async function reach(target) {
-    for (let i = 0; i < 40 && !(await focused(target)); i++)
-      await page.keyboard.press("Tab");
-    assert(await focused(target));
-  }
-  async function press(target, key = "Enter") {
-    await reach(target);
-    await page.keyboard.press(key);
-  }
   const saved = async () => {
     await press(save);
     await dialog.waitFor({ state: "hidden" });
@@ -225,14 +217,13 @@ const none = proveDemo(async (demo) => {
   // The issues of the repository leave with its code.
   await openForm("poems");
   await press(button("Change code"));
-  await reach(line("Code").getByLabel("GitHub"));
-  await page.keyboard.press("ArrowDown");
+  await press(line("Code").getByLabel("GitHub"), { use: "ArrowDown" });
   await line("Code").getByText("Every project of this folder gets").waitFor();
   await line("Tasks").getByText("The tasks in GitHub Issues need").waitFor();
   await line("Tasks").getByText("You write the title and the text").waitFor();
   await shot("none-code-dark");
   await press(button("Change agents"));
-  await press(line("Agents").getByLabel("None"), "Space");
+  await press(line("Agents").getByLabel("None"), { use: "Space" });
   await line("Agents").getByText("You can still read the crashes.").waitFor();
   await line("Agents")
     .getByText(/^Agents at work in .* stay/)
@@ -263,7 +254,7 @@ const none = proveDemo(async (demo) => {
   await press(button("Change services"));
   await line("Agents").getByText("None", { exact: true }).waitFor();
   await press(button("Change agents"));
-  await press(line("Agents").getByLabel(/^Paseo/), "Space");
+  await press(line("Agents").getByLabel(/^Paseo/), { use: "Space" });
   await saved();
   await off("Tasks").getByText("You write each piece of work").waitFor();
   await tabs.getByText("Workflow").click();
@@ -276,8 +267,7 @@ const none = proveDemo(async (demo) => {
   // The folder still has its origin, so the code can come back.
   await button("Change services").click();
   await press(button("Change code"));
-  await reach(line("Code").getByLabel("None"));
-  await page.keyboard.press("ArrowUp");
+  await press(line("Code").getByLabel("None"), { use: "ArrowUp" });
   await press(button("Change tasks"));
   await dialog.getByLabel("GitHub Issues").check();
   await shot("code-back-light");

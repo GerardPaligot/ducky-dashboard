@@ -14,6 +14,7 @@ import { designLabel, needsReview } from "../shared/designs.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
@@ -188,6 +189,7 @@ export async function describeTalk(
   const { talk, catalog, project } = found;
   const { bots, checks, local, projects, services, workflows } = ducky;
   const run = workflows.run(talk.work);
+  const stays = run ? run.next.local?.stays : !hasCode(project);
   const design = await designAt(ducky, talk, catalog);
   const designed = ducky.designs.ofWork(talk.work)?.blocks;
   const blocks =
@@ -237,7 +239,9 @@ export async function describeTalk(
       project: {
         ...{ name: project.name, repository: homeOf(project.repository) },
         whoMerges:
-          mergesItself(project.sourceId, saved) && !run?.next.final?.byYou
+          !stays &&
+          mergesItself(project.sourceId, saved) &&
+          !run?.next.final?.byYou
             ? "Ducky, after the answer merge of the final check and its own checks. Else the owner."
             : "The owner",
       },

@@ -208,7 +208,7 @@ export function createUnblock(
     ) => Promise<Next>;
     talking: Pick<
       ReturnType<typeof createTalking>,
-      "isUnread" | "message" | "ready"
+      "asStarted" | "isUnread" | "message" | "ready"
     >;
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
@@ -318,7 +318,7 @@ export function createUnblock(
     const prompt = launchPrompt(request, {
       ...{ agents: [], errors: {}, issues: [], prs: [] },
       tasks: services.writtenTasks(run.taskId),
-      projects: [project],
+      projects: [talking.asStarted(run.id, project)],
     });
     return begin(
       ...([run, block] as const),

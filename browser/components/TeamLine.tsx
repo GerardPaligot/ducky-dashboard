@@ -95,7 +95,7 @@ export function useTeamLine({
     ...{ checking, following, follows, kept, left, offered },
     // Who posts, for a project whose reviews can be posted.
     commenting: code ? commenting : undefined,
-    ...{ setLeft, start, team },
+    ...{ setLeft, start, stays: !code, team },
     // It is no reason to follow.
     reason: folder.added && start ? undefined : first.reason,
     // The line is there when My team has bots.
@@ -195,6 +195,7 @@ export function TeamLine({
                       left={left}
                       team={line.result.team}
                       commenting={commenting}
+                      stays={line.stays}
                       advice="Check that each list fits the folders of this repository. If not, give this project its own workflow later."
                     />
                     {line.result.notes.map(({ text }) => (

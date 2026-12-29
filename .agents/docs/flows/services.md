@@ -13,7 +13,7 @@
 
 `changeServices` in `server/project-services.ts` makes every check before the first change, and again after the last wait.
 
-- `whyHeld` refuses another task list while a plan, a planned agent, a design or a workflow of the project is not finished.
+- `whyHeld` refuses another task list, or another place for the code, while a plan, a planned agent, a design or a workflow of the project still needs the old one. What the owner wrote does not need the task list, and work that stays on this Mac does not need the code service. A change of the code asks this for every project of the folder.
 - `checkApp` reads the app in its service before it is saved.
 - A tool that the owner removes goes to `agents.leaving`. Ducky still reads it, and `settleLeaving` forgets it when no agent, workflow, design or planned agent of the project needs it. For a silent tool, what it listed last decides. `usesTool` is for something new, and `concerns` for what is already there.
 - One of the tools that stay, if any stays, must have the workspace of the project, or the project would become unavailable. `openMain` opens a main checkout there. A worktree cannot move, so the change is refused.

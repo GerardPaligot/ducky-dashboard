@@ -477,7 +477,9 @@ export async function discover(
   const reads = {
     worktrees: once((root) => git.worktrees(root)),
     defaultBranch: once((root) => defaultBranch(git, root)),
-    originState: once((root) => originState(git, root)),
+    originState: once((root) =>
+      without.code.has(root) ? stateHere(git, root) : originState(git, root),
+    ),
   };
   memory.followed ??= await git.sharedFolder(repository).catch(() => undefined);
   const sources = await Promise.all(
@@ -617,6 +619,10 @@ const originState = async (git: Git, cwd: string) =>
     .update(await git.originBranches(cwd))
     .digest("base64");
 
+// The same for a folder without a code service: the commits of its default branch.
+const stateHere = async (git: Git, cwd: string) =>
+  (await branchHere(git, cwd))?.commits.join(" ") ?? "";
+
 export async function describeAgents(
   catalog: Catalog,
   projectId?: string,
@@ -690,23 +696,33 @@ export const branchOf = (base: string) =>
 export const refOf = (base: string) =>
   (base.startsWith(remote) ? "refs/remotes/" : "refs/heads/") + base;
 
+const originHead = "refs/remotes/origin/HEAD";
+
+// The same branch on this Mac and on origin.
+const bothOf = (branch: string) => [refOf(branch), refOf(remote + branch)];
+
+// The default branch that Ducky saw in a folder, for the Git of `withLocalDefaults`.
+type Seeing = Git & {
+  seenDefault?: (cwd: string) => Promise<string | undefined>;
+};
+
 // The default branch of a folder without a code service, on this Mac and on its origin.
-// Undefined when it has no commit. Rejects when Git does not answer.
-export async function branchHere(git: Git, cwd: string) {
-  const branch =
-    branchOf((await git.defaultBranch(cwd)) ?? "") ||
-    (await git.localDefault(cwd));
+// Undefined when it has no commit. Rejects when Git does not answer. Most folders need one
+// question, because each refresh of a page asks it.
+export async function branchHere(git: Seeing, cwd: string) {
+  const seen = await git.seenDefault?.(cwd);
+  const names = [...new Set([...(seen ? [seen] : []), "main", "master"])];
+  let found = await git.refs(cwd, [originHead, ...names.flatMap(bothOf)]);
+  const { to } = found.get(originHead) ?? {};
+  const branch = to
+    ? to.slice(refOf(remote).length)
+    : (names.find((name) => found.has(refOf(name))) ??
+      (await git.localDefault(cwd)));
   if (!branch) return;
-  const refs = [];
-  for (const ref of [refOf(branch), refOf(remote + branch)])
-    if (
-      await git.commitAt(cwd, ref).then(
-        () => true,
-        () => false,
-      )
-    )
-      refs.push(ref);
-  return refs.length ? { branch, refs } : undefined;
+  if (!names.includes(branch)) found = await git.refs(cwd, bothOf(branch));
+  const refs = bothOf(branch).filter((ref) => found.has(ref));
+  const commits = refs.map((ref) => found.get(ref)!.commit);
+  return refs.length ? { branch, refs, commits } : undefined;
 }
 
 // The last commit that two of them have in common. Undefined for an origin that began with
@@ -738,22 +754,20 @@ export function withLocalDefaults(
   // The default branch that Ducky saw in this folder, when its code became "none".
   knownIn: (root: string) => string | undefined = () => undefined,
 ): Git {
-  const known = async (cwd: string) => {
-    const main = async () =>
-      [...(await given.worktrees(cwd))].find(([, tree]) => tree.main)?.[0];
-    const name = knownIn(cwd) ?? knownIn((await main()) ?? "");
-    const isThere =
-      name &&
-      (await given.commitAt(cwd, refOf(name)).then(
-        () => true,
-        () => false,
-      ));
-    return isThere ? name : undefined;
-  };
   // The branch of the main checkout can change for a moment, so what Ducky saw is first.
-  const git: Git = Object.assign(Object.create(given) as Git, {
-    localDefault: async (cwd: string) =>
-      (await known(cwd)) ?? given.localDefault(cwd),
+  async function seenDefault(cwd: string) {
+    const seen = knownIn(cwd);
+    if (seen || isLocal(cwd)) return seen;
+    const all = [...(await given.worktrees(cwd))];
+    return knownIn(all.find(([, tree]) => tree.main)?.[0] ?? "");
+  }
+  const git: Seeing = Object.assign(Object.create(given) as Git, {
+    seenDefault,
+    async localDefault(cwd: string) {
+      const seen = await seenDefault(cwd);
+      const isThere = seen && (await given.refs(cwd, [refOf(seen)])).size > 0;
+      return isThere ? seen : given.localDefault(cwd);
+    },
   });
   return Object.assign(Object.create(git) as Git, {
     async defaultBranch(cwd: string) {
@@ -787,9 +801,19 @@ export async function forkHere(git: Git, cwd: string, commit: string) {
 // How many commits are not in the default branch. The one of this Mac and the one of origin
 // both count, and nothing else is a proof. Rejects when there is none.
 export async function countHere(git: Git, cwd: string, commit: string) {
-  const { refs = [] } = (await branchHere(git, cwd)) ?? {};
-  if (!refs.length) throw Error("no default branch");
-  const counts = refs.map((ref) => git.countBeyond(cwd, commit, ref));
+  const { commits = [] } = (await branchHere(git, cwd)) ?? {};
+  return countBeyondAll(git, cwd, commit, commits);
+}
+
+// The same for the commits of these two, so its answer never changes.
+export async function countBeyondAll(
+  git: Git,
+  cwd: string,
+  commit: string,
+  known: string[],
+) {
+  if (!known.length) throw Error("no default branch");
+  const counts = known.map((one) => git.countBeyond(cwd, commit, one));
   return Math.min(...(await Promise.all(counts)));
 }
 

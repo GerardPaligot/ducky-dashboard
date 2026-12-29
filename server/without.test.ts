@@ -6,14 +6,22 @@ import { type ServicesRequest } from "../shared/schema/services.ts";
 import { type WorktreeList } from "../shared/schema/worktrees.ts";
 import { agentsOff } from "../shared/services.ts";
 import { instructionLimit } from "../shared/schema/launch.ts";
-import { withoutList } from "../shared/tasks.ts";
+import { hasCode, hasList, withoutList } from "../shared/tasks.ts";
 import { aloneWorld } from "./alone.fixture.ts";
+import { looks, setAnswerer } from "./unblock.fixture.ts";
+import { ask, keyOf, setMerger } from "./final.fixture.ts";
+import { follow, found, setPlace } from "./local.fixture.ts";
+import { after, leadWorld, step, type LeadWorld } from "./roadmaps.fixture.ts";
+import { talkPath } from "../shared/talks.ts";
+import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
   automatic,
+  lead,
   noteOf,
   uuid,
   world,
+  type Home,
   type World,
 } from "./workflows.fixture.ts";
 import { backUp, restore } from "./storage/backups.ts";
@@ -284,4 +292,143 @@ test("A result without a change needs only Done", async (t) => {
   const { completions, tasks } = await w.read();
   assert.ok(tasks.every((x) => x.id !== id || x.completed));
   assert.ok(completions);
+});
+
+const inAsana: Home = {
+  tasks: () => ({ tracker: "asana", kind: "project", id: "7" }),
+  idOf: (n) => "120000000000000" + n,
+  reads: {},
+  without: { code: "none" },
+};
+
+for (const [how, end] of [
+  ["the merge", (l: LeadWorld, id: string) => memory.merge(l.w.root, id)],
+  [
+    "Done",
+    async (l: LeadWorld, id: string) => {
+      const run = id.slice("ducky/".length);
+      const { status } = await l.w.post("workflows", { type: "done", id: run });
+      assert.equal(status, 200);
+    },
+  ],
+] as const)
+  test(`A step of a plan starts after ${how} of the one before on this Mac`, async (t) => {
+    const l = await leadWorld(t, { on: true }, inAsana);
+    const steps = [1, 2].map((n) =>
+      step(n, {
+        taskId: inAsana.idOf(n),
+        ...(n === 2 && { after: after("step-1") }),
+      }),
+    );
+    await l.run(steps);
+    assert.equal(await l.states(), "1 working, 2 waiting");
+    const { launchId } = await l.step(1);
+    const work = follow(l.w, launchId);
+    await work.writes();
+    await work.commits();
+    await work.reviews();
+    await l.look();
+    // Its work is finished, and nobody merged it.
+    assert.equal(await l.states(), "1 ready, 2 waiting");
+    await end(l, "ducky/" + launchId);
+    await l.look();
+    await l.look();
+    assert.equal(await l.states(), "1 done, 2 working");
+    assert.equal(l.started().length, 3);
+  });
+
+test("Another project of the folder can refuse a new place of the code, or follows it", async (t) => {
+  const w = await world(t);
+  const asana = { tracker: "asana", kind: "project", id: "7" } as const;
+  link(w.dbPath, [
+    {
+      ...{ name: "Board", repository: "example/app", sourceId: w.root },
+      ...{ workspaceId: w.root + "/board", workspaceName: "Board" },
+      tasks: asana,
+    },
+  ]);
+  const all = async () =>
+    (await w.read()).projects!.map((p) => [hasList(p), hasCode(p)]);
+  assert.deepEqual(await all(), [
+    [true, true],
+    [true, true],
+  ]);
+  const second = (await w.read()).projects!.find((p) => p.id !== w.project.id)!;
+  const move = (code: "none" | undefined, projectId: string, tasks: object) =>
+    w.post("projects/services", {
+      ...{ projectId, tools: ["paseo", "orca"], tasks, code },
+    });
+  // The first one has the issues of the repository.
+  const refused = await move("none", second.id, asana);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /GitHub Issues.* need the code there too/);
+  assert.ok((await all()).every(([, code]) => code));
+  const own = { tracker: "asana", kind: "project", id: "8" };
+  assert.equal((await move(undefined, w.project.id, own)).status, 200);
+  assert.equal((await move("none", second.id, asana)).status, 200);
+  assert.ok((await all()).every(([, code]) => !code));
+  assert.equal((await move(undefined, w.project.id, own)).status, 200);
+  assert.ok((await all()).every(([, code]) => code));
+});
+
+for (const isPublic of [true, false])
+  test(`What the owner wrote ${isPublic ? "stays out of a review that a pull request can show" : "can be in a review that stays on this Mac"}`, async (t) => {
+    const w = await aloneWorld(t, {
+      settings: automatic,
+      ...(isPublic && { remote: onGitHub, without: {} }),
+    });
+    if (isPublic) {
+      await setPlace(w, { summary: true });
+      w.state.inDucky = { summary: true };
+    }
+    const l = await w.start("Prepare the sample partner page");
+    await l.writes();
+    await l.commits();
+    assert.equal(await l.at(), "waiting review", await noteOf(l));
+    const { body, status } = await l.sends([
+      found("It is for “Prepare the sample partner page”."),
+    ]);
+    assert.equal(status, isPublic ? 400 : 200, JSON.stringify(body));
+    if (!isPublic) return;
+    const { prompt } = l.state.started.at(-1)!;
+    assert.match(prompt, /or the task that the owner wrote/);
+    assert.match(body.problems[0].problem, /the title of a task/);
+  });
+
+test("The conversation of work on this Mac says the same after a code service came", async (t) => {
+  const w = await aloneWorld(t, {
+    ...{ remote: onGitHub, settings: { final: lead } },
+  });
+  await setMerger(w, "lead");
+  const l = await w.start();
+  await l.writes();
+  assert.equal((await change(l, {})).status, 200);
+  // Its tool lost the conversation, so another one takes its place.
+  const [{ requestId }] = l.state.talks;
+  l.state.agents = l.state.agents.filter((a) => a.id !== l.agent(requestId));
+  l.pass(30);
+  await l.commits();
+  await l.reviews();
+  for (const _ of [1, 2, 3]) await l.observe();
+  assert.equal(l.state.talks.length, 2);
+  const { prompt } = l.state.talks.at(-1)!;
+  assert.match(prompt, /from its start to its end/);
+  assert.doesNotMatch(prompt, /example\/app|merge\b.*GitHub/);
+  const seen = await ask(l, undefined, keyOf(prompt), talkPath);
+  assert.equal(seen.body.project.whoMerges, "The owner");
+});
+
+test("A look at an agent on this Mac names no GitHub after a code service came", async (t) => {
+  const w = await aloneWorld(t, {
+    ...{ remote: onGitHub, settings: { final: lead } },
+  });
+  await setAnswerer(w, "lead");
+  const l = await w.start();
+  await l.writes();
+  assert.equal((await change(l, {})).status, 200);
+  l.says("Two tests fail at random. Must I run them again?");
+  for (const _ of [1, 2, 3]) await l.observe();
+  const [{ prompt }] = looks(l);
+  assert.match(prompt, /and fetch nothing/);
+  assert.doesNotMatch(prompt, /example\/app/);
 });
