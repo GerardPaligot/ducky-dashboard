@@ -7,10 +7,8 @@ import {
   type LessonState,
   type RefusedRule,
 } from "../../shared/schema/lessons.ts";
+import { recordOf, recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
-
-const recordOf = (row: Record<string, unknown>): unknown =>
-  JSON.parse(z.string().parse(row.record));
 
 // What was learned from the reviews. An older release ignores these tables, and then learns
 // nothing.
@@ -27,44 +25,13 @@ export function openLessons(path: string) {
       projectId TEXT PRIMARY KEY
     ) STRICT;
   `);
-  const get = (id: string): Lesson | undefined => {
-    const row = db.prepare("SELECT record FROM lessons WHERE id=?").get(id);
-    return row && lesson.parse(recordOf(row));
-  };
-  const save = (value: Lesson) =>
-    void db
-      .prepare("UPDATE lessons SET record=? WHERE id=?")
-      .run(JSON.stringify(value), value.id);
+  const lessons = recordsIn<Lesson>(db, "lessons", lesson);
   const refuse = (value: RefusedRule) =>
     void db
       .prepare("INSERT OR REPLACE INTO refusedRules VALUES (?,?,?)")
       .run(value.id, value.projectId, JSON.stringify(value));
-  // The latest first.
-  const of = (projectId: string): Lesson[] =>
-    db
-      .prepare(
-        "SELECT record FROM lessons WHERE projectId=? ORDER BY rowid DESC",
-      )
-      .all(projectId)
-      .map((row) => lesson.parse(recordOf(row)));
   return {
-    get,
-    of,
-    // The latest one of each project.
-    list: (): Lesson[] =>
-      db
-        .prepare(
-          "SELECT record FROM lessons WHERE rowid IN (SELECT max(rowid) FROM lessons GROUP BY projectId) ORDER BY rowid",
-        )
-        .all()
-        .map((row) => lesson.parse(recordOf(row))),
-    add: (value: Lesson) =>
-      void db
-        .prepare("INSERT INTO lessons VALUES (?,?,?)")
-        .run(value.id, value.projectId, JSON.stringify(value)),
-    // For one that started nothing.
-    remove: (id: string) =>
-      void db.prepare("DELETE FROM lessons WHERE id=?").run(id),
+    ...lessons,
     // Changes nothing when it is not in one of these states any more. Nothing waits
     // between the read and the write.
     change(
@@ -80,10 +47,10 @@ export function openLessons(path: string) {
         forget?: string[];
       } = {},
     ): boolean {
-      const known = get(id);
+      const known = lessons.get(id);
       if (!known || !from.includes(known.state.kind)) return false;
       transaction(db, () => {
-        save({ ...known, ...value });
+        lessons.save({ ...known, ...value });
         for (const rule of forget)
           db.prepare("DELETE FROM refusedRules WHERE id=?").run(rule);
         // After the others, because an undo can bring one of them back.

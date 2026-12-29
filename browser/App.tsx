@@ -188,6 +188,12 @@ export function App() {
       if (decides) place({ kind: "lesson", projectId: home });
       return;
     }
+    if (asked.kind === "Compass") {
+      const { projectId: home } = asked.value;
+      if (home !== projectId) go("Projects", home);
+      place({ kind: "compass", projectId: home });
+      return;
+    }
     if (asked.kind === "Roadmap") {
       go("Projects", asked.value.projectId, "tasks");
       setSpot(asked.value.id);
@@ -238,8 +244,8 @@ export function App() {
         : undefined;
     // What follows goes to this address too, so it adds no other entry.
     history.pushState(null, "", projectHash(id, { tab }));
-    if (asked?.kind === "Roadmap" || asked?.kind === "Lesson")
-      return open(asked);
+    if (["Roadmap", "Lesson", "Compass"].includes(asked?.kind ?? ""))
+      return open(asked!);
     go("Projects", id, tab);
     if (!asked) return;
     if (asked.kind === "Branch") return setSpot(asked.value.id);

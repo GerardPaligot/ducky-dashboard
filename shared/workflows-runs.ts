@@ -7,6 +7,7 @@ import {
   withUnsent,
 } from "./blocked.ts";
 import { checkLaunches, checkState, lastCheck } from "./final.ts";
+import { fixOf } from "./improvements.ts";
 import { type Findings } from "./findings.ts";
 import { type Block } from "./schema/blocks.ts";
 import { countFindings } from "./local.ts";
@@ -163,7 +164,9 @@ export function showRun(
               use: fix.profile,
               requestId: next.local
                 ? local?.sends?.at(-1)?.requestId
-                : fix.requestId,
+                : started(fix.requestId)
+                  ? fix.requestId
+                  : fixOf({ ...run, next }),
               // In Ducky, a later finding gets another message.
               ...(late &&
                 !next.local &&
@@ -282,15 +285,20 @@ export function agentsOf(
     conflicts,
     checks,
     blocks,
+    improved,
     local,
   }: Pick<ShownRun, "steps"> &
-    Pick<Partial<ShownRun>, "conflicts" | "checks" | "blocks" | "local">,
+    Pick<
+      Partial<ShownRun>,
+      "conflicts" | "checks" | "blocks" | "improved" | "local"
+    >,
   assignments: Assignment[] = [],
 ) {
   const ids = [
     ...steps.map((s) => s.requestId),
     ...(conflicts?.requestIds ?? []),
     ...(local?.sends ?? []),
+    ...(improved ?? []).map((i) => i.requestId),
     ...checkLaunches({ checks }),
     ...blockLaunches({ blocks }),
   ];

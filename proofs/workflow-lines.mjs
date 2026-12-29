@@ -9,6 +9,7 @@ const steps = ["Design", "Code", "Pull request", "Review", "Findings"];
 const names = [
   ...[...steps, "Final check", "Merge"],
   ...["Conflicts", "Blocked agent", "Rules from the reviews"],
+  "Principles and goals",
 ];
 
 const partsOf = ({ page, map }) => ({
@@ -80,7 +81,7 @@ const closed = proveDemo(async (demo) => {
   await onOff("On");
   assert.deepEqual(await marks(), [
     ...["Off", "On", "Needs you", "On", "On", "Off", "Needs you"],
-    ...["Off", "Needs you", "Off"],
+    ...["Off", "Needs you", "Off", "Off"],
   ]);
   assert.deepEqual(
     await map.locator(".task-line > summary > h3").allInnerTexts(),
@@ -205,7 +206,9 @@ const explained = proveDemo(async (demo) => {
   await phone.goto(address);
   const mine = partsOf({ page: phone, map: phone.getByRole("main") });
   await mine.about("the findings").tap();
-  await mine.over.getByText("this bot gets all the findings").waitFor();
+  await mine.over
+    .getByText("this bot gets the findings in one message")
+    .waitFor();
   const { x, width } = await mine.over.boundingBox();
   assert(x >= 0 && x + width <= 390);
   assert.equal(await workflowIn(phone).line("Findings").area.count(), 0);

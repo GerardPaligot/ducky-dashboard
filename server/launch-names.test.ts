@@ -154,7 +154,7 @@ for (const orchestrator of tools)
             assert.equal(option(last, "--name"), workspaceOf(value));
           } else assert.ok(!last.some((arg) => arg.includes(name)));
         }
-        assert.equal(last.at(-1), value.prompt);
+        assert.ok(last.at(-1)!.startsWith(value.prompt + "\n"));
         if (isNew && orchestrator === "paseo") continue;
         const agent = await w.agent();
         assert.deepEqual([agent?.title, agent?.unnamed], [name, undefined]);

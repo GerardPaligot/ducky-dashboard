@@ -10,6 +10,7 @@ import {
   merging,
   words,
 } from "./checks.ts";
+import { corrects } from "./finding-kinds.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
@@ -70,6 +71,12 @@ const result = z.object({
   // Ducky solved conflicts since.
   solved: z.literal(true).optional(),
   note: text.optional(),
+  // The improvements in the text of a review that nobody was asked to correct, and what was
+  // corrected. Only on the code service: in Ducky, the findings say it.
+  toRead: z.array(findingId).optional(),
+  fixedKinds: z
+    .object({ bug: z.number(), test: z.number(), improvement: z.number() })
+    .optional(),
 });
 
 export type Result = z.infer<typeof result>;
@@ -181,6 +188,23 @@ export const run = z.object({
   // When a reviewer is needed, as the project said at the start of the task. By request
   // ID, like the next two. An older release drops them, and then starts every reviewer.
   rules: z.record(z.uuid(), rule).optional(),
+  // As the project said at the start or the approval of the task. Absent means all.
+  corrects: corrects.optional(),
+  // Each time that the owner sent improvements to the author, on the code service. The last
+  // one goes on until it is done.
+  improved: z
+    .array(
+      z.object({
+        requestId: z.uuid(),
+        at: z.iso.datetime(),
+        // Empty once Ducky gave them back to the owner, because nobody could correct them.
+        findings: z.array(findingId),
+        // The owner resumed the workflow after it stopped here.
+        resumed: z.literal(true).optional(),
+        done: z.literal(true).optional(),
+      }),
+    )
+    .optional(),
   // Why a reviewer does not start on this commit. Without a rule that skips one, it is
   // only the proof that Ducky looked.
   skipped: z
@@ -354,6 +378,15 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("resend"),
     ...{ id: z.uuid(), send: z.uuid() },
+  }),
+  // Sends improvements that nobody was asked to correct to the author.
+  z.strictObject({
+    ...{ type: z.literal("improve"), id: z.uuid() },
+    findings: z
+      .array(findingId)
+      .min(1)
+      .max(50)
+      .refine((ids) => new Set(ids).size === ids.length),
   }),
   // Opens the pull request without the missing answers. Without `send`, nobody was asked for
   // one. With `head`, goes on with that last commit of the pull request instead.

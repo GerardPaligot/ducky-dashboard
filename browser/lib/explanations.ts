@@ -102,8 +102,13 @@ export const explanations = {
   },
   findings: {
     name: "the findings",
-    text: "When every reviewer has finished, this bot gets all the findings in one message. It fixes them, or says why not.",
+    text: "When every reviewer has finished, this bot gets the findings in one message: all of them, or only the bugs and the missing tests. It fixes them, or says why not.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  corrects: {
+    name: "what it corrects",
+    text: "A finding is a bug with a proof, a missing test or an improvement. With the second choice, you read the improvements on the task and send the ones that you want. It applies to the next tasks.",
+    chapter: "choose-what-the-author-corrects",
   },
   final: {
     name: "the final check",
@@ -158,6 +163,21 @@ export const explanations = {
     name: "the rules from the reviews",
     text: `An agent reads the comments of the bots on the last merged pull requests, ${mostPulls} at most. It proposes rules for the mistakes that came back in ${cameBack} of them. You decide about each one.`,
     chapter: "ask-an-agent-to-learn",
+  },
+  compass: {
+    name: "the principles and the goals",
+    text: "A principle says what to choose between two good options. A goal says what success is, with a number. An agent proposes them from what you decided, you accept them, and every bot reads them before a choice that matters.",
+    chapter: "principles-and-goals",
+  },
+  compassCounts: {
+    name: "the counts",
+    text: "In how many works a bot named the principle, and in how many of them you then wrote another answer about the same work. It is approximate, because your answer can be about something else.",
+    chapter: "how-often-a-principle-is-used",
+  },
+  compassTest: {
+    name: "the test",
+    text: "Ducky keeps some of your decisions aside. One agent turns them into situations without your answer. Another one answers from the principles only, and Ducky compares. A good result gives no bot a right.",
+    chapter: "test-the-principles",
   },
   weekly: {
     name: "every week",

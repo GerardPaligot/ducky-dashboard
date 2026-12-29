@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { findingKind } from "../../shared/schema/finding-kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   changeType,
@@ -33,6 +34,9 @@ const finding = z.object({
   review: z.number().optional(),
   // The launch that its mark names.
   launch: z.string().optional(),
+  // The number and the kind in its mark.
+  number: z.number().optional(),
+  kind: findingKind.optional(),
   fate,
   commit: z.string().optional(),
   lines: z.number().optional(),

@@ -9,6 +9,7 @@ import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 import { approvedChief } from "./talks.ts";
 import { orchestratorId } from "./tools.ts";
+import { corrects } from "./finding-kinds.ts";
 
 const copy = z.object({ text: z.string(), version });
 
@@ -151,6 +152,8 @@ export const design = z.object({
   restored: z.literal(true).optional(),
   // When its reviewers are needed, as the owner approved it with a plan.
   rules: z.array(reviewRule).optional(),
+  // What its workflow corrects, as the project said when the owner started or approved it.
+  corrects: corrects.optional(),
   // The looks of the Chief of Staff, the latest last. Absent for a design from before it
   // could approve one, and the owner decides about that.
   checks: z.array(designCheck).optional(),
@@ -236,7 +239,7 @@ export const shownDesign = design
   .omit({
     ...{ build: true, direction: true, bots: true, end: true },
     ...{ opinions: true, always: true, waits: true, restored: true },
-    ...{ rules: true, hold: true },
+    ...{ rules: true, corrects: true, hold: true },
   })
   .extend({
     state: designState,

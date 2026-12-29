@@ -10,11 +10,11 @@ import { counted } from "../lib/results.ts";
 import {
   agentEntry,
   ago,
-  lessonEntry,
   prEntry,
   projectProblem,
   runEntry,
 } from "../lib/work.ts";
+import { lessonEntry } from "../lib/lessonsWork.ts";
 import { LimitLink } from "./Limits.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { BotTag } from "./BotTag.tsx";
@@ -190,23 +190,39 @@ function Last({ lesson, change }: { lesson: Lesson; change: LessonChange }) {
         </>
       );
     case "applied":
-      return <Applied {...{ lesson, change, close }} />;
+      return (
+        <Applied
+          {...{ busy, close }}
+          name="the rules"
+          what={counted(acceptedIn(lesson).length, "accepted rule")}
+          writer={writerOf(lesson, data)!}
+          again={() => act({ type: "reopen", id })}
+        />
+      );
   }
 }
 
-function Applied({
-  lesson,
-  change: { act, busy },
+// How far the pull request with what the owner accepted is.
+export function Applied({
+  again,
+  busy,
   close,
+  name,
+  what: rules,
+  writer: { kind, launch, pull, run, ...writer },
 }: {
-  lesson: Lesson;
-  change: LessonChange;
+  // Shows the proposals once more.
+  again: () => void;
+  busy: boolean;
   close: ReactNode;
+  // Such as "the rules".
+  name: string;
+  // Such as "3 accepted rules".
+  what: string;
+  writer: NonNullable<ReturnType<typeof writerOf>>;
 }) {
   const { data, open } = useDucky();
-  const { kind, launch, pull, run, ...writer } = writerOf(lesson, data)!;
   const agent = launch && data.agents.find((a) => a.id === agentIdOf(launch));
-  const rules = counted(acceptedIn(lesson).length, "accepted rule");
   const [tone, title] = {
     written: ["passed", `#${pull?.number} has the ${rules}`],
     works: ["running", `An agent writes the ${rules}`],
@@ -223,7 +239,7 @@ function Applied({
       {kind === "ended" && (
         <p>
           Ducky sees no open pull request with them. If it was merged, the
-          project has the rules. If not, show the proposals again to change or
+          project has {name}. If not, show the proposals again to change or
           apply them, or close them.
         </p>
       )}
@@ -257,11 +273,7 @@ function Applied({
           </button>
         )}
         {kind === "ended" && (
-          <button
-            className="secondary"
-            aria-disabled={busy}
-            onClick={() => act({ type: "reopen", id: lesson.id })}
-          >
+          <button className="secondary" aria-disabled={busy} onClick={again}>
             <RotateCcw />
             Show the proposals again
           </button>

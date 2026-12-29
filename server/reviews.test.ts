@@ -6,7 +6,14 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { findingDays, fixesPath, reviewPath } from "../shared/local.ts";
 import { ask, checking, checkers, keyOf, reportOf } from "./final.fixture.ts";
-import { found, inFix, inReview, local, type Local } from "./local.fixture.ts";
+import {
+  found,
+  inFix,
+  inReview,
+  local,
+  setPlace,
+  type Local,
+} from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import { uuid } from "./workflows.fixture.ts";
@@ -32,7 +39,7 @@ async function opensOnly(l: Local, key: string, own: string) {
     );
     // They take a key too, but another one.
     const other =
-      /^\/api\/(blocked|check|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
+      /^\/api\/(blocked|check|compass\/agent|design-check|end|fixes|judge|lead|lesson|review|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, method + " " + path);
   }
 }
@@ -408,4 +415,70 @@ test("The answers and their report are kept together, or not at all", async (t) 
   assert.equal((await send(reportOf(commit))).status, 200);
   assert.equal((await l.findings())[0].answer!.kind, "fixed");
   assert.equal((await l.panel()).reports.length, 1);
+});
+
+test("Each kind is taken, and a bug needs a proof without a leak", async (t) => {
+  const l = await inReview(t);
+  const secret = "ghp_" + "a1B2".repeat(9);
+  const { proof: given, ...bare } = found("The list is empty.");
+  const { kind: _, ...unnamed } = found("The name is wrong.", { kind: "test" });
+  const cases: [ReturnType<typeof found>, string][] = [
+    [bare, "findings.0.proof"],
+    [unnamed, "findings.0.kind"],
+    [
+      { ...bare, proof: { ...given!, how: "Read /Users/sample/a.ts." } },
+      "findings.0.proof.how",
+    ],
+    [
+      { ...bare, proof: { ...given!, result: "It is " + secret } },
+      "findings.0.proof.result",
+    ],
+    [
+      found("A token is there.", { kind: "improvement", secret: true }),
+      "findings.0.kind",
+    ],
+  ];
+  for (const [finding, at] of cases) {
+    const { body, status } = await l.sends([finding]);
+    assert.equal(status, 400, at);
+    assert.deepEqual(
+      body.problems.map((p: { at: string }) => p.at),
+      [at],
+    );
+    assert.doesNotMatch(JSON.stringify(body.problems), /ghp_|sample/);
+  }
+  const all = [
+    found("The list is empty."),
+    found("A test is missing.", { kind: "test" }),
+    found("The name is long.", { kind: "improvement" }),
+    // A secret needs no proof.
+    found("A token is there.", { secret: true }),
+  ];
+  assert.equal((await l.sends(all)).status, 200);
+  assert.deepEqual(
+    (await l.findings()).map((f) => [f.kind, !!f.proof, f.toRead]),
+    [
+      ["bug", true, undefined],
+      ["test", false, undefined],
+      ["improvement", false, undefined],
+      ["bug", false, undefined],
+    ],
+  );
+});
+
+test("A reviewer with an older prompt can send findings without a kind", async (t) => {
+  const l = await inReview(t, {
+    prepare: (w) => setPlace(w, { corrects: "bugs" }),
+  });
+  l.sql(
+    "UPDATE assignments SET record=json_remove(record,'$.kinds') WHERE requestId=?",
+    l.reviewers[0].requestId,
+  );
+  const { kind: _, proof: __, ...old } = found("The list is empty.");
+  const secret = { ...old, text: "A token is there.", secret: true };
+  assert.equal((await l.sends([old, secret])).status, 200);
+  const [first, second] = await l.findings();
+  assert.deepEqual([first.kind, first.toRead], [undefined, undefined]);
+  assert.deepEqual([second.kind, second.toRead], ["bug", undefined]);
+  assert.equal((await l.task()).local!.toRead, 0);
 });

@@ -17,6 +17,8 @@ export type Access =
   | { only: "check" }
   // Only the agent that learns from the reviews, on this Mac, in the same way.
   | { only: "lesson" }
+  // Only an agent that proposes principles or tests them, on this Mac, in the same way.
+  | { only: "compass" }
   // Only the agent that looks at a blocked one, on this Mac, in the same way.
   | { only: "block" }
   // Only the agent that reads a design for its approval, on this Mac, in the same way.
@@ -61,7 +63,7 @@ export type JudgeKey = { id: string; requestId: string };
 // The accesses that a key opens.
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
-  ...["end", "judge"],
+  ...["end", "judge", "compass"],
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -91,6 +93,8 @@ export interface Gate {
   findCheck(key: string): CheckKey | undefined;
   // The ID of the proposals that this key can send.
   findLesson(key: string): string | undefined;
+  // The proposal about principles, or the launch of a test of them, with this key.
+  findCompass(key: string): string | undefined;
   // The blocked agent that this key can answer.
   findBlock(key: string): BlockKey | undefined;
   // The design that this key can answer.
@@ -117,6 +121,7 @@ export interface Admitted {
   lead?: Lead;
   check?: CheckKey;
   lesson?: string;
+  compass?: string;
   block?: BlockKey;
   design?: DesignKey;
   talk?: TalkKey;
@@ -145,6 +150,7 @@ export async function admit(
     findLead,
     findCheck,
     findLesson,
+    findCompass,
     findBlock,
     findDesignCheck,
     findTalk,
@@ -190,6 +196,7 @@ export async function admit(
   const leads = access?.only === "lead";
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
+  const guides = access?.only === "compass";
   const unblocks = access?.only === "block";
   const approves = access?.only === "design";
   const talks = access?.only === "talk";
@@ -217,9 +224,11 @@ export async function admit(
                     ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
                     : findEnd(key)
                       ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
-                      : findJudge(key)
-                        ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
-                        : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                      : findCompass(key)
+                        ? "This key can only read what its work needs and send its answer. Only the owner can do the rest, on the page."
+                        : findJudge(key)
+                          ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
+                          : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -235,6 +244,12 @@ export async function admit(
     );
   const lesson = learns && key ? findLesson(key) : undefined;
   if (learns && !lesson)
+    return refuse(
+      401,
+      "This key is not valid any more. This work is over, so stop here.",
+    );
+  const compass = guides && key ? findCompass(key) : undefined;
+  if (guides && !compass)
     return refuse(
       401,
       "This key is not valid any more. This work is over, so stop here.",
@@ -283,7 +298,7 @@ export async function admit(
     );
   const allowed = {
     ...{ lead, check, lesson, block, design, talk, review, fix },
-    ...{ end, judge },
+    ...{ end, judge, compass },
   };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);

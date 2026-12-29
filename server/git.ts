@@ -3,17 +3,19 @@ import { devNull } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { isNumbered } from "../shared/launch.ts";
+import { parseWorktrees } from "./git-parse.ts";
 import { atMost } from "./sources/cache.ts";
 
 // The only file of the server that starts Git. Every other one gets a `Git`, so a test can
 // give the repositories of `repositories.fixture.ts` instead.
 
+export { type Worktrees } from "./git-parse.ts";
+
 const execute = promisify(execFile);
 
-export type Worktrees = Map<
-  string,
-  { branch: string; head: string; main: boolean; locked: boolean }
->;
+// The longest file that Ducky reads from a commit.
+export const longestText = 64 * 1024;
+export const tooLong = "This file is too long for Ducky.";
 
 // How a set of questions is asked: what comes before the command, and its limits.
 interface Way {
@@ -62,33 +64,6 @@ export const isBelow = (ref: string, name: string) =>
   name.endsWith("/") && ref.startsWith(name);
 
 const codeOf = (error: unknown) => (error as { code?: unknown }).code;
-
-// The first worktree that Git lists is the main checkout.
-function parseWorktrees(output: string) {
-  const found: Worktrees = new Map();
-  const entry = (main: boolean) => ({
-    branch: "",
-    head: "",
-    main,
-    locked: false,
-  });
-  let current = entry(true);
-  let path = "";
-  for (const field of output.split("\0")) {
-    if (field.startsWith("worktree ")) {
-      current = entry(!path);
-      path = field.slice("worktree ".length);
-      found.set(path, current);
-    }
-    // A bare repository has no files of its own.
-    if (field === "bare") found.delete(path);
-    if (/^locked\b/.test(field)) current.locked = true;
-    if (field.startsWith("HEAD ")) current.head = field.slice("HEAD ".length);
-    if (field.startsWith("branch refs/heads/"))
-      current.branch = field.slice("branch refs/heads/".length);
-  }
-  return found;
-}
 
 // `patience` multiplies every time limit. Only the tests change it.
 export function createGit(patience = 1) {
@@ -340,6 +315,22 @@ export function createGit(patience = 1) {
           ? path
           : [];
       });
+    },
+    // The text of a file of a commit, as it is. Undefined when the commit has no such file.
+    async textAt(cwd: string, commit: string, path: string) {
+      const row = await line(
+        cwd,
+        ...["--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit],
+        ...["--", path],
+      );
+      const [about, found] = fields(row)[0]?.split("\t") ?? [];
+      if (found !== path || about.split(" ")[1] !== "blob") return;
+      const text = await ask(
+        ...([cwd, forChanges, "show", "--no-textconv"] as const),
+        `${commit}:${path}`,
+      );
+      if (Buffer.byteLength(text) > longestText) throw Error(tooLong);
+      return text;
     },
     // Whether a rule ignores this path, also when a commit has it.
     isIgnored: (cwd: string, path: string) =>

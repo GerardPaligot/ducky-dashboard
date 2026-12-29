@@ -138,7 +138,8 @@ export const run: ShownRun = {
   state: { kind: "ready", at: ago(22), open: 0, fixed: true },
   result: { open: 0, fixed: true },
   local: {
-    ...{ found: 1, fixed: 1, refused: 0, open: 0, secrets: 0 },
+    ...{ found: 1, fixed: 1, refused: 0, open: 0, secrets: 0, toRead: 0 },
+    ...{ fixedBugs: 1, fixedTests: 0, fixedImprovements: 0 },
     ...{ commit: read, sends: [fixId], stays: true, end },
   },
   checks: [check],

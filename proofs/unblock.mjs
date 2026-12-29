@@ -98,22 +98,17 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await box.getByText("has no Chief of Staff").waitFor({ state: "detached" });
 
-  // The plan says that the Chief of Staff answered, and links to the task.
+  // The step goes on, and its task says that the Chief of Staff answered.
   const plan = page.getByRole("region", { name: "Plan at work" });
   const blocked = dialog.getByRole("region", { name: "Blocked agents" });
   await visit("projects/plants/tasks");
-  const answeredStep = plan.locator("details.step").filter({
-    has: page.getByRole("heading", { name: answered }),
-  });
-  await answeredStep.locator("summary").focus();
-  await keyboard.press("Enter");
-  await plan.getByText("The Chief of Staff answered its agent.").waitFor();
+  const answeredStep = plan.getByRole("button", { name: answered });
+  await answeredStep.getByText("Writing the code").waitFor();
   await area("plan", plan);
-  await plan
-    .getByRole("button", { name: "Read the answer for " + answered })
-    .focus();
+  await answeredStep.focus();
   await keyboard.press("Enter");
   await now.getByText("Writing the code").waitFor();
+  await openLine("Decisions");
   const moment = blocked.locator("details");
   await moment.locator("summary").focus();
   if (!(await moment.evaluate((el) => el.open))) await keyboard.press("Enter");

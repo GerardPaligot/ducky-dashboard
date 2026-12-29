@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Findings, type Thread } from "../../shared/findings.ts";
-import { launchesIn } from "../../shared/marker.ts";
+import { marksIn } from "../../shared/marker.ts";
 import { typeOf } from "../../shared/results.ts";
 import { byKey, type Late } from "../../server/sources/cache.ts";
 import { graphql } from "./api.ts";
@@ -75,10 +75,11 @@ const isRobot = (body: string) => body.trim().endsWith("🤖");
 
 // Each finding that has no line is in the text of a review, with a mark of its own. A
 // review without a mark counts as one.
-const inReview = (id: number, body: string, at: string) => {
-  const marks = launchesIn(body);
-  return (marks.length ? marks : [undefined]).map((launch, i) => ({
-    ...{ id: `${id}.${i + 1}`, review: id, at, launch },
+const inReview = (id: number, body: string, at: string, commit?: string) => {
+  const marks = marksIn(body);
+  return (marks.length ? marks : [undefined]).map((mark, i) => ({
+    ...{ id: `${id}.${i + 1}`, review: id, at, commit },
+    ...{ launch: undefined, ...mark },
   }));
 };
 
@@ -117,8 +118,11 @@ export async function readThreads(
       );
       inText.push(...written.flatMap((r) => r.commit?.oid ?? []));
       more = {
-        texts: written.flatMap(({ body, fullDatabaseId, submittedAt }) =>
-          submittedAt ? inReview(fullDatabaseId, body, submittedAt) : [],
+        texts: written.flatMap(
+          ({ body, commit, fullDatabaseId, submittedAt }) =>
+            submittedAt
+              ? inReview(fullDatabaseId, body, submittedAt, commit?.oid)
+              : [],
         ),
         pull: {
           state: first.state,
@@ -139,7 +143,7 @@ export async function readThreads(
       threads.push({
         id: first.fullDatabaseId,
         at: first.createdAt,
-        launch: launchesIn(first.body).at(0),
+        ...{ launch: undefined, ...marksIn(first.body).at(0) },
         fix: others
           .flatMap((c, i) => (robots[i + 1] ? (fixIn(c.body) ?? []) : []))
           .at(-1),

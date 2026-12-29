@@ -104,3 +104,20 @@ export const realAuthor: Author = {
   textOf: (cwd, id) =>
     execFileSync("git", ["cat-file", "blob", id], { cwd, encoding: "utf8" }),
 };
+
+// Ducky compares tasks without the variables of `git.test.ts`, so this Git sets them again. Until the
+// answer of this is called.
+export function ignoreSettings() {
+  const { PATH } = process.env;
+  const bin = folder("plain-git");
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="${PATH}"
+exec git "$@"
+`,
+    { mode: 0o755 },
+  );
+  process.env.PATH = bin + ":" + PATH;
+  return () => void (process.env.PATH = PATH);
+}

@@ -2,8 +2,7 @@
 // requests and proposes rules, Ducky checks and counts them, and the owner decides.
 import { pullAt } from "../shared/links.ts";
 import { codeName, codeOf, privateNames } from "../services/index.ts";
-import { randomBytes, randomUUID } from "node:crypto";
-import { launchBranch, launchPrompt } from "../shared/launch.ts";
+import { randomUUID } from "node:crypto";
 import {
   acceptedIn,
   applyProblem,
@@ -18,10 +17,6 @@ import {
 } from "../shared/lessons.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { commenter } from "../shared/schema/comments.ts";
-import {
-  type ApprovedLaunch,
-  type LaunchRequest,
-} from "../shared/schema/launch.ts";
 import {
   cameBack,
   mostPulls,
@@ -38,35 +33,26 @@ import { type LocalFinding } from "../shared/schema/local.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { pausedReason } from "../shared/services.ts";
-import { type Planning } from "./launch-planning.ts";
-import { launch } from "./launch.ts";
-import { hashOf, withoutAddresses } from "./leads.ts";
+import { withoutAddresses } from "./leads.ts";
 import { findLinked } from "./linked.ts";
-import { type Catalog, type Directory } from "./orchestrators/index.ts";
+import { type Catalog } from "./orchestrators/index.ts";
+import { createProposals, now, type Proposing } from "./proposals.ts";
 import { Refusal } from "./refusal.ts";
-import { fateIn, fateOf } from "./results.ts";
-import { ok, refuse, type Answer } from "./route.ts";
-import { type Services } from "./services.ts";
+import { fateIn, fateOf } from "./results-findings.ts";
+import { ok, over, refuse, type Answer } from "./route.ts";
 import { type Held, type Slots } from "./slots.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
-import { type createWorkflows } from "./workflows.ts";
-import { alone } from "./worktrees.ts";
 
 const week = 7 * 24 * 60 * 60_000;
 
 // How often Ducky counts the merged pull requests of a project that learns every week.
 const countedEvery = 60 * 60_000;
 
-const now = () => new Date().toISOString();
-
 const gone = "These proposals are not there any more. Refresh the page.";
-
-const over = () =>
-  refuse(401, "This work is over, so its answer changes nothing. Stop here.");
 
 export const howToTeach = {
   send: 'JSON: {"rules":[…],"again":[…]}. `again` is optional.',
@@ -88,6 +74,7 @@ export const howToTeach = {
 
 type Known = LessonComment & {
   result: ReturnType<typeof fateOf>;
+  kind?: LocalFinding["kind"];
   // Only for one of a review in Ducky, because the service of the code does not have it.
   finding?: LocalFinding;
 };
@@ -124,26 +111,40 @@ const undone = ({ rules }: Pick<Lesson, "rules">) =>
   );
 
 export function createLessons(
-  services: Services,
-  stores: Stores,
+  deps: Proposing & { stores: Stores },
   slots: Slots,
-  turnOf: ReturnType<typeof createWorkflows>["turnOf"],
-  directory: Directory,
-  projectSnapshot: (
-    project: DuckyProject,
-    catalog: Catalog,
-  ) => Promise<Snapshot>,
   recent: () => Promise<Snapshot>,
-  address: () => string,
 ) {
-  const { bots, checks, designs, lessons, local, projects, workflows } = stores;
-  // Those whose agent starts now.
-  const starting = new Set<string>();
+  const { directory, services, stores } = deps;
+  const { bots, lessons, local, projects, workflows } = stores;
   // When the merged pull requests of each project were last counted.
   const counted = new Map<string, number>();
 
-  const turn = <T>(projectId: string, work: () => Promise<T>) =>
-    alone("lessons " + projectId, work);
+  const engine = createProposals(deps, {
+    name: "lessons",
+    use: "lesson-finder",
+    store: lessons,
+    botOf: learnerOf,
+    fill: fillLesson,
+    decided: decisionsOf,
+    undone,
+    parts: ({ rules }) => rules,
+    problem: (value) =>
+      applyProblem(value ?? { rules: [], state: { kind: "working" } }),
+    written: (value) => ({ value }),
+    texts: {
+      ...{ gone, works: stillWritten.works, left: stillWritten.left },
+      unchecked:
+        "Ducky could not check if a pull request has the accepted rules.",
+      writing: "An agent still writes these rules.",
+      changed:
+        "The rules changed. Refresh the page and check the prompt again.",
+      has: (pull) => `#${pull} has these rules already.`,
+    },
+  });
+  const { begin, follow, isStarting, prepare, requestOf, turn, unwritten } =
+    engine;
+  const { working } = engine;
 
   // The pull requests that were merged since the last time that an agent answered, the
   // latest first.
@@ -161,139 +162,38 @@ export function createLessons(
       .slice(0, mostPulls);
   }
 
-  const requestOf = (
-    id: string,
-    projectId: string,
-    { id: botId, instructions, settings }: Bot,
-  ): LaunchRequest => ({
-    ...{ requestId: id, projectId, profile: "lesson-finder" },
-    ...{ ...settings, bot: { id: botId, instructions }, instructions: "" },
-  });
-
-  // Starts the agent of one that waits. `Held` when it has to go on waiting for its place
-  // or for its account.
-  async function start(
-    { id, state, weekly }: Lesson,
+  // Starts one of the week, unless it has to wait for its place or its account.
+  const startWeekly = (
+    value: Lesson,
     project: DuckyProject,
     catalog: Catalog,
     bot: Bot,
     pulls: Merged[],
-  ): Promise<Held | Answer> {
-    const request = requestOf(id, project.id, bot);
-    const approved: ApprovedLaunch = {
-      ...request,
-      prompt: launchPrompt(request, {
-        ...{ agents: [], errors: {}, prs: [], tasks: [] },
-        projects: [project],
-      }),
-    };
-    const place = {
-      ...{ id, launcher: request, owner: id, sourceId: project.sourceId },
-    };
-    let held: Held | undefined;
-    const planning: Planning = {
-      ...{ learns: true, approvedBot: true },
-      ...(weekly
-        ? {
-            planned: true,
-            readyAt: state.kind === "waiting" ? state.queue?.since : undefined,
-          }
-        : { askedAt: now() }),
-      gate() {
-        if (weekly && !lessons.weekly().includes(project.id))
-          return "It was turned off.";
-        held = weekly && slots.held(catalog, place);
-        if (held) return held.note;
-        // Its key opens nothing before this. A tool can ask a second time.
-        return lessons.change(id, ["waiting", "working"], {
-          pulls,
-          state: { kind: "working" },
-        })
+  ) =>
+    engine.start(...([value, project, catalog, bot, { pulls }] as const), {
+      gate: () =>
+        lessons.weekly().includes(project.id)
           ? undefined
-          : "It was cancelled.";
-      },
-      fill(prompt) {
-        const key = randomBytes(32).toString("base64url");
-        checks.saveKey(id, hashOf(key));
-        return fillLesson(prompt, address(), key);
-      },
-    };
-    starting.add(id);
-    try {
-      // Two new worktrees at once can fail on the lock of the Git config.
-      const answer = await alone("start " + project.sourceId, () =>
-        launch(
-          ...([services, projects, bots, workflows, designs] as const),
-          ...([catalog, directory, projectSnapshot] as const),
-          ...([approved, planning] as const),
-        ),
-      );
-      return held ?? answer;
-    } finally {
-      starting.delete(id);
-      // Nothing started, so it waits again.
-      if (!projects.assignment(id)) lessons.change(id, ["working"], { state });
-    }
-  }
-
-  // The pull request that has the accepted rules, unless it was closed without a merge.
-  async function pullWith(launch: string, project: DuckyProject) {
-    const branch = launchBranch(launch);
-    const known = workflows.run(launch)?.pull;
-    try {
-      const items = known
-        ? [known.number]
-        : // The tool can add a number to the name.
-          [
-            branch,
-            ...(await services.git.branchesOf(project.sourceId, branch)),
-          ];
-      const found = await Promise.all(
-        services.readOutcomes(project.repository, items, "fresh").values(),
-      );
-      return found.flat().find((p) => p.state !== "CLOSED");
-    } catch (error) {
-      throw new Refusal(
-        502,
-        "Ducky could not check if a pull request has the accepted rules. " +
-          explain(codeName(project.repository), error),
-      );
-    }
-  }
-
-  // Whether an agent goes on with the accepted rules.
-  async function isWriting(launch: string, catalog: Catalog) {
-    const { kind } = await turnOf(projects.assignment(launch), catalog);
-    return (
-      kind === "working" || workflows.run(launch)?.state.kind === "waiting"
-    );
-  }
-
-  // Why another lesson would hide accepted rules that no pull request has yet.
-  async function unwritten(
-    { state }: Lesson,
-    project: DuckyProject,
-    catalog: Catalog,
-  ) {
-    if (state.kind !== "applied") return;
-    if (await pullWith(state.launch, project)) return;
-    return (await isWriting(state.launch, catalog))
-      ? stillWritten.works
-      : stillWritten.left;
-  }
+          : "It was turned off.",
+      held: () =>
+        slots.held(catalog, {
+          launcher: requestOf(value.id, project.id, bot),
+          ...{ id: value.id, owner: value.id, sourceId: project.sourceId },
+        }),
+    });
 
   async function learn(projectId: string): Promise<Answer> {
     const catalog = await directory();
-    const project = findLinked(projects, catalog, projectId);
-    if ("status" in project) return project;
+    const found = prepare(catalog, projectId);
+    if ("status" in found) return found;
+    const { bot, project } = found;
     const [last] = lessons.of(projectId);
-    if (last?.state.kind === "working" || (last && starting.has(last.id)))
+    if (last?.state.kind === "working" || (last && isStarting(last.id)))
       return refuse(409, "An agent already reads the reviews of this project.");
     if (last?.state.kind === "proposed")
       return refuse(409, "Decide about the proposals first, or close them.");
     const hides = last && (await unwritten(last, project, catalog));
     if (hides) return refuse(409, hides);
-    const bot = learnerOf(bots.list(), project.sourceId);
     if (!bot) return refuse(409, noLearner);
     const pulls = await mergedSince(project).catch((error: unknown) => {
       throw new Refusal(
@@ -313,41 +213,13 @@ export function createLessons(
       ...{ id: randomUUID(), projectId, createdAt: now() },
       ...{ pulls: [], rules: [], state: { kind: "waiting" } },
     };
-    lessons.add(value);
-    const answer = await start(value, project, catalog, bot, pulls).catch(
-      (error: unknown) => {
-        if (!projects.assignment(value.id)) lessons.remove(value.id);
-        throw error;
-      },
-    );
-    if ("note" in answer) throw Error("Only one of the week waits");
-    if (answer.status !== 200) lessons.remove(value.id);
-    return answer.status === 200 ? ok() : answer;
-  }
-
-  // Follows the agent of one that works.
-  async function follow({ id }: Lesson, catalog: Catalog) {
-    if (starting.has(id)) return;
-    const found = await turnOf(projects.assignment(id), catalog);
-    const stop = (reason: string) =>
-      // An answer that came meanwhile wins.
-      lessons.change(id, ["working"], {
-        state: { kind: "stopped", at: now(), reason },
-      });
-    if (found.kind === "none") stop("The start was interrupted.");
-    else if (
-      found.kind === "lost" &&
-      (found.gone || !found.hidden || found.hidden.kind === "missing")
-    )
-      stop(found.reason);
-    else if ((found.kind === "done" || found.kind === "unsure") && found.rested)
-      stop("The agent ended without an answer that Ducky can read.");
+    return begin(value, project, catalog, bot, { pulls });
   }
 
   // Starts one of the week once it has a place.
   async function advance(value: Lesson, catalog: Catalog) {
     const { id, projectId, state, weekly } = value;
-    if (state.kind !== "waiting" || starting.has(id)) return;
+    if (state.kind !== "waiting" || isStarting(id)) return;
     const stop = (reason: string) =>
       lessons.change(id, ["waiting"], {
         state: { kind: "stopped", at: now(), reason },
@@ -376,7 +248,7 @@ export function createLessons(
     if (!release) return wait({ note: "Ducky is restarting for an update." });
     try {
       const pulls = await mergedSince(project);
-      const answer = await start(value, project, catalog, bot, pulls);
+      const answer = await startWeekly(value, project, catalog, bot, pulls);
       // The owner turned it off during the start. An agent that works goes on.
       if (!lessons.weekly().includes(projectId)) {
         if (lessons.get(id)?.state.kind === "waiting") lessons.remove(id);
@@ -444,7 +316,7 @@ export function createLessons(
     // The one that waited the longest first.
     for (const { id, projectId } of live)
       // A click of the owner can take long, and must not hold up the other checks.
-      if (!starting.has(id))
+      if (!isStarting(id))
         await turn(projectId, async () => {
           // It can have changed since the start of this check.
           const value = lessons.get(id);
@@ -453,14 +325,6 @@ export function createLessons(
             await advance(value, catalog);
         });
   }
-
-  const working = (id: string) => {
-    const value = lessons.get(id);
-    const project =
-      value?.state.kind === "working" &&
-      projects.list().find((p) => p.id === value.projectId);
-    return project ? { value: value!, project } : undefined;
-  };
 
   // The robot comments of its pull requests. A thread where a person wrote is not here.
   // All of them or none, because the next agent does not read these pull requests again.
@@ -472,16 +336,14 @@ export function createLessons(
       const pull = run.pull?.number;
       if (run.projectId !== projectId || !pulls.some((p) => p.number === pull))
         return [];
-      return (
-        local
-          .findings(run.id)
-          // Without its text, it teaches nothing any more.
-          .filter((f) => f.text !== undefined)
-          .map((finding) => ({
-            ...{ id: finding.id, pull: pull!, finding },
-            result: fateIn(finding),
-          }))
-      );
+      // Without its text, it teaches nothing any more.
+      return local
+        .findings(run.id)
+        .filter((f) => f.text !== undefined)
+        .map((finding) => ({
+          ...{ id: finding.id, pull: pull!, finding },
+          ...{ result: fateIn(finding), kind: finding.kind },
+        }));
     });
     await inBatches(pulls, async ({ mergedAt, number }) => {
       const { threads } = await services.readFindings(
@@ -493,6 +355,7 @@ export function createLessons(
         if (thread.robot)
           comments.push({
             ...{ id: thread.id, pull: number, result: fateOf(thread) },
+            kind: thread.kind,
           });
     });
     return comments;
@@ -535,8 +398,8 @@ export function createLessons(
                 {
                   number,
                   url: pullAt(repository, number),
-                  comments: own.map(({ finding, id, result }) => ({
-                    ...{ id, result, fixed: result === "fixed" },
+                  comments: own.map(({ finding, id, kind, result }) => ({
+                    ...{ id, kind, result, fixed: result === "fixed" },
                     ...(finding && {
                       ...{ file: finding.file, line: finding.line },
                       ...{ type: finding.type, text: finding.text },
@@ -698,30 +561,6 @@ export function createLessons(
       : refuse(409, gone);
   }
 
-  // Shows the proposals again after the agent that wrote them stopped.
-  async function reopen(id: string): Promise<Answer> {
-    const value = lessons.get(id);
-    const project = projects.list().find((p) => p.id === value?.projectId);
-    if (value?.state.kind !== "applied" || !project) return refuse(409, gone);
-    const { at, launch, refused } = value.state;
-    if (await isWriting(launch, await directory()))
-      return refuse(409, "An agent still writes these rules.");
-    const pull = await pullWith(launch, project);
-    if (pull) return refuse(409, `#${pull.number} has these rules already.`);
-    const { state } = lessons.get(id) ?? {};
-    if (state?.kind !== "applied" || state.launch !== launch)
-      return refuse(409, gone);
-    lessons.change(
-      id,
-      ["applied"],
-      { state: { kind: "proposed", at } },
-      { refused, forget: undone(value) },
-    );
-    // Nobody can resume it beside the next one.
-    workflows.dismiss(launch);
-    return ok();
-  }
-
   async function handle(request: LessonRequest): Promise<Answer> {
     switch (request.type) {
       case "learn":
@@ -733,102 +572,26 @@ export function createLessons(
         lessons.setWeekly(projectId, on);
         counted.delete(projectId);
         const [last] = lessons.of(projectId);
-        if (!on && last?.weekly && !starting.has(last.id))
+        if (!on && last?.weekly && !isStarting(last.id))
           if (last.state.kind === "waiting") lessons.remove(last.id);
         return ok();
       }
       case "decide":
         return decide(request);
       case "reopen":
-        return reopen(request.id);
-      case "close": {
-        const value = lessons.get(request.id);
-        if (!value) return refuse(404, gone);
-        if (value.state.kind === "closed") return ok();
-        const busy = "Its agent still works. Stop that agent first.";
-        if (starting.has(value.id)) return refuse(409, busy);
-        if (value.state.kind === "working") {
-          const found = await turnOf(
-            projects.assignment(value.id),
-            await directory(),
-          );
-          // Without its tool, nobody can stop it, and this ends its key.
-          if (found.kind === "working" && !found.unread)
-            return refuse(409, busy);
-        }
-        const { refused } = decisionsOf(value);
-        // Proposals that came meanwhile stay, because the owner did not see them.
-        return lessons.change(
-          value.id,
-          [value.state.kind],
-          { state: { kind: "closed", at: now() } },
-          value.state.kind === "proposed" ? { refused } : {},
-        )
-          ? ok()
-          : refuse(409, gone);
-      }
+        return engine.reopen(request.id);
+      case "close":
+        return engine.close(request.id);
     }
   }
 
-  // What the launch of the agent that writes the accepted rules needs.
-  function applying(
-    id: string,
-    launchId: string,
-  ): Pick<Planning, "gate" | "lesson"> {
-    const value = lessons.get(id);
-    if (!value) return {};
-    return {
-      gate() {
-        const known = lessons.get(id);
-        const state = known?.state;
-        // A tool can ask a second time.
-        if (state?.kind === "applied" && state.launch === launchId) return;
-        return (
-          applyProblem(known ?? { rules: [], state: { kind: "working" } }) ??
-          (JSON.stringify(known!.rules) === JSON.stringify(value.rules)
-            ? undefined
-            : "The rules changed. Refresh the page and check the prompt again.")
-        );
-      },
-      lesson: {
-        value,
-        keep() {
-          const refused = lessons
-            .refusedOf(value.projectId)
-            .filter((r) => value.rules.some((rule) => rule.id === r.id));
-          lessons.change(
-            id,
-            ["proposed"],
-            {
-              state: {
-                ...{ kind: "applied", at: now(), launch: launchId },
-                refused,
-              },
-            },
-            decisionsOf(value),
-          );
-          return () =>
-            void lessons.change(
-              id,
-              ["applied"],
-              { state: value.state },
-              { refused, forget: undone(value) },
-            );
-        },
-      },
-    };
-  }
-
   return {
-    applying,
+    applying: engine.applying,
     describe,
     handle,
     receive,
     tick,
-    find(key: string): string | undefined {
-      const id = checks.ownerOf(hashOf(key));
-      return id && working(id) ? id : undefined;
-    },
+    find: engine.find,
     shown(visible: Pick<DuckyProject, "id">[]): Snapshot["lessons"] {
       const linked = new Set(visible.map((p) => p.id));
       return {

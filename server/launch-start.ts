@@ -1,3 +1,4 @@
+import { compassNames, readsCompass } from "../shared/launch-compass.ts";
 import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
@@ -15,10 +16,12 @@ import {
   type ApprovedLaunch,
   type Assignment,
 } from "../shared/schema/launch.ts";
+import { canPost } from "../shared/schema/profiles.ts";
 import { hasCode, taskLabel } from "../shared/tasks.ts";
 import { screenshotFolder } from "../shared/screenshots.ts";
 import { reviewsInterface, testsProduct } from "../shared/testing.ts";
 import { giveDesign } from "./approved.ts";
+import { giveKinds } from "./finding-kinds.ts";
 import { createRechecks } from "./launch-again.ts";
 import {
   askingAgents,
@@ -188,11 +191,26 @@ export async function startAgent(
         ? planning.fillReport?.(requestId, complete, profile)
         : undefined) ??
       complete;
+    // Beside the approved prompt, which has no room for them.
+    const kinds = canPost(profile) || undefined;
+    const ruled = kinds
+      ? giveKinds(filled, request, { inDucky: !!(here ?? local), project, run })
+      : filled;
+    const ended = ends
+      ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, ruled)
+      : ruled;
+    // Not in the prompt that the owner approved, which stays valid when a file changes.
+    const names = readsCompass(request)
+      ? await services.compassNames?.(project)
+      : undefined;
     const input = {
       ...request,
-      prompt: ends
-        ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, filled)
-        : filled,
+      prompt: [
+        applied?.fill?.(ended) ?? ended,
+        ...(names ? [compassNames(names, request)] : []),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       account: account!,
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,
@@ -400,6 +418,7 @@ export async function startAgent(
       instructions: instructionsOf(request),
       readyAt: planning.readyAt ?? planning.askedAt,
       marked: comments && prompt.includes(markerOf(requestId)),
+      kinds,
     };
     // The wait does not count in the time that a tool has to list the agent.
     const restartClock = () => {
@@ -425,6 +444,10 @@ export async function startAgent(
             project.sourceId,
             planning.always,
           ),
+          corrects:
+            planning.corrects ??
+            workflows.placeOf(project.sourceId).corrects ??
+            "all",
           state: { kind: "waiting", step: "code" },
         })
       : planning.design?.keep?.();

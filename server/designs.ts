@@ -121,6 +121,7 @@ export type HowDesigned = Pick<
   | "approvedSteps"
   | "asApproved"
   | "askedAt"
+  | "corrects"
   | "fillReview"
   | "gate"
   | "planned"
@@ -410,6 +411,7 @@ export function createDesigns(
       end: ___,
       direction: ____,
       opinions: _____,
+      corrects: __________,
       rules: ______,
       hold: _______,
       waits: ________,
@@ -423,10 +425,8 @@ export function createDesigns(
     heard?: { shown: ShownDesign["opinion"] },
   ): ShownDesign => ({
     ...rest,
-    blocks: blocks && shownBlocks(blocks, started),
-    state,
-    ...decisionsOf(design, state),
-    ...{ stuck: stuckAt(design), designer: by(launch) },
+    ...{ blocks: blocks && shownBlocks(blocks, started), designer: by(launch) },
+    ...{ state, ...decisionsOf(design, state), stuck: stuckAt(design) },
     ...{ opinion: heard?.shown, chief: chiefOfSteps(build.workflow) },
     builder: { requestId: build.requestId, botId: build.bot?.id },
   });
@@ -777,11 +777,10 @@ export function createDesigns(
     }
     const design: Design = {
       ...{ id, projectId, taskId: taskId!, title, path, build, always, rules },
+      corrects: how.corrects ?? workflows.placeOf(sourceId).corrects ?? "all",
+      // The empty list lets the Chief of Staff approve it.
+      ...{ checks: [], createdAt: askedAt, bots: botsIn(build) },
       direction: request.instructions,
-      // So that the Chief of Staff can approve it.
-      checks: [],
-      createdAt: askedAt,
-      bots: botsIn(build),
     };
     // Two new worktrees at once can fail on the lock of the Git config.
     const answer = await alone("start " + sourceId, () =>
@@ -1049,6 +1048,7 @@ export function createDesigns(
         {
           ...{ asApproved: true, approvedBot: true, approvedSteps: true },
           ...{ always: design.always, askedAt, rules: design.rules },
+          corrects: design.corrects,
           ...(lead && { ...lead, planned: true }),
           design: {
             file: design.path,

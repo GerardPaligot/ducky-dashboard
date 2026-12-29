@@ -11,6 +11,7 @@ import {
   reviewAsks,
   timesAsked,
 } from "../shared/final.ts";
+import { resultKey, toReadIn } from "../shared/improvements.ts";
 import { acceptedIn, lessonsGoal } from "../shared/lessons.ts";
 import {
   decisionLimits,
@@ -79,6 +80,7 @@ export const howToAnswer = {
     `Each text has at most ${reasonLimit} characters. \`decisions\` has at most ${decisionLimits.count} sentences of ${decisionLimits.length} characters, and is empty if you decided nothing.`,
     "The images show the change as a test took them. Download each one with the same header to a temporary folder outside the worktree, then delete it. They prove nothing alone, and those of another commit can be wrong.",
     'Judge each finding by the problem in the code and not by what became of it. The value is "bug" for a real bug, "test" for a missing test, "improvement" for a small improvement, or "none" for no value. One row is one problem, with the IDs of every finding about it, also from another reviewer.',
+    "A finding with `onlyToRead` is an improvement that nobody was asked to correct. It is settled without an answer, and holds nothing back. If it is a real bug, or a criterion is not met because of it, answer back and say so.",
     "With `findings`, each finding of the list is in one row at most. Ducky reads this part alone, so an error in it changes nothing else.",
   ],
 };
@@ -319,6 +321,10 @@ export async function describeCheck(
   const stays = run?.next.local?.stays;
   if (!run || !(run.pull || stays) || !check || !project) return over();
   const { pull } = run;
+  // Undefined for the rules of the reviews.
+  const accepted = run.lessons
+    ? await ducky.compassEngine.writtenBy(run.lessons)
+    : undefined;
   const pr = await pullOf(ducky, run);
   const work = {
     ...{ agents: catalog.agents, errors: {} },
@@ -336,6 +342,7 @@ export async function describeCheck(
     (await ducky.resultEngine
       .toJudge(pull, project, pr && stampOf(pr, work), found)
       .catch(() => undefined));
+  const toRead = new Set(toReadIn(run));
   const reports = await describeReports(
     ...([ducky, run, project, check.head] as const),
   ).catch(() => undefined);
@@ -391,8 +398,11 @@ export async function describeCheck(
         : run.lessons
           ? {
               goal: lessonsGoal,
-              rules: acceptedIn(
-                ducky.lessons.get(run.lessons) ?? { rules: [] },
+              // The exact text that each file about principles or goals has to have.
+              files: accepted?.files,
+              rules: (
+                accepted?.rules ??
+                acceptedIn(ducky.lessons.get(run.lessons) ?? { rules: [] })
               ).map(({ file, text, type, ...rule }) => ({
                 ...{ type, text, file },
                 how: "how" in rule ? rule.how : undefined,
@@ -422,9 +432,11 @@ export async function describeCheck(
         findings: ducky.local.findings(run.id).map(describeFinding),
         notes: ducky.local.reviews(run.id).flatMap((r) => r.note ?? []),
       },
-      findings: findings?.map((finding) => {
+      findings: findings?.map(({ launch, number, ...finding }) => {
         const { answered, resolved } = threads?.get(finding.id) ?? {};
-        return { ...finding, resolved, answered };
+        const onlyToRead =
+          toRead.has(resultKey({ launch, number }) ?? "") || undefined;
+        return { ...finding, onlyToRead, resolved, answered };
       }),
       ...{ design, reports },
       skippedReviewers: describeSkipped(ducky, run),

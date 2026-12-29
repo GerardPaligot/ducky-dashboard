@@ -12,6 +12,7 @@ import {
   toTryOf,
 } from "../shared/final.ts";
 import { holdsMerges } from "../shared/health.ts";
+import { isImproving } from "../shared/improvements.ts";
 import { fillWorktree } from "../shared/launch.ts";
 import { countFindings, secretNote } from "../shared/local.ts";
 import { pausedNote } from "../shared/plans.ts";
@@ -333,6 +334,8 @@ export function createFinal(
       if (!merging(now, sourceId)) return "You merge this pull request.";
       const held = whyHeld(now);
       if (held) return held;
+      if (isImproving(now))
+        return "The author still corrects improvements, so Ducky checks the work again after that.";
       if (isNewer(stores.local.findings(run.id), check.at))
         return "A review in Ducky changed since the final check, so Ducky checks it again.";
       if (plans.paused()) return pausedNote;
@@ -370,7 +373,14 @@ export function createFinal(
         {
           ...{ mergedAt, stopped },
           onlyYou: () => whyOnlyYou(run, check, repository),
-          guarded: () => checks.mergingOf(sourceId).guarded,
+          guarded: () => [
+            ...checks.mergingOf(sourceId).guarded,
+            // They decide how every later agent chooses, also before they exist.
+            ...projects
+              .list()
+              .filter((p) => p.sourceId === sourceId)
+              .flatMap((p) => Object.values(stores.compass.pathsOf(p.id))),
+          ],
           begin: () =>
             workflows.note(run.id, check, {
               ...{ kind: "merging", at: new Date().toISOString() },

@@ -123,12 +123,15 @@ const [find, backup, units, note, calendar, frost, winter, album, feed] = [
   task(79, "Print the photos of a year", "plants"),
   task(80, "Remind me to feed a plant", "plants"),
 ];
+const garden = task(118, "Show the plants on a map of the garden", "plants");
+const seeds = task(119, "Read the label of a packet of seeds", "plants");
 const amounts = task(90, "List the amounts in a table", "recipes");
 const large = task(91, "Show the steps in large letters", "recipes");
 
 export const tasks = [
   ...[water, photo, weather, rain, timeline, space, amounts, large],
   ...[find, backup, units, note, calendar, frost, winter, album, feed],
+  ...[garden, seeds],
 ];
 
 export const pullOf = (number: number, { id, title }: Task): PR => ({
@@ -152,7 +155,10 @@ export const pullOf = (number: number, { id, title }: Task): PR => ({
 
 const opened = pullOf(66, photo);
 
-export const prs = [opened];
+// Its final check goes on, as `in-review.ts` says.
+export const reviewed: PR = { ...pullOf(120, garden), review: "pending" };
+
+export const prs = [opened, reviewed];
 
 const step = (
   key: string,
@@ -327,6 +333,20 @@ export const roadmaps: ShownRoadmap[] = [
     // Its agent is blocked, as `blocked.ts` says.
     step("space", space, gardener, "The phone of a reader was full.", {
       state: { kind: "held", reason: spaceQuestion, told: true },
+    }),
+    step("garden", garden, gardener, "Some gardens have a hundred plants.", {
+      direction: "Draw the map without an address and without a new account.",
+      after: [{ step: "find", until: "merged" }],
+      state: { kind: "review" },
+      finished: true,
+      pull: { number: reviewed.number, url: reviewed.url },
+    }),
+    step("seeds", seeds, botanist, "A packet says when to sow.", {
+      after: [{ step: "backup", until: "merged" }],
+      state: {
+        kind: "stopped",
+        reason: "Choose a Claude account that is signed in.",
+      },
     }),
   ]),
 ];

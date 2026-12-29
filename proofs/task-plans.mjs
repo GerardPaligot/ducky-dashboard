@@ -102,12 +102,9 @@ await proveDemo(async (demo) => {
       "List the amounts in a table",
       [/\bSwift\b/, /Needs you/, /Choose a Claude account that is signed in\./],
     ],
-    [
-      "Show the steps in large letters",
-      [/\bCook\b/, /Starts when the work of step 3 is merged/],
-    ],
+    ["Show the steps in large letters", [/\bCook\b/, /After step 3 is merged/]],
   ]) {
-    const step = map.locator("details.step").filter({ hasText: title });
+    const step = map.locator(".roadmap li").filter({ hasText: title });
     for (const text of expected) assert.match(await step.innerText(), text);
     assert.equal(await rowOf(rows, title).count(), 0);
   }
@@ -443,7 +440,7 @@ await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   const whole = page.locator(".tip");
   const text = "Starts when Add a shortcut for new tabs is completed";
   // What a screen reader says is never cut.
-  await page.getByRole("button", { name: text }).waitFor();
+  await rows.getByRole("button", { name: text }).waitFor();
   await line.hover();
   await whole.getByText(text).waitFor();
   await shot("whole-dark");
@@ -534,9 +531,12 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("button", { name: "Try again" }).click();
   await dialog.waitFor({ state: "detached" });
   const started = steps
-    .locator("details.step")
+    .locator("li")
     .filter({ hasText: "List the amounts in a table" });
-  await started.locator("summary").getByText("At work").waitFor();
+  await started
+    .locator(".task-state")
+    .getByText(/at work|writing/i)
+    .waitFor();
   await page.goto(base + recipe(90));
   await demo.openLine("Agents");
   // The row of the conversation with the Chief of Staff is no agent.

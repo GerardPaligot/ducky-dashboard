@@ -19,7 +19,7 @@ const before: Record<string, string> = {
   "ci-fixer": "ec5f4d593a5e03e0",
   "conflict-fixer": "fdeb5413c05fce71",
   custom: "613f724799a9ac7d",
-  "final-checker": "51f8398190cd66f8",
+  "final-checker": "27ce2ed94eb4cb46",
   "final-fixer": "b7f404e3e513c913",
   "findings-fixer": "62e33b5251cc5242",
   investigator: "65a4f827b4e260f6",
@@ -72,6 +72,13 @@ const guarding = {
 // The use that came with the Designer.
 const looking = { "interface-reviewer": "8ca5d3441004c0b7" };
 
+// The uses for the principles and the goals of a project. Ducky adds their method at the start.
+const choosing = {
+  "compass-finder": "2127d9c1c462fa81",
+  "compass-tester": "ac0ee1a144789eac",
+  "compass-writer": "f35e22ec522f8c0a",
+};
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
@@ -87,7 +94,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   );
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
-    ...{ ...guarding, ...approving, ...looking },
+    ...{ ...guarding, ...approving, ...looking, ...choosing },
   });
 });
 
@@ -95,11 +102,11 @@ const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
 // Everything that an agent reads, by the list of the project, as it was before each
-// service had its own folder, with the uses that came since.
+// service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "b08a0dd8566f3e6d",
-  "Asana project": "d19fd70297c02cff",
-  "Asana parent task": "ff479c09ff3c10b1",
+  "GitHub Issues": "d4da76cfbbeb4226",
+  "Asana project": "1d463b22240d5556",
+  "Asana parent task": "962be9ecc55af85b",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -107,7 +114,11 @@ test("Every message stays the same for each kind of task list", () => {
     Object.fromEntries(
       lists.map((list) => [
         list.name,
-        digest([...messages(list), ...rareMessages(list)]),
+        digest(
+          [...messages(list), ...rareMessages(list)].filter(
+            ([name]) => !(name.split(",")[0] in choosing),
+          ),
+        ),
       ]),
     ),
     everything,

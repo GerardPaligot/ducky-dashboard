@@ -50,7 +50,7 @@ export const project: DuckyProject = withServices({
 });
 
 export const place: ReviewPlace = {
-  ...{ sourceId: source.id, in: "ducky", summary: true },
+  ...{ sourceId: source.id, in: "ducky", summary: true, corrects: "bugs" },
 };
 
 const bot = (name: string, more: Partial<Bot>): Bot => ({
@@ -87,7 +87,15 @@ const task = (number: number, title: string): Task => ({
 
 type Found = Pick<
   LocalFinding,
-  "type" | "file" | "line" | "text" | "secret" | "replacedAt"
+  | "type"
+  | "file"
+  | "line"
+  | "text"
+  | "secret"
+  | "replacedAt"
+  | "kind"
+  | "proof"
+  | "toRead"
 > & {
   by: Bot;
   // The commit that fixes it, or why nobody fixes it. Absent without an answer.
@@ -206,6 +214,48 @@ const stages: {
       },
     ],
   },
+  // The author corrected what is wrong. The improvements wait for the owner, who already saw
+  // this one.
+  {
+    id: "90000000-0000-4000-8000-000000000006",
+    task: task(67, "Show the length of a song"),
+    state: { kind: "ready", at: ago(35), open: 0, fixed: true },
+    reviewed: ["done", "done"],
+    sends: 1,
+    pull: 73,
+    found: [
+      {
+        ...{ by: listener, type: "fix", line: 18, fixed: "ab67", kind: "bug" },
+        file: "app/player/length.ts",
+        text: "A song of one hour shows 0:00.",
+        proof: {
+          way: "run",
+          how: "npm test -- length.test.ts, with a song of 3,600 seconds",
+          result: "It shows 0:00, and 1:00:00 was expected.",
+        },
+      },
+      {
+        ...{ by: tuner, type: "test", fixed: "ab67", kind: "test" },
+        file: "app/player/length.test.ts",
+        text: "No test has a song without a length.",
+      },
+      {
+        ...{ by: listener, type: "refactor", line: 40, kind: "improvement" },
+        ...{ file: "app/player/length.ts", toRead: true },
+        text: "The two functions that round the seconds could be one.",
+      },
+      {
+        ...{ by: tuner, type: "style", line: 7, kind: "improvement" },
+        ...{ file: "styles/player.css", toRead: true },
+        text: "The length could have the same size as the name of the song.",
+      },
+      {
+        ...{ by: tuner, type: "docs", kind: "improvement" },
+        ...{ file: "docs/player.md", toRead: true },
+        text: "The page about the player could say where the length is.",
+      },
+    ],
+  },
   // The owner already saw this one, so it needs nobody.
   {
     id: "90000000-0000-4000-8000-000000000004",
@@ -251,7 +301,13 @@ export const pullFor = (number: number, { id, title }: Task): PR => ({
 });
 
 export const prs = stages.flatMap(({ pull, task }) =>
-  pull ? { ...pullFor(pull, task), updatedAt: ago(35) } : [],
+  pull
+    ? {
+        ...{ ...pullFor(pull, task), updatedAt: ago(35) },
+        // One waits for somebody else.
+        mergeState: pull === 73 ? ("approval" as const) : ("allowed" as const),
+      }
+    : [],
 );
 
 const commitOf = ({ id }: Task) => commitId("c0" + id.split("#")[1]);

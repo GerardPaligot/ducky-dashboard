@@ -17,6 +17,7 @@ import {
   type StepState,
 } from "../../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { talkJob } from "../../../shared/talks.ts";
 import { designerAt, workflowOf } from "../../../shared/workflows-bots.ts";
 import { ago } from "../data/basics.ts";
 import { pullOf } from "../data/roadmaps.ts";
@@ -106,6 +107,32 @@ export function follow(data: Snapshot): Snapshot {
   return next;
 }
 
+// The final check of a step ends, and the owner can merge it.
+function checked(
+  data: Snapshot,
+  roadmap: ShownRoadmap,
+  { key, launchId, pull, taskId }: ShownStep,
+): Snapshot {
+  const talker = data.assignments!.find(
+    (a) => a.taskId === taskId && a.profile === talkJob,
+  )?.agentId;
+  return withRoadmap(
+    {
+      ...withRun(data, launchId, (run) => ({
+        ...run,
+        state: { kind: "ready", at: ago(0) },
+      })),
+      prs: data.prs.map((p) =>
+        p.url === pull?.url ? { ...p, review: "approved" } : p,
+      ),
+      agents: data.agents.map((a) =>
+        a.id === talker ? { ...a, status: "idle" } : a,
+      ),
+    },
+    withStep(roadmap, key, { state: { kind: "ready" } }),
+  );
+}
+
 // The first agent that works finishes with a pull request. Without one, the owner merges.
 // Only the demo offers this.
 export const advance = (id: string) =>
@@ -115,6 +142,8 @@ export const advance = (id: string) =>
     const steps = inOrder(roadmap.steps);
     const at = (kind: StepState["kind"]) =>
       steps.find((s) => s.state.kind === kind);
+    const inReview = at("working") ? undefined : at("review");
+    if (inReview) return checked(data, roadmap, inReview);
     const working = at("working");
     if (!working) {
       const url = at("ready")?.pull?.url;
@@ -128,6 +157,12 @@ export const advance = (id: string) =>
           })),
           withStep(roadmap, blocked.key, { state: { kind: "working" } }),
         );
+      const failed = url ? undefined : at("stopped");
+      if (failed)
+        return start(data, roadmap, {
+          ...failed,
+          launchId: crypto.randomUUID(),
+        });
       return follow({ ...data, prs: data.prs.filter((p) => p.url !== url) });
     }
     const task = {

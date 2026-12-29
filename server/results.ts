@@ -4,18 +4,17 @@ import { pullAt, pullsProblem, repositoryOf } from "../shared/links.ts";
 import { codeName, codeOf } from "../services/index.ts";
 import { chatJobs } from "../shared/chat.ts";
 import { timesAsked } from "../shared/final.ts";
-import { type Findings, type Thread } from "../shared/findings.ts";
+import { type Findings } from "../shared/findings.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { agentIdOf, agentOf, hasRested } from "../shared/launches.ts";
 import { type Cost } from "../shared/schema/costs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { findingId, type LocalFinding } from "../shared/schema/local.ts";
+import { findingId } from "../shared/schema/local.ts";
 import { canPost, type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import {
   judged,
-  type Fate,
   type ResultFinding,
   type Results,
   type ResultsRequest,
@@ -42,6 +41,7 @@ import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
+import { isUnasked, toSave, toSaved, type Known } from "./results-findings.ts";
 import { inBatches, quietly } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { landingOf, writersOf } from "./suspects.ts";
@@ -82,32 +82,6 @@ const timesOf = (...dates: (string | null | undefined)[]) =>
 const iso = (time: number) => new Date(time).toISOString();
 
 const none = (): Waits => ({ place: 0, ci: 0, you: 0 });
-
-export const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
-  fix ? "fixed" : answered ? "refused" : resolved ? "closed" : "open";
-
-// The same for a finding of a review in Ducky.
-export const fateIn = ({ answer }: Pick<LocalFinding, "answer">): Fate =>
-  answer?.kind ?? "open";
-
-const toSaved = (finding: LocalFinding): SavedFinding => ({
-  ...{ id: finding.id, at: finding.at, launch: finding.reviewer },
-  fate: fateIn(finding),
-  commit: finding.answer?.kind === "fixed" ? finding.answer.commit : undefined,
-});
-
-// What Ducky keeps of the findings that the code service has now.
-function toSave({ texts = [], threads }: Findings) {
-  const threaded = threads.flatMap((thread): SavedFinding[] => {
-    const { at, fix, id, launch } = thread;
-    if (!at) return [];
-    return [{ id: String(id), at, launch, fate: fateOf(thread), commit: fix }];
-  });
-  return [
-    ...threaded,
-    ...texts.map((text): SavedFinding => ({ ...text, fate: "unknown" })),
-  ];
-}
 
 // The importance and the group of each finding. What the owner chose wins, and the
 // importance is the one of the problem.
@@ -208,7 +182,7 @@ export function createResults(
   // The findings of each pull request that was reviewed in Ducky, by its address. Another
   // project with the same repository has its own runs, and a finding has one run.
   const inDucky = () => {
-    const found = new Map<string, SavedFinding[]>();
+    const found = new Map<string, Known[]>();
     for (const { id, pull } of workflows.inDucky())
       if (pull) {
         const url = pull.url.toLowerCase();
@@ -679,24 +653,29 @@ export function createResults(
         older: older?.has(number) || undefined,
       });
       const settled = settledOf(results.judgments(key));
-      for (const { at, commit, fate, id, launch, lines, review } of [
+      for (const found of [
         ...(here.get(key) ?? []),
         ...results
           .findings(key)
           // The number of a comment grows with time.
           .sort((a, b) => parseFloat(a.id) - parseFloat(b.id)),
-      ]) {
+      ] as Known[]) {
+        const { at, commit, fate, id, kind, launch, lines, review } = found;
         const step = launch ? stepOfId.get(launch) : undefined;
         // Anybody can copy a mark, so it has to fit. The text of some reviews is about
         // what they did not try or see.
         const fits = step?.pull === number && canPost(step.use);
-        if (fits && review && gapOf(step.use)) continue;
+        if (fits && review && !kind && gapOf(step.use)) continue;
         const { byYou, importance, problem } = settled.get(id) ?? {};
         findings.push({
           ...{ id, pull: number, at, fate, commit, lines, importance, problem },
           stepId: fits ? step.id : undefined,
           url: linkTo(url, { id, review }),
-          byYou: byYou || undefined,
+          ...{ byYou: byYou || undefined, kind },
+          unasked:
+            found.unasked ||
+            (fits && isUnasked(found, runOf.get(step.runId ?? ""))) ||
+            undefined,
         });
       }
     }
@@ -822,12 +801,13 @@ export function createResults(
           ));
         await see(key, sourceId, found, stamp);
       }
-      return findingsOf(key).flatMap(({ id, launch, review }) => {
+      return findingsOf(key).flatMap((finding) => {
+        const { id, kind, launch, number, review } = finding;
         const use = launch && projects.assignment(launch)?.profile;
-        return review && use && gapOf(use)
+        return review && !kind && use && gapOf(use)
           ? []
           : {
-              id,
+              ...{ id, kind, launch, number },
               link: linkTo(url, { id, review }),
             };
       });
@@ -966,7 +946,10 @@ function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
   const { sends = [] } = run.local ?? {};
   if (requestId === run.id) return "code";
   if (requestId === fix?.requestId) return "fix";
-  if (sends.some((s) => s.requestId === requestId)) return "fix";
+  if (
+    [...sends, ...(run.improved ?? [])].some((s) => s.requestId === requestId)
+  )
+    return "fix";
   if (review?.some((r) => r.requestId === requestId)) return "review";
   if (conflicts?.requestIds.includes(requestId)) return "conflicts";
   return "final";

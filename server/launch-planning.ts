@@ -2,6 +2,7 @@ import {
   type ApprovedLaunch,
   type Assignment,
 } from "../shared/schema/launch.ts";
+import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
@@ -33,6 +34,8 @@ export type Planning = {
   // When its reviewers are needed, as the owner approved it. Without them, the rules of
   // the project count.
   rules?: ReviewRule[];
+  // The same for what its workflow corrects.
+  corrects?: Corrects;
   // Ducky starts it without a click.
   planned?: true;
   // The workflow that starts it, and the branch of its pull request. No task has to
@@ -95,6 +98,8 @@ export type Planning = {
   // Only to write the rules that the owner accepted.
   lesson?: {
     value: Lesson;
+    // Adds the exact text of the files that it writes, just before the start.
+    fill?: (prompt: string) => string;
     // Marks them as applied by this launch. The answer undoes it.
     keep: () => () => void;
   };

@@ -281,9 +281,17 @@ test("The list says what a step waits for, by its title", () => {
   });
 });
 
-const row = (agents: Agent[], plans: Plan[] = []) => {
-  const { shown, ...left } = teammatesOf(agents, plans);
-  const names = shown.map((m) => (m.kind === "agent" ? m.agent : m.plan).id);
+const row = (
+  agents: Agent[],
+  plans: Plan[] = [],
+  others?: Parameters<typeof teammatesOf>[2],
+) => {
+  const { shown, ...left } = teammatesOf(agents, plans, others);
+  const names = shown.map((m) => {
+    if (m.kind === "agent") return m.agent.id;
+    if (m.kind === "plan") return m.plan.id;
+    return m.kind === "chief" ? m.chief.id : m.next.id;
+  });
   return { names, ...left };
 };
 
@@ -300,6 +308,32 @@ test("A row starts with who needs the owner, then who works, then who is planned
     "works",
     "open",
   ]);
+});
+
+test("A row has the Chief of Staff and the next agents of a step in the same order", () => {
+  const chief = (tone: string) => ({
+    ...{ id: "chief", tool: "paseo" as const },
+    words: { label: "", tone },
+  });
+  const next = [{ id: "next", label: "Planned", planned: true }];
+  const failed = [{ ...next[0], id: "failed", tone: "waiting" }];
+  const agents = [agent("open", "pull"), agent("works", "working")];
+  const names = (others: Parameters<typeof teammatesOf>[2]) =>
+    row(agents, [], others).names;
+  assert.deepEqual(names({ chief: chief("running"), next }), [
+    "chief",
+    "works",
+    "next",
+  ]);
+  assert.deepEqual(names({ next: failed }), ["failed", "works", "open"]);
+  const asks = row([agent("asks", "answer"), ...agents], [], {
+    chief: chief("waiting"),
+  });
+  assert.deepEqual(asks, {
+    names: ["chief", "asks", "works"],
+    more: 1,
+    finished: 0,
+  });
 });
 
 test("A row counts the finished agents, unless there is nobody else", () => {

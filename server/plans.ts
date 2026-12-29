@@ -701,11 +701,11 @@ export function createPlanner(
       const answer = await inTurn(plan.request, project.sourceId, () =>
         start(plan.request, catalog, {
           ...{ planned: true, always: plan.always },
-          ...{ rules: plan.rules, asApproved: plan.asApproved },
+          ...{ rules: plan.rules, corrects: plan.corrects },
+          asApproved: plan.asApproved,
           readyAt:
             plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
-          approvedBot: true,
-          approvedSteps: true,
+          ...{ approvedBot: true, approvedSteps: true },
           gate: () => {
             full = slots.held(catalog, place);
             late =

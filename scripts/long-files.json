@@ -19,16 +19,15 @@
   "server/designs.ts": { "lines": 1217, "why": "Longer than the limit when it came." },
   "server/final.test.ts": { "lines": 1202, "why": "Longer than the limit when it came." },
   "server/folders.test.ts": { "lines": 997, "why": "Longer than the limit when it came." },
-  "server/git.test.ts": { "lines": 1120, "why": "Longer than the limit when it came." },
-  "server/git.ts": { "lines": 1022, "why": "Longer than the limit when it came." },
+  "server/git.test.ts": { "lines": 1114, "why": "Longer than the limit when it came." },
+  "server/git.ts": { "lines": 1013, "why": "Longer than the limit when it came." },
   "server/issues.test.ts": { "lines": 908, "why": "Longer than the limit when it came." },
   "server/lessons.test.ts": { "lines": 981, "why": "Longer than the limit when it came." },
-  "server/lessons.ts": { "lines": 844, "why": "Longer than the limit when it came." },
   "server/orchestrators/index.ts": { "lines": 885, "why": "Longer than the limit when it came." },
-  "server/outages.test.ts": { "lines": 1202, "why": "Longer than the limit when it came." },
+  "server/outages.test.ts": { "lines": 1173, "why": "Longer than the limit when it came." },
   "server/plans.test.ts": { "lines": 1331, "why": "Longer than the limit when it came." },
   "server/plans.ts": { "lines": 977, "why": "Longer than the limit when it came." },
-  "server/repositories.fixture.ts": { "lines": 1479, "why": "Longer than the limit when it came." },
+  "server/repositories.fixture.ts": { "lines": 1368, "why": "Longer than the limit when it came." },
   "server/results.test.ts": { "lines": 1265, "why": "Longer than the limit when it came." },
   "server/results.ts": { "lines": 988, "why": "Longer than the limit when it came." },
   "server/roadmaps.test.ts": { "lines": 803, "why": "Longer than the limit when it came." },
@@ -47,6 +46,5 @@
   "services/paseo/server.ts": { "lines": 965, "why": "Longer than the limit when it came." },
   "shared/follow.test.ts": { "lines": 929, "why": "Longer than the limit when it came." },
   "shared/follow.ts": { "lines": 961, "why": "Longer than the limit when it came." },
-  "shared/launch.test.ts": { "lines": 822, "why": "Longer than the limit when it came." },
-  "shared/results.ts": { "lines": 855, "why": "Longer than the limit when it came." }
+  "shared/launch.test.ts": { "lines": 822, "why": "Longer than the limit when it came." }
 }

@@ -29,6 +29,7 @@ import { read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { withTalks } from "./talks.ts";
 import { clear } from "./cleared.ts";
+import { headsOf } from "./compass.ts";
 import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
 import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
@@ -134,6 +135,7 @@ function overview(): Snapshot {
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),
     ),
+    compass: headsOf(projects),
     lessons: {
       list: data.lessons!.list.filter(
         ({ projectId, state }, i, all) =>

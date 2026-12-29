@@ -141,7 +141,7 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 
 **Up next** on the home page, **Overview**, suggests the tasks to start first, from your linked projects. It takes the open Asana tasks that are assigned to you, and the open issues that you opened or that are assigned to you. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of the task list of its project. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
 
-**Agents** shows who works on each task, with the picture and the name of the bot, and [what it still needs](#know-what-an-agent-still-needs). An agent without a bot has the logo of its tool, and what it does or its title. A dashed circle is an agent that you [planned for later](#plan-an-agent-for-later), and the line below says what it waits for. The agents that need you come first, then those that work, then the planned ones. A row shows at most three, then how many it leaves out. Select this number to see all of them. The finished agents are only counted, unless the task has no other one. **No agent** means that nobody works on the task and nobody is planned. An agent that only has the same name as the task is not there.
+**Agents** shows who works on each task, with the picture and the name of the bot, and [what it still needs](#know-what-an-agent-still-needs). An agent without a bot has the logo of its tool, and what it does or its title. A dashed circle is an agent that you [planned for later](#plan-an-agent-for-later), and the line below says what it waits for. The agents that need you come first, then those that work, then the planned ones. The [Chief of Staff](#talk-to-the-chief-of-staff-about-a-task) is one of them while it works on the task or asks you something about it. A row shows at most three, then how many it leaves out. Select this number to see all of them. The finished agents are only counted, unless the task has no other one. **No agent** means that nobody works on the task and nobody is planned. An agent that only has the same name as the task is not there.
 
 Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. The first start with [kinds of bots](#after-the-update-that-brought-the-kinds) copies it to `projects.sqlite.before-kinds`. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Removing a project keeps its links. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
@@ -271,6 +271,8 @@ To see the same items on the page of a project, open **Projects** and choose the
 
 The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are in both places, until you decided about each one and applied them, and also when that agent stopped. So is a [main branch that is broken or was not tested](#repair-the-main-branch). Select the rules to open [the panel where you decide](#decide-about-each-rule).
 
+The [principles and goals](#principles-and-goals) of a project are in both places too: while proposals or questions wait for you, until you apply or close them, and when their agent stopped.
+
 A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
 
 You also find these in other places:
@@ -367,6 +369,7 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | **Review comments**            | The [findings in Ducky](#read-the-findings), the robot comments on GitHub with [**Send to**](#send-the-findings-of-a-review-to-the-author), and the number of unresolved comments                                                                                                                                                                                                                                  |
 | **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change                                                                                                                                                                                                                                                                                                                               |
 | **Steps**                      | Each step of the workflow, who does it, and where it is                                                                                                                                                                                                                                                                                                                                                            |
+| **Plan**                       | The number of its step in the [plan of the Chief of Staff](#follow-a-plan-or-stop-it), why it is there, the direction for the agent, what it waits for and which steps wait for it, with **Try again** and **Leave out** when the step needs you                                                                                                                                                                   |
 | **Agents**                     | The [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task), then the agents with what they still need, the planned ones and the finished ones                                                                                                                                                                                                                                            |
 | **Pull requests**              | The state of each open one, with **Merge**, **Fix CI**, **Address feedback** and **Fix conflicts** when they apply                                                                                                                                                                                                                                                                                                 |
 | **Same files as another task** | The tasks that Ducky [compared](#see-which-tasks-conflict-with-each-other) with this one                                                                                                                                                                                                                                                                                                                           |
@@ -445,7 +448,7 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 | **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                     |
 | **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).              | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                         |
 | **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                              |
-| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), and [learns from the reviews](#learn-from-the-reviews).                                                                                     |
+| **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals).               |
 | **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent). |
 
 What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer, a Documenter or a Guardian reviews it. On a task, a Guardian fixes a security problem. Choose another one if you want.
@@ -537,7 +540,7 @@ When you change a bot or a workflow that still follows My team, Ducky asks where
 - **In all projects** changes My team, so all the projects that follow change.
 - **Only here** makes this bot, or the whole workflow, the project's own. A change of My team does not change it any more. The rest of the project still follows.
 
-The number of reviewers, when each one reviews and where the bots review are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
+The number of reviewers, when each one reviews, where the bots review and [what the author corrects](#choose-what-the-author-corrects) are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
 
 When you delete a bot, the second choice is **Leave it out here**. The other projects keep the bot.
 
@@ -847,7 +850,7 @@ These are rules in a prompt, not a wall. The agent runs on your Mac with your ri
 
 An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Designer**, **Documenter** or **Guardian** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
-- The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
+- The agent sends one review, with a comment on the line of each finding. If the project corrects only [bugs and missing tests](#choose-what-the-author-corrects), the improvements are in the text of the review instead. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
 - A new review leaves out what an open comment already says.
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task, under **Pull requests**, when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
@@ -873,7 +876,7 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - The list of tasks says **Cook is planned** and what Cook waits for, or **Cook did not start** and why. **Cook may have started** means that the start is not confirmed.
 - The task shows each planned agent, with who continues after it and what you do yourself. It is in the card, or under **Agents** when the card has something else. **Start now**, **Change** and **Cancel plan** are there too. After **Change**, you come back to the task. **See the prompt** shows what you approved.
 - If something holds the start back, such as the switch below, a tool that does not answer or no room for another agent, the card says what.
-- A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) that you approved is on its task in the same way, until it starts. **Open the plan** goes to the plan in the tab **Tasks**, where you try the step again or leave it out.
+- A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) that you approved is on its task in the same way, until it starts. **Open the plan** goes to the plan in the tab **Tasks**, and the line **Plan** says why the task is in it. If the step needs you, you can try it again or leave it out in both places.
 - To start one more agent on that task, choose **More**, then **Start another agent**. The form says who is already planned. If you plan an agent while somebody works on the task, the form says that Ducky asks you again when it is time to start.
 - The panel of what a planned agent waits for says who starts after it. A task says it under **Linked tasks**. The confirmation of a [merge](#merge-a-pull-request) does too.
 
@@ -979,6 +982,29 @@ If the author cannot take them, the page says why and offers **Start another age
 
 Ducky reads the pull request again before it sends. If it has a new commit or other robot comments, nothing is sent. Look at the pull request again first. Two clicks, or two devices, send the message once. If a message is not confirmed, Ducky never sends it again. Check the agent in Paseo or Orca.
 
+### Choose what the author corrects
+
+A reviewer says what each finding is:
+
+| Kind             | What it is                                                    | Example                                           |
+| ---------------- | ------------------------------------------------------------- | ------------------------------------------------- |
+| **Bug**          | Something goes wrong, and the bot proves it                   | A song of one hour shows 0:00                     |
+| **Missing test** | The code can be right, but no test would see that it breaks   | No test has a song without a length               |
+| **Improvement**  | All the rest, also a rule of the project that is not followed | Two functions that round the seconds could be one |
+
+Open a project, choose **Workflow**, open the line **Findings** and look at **What does it correct?**.
+
+- **Correct everything** is the usual choice. The author gets every finding.
+- **Correct bugs and missing tests** leaves the improvements for you. Nobody corrects them, and they hold nothing back: the work gets ready, and Ducky can merge it. The [final check](#end-with-a-final-check) reads them too. It can still send the work back if one is a real bug, or if a criterion is not met because of it. If a review has only improvements, no agent starts, and the step says **Nothing to correct**.
+
+A task keeps the choice that the project had when it started, or when its design started. A step of a [plan](#let-a-chief-of-staff-propose-a-plan) keeps the one from when you approved it. [My team](#set-up-your-team-once) has this choice too, for the projects that follow it.
+
+**Read the improvements.** They are on the task, under **Review comments**, in **Improvements to read**. Select the ones that you want, then choose **Send to the author**. The bot that fixes the findings corrects them, and a final check follows if the project has one. If the author cannot start now, the page says why. On GitHub, if its agent fails or cannot start, the workflow stops and says why. **Resume** then makes the work ready again, and the improvements are to read again. On GitHub, an improvement is in the text of the review and not on a line of the code. Without a report of its bot, Ducky shows its number and a link to the pull request. Once the pull request is merged, you can send nothing more.
+
+**Read a proof.** A bug has **Proof**: what the bot ran, the steps that it did or the path that it read in the code, and the result. In a review in Ducky, it is on the finding. On GitHub, it is only in the [report](#read-the-reports-of-the-bots) of the bot, because everybody who can read the repository could read it there. **Without a proof** means that the bot gave none. Ducky refuses such a bug in a review in Ducky, but it cannot stop a comment on GitHub. A secret in a commit is always a bug and needs no proof.
+
+An agent writes the kind and the proof, and both can be wrong. Findings from before this choice have no kind, and the author gets them all. Try it in the sample project: [in Ducky](http://127.0.0.1:4179/?demo#projects/songs/tasks/example%2Fsongs%2367) or [on GitHub](http://127.0.0.1:4179/?demo#projects/recipes/tasks/example%2Frecipes%2343).
+
 ### Let the bots continue the work of each other
 
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/workflow).
@@ -995,15 +1021,16 @@ A workflow says once which bot continues when another one finishes. A task then 
    | **Final check**  | A Chief of Staff that [checks the work at the end](#end-with-a-final-check), and who fixes a failed CI. It is on **Nobody** at first.                                                                                                                                                  |
    | **Merge**        | [Who merges](#let-ducky-merge), and the files that always ask you.                                                                                                                                                                                                                     |
 
-   Three more lines are under **At any time**, because they are not steps:
+   Four more lines are under **At any time**, because they are not steps:
 
    | Line                       | What you choose there                                                                                                               |
    | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
    | **Conflicts**              | Who fixes the conflicts of a pull request: **The bot that wrote the code**, an Implementer or nobody. It is on **Nobody** at first. |
    | **Blocked agent**          | [Who answers an agent](#let-the-chief-of-staff-answer-a-blocked-agent) that failed or that stopped before its step is done.         |
    | **Rules from the reviews** | An agent that [learns from the reviews](#ask-an-agent-to-learn).                                                                    |
+   | **Principles and goals**   | [How you choose, and what success is](#principles-and-goals). An agent proposes both when you ask.                                  |
 
-   A project without GitHub has no line **Pull request**, **Conflicts** or **Rules from the reviews**.
+   A project without GitHub has no line **Pull request**, **Conflicts**, **Rules from the reviews** or **Principles and goals**.
 
    - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - A change is saved at once. If Ducky refuses it, the line says why and shows the earlier choice again.
@@ -1013,14 +1040,14 @@ A workflow says once which bot continues when another one finishes. A task then 
 2. Beside the title, choose [how many agents run at the same time](#choose-how-many-agents-run-at-the-same-time) in this project.
 3. Turn the workflow on, with the switch beside the title. It is off at first. While it is off, new work gets no next bot. A task that already started keeps its review and its fixes, but Ducky starts no conflict fix or final check for it and merges nothing. The lines stay readable, and you can change them.
 4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. A bot that reviews the architecture is selected only while **Start with a design** is on. If you select it or leave it out yourself, your choice stays. Without any reviewer, there is no review, and the task is ready once its pull request is open. The form says so before you start. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
-5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it. When a bot starts, Ducky also adds how to send its [report](#read-the-reports-of-the-bots).
+5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it. When a bot starts, Ducky also adds how to send its [report](#read-the-reports-of-the-bots). A reviewer also gets the rules about [kinds and proofs](#choose-what-the-author-corrects). They are not in the form, and they replace what the prompt says about the same point, such as where to post an improvement.
 
 The [card of the task](#read-the-card) shows the step it is at and what it waits for. The line **Steps** has every step. The steps continue without an open page.
 
 - The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review.
 - If you started with a design and approved none, for example because the builder started without one, a bot that reviews the architecture is left out. It stays if you selected it yourself.
 - All the reviewers start together on the same commit. Those that only read the code [share the worktree of the pull request](#where-the-reviewers-of-a-workflow-work) when they can. If there is [no room](#choose-how-many-agents-run-at-the-same-time) for all of them, the others start later. **Steps** shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
-- When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
+- When every reviewer has finished, Ducky sends the findings once, in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
 - You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
@@ -1195,6 +1222,7 @@ Before each merge, Ducky reads the pull request again on GitHub. All the rules o
 - a pull request with a [finding in Ducky](#read-the-findings) that has no answer, or about a [secret](#a-secret-in-a-commit) that you did not replace
 - a change of a file in `.github/`, or a deleted test file
 - a change of a file in your own list, under **Ducky always asks you before it merges**
+- a change of the files with the [principles and the goals](#principles-and-goals) of the project
 - a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
 - an answer **Merge** that you asked for [in the conversation](#talk-to-the-chief-of-staff-about-a-task), if somebody else wrote or changed something in the task, or wrote a comment or a review on the pull request
 
@@ -1336,8 +1364,8 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
-3. The bot that fixes the findings gets all of them in one message. It fixes each one and names the commit, or refuses it and gives the reason.
-4. The pull request opens when every finding has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
+3. The bot that fixes the findings gets them in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason.
+4. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
 You can also choose **Open PR** while the bots review, as long as nobody changed the worktree since the commit. The review goes on in Ducky and no second pull request opens. While a bot fixes the findings, wait until it ends.
 
@@ -1347,7 +1375,7 @@ If you rebase or squash the work yourself, the pull request does not have the co
 
 #### Read the findings
 
-The line **Review comments** of the task has **Findings**, with those that wait for something first. Each one has its bot, its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. What a bot could not check is in its [report](#read-the-reports-of-the-bots). The texts are from agents, so Ducky shows them as plain text, without links or images.
+The line **Review comments** of the task has **Findings**, with those that wait for something first. Each one has its bot, its [kind and its proof](#choose-what-the-author-corrects), its file and line, its text, and what became of it: **Open**, **Fixed** with the commit, or **Not fixed** with the reason. What a bot could not check is in its [report](#read-the-reports-of-the-bots). The texts are from agents, so Ducky shows them as plain text, without links or images.
 
 If the bot ends without an answer to each finding, the task needs you:
 
@@ -1503,14 +1531,15 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
 
 ### Read, change and approve a plan
 
-The card of the full plan is at the top of the tab **Tasks** of the project. A plan to approve, a new version of it, or a plan with a step that needs you is also in **Needs you**. Select it there to open the card. The card of a plan to approve shows all that you need to decide, so no step is closed. All of this works from a phone and a paired device.
+The card of the full plan is at the top of the tab **Tasks** of the project. A plan to approve, a new version of it, or a plan with a step that needs you is also in **Needs you**. Select it there to open the card. All of this works from a phone and a paired device.
 
 - A plan has at most 30 steps that are not over. A step is over when it is done or left out. If the plan is too long, Ducky refuses it and tells the Chief of Staff how many steps to remove.
-- Each step has a task, a teammate, a reason, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
+- Each step has one row, with the same columns as the list of the tasks: **Task**, **Agents** and **Pull request · CI**. In a plan to approve, a step that did not start shows its bots as **Planned**, with a dashed circle. If the task starts with a design, the bot that writes it is the first one.
+- Below each row of a plan to approve, you read why the task is in the plan, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet. For example, the row says **After step 7 is merged**.
 - The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - If a reviewer starts [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need), the step says so.
-- In a project where [each task starts with a design](#start-each-task-with-a-design), each step says who writes it, or **Without a design** and the reason. **Change** adds the design or leaves it out.
+- In a project where [each task starts with a design](#start-each-task-with-a-design), each step shows who writes it, or says **Without a design** and the reason. **Change** adds the design or leaves it out.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
 - A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
@@ -1522,11 +1551,21 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 
 In **Overview**, a small card says [how far the plan is](#find-your-way-in-a-project). Choose **Open the plan** to see the full one, in the tab **Tasks**.
 
-Once you approved the plan, each step has one line, with its state, its task, its bot and what it waits for. A step waits, works, is in review, has an open pull request, is ready to merge, is done or needs you. Select the line to open the step, and select it again to close it. An open step has its agent, its pull request and **Open the task**. It has its direction until it starts, and its reason until it is over. If the pull request is open but not ready to merge, the step says why. A step that needs you or that is ready to merge is open at first.
+Once you approved the plan, its title says how many steps are done, such as **5 of 15 done**. The bar below it has one part for each step, with the numbers, as in **Overview**.
+
+Each step has one row, with the same columns as the list of the tasks:
+
+- **Task** has the number of the step, its title, and one state: what happens now, or what the step waits for. Select it to open the task.
+- **Agents** has who works on the task, as in the [list of the tasks](#choose-projects). A step that waits shows its bots as **Planned**. After a start that failed, the first bot says **Did not start**, **May have started** or **Needs your choice**. In a plan that is stopped, refused or finished, a bot that did not start says **Not started**.
+- **Pull request · CI** has each open pull request with the state of its CI, and the number of its own one after the merge.
+
+Only a step that needs you has a button: **Merge**, **Answer**, **Read the design**, or **Try again** with **Leave out**. If the Architect left no design to read, the button says **Decide about the design**. If a step failed, its row says why. If its pull request is open but not ready to merge, the row says what is missing.
+
+The panel of the task has the rest, in the line **Plan**: why the task is in the plan, the direction for the agent, what the step waits for, and which steps wait for it. It also says why a task has no design, and, until the step starts, when a reviewer reviews. If the lists do not have the task, the row links to its page in Asana or GitHub, and keeps the reason.
 
 A step is done when its pull request is merged, or when its agent says that it [finished without one](#complete-a-task-that-needs-no-pull-request). If the agent asks you something, or ends without a result, the step needs you, and the steps that wait for it do not start.
 
-The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
+The steps that are over are in one line at the top, such as **12 steps done**. Select it to see their rows. A step keeps its number, and one that needs you is never in this line.
 
 Below the plan, **Not in the plan** lists the other tasks of the project. A task of the plan is not in this list before its step is over. When the plan is finished or stopped, the list has all the tasks again.
 
@@ -1535,7 +1574,7 @@ Below the plan, **Not in the plan** lists the other tasks of the project. A task
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
-- **Stop the plan** starts nothing new. The card says how many agents still work, with a link to each one. They go on unless you stop them. You cannot start the same plan again.
+- **Stop**, beside the title, starts nothing new. The card says how many agents still work, and the rows lead to them. They go on unless you stop them. You cannot start the same plan again.
 - You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. It can also add steps as others end: a plan of 10 steps with 4 that are over can get up to 24 more. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
 
@@ -1576,7 +1615,7 @@ An agent can still wait inside its turn. Ducky never guesses what it waits for:
 - **In Orca, and for Codex in Paseo**, the tool does not tell a question from a permission, or takes no answer from Ducky. The task then says where to answer.
 - **A permission** always stays with you.
 
-The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. Open the step in the card of the plan to see that the Chief of Staff answered, with a link.
+The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. While the Chief of Staff looks at it, or asks you, it is among the **Agents** of the task, in the list and in the plan.
 
 - After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step.
 - If the look fails or gives no answer, Ducky asks you.
@@ -1584,7 +1623,7 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 - While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.
 - Ducky sends nothing if the agent works again, wrote something else, or got a message from you.
 - **To go back**, choose **You**, in My team or in the project. No answer is sent after that, also when it was already written. The task then shows this answer as a suggestion.
-- **Start planned agents** holds back the looks and the messages. After **Stop the plan**, or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
+- **Start planned agents** holds back the looks and the messages. After you [stop the plan](#follow-a-plan-or-stop-it), or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
 - If Ducky cannot tell that a message arrived, it never sends it again. The workflow stops, and you look at the conversation.
 - These always stay with you: an agent that waits for a permission, that you stopped or that is not in its tool any more, an agent that ended its turn with a very long answer or with one that the tool gives only in part, work without a task such as a repair of the main branch, a pull request that you closed, and a question of a final check.
 
@@ -1868,18 +1907,20 @@ Below, **The last answers** has the ten last final checks, whatever days you cho
 
 ### What each number means
 
-| Number                       | What it counts                                                                                                                                                |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                        |
-| Reviews without a finding    | Those where the bot sent nothing to GitHub or Ducky. Ducky cannot tell when a comment on GitHub has no known bot, or when nothing is posted. It says how many |
-| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                         |
-| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                   |
-| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows                                      |
-| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                        |
-| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                |
-| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                   |
-| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                |
-| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                        |
+| Number                       | What it counts                                                                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                                                                |
+| Reviews without a finding    | Those where the bot sent nothing to GitHub or Ducky. Ducky cannot tell when a comment on GitHub has no known bot, or when nothing is posted. It says how many                                         |
+| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                                                                 |
+| Said bug, judged less        | The findings that the bot called a bug, and that the final check or you judged as less. A finding without a kind or a judgment does not count                                                         |
+| Judged bug, said less        | The findings that the final check or you judged as a real bug, and that the bot called something else                                                                                                 |
+| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                                                           |
+| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows. **Nobody asked for its correction** is an improvement that you left to read |
+| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                                                                |
+| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                                                        |
+| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                                                           |
+| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                                                        |
+| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                                                                |
 
 A [review in Ducky](#review-in-ducky-before-the-pull-request) counts once its bot sent it, whether that bot posts on GitHub or not.
 
@@ -1913,7 +1954,7 @@ Ducky suggests the pull requests that last changed the same lines, from the comm
 
 ### What is recorded
 
-Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a comment on GitHub, of a prompt or of a conversation. It keeps the text of a finding only for a [review in Ducky](#review-in-ducky-before-the-pull-request), until 90 days after the end of the task. It also keeps the texts of the [reports of the bots](#read-the-reports-of-the-bots) for the same time. The records stay after the bot, the agent, the worktree or the project is gone.
+Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a comment on GitHub, of a prompt or of a conversation. It keeps the text of a finding only for a [review in Ducky](#review-in-ducky-before-the-pull-request), until 90 days after the end of the task. It also keeps the texts of the [reports of the bots](#read-the-reports-of-the-bots) for the same time. The report of a reviewer on GitHub has each finding in a few words, with its proof. The records stay after the bot, the agent, the worktree or the project is gone.
 
 - **It counts from this update.** Ducky does not guess what happened before. Only the costs and the final checks can be older. A task without records says so, with the date.
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
@@ -1933,7 +1974,7 @@ The reviewers often write the same comment again and again. Ducky shows what eac
 Open a project and choose **Results**. At the end, **What the reviewers bring** has one line for each reviewer, for the days that you chose at the top.
 
 - **Pull requests** counts those that it reviewed, once each. **Comments** counts what it wrote there.
-- **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer** and **Not known** appear only when there are some. **Comments** is always the sum of these columns.
+- **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer**, **Not known** and **Nobody asked for it**, for the improvements that you left to read, appear only when there are some. **Comments** is always the sum of these columns.
 - Select a number to see its comments, each with a link to GitHub.
 - An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
 - The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count as comments.
@@ -1977,6 +2018,94 @@ The line **Rules from the reviews** in the tab **Workflow** says how far it is. 
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+
+## Principles and goals
+
+Two files of a project tell its bots how you choose. The **principles** say what to take when two options are both good. The **goals** say what success is, with a number. An agent proposes them from what you decided before, and you accept each line. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/workflow): open the line **Principles and goals**, then choose **Open the principles and goals**.
+
+A project without these files works as before. No bot reads them until they are on the default branch.
+
+### What a good line says
+
+This is a good principle for an app about plants. It says what you give up:
+
+```md
+## Work without a network
+
+- When: a feature could need the network
+- Choose: the one that works in the garden, with what the phone has
+- Over: the newest data
+- Cost: what the reader sees can be a day old
+```
+
+"Write clean code" is a bad one. Nobody would choose the opposite, so it decides nothing.
+
+This is a good goal. A command prints its number:
+
+```md
+## Start quickly
+
+- For: the whole app
+- Measure: time from the tap to the list of plants
+- Command: `npm run measure:start`
+- Today: 1.9 seconds
+- Target: 1 second
+- Must not get worse: the photos in the list stay sharp
+```
+
+"Make the app better" is a bad one. Nobody can tell when it is reached.
+
+The files are `docs/principles.md` and `docs/goals.md`. Under **Use other files**, you can give other paths. You can also write the files yourself. Each line starts with `## ` and its own name. A file has at most 8 principles or 6 goals, and 6,000 characters. The page says when a file is missing, too long or not readable. The bots then work without it.
+
+The higher principle wins when two apply. The first goal is the main one.
+
+### Ask for a proposal
+
+The project needs an [Assistant](#create-the-bots-of-a-project). In the tab **Workflow**, open the line **Principles and goals**, then choose **Open the principles and goals**. Choose **Propose**. One new agent reads the project, the two files and what you decided: your answers to the bots, your merges after a question, the plans that you refused, with your reason, and the rules and lines that you refused. It can also read what people wrote on the pull requests from before Ducky, if they can write in the repository.
+
+- With fewer than five decisions and comments of yours together, a principle can come only from your answers to its questions. It asks you up to five. Answer one or more, then choose **Propose again with your answers**.
+- Each principle shows the decisions that it comes from. If there is only one, the page says so. Read that one well.
+- For a goal, the agent runs its command once and shows what it printed. If that does not work, the goal says **Not measured** and the smallest next step.
+- Only you choose a target. A goal with a number needs one before you can accept it.
+
+Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back in the same words.
+
+No new proposal starts until a pull request has the accepted lines. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** or **Close**.
+
+**Close** drops the proposals, and you cannot undo it.
+
+### What the bots do with them
+
+The bots that write code, design, decide or talk about the project get the names of the two files. They read them from the default branch, so a change in a branch does not count. After an important choice, they write **(principle: its name)** or **(no principle)**. A principle never replaces the task or a safety rule, and gives no bot more rights.
+
+When a task is about a goal, the bot measures it before and after its work, and puts both numbers in its report. The page does not show them under **Reports**: they are for the [final check](#end-with-a-final-check). It does not accept the goal as reached if the number did not move, or if it is only in the pull request.
+
+Ducky never runs the command of a goal. An agent runs it on your Mac, with your rights, so read the command before you accept it.
+
+### How often a principle is used
+
+Under each principle, the page says in how many works a bot named it, and in how many of these you then wrote your own answer about the same work. This number is approximate, because your answer can also agree, or be about something else. The page also counts the choices without a principle. A principle that nobody names can go. If you often write another answer, correct it.
+
+The bots write these names themselves, so the numbers show what they said and not how they thought.
+
+### Test the principles
+
+**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. No proposal has them, and the page says how many there are. A test needs five kept decisions, so about 15 of your answers to a final check, to a blocked agent, about a design or about the end of a task. Ducky keeps some only when it looks for proposals.
+
+Ducky copies your decisions, with the question and your words, into its database on your Mac. Nothing removes these copies, unlike the texts of the reports and the findings, which go after 90 days.
+
+1. A first agent turns each kept decision into a situation with 2 to 4 options. It does not say what you chose. A decision that cannot become one goes back to the proposals.
+2. Another agent reads only the principles and the situations. It chooses, and names the principle that decided.
+3. Ducky compares the choices with yours.
+
+The result has three numbers, for example **4 like you, 1 different, 1 without a principle**. For each different one, read both answers. Then say what is wrong:
+
+- **The principle is wrong**: the next proposals get this decision, the principle and what it led to, until the file has other words for this principle.
+- **My old answer is wrong**: the decision does not count any more.
+
+Neither is in a later test. You can also test what you accepted before you apply it. When the principles change, the result is marked as old.
+
+**A good result gives no right.** It has few decisions, and the agents work on your Mac without a sandbox. The prompt forbids them to look for your answers, but nothing stops them.
 
 ## Read an agent's answer
 

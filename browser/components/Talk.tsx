@@ -12,13 +12,12 @@ import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { joined } from "../lib/stage-line.ts";
 import { type Subject } from "../lib/stage-subject.ts";
-import { conversationOf } from "../lib/talks.ts";
+import { chiefName, conversationOf } from "../lib/talks.ts";
 import { agentEntry, ago, appLink, offIn } from "../lib/work.ts";
 import { useOpening } from "./AgentLink.tsx";
 import { BotPicture } from "./BotTag.tsx";
 import { Reason, Status } from "./ui.tsx";
 
-const chiefName = "Chief of Staff";
 const talkTo = "Talk to the " + chiefName;
 
 // The conversation of a task with the Chief of Staff, as one row of its agents.

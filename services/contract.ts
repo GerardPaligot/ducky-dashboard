@@ -138,6 +138,9 @@ export interface CodeWords {
     ): string;
     // Reads the comments of a pull request that the account wrote and that end with 🤖.
     ownComments(repository: string, account: string): string;
+    // Reads those that a person wrote: no bot, and none that ends with 🤖. It says which
+    // ones are from the account.
+    personComments(repository: string, account: string): string;
     // How to read a long list to its end.
     paginate: string;
   };

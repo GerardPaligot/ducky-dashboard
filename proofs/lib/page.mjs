@@ -160,7 +160,8 @@ export function tools(page) {
     fits: (area) => area.evaluate((el) => el.scrollWidth <= el.clientWidth),
     // A project and its board.
     tabs: map.locator(".project-tabs"),
-    rows: map.locator(".project-task"),
+    // The list of the tasks. A step of a plan has the same row.
+    rows: map.locator(".project-task:not(.roadmap *)"),
     unread: page.locator(".attention").filter({ hasText: "To read" }),
     board,
     card,

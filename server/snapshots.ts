@@ -21,7 +21,10 @@ import {
 import { type WorkflowEngine } from "./workflows.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { type LinkedProject } from "../shared/schema/projects.ts";
+import {
+  type DuckyProject,
+  type LinkedProject,
+} from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
@@ -42,7 +45,6 @@ import {
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
-import { type LessonEngine } from "./lessons.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { rowsOf } from "./reports.ts";
@@ -110,7 +112,10 @@ export function createSnapshots(
   showOverlaps: ShowOverlaps,
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
-  showLessons: LessonEngine["shown"],
+  // What Ducky learns about the projects.
+  showLearned: (
+    visible: DuckyProject[],
+  ) => Pick<Snapshot, "compass" | "lessons">,
   talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
@@ -620,7 +625,7 @@ export function createSnapshots(
         places: workflows.places(),
         history: historyOf(workflows.checked(), projects.list()),
       },
-      lessons: showLessons(visible),
+      ...showLearned(visible),
       limits: limits.get(),
       points: services.limits.status(),
       ways: services.ways?.(),

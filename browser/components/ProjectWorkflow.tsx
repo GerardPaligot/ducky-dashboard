@@ -33,6 +33,7 @@ const explained: Record<
   conflicts: { here: "conflicts" },
   blocked: { here: "blocked", inTeam: "teamBlocked" },
   lessons: { here: "lessons" },
+  compass: { here: "compass" },
 };
 
 // The button that solves what a line says.
@@ -180,7 +181,14 @@ export function ProjectWorkflow({
 }
 
 // Who does a step, or a few words.
-function State({ bots = [], says }: LineState) {
+const State = ({ only, ...line }: LineState) => (
+  <>
+    <Doer {...line} />
+    {only && <small> {only}</small>}
+  </>
+);
+
+function Doer({ bots = [], says }: LineState) {
   if (says || !bots.length) return says;
   if (bots.length < 3)
     return (
