@@ -52,6 +52,8 @@ export const updateStatus = z.object({
       changes: z.array(z.object({ title: text, url: text.optional() })),
       // Set when the server that forwards to this Mac needs new files.
       gateway: z.boolean(),
+      // What makes these files.
+      gatewayCommands: z.array(text).optional(),
       // Set when the page cannot install this update.
       commands: z.array(text).optional(),
       // Its files, packages and page are complete, so only the restart is left.
@@ -83,7 +85,7 @@ export type UpdateRequest = z.infer<typeof updateRequest>;
 
 // What to do when a version has other files for the server that forwards to this Mac.
 export const gatewayNote =
-  "This update changes the gateway. Run npm run remote:setup -- gateway in the Ducky folder on your Mac, then release its files on your server.";
+  "This update changes the gateway. Run these commands in the Ducky folder on your Mac, then release its files on your server.";
 
 // Null returns to the repository of package.json.
 export const repositoryRequest = z.strictObject({

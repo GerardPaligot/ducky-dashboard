@@ -9,14 +9,29 @@ import { fileURLToPath } from "node:url";
 const homes = /(?<![\w.])\/(?:Users|home)\/([\w.-]+)/g;
 const addresses =
   /(?<![\d.])(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?![\d.]*\d)/g;
-const domains =
-  /(?:https?:\/\/|[\w.+-]@)([a-z\d-]+(?:\.[a-z\d-]+)+)|(?<![\w.\/@-])((?:[a-z\d-]+\.)+(?:com|net|org|fr|eu|io|dev|cloud))(?![\w(-]|\.\w)/gi;
+const privateIPv6 =
+  /(?<![\w:])(?:f[cd][\da-f]{2}|fe[89ab][\da-f])(?::[\da-f]{0,4}){2,7}(?![\w:])/gi;
+
+// After a scheme or a user, any ending counts. Alone, only these do, and those that are also
+// the name of a property in the code only after a quote. The private words find the others.
+const endings =
+  "com|net|org|fr|eu|io|dev|cloud|ai|co|me|uk|de|be|ch|es|it|nl|us|ca|lu|xyz|tech|online|page|blog|network|systems|lan|internal";
+const alsoProperties = "app|info|site|link|host|home";
+const domains = new RegExp(
+  [
+    String.raw`(?:[a-z][a-z\d+.-]*:\/\/|[\w.+-]@)([a-z\d-]+(?:\.[a-z\d-]+)+)`,
+    String.raw`(?<![\w.\/@-])((?:[a-z\d-]+\.)+(?:${endings}))(?![\w(-]|\.\w)`,
+    String.raw`(?<=["'\x60])((?:[a-z\d-]+\.)+(?:${alsoProperties}))(?![\w(-]|\.\w)`,
+  ].join("|"),
+  "gi",
+);
 
 // Nobody has these home folders.
 const invented = ["me", "sample", "somebody", "someone"];
 
-// Reserved for examples, also with any name in front.
-const examples = /(^|\.)(example\.com|example\.org|example|test|invalid)$/;
+// Reserved for examples, also with any name in front. The ID of an app has them reversed.
+const examples =
+  /(^|\.)(example\.com|example\.org|example|test|invalid)$|^com\.example\./;
 
 // The others that the project may name, and why.
 const allowed = {
@@ -61,11 +76,16 @@ function* filesIn(root) {
 }
 
 const some = (line, pattern, isWrong) =>
-  [...line.matchAll(pattern)].some((match) => isWrong(match[1] ?? match[2]));
+  [...line.matchAll(pattern)].some((match) =>
+    isWrong(match.slice(1).find((found) => found)),
+  );
 
 const rules = [
   ["a home folder", (line) => some(line, homes, (n) => !invented.includes(n))],
-  ["a private network address", (line) => some(line, addresses, () => true)],
+  [
+    "a private network address",
+    (line) => [addresses, privateIPv6].some((p) => some(line, p, () => true)),
+  ],
   [
     "a domain that is not in the list of scripts/private.mjs",
     (line) =>

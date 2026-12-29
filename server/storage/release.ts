@@ -180,14 +180,23 @@ export function otherServices(folder: string, commit: string) {
   return !!own && own !== installedServices(folder);
 }
 
-// `other` is for a repository that the Ducky folder may not have as its origin.
-export const servicesCommands = (
-  origin = "https://ducky.example.com",
-  other?: { repository: string; url: string },
-) => [
+// A repository that the Ducky folder may not have as its origin.
+type Other = { repository: string; url: string };
+
+// An update never changes the Ducky folder, whose scripts and templates the setup uses.
+const refreshFolder = (other?: Other) =>
   other
     ? `git fetch ${other.url} main && git switch --detach FETCH_HEAD && npm ci`
-    : "git switch main && git pull && npm ci",
-  `npm run remote:setup -- ${origin} user@server`,
+    : "git switch main && git pull && npm ci";
+
+export const gatewayCommands = (other?: Other) => [
+  refreshFolder(other),
+  "npm run remote:setup -- gateway",
+];
+
+// The setup knows the address and the server of today.
+export const servicesCommands = (other?: Other) => [
+  refreshFolder(other),
+  "npm run remote:setup",
   other ? `npm run release -- latest ${other.repository}` : "npm run release",
 ];

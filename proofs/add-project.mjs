@@ -799,8 +799,7 @@ const live = prove(async (tools) => {
 const workspaces = prove(async (tools) => {
   const { page, base, dialog, button, shot, narrow, fits } = tools;
   const root = "/work/fresh";
-  // The account lost this one, so it is no choice.
-  let chosen = "9";
+  let chosen;
   let refusal;
   const asked = [];
   await page.route("**/api/**", (route) => {
@@ -859,7 +858,8 @@ const workspaces = prove(async (tools) => {
   assert.deepEqual(asked, []);
   refusal = "The Asana workspace cannot change while a project uses it.";
   await place.selectOption("Another team");
-  await dialog.getByRole("alert").getByText(refusal).waitFor();
+  await dialog.locator("p.failed").getByText(refusal).waitFor();
+  await shot("workspaces-refused");
   refusal = undefined;
   await place.selectOption("Another team");
   await dialog.getByRole("button", { name: /^List of 2/ }).waitFor();

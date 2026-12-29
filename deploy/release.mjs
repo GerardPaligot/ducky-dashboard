@@ -45,6 +45,7 @@ import {
   readProgress,
   releaseRepository,
   servicePlist,
+  gatewayCommands,
   servicesCommands,
   updateLabel,
   writeProgress,
@@ -221,22 +222,21 @@ async function latestPassed(named) {
     console.log(
       `${short(main[0].commit)} is newer, but its CI ${{ pending: "is running", failed: "failed", none: "has no result" }[main[0].ci]}.`,
     );
+  const elsewhere =
+    other || !sameRepository(repository, ownRepository)
+      ? { repository, url: repositoryUrl(repository) }
+      : undefined;
   const services = installedServices(live);
   if (services && services !== found.services)
     throw new Problem(
       [
-        `${short(found.commit)} changes the macOS services. Nothing changed. Run these commands in the Ducky folder, with the address of your server:`,
-        ...servicesCommands(
-          readService().EnvironmentVariables?.DUCKY_PUBLIC_ORIGIN,
-          other || !sameRepository(repository, ownRepository)
-            ? { repository, url: repositoryUrl(repository) }
-            : undefined,
-        ),
+        `${short(found.commit)} changes the macOS services. Nothing changed. Run these commands in the Ducky folder:`,
+        ...servicesCommands(elsewhere),
       ].join("\n"),
     );
   const gateway = join(live, "current/deploy/gateway");
   if (existsSync(gateway) && gitId(gateway) !== found.gateway)
-    console.log(gatewayNote);
+    console.log([gatewayNote, ...gatewayCommands(elsewhere)].join("\n"));
   return fromGitHub(found.commit, found.date, repository);
 }
 

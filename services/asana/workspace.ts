@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Refusal } from "../../server/refusal.ts";
+import { cached } from "../../server/sources/cache.ts";
 import { type TasksReads, type Tools } from "../../server/sources/roles.ts";
 import { asana, gid, isMissing, namedResource } from "./api.ts";
 
@@ -30,10 +31,16 @@ export function openWorkspace({
   find(): Promise<string>;
 } {
   const given = () => process.env.DUCKY_ASANA_WORKSPACE;
-  const readPlaces = async () =>
-    list
-      .parse(await read(asana, ["workspaces", "list", "--opt-fields", "name"]))
-      .data.map(({ gid, name }) => ({ id: gid, name }));
+  // The form asks just before its search, which can need them too.
+  const readPlaces = cached(
+    async () =>
+      list
+        .parse(
+          await read(asana, ["workspaces", "list", "--opt-fields", "name"]),
+        )
+        .data.map(({ gid, name }) => ({ id: gid, name })),
+    300,
+  );
 
   // Undefined for a list that is gone. Without an answer, Ducky cannot tell.
   async function workspaceOf(key: string) {
@@ -57,16 +64,21 @@ export function openWorkspace({
   };
 
   async function search(places: Awaited<ReturnType<typeof readPlaces>>) {
+    const has = (id?: string) => places.some((place) => place.id === id);
     const saved = workspace.get();
-    if (saved) return saved;
-    if (places.length === 1) return places[0].id;
+    if (has(saved)) return saved;
+    // The only one is not saved, except over one that the account lost.
+    if (places.length === 1) {
+      if (saved) workspace.save(places[0].id);
+      return places[0].id;
+    }
     const found = new Set(
       (await Promise.all([...listsInDucky()].map(workspaceOf))).filter(
         (id) => id !== undefined,
       ),
     );
     const [id] = found;
-    if (found.size !== 1 || !places.some((place) => place.id === id)) return;
+    if (found.size !== 1 || !has(id)) return;
     workspace.save(id);
     return id;
   }

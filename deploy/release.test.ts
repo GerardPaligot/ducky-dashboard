@@ -876,7 +876,10 @@ echo "Failed test: a.test.ts · first"; echo "Failed test: b.test.ts · second";
     f.publish([two, "SUCCESS"], [one, "SUCCESS"]);
     const done = await f.run();
     assert.ok(done.ok, done.text);
-    assert.match(done.text, /remote:setup -- gateway/);
+    assert.match(
+      done.text,
+      /git pull && npm ci\nnpm run remote:setup -- gateway/,
+    );
     assert.equal(await f.page(), "two");
     assert.doesNotMatch((await f.run()).text, /gateway/);
   });

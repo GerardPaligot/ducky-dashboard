@@ -154,6 +154,49 @@ test("The choice can change until a project uses it", async () => {
   assert.equal(await w.find(), "2");
 });
 
+test("A saved workspace that the account lost is replaced", async () => {
+  // Nothing tells which one, so the owner chooses, also when a list is still in Ducky.
+  const w = world({ saved: "9", lists: { "project:7": "9" } });
+  const { chosen, fixed } = await w.list();
+  assert.deepEqual([chosen, fixed], [undefined, false]);
+  await w.choose("2");
+  assert.equal(await w.find(), "2");
+  // A list tells it, or there is only one.
+  const known = world({ saved: "9", lists: { "project:7": "2" } });
+  assert.equal((await known.list()).chosen, "2");
+  assert.equal(await known.find(), "2");
+  const single = world({ saved: "9", workspaces: [one] });
+  assert.equal((await single.list()).chosen, "1");
+  assert.equal(await single.find(), "1");
+});
+
+test("The form and its search ask for the workspaces once", async () => {
+  const w = world({ workspaces: [one] });
+  await w.list();
+  await w.find();
+  await w.list();
+  assert.equal(w.state.asked.length, 1);
+});
+
+test("The search follows a workspace that replaced a lost one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const searched: string[] = [];
+  let data = [one];
+  const sources = sourcesOf(async (_, args) => {
+    if (args[0] === "workspaces") return { data };
+    searched.push(args[args.indexOf("--workspace") + 1]);
+    return { data: [] };
+  });
+  await sources.readPlaces("asana");
+  t.mock.timers.tick(200_000);
+  await sources.searchTasks("asana", "App");
+  t.mock.timers.tick(200_000);
+  data = [two];
+  await sources.readPlaces("asana");
+  await sources.searchTasks("asana", "App");
+  assert.deepEqual(searched, ["1", "2"]);
+});
+
 test("A choice counts for the next search", async () => {
   const searched: string[] = [];
   const sources = sourcesOf(async (_, args) => {

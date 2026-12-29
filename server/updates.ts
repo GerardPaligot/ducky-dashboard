@@ -28,6 +28,7 @@ import {
   releaseDate,
   releaseRepository,
   servicePlist,
+  gatewayCommands,
   servicesCommands,
   updateLabel,
   writeProgress,
@@ -135,7 +136,6 @@ export function openUpdates({
   start = startJob,
   prepare = startPreparation,
   dbPath,
-  publicOrigin,
   folder = join(homedir(), ".ducky"),
   app = fileURLToPath(new URL("..", import.meta.url)),
 }: {
@@ -149,7 +149,6 @@ export function openUpdates({
   start?: (folder: string, args: string[]) => Promise<unknown>;
   prepare?: (folder: string, args: string[]) => Preparation;
   dbPath: string;
-  publicOrigin?: string;
   folder?: string;
   app?: string;
 }) {
@@ -270,6 +269,11 @@ export function openUpdates({
         : newer.slice(index).map((c) => [c.url ?? c.commit, c]),
     );
     const head = newer[0];
+    const from =
+      other || !sameRepository(repository, own)
+        ? { repository, url: urlOf(repository) }
+        : undefined;
+    const changesGateway = !!found && found.gateway !== gateway;
     return {
       live: { commit: live, date },
       held:
@@ -283,16 +287,12 @@ export function openUpdates({
           title,
           url,
         })),
-        gateway: found.gateway !== gateway,
+        gateway: changesGateway,
+        gatewayCommands: changesGateway ? gatewayCommands(from) : undefined,
         commands:
           found.services === installedServices(folder)
             ? undefined
-            : servicesCommands(
-                publicOrigin,
-                other || !sameRepository(repository, own)
-                  ? { repository, url: urlOf(repository) }
-                  : undefined,
-              ),
+            : servicesCommands(from),
         ready: isReady(folder, found.commit) || undefined,
       },
     };

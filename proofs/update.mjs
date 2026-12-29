@@ -35,6 +35,11 @@ try {
     page.getByText(text, { exact: false }).first().waitFor();
   const shot = (name) =>
     page.screenshot({ path: output + "/update-" + name + ".png" });
+  const comesFrom = (repository) =>
+    page
+      .locator(".row", { hasText: "Updates come from" })
+      .getByText(repository, { exact: true })
+      .waitFor();
   let status = { live, previous, offer, sending: 0 };
   let refusal;
   let online = true;
@@ -317,7 +322,10 @@ try {
   const commands = ["npm run remote:setup", "npm run release"];
   status = {
     live,
-    offer: { ...offer, gateway: true, commands },
+    offer: {
+      ...{ ...offer, gateway: true, commands },
+      gatewayCommands: ["npm run remote:setup -- gateway"],
+    },
     // The one of the offer before can still run.
     preparing: true,
     sending: 0,
@@ -344,7 +352,7 @@ try {
   assert.equal(await change.count(), 0);
   status = { live, repository: "example/ducky", sending: 0 };
   await page.reload();
-  await see("Updates come from example/ducky");
+  await comesFrom("example/ducky");
   await change.click();
   const name = dialog.getByLabel("Repository", { exact: true });
   assert.equal(await name.inputValue(), "example/ducky");
@@ -359,14 +367,17 @@ try {
   status = {
     ...{ live, previous, sending: 0 },
     ...{ repository: "sample/ducky", other: true },
-    offer: { ...offer, changes: [], date: "2026-01-01T10:00:00Z" },
+    offer: {
+      ...{ ...offer, changes: [], date: "2026-01-01T10:00:00Z" },
+      ...{ gateway: true, gatewayCommands: ["git fetch sample"] },
+    },
     held: { commit: id("d"), ci: "pending" },
   };
   await button("Change repository").click();
   await dialog.waitFor({ state: "detached" });
   const asked = ["/api/update/repository", { repository: "sample/ducky" }];
   assert.deepEqual(sent.splice(-2), [asked, asked]);
-  await see("Updates come from sample/ducky");
+  await comesFrom("sample/ducky");
   await see("The first version from sample/ducky");
   await see("no commit in common");
   await see("It is older than your version.");
@@ -382,6 +393,7 @@ try {
   await dialog
     .getByText("This is the first version from sample/ducky. It can run any")
     .waitFor();
+  await dialog.getByText("git fetch sample").waitFor();
   await shot("repository-confirm");
   await button("Confirm update").click();
   await dialog.waitFor({ state: "detached" });
@@ -404,7 +416,7 @@ try {
     });
   });
   await page.goto(device + "/#updates");
-  await see("Updates come from sample/ducky");
+  await comesFrom("sample/ducky");
   await button("Update").waitFor();
   // A newer version with a commit in common, whose changes are known.
   status = { ...status, offer };

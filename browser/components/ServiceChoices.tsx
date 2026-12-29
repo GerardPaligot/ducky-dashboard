@@ -216,11 +216,8 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
     // Also after a failure, because another page can have chosen.
     onSettled: () => found.refetch(),
   });
-  const { places = [], fixed, chosen: given } = found.data ?? {};
-  // One that the account lost is no choice any more.
-  const chosen =
-    !places.length || places.some((p) => p.id === given) ? given : undefined;
-  const asks = places.length > 1 && !(chosen && fixed);
+  const { places = [], fixed, chosen } = found.data ?? {};
+  const asks = places.length > 1 && !fixed;
   return {
     chosen,
     ready:
@@ -253,7 +250,9 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
               ))}
             </select>
             {choice.isError && (
-              <small role="alert">{choice.error.message}</small>
+              <p role="alert" className="failed">
+                {choice.error.message}
+              </p>
             )}
           </>
         )

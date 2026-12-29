@@ -40,6 +40,7 @@ function ChangeRepository() {
         <label>
           Repository
           <input
+            className="mb-1.5!"
             placeholder="owner/name"
             aria-invalid={!valid}
             aria-describedby="repository-hint"

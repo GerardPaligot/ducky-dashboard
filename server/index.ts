@@ -82,7 +82,6 @@ const services = {
     settings,
     limits,
     dbPath,
-    publicOrigin,
   }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);

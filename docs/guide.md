@@ -1542,7 +1542,9 @@ A request goes through these parts. `ducky.example.com` stands for your own name
 3. **The tunnel** listens on `127.0.0.1:4180` of the server. The Mac opens it.
 4. **The Mac** answers on its own port 4180, to paired devices only.
 
-5. Run the setup.
+To set it up:
+
+1. Run the setup.
 
    ```sh
    npm run remote:setup -- https://ducky.example.com user@server
@@ -1550,11 +1552,11 @@ A request goes through these parts. `ducky.example.com` stands for your own name
 
    It creates a dedicated SSH key and two macOS services, starts nothing, and prints the remaining steps. Connect to the server over SSH once before, so that its host key is known.
 
-6. On the server, choose one of the two:
+2. On the server, choose one of the two:
    - **With the gateway**, [write its files](#write-the-files-of-the-gateway), copy them to the server and start them with Docker Compose. Then forward `https://ducky.example.com` to the address that you gave as `--listen`.
    - **Without it**, forward the address to `127.0.0.1:4180` over HTTPS. Pass the public name as `Host`. When the Mac does not answer, return status 503, with an offline page for page requests. Ducky's own page then shows that the Mac is offline and recovers when it returns.
-7. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
-8. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
+3. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
+4. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
 The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
 
@@ -1617,7 +1619,9 @@ The terminal shows the details itself. If the Mac restarts during one of these c
 Two kinds of update need more:
 
 - **The macOS services change.** Ducky does not install this update, from the page or with `npm run release`, until you run the setup of that version. Both show the commands to run on your Mac. A rollback keeps the current services and tells you when the older version was made for others. After a change in `.env`, run the setup again too, then the release.
-- **The gateway changes.** The page and the terminal say so. If you use the gateway, run `npm run remote:setup -- gateway` in this folder on your Mac, after a `git pull`. Then copy the files to your server, if one of them says `written`.
+- **The gateway changes.** The page and the terminal say so. If you use the gateway, run the commands that they show in this folder on your Mac. Then copy the files to your server, if one of them says `written`.
+  - The first command brings this folder to the new version, because an update never changes it. With old templates, the files would say `same`. For a version from another repository, it is `git fetch https://github.com/owner/name.git main && git switch --detach FETCH_HEAD && npm ci`.
+  - The first time, also give `--folder`, `--listen` and `--allow`, as in [Write the files of the gateway](#write-the-files-of-the-gateway).
 
 ### Change where the updates come from
 
@@ -1628,7 +1632,7 @@ Two kinds of update need more:
 3. Ducky offers the latest version there that passed its CI, even if it is older than yours. It says that it is **the first version from** that repository, and does not prepare it in the background.
 4. Choose **Update**, and check the name in the confirmation. A version can run any code on your Mac. A paired device can confirm it too.
 
-Your database, projects, bots and paired devices stay, and **Return to the previous version** works as before. The next versions from there are normal updates.
+Your database, projects, bots and paired devices stay, and **Return to the previous version** works as before. The next versions from there are normal updates. There is one exception: a version from before this setting ignores it, and offers the updates of the repository in its own `package.json`.
 
 In the terminal, `npm run release` does not install the first version from another repository. Name it, as in `npm run release -- latest owner/name`. This does not change the repository that the page follows.
 

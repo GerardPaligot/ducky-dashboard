@@ -339,7 +339,13 @@ function createTasks({
       return data.map((p) => ({ id: p.gid, name: p.name, kind: "project" }));
     },
     places: {
-      list,
+      async list() {
+        const found = await list();
+        // It replaces one that the account lost.
+        if (found.chosen && found.chosen !== workspace.peek())
+          workspace.forget();
+        return found;
+      },
       async choose(id) {
         await choose(id);
         workspace.forget();

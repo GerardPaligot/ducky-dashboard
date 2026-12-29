@@ -60,10 +60,12 @@ const rules = {
     bad: [
       ...[ip(10, 0, 0, 1), ip(172, 16, 0, 1), ip(172, 31, 9, 9)],
       ...[ip(192, 168, 1, 2), ip(169, 254, 1, 1), ip(100, 64, 0, 1) + ":80"],
+      ...["--allow fd12" + ":3456::1", "[FC00" + "::1]:80", "fe80" + "::1%en0"],
     ],
     good: [
       ...["192.0.2.1", "198.51.100.2", "127.0.0.1", "172.32.0.1"],
       ...["100.128.0.1", "version 1.10.0.0.1"],
+      ...["2001:db8::1", "::1", "commit fd12", "fd12: a title"],
     ],
   },
   "a domain that is not in the list of scripts/private.mjs": {
@@ -71,6 +73,12 @@ const rules = {
       "https://" + domain("ducky", "somewhere", "co"),
       "user@" + domain("vps", "somewhere", "net"),
       "Open " + domain("somewhere", "fr") + ".",
+      ...["wss://", "ssh://"].map(
+        (s) => s + domain("vps", "somewhere", "zone"),
+      ),
+      ...["ai", "co", "me"].map((end) => "Open " + domain("somewhere", end)),
+      // Alone, this ending is also the name of a property.
+      `host: "${domain("ducky", "somewhere", "app")}"`,
       // The name in front of one that only counts alone.
       "https://" + domain("other", "github", "com"),
       "https://" + domain("notexample", "com"),
@@ -82,6 +90,7 @@ const rules = {
         "http://sample.test",
       ],
       ...["https://GitHub.com/a/b", "https://app.asana.com/0/1", "data.net()"],
+      ...["= project.services.app;", '"com.example.app"'],
     ],
   },
 };

@@ -201,6 +201,7 @@ test("An update lists the pull requests between the live version and the offer",
     ["Second", "First", "Pushed without a review"],
   );
   assert.equal(offer?.gateway, false);
+  assert.equal(offer?.gatewayCommands, undefined);
   assert.equal(offer?.commands, undefined);
   assert.deepEqual(held, { commit: id("5"), ci: "pending" });
 });
@@ -320,7 +321,14 @@ test("A change of the macOS services gives commands instead", async (t) => {
   );
   const { offer } = await f.status();
   assert.equal(offer?.gateway, true);
-  assert.match(offer!.commands!.join("\n"), /remote:setup[^]*npm run release/);
+  const refresh = "git switch main && git pull && npm ci";
+  // Without values, because the setup knows those of today.
+  assert.deepEqual(offer!.commands, [
+    ...[refresh, "npm run remote:setup", "npm run release"],
+  ]);
+  assert.deepEqual(offer!.gatewayCommands, [
+    ...[refresh, "npm run remote:setup -- gateway"],
+  ]);
   assert.deepEqual(f.prepared, []);
   const refused = await f.post("/api/update", {
     type: "update",
@@ -705,7 +713,10 @@ test("Settings that Ducky cannot read stop the updates, and not a return", async
 
 test("The commands for the macOS services name a repository that the folder may not have", async (t) => {
   const f = await world(t);
-  const changed = { oid: id("6"), state: "SUCCESS", services: id("8") };
+  const changed = {
+    ...{ oid: id("6"), state: "SUCCESS", services: id("8") },
+    gateway: id("9"),
+  };
   f.publish(changed, { oid: live });
   assert.equal(
     (await f.status()).offer!.commands![0],
@@ -716,7 +727,9 @@ test("The commands for the macOS services name a repository that the folder may 
   for (const from of [own, fork]) {
     f.comesFrom(from);
     await f.post(...follow(fork));
-    const [first, , last] = (await f.status()).offer!.commands!;
+    const { commands, gatewayCommands } = (await f.status()).offer!;
+    const [first, , last] = commands!;
+    assert.equal(gatewayCommands![0], first);
     assert.match(
       first,
       /^git fetch https:\/\/sample\.test\/sample\/ducky\.git /,

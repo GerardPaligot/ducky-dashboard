@@ -141,14 +141,16 @@ export function Version() {
               )}
               <Changes offer={offer} />
               {offer.gateway && (
-                <small className="waiting">{gatewayNote}</small>
+                <>
+                  <small className="waiting">{gatewayNote}</small>
+                  <pre>{offer.gatewayCommands?.join("\n")}</pre>
+                </>
               )}
               {offer.commands && (
                 <>
                   <small className="waiting">
                     This update changes the macOS services. Run these commands
-                    in the Ducky folder on your Mac, with the address of your
-                    server.
+                    in the Ducky folder on your Mac.
                   </small>
                   <pre>{offer.commands.join("\n")}</pre>
                 </>
@@ -193,7 +195,8 @@ export function Version() {
         {repository && (
           <div className="row">
             <span>
-              Updates come from <code>{repository}</code>
+              <b>Updates come from</b>
+              <small>{repository}</small>
             </span>
             {!remote && !run?.active && (
               <button

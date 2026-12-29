@@ -46,7 +46,10 @@ function ConfirmUpdate({ type }: Props) {
         or some minutes on a busy Mac. Running agents are not affected.
       </p>
       {type === "update" && status?.offer?.gateway && (
-        <p className="waiting">{gatewayNote}</p>
+        <>
+          <p className="waiting">{gatewayNote}</p>
+          <pre>{status.offer.gatewayCommands?.join("\n")}</pre>
+        </>
       )}
       {type === "rollback" &&
         (restores ? (
