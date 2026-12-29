@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { lastCheck } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { isHeld } from "../shared/improvements.ts";
-import { isLaunchBranch, launchBranch } from "../shared/launch.ts";
+import { isLaunchBranch } from "../shared/launch.ts";
 import {
   countFindings,
   fillLocal,
@@ -127,6 +127,7 @@ export function reviewedIn({
 }: Pick<Stores, "local" | "projects" | "workflows">) {
   // Only once some work is not on the code service, because this reads every workflow.
   let runs: Run[] | undefined;
+  let stillEarly: Run[] | undefined;
   return (sourceId: string, branch: string) => {
     runs ??= workflows.runs().filter((r) => r.next.local);
     const run = runs.find(
@@ -137,11 +138,10 @@ export function reviewedIn({
     );
     if (!run) {
       // The list leaves out one that was stopped once its task has a newer one.
-      const id = branch.slice(
-        launchBranch("").length,
-        launchBranch("").length + 36,
+      stillEarly ??= workflows.early();
+      const early = heldEarly(
+        stillEarly.find((r) => isLaunchBranch(r.id, branch)),
       );
-      const early = isLaunchBranch(id, branch) && heldEarly(workflows.run(id));
       return early ? { early } : undefined;
     }
     const findings = local.findings(run.id);
@@ -198,7 +198,7 @@ export function startsNow({
   projects,
   workflows,
 }: Pick<Stores, "projects" | "workflows">) {
-  const runs = workflows.runs().filter((r) => r.early && !r.early.end);
+  const runs = workflows.early();
   return (sourceId: string, branch: string) =>
     runs.find(
       (r) =>

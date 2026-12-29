@@ -1,6 +1,10 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { folderRepository } from "../services/none/index.ts";
+import { type Bot } from "./schema/bots.ts";
+import { type Workflow } from "./schema/workflows.ts";
+import { whyNoCodeWait } from "./workflows-steps.ts";
 import {
   continuesFrom,
   fillEarly,
@@ -8,7 +12,6 @@ import {
   startOf,
   startsAt,
   updatePrompt,
-  whyNotEarly,
 } from "./early.ts";
 
 const start = "a".repeat(40);
@@ -88,9 +91,27 @@ test("The message names at most 100 files, and how many more there are", () => {
 });
 
 test("Each project that cannot wait for code says why", () => {
-  const all = { hasCode: true, inDucky: true, reviewers: true };
-  assert.equal(whyNotEarly(all), undefined);
-  assert.match(whyNotEarly({ ...all, hasCode: false })!, /no code service/);
-  assert.match(whyNotEarly({ ...all, inDucky: false })!, /reviews on GitHub/);
-  assert.match(whyNotEarly({ ...all, reviewers: false })!, /Nobody reviews/);
+  const project = { repository: "example/app", sourceId: "/app" };
+  const reviewer = {
+    ...{ id: "r", sourceId: "/app", name: "Reviewer", kind: "reviewer" },
+  };
+  const why = (
+    more: Partial<Parameters<typeof whyNoCodeWait>[1]> = {},
+    of = project,
+  ) =>
+    whyNoCodeWait(of, {
+      inDucky: true,
+      bots: [reviewer] as unknown as Bot[],
+      workflows: [{ sourceId: "/app", on: true, review: ["r"] }] as Workflow[],
+      ...more,
+    });
+  assert.equal(why(), undefined);
+  assert.match(
+    why({}, { ...project, repository: folderRepository("/app") })!,
+    /no code service/,
+  );
+  assert.match(why({ inDucky: false })!, /reviews on GitHub/);
+  assert.match(why({ bots: [] })!, /Nobody reviews/);
+  const off = [{ sourceId: "/app", on: false, review: ["r"] }] as Workflow[];
+  assert.match(why({ workflows: off })!, /Nobody reviews/);
 });

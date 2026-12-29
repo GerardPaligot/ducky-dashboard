@@ -399,7 +399,9 @@ export function createPlanner(
   }
 
   const checkBefore = createStepCheck({ roadmaps, workflows }, checkCondition);
-  const { joinStart } = createJoining(services, { projects, workflows });
+  const { joinStart } = createJoining(services, {
+    ...{ designs, plans, projects, roadmaps, workflows },
+  });
 
   // The worktree starts from this Mac's copy of the default branch.
   async function prepare(
@@ -633,11 +635,9 @@ export function createPlanner(
         return wait(
           `The merge is not in the default branch on ${codeName(project.repository)} yet.`,
         );
-    const joined = verdict.early?.length
-      ? await joinStart(
-          ...([plan.id, verdict.early, main!, project, catalog] as const),
-        )
-      : {};
+    const joined = await joinStart(
+      ...([plan.id, verdict.early, main!, project, catalog] as const),
+    );
     if ("kind" in joined) return joined;
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return wait("Ducky is restarting for an update.");

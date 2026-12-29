@@ -221,3 +221,34 @@ test("After a squash, a merge would give a false conflict", async () => {
   const { paths } = await realGit.tryJoin(root, onto, head);
   assert.deepEqual(paths, ["line"]);
 });
+
+both(
+  "Two merged branches give a third one several common commits",
+  async (side) => {
+    const { git } = side;
+    const { root, main, at } = tasks(side);
+    const [a, b, task, other] = ["a", "b", "task", "other"].map(at);
+    const first = side.save(a, { "one.txt": "1\n" });
+    const second = side.save(b, { "deep/two.txt": "two\n" });
+    for (const tree of [task, other])
+      for (const commit of [first, second]) side.join(tree, commit);
+    const work = side.save(task, { new: "n\n" });
+    const latest = side.save(other, { "one.txt": "later\n" });
+    const joined = await git.tryJoin(root, latest, work);
+    const merged = await git.commitJoin(root, joined.tree, [latest, work]);
+    side.join(task, latest);
+    return {
+      paths: joined.paths,
+      files: await git.statusSince(root, main, merged),
+      own: await git.statusSince(root, latest, side.id(task)),
+    };
+  },
+  (found) => {
+    assert.deepEqual(found.paths, []);
+    assert.equal(found.files.length, 3);
+    assert.deepEqual(
+      found.own.map((f: { path: string }) => f.path),
+      ["new"],
+    );
+  },
+);

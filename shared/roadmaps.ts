@@ -59,11 +59,12 @@ const strictest = (after: After): After =>
 // could start before work that it needs.
 export function withoutStep<T extends Node>(steps: T[], key: string): T[] {
   const gone = steps.find((s) => s.key === key);
-  // Only a step that was approved for it can start from code that is not merged yet.
+  // Nobody checked that this step can start from the code of that one, which can block its
+  // task. So it needs the merge, unless it waited for that code itself.
   const inherited = (own: After): After =>
     (gone?.after ?? []).map((a) =>
       a.until === "code" &&
-      !own.some((o) => o.step === key && o.until === "code")
+      !own.some((o) => o.step === a.step && o.until === "code")
         ? { ...a, until: "merged" }
         : a,
     );
@@ -112,14 +113,6 @@ export const needsOwner = ({ kind }: StepState) =>
 
 export const isOver = ({ kind }: StepState) =>
   kind === "done" || kind === "left";
-
-// The steps whose merge another step waits for, at its start or before its pull request.
-export const mergesFirst = (steps: Pick<ShownStep, "key" | "after">[]) =>
-  new Set(
-    steps.flatMap((s) =>
-      s.after.filter((a) => a.until !== "finished").map((a) => a.step),
-    ),
-  );
 
 // The pull request of a step, and why Ducky does not merge it now. Nothing when the lists
 // of the code service do not hold it.

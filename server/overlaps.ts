@@ -337,6 +337,15 @@ async function findBase(trials: Trials, { tip, commits }: Base) {
   return base;
 }
 
+// The start of one of two tasks when it has the start of the other one too. Then both can
+// change the same code that is not merged yet, and the default branch would hide it.
+async function sharedStart(trials: Trials, works: Prepared[]) {
+  const [a, b] = works.map((w) => ("work" in w ? w.work.start : undefined));
+  if (!a || !b) return;
+  if (a === b || (await trials.contains(a, b))) return a;
+  if (await trials.contains(b, a)) return b;
+}
+
 async function compare(
   trials: Trials,
   { sides: [a, b], base }: Pair,
@@ -345,11 +354,12 @@ async function compare(
   const failed = (reason: string) => ({
     result: { kind: "failed" as const, reason },
   });
-  const commit = await findBase(trials, base);
-  if (!commit)
+  const latest = await findBase(trials, base);
+  if (!latest)
     return failed(
       `Ducky could not find ${base.name}, the base of ${a.branch}, on this Mac.`,
     );
+  const commit = (await sharedStart(trials, works)) ?? latest;
   const changes = await Promise.all(
     works.map((w) => "work" in w && trials.changes(commit, w.work)),
   );

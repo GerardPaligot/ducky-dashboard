@@ -8,13 +8,20 @@ import {
   updates,
   waiting,
   waits,
+  type EarlyWorld,
   type MergeWay,
 } from "./early.fixture.ts";
+import { dropStarts } from "./early.ts";
+import { endOf as updateEnd } from "./early-updates.ts";
 import { startRef } from "./git-joins.ts";
 import { found } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
+import { after, step } from "./roadmaps.fixture.ts";
+import { openStores } from "./storage/index.ts";
+import { openWorkflows } from "./storage/workflows.ts";
 import { uuid } from "./workflows.fixture.ts";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
@@ -283,4 +290,101 @@ test("The same start and update work with Orca", async (t) => {
   await updates(s);
   assert.equal(await two.where(), "waiting open");
   assert.deepEqual(await ownFiles(l, two.head()), ["two.ts"]);
+});
+
+const endOf = (l: EarlyWorld, id: string) => {
+  const store = openWorkflows(l.w.dbPath);
+  const { end } = store.run(id)!.early!;
+  store.close();
+  return end;
+};
+
+test("The files that had a conflict stay known after a solution by hand", async (t) => {
+  const s = await rival(t);
+  const { l, two, solve } = s;
+  await solve();
+  assert.equal((await resume(s)).status, 200);
+  await l.look();
+  assert.equal(await two.where(), "waiting open");
+  assert.equal(l.asked().length, 0);
+  assert.deepEqual(endOf(l, two.id)!.conflicts, ["both.ts"]);
+});
+
+test("They stay known when the bot solved them and the author is gone", async (t) => {
+  const s = await rival(t, conflictBot);
+  const { l, two, solve } = s;
+  const { ids } = (await two.shown()).updates!;
+  await solve();
+  l.w.state.agents = l.w.state.agents.filter((a) => a.id !== two.author);
+  l.w.end(l.w.agent(ids[0]));
+  await l.look();
+  assert.match(await two.where(), /^stopped update/);
+  assert.equal((await resume(s)).status, 200);
+  await l.look();
+  assert.deepEqual(endOf(l, two.id)?.conflicts, ["both.ts"]);
+});
+
+test("They stay known when the owner opens the pull request", async (t) => {
+  const { l, two } = await rival(t);
+  const early = openWorkflows(l.w.dbPath).run(two.id)!.early!;
+  const pull = { head: two.head() } as Parameters<typeof updateEnd>[3];
+  const below = { kind: "merged" as const, commits: [], main: two.head() };
+  const { conflicts, way } = updateEnd(early, below, undefined, pull);
+  assert.deepEqual([way, conflicts], ["pull", ["both.ts"]]);
+});
+
+for (const way of ["merge", "squash", "rebase"] as MergeWay[])
+  test(`After a ${way} of two earlier steps, the branch gets both`, async (t) => {
+    const l = await earlyWorld(t);
+    await l.run([
+      ...[step(1), step(2)],
+      step(3, { after: after(["step-1", "code"], ["step-2", "code"]) }),
+    ]);
+    const one = await l.code(1, { "one.ts": "one" });
+    const two = await l.code(2, { "two.ts": "two" });
+    const three = await l.task(3);
+    await three.write({ "three.ts": "three" }, "Third");
+    await three.ready();
+    await l.look();
+    await three.approved();
+    await one.approved();
+    await two.approved();
+    await l.land(1, way);
+    await l.look();
+    assert.equal(l.asked().length, 0);
+    assert.match(await three.where(), /merge of “Issue 2”\.$/);
+    await l.land(2, way);
+    await l.look();
+    const [message] = l.asked();
+    assert.match(message.prompt, way === "merge" ? /git merge/ : /git rebase/);
+    three.update();
+    l.w.end(three.author);
+    await l.look();
+    assert.equal(await three.where(), "waiting open");
+    assert.deepEqual(await ownFiles(l, three.head()), ["three.ts"]);
+    assert.throws(() => memory.id(l.w.root, startRef(three.id)));
+  });
+
+test("The start of a task goes with its worktree, and only then", async (t) => {
+  const { l, two, start } = await waiting(t);
+  const { root, dbPath } = l.w;
+  const stores = openStores(dbPath);
+  t.after(() => stores.close());
+  const kept = () => {
+    try {
+      return memory.id(root, startRef(two.id));
+    } catch {
+      return undefined;
+    }
+  };
+  const drop = () => dropStarts({ git }, stores, root);
+  // Nothing knows this one, as after a start that was refused.
+  await git.keepCommit(root, uuid(99), start);
+  await l.w.post("workflows", { type: "stop", id: two.id });
+  await drop();
+  assert.equal(kept(), start);
+  assert.throws(() => memory.id(root, startRef(uuid(99))));
+  rmSync(two.path, { recursive: true });
+  await drop();
+  assert.equal(kept(), undefined);
 });

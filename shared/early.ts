@@ -1,4 +1,4 @@
-import { codeName, codeOf } from "../services/index.ts";
+import { codeOf } from "../services/index.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type EarlySend, type EarlyStart } from "./schema/early.ts";
 import { taskLabel } from "./tasks.ts";
@@ -7,25 +7,6 @@ import { taskLabel } from "./tasks.ts";
 
 // A step never starts early from one that started early itself.
 export const earlyDepth = 1;
-
-// Why no step of a project can wait for the code of another one.
-export function whyNotEarly({
-  hasCode,
-  inDucky,
-  reviewers,
-}: {
-  hasCode: boolean;
-  // Whether its bots review in Ducky, and whether there is one.
-  inDucky: boolean;
-  reviewers: boolean;
-}) {
-  if (!hasCode)
-    return "This project has no code service, so nothing can wait for the code of a step.";
-  if (!inDucky)
-    return `This project reviews on ${codeName()}, so a step cannot wait for code that is not merged. Wait for the merge instead.`;
-  if (!reviewers)
-    return "Nobody reviews in this project, so Ducky does not know when the code is ready. Wait for the merge instead.";
-}
 
 // Where a new worktree starts.
 export function startOf(repository?: string) {

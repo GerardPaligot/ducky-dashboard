@@ -24,12 +24,15 @@ export const changes: Routes = ({
       const root = catalog.workspaces.get(agent.workspace?.id ?? "")?.root;
       const alone = catalog.sources.find((s) => s.project.id === root)?.alone;
       // The designer and the builder of a task share a worktree.
-      const there = projects
-        .allAssignments()
-        .filter((a) => a.workspaceId === agent.workspace?.id);
-      const [early] = [workflows.run, designs.get].flatMap((read) =>
-        there.flatMap((a) => read(a.requestId)?.early ?? []),
-      );
+      const early = [
+        ...workflows.early(),
+        // Once the builder started, only its run knows if the branch has the merged code.
+        ...designs.early().filter((d) => !workflows.run(d.build.requestId)),
+      ].find(
+        ({ id }) =>
+          agent.workspace &&
+          projects.assignment(id)?.workspaceId === agent.workspace.id,
+      )?.early;
       const known = { alone, early };
       const changes = await (
         file

@@ -20,6 +20,7 @@ import {
   raiseForWaits,
 } from "./format.ts";
 import { openLocal } from "./local.ts";
+import { openWorkflows } from "./workflows.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -146,4 +147,39 @@ test("What was said about a commit follows it to its new ID, and only for its ta
   store.moveCommits(uuid(1), moved);
   assert.deepEqual(commits(1), once);
   assert.equal(commits(2).join(""), "aaba-b");
+});
+
+test("Only a task without the merged code still counts as an early start", async (t) => {
+  const s = await waiting(t);
+  const { l, one, two } = s;
+  const store = openWorkflows(l.w.dbPath);
+  const ids = () => store.early().map((r) => r.id);
+  assert.deepEqual(ids(), [two.id]);
+  store.change(two.id, {
+    early: {
+      ...store.run(two.id)!.early!,
+      from: [uuid(1), one.id, uuid(2)].map((id) => ({
+        ...{ id, taskId: "example/app#1", title: '“Quoted” "title"' },
+        commit: "a".repeat(40),
+      })),
+    },
+  });
+  const before = store.run(two.id)!;
+  store.moveEarly(one.id, uuid(3));
+  const after = store.run(two.id)!;
+  assert.deepEqual(
+    after.early!.from.map((f) => f.id),
+    [uuid(1), uuid(3), uuid(2)],
+  );
+  after.early!.from[1].id = one.id;
+  assert.deepEqual(after, before);
+  store.change(two.id, {
+    early: {
+      ...before.early!,
+      end: {
+        ...{ at, onto: id("a"), commit: id("b"), way: "merge", conflicts: [] },
+      },
+    },
+  });
+  assert.deepEqual(ids(), []);
 });

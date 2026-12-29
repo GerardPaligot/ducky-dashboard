@@ -289,13 +289,13 @@ test("The changes of a task begin where its branch left the merged code", async 
   assert.equal(await startAt(other), base);
 });
 
-test("A branch is an early start only until it has the merged code", () => {
+test("An early start belongs to the branch of its launch, in its project", () => {
   const { early, project, root } = updating("squash");
   const at = (known: object, sourceId = root) =>
     startsNow({
       projects: { list: () => [project] },
       workflows: {
-        runs: () => [{ id: uuid(5), projectId: "app", early: known }],
+        early: () => [{ id: uuid(5), projectId: "app", early: known }],
       },
     } as unknown as Parameters<typeof startsNow>[0])(
       sourceId,
@@ -303,7 +303,6 @@ test("A branch is an early start only until it has the merged code", () => {
     );
   assert.equal(at(early), early);
   assert.equal(at(early, "/another"), undefined);
-  assert.equal(at({ ...early, end: {} }), undefined);
 });
 
 test("A merge counts only once this Mac has its commit", async () => {
@@ -336,7 +335,7 @@ test("A squash needs a replay, and the branch must lose the earlier code", async
   const u = updating("squash");
   assert.deepEqual(await u.read(), {
     ...{ head: u.head, isDone: false, lastBy: undefined },
-    reached: await memory.git.mergeBase(u.root, u.main, u.head),
+    ...{ reached: undefined, hadConflict: [] },
     next: { onto: u.latest(), way: "replay", conflicts: [] },
   });
   // Its agent merged instead, so the commits of the earlier task are still there.

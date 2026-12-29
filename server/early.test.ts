@@ -11,8 +11,17 @@ import { ask } from "./final.fixture.ts";
 import { found } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { leadBot } from "./roadmaps.fixture.ts";
+import { startRef } from "./git-joins.ts";
+import { uuid } from "./workflows.fixture.ts";
+import { worktreeRemoval } from "../shared/schema/worktrees.ts";
+import { folder } from "../testing/folder.ts";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout } from "node:timers/promises";
+
+const { git } = memory;
 
 test("A review reads only the files of its task, also when the default branch moved", async (t) => {
   const { l, two } = await started(t);
@@ -219,4 +228,41 @@ test("An earlier step that starts again is still the one to wait for", async (t)
   await l.land(1);
   await l.look();
   assert.equal(await two.where(), "waiting update");
+});
+
+test("Changes lists only the files of the task, before and after the merged code", async (t) => {
+  const s = await waiting(t);
+  const { l, one, two } = s;
+  const files = async (id: string) => {
+    const { body, status } = await l.w.get("changes?id=" + id);
+    assert.equal(status, 200, JSON.stringify(body));
+    return body.files.map((f: { path: string }) => f.path);
+  };
+  assert.deepEqual(await files(two.author), ["two.ts"]);
+  assert.deepEqual((await files(one.author)).sort(), ["both.ts", "one.ts"]);
+  await l.land(1, "merge");
+  await l.look();
+  await updates(s);
+  assert.equal(await two.where(), "waiting open");
+  assert.deepEqual(await files(two.author), ["two.ts"]);
+});
+
+test("The removal of a worktree takes the starts of the tasks that are over", async (t) => {
+  const { l, two, start } = await waiting(t);
+  const { root } = l.w;
+  const spare = join(folder("spare"), "spare");
+  memory.addWorktree(root, spare, { create: "spare", from: "origin/main" });
+  await git.keepCommit(root, uuid(99), start);
+  rmSync(spare, { recursive: true });
+  const { body } = await l.w.get("worktrees");
+  const row = body.worktrees.find((r: { id: string }) => r.id === spare);
+  const answer = await l.w.post("worktrees/remove", {
+    ...{ place: {}, worktrees: [worktreeRemoval.strip().parse(row)] },
+  });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  const left = async () =>
+    [...(await git.refs(root, [startRef("")])).keys()].join();
+  for (let i = 0; i < 100 && (await left()).includes(","); i++)
+    await setTimeout(20);
+  assert.equal(await left(), startRef(two.id));
 });

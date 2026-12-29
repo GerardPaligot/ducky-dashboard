@@ -153,7 +153,10 @@ export function createFollowing(
       isWaitedFor(until) ||
       (until === "merged" &&
         (isWaitedFor("code") ||
-          steps.some(({ launch }) => {
+          steps.some(({ after, launch }) => {
+            // Reads the runs of only those that could.
+            if (!after.some((a) => a.step === step.key && a.until === "code"))
+              return false;
             const { early } = workflows.run(launch.requestId) ?? {};
             return !early?.end && early?.from.some((f) => f.id === requestId);
           })));

@@ -245,13 +245,14 @@ function toUpdate(run: Run, facts: Facts): Decision | undefined {
   if (below === "unread") return still(run, step, noCode);
   if (below.kind !== "merged") return wait(step, below.note);
   const pull = openPull(facts);
-  if (pull) return { kind: "updated", end: endOf(below, undefined, pull) };
+  if (pull)
+    return { kind: "updated", end: endOf(early, below, undefined, pull) };
   if (!update || update === "unread") return still(run, step, unreadGit);
   const held = inTheWay(run, facts, step);
   if (held) return held;
   const { conflicts } = update.next;
   if (update.isDone && update.lastBy !== "fixer")
-    return { kind: "updated", end: endOf(below, update, undefined) };
+    return { kind: "updated", end: endOf(early, below, update, undefined) };
   if (update.lastBy && !update.isDone)
     return stop(
       step,

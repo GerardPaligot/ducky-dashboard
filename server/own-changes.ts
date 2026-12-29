@@ -44,13 +44,13 @@ export const ownWork = ({ early, local, next }: Run, commit: string) => ({
   stays: next.local?.stays,
 });
 
-// `git.contains` also answers false when Git fails.
+// Throws when Git fails, where `git.contains` answers false.
 export const isInside = async (
   git: Git,
   root: string,
   inner: string,
   commit: string,
-) => (await git.mergeBase(root, inner, commit)) === inner;
+) => !(await git.beyondRef(root, inner, commit));
 
 // Where the changes of this task begin, for this commit of its branch.
 export async function ownStart(

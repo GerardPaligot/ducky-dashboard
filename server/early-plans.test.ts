@@ -11,6 +11,7 @@ import { after, step, task } from "./roadmaps.fixture.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { misshaped } from "./roadmaps-shape.ts";
 import { plan } from "./designs.fixture.ts";
+import { openWorkflows } from "./storage/workflows.ts";
 import { uuid } from "./workflows.fixture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -330,4 +331,25 @@ test("With a design, the builder keeps the start of the designer", async (t) => 
   assert.match(starts(), /Fetch and merge nothing/);
   assert.doesNotMatch(starts(), /git merge --ff-only/);
   assert.deepEqual((await w.run(launchId)).updates, { ids: [] });
+  // Only the run of the builder knows when the branch has the merged code.
+  writeFileSync(join(tree, "own.ts"), "own");
+  const files = async () => {
+    const { body } = await w.get("changes?id=" + w.agent(launchId));
+    return body.files.map((f: { path: string }) => f.path);
+  };
+  assert.ok(!(await files()).includes("a.ts"));
+  const store = openWorkflows(w.dbPath);
+  t.after(() => store.close());
+  const { early } = store.run(launchId)!;
+  const base = await memory.git.mergeBase(w.root, "origin/main", start);
+  store.change(launchId, {
+    early: {
+      ...early!,
+      end: {
+        ...{ at: new Date().toISOString(), onto: base, commit: start },
+        ...{ way: "merge", conflicts: [] },
+      },
+    },
+  });
+  assert.ok((await files()).includes("a.ts"));
 });

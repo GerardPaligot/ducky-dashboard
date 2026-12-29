@@ -458,7 +458,7 @@ export function createRepositories() {
   };
 
   const joins = createJoins({
-    ...{ ask, commitOf, commonOf, countLines, find, history, idOf },
+    ...{ ask, commitOf, countLines, find, history, idOf },
     ...{ keepTree, treeOf },
     advance(cwd, id) {
       const { repo, place } = withFiles(cwd);

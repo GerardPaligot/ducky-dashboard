@@ -10,6 +10,8 @@ import { moveEarly } from "./early.ts";
 import { blockSince, raiseFormat, raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
+const startedEarly = "record ->> '$.early' IS NOT NULL";
+
 // The designs of the tasks, each with the copy that the owner approved.
 export function openDesigns(path: string) {
   const db = new DatabaseSync(path);
@@ -17,6 +19,7 @@ export function openDesigns(path: string) {
     CREATE TABLE IF NOT EXISTS designs (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS earlyDesigns ON designs(id) WHERE ${startedEarly};
   `);
   const parse = (row: Record<string, unknown>) =>
     design.parse(JSON.parse(z.string().parse(row.record)));
@@ -58,6 +61,12 @@ export function openDesigns(path: string) {
             GROUP BY json_extract(record, '$.taskId'))
           ORDER BY rowid DESC`,
         )
+        .all()
+        .map(parse),
+    // Every one that started from code that was not merged yet.
+    early: (): Design[] =>
+      db
+        .prepare(`SELECT record FROM designs WHERE ${startedEarly}`)
         .all()
         .map(parse),
     // Takes the place of the open ones of the task. The answer undoes it, for a launch

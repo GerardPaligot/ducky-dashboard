@@ -31,10 +31,12 @@ export type Below =
 // How its branch and the merged code fit together, once all of them are merged.
 export type Update = {
   head: string;
-  // Where the branch meets the default branch.
-  reached: string;
   // The branch has the merged code.
   isDone: boolean;
+  // Where it meets the default branch then.
+  reached?: string;
+  // Every file that had a conflict since the merges, also one that is solved now.
+  hadConflict: string[];
   // What the next message says, and who got the last one that started.
   next: Pick<EarlySend, "onto" | "way" | "conflicts">;
   lastBy?: EarlySend["by"];
@@ -205,11 +207,10 @@ export function createEarly(
       const sends = startedOf(early!, projects);
       const [first] = sends;
       const head = await git.commitAt(sourceId, "refs/heads/" + branch);
-      const reached = await git.mergeBase(sourceId, main, head);
       const way = first?.way ?? (await wayOf(sourceId, early!, main, head));
       const { start } = early!;
       const isDone =
-        head !== reached &&
+        !(await isInside(git, sourceId, head, main)) &&
         (await hasAll(sourceId, head, commits)) &&
         (way === "replay"
           ? !(await isInside(git, sourceId, start, head))
@@ -225,7 +226,10 @@ export function createEarly(
               )
             ).paths);
       return {
-        ...{ head, reached, isDone, lastBy: sends.at(-1)?.by },
+        ...{ head, isDone, lastBy: sends.at(-1)?.by },
+        // Before that, Git can have several, and none of them says something.
+        reached: isDone ? await git.mergeBase(sourceId, main, head) : undefined,
+        hadConflict: [...new Set([...(early!.conflicts ?? []), ...conflicts])],
         next: { onto: first?.onto ?? main, way, conflicts },
       };
     } catch {
@@ -278,7 +282,7 @@ export function createUpdates(
     { by, commit, next }: Extract<Decision, { step: "update" }>,
   ) {
     const { catalog, change, checkedAt, facts, now, run } = round;
-    const early = run.early!;
+    const early = workflows.run(run.id)!.early!;
     const started = startedOf(early, projects);
     const sourceId = sourceOf(run);
     // What the first one said about both sides stays true after a fix of its conflicts.
@@ -369,13 +373,14 @@ export function createUpdates(
 
 // The pull request that the owner opened gets the merged code from who fixes its conflicts.
 export const endOf = (
+  { conflicts = [] }: Early,
   { main }: Extract<Below, { kind: "merged" }>,
   update: Update | undefined,
   pull: Pull | undefined,
 ): End =>
   pull
-    ? { onto: main, commit: pull.head!, way: "pull", conflicts: [] }
+    ? { onto: main, commit: pull.head!, way: "pull", conflicts }
     : {
-        ...{ onto: update!.reached, commit: update!.head },
-        ...{ way: update!.next.way, conflicts: update!.next.conflicts },
+        ...{ onto: update!.reached!, commit: update!.head },
+        ...{ way: update!.next.way, conflicts: update!.hadConflict },
       };

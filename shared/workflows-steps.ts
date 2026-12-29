@@ -1,6 +1,6 @@
+import { codeName } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
 import { hasCode } from "./tasks.ts";
-import { whyNotEarly } from "./early.ts";
 import { pullAt } from "./links.ts";
 import {
   launchBranch,
@@ -252,11 +252,13 @@ export const whyNoCodeWait = (
     workflows,
   }: { bots?: Bot[]; inDucky: boolean; workflows?: Workflow[] },
 ) => {
+  if (!hasCode(project))
+    return "This project has no code service, so nothing can wait for the code of a step.";
+  if (!inDucky)
+    return `This project reviews on ${codeName()}, so a step cannot wait for code that is not merged. Wait for the merge instead.`;
   const workflow = followedBy(project, workflows);
-  return whyNotEarly({
-    ...{ hasCode: hasCode(project), inDucky },
-    reviewers: workflow.on && botsAt("review", workflow, bots).length > 0,
-  });
+  if (!workflow.on || !botsAt("review", workflow, bots).length)
+    return "Nobody reviews in this project, so Ducky does not know when the code is ready. Wait for the merge instead.";
 };
 
 // The steps that follow a launch, as the form shows them and the server checks them.

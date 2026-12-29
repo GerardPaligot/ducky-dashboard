@@ -110,6 +110,14 @@ export function createHere(
     if (isMerged && !pull && !unsent.length)
       found.early!.update = await readUpdate(run, below, project, branch!);
     const { update } = found.early ?? {};
+    // Once it is solved, Git does not tell any more.
+    if (
+      typeof update === "object" &&
+      update.hadConflict.length > (early!.conflicts?.length ?? 0)
+    )
+      workflows.change(run.id, {
+        early: { ...early!, conflicts: update.hadConflict },
+      });
     const last = local.sends?.at(-1);
     if (!pull && !stays)
       found.opening = await openingByHand(run, code, catalog);

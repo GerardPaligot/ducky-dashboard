@@ -629,6 +629,35 @@ test("A task that started early overlaps only with its own changes", async (t) =
   assert.deepEqual(await found(), both);
 });
 
+test("Two tasks that started from the same code can change it in two ways", async (t) => {
+  const f = repository();
+  const first = f.commit("a", { "new.txt": text({}) });
+  const later = f.commit("a", { "other.txt": "from a\n" });
+  const s = start(t, f);
+  s.state.agents = [agentIn(f, "b"), agentIn(f, "c")];
+  const early = (commit: string) => ({
+    ...{ start: commit, depth: 1 },
+    from: [
+      { id: crypto.randomUUID(), taskId: issue("a"), title: "Task", commit },
+    ],
+  });
+  const found = async () => summary(await s.compared());
+  for (const [one, two] of [
+    [first, first],
+    [first, later],
+    [later, first],
+  ]) {
+    git(f.tree("b"), "reset", "-q", "--hard", one);
+    git(f.tree("c"), "reset", "-q", "--hard", two);
+    s.state.early = { b: early(one), c: early(two) };
+    f.commit("b", { "new.txt": text({ 3: "from b" }) });
+    f.commit("c", { "new.txt": text({ 9: "from c" }) });
+    assert.deepEqual(await found(), []);
+    f.commit("c", { "new.txt": text({ 3: "from c" }) });
+    assert.deepEqual(await found(), ["b c: new.txt"]);
+  }
+});
+
 test("The snapshot of the page has the overlaps", async (t) => {
   const f = fixture();
   const other = join(f.tree, "..", "other");

@@ -44,7 +44,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 1. `whyNoCodeWait` in `shared/workflows-steps.ts` says why a project cannot have this wait, for the page, the server and the lead. `whyMerged` in `server/roadmaps-prepare.ts` refuses it for two tasks that block each other, at the proposal and again at the approval.
 2. `checkBefore` in `server/plans-steps.ts` gives the steps whose code is needed in `early`, beside `commits`. A step that started early counts only once it is merged: `earlyDepth` in `shared/early.ts` is 1.
 3. `joinStart` in `server/early.ts` finds the commit to start from. It takes the last commit of the branch, or the reviewed one while an agent works there. Several branches are joined with `tryJoin` and `commitJoin` of `server/git-joins.ts`, without a checkout. A conflict starts nothing, and the step waits for the merges.
-4. `keepCommit` holds that commit with a reference below `refs/ducky/early/`, so Git cannot remove it. `finish` drops it.
+4. `keepCommit` holds that commit with a reference below `refs/ducky/early/`, so Git cannot remove it. `finish` drops it. `dropStarts` drops those of the tasks that are over, after the removal of a worktree and before each early start.
 5. `fillEarly` changes the prompt just before the start. It says which code the worktree has. With a design, the builder gets the start of the designer.
 6. `run.early` has the start, the depth and `from`, the launches below it. [The review](reviews.md#a-start-from-code-that-is-not-merged-yet) and the step `update` read it. A **Try again** of the earlier step gives it new IDs, and `moveEarly` puts them there.
 7. The first plan with such a wait raises the format of the database to 28, because an older release cannot read it.

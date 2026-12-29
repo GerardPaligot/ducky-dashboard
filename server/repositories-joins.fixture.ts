@@ -24,7 +24,6 @@ export function createJoins<F extends Found>({
   advance,
   ask,
   commitOf,
-  commonOf,
   countLines,
   find,
   history,
@@ -36,7 +35,6 @@ export function createJoins<F extends Found>({
   advance(cwd: string, id: string): void;
   ask<T>(name: string, cwd: string, answer: () => T): Promise<T>;
   commitOf(objects: Objects, id: string): Commit;
-  commonOf(objects: Objects, a: string, b: string): string | undefined;
   countLines(
     repo: Repository,
     was?: Entry,
@@ -90,8 +88,20 @@ export function createJoins<F extends Found>({
     if (paths.length) throw Error("conflict in " + paths.join(", "));
     return tree;
   };
-  const baseOf = (repo: Repository, a: string, b: string) =>
-    commonOf(repo, a, b) ?? unknown("a merge without a common commit");
+  // Two merged branches give several common commits. Git merges these first.
+  function baseOf(repo: Repository, a: string, b: string): string {
+    const inA = history(repo, a);
+    const common = [...history(repo, b)].filter((id) => inA.has(id));
+    const best = common.filter(
+      (id) => !common.some((c) => c !== id && history(repo, c).has(id)),
+    );
+    if (!best.length) unknown("a merge without a common commit");
+    return best.reduce((one, two) => {
+      const { paths, tree } = joined(repo, baseOf(repo, one, two), one, two);
+      if (paths.length) unknown("a merge whose common commits conflict");
+      return keep(repo, { tree, parents: [one, two], at: 1 });
+    });
+  }
 
   // Every author has the same address there.
   const markOf = ({ at, message = "" }: Commit) =>

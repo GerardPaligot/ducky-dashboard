@@ -43,6 +43,9 @@ export const early = z.object({
       }),
     )
     .optional(),
+  // The files that had a conflict with the merged code. They stay after a solution by hand,
+  // which leaves nothing in `sends`.
+  conflicts: z.array(text).optional(),
   // Present once the branch has the merged code. `onto` is where it meets the default branch,
   // which can have newer commits. Only for "pull" it is the latest commit.
   end: z
