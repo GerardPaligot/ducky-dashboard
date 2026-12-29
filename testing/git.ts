@@ -2,6 +2,8 @@
 // tests Git itself, or protects work from being lost. See "Git in the tests" in
 // .agents/docs/quality.md.
 export const withGit: Record<string, string> = {
+  "deploy/release-repository.test.ts":
+    "releases a commit of another repository",
   "deploy/release.test.ts": "releases a commit of a repository",
   "server/changes.test.ts": "reads the changes of an agent as Git writes them",
   "server/cleanup.test.ts": "removes worktrees without losing work",
