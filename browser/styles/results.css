@@ -145,13 +145,6 @@ a.result-link {
   color: var(--dim);
   vertical-align: bottom;
 }
-.reviewers thead [scope="colgroup"] {
-  padding-bottom: 0;
-  color: var(--mid);
-  font-weight: 560;
-  text-align: center;
-  white-space: nowrap;
-}
 .reviewers .time {
   white-space: nowrap;
 }
@@ -171,18 +164,153 @@ a.result-link {
   background: var(--card);
   text-align: left;
 }
-.reviewers th button {
-  padding: 2px 0;
+.found-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+  color: var(--mid);
+  font-size: 12px;
 }
-.reviewers th button:hover {
+.found-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.found-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--kind);
+}
+:is(.found-legend, .found-bar) {
+  & .bug {
+    --kind: var(--red);
+  }
+  & .test {
+    --kind: var(--sky);
+  }
+  & .improvement {
+    --kind: var(--orange);
+  }
+  & .none {
+    --kind: var(--dim);
+  }
+  /* A border would make a short part longer than its number. */
+  & .unjudged {
+    --kind: none;
+    box-shadow: inset 0 0 0 1px var(--dim);
+  }
+}
+.found-bar {
+  display: flex;
+  height: 10px;
+  margin-block: 4px 6px;
+}
+.found-bar > * {
+  --gap: min(2px, 30%);
+  flex: none;
+  cursor: pointer;
+}
+/* The gap is a piece of the part, so the bar keeps its length. */
+.found-bar > :not(.unjudged) {
+  background: linear-gradient(
+    to right,
+    var(--kind) calc(100% - var(--gap)),
+    transparent 0
+  );
+}
+.found-bar > :last-child {
+  --gap: 0px;
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
+}
+.found-bar > :first-child {
+  border-start-start-radius: 3px;
+  border-end-start-radius: 3px;
+}
+.compared {
+  width: 100%;
+  margin-bottom: 12px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--mid);
+  font-size: 12px;
+}
+.compared :is(th, td) {
+  padding: 9px 10px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.compared thead th {
+  color: var(--dim);
+}
+.compared thead th:nth-child(1) {
+  width: 25%;
+}
+.compared thead th:nth-child(3) {
+  width: 16%;
+}
+.compared thead th:nth-child(4) {
+  width: 21%;
+}
+.compared :is(.reviewer, .few) > * {
+  border-top: 1px solid var(--stroke);
+}
+.compared .few th {
+  color: var(--orange);
+  font-weight: 560;
+}
+.compared .remarks td {
+  padding-top: 0;
+}
+.compared b {
+  color: var(--text);
+  font-weight: 560;
+}
+.compared small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+.compared th button {
+  padding: 0;
+}
+.compared th button:hover {
   background: none;
   text-decoration: underline;
 }
-.reviewers .few th small.waiting {
-  color: var(--orange);
+.compared .part-name {
+  display: none;
 }
-.reviewers .few td {
-  color: var(--dim);
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+:is(.counts, .orphans) .finding-count {
+  min-width: 0;
+  margin-inline: -3px;
+  padding: 0 3px;
+  white-space: nowrap;
+}
+:is(.counts, .orphans) .finding-count:focus-visible,
+.compared th button:focus-visible {
+  outline-offset: 1px;
+}
+.orphans {
+  margin-bottom: 12px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.orphans .finding-count {
+  margin-right: 0;
+}
+.orphans .finding-list {
+  margin-top: 6px;
 }
 .shown-findings {
   padding: 12px 14px 0;
@@ -328,6 +456,45 @@ a.result-link {
   }
   .project-results .panel {
     padding: 12px;
+  }
+  .compared {
+    display: block;
+    position: relative;
+  }
+  .compared :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .compared thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .compared .reviewer {
+    padding-block: 5px;
+    border-top: 1px solid var(--stroke);
+  }
+  .compared .reviewer > * {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 0 10px;
+    padding-block: 5px;
+    border: 0;
+  }
+  /* The room for a finger does not move the text away from its line. */
+  .counts {
+    row-gap: 14px;
+  }
+  .counts .finding-count {
+    margin-block: -7px;
+  }
+  .found-bar {
+    margin-bottom: 12px;
+  }
+  .compared .part-name {
+    display: block;
+    color: var(--dim);
   }
 }
 /* The name of a branch is often wider than a phone. */

@@ -392,6 +392,51 @@ export function broughtIn(
   };
 }
 
+export type Reviewer = {
+  botId: string;
+  own: BotResults;
+  total: number;
+  judged: ResultFinding[];
+  // Not one that nobody judged, which `own.only` can have when its own bot did the check.
+  only: ResultFinding[];
+  // At least one of its reviews started in these days, and ended.
+  worked: boolean;
+};
+
+// The reviewers to compare, and those with too few pull requests. The one that found the
+// most real bugs is first, then missing tests decide, then all its findings.
+export function compareReviewers(
+  results: Results,
+  {
+    days,
+    now = Date.now(),
+    projectId,
+  }: { days?: ResultDays; now?: number; projectId?: string } = {},
+) {
+  const all = reviewersIn(results, projectId)
+    .map((botId): Reviewer => {
+      const own = resultsOf(results, botId, { days, now, projectId });
+      const { ends, unjudged } = own;
+      const judged = importance.options.flatMap((id) => own.importance[id]);
+      return {
+        ...{ botId, own, judged, total: judged.length + unjudged.length },
+        only: own.only.filter((f) => f.importance),
+        worked: ends.finished + ends.failed + ends.stopped + ends.unsure > 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.own.importance.bug.length - a.own.importance.bug.length ||
+        b.own.importance.test.length - a.own.importance.test.length ||
+        b.total - a.total,
+    );
+  const isCompared = ({ own }: Reviewer) => isEnough(own.pulls.length);
+  return {
+    enough: all.filter(isCompared),
+    few: all.filter((r) => !isCompared(r)),
+  };
+}
+
 // The instructions that a bot had, the latest first, and since when. With them, the results
 // before and after a change can be compared.
 export function versionsOf({ steps }: Results, botId: string) {

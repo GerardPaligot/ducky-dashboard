@@ -5,6 +5,7 @@ import { folderRepository } from "../services/none/index.ts";
 import { noCost, periodOf, type Spent } from "./costs.ts";
 import {
   broughtIn,
+  compareReviewers,
   costOfBot,
   coversLast,
   decisionsIn,
@@ -199,6 +200,81 @@ test("A bot that only skipped is a reviewer, and a problem counts for who review
   assert.equal(resultsOf(found, first, { now }).causes.length, 3);
   // It did not read that one.
   assert.equal(resultsOf(found, second, { now }).causes.length, 0);
+});
+
+// `count` reviews of a bot in pull requests of its own, the first one with these findings.
+const reviewed = (n: number, count: number, ...values: string[]) => {
+  const steps = Array.from({ length: count }, (_, i) =>
+    review(uuid(n), n * 100 + i),
+  );
+  const findings = values.map((value, i) =>
+    finding(`${n}-${i}`, steps[0], {
+      ...(value && { importance: value as "bug", problem: `${n}-${i}` }),
+    }),
+  );
+  return { steps, findings };
+};
+
+const compared = (parts: ReturnType<typeof reviewed>[], options = {}) =>
+  compareReviewers(
+    of({
+      steps: parts.flatMap((p) => p.steps),
+      findings: parts.flatMap((p) => p.findings),
+    }),
+    { now, ...options },
+  );
+
+const idsOf = (list: { botId: string }[]) => list.map((r) => r.botId);
+
+test("The reviewers with enough pull requests come first, each part with the most real bugs first", () => {
+  const { enough, few } = compared([
+    // Without a finding, then with the most findings, but no missing test.
+    reviewed(1, 22),
+    reviewed(2, 20, "bug", "none", "none", "none", ""),
+    // Its findings decide, also one that nobody judged. Then its missing test, then its bugs.
+    reviewed(3, 20, "bug", "test", "none"),
+    reviewed(4, 20, "bug", "test", "none", ""),
+    reviewed(5, 20, "bug", "bug"),
+    // One pull request is missing.
+    reviewed(6, 19, "test"),
+    reviewed(7, 19, "bug", "bug", "bug"),
+  ]);
+  assert.deepEqual(idsOf(enough), [5, 4, 3, 2, 1].map(uuid));
+  assert.deepEqual(idsOf(few), [7, 6].map(uuid));
+  const { judged, total, worked } = enough.at(-1)!;
+  assert.deepEqual([judged.length, total, worked], [0, 0, true]);
+});
+
+test("A reviewer alone with a problem that nobody judged does not count it", () => {
+  const step = review(first, 1);
+  const { few } = compareReviewers(
+    of({
+      steps: [step, review(second, 2, { end: "skipped" })],
+      findings: [
+        finding("1", step, { importance: "bug", problem: "1" }),
+        // Its own bot did the final check.
+        finding("2", step, { problem: "2" }),
+        finding("3", step),
+      ],
+    }),
+    { now },
+  );
+  const [a, b] = few;
+  assert.deepEqual([a.judged.length, a.total, a.only.length], [1, 3, 1]);
+  assert.deepEqual([a.worked, b.worked], [true, false]);
+});
+
+test("Only the reviews of the project and of these days are compared", () => {
+  const { steps, findings } = reviewed(1, 20, "bug");
+  const other = steps.map((s) => ({ ...s, projectId: uuid(8) }));
+  assert.equal(compared([{ steps, findings }], { days: 30 }).enough.length, 1);
+  const old = steps.map((s) => ({ ...s, startedAt: ago(40) }));
+  const { few } = compared([{ steps: old, findings }], { days: 30 });
+  assert.deepEqual([few[0].total, few[0].worked], [0, false]);
+  const about = { projectId: project };
+  assert.deepEqual(compared([{ steps: other, findings }], about), {
+    ...{ enough: [], few: [] },
+  });
 });
 
 test("A question is not work, and an end that nobody saw has no time", () => {
