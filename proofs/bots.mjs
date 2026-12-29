@@ -130,6 +130,17 @@ await proveDemo(async (demo) => {
     .waitFor();
   await map.getByText("sample-owner will post the comments").nth(1).waitFor();
   await views("suggested", map);
+  // On a large screen too, the Architect is under the Reviewer.
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const [reviewer, architect] = await Promise.all(
+    ["Reviewer", "Architect"].map((name) =>
+      map.getByRole("group", { name, exact: true }).boundingBox(),
+    ),
+  );
+  assert.equal(architect.x, reviewer.x);
+  assert(architect.y > reviewer.y);
+  await shot("suggested-large");
+  await wide();
   await button("Create all three").click();
   await rows.nth(2).waitFor();
   assert.deepEqual(await rows.locator("b").allInnerTexts(), [

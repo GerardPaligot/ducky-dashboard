@@ -649,9 +649,11 @@ On a pull request, an **Architect** reviews three parts: the architecture, the s
 | **Simplicity**    | Code that can go: a duplicate, unused code, a layer with one use, or an option that nobody asked for. The largest first. | 3       |
 | **Documentation** | A text that the change makes wrong, then what a user or a developer misses. One finding for each file, none about style. | 5       |
 
-Each finding shows its part. A secret does not count in the limit. The agent keeps the findings over a limit in its answer, and its [report](#read-the-reports-of-the-bots) says how many there are for each part.
+Each finding shows its part. A secret does not count in the limit. The agent keeps the findings over a limit in its answer. In a workflow, its [report](#read-the-reports-of-the-bots) also says how many it left out for each part.
 
-**When another bot has a part.** In a workflow with a **Simplifier**, the Architect leaves the simplicity to it. With a **Documenter**, it leaves the documentation. If you leave one of them out for a task, the Architect reviews its part there. You often need only the Architect. **Workflow** then says which parts it also reviews, and one button takes the other bots out of the reviews. They stay in the team.
+It never proposes to remove a behaviour that the task asks for, the handling of an error, a security or accessibility rule, or the only test of a behaviour. Each finding about simplicity says what to remove, what to use instead and about how many lines go away.
+
+**When another bot has a part.** In a workflow with a **Simplifier**, the Architect leaves the simplicity to it. With a **Documenter**, it leaves the documentation. If you leave one of them out for a task, the Architect reviews its part there. A bot that its [rule](#skip-a-reviewer-that-the-change-does-not-need) skips keeps its part, so nobody reviews that part for this pull request. You often need only the Architect. **Workflow** then says which parts it also reviews, and one button takes the other bots out of the reviews. They stay in the team.
 
 - Keep a [Simplifier](#simplify-code) when each removal must be tried before it is reported. The Architect does not run the code. The bot that corrects its finding runs the checks after the removal, and refuses the finding if one fails.
 - Keep a [Documenter](#write-and-review-the-documentation) in a project whose main product is its documentation.
@@ -1941,7 +1943,7 @@ Open a project and choose **Results**. At the end, **What the reviewers bring** 
 - **Pull requests** counts those that it reviewed, once each. **Comments** counts what it wrote there.
 - **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer**, **Not known** and **Nobody asked for it**, for the improvements that you left to read, appear only when there are some. **Comments** is always the sum of these columns.
 - Select a number to see its comments, each with a link to GitHub.
-- An **Architect** also has a line for each [part](#review-the-architecture) with comments. **Without a part** has the comments from before the parts. Its own line is always the sum.
+- An **Architect** also has a line for each [part](#review-the-architecture) with comments. **Without a part** has the comments that name none, such as those from before the parts. Its own line is always the sum.
 - An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
 - The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count as comments.
 - If Ducky counts for less than these days, the page says since when.
