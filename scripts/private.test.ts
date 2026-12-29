@@ -77,8 +77,8 @@ const rules = {
         (s) => s + domain("vps", "somewhere", "zone"),
       ),
       ...["ai", "co", "me"].map((end) => "Open " + domain("somewhere", end)),
-      // Alone, this ending is also the name of a property.
-      `host: "${domain("ducky", "somewhere", "app")}"`,
+      // Alone, these endings are also the names of properties.
+      ...["app", "page"].map((end) => `"${domain("ducky", "somewhere", end)}"`),
       // The name in front of one that only counts alone.
       "https://" + domain("other", "github", "com"),
       "https://" + domain("notexample", "com"),
@@ -91,6 +91,9 @@ const rules = {
       ],
       ...["https://GitHub.com/a/b", "https://app.asana.com/0/1", "data.net()"],
       ...["= project.services.app;", '"com.example.app"'],
+      ...["page", "online", "network", "internal"].map(
+        (name) => `(demo.${name});`,
+      ),
     ],
   },
 };

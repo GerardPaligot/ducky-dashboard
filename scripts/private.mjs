@@ -15,8 +15,9 @@ const privateIPv6 =
 // After a scheme or a user, any ending counts. Alone, only these do, and those that are also
 // the name of a property in the code only after a quote. The private words find the others.
 const endings =
-  "com|net|org|fr|eu|io|dev|cloud|ai|co|me|uk|de|be|ch|es|it|nl|us|ca|lu|xyz|tech|online|page|blog|network|systems|lan|internal";
-const alsoProperties = "app|info|site|link|host|home";
+  "com|net|org|fr|eu|io|dev|cloud|ai|co|me|uk|de|be|ch|es|it|nl|us|ca|lu|xyz|tech|blog|systems|lan";
+const alsoProperties =
+  "app|info|site|link|host|home|page|online|network|internal";
 const domains = new RegExp(
   [
     String.raw`(?:[a-z][a-z\d+.-]*:\/\/|[\w.+-]@)([a-z\d-]+(?:\.[a-z\d-]+)+)`,
