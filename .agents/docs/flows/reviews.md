@@ -44,7 +44,7 @@ A reviewer that the owner starts later waits for whoever fixes the findings, and
 
 - `shared/schema/finding-kinds.ts` has the kinds, and `shared/finding-kinds.ts` the rules that `launch` adds after the approved prompt of each use that reviews. So the approved prompts and their limits do not change. `kinds` in the launch record says that its agent got the rules. A review without it can still send findings without a kind, and these are corrected as bugs.
 - A bug needs a `proof`, with one of three ways. A secret is always a bug, and needs none. `problemsOfFinding` says what is wrong, for a review in Ducky and for a [report](workflows.md#the-reports).
-- `corrects` of `reviewPlaces` is the choice of the checkout, and `corrects` of the run the one of the task. It is copied at the start, or at the approval of a design or of a step of a plan. Absent means all. Never ask the setting for a run.
+- `corrects` of `reviewPlaces` is the choice of the checkout, and `corrects` of the run the one of the task. It is copied at the start, also of a design, or at the approval of a step of a plan. Absent means all. Never ask the setting for a run.
 - With `bugs`, `server/reviews.ts` stores `toRead` on each improvement. `isHeld` is true until `askedAt` or an answer. A held one is not in `open`, so it holds back nothing: no message, no pull request and no merge.
 - `POST /api/workflows` with `improve` sends the chosen ones. In Ducky, it sets `askedAt`, and the usual `fix` does the rest. On GitHub, see [the improvements in the text of a review](findings.md#improvements-on-github).
 - The proof goes away with the texts. An older release ignores the new fields and shows a held one as open, so the format does not change.

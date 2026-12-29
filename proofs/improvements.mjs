@@ -51,6 +51,7 @@ await proveDemo(async (demo) => {
   const sent = list.getByText("Sent to the author", { exact: true });
   const send = dialog.getByRole("button", { name: /^Send to the author/ });
   const comments = dialog.locator("[data-line=comments] > summary");
+  const opened = dialog.locator("[data-line=comments] > :not(summary)");
   const kinds =
     "1 bug corrected · 1 missing test corrected · 3 improvements to read";
 
@@ -71,7 +72,15 @@ await proveDemo(async (demo) => {
     await visit("projects/songs/tasks/example%2Fsongs%2367");
     await openLine("Review comments");
     await comments.getByText(kinds).waitFor();
+    // A phone cuts the closed line, so the open one says it whole.
+    const whole = opened.getByText(kinds, { exact: true });
+    await whole.waitFor({ state: phone ? "visible" : "hidden" });
     await items.nth(2).waitFor();
+    // What was corrected comes before what is only to read.
+    const tops = await Promise.all(
+      [findings, list].map(async (at) => (await at.boundingBox()).y),
+    );
+    assert(tops[0] < tops[1]);
     assert.equal(await items.count(), 3);
     assert.equal(await findings.locator("> li").count(), 2);
     await findings.getByText("Bug", { exact: true }).waitFor();

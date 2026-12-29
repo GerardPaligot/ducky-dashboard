@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { countFindings, secretNote, unansweredIn } from "../shared/local.ts";
 import { type Run, type WorkflowRequest } from "../shared/schema/workflows.ts";
 import { resumedState } from "../shared/workflows-runs.ts";
+import { wasCorrected } from "./improvements.ts";
 import { failedNote } from "./local.ts";
 import { ok, refuse } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
@@ -50,7 +51,10 @@ export function followFix(run: Run, facts: Facts): Decision {
   if (held) return held;
   if (turns.fix.kind === "done" && !turns.fix.rested) return wait("fix");
   if (!findings || findings === "unread") return wait("fix", noCode);
-  return { ...outcome(findings, reviews), fixed: true };
+  return {
+    ...outcome(findings, reviews),
+    ...(wasCorrected(run) && { fixed: true as const }),
+  };
 }
 
 // What follows reviews that all ended, with the findings that they posted.

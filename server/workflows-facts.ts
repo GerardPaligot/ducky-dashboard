@@ -3,7 +3,7 @@ import { fixOf, isImproving, lastImproved } from "../shared/improvements.ts";
 import { blockState, openBlock } from "../shared/blocked.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
-import { foundIn } from "./improvements.ts";
+import { foundIn, lastAsked } from "./improvements.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { whyNotAgain, whyOwner } from "./blocks.ts";
 import { accessTo } from "./linked.ts";
@@ -45,6 +45,8 @@ export function createFacts(
     const now = Date.now();
     const facts: Facts = {
       now,
+      // Also when its project does not answer.
+      asked: lastAsked(run, next.local && stores.local.findings(run.id)),
       resumed:
         linked &&
         (pausedReason(linked, "code", "tasks") ? now : resumedAt(linked)),
@@ -84,12 +86,10 @@ export function createFacts(
       turn("open", openingOf(run, projects)),
       next.local
         ? turnOf(of(run.local?.sends?.at(-1)), catalog)
-        : // The correction of improvements ends by itself.
-          turnOf(
-            fix,
-            catalog,
-            improved ? improved.done : run.done?.includes("fix"),
-          ),
+        : // A correction of improvements that is over says nothing more about its agent.
+          improved?.done && fixId === improved.requestId
+          ? { kind: "done" as const, rested: true }
+          : turnOf(fix, catalog, !improving && run.done?.includes("fix")),
       Promise.all(
         reviewers.map(async ({ requestId, ...reviewer }) => ({
           ...{ ...reviewerOf(reviewer), requestId },

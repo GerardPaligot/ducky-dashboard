@@ -152,13 +152,6 @@ function Found({
             </div>
           ),
       )}
-      <Improvements
-        run={run}
-        list={findings.filter(isToRead).map((f) => ({
-          ...{ id: f.id, by: f.botId, text: f.text, place: placeOf(f) },
-          sent: !!f.askedAt,
-        }))}
-      />
       {sorted.length > 0 && (
         <ul ref={list} aria-label="Findings">
           {sorted.slice(0, more > 0 ? fewFindings : undefined).map((f) => (
@@ -171,6 +164,13 @@ function Found({
           Show {more} more
         </button>
       )}
+      <Improvements
+        run={run}
+        list={findings.filter(isToRead).map((f) => ({
+          ...{ id: f.id, by: f.botId, text: f.text, place: placeOf(f) },
+          sent: !!f.askedAt,
+        }))}
+      />
     </>
   );
 }

@@ -71,3 +71,17 @@ test("a review with only improvements says that there is nothing to correct", ()
   assert.equal(uncorrected(onPull), undefined);
   assert.equal(uncorrected({ ...nothing, result: { open: 0 } }), undefined);
 });
+
+test("in Ducky, only improvements leave nothing to correct before the pull request", () => {
+  const local = { ...here.local!, sends: [], open: 0 };
+  const waiting: ShownRun = {
+    ...here,
+    ...{ local, result: undefined },
+    state: { kind: "waiting", step: "open" },
+  };
+  assert.equal(uncorrected(waiting)?.label, "Nothing to correct");
+  // Somebody still has to answer, or did.
+  const open = { ...waiting, local: { ...local, open: 1 } };
+  assert.equal(uncorrected(open), undefined);
+  assert.equal(uncorrected({ ...here, state: waiting.state }), undefined);
+});

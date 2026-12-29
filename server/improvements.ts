@@ -109,6 +109,41 @@ export function improvedOnce(
   };
 }
 
+// The owner resumes a workflow that stopped at a correction.
+export const resumeImproved = (run: Run): Pick<Run, "improved"> | undefined =>
+  isImproving(run) && run.state.kind === "stopped" && run.state.step === "fix"
+    ? {
+        improved: [
+          ...run.improved!.slice(0, -1),
+          { ...lastImproved(run)!, resumed: true },
+        ],
+      }
+    : undefined;
+
+// After Resume, a correction that failed or could not start is over, because the work was
+// ready before it. Its improvements are to read again, so the owner can send them again.
+export function giveBack(
+  run: Run,
+  { project, turns: { fix } }: Facts,
+): Pick<Run, "improved"> | undefined {
+  const last = lastImproved(run);
+  // Without its project, nothing is known about its agent.
+  if (project || !last?.resumed || last.done) return;
+  if (fix.kind !== "none" && !(fix.kind === "lost" && !fix.hidden)) return;
+  return {
+    improved: [
+      ...run.improved!.slice(0, -1),
+      { ...last, findings: [], done: true },
+    ],
+  };
+}
+
+// Whether somebody corrected something, and not only improvements that came back.
+export const wasCorrected = ({ done, improved }: Run) =>
+  !improved ||
+  !!done?.includes("fix") ||
+  improved.some((i) => i.findings.length);
+
 const textOf = ({ local }: Pick<Stores, "local">, run: Run) =>
   improvementText(lastImproved(run)!.findings, local.reports(run.id));
 

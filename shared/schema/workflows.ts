@@ -196,7 +196,10 @@ export const run = z.object({
       z.object({
         requestId: z.uuid(),
         at: z.iso.datetime(),
+        // Empty once Ducky gave them back to the owner, because nobody could correct them.
         findings: z.array(findingId),
+        // The owner resumed the workflow after it stopped here.
+        resumed: z.literal(true).optional(),
         done: z.literal(true).optional(),
       }),
     )

@@ -493,7 +493,7 @@ When you change a bot or a workflow that still follows My team, Ducky asks where
 - **In all projects** changes My team, so all the projects that follow change.
 - **Only here** makes this bot, or the whole workflow, the project's own. A change of My team does not change it any more. The rest of the project still follows.
 
-The number of reviewers, when each one reviews and where the bots review are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
+The number of reviewers, when each one reviews, where the bots review and [what the author corrects](#choose-what-the-author-corrects) are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
 
 When you delete a bot, the second choice is **Leave it out here**. The other projects keep the bot.
 
@@ -803,7 +803,7 @@ These are rules in a prompt, not a wall. The agent runs on your Mac with your ri
 
 An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Designer**, **Documenter** or **Guardian** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
-- The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
+- The agent sends one review, with a comment on the line of each finding. If the project corrects only [bugs and missing tests](#choose-what-the-author-corrects), the improvements are in the text of the review instead. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
 - A new review leaves out what an open comment already says.
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task, under **Pull requests**, when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
@@ -948,11 +948,11 @@ A reviewer says what each finding is:
 Open a project, choose **Workflow**, open the line **Findings** and look at **What does it correct?**.
 
 - **Correct everything** is the usual choice. The author gets every finding.
-- **Correct bugs and missing tests** leaves the improvements for you. Nobody corrects them, and they hold nothing back: the work gets ready, and Ducky can merge it. If a review has only improvements, no agent starts, and the step says **Nothing to correct**.
+- **Correct bugs and missing tests** leaves the improvements for you. Nobody corrects them, and they hold nothing back: the work gets ready, and Ducky can merge it. The [final check](#end-with-a-final-check) reads them too. It can still send the work back if one is a real bug, or if a criterion is not met because of it. If a review has only improvements, no agent starts, and the step says **Nothing to correct**.
 
-A task keeps the choice that the project had when it started, or when its design was approved. [My team](#set-up-your-team-once) has this choice too, for the projects that follow it.
+A task keeps the choice that the project had when it started, or when its design started. A step of a [plan](#let-a-chief-of-staff-propose-a-plan) keeps the one from when you approved it. [My team](#set-up-your-team-once) has this choice too, for the projects that follow it.
 
-**Read the improvements.** They are on the task, under **Review comments**, in **Improvements to read**. Select the ones that you want, then choose **Send to the author**. The bot that fixes the findings corrects them, and a final check follows if the project has one. If the author cannot start now, the page says why. On GitHub, an improvement is in the text of the review and not on a line of the code. Without a report of its bot, Ducky shows its number and a link to the pull request. Once the pull request is merged, you can send nothing more.
+**Read the improvements.** They are on the task, under **Review comments**, in **Improvements to read**. Select the ones that you want, then choose **Send to the author**. The bot that fixes the findings corrects them, and a final check follows if the project has one. If the author cannot start now, the page says why. On GitHub, if its agent fails or cannot start, the workflow stops and says why. **Resume** then makes the work ready again, and the improvements are to read again. On GitHub, an improvement is in the text of the review and not on a line of the code. Without a report of its bot, Ducky shows its number and a link to the pull request. Once the pull request is merged, you can send nothing more.
 
 **Read a proof.** A bug has **Proof**: what the bot ran, the steps that it did or the path that it read in the code, and the result. In a review in Ducky, it is on the finding. On GitHub, it is only in the [report](#read-the-reports-of-the-bots) of the bot, because everybody who can read the repository could read it there. **Without a proof** means that the bot gave none. Ducky refuses such a bug in a review in Ducky, but it cannot stop a comment on GitHub. A secret in a commit is always a bug and needs no proof.
 
@@ -992,14 +992,14 @@ A workflow says once which bot continues when another one finishes. A task then 
 2. Beside the title, choose [how many agents run at the same time](#choose-how-many-agents-run-at-the-same-time) in this project.
 3. Turn the workflow on, with the switch beside the title. It is off at first. While it is off, new work gets no next bot. A task that already started keeps its review and its fixes, but Ducky starts no conflict fix or final check for it and merges nothing. The lines stay readable, and you can change them.
 4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. A bot that reviews the architecture is selected only while **Start with a design** is on. If you select it or leave it out yourself, your choice stays. Without any reviewer, there is no review, and the task is ready once its pull request is open. The form says so before you start. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
-5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it. When a bot starts, Ducky also adds how to send its [report](#read-the-reports-of-the-bots).
+5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it. When a bot starts, Ducky also adds how to send its [report](#read-the-reports-of-the-bots). A reviewer also gets the rules about [kinds and proofs](#choose-what-the-author-corrects). They are not in the form, and they replace what the prompt says about the same point, such as where to post an improvement.
 
 The [card of the task](#read-the-card) shows the step it is at and what it waits for. The line **Steps** has every step. The steps continue without an open page.
 
 - The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review.
 - If you started with a design and approved none, for example because the builder started without one, a bot that reviews the architecture is left out. It stays if you selected it yourself.
 - All the reviewers start together on the same commit. Those that only read the code [share the worktree of the pull request](#where-the-reviewers-of-a-workflow-work) when they can. If there is [no room](#choose-how-many-agents-run-at-the-same-time) for all of them, the others start later. **Steps** shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
-- When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
+- When every reviewer has finished, Ducky sends the findings once, in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
 - You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
@@ -1794,18 +1794,20 @@ Below, **The last answers** has the ten last final checks, whatever days you cho
 
 ### What each number means
 
-| Number                       | What it counts                                                                                                                                                |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                        |
-| Reviews without a finding    | Those where the bot sent nothing to GitHub or Ducky. Ducky cannot tell when a comment on GitHub has no known bot, or when nothing is posted. It says how many |
-| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                         |
-| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                   |
-| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows                                      |
-| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                        |
-| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                |
-| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                   |
-| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                |
-| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                        |
+| Number                       | What it counts                                                                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                                                                |
+| Reviews without a finding    | Those where the bot sent nothing to GitHub or Ducky. Ducky cannot tell when a comment on GitHub has no known bot, or when nothing is posted. It says how many                                         |
+| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                                                                 |
+| Said bug, judged less        | The findings that the bot called a bug, and that the final check or you judged as less. A finding without a kind or a judgment does not count                                                         |
+| Judged bug, said less        | The findings that the final check or you judged as a real bug, and that the bot called something else                                                                                                 |
+| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                                                           |
+| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows. **Nobody asked for its correction** is an improvement that you left to read |
+| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                                                                |
+| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                                                        |
+| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                                                           |
+| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                                                        |
+| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                                                                |
 
 A [review in Ducky](#review-in-ducky-before-the-pull-request) counts once its bot sent it, whether that bot posts on GitHub or not.
 
@@ -1839,7 +1841,7 @@ Ducky suggests the pull requests that last changed the same lines, from the comm
 
 ### What is recorded
 
-Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a comment on GitHub, of a prompt or of a conversation. It keeps the text of a finding only for a [review in Ducky](#review-in-ducky-before-the-pull-request), until 90 days after the end of the task. It also keeps the texts of the [reports of the bots](#read-the-reports-of-the-bots) for the same time. The records stay after the bot, the agent, the worktree or the project is gone.
+Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a comment on GitHub, of a prompt or of a conversation. It keeps the text of a finding only for a [review in Ducky](#review-in-ducky-before-the-pull-request), until 90 days after the end of the task. It also keeps the texts of the [reports of the bots](#read-the-reports-of-the-bots) for the same time. The report of a reviewer on GitHub has each finding in a few words, with its proof. The records stay after the bot, the agent, the worktree or the project is gone.
 
 - **It counts from this update.** Ducky does not guess what happened before. Only the costs and the final checks can be older. A task without records says so, with the date.
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
@@ -1859,7 +1861,7 @@ The reviewers often write the same comment again and again. Ducky shows what eac
 Open a project and choose **Results**. At the end, **What the reviewers bring** has one line for each reviewer, for the days that you chose at the top.
 
 - **Pull requests** counts those that it reviewed, once each. **Comments** counts what it wrote there.
-- **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer** and **Not known** appear only when there are some. **Comments** is always the sum of these columns.
+- **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer**, **Not known** and **Nobody asked for it**, for the improvements that you left to read, appear only when there are some. **Comments** is always the sum of these columns.
 - Select a number to see its comments, each with a link to GitHub.
 - An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
 - The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count as comments.

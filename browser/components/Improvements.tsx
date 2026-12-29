@@ -73,25 +73,6 @@ export function Improvements({
           const name = nameOf(improvement);
           return (
             <li key={id}>
-              {sent || problem ? (
-                <p>{name}</p>
-              ) : (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={chosen.includes(id)}
-                    disabled={busy}
-                    onChange={(e) =>
-                      setPicked(
-                        e.target.checked
-                          ? [...chosen, id]
-                          : chosen.filter((c) => c !== id),
-                      )
-                    }
-                  />
-                  <span>{name}</span>
-                </label>
-              )}
               <div className="finding-head">
                 {text && (
                   <span className="finding-bot">
@@ -111,6 +92,25 @@ export function Improvements({
                 )}
                 {sent && <Status tone="idle">Sent to the author</Status>}
               </div>
+              {sent || problem ? (
+                <p>{name}</p>
+              ) : (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(id)}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setPicked(
+                        e.target.checked
+                          ? [...chosen, id]
+                          : chosen.filter((c) => c !== id),
+                      )
+                    }
+                  />
+                  <span>{name}</span>
+                </label>
+              )}
             </li>
           );
         })}
@@ -140,7 +140,11 @@ export function Improvements({
 }
 
 // Those in the text of a review on the code service. A report has their words.
-export function PullImprovements({ run }: { run: ShownRun }) {
+export const PullImprovements = ({ run }: { run: ShownRun }) =>
+  // Without one, nothing is read.
+  toReadIn(run).length || run.improved?.length ? <OnPull run={run} /> : null;
+
+function OnPull({ run }: { run: ShownRun }) {
   const { data } = useReports(run);
   const left = toReadIn(run);
   const sent = (run.improved ?? []).flatMap((i) => i.findings);

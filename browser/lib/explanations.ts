@@ -102,7 +102,7 @@ export const explanations = {
   },
   findings: {
     name: "the findings",
-    text: "When every reviewer has finished, this bot gets all the findings in one message. It fixes them, or says why not.",
+    text: "When every reviewer has finished, this bot gets the findings in one message: all of them, or only the bugs and the missing tests. It fixes them, or says why not.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
   corrects: {

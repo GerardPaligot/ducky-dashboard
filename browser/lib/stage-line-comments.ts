@@ -1,5 +1,6 @@
 import { kindsLine } from "../../shared/finding-kinds.ts";
 import { toReadOf } from "../../shared/improvements.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { unresolvedLabel } from "./labels.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { isOver } from "./stage-path.ts";
@@ -21,19 +22,23 @@ export const lastCommitOf = ({ prs, run }: Subject) => {
   return pull || local?.sends.length ? undefined : local?.commit;
 };
 
-export function commentsLine({ overview, prs, run }: Subject): Said {
-  const { local, steps = [] } = run ?? {};
-  const reviewed = steps.some((s) => s.review === "done");
-  const ended = steps.some((s) => isOver(s.review) && s.review !== "skipped");
-  // Findings from before the kinds have none.
-  const none = { bug: 0, test: 0, improvement: 0 };
+// What was corrected and what is to read, by kind. Empty for findings from before the kinds.
+export function kindsOf(run: ShownRun) {
+  const { local, result } = run;
   const fixed = local
     ? {
         ...{ bug: local.fixedBugs, test: local.fixedTests },
         improvement: local.fixedImprovements,
       }
-    : (run?.result?.fixedKinds ?? none);
-  const kinds = run && kindsLine(fixed, toReadOf(run));
+    : (result?.fixedKinds ?? { bug: 0, test: 0, improvement: 0 });
+  return kindsLine(fixed, toReadOf(run));
+}
+
+export function commentsLine({ overview, prs, run }: Subject): Said {
+  const { local, steps = [] } = run ?? {};
+  const reviewed = steps.some((s) => s.review === "done");
+  const ended = steps.some((s) => isOver(s.review) && s.review !== "skipped");
+  const kinds = run && kindsOf(run);
   const parts = [
     kinds,
     ...(local && (local.found || ended)

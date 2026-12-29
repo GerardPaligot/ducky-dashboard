@@ -841,8 +841,8 @@ export async function world(
       db.prepare(command).run(...values);
       db.close();
     },
-    // Until the review runs.
-    async reviewing(more: Partial<PR> = {}) {
+    // Until the review runs, without the reviewers that a rule skips.
+    async reviewing(more: Partial<PR> = {}, skipped = 0) {
       const request = await this.launch();
       this.write(request);
       await ducky.observe();
@@ -851,7 +851,7 @@ export async function world(
       await ducky.observe();
       assert.equal(
         state.started.length,
-        1 + (request.workflow!.review ?? []).length,
+        1 + (request.workflow!.review ?? []).length - skipped,
       );
       return request;
     },

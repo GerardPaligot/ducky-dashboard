@@ -38,7 +38,12 @@ export const pullMerged = "The pull request was merged.";
 // Why nobody corrects the findings of a review that has only improvements to read.
 export function uncorrected(run: ShownRun) {
   const count = toReadOf(run);
-  return count && stepState(run, "fix") === "skipped"
+  const state = stepState(run, "fix");
+  const { local } = run;
+  // In Ducky, the work can still wait for its pull request.
+  const past =
+    state === "done" && !!local && !local.sends.length && !local.open;
+  return count && (state === "skipped" || past)
     ? { label: "Nothing to correct", detail: toReadLine(count) }
     : undefined;
 }

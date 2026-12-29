@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
+import { renameSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { type LocalFinding } from "../shared/schema/local.ts";
 import {
@@ -196,3 +197,26 @@ test("Without somebody who corrects, no improvement can be sent", async (t) => {
   assert.equal(status, 409);
   assert.match(body.error, /Nobody corrects the findings/);
 });
+
+// Its project has no code any more on this Mac, so Ducky reads nothing about the work.
+for (const [days, again] of [
+  [15, /14 days have passed/],
+  [13, undefined],
+] as const)
+  test(`${days} days after the last click, a project that is not there ${again ? "ends the workflow" : "holds it"}`, async (t) => {
+    const l = await onlyBugs(t);
+    await l.reviews([long]);
+    await l.observe();
+    await l.opens();
+    assert.equal(await l.at(), "ready");
+    // The workflow is older than the click.
+    l.pass(10 * 24 * 60);
+    assert.equal((await improve(l, long.text)).status, 200);
+    await l.observe();
+    renameSync(l.root, l.root + "-away");
+    l.pass(days * 24 * 60);
+    await l.observe();
+    const { state } = await l.run();
+    if (again) assert.match(JSON.stringify(state), again);
+    else assert.equal(state.kind, "waiting", JSON.stringify(state));
+  });

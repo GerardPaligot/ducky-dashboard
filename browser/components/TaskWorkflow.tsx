@@ -340,7 +340,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
           const look = asksYou(step)
             ? needsYou
             : {
-                ...stateOf(run, step),
+                ...(nothing ? states.skipped : stateOf(run, step)),
                 ...(nothing && { label: nothing.label }),
               };
           return (

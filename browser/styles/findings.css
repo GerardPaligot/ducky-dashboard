@@ -136,15 +136,23 @@
   color: var(--text);
   font-size: 13px;
 }
+.kinds-on-phone {
+  display: none;
+}
 .improvements input[type="checkbox"] {
   flex: none;
-  width: auto;
-  margin: 3px 0 0;
+  accent-color: var(--primary);
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
 }
 .improvements .finding-head {
-  margin-top: 6px;
+  margin-bottom: 4px;
 }
 @media (max-width: 670px) {
+  .kinds-on-phone {
+    display: block;
+  }
   .improvements label,
   .proof summary {
     min-height: 42px;

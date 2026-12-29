@@ -3,7 +3,7 @@ import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
 import { lastCheck } from "../shared/final.ts";
 import { chiefOf, choiceOf, noChief } from "../shared/blocked.ts";
-import { isImproving } from "../shared/improvements.ts";
+import { fixOf, isImproving } from "../shared/improvements.ts";
 import { type WorkEdit } from "../shared/edits.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -30,7 +30,12 @@ import { undecided as openDesigns } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
-import { createImprovements, improvedOnce } from "./improvements.ts";
+import {
+  createImprovements,
+  giveBack,
+  improvedOnce,
+  resumeImproved,
+} from "./improvements.ts";
 import { createReturns } from "./returns.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -182,6 +187,11 @@ export function createWorkflows(
       return;
     }
     const facts = await readFacts(run, catalog);
+    const given = giveBack(run, facts);
+    if (given) {
+      workflows.change(run.id, given);
+      return advance(workflows.run(run.id)!, catalog);
+    }
     // The time until the code service answers again does not count as a wait that lasts
     // too long.
     if (services.limits.held()) heldAt.set(run.id, checkedAt);
@@ -236,6 +246,13 @@ export function createWorkflows(
       // Its agent ended without the code, because the design cannot work.
       if (id === "code" && back && !pull) return false;
       if (id === "commit") return !!run.local?.commit;
+      // The end of a correction of improvements is not the one of the approved fix.
+      if (
+        id === "fix" &&
+        !run.next.local &&
+        run.next.fix?.requestId !== fixOf(run)
+      )
+        return false;
       const turn = facts.turns[id];
       return (
         turn.kind === "done" ||
@@ -425,7 +442,9 @@ export function createWorkflows(
         409,
         "This workflow ends in a pull request, and its project has no code service now. Start an agent on the task instead, or choose one for Code in the services of the project.",
       );
+    const resumed = resumeImproved(run);
     workflows.resume(id, again);
+    if (resumed) workflows.change(id, resumed);
     if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
   }

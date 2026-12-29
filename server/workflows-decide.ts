@@ -2,7 +2,7 @@ import { planDays } from "../shared/plans.ts";
 import { type Result, type Run } from "../shared/schema/workflows.ts";
 import { pullMerged, endedAs } from "../shared/workflows-words.ts";
 import { isImproving } from "../shared/improvements.ts";
-import { followImproved, lastAsked } from "./improvements.ts";
+import { followImproved } from "./improvements.ts";
 import { followLocal, unsentIn } from "./local.ts";
 import { heldUntil } from "./slots.ts";
 import {
@@ -43,13 +43,11 @@ export function decide(run: Run, facts: Facts): Decided {
     // The owner asked for it after the others ended, which can be much later.
     !run.late &&
     at !== "conflicts" &&
-    // Only the findings say when the owner last asked for an improvement in Ducky.
-    !(next.local && !facts.local) &&
     facts.now -
       Math.max(
         ...[Date.parse(createdAt), heldUntil(run, facts.now)],
         facts.resumed ?? 0,
-        lastAsked(run, facts.local?.findings),
+        facts.asked ?? 0,
       ) >
       planDays * 86_400_000
   )

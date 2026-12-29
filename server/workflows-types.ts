@@ -89,6 +89,8 @@ export type Found = {
 // "unread" when the code service did not answer.
 export type Facts = {
   now: number;
+  // When the owner last sent an improvement, or 0.
+  asked?: number;
   // When its project went on after its last pause, or now while it is paused.
   resumed?: number;
   project?: Doubt;

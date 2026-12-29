@@ -16,7 +16,16 @@ import {
   setMerger,
 } from "./final.fixture.ts";
 import { proof, setPlace } from "./local.fixture.ts";
-import { automatic, lead, thread, uuid, world } from "./workflows.fixture.ts";
+import { backUp, restore } from "./storage/backups.ts";
+import { exceptDocumentation } from "../shared/rules.ts";
+import {
+  automatic,
+  lead,
+  thread,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
 
 const at = "2026-01-02T00:00:00.000Z";
 
@@ -25,12 +34,20 @@ async function reviewing(
   t: TestContext,
   settings: Partial<Workflow> = {},
   corrects?: "bugs",
+  // This bot reviews only code, and the change has only documentation.
+  skipped?: string,
 ) {
   const w = await world(t, { ...automatic, ...settings });
   w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
   await setPlace(w, { in: "github", corrects });
   await setMerger(w, "you");
-  const request = await w.reviewing(mergeable);
+  if (skipped) {
+    const rule = { files: exceptDocumentation };
+    const more = { sourceId: w.root, botId: skipped, rule };
+    await w.post("workflows", { type: "rule", ...more });
+    w.state.files = [{ path: "docs/guide.md", status: "changed", lines: 12 }];
+  }
+  const request = await w.reviewing(mergeable, skipped ? 1 : 0);
   const [{ requestId: launch }] = request.workflow!.review!;
   const id = request.requestId;
   let next = 0;
@@ -41,7 +58,7 @@ async function reviewing(
     ...{ kind: "improvement" as const, commit: w.state.pull!.headRefOid! },
   });
   return Object.assign(w, {
-    ...{ id, launch, improvement, author: w.agent(id) },
+    ...{ id, launch, request, improvement, author: w.agent(id) },
     key: (number: number, from = launch) => `${from}.${number}`,
     // The reviewer posts this, and ends.
     async reviewed(
@@ -63,8 +80,11 @@ async function reviewing(
   });
 }
 
-const onlyBugs = (t: TestContext, settings?: Partial<Workflow>) =>
-  reviewing(t, settings, "bugs");
+const onlyBugs = (
+  t: TestContext,
+  settings?: Partial<Workflow>,
+  skipped?: string,
+) => reviewing(t, settings, "bugs", skipped);
 
 const bugThread = (launch: string, more = {}) =>
   thread(11, { at, launch, number: 1, kind: "bug", ...more });
@@ -295,4 +315,92 @@ test("The mark of a reviewer that the workflow does not know is not to read", as
   const result = await w.result();
   assert.equal(result!.toRead, undefined);
   assert.match(result!.note!, /in its text/);
+});
+
+const resume = (w: { id: string; post: World["post"] }) =>
+  w.post("workflows", { type: "resume", id: w.id });
+
+test("After a correction that failed, Resume gives the improvements back", async (t) => {
+  const w = await onlyBugs(t);
+  await w.reviewed([w.improvement(1), w.improvement(2)]);
+  const { length } = w.state.sent;
+  assert.equal((await w.improve(w.key(1))).status, 200);
+  await w.observe();
+  w.end(w.author, { status: "failed" });
+  await w.observe();
+  assert.match((await w.at())!, /^stopped fix/);
+  // Only the owner starts it again.
+  await w.observe();
+  assert.match((await w.at())!, /^stopped fix/);
+  assert.equal((await resume(w)).status, 200);
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(await w.at(), "ready", JSON.stringify(await w.run()));
+  const result = await w.result();
+  assert.deepEqual(result!.toRead, [w.key(1), w.key(2)]);
+  assert.deepEqual([result!.fixed, result!.fixedKinds], [undefined, undefined]);
+  assert.equal(w.state.sent.length, length + 1);
+  // The owner can send them again, when the agent works again.
+  w.end(w.author);
+  w.pass(3);
+  assert.equal((await w.improve(w.key(1), w.key(2))).status, 200);
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(w.state.sent.length, length + 2);
+  assert.equal(await w.at(), "waiting fix");
+});
+
+test("After a correction that could not start, Resume gives the improvements back", async (t) => {
+  const w = await onlyBugs(t);
+  await w.reviewed([w.improvement(1)]);
+  const { length } = w.state.sent;
+  assert.equal((await w.improve(w.key(1))).status, 200);
+  w.state.agents = w.state.agents.filter((a) => a.id !== w.author);
+  for (const _ of [1, 2]) await w.observe();
+  assert.match((await w.at())!, /^stopped fix/, JSON.stringify(await w.run()));
+  assert.equal((await resume(w)).status, 200);
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(await w.at(), "ready", JSON.stringify(await w.run()));
+  assert.deepEqual((await w.result())!.toRead, [w.key(1)]);
+  assert.equal(w.state.sent.length, length);
+});
+
+test("A correction that started after the copy of an update that failed starts once", async (t) => {
+  const w = await onlyBugs(t);
+  await w.reviewed([w.improvement(1)]);
+  const { length } = w.state.sent;
+  w.set(w.author, { status: "running" });
+  assert.equal((await w.improve(w.key(1))).status, 200);
+  const copy = "copy.sqlite";
+  await w.restart(() => backUp(w.dbPath, copy));
+  w.end(w.author);
+  w.pass(3);
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(w.state.sent.length, length + 1);
+  await w.restart(() => restore(w.dbPath, copy, { tried: true }));
+  w.end(w.author);
+  w.pass(3);
+  for (const _ of [1, 2, 3]) await w.observe();
+  assert.equal(await w.at(), "ready", JSON.stringify(await w.run()));
+  assert.equal(w.state.sent.length, length + 1);
+});
+
+test("The bug of a skipped reviewer that starts after an improvement goes to the author", async (t) => {
+  const w = await onlyBugs(t, { review: [uuid(2), uuid(5)] }, uuid(5));
+  await w.reviewed([w.improvement(1)]);
+  assert.equal(await w.at(), "ready", JSON.stringify(await w.run()));
+  assert.equal((await w.improve(w.key(1))).status, 200);
+  await w.observe();
+  w.end(w.author);
+  w.pass(3);
+  for (const _ of [1, 2]) await w.observe();
+  assert.equal(await w.at(), "ready");
+  const { length } = w.state.sent;
+  const late = w.request.workflow!.review![1].requestId;
+  const again = { type: "review", id: w.id, requestId: late };
+  assert.equal((await w.post("workflows", again)).status, 200);
+  await w.observe();
+  await w.reviewed([], [bugThread(late)], 1);
+  await w.observe();
+  assert.equal(await w.at(), "waiting fix", JSON.stringify(await w.run()));
+  assert.equal(w.state.sent.length, length + 1);
+  assert.ok(w.state.sent.at(-1)!.id === w.author);
 });

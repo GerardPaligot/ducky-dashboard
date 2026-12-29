@@ -57,9 +57,11 @@ export const isImproving = (run: Pick<Run, "improved">) => {
   return !!last && !last.done;
 };
 
-// The launch that corrects findings on the code service now, or that did it last.
-export const fixOf = (run: Pick<Run, "improved" | "next">) =>
-  lastImproved(run)?.requestId ?? run.next.fix?.requestId;
+// The launch that corrects findings on the code service now, or that did it last. After a
+// reviewer that started later, it is the approved fix, which can still start once.
+export const fixOf = (run: Pick<Run, "improved" | "late" | "next">) =>
+  (run.late && !isImproving(run) ? undefined : lastImproved(run)?.requestId) ??
+  run.next.fix?.requestId;
 
 // What the author gets. The mark is enough to find each one on the pull request.
 export const improvementText = (findings: string[], reports: LocalReport[]) =>
