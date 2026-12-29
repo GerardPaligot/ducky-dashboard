@@ -6,7 +6,13 @@ import { endMethod } from "./completions.ts";
 import { globalPrompt, launchPrompt } from "./launch.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
-import { suggestedTracker, taskFromPath, taskReferences } from "./tasks.ts";
+import { type TaskSource } from "./schema/tasks.ts";
+import {
+  suggestedTracker,
+  taskFromPath,
+  taskReferences,
+  withoutList,
+} from "./tasks.ts";
 import { withServices } from "./services.ts";
 
 const requestId = "11111111-1111-4111-8111-111111111111";
@@ -113,10 +119,29 @@ test("Only a task id is read from an address", () => {
     assert.equal(taskFromPath(segment), undefined);
 });
 
-test("DuckDuckGo repositories start with Asana, others with GitHub", () => {
-  assert.equal(suggestedTracker("DuckDuckGo/example", []), "asana");
-  assert.equal(suggestedTracker("example/duckduckgo", []), "github");
+test("A new project starts with the service that the repositories of its owner use most", () => {
+  const github = { tracker: "github" };
+  const list = (id: string) => ({ tracker: "asana", kind: "project", id });
+  const of = (repository: string, tasks: TaskSource) => ({ repository, tasks });
+  const suggested = (
+    projects: ReturnType<typeof of>[],
+    taken: TaskSource[] = [],
+  ) => suggestedTracker("example/new", taken, projects);
+  assert.equal(suggested([]), "github");
+  assert.equal(suggested([of("Example/App", list("1"))]), "asana");
+  assert.equal(suggested([of("sample/app", list("1"))]), "github");
+  // The owner is all that stands before the name.
+  assert.equal(suggested([of("example-two/app", list("1"))]), "github");
+  const one = [of("example/app", list("1")), of("example/web", github)];
+  assert.equal(suggested(one), "github", "A tie");
+  assert.equal(suggested([...one, of("example/api", list("2"))]), "asana");
+  // Two lists of one repository count once.
+  assert.equal(suggested([...one, of("Example/app", list("2"))]), "github");
+  // What the owner writes in Ducky is no service.
+  assert.equal(
+    suggested([of("example/app", withoutList("/work/app"))]),
+    "github",
+  );
   // The folder can have the issues of its repository only once.
-  const taken = [{ tracker: "github" }];
-  assert.equal(suggestedTracker("example/duckduckgo", taken), "asana");
+  assert.equal(suggested([of("example/web", github)], [github]), "asana");
 });

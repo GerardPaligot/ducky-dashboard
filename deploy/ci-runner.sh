@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Makes this computer run the CI of ducky-dashboard. Safe to run again.
-# Usage: sudo bash ci-runner.sh <registration token>
+# Makes this computer run the CI of a repository of Ducky. Safe to run again.
+# Usage: sudo bash ci-runner.sh <owner/name> <registration token>
 # See "Where CI runs" in .agents/docs/quality.md.
 set -euo pipefail
 
-REPO=https://github.com/GerardPaligot/ducky-dashboard
 ACCOUNT=ducky-ci
 BASE=/srv/ducky-ci
 COUNT=3 # CI has three jobs. Each runner does one at a time.
@@ -12,7 +11,11 @@ VERSION=2.339.1
 SHA=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
 
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
-TOKEN=${1:?Give the registration token}
+NAME=${1:?Give the repository as owner/name}
+[[ $NAME =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ ]] ||
+  { echo "Give the repository as owner/name."; exit 1; }
+REPO=https://github.com/$NAME
+TOKEN=${2:?Give the registration token}
 OWNER_HOME=$(getent passwd "${SUDO_USER:?Run it with sudo}" | cut -d: -f6)
 
 echo "1/4 Git, 2.54 or newer: the tests need it"

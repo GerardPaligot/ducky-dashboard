@@ -1,6 +1,6 @@
-// The short check: the format, the lengths, the types, the build and the tests near the
-// change. `npm run check -- all` runs every test, and `npm run check -- types build` only these
-// two. Prints one line for each check, and output only for failures.
+// The short check: the format, the lengths, the types, the build, the private words and the
+// tests near the change. `npm run check -- all` runs every test, and `npm run check -- types
+// build` only these two. Prints one line for each check, and output only for failures.
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";
@@ -15,6 +15,7 @@ const names = [
   "types",
   "test",
   "build",
+  "private",
 ];
 const given = process.argv.slice(2);
 // `npm test` gets the options, and refuses those that it does not know.
@@ -55,11 +56,11 @@ if (everything) {
   const others = tests && known("check");
   if (others) {
     say(
-      `nothing ran again, and dist/ was not built again. The tests passed with the same files ${tests}. The format, the lengths, the types and the build passed ${others}. \`--again\` runs everything.`,
+      `only \`private\` runs again, and dist/ was not built again. The tests passed with the same files ${tests}. The format, the lengths, the types and the build passed ${others}. \`--again\` runs everything.`,
     );
-    process.exit();
-  }
-  remember = record("check");
+    // The private words are not in these files, so they can have changed.
+    checks = ["private"];
+  } else remember = record("check");
 }
 
 const failed = [];

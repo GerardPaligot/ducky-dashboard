@@ -539,7 +539,8 @@ await proveDemo(async (demo) => {
   await started.locator("summary").getByText("At work").waitFor();
   await page.goto(base + recipe(90));
   await demo.openLine("Agents");
-  const mates = dialog.locator(".session");
+  // The row of the conversation with the Chief of Staff is no agent.
+  const mates = dialog.locator(".session:not(.task-talk *)");
   await mates.filter({ hasText: "Swift" }).getByText("Working").waitFor();
   assert.equal(await mates.count(), 1);
   assert.equal(await card.count(), 0);

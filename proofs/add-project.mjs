@@ -133,7 +133,7 @@ const projects = proveDemo(async (demo) => {
   await button("Projects").click();
   await button("Add project").click();
   await pickFolder("android");
-  // The demo's owner is not DuckDuckGo, so its tasks start as GitHub Issues.
+  // The other projects of this owner use Asana and GitHub Issues as often.
   assert(await dialog.getByLabel("GitHub Issues").isChecked());
   await dialog.getByLabel("Asana", { exact: true }).check();
   // What is linked is on screen, and the same tasks cannot be linked twice.

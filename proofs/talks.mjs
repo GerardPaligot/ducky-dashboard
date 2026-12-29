@@ -12,9 +12,11 @@ const merged = "Show the next watering on the icon";
 const fresh = "Share a plant with a friend";
 const talkTo = "Talk to the Chief of Staff";
 
+const offered = /^(Talk to|Read the conversation|Start another|Starting)/;
+
 const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
-// The part of a task that every step below uses. It is under More.
+// The row of a task that every step below uses. It is the first one of the line Agents.
 function talkTools(tools) {
   const { page, dialog } = tools;
   const talk = dialog.getByRole("region", {
@@ -23,12 +25,20 @@ function talkTools(tools) {
   const views = viewsOf(tools);
   return {
     talk,
+    // What a click on it opens is the panel of its agent.
+    row: talk.locator(".session .row"),
+    // The buttons that open the conversation or start one.
+    offers: talk
+      .getByRole("button", { name: offered })
+      .or(talk.getByRole("link", { name: offered })),
     says: (text) => talk.getByText(text).waitFor(),
     press: async (target) => {
       await target.focus();
       await page.keyboard.press("Enter");
     },
     async views(name) {
+      // A notice would cover the row.
+      await later(page.locator(".toast"), { state: "hidden" });
       await talk.evaluate((el) => el.scrollIntoView({ block: "center" }));
       await views(name);
     },
@@ -39,7 +49,7 @@ function talkTools(tools) {
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, rows } = demo;
   const { narrow, wide, fits, shot, openLine, openMore } = demo;
-  const { talk, says, press, views } = talkTools(demo);
+  const { talk, row, offers, says, press, views } = talkTools(demo);
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
   const visit = async (project) => {
@@ -51,7 +61,6 @@ await proveDemo(async (demo) => {
     await dialog.getByRole("heading", { name: title }).waitFor();
     // The panel takes the focus after it opens, and then it is back at its top.
     await dialog.locator("button:focus").waitFor();
-    await openMore();
   };
   const close = async () => {
     await button("Close").click();
@@ -61,7 +70,31 @@ await proveDemo(async (demo) => {
   // The button opens the conversation, and Decisions has what the owner asked for.
   await visit("plants");
   await open(talked);
-  await says("It waits for a message from you or from Ducky.");
+  const agents = await openLine("Agents");
+  await says("Waits for a message");
+  // Its requests are in it, so none of them is another agent.
+  assert.equal(
+    (await row.innerText()).replace(/\s+/g, " "),
+    "Chief of Staff Orca · 2 final checks Waits for a message",
+  );
+  assert.equal(await row.locator(".bot-picture").count(), 1);
+  await agents.getByText("Gardener").first().waitFor();
+  assert.equal(
+    await agents.getByText("Chief of Staff", { exact: true }).count(),
+    1,
+  );
+  assert.equal(await agents.getByText("Agent unavailable").count(), 0);
+  assert(
+    await row.evaluate((el) => {
+      const line = el.closest("[role=region]");
+      return line.querySelector(".row") === el;
+    }),
+  );
+  // The closed line does not count it while it waits.
+  const closed = dialog.locator("[data-line=agents] > summary");
+  assert.doesNotMatch(await closed.innerText(), /Chief of Staff/);
+  const more = await openMore();
+  assert.equal(await more.getByText("Chief of Staff").count(), 0);
   await press(talk.getByRole("button", { name: talkTo }));
   await said("Orca shows the folder of this task. Look for “#89 · Chief");
   assert(await focused(talk.getByRole("button", { name: talkTo })));
@@ -85,69 +118,87 @@ await proveDemo(async (demo) => {
   await checks
     .getByText("You asked for a new final check in the conversation: “The")
     .waitFor();
-  // It is nobody who works on the task.
-  const agents = await openLine("Agents");
-  await agents.getByText("Gardener").first().waitFor();
-  assert.equal(await agents.getByText("Chief of Staff").count(), 0);
-  assert.equal(await agents.getByText("Agent unavailable").count(), 0);
+  // The row opens the panel of its agent, as for the other agents.
+  const openedPanel = dialog.getByText(/is about\s+Sort the plants by room\./);
+  await press(row);
+  await openedPanel.waitFor();
+  // Its end returns to the open line.
+  await button("Close").click();
+  await row.waitFor();
   await close();
 
   // Its agent says which task it is about, and gets no work.
   await tabs.getByText("Team").click();
-  const row = map.locator(".session").filter({ hasText: "About " + talked });
-  await row.getByText("Task chat").waitFor();
-  await row.getByRole("button").first().click();
-  await dialog.getByText(/is about\s+Sort the plants by room\./).waitFor();
+  const listed = map.locator(".session").filter({ hasText: "About " + talked });
+  await listed.getByText("Task chat").waitFor();
+  await listed.getByRole("button").first().click();
+  await openedPanel.waitFor();
   for (const name of ["New agent", "Reuse agent", "Mark as finished"])
     assert.equal(await button(name).count(), 0, name);
   assert.equal(await dialog.getByText("not about a task").count(), 0);
   await viewsOf(demo)("agent");
+  // Its link opens the line where the conversation is.
   await press(dialog.getByRole("button", { name: talked }));
-  await openMore();
   await talk.waitFor();
+  assert.match(page.url(), /\/agents$/);
   await close();
 
   // On a phone, with the keyboard, the owner starts the one of another task.
   await tabs.getByText("Tasks").click();
   await open(quiet);
+  await openLine("Agents");
+  await says("No conversation yet");
+  assert.equal(await talk.getByRole("button").count(), 1);
   await says("This starts a conversation about this task.");
   await views("offer");
   await narrow();
   await press(talk.getByRole("button", { name: talkTo }));
   await said("The conversation starts");
-  await says("It works for Ducky now.");
+  await says("Works for Ducky");
+  await says(/ · Reads the task$/);
+  await closed.getByText("Chief of Staff: works for Ducky").waitFor();
   assert(await focused(talk));
-  assert.equal(await talk.getByRole("button").count(), 0);
-  await later(talk.getByText("It waits for a message"), { within: 10_000 });
+  assert.equal(await offers.count(), 0);
+  await later(talk.getByText("Waits for a message"), { within: 10_000 });
+  await says(/ · Read the task$/);
   await says("Ducky cannot open this conversation from here.");
   assert(await fits(dialog));
   await talk.scrollIntoViewIfNeeded();
   await shot("started-phone");
+  await press(row);
+  await dialog
+    .getByText(/is about\s+Let a neighbor water the plants\./)
+    .waitFor();
+  assert(await fits(dialog));
+  await button("Close").click();
+  await row.waitFor();
   await wide();
   await close();
 
   // Work that is over, or that nobody started, offers nothing.
   for (const title of [merged, fresh]) {
     await open(title);
+    if (await closed.count()) await openLine("Agents");
     assert.equal(await talk.count(), 0, title);
     await close();
   }
   // A project without a Chief of Staff has none either.
   await visit("notes");
   await open("Sync notes between devices");
+  await openLine("Agents");
   assert.equal(await talk.count(), 0);
   await close();
   // The panel of a task outside its project has it too.
   await demo.openTask(talked);
-  await openMore();
-  await says("It waits for a message");
+  await openLine("Agents");
+  await says("Waits for a message");
 });
 
 // What the page sends, and what it says when something is wrong.
 await prove(async (tools) => {
   const { page, base, map, dialog, button, narrow, wide, fits, shot } = tools;
-  const { now: card, openLine, openMore } = tools;
-  const { talk, says, press, views } = talkTools(tools);
+  const { now: card, openLine } = tools;
+  const { talk, row, offers, says, press, views } = talkTools(tools);
   const { projectId, scoped, synthetic } = await answerProject(page);
   const [builder] = synthetic.bots;
   const { sourceId } = builder;
@@ -197,11 +248,19 @@ await prove(async (tools) => {
   const visit = async (from = base) => {
     await page.goto("about:blank");
     await page.goto(`${from}/#projects/${projectId}/tasks/123`);
-    await openMore();
+    await openLine("Agents");
     await talk.waitFor();
   };
   const alert = talk.getByRole("alert");
   const start = talk.getByRole("button", { name: talkTo });
+
+  // Without a tool for its agents, the row says why the button is off.
+  const { services } = synthetic.projects[0];
+  synthetic.projects[0].services = { ...services, agents: { tools: [] } };
+  await visit();
+  assert(await start.isDisabled());
+  await talk.getByRole("button", { name: "Open Services" }).waitFor();
+  synthetic.projects[0].services = services;
 
   // Ducky refuses, and says why. The keyboard stays there.
   await visit();
@@ -224,8 +283,10 @@ await prove(async (tools) => {
     return route.fulfill({ json: { ok: true } });
   });
   await press(start);
-  await says("It starts. Paseo does not list it yet.");
+  await says("Starts");
+  await says("Paseo does not list it yet.");
   assert(await focused(talk));
+  // Nothing to open yet.
   assert.equal(await talk.getByRole("button").count(), 0);
   assert.equal(requests.length, 3);
   for (const request of requests)
@@ -237,17 +298,20 @@ await prove(async (tools) => {
   });
   now({ kind: "failed", reason: "Boss: choose an account." });
   await visit();
-  await says("It did not start. Boss: choose an account.");
+  await says("Did not start");
+  await says("Boss: choose an account.");
   await views("failed");
   // One that waits for a place needs nobody.
   now({ kind: "waiting" });
   await visit();
-  await says("It did not start yet. Ducky starts it as soon as it can.");
+  await says("Did not start yet");
+  await says("Ducky starts it as soon as it can.");
   assert.equal(await talk.getByRole("button").count(), 0);
   await views("waiting");
   now({ kind: "gone" });
   const [{ id: replaces }] = synthetic.talks;
   await visit();
+  await says("Is gone");
   await says("It is no longer in Paseo.");
   assert.equal(await talk.getByText("This starts a conversation").count(), 0);
   // Long words wrap.
@@ -267,6 +331,7 @@ await prove(async (tools) => {
   const last = requests.at(-1);
   assert.deepEqual(last, { work, id: last.id, replaces });
   assert.notEqual(last.id, requests[0].id);
+  assert.match(await row.innerText(), /^Boss\s+Chief of Staff · Paseo · Read/);
   // Also without a workflow, whose checks would be there too.
   const decisions = await openLine("Decisions");
   assert.deepEqual(await decisions.locator("li b").allInnerTexts(), [
@@ -312,17 +377,24 @@ await prove(async (tools) => {
     { own: { ...agent, status: "running" } },
   );
   await visit();
-  await says("It talks with you now.");
+  await says("Talks with you");
   assert.equal(await (await board()).count(), 0);
   now({ kind: "open" }, { own: { ...agent, status: "done", unread: true } });
   await visit();
   assert.equal(await (await board()).count(), 0);
+  now({ kind: "open" }, { own: { ...agent, status: "failed" } });
+  await visit();
+  await says("Last turn failed");
+  await says("The next message can still work.");
+  assert.equal(await talk.getByText("Read the task").count(), 0);
+  await views("turn-failed");
   now(
     { kind: "working", for: "permission" },
     { own: { ...agent, status: "waiting" } },
   );
   await visit();
-  await says("It waits for a permission. Answer it in Paseo.");
+  await says("Waits for a permission");
+  await says("Answer it in Paseo.");
   // It is also in the card, or in what else needs the owner.
   const permission = card.getByText("Waits for a permission", { exact: true });
   await permission.waitFor();
@@ -338,9 +410,9 @@ await prove(async (tools) => {
   // Ducky still has what the tool said before.
   now({ kind: "unchecked", reason: "Paseo did not answer." }, { own: agent });
   await visit();
+  await says("Not known");
   await says("Ducky cannot check it now. Paseo did not answer.");
-  assert.equal(await talk.getByRole("button").count(), 0);
-  assert.equal(await talk.getByRole("link").count(), 0);
+  assert.equal(await offers.count(), 0);
   // On the Mac, a double click opens Orca once.
   const inOrca = { orchestrator: "orca", url: undefined, canOpen: true };
   now({ kind: "open" }, { own: { ...agent, ...inOrca } });
@@ -358,16 +430,17 @@ await prove(async (tools) => {
   now({ kind: "over" }, { own: agent, work: crypto.randomUUID() });
   await visit();
   await says("This starts a conversation about this task.");
-  assert.equal(await talk.getByText("The task is over.").count(), 0);
+  assert.equal(await talk.getByText("Task is over").count(), 0);
   // The owner can still read it once the task is over.
   scoped.tasks.find((t) => t.id === "123").completed = true;
   now({ kind: "over" }, { own: agent });
   await visit();
-  await says("The task is over.");
+  await says("Task is over");
   await talk.getByRole("link", { name: "Read the conversation" }).waitFor();
   await views("over");
   now({ kind: "gone" });
   await visit();
+  await says("Is gone");
   await says("It is no longer in Paseo.");
   assert.equal(await again.count(), 0);
 });

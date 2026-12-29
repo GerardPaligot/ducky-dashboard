@@ -15,10 +15,22 @@ Two SQLite locks, which macOS frees if their process dies:
 - `release.lock` is for what changes the live version. The page shows a run while it is held.
 - `prepare.lock` is for what builds. An update that needs to build holds both until it ends. A preparation holds only this one, so it never looks like an update.
 
+## Where it comes from
+
+The repository is `updates.repository` in `settings.json`, or the one of `package.json`. `release.json` of a version says which repository it came from. Without that, it came from the one of its `package.json`.
+
+When the two differ, the status has `other`, and the offer is the first version from another repository:
+
+- **It is not prepared.** A preparation installs packages and builds, so it already runs the code of that repository. The owner has to confirm it first.
+- **It can be older.** Dates of two repositories do not compare, so the latest one that passed is offered. The list of changes is there only when the live commit is in the new repository too.
+- **The request names the repository.** The server refuses it if another one is chosen since. A paired device can confirm it, but only the Mac can change the setting, with `follow`.
+
+`follow` reads the repository before it saves it, and stops a preparation. The script gets the repository as an argument, so a change of the setting during an update has no effect on it. `npm run release` refuses such a version until its name is in the command.
+
 ## The preparation
 
-1. `services/github/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release.
-2. When the page asks for the status, the server starts `deploy/release.mjs prepare <commit>`. It does not when an update runs, the version is ready, the update needs commands on the Mac, GitHub has fewer than [1,500 points](github.md#what-is-left), or this commit already failed, in a preparation or in the last update.
+1. `services/github/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release. The [first version from another repository](#where-it-comes-from) can be older.
+2. When the page asks for the status, the server starts `deploy/release.mjs prepare`. It does not when an update runs, the version is ready, it is the [first one from another repository](#where-it-comes-from), the update needs commands on the Mac, GitHub has fewer than [1,500 points](github.md#what-is-left), or this commit already failed, in a preparation or in the last update.
 3. The script takes the lowest priority and `prepare.lock`. It removes any other version from `ready`, then does the steps `download`, `install` and `check`. If an update runs, or if the lock is busy for 5 seconds, it ends without work and without an error, and the server asks again later.
 4. The page gets `preparing`, then `ready` in the offer. It asks every 5 seconds during a preparation.
 5. When a newer version is offered, the server kills the process group of the preparation and starts the new one. The script stops itself, and what it started, after 10 minutes, so that a dead connection does not hold the lock. This also works when the server restarted meanwhile. It counts as a failure.
@@ -26,7 +38,7 @@ Two SQLite locks, which macOS frees if their process dies:
 
 ## The update
 
-1. The page asks for the offered commit or the previous release. The server refuses any other. It kills a preparation of another version.
+1. The page asks for the offered commit or the previous release. The server refuses any other, and a first version from another repository without its name. It kills a preparation of another version.
 2. `server/updates.ts` starts `deploy/release.mjs` as its own macOS job, because the script stops the service of Ducky. The job's file stays in `LaunchAgents` until the script ends, so a restart of the Mac runs it again. Each step of the script can run twice.
 3. The script holds `release.lock` and writes its step to `~/.ducky/update.json`. In the step `start`, it waits up to 10 minutes for `prepare.lock`, so it uses a preparation that runs. If the version is then not ready, it does the steps itself.
 4. The step `check` is only `npm run build`, because CI checked the commit. For `local`, it is `npm run check`. Without Git in that folder, this runs every test.

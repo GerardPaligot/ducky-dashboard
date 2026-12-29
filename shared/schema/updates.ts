@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { commitId, text } from "./basics.ts";
 
+// "owner/name", as the setting and the terminal give it.
+export const repositoryName = z
+  .string()
+  .regex(/^[a-z\d][a-z\d-]*\/(?!\.{1,2}$)[\w.-]+$/i);
+
+// The names of repositories ignore case.
+export const sameRepository = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase();
+
 const version = z.object({ commit: commitId, date: text.optional() });
 
 // An older version reads them after a return, so a new one would hide the run from it.
@@ -25,6 +34,11 @@ export type Progress = z.infer<typeof progress>;
 
 export const updateStatus = z.object({
   live: version,
+  // Where the updates come from. Absent in the answer of an older version, which a page that
+  // stayed open can read after a return.
+  repository: repositoryName.optional(),
+  // The live version comes from another repository.
+  other: z.literal(true).optional(),
   previous: version
     .extend({
       // The date of the database copy that a rollback may have to use.
@@ -36,8 +50,10 @@ export const updateStatus = z.object({
   offer: version
     .extend({
       changes: z.array(z.object({ title: text, url: text.optional() })),
-      // Set when the VPS needs its own release.
+      // Set when the server that forwards to this Mac needs new files.
       gateway: z.boolean(),
+      // What makes these files.
+      gatewayCommands: z.array(text).optional(),
       // Set when the page cannot install this update.
       commands: z.array(text).optional(),
       // Its files, packages and page are complete, so only the restart is left.
@@ -61,6 +77,19 @@ export type UpdateStatus = z.infer<typeof updateStatus>;
 export const updateRequest = z.strictObject({
   type: z.enum(["update", "rollback"]),
   commit: commitId,
+  // The one that the owner confirmed for this version.
+  repository: repositoryName.optional(),
 });
 
 export type UpdateRequest = z.infer<typeof updateRequest>;
+
+// What to do when a version has other files for the server that forwards to this Mac.
+export const gatewayNote =
+  "This update changes the gateway. Run these commands in the Ducky folder on your Mac, then release its files on your server.";
+
+// Null returns to the repository of package.json.
+export const repositoryRequest = z.strictObject({
+  repository: repositoryName.nullable(),
+});
+
+export type RepositoryRequest = z.infer<typeof repositoryRequest>;

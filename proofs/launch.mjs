@@ -114,6 +114,13 @@ try {
           links: [{ ...project, gone: false }],
         },
       });
+    if (url.pathname === "/api/task-places")
+      return route.fulfill({
+        json: {
+          places: [{ id: "1", name: "Sample" }],
+          ...{ chosen: "1", fixed: true },
+        },
+      });
     if (url.pathname === "/api/task-lists") {
       searches++;
       return route.fulfill({
@@ -211,9 +218,11 @@ try {
   const roadmap = { tracker: "asana", kind: "project", id: "8" };
   assert.deepEqual(sent.at(-1), ["/api/projects", "orca", roadmap]);
 
-  searches = 0;
   await page.reload();
   await addProject();
+  // The other project of this owner uses Asana, so the form starts with it.
+  await dialog.getByLabel("GitHub Issues").check();
+  searches = 0;
   await dialog.getByText("Everyone who can see the repository").waitFor();
   await button("Add").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();

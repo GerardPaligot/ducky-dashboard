@@ -146,7 +146,7 @@ await proveDemo(async (demo) => {
   await openLine("Design");
   await panel.getByText("Writing the design", { exact: true }).waitFor();
   await openLine("Agents");
-  assert.equal(await dialog.locator(".session").count(), 1);
+  assert.equal(await dialog.locator(".session:not(.task-talk *)").count(), 1);
   await panel.getByText("You can approve the design once Sage").waitFor();
   assert.equal(await button("Approve and start Cook").count(), 0);
   await panel.getByRole("button", { name: "Stop here" }).waitFor();
@@ -158,7 +158,7 @@ await proveDemo(async (demo) => {
   await button("Approve and start Cook").dblclick();
   await panel.getByText(/^Design approved/).waitFor();
   await now.getByText("Writing the code").waitFor();
-  assert.equal(await dialog.locator(".session").count(), 2);
+  assert.equal(await dialog.locator(".session:not(.task-talk *)").count(), 2);
   // The form is as before for the next start.
   await another();
   await pickBot("Cook");

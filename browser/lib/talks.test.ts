@@ -11,7 +11,7 @@ import { workToTalkAbout } from "./talks.ts";
 const sourceId = "/projects/one";
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const at = (minute: number) => `2026-03-10T10:0${minute}:00.000Z`;
-const task = { id: "42" };
+const task = { id: "42", title: "Task", url: "" };
 const chief: Bot = {
   ...{ id: uuid(9), sourceId, name: "Boss", picture: "duck", kind: "chief" },
   ...{ instructions: "", comments: false },
@@ -41,7 +41,14 @@ const data = (more: Partial<Snapshot> = {}): Snapshot => ({
   ...more,
 });
 const of = (more: Partial<Snapshot>, completed = false) =>
-  workToTalkAbout({ ...task, completed }, data(more));
+  workToTalkAbout(
+    {
+      task: { ...task, completed },
+      taskId: task.id,
+      run: more.workflows?.runs[0],
+    },
+    data(more),
+  )?.id;
 
 test("the owner can talk about the last agent that writes the code of a task", () => {
   const assignments = [
@@ -68,4 +75,12 @@ test("nobody can talk about work that is over, or without a Chief of Staff", () 
   assert.equal(of({ assignments, workflows: over }), undefined);
   assert.equal(of({ assignments }, true), undefined);
   assert.equal(of({ assignments, bots: [] }), undefined);
+});
+
+test("only its workflow says that a task in no list goes on", () => {
+  const assignments = [launch(1)];
+  const about = (run?: ShownRun) =>
+    workToTalkAbout({ run, taskId: task.id }, data({ assignments }))?.id;
+  assert.equal(about(run()), uuid(1));
+  assert.equal(about(), undefined);
 });

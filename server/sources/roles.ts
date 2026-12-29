@@ -125,6 +125,16 @@ export interface TasksReads {
   check(home: Home): Promise<{ name?: string }>;
   // Only for a service whose lists the owner chooses.
   search?(query: string): Promise<FoundList[]>;
+  // Only for a service whose account can have several places, such as workspaces, of which
+  // Ducky reads one. It is `fixed` while a project uses it.
+  places?: {
+    list(): Promise<{
+      places: { id: string; name: string }[];
+      chosen?: string;
+      fixed: boolean;
+    }>;
+    choose(id: string): Promise<void>;
+  };
   // One task, with `digest`. `home` is where to look when no list has it.
   detail(id: string, home?: Partial<Home>): Promise<Task>;
   // Undefined when the task does not exist, or is hidden from this account.
@@ -331,6 +341,8 @@ export interface Tools {
   followed(): Promise<string | undefined>;
   // The work of the projects without a task list, the latest first.
   written(): Written[];
+  // The place that Ducky reads in the account of this service, in the settings of the owner.
+  workspace: { get(): string | undefined; save(id: string): void };
 }
 
 // What the owner has left at one service that counts the requests of an account.

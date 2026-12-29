@@ -1,6 +1,7 @@
 import { toTask } from "../../shared/written.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { type Git } from "../git.ts";
+import { openSettings, type OpenSettings } from "../storage/settings.ts";
 import { createLimits } from "./limits.ts";
 import { type FailureLog } from "./problems.ts";
 import { Withheld, type CodeReads, type Home, type Kept } from "./roles.ts";
@@ -48,8 +49,9 @@ export function createSources(
   git: Pick<Git, "originUrl">,
   log?: FailureLog,
   limits = createLimits(),
+  settings: OpenSettings = openSettings(),
 ) {
-  const reads = createReads(read, git, log, limits);
+  const reads = createReads(read, git, log, limits, settings);
   const {
     codeAt,
     codeFor,
@@ -141,6 +143,8 @@ export function createSources(
         .map(toTask),
     // A list that nobody can read is refused. The name comes from the list, if it has one.
     checkTasks: (home: Home) => readsIn(home.tasks).check(home),
+    choosePlace: async (tracker: string, id: string) =>
+      readsIn({ tracker }).places!.choose(id),
     closeTask: async (id: string) => completing(id).close(id),
     commentTask: async (id: string, body: string) =>
       completing(id).comment(id, body),
@@ -151,6 +155,8 @@ export function createSources(
     pace,
     readOpenPRs,
     readPRState: async (url: string) => codeAt(url)!.readPRState(url),
+    // Absent for a service without a choice of places.
+    readPlaces: (tracker: string) => readsIn({ tracker }).places?.list(),
     readProjectSources,
     readSources,
     readTaskComments: async (id: string, since: string) =>

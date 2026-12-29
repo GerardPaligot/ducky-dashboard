@@ -5,7 +5,8 @@ import { readHealth } from "./health.ts";
 import { type Read } from "../../server/sources/run.ts";
 import { type MainCommit } from "../../server/updates.ts";
 
-// The repository that Ducky itself comes from, not the one it follows.
+// The repository that Ducky itself comes from, not the one it follows. The owner can choose
+// another one for the updates.
 export const ownRepository = z
   .object({ repository: z.string().regex(/^github:[\w.-]+\/[\w.-]+$/) })
   .parse(
@@ -14,6 +15,10 @@ export const ownRepository = z
     ),
   )
   .repository.replace("github:", "");
+
+// Where Git gets it.
+export const repositoryUrl = (repository: string) =>
+  `https://github.com/${repository}.git`;
 
 const id = z.string().regex(/^[a-f0-9]{40}$/);
 const file = z.object({ oid: id }).nullable();
@@ -79,9 +84,9 @@ const results: Record<string, "passed" | "failed" | "pending"> = {
 
 // The states of main, newest first. The commits of a merged branch are left out,
 // because their own CI says nothing about main.
-export async function readMain(read: Read) {
+export async function readMain(read: Read, repository: string) {
   const { nodes } = answer.parse(
-    await graphql(read, ownRepository, fields, "Updates"),
+    await graphql(read, repository, fields, "Updates"),
   ).data.repository.object.history;
   const known = new Map(nodes.map((node) => [node.oid, node]));
   const main: MainCommit[] = [];
@@ -105,7 +110,7 @@ export async function readMain(read: Read) {
   // that nobody tested it, and Updates must not say something else.
   const [head] = main;
   if (head?.ci === "failed") {
-    const health = await readHealth(read, ownRepository).catch(() => undefined);
+    const health = await readHealth(read, repository).catch(() => undefined);
     if (
       health?.health.commit === head.commit &&
       health.health.state.kind === "untested"

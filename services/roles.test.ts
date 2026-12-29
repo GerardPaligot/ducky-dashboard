@@ -55,6 +55,7 @@ function reading(folder: string, answers: Read) {
     linked: (load) => load,
     followed: async () => undefined,
     written: () => [],
+    workspace: { get: () => undefined, save: () => {} },
   });
   return { state, reads };
 }

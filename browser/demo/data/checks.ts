@@ -494,6 +494,8 @@ const workers = runs.flatMap((run, i) => {
         ...{ requestId, projectId: project.id, taskId, agentId, profile },
         ...{ workspaceId: "plants-" + pr.number, botId: bot.id },
         ...{ orchestrator, provider: bot.settings.provider },
+        // A message to an agent that another launch started.
+        existingAgentId: agentId === "demo-" + requestId ? undefined : agentId,
         prNumber: profile === "auto" ? undefined : pr.number,
         createdAt: running ? ago(2) : [updatedAt, ago(90)].sort()[0],
         status: "started",

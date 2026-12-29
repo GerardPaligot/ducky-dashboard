@@ -12,11 +12,16 @@ import { realGit as git } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
-import { readMain } from "../services/github/main.ts";
+import {
+  ownRepository,
+  readMain,
+  repositoryUrl,
+} from "../services/github/main.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/sources.ts";
+import { openSettings, settingsFile } from "./storage/settings.ts";
 
 if (!process.env.DUCKY_REPOSITORY || !existsSync(join(repository, ".git"))) {
   process.stderr.write(
@@ -56,8 +61,9 @@ if (
 const failures = createFailureLog();
 const limits = createLimits();
 const read = guard(run, failures, limits);
+const settings = openSettings(settingsFile(dbPath));
 const services = {
-  ...createSources(read, git, failures, limits),
+  ...createSources(read, git, failures, limits, settings),
   git,
   failures,
   shared: true,
@@ -70,10 +76,12 @@ const services = {
   sendPush,
   openFolder: (path: string) => read("open", ["-a", "Finder", path]),
   updates: openUpdates({
-    readMain: () => readMain(read),
+    readMain: (repository) => readMain(read, repository),
+    own: ownRepository,
+    urlOf: repositoryUrl,
+    settings,
     limits,
     dbPath,
-    publicOrigin,
   }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);

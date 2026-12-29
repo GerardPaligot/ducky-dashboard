@@ -15,7 +15,7 @@ services:
     entrypoint: [nginx, -c, /private/gateway.conf, -g, "daemon off;"]
     # A request would get 403, because only the relay may call. An open port proves that nginx started.
     healthcheck:
-      test: [CMD, nc, -z, 172.17.0.1, "4181"]
+      test: [CMD, nc, -z, GATEWAY_ADDRESS, "GATEWAY_PORT"]
       interval: 5s
       timeout: 3s
       start_period: 5s

@@ -19,6 +19,7 @@ import { adapters } from "../adapters.ts";
 import { repository as followedFolder } from "../config.ts";
 import { type Git } from "../git.ts";
 import { Refusal } from "../refusal.ts";
+import { type OpenSettings } from "../storage/settings.ts";
 import { cached, quietly, type Late } from "./cache.ts";
 import { Paused, createGate } from "./gate.ts";
 import { createLimits } from "./limits.ts";
@@ -77,6 +78,7 @@ export function createReads(
   git: Pick<Git, "originUrl">,
   log: FailureLog | undefined,
   limits: ReturnType<typeof createLimits>,
+  settings: OpenSettings,
 ) {
   const gate = createGate();
   const pace = createPace(limits);
@@ -129,6 +131,17 @@ export function createReads(
         inFlight--;
       }
     };
+  const workspaceOf = (folder: string): Tools["workspace"] => ({
+    get: () => settings.read().services?.[folder]?.workspace,
+    save: (workspace) =>
+      settings.change((now) => ({
+        ...now,
+        services: {
+          ...now.services,
+          [folder]: { ...now.services?.[folder], workspace },
+        },
+      })),
+  });
   // The stores open after this.
   let written: Tools["written"] = () => [];
   const made = new Map(
@@ -137,6 +150,7 @@ export function createReads(
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
         followed: () => repo(quietly),
         written: () => written(),
+        workspace: workspaceOf(folder),
       });
       return reads ? [[folder, reads] as const] : [];
     }),

@@ -7,6 +7,7 @@ import { reviewRule } from "./rules.ts";
 import { always, approvedLaunch, instructions, version } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
+import { approvedChief } from "./talks.ts";
 import { orchestratorId } from "./tools.ts";
 
 const copy = z.object({ text: z.string(), version });
@@ -261,6 +262,8 @@ export const shownDesign = design
       })
       .optional(),
     builder: z.object({ requestId: z.uuid(), botId: z.uuid().optional() }),
+    // Absent when its builder has no final check.
+    chief: approvedChief.optional(),
   });
 
 export type ShownDesign = z.infer<typeof shownDesign>;
