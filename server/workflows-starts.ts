@@ -1,6 +1,7 @@
 import { toolOff, usesTool } from "../shared/services.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { fillLocal, reviewSummary } from "../shared/local.ts";
+import { fillStack } from "../shared/publish.ts";
 import { type ReportWay } from "../shared/reports.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
@@ -251,13 +252,21 @@ export function createStarts(
       { ...how, planned: byOwner ? undefined : true, approvedBot: true },
     );
 
+  // Before a finding is in it, which can say anything.
+  function openPrompt({ early, local, next }: Run) {
+    const { prompt } = next.open!;
+    return early?.stack && !early.end
+      ? fillStack(prompt, { base: local!.base!, below: early.stack })
+      : prompt;
+  }
+
   // The message about the work of the author, which its worktree can still have.
   const askingFor = (run: Run, step: "open" | "commit") =>
     step === "commit"
       ? run.next.local!
       : {
           ...run.next.open!,
-          prompt: fillLocal(run.next.open!.prompt, {
+          prompt: fillLocal(openPrompt(run), {
             summary: run.next.local
               ? reviewSummary(stores.local.findings(run.id))
               : undefined,
@@ -284,9 +293,11 @@ export function createStarts(
     const { stays } = run.next.local ?? {};
     const message = !approved?.bot;
     const asks =
-      decision.step === "open" || decision.step === "commit"
-        ? askingFor(run, decision.step)
-        : undefined;
+      step === "open"
+        ? run.next.open
+        : step === "commit"
+          ? run.next.local
+          : undefined;
     const { requestId } = approved ?? asks!;
     const { orchestrator } = to?.launch ?? approved ?? code;
     const send = (gate: () => string | undefined) => {
@@ -298,7 +309,10 @@ export function createStarts(
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
-          prompt: withBranch(asks!.prompt, run.id, branch),
+          prompt: withBranch(
+            askingFor(run, step === "commit" ? step : "open").prompt,
+            ...([run.id, branch] as const),
+          ),
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },

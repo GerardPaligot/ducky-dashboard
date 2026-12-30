@@ -95,6 +95,7 @@ function joining(second: Record<string, string> = { "b.ts": "two" }) {
       },
       workflows: {
         run: (id: string) => ({ local: { commit: reviewed.get(id) } }),
+        stacks: () => false,
       },
     } as unknown as Parameters<typeof createJoining>[1],
   );
@@ -223,6 +224,7 @@ function updating(merged: "squash" | "merge") {
     } as unknown as Parameters<typeof createEarly>[0],
     {
       projects: { assignment: (id: string) => started.has(id) || undefined },
+      branches: { of: () => undefined },
       roadmaps: { list: () => [] },
       workflows: { run: () => ({}) },
     } as unknown as Parameters<typeof createEarly>[1],
@@ -263,7 +265,7 @@ function updating(merged: "squash" | "merge") {
     ...h,
     ...{ commit, early, facts, fromOf, head, lastSent, path },
     ...{ read, runOf, sent, start, started },
-    earlier: () => readEarlier(early, h.project),
+    earlier: () => readEarlier({ id: uuid(5), early }, h.project),
   };
 }
 

@@ -618,7 +618,9 @@ export function createGit(patience = 1) {
       ]);
     },
 
-    ...joinsOf((cwd, args, env) => run(cwd, forChanges, args, env)),
+    ...joinsOf((cwd, args, env, timeout = forChanges.timeout) =>
+      run(cwd, { ...forChanges, timeout }, args, env),
+    ),
     ...remotesOf((cwd, args, more) =>
       run(cwd, { ...usual, ...more }, args, withoutPassword()),
     ),

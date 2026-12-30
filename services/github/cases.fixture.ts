@@ -24,6 +24,7 @@ const read: Read = async (command, args, ...more) => {
       ...{ baseRefName: "main", mergeCommit: null },
     };
   if (what === "pr" && how === "merge") return "";
+  if (how?.includes("/stacks")) return [];
   if (questionOf(args) === "Writers")
     return {
       data: {

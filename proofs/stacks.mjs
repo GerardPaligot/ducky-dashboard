@@ -6,7 +6,11 @@ await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
   const { tabs, addProject, pickBot, openLine } = demo;
   await button("Pull requests").click();
-  const stack = map.getByRole("group").filter({ hasText: "Stack ·" });
+  // The songs have another one.
+  const stack = map
+    .getByRole("group")
+    .filter({ hasText: "Stack ·" })
+    .filter({ hasText: "#8422" });
   await stack
     .getByText("Stack · 4 pull requests · Merge from the top")
     .waitFor();

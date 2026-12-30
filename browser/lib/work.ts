@@ -378,6 +378,11 @@ export function withWorkflow(
     const others = known.approving?.filter((a) => a.sourceId !== sourceId);
     return { ...known, approving: [...(others ?? []), { by, sourceId }] };
   }
+  if (request.type === "stacking") {
+    const { on, sourceId } = request;
+    const others = known.stacking?.filter((s) => s.sourceId !== sourceId) ?? [];
+    return { ...known, stacking: on ? [...others, { sourceId }] : others };
+  }
   return {
     ...known,
     runs: runs.map((run): ShownRun => {

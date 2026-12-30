@@ -187,7 +187,7 @@ export async function receiveName(
 
   async function decide(): Promise<Answer> {
     const early = workflows.run(launch)?.early;
-    if (early && !early.end)
+    if (early && !early.end && !early.stack)
       return refuse(
         409,
         "The code that this work started from is not merged yet. Do not push. Ducky says when.",
