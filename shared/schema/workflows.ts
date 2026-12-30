@@ -284,6 +284,7 @@ export const shownRun = run
       .object({
         ...{ number: z.number(), url: text },
         behind: z.literal(true).optional(),
+        merged: z.literal(true).optional(),
         // Why the code service does not show them as one stack.
         unlinked: text.optional(),
         approvalLost: z.literal(true).optional(),
@@ -462,7 +463,11 @@ export type WorkflowRequest = z.infer<typeof workflowRequest>;
 // Whether pull requests of a project can open on top of each other, or why not.
 export const canStack = z.union([
   z.object({ can: z.literal(true) }),
-  z.object({ can: z.literal(false), why: text }),
+  // `failed` when the check itself failed, so another try can help.
+  z.object({
+    ...{ can: z.literal(false), why: text },
+    failed: z.literal(true).optional(),
+  }),
 ]);
 
 export type CanStack = z.infer<typeof canStack>;

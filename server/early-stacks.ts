@@ -13,6 +13,7 @@ import {
   commandOf,
   type createEarly,
   type createUpdates,
+  rulesTime,
 } from "./early-updates.ts";
 import {
   type Catalog,
@@ -86,6 +87,10 @@ const pushedBy = (what: string) =>
     `Somebody else pushed to ${what}. Ducky changed nothing. Bring this commit into the branch on this Mac, then choose Resume.`,
   );
 
+// Whether the solution of a conflict still has to go to the branch of its pull request.
+const isUnsent = (stack: Stack | undefined, pull: Pull | undefined) =>
+  !!stack?.unsent && !!pull;
+
 const its = (pull?: { number: number }) =>
   pull ? `#${pull.number}` : "the branch of this task";
 
@@ -114,6 +119,7 @@ export function followStack(
   const { conflicts = [], start, stack } = run.early!;
   const { base, blocks, here, main, there } = found;
   const act = (action: StackAction): Decision => ({ kind: "stack", ...action });
+  const unsent = isUnsent(stack, pull);
   if (stack?.push) return act({ do: "push" });
   const isMerged = below.kind === "merged";
   // The rest goes on as for a pull request that opens after the merge.
@@ -166,9 +172,10 @@ export function followStack(
       );
     return blocks.length
       ? wait(step, `Ducky updates it later: ${blocks.join(" ")}`)
-      : act({ do: "replay", onto: base, commit: here });
+      : // The solution goes out as it is. A newer commit below is for the next check.
+        act({ do: "replay", onto: unsent ? start : base, commit: here });
   };
-  const isBehind = start !== base;
+  const isBehind = start !== base || unsent;
   if (!isMerged) {
     if (!pull)
       return isBehind
@@ -253,6 +260,20 @@ export function createStacks(
   }
   const fetch = (sourceId: string, remote: string) =>
     alone("fetch " + sourceId, () => git.fetchBranch(sourceId, remote));
+
+  // An old answer can only hold back an update for too long. Without such a rule, the update
+  // goes out at once, so that answer is never kept.
+  const held = new Map<string, number>();
+  async function dismissesIn(repository: string, branch: string) {
+    const key = JSON.stringify([repository, branch]);
+    if (Date.now() < (held.get(key) ?? 0)) return true;
+    const rules = await services
+      .stacksOf(repository)
+      ?.rules(repository, branch);
+    if (rules?.dismisses === false) return false;
+    held.set(key, Date.now() + rulesTime * 1000);
+    return true;
+  }
 
   // What is in the way of an update, in one of the two.
   async function blocksOf(
@@ -340,12 +361,16 @@ export function createStacks(
       // Its commit is needed even without a branch here.
       if (isOpen && !(await git.contains(sourceId, base, base)))
         await fetch(sourceId, below.pull.branch);
-      const hasThere = !there || (await hasFrom(sourceId, remote, there, here));
+      const unsent = isUnsent(stack, pull);
+      const hasThere =
+        !there ||
+        (unsent && there === stack!.head) ||
+        (await hasFrom(sourceId, remote, there, here));
       blocks.push(
         ...(await blocksOf(
           ...([{ id, sourceId }, catalog] as const),
           ...([pull ? `#${pull.number}` : "This task", branch] as const),
-          ...([!!there && here !== there, pull] as const),
+          ...([!!there && here !== there && !unsent, pull] as const),
         )),
       );
 
@@ -373,14 +398,10 @@ export function createStacks(
         ...([sourceId, onto ?? (hasStart ? start : base), here] as const),
       );
 
-      const isBehind = isOpen && start !== base;
+      const isBehind = isOpen && (start !== base || unsent);
       const dismisses =
         isBehind && pull?.approved && stack?.link?.done
-          ? (
-              await services
-                .stacksOf(repository)
-                ?.rules(repository, branchOf(main))
-            )?.dismisses
+          ? await dismissesIn(repository, branchOf(main))
           : undefined;
       const now = new Date().toISOString();
       const mergedAt = isOpen ? undefined : (stack?.mergedAt ?? now);
@@ -456,7 +477,7 @@ export function createStacks(
     { id, sourceId, branch }: { id: string; sourceId: string; branch: string },
   ): Promise<Next | "again"> {
     const { stack } = earlyOf(id);
-    const { conflicts, from, onto, refused, to, tries } = stack!.push!;
+    const { from, onto, refused, to, tries } = stack!.push!;
     const remote = nameOf(id, branch);
     const at = async () => (await git.remoteBranches(sourceId)).get(remote);
     const there = await at();
@@ -491,12 +512,11 @@ export function createStacks(
       run,
       { onto, commit: to },
       {
-        conflicts: conflicts.length
-          ? [...new Set([...(early.conflicts ?? []), ...conflicts])]
-          : early.conflicts,
         stack: {
           ...early.stack!,
-          ...{ head: to, push: undefined },
+          ...{ head: to, push: undefined, unsent: undefined },
+          // The next check says it again if the one below moved meanwhile.
+          behind: undefined,
           ...(lost && { approvalLost: new Date().toISOString() }),
         },
       },
@@ -510,11 +530,10 @@ export function createStacks(
     id: string,
     sourceId: string,
     push: Pick<NonNullable<Stack["push"]>, "from" | "to" | "onto">,
-    conflicts: string[] = [],
   ) {
     await git.keepPush(sourceId, id, push.to);
     note(id, {
-      push: { ...push, at: new Date().toISOString(), tries: 0, conflicts },
+      push: { ...push, at: new Date().toISOString(), tries: 0 },
     });
   }
 
@@ -548,22 +567,25 @@ export function createStacks(
           workflows.change(id, { early: { ...early, stack: undefined } });
           return "again";
         case "seen":
-          note(id, { head: action.commit });
+          note(id, { head: action.commit, unsent: undefined });
           return "again";
         case "push":
           return await push(round, place);
         case "solved": {
           const { commit, onto } = action;
-          if (!pull) {
-            await updates.moveRecords(run, { onto, commit }, {});
-            return "again";
-          }
-          await save(
-            ...([id, sourceId] as const),
-            { from: stack!.head ?? pull.head!, to: commit, onto },
-            early.sends?.at(-1)?.conflicts,
+          await updates.moveRecords(
+            ...([run, { onto, commit }] as const),
+            pull
+              ? {
+                  stack: {
+                    ...stack!,
+                    head: stack!.head ?? pull.head!,
+                    unsent: true,
+                  },
+                }
+              : {},
           );
-          return await push(round, place);
+          return "again";
         }
         case "replay": {
           const { commit: head, onto } = action;
@@ -603,7 +625,11 @@ export function createStacks(
           }
           const { commit } = found;
           if (pull) {
-            await save(id, sourceId, { from: head, to: commit, onto });
+            await save(id, sourceId, {
+              // What the code service has, when the solution of a conflict is new there.
+              from: isUnsent(stack, pull) ? stack!.head! : head,
+              ...{ to: commit, onto },
+            });
             return await push(round, place);
           }
           const held = await moveTree(run, sourceId, branch, {

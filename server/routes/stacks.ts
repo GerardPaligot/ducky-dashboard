@@ -18,7 +18,7 @@ async function check(
   { services, workflows }: Ducky,
   { repository, sourceId }: DuckyProject,
 ): Promise<CanStack> {
-  const no = (why: string): CanStack => ({ can: false, why });
+  const no = (why: string) => ({ can: false as const, why });
   const stacks = services.stacksOf(repository);
   if (!stacks) return no(`Only for a project on ${codeName()}.`);
   if (workflows.placeOf(sourceId).in !== "ducky")
@@ -39,7 +39,7 @@ async function check(
         )
       : { can: true };
   } catch {
-    return no("Ducky could not check this repository. Try again.");
+    return { ...no("Ducky could not check this repository."), failed: true };
   }
 }
 
@@ -56,7 +56,8 @@ export async function setStacking(
   const project = projectAt(ducky, sourceId);
   if (!project) return refuse(403, notInDucky);
   const found = on ? await check(ducky, project) : undefined;
-  if (found && !found.can) return refuse(409, found.why);
+  if (found && !found.can)
+    return refuse(409, found.failed ? found.why + " Try again." : found.why);
   ducky.workflows.setStacking(sourceId, on);
   return ok();
 }

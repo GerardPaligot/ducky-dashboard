@@ -1591,11 +1591,11 @@ The description of the upper pull request says **Merge #12 first.**, with the nu
 - **A new commit below:** Ducky moves the commits of the task on top of it, then force pushes the branch of this task only. It never pushes the branch below. It waits while an agent works on one of the two, or while a worktree has changes that are not committed.
 - **An approval:** a rule of the repository can remove an approval after each push. Then Ducky does not update an approved pull request. The task says that it is behind, and it will probably need a new approval after the merge below. If Ducky cannot read the rule, it does the same. When an update removed an approval, the task says so.
 - **The merge below:** GitHub updates the branch. Ducky checks the result and brings it into the worktree. If GitHub did nothing, Ducky does the update.
-- **A conflict:** the bot for conflicts solves it, and nothing is pushed before that. Without such a bot, the task needs you.
+- **A conflict:** the bot for conflicts solves it, and nothing is pushed before that. The solution then waits for the same reasons as every other update, such as an approval. Without such a bot, the task needs you.
 - **A merge commit in the branch of the task:** the task needs you. Ducky replays and pushes nothing, because a solution in that commit could be lost. Make the history linear, or wait for the merge below, then merge the default branch into it and push.
 - **A push of somebody else, or a closed pull request below:** the task needs you, and Ducky changes nothing.
 
-A stack is one line. A task that waits for the code of two others opens its pull request when only one of them is not merged. When two tasks start from the same one, GitHub shows only the first as a stack, and the other task says so.
+A stack is one line. A task that waits for the code of two others opens its pull request when only one of them is not merged, and the branch of that one has the merged code of the other. Without that code, it waits for both merges, which is often the case. When two tasks start from the same one, GitHub shows only the first as a stack, and the other task says so.
 
 #### Read the findings
 

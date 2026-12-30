@@ -69,11 +69,13 @@ export const early = z.object({
           at: z.iso.datetime(),
           ...{ from: commitId, to: commitId, onto: commitId },
           tries: z.int(),
-          conflicts: z.array(text),
           // Why the last try failed.
           refused: text.optional(),
         })
         .optional(),
+      // A conflict was solved on this Mac, and the code service still has `head`. The push
+      // waits for the same conditions as every other update.
+      unsent: z.literal(true).optional(),
       // When Ducky first saw the merge below.
       mergedAt: z.iso.datetime().optional(),
       // At the last check, the one below had commits that this one misses, or this one had an

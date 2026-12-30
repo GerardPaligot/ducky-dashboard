@@ -34,6 +34,8 @@ export async function stackWorld(
     refuses: undefined as "now" | "never" | undefined,
     bases: [] as string[],
     dismisses: true as boolean | undefined,
+    // How often somebody read them.
+    rules: 0,
     signed: false,
     approved: new Set<number>(),
     others: new Set<number>(),
@@ -46,6 +48,7 @@ export async function stackWorld(
   const stacks: Stacks = {
     has: async () => true,
     async rules() {
+      hub.rules += 1;
       reach();
       return { dismisses: hub.dismisses, signed: hub.signed };
     },
@@ -206,3 +209,57 @@ export const pass = (t: TestContext, seconds = 121) =>
   t.mock.timers.setTime(Date.now() + seconds * 1000);
 
 export const branchOf = ({ upper }: Pick<Stacked, "upper">) => upper.branch;
+
+// What holds back an update, how it ends, and what the page says meanwhile.
+export const blocked = [
+  [
+    "another author below",
+    ({ l }: Stacked) => l.hub.others.add(71),
+    ({ l }: Stacked) => l.hub.others.clear(),
+    "#71 is not your pull request.",
+  ],
+  [
+    "another author",
+    ({ l }: Stacked) => l.hub.others.add(72),
+    ({ l }: Stacked) => l.hub.others.clear(),
+    "#72 is not your pull request.",
+  ],
+  [
+    "an agent at work below",
+    ({ l, one }: Stacked) => {
+      l.w.state.agents.find((a) => a.id === one.author)!.status = "running";
+    },
+    ({ l, one }: Stacked) => l.w.end(one.author),
+    "An agent works on #71.",
+  ],
+  [
+    "changes below that nobody committed",
+    ({ one }: Stacked) => one.change("one.ts"),
+    ({ one }: Stacked) => memory.reset(one.path, "HEAD"),
+    "The worktree of #71 has uncommitted changes.",
+  ],
+  [
+    "changes that nobody committed",
+    ({ two }: Stacked) => two.change("two.ts"),
+    ({ two }: Stacked) => memory.reset(two.path, "HEAD"),
+    "The worktree of #72 has uncommitted changes.",
+  ],
+  [
+    "another branch below",
+    ({ one }: Stacked) => memory.checkout(one.path, { create: "aside" }),
+    ({ lower, one }: Stacked) => memory.checkout(one.path, lower.branch),
+    "The worktree of #71 is on another branch.",
+  ],
+  [
+    "commits below that nobody pushed",
+    ({ one }: Stacked) => one.write({ "more.ts": "later" }, "Later"),
+    ({ l, lower }: Stacked) => l.publish(lower.branch),
+    "#71 has commits that are only on this Mac.",
+  ],
+  [
+    "commits that nobody pushed",
+    ({ two }: Stacked) => two.write({ "two.ts": "later" }, "Later"),
+    (s: Stacked) => s.l.publish(branchOf(s)),
+    "#72 has commits that are only on this Mac.",
+  ],
+] as const;

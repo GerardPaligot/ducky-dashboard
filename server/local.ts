@@ -12,13 +12,7 @@ import { type Early } from "../shared/schema/early.ts";
 import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { followStack, isOpening, type StackFacts } from "./early-stacks.ts";
-import {
-  type Below,
-  byHand,
-  endOf,
-  listed,
-  type Update,
-} from "./early-updates.ts";
+import { type Below, byHand, endOf, type Update } from "./early-updates.ts";
 import { authorWorks } from "./final.ts";
 import { type Git } from "./git.ts";
 import {
@@ -26,6 +20,7 @@ import {
   noDefaultBranch,
   forkHere,
 } from "./orchestrators/index.ts";
+import { listed } from "./workflows-states.ts";
 import { ownStart } from "./own-changes.ts";
 import {
   beforeLate,
@@ -368,7 +363,10 @@ export function followLocal(run: Run, facts: Facts): Decision {
   const below = facts.local!.early?.below;
   // Its code cannot come any more, so more work on it can be for nothing.
   if (typeof below === "object" && below.kind === "lost" && "step" in run.state)
-    return wait(run.state.step, below.note, true);
+    // The owner cannot open it on a branch that nothing merges any more.
+    return run.early!.stack && !facts.pull
+      ? { kind: "stack", do: "forget" }
+      : wait(run.state.step, below.note, true);
   if (!run.local?.commit) return toCommit(run, facts);
   const next = () =>
     toFix(run, facts) ?? toUpdate(run, facts) ?? toOpen(run, facts);

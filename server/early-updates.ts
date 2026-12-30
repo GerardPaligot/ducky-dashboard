@@ -19,7 +19,7 @@ import { type Stores } from "./storage/index.ts";
 import { git as unreadGit, still, wait } from "./turns.ts";
 import { type Pulls } from "./workflows-pulls.ts";
 import { type Starts } from "./workflows-starts.ts";
-import { queueAt } from "./workflows-states.ts";
+import { listed, queueAt } from "./workflows-states.ts";
 import { type Decision, type Pull, type Round } from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 
@@ -62,14 +62,6 @@ export const commandOf = (
   next: Pick<EarlySend, "onto" | "way">,
 ) => updateCommand(next, start);
 
-export const listed = (files: string[]) => {
-  const more = files.length - 3;
-  const names = files.slice(0, 3).join(", ");
-  return more > 0
-    ? `${names} and ${more} other ${more === 1 ? "file" : "files"}`
-    : names;
-};
-
 // What the owner does with a conflict when no bot of the project can solve it.
 export const byHand = (
   early: Pick<Early, "start">,
@@ -78,9 +70,8 @@ export const byHand = (
 ) =>
   `${what} conflicts with this work in ${listed(next.conflicts)}, and nobody fixes conflicts in this project. Run \`${commandOf(early, next)}\` in its worktree and solve them, then choose Resume.`;
 
-// How long an answer about the rules of a branch is used. Only for whether commits need a
-// signature.
-const rulesTime = 600;
+// How long an answer about the rules of a branch is used, in seconds.
+export const rulesTime = 600;
 
 // A message that never started changed nothing.
 const startedOf = (

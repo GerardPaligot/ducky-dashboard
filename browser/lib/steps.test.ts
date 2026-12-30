@@ -170,6 +170,12 @@ test("a pull request on top of others waits until only one of them is left", () 
     mergeNote(one, namesOf(one), false, true),
     "Step 2 can start before the merge of the work of step 1, and its pull request opens on top of it. Only you can merge.",
   );
+  // With two before it, there is no single one to open on yet.
+  const last = [...one, step("c", { after: both })];
+  assert.equal(
+    mergeNote(last, namesOf(last), false, true),
+    "Step 2 can start before the merge of the work of step 1, and its pull request opens on top of it. Step 3 can start before the merge of the work of step 1 and step 2, and its pull request opens when only one of the steps before is not merged. Only you can merge.",
+  );
 });
 
 test("a step that starts early still names the merge before its pull request", () => {

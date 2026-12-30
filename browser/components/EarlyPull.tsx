@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { canStack } from "../../shared/schema/workflows.ts";
+import { canStack, type CanStack } from "../../shared/schema/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
@@ -26,15 +26,22 @@ function InProject({ project: { sourceId } }: { project: DuckyProject }) {
   const on = data.workflows?.stacking?.some((s) => s.sourceId === sourceId);
   // Where the bots review changes the answer.
   const place = data.workflows?.places?.find((p) => p.sourceId === sourceId);
-  const { data: found, error: unread } = useQuery({
+  const {
+    data: found,
+    error: unread,
+    refetch,
+  } = useQuery<CanStack>({
     queryKey: ["stacks", sourceId, place?.in],
     retry: false,
+    // The server checks again when the owner chooses it. What stops the choice can be over.
+    staleTime: ({ state }) => (state.data?.can ? 600_000 : 0),
     queryFn: ({ signal }) =>
       read(`/api/stacks?${new URLSearchParams({ sourceId })}`, canStack, {
         ...{ signal, failure: "Ducky could not check this repository." },
       }),
   });
-  const why = found && !found.can ? found.why : unread?.message;
+  const no = found && !found.can ? found : undefined;
+  const failed = unread?.message ?? (no?.failed && no.why);
   return (
     <>
       <Choose
@@ -53,7 +60,16 @@ function InProject({ project: { sourceId } }: { project: DuckyProject }) {
           if (!busy) act({ type: "stacking", sourceId, on: value === "stack" });
         }}
       />
-      {why && <small>{why}</small>}
+      {failed ? (
+        <p role="alert" className="failed">
+          {failed}{" "}
+          <button className="inline-action" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </p>
+      ) : (
+        no && <small>{no.why}</small>
+      )}
       {error && (
         <p role="alert" className="failed">
           {error.message}

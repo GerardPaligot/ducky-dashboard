@@ -1,7 +1,8 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import {
+  blocked,
   grows,
   lands,
   opened,
@@ -12,7 +13,7 @@ import {
   mergeFirst,
   type Stacked,
 } from "./early-stacks.fixture.ts";
-import { resume } from "./early.fixture.ts";
+import { ownFiles, resume } from "./early.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
 
@@ -64,8 +65,28 @@ for (const [name, dismisses, pushed] of [
     l.hub.approved.clear();
     await l.look();
     assert.equal(l.pushed(), 1);
-    assert.equal((await two.shown()).stack!.approvalLost, undefined);
+    const after = (await two.shown()).stack!;
+    assert.deepEqual(
+      [after.behind, after.approvalLost],
+      [undefined, undefined],
+    );
   });
+
+test("The rules are read once while an approval holds back the update", async (t) => {
+  const s = await stacked(t);
+  const { l, two } = s;
+  l.hub.approved.add(72);
+  await grows(s);
+  l.hub.rules = 0;
+  for (let i = 0; i < 5; i++) await l.look();
+  assert.deepEqual([l.hub.rules, l.pushed()], [1, 0]);
+  // The owner can take the rule away.
+  l.hub.dismisses = false;
+  pass(t, 601);
+  await l.look();
+  assert.equal(l.pushed(), 1);
+  assert.equal(await two.where(), mergeFirst);
+});
 
 test("An update that removes an approval is on the page", async (t) => {
   const s = await stacked(t);
@@ -183,6 +204,146 @@ test("A conflict goes to the bot, and nothing is pushed before it solved it", as
   const early = l.early(two.id);
   assert.deepEqual([early.start, early.sends], [commit, undefined]);
   assert.deepEqual(early.conflicts, ["one.ts"]);
+});
+
+// A bot solved the conflict with the new commit below, and Ducky did not look yet.
+async function solving(t: TestContext) {
+  const o = await opened(await ready(t, { conflicts: conflictBot }, rivals));
+  const { l, two } = o;
+  const commit = await grows(o);
+  await l.look();
+  const bot = l.w.state.started.at(-1)!;
+  memory.reset(two.path, commit);
+  await two.write({ "one.ts": "both", "two.ts": "two" }, "Second");
+  const there = l.there(branchOf(o));
+  return { ...o, commit, there, ends: () => l.w.end(l.w.agent(bot.requestId)) };
+}
+
+for (const [name, act, undo, why] of blocked.filter(
+  ([name]) => name !== "commits that nobody pushed",
+))
+  test(`The solution of a conflict waits with ${name}`, async (t) => {
+    const s = await solving(t);
+    const { l, there, two } = s;
+    await act(s);
+    s.ends();
+    await l.look();
+    await l.look();
+    assert.equal(
+      await two.where(),
+      "waiting update Ducky updates it later: " + why,
+    );
+    assert.deepEqual([l.pushed(), l.there(branchOf(s))], [0, there]);
+    await undo(s);
+    await l.look();
+    assert.equal(await two.where(), mergeFirst);
+    assert.equal(l.there(branchOf(s)), two.head());
+  });
+
+test("The solution of a conflict waits when its push would remove an approval", async (t) => {
+  const s = await solving(t);
+  const { l, there, two } = s;
+  l.hub.approved.add(72);
+  s.ends();
+  await l.look();
+  assert.match(
+    await two.where(),
+    /^waiting update It is behind #71\. An update/,
+  );
+  assert.deepEqual([l.pushed(), l.there(branchOf(s))], [0, there]);
+  const { stack } = await two.shown();
+  assert.deepEqual([stack!.behind, stack!.approvalLost], [true, undefined]);
+  // After the merge below, the solution goes out, on the default branch.
+  await lands(s);
+  await l.look();
+  pass(t);
+  await l.look();
+  await l.look();
+  assert.match(await two.where(), /^ready/);
+  assert.equal(l.there(branchOf(s)), two.head());
+  assert.deepEqual((await ownFiles(l, two.head())).sort(), [
+    "one.ts",
+    "two.ts",
+  ]);
+});
+
+test("The solution of a conflict stays here when somebody else pushed below", async (t) => {
+  const s = await solving(t);
+  const { l, lower, one, there, two } = s;
+  const theirs = l.byOther(lower.branch, { "theirs.ts": "1" });
+  s.ends();
+  await l.look();
+  await l.look();
+  assert.match(
+    await two.where(),
+    /^stopped update Somebody else pushed to #71/,
+  );
+  assert.deepEqual([l.pushed(), l.there(branchOf(s))], [0, there]);
+  // The owner brings it in, and the solution goes out on top of it.
+  memory.fetch(l.w.root);
+  memory.reset(one.path, theirs);
+  await resume({ ...s, start: "" });
+  await l.look();
+  assert.equal(await two.where(), mergeFirst);
+  assert.equal(l.there(branchOf(s)), two.head());
+  assert.equal(l.early(two.id).start, theirs);
+});
+
+test("The solution of a conflict does not go over a push of somebody else", async (t) => {
+  const s = await solving(t);
+  const { l, two } = s;
+  const theirs = l.byOther(branchOf(s), { "theirs.ts": "1" });
+  // The approval alone would only let it wait.
+  l.hub.approved.add(72);
+  s.ends();
+  await l.look();
+  assert.match(
+    await two.where(),
+    /^stopped update Somebody else pushed to #72/,
+  );
+  assert.deepEqual([l.pushed(), l.there(branchOf(s))], [0, theirs]);
+});
+
+test("The owner can push the solution of a conflict", async (t) => {
+  const s = await solving(t);
+  const { l, two } = s;
+  l.hub.approved.add(72);
+  s.ends();
+  await l.look();
+  assert.equal((await two.shown()).stack!.behind, true);
+  l.publish(branchOf(s));
+  await l.look();
+  assert.equal(await two.where(), mergeFirst);
+  assert.deepEqual(
+    [l.pushed(), (await two.shown()).stack!.behind],
+    [0, undefined],
+  );
+});
+
+test("A conflict that only the merge below shows goes to the bot too", async (t) => {
+  const s = await opened(await ready(t, { conflicts: conflictBot }, rivals));
+  const { l, two } = s;
+  await lands(s);
+  l.advance({ "one.ts": "other" });
+  await l.look();
+  pass(t);
+  await l.look();
+  await l.look();
+  const bot = l.w.state.started.at(-1)!;
+  memory.fetch(l.w.root);
+  const main = memory.id(l.w.root, "origin/main");
+  assert.match(bot.prompt, /are merged now/);
+  assert.ok(bot.prompt.includes("--onto " + main));
+  assert.equal(l.pushed(), 0);
+  memory.reset(two.path, main);
+  await two.write({ "one.ts": "both", "two.ts": "two" }, "Second");
+  l.w.end(l.w.agent(bot.requestId));
+  await l.look();
+  await l.look();
+  assert.match(await two.where(), /^ready/);
+  assert.deepEqual([l.pushed(), l.there(branchOf(s))], [1, two.head()]);
+  assert.deepEqual(l.hub.bases, ["72 main"]);
+  assert.deepEqual(l.early(two.id).end!.conflicts, ["one.ts"]);
 });
 
 test("A conflict that the bot does not solve needs the owner, and Resume asks again", async (t) => {

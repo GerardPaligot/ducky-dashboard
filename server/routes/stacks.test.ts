@@ -52,7 +52,7 @@ test("The pull requests can open on top of each other, and the choice is kept", 
 
 type World = Awaited<ReturnType<typeof stackWorld>>;
 
-for (const [name, change, why] of [
+for (const [name, change, why, failed] of [
   [
     "a service without stacks",
     (s: World) => (s.services.stacksOf = () => undefined),
@@ -79,15 +79,23 @@ for (const [name, change, why] of [
   [
     "no answer",
     (s: World) => (s.down = true),
-    "Ducky could not check this repository. Try again.",
+    "Ducky could not check this repository.",
+    true,
   ],
 ] as const)
   test(`The choice is refused with ${name}`, async (t) => {
     const s = await stackWorld(t);
     await change(s);
-    assert.deepEqual(await s.can(), { can: false, why });
+    // The page offers another try only when the check failed.
+    assert.deepEqual(await s.can(), {
+      ...{ can: false, why },
+      ...(failed && { failed }),
+    });
     const { body, status } = await s.choose(true);
-    assert.deepEqual([status, body.error], [409, why]);
+    assert.deepEqual(
+      [status, body.error],
+      [409, failed ? why + " Try again." : why],
+    );
     assert.deepEqual(await s.chosen(), []);
   });
 

@@ -146,6 +146,27 @@ test("Without an answer of GitHub, nothing changes", async (t) => {
   assert.equal(l.pushed(), 1);
 });
 
+test("After an update, a silence does not say that commits are missing", async (t) => {
+  const s = await stacked(t);
+  const { l, two } = s;
+  l.hub.approved.add(72);
+  await grows(s);
+  await l.look();
+  assert.equal((await two.shown()).stack!.behind, true);
+  l.hub.approved.clear();
+  let isSilent = false;
+  t.after(
+    memory.onAsk((name) => {
+      if (name === "dropPush") isSilent = true;
+      else if (isSilent && name === "remoteBranches") throw Error("private");
+    }),
+  );
+  await l.look();
+  assert.ok(isSilent);
+  assert.equal(l.pushed(), 1);
+  assert.equal((await two.shown()).stack!.behind, undefined);
+});
+
 test("An update that GitHub refuses stops after three tries, and Resume tries again", async (t) => {
   const s = await stacked(t);
   const { l, two } = s;

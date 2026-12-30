@@ -196,6 +196,14 @@ test("The owner opens it with Open PR, on the right branch", async (t) => {
   assert.deepEqual(unsent.below, { number: 71, branch: lower.branch });
   assert.deepEqual([unsent.base, unsent.files], ["main", 1]);
   assert.equal(unsent.blocked, undefined);
+  // Nothing opens on the branch of a closed one.
+  const below = l.pulls.find((p) => p.number === 71)!;
+  below.state = "CLOSED";
+  await l.look();
+  assert.match((await held())!.blocked!, /is not merged yet/);
+  below.state = "OPEN";
+  await l.look();
+  assert.equal((await held())!.blocked, undefined);
   // Another base in GitHub is corrected.
   await l.opens(2);
   l.w.end(two.author);

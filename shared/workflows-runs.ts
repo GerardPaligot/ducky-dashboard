@@ -103,10 +103,12 @@ const showStack = ({
   approvalLost,
   behind,
   link,
+  mergedAt,
   number,
   url,
 }: Stack): ShownRun["stack"] => ({
   ...{ number, url, behind, unlinked: link?.failed },
+  ...(mergedAt && { merged: true as const }),
   ...(approvalLost && { approvalLost: true as const }),
 });
 
