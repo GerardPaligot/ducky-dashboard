@@ -97,6 +97,7 @@ export function touchOf(
     compare,
     garden,
     choice,
+    name,
   } = call;
   const ofKey =
     lead?.projectId ??
@@ -110,7 +111,8 @@ export function touchOf(
         end ??
         judge?.requestId ??
         compare?.requestId ??
-        garden,
+        garden ??
+        name,
     );
   const url = text(value.url);
   const found = [

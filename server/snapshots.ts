@@ -33,6 +33,7 @@ import { setImmediate } from "node:timers/promises";
 import { showRuns } from "./shown-runs.ts";
 import { timed } from "./refresh-log.ts";
 import { type Agents, type Starts } from "./agents.ts";
+import { shownNames } from "./branches.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
@@ -646,6 +647,7 @@ export function createSnapshots(
         history: historyOf(workflows.checked(), projects.list()),
       },
       ...showLearned(visible),
+      names: shownNames(stores, visible),
       sameModel: findSameModel(stores, work.assignments),
       limits: limits.get(),
       points: services.limits.status(),

@@ -14,7 +14,10 @@ export const pr = z.object({
   number: z.number(),
   title: text,
   url: text,
+  // The name on this Mac, when Ducky knows it.
   branch: text,
+  // The name on the code service, only when it differs.
+  remote: text.optional(),
   taskId: text.optional(),
   taskIds: z.array(text).optional(),
   isCrossRepository: z.boolean().optional(),

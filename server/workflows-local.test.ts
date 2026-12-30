@@ -51,14 +51,14 @@ test("The bots review and fix the work before GitHub knows about it", async (t) 
   assert.equal(before.length, 4);
   for (const prompt of before.slice(1)) {
     assert.match(prompt, /do not push/i);
-    assert.doesNotMatch(prompt, /open the pull request against/);
+    assert.doesNotMatch(prompt, /open the pull request from/);
     assert.doesNotMatch(prompt, /gh api|Post your findings/);
   }
   await l.observe();
   assert.equal(await l.at(), "waiting open");
   assert.equal(l.state.sent.length, 3);
   const { prompt } = l.state.sent[2];
-  assert.match(prompt, /open the pull request against `main`/);
+  assert.match(prompt, /open the pull request from .+ against `main`/);
   assert.match(prompt, /2 findings: 1 fixed, 1 refused\./);
   assert.match(prompt, /Refused: The name comes from the design\./);
   assert.deepEqual([writes, l.state.findingReads], [[], 0]);

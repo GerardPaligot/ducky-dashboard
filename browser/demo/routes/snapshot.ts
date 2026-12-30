@@ -24,6 +24,7 @@ import { answers } from "../data/answers.ts";
 import { repository } from "../data/basics.ts";
 import { earlier } from "../data/checks.ts";
 import { overlaps } from "../data/overlaps.ts";
+import { names } from "../data/pulls.ts";
 import { findingsIn } from "../findings.ts";
 import { servicesOf } from "../services.ts";
 import { type Route } from "../route.ts";
@@ -162,6 +163,7 @@ function overview(): Snapshot {
       leftOut: {},
     },
     prs,
+    names: names.filter((n) => prs.some((p) => p.branch === n.local)),
     tasks,
     activity: visibleActivity(data.activity ?? [], agents),
     projects,

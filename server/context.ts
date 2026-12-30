@@ -14,6 +14,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
+import { findName, giveNameKey, withNames } from "./branches.ts";
 import { findChoice } from "./reviewer-choices.ts";
 import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
@@ -124,14 +125,14 @@ export function createContext(
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
   const latest = createLatest();
-  const ends = learnEnds(given, latest);
+  const ends = Object.fromEntries(
+    Object.entries(learnEnds(given, latest)).map(([name, value]) => [
+      name,
+      { value, writable: true, enumerable: true },
+    ]),
+  );
   const services: Services = Object.create(given, {
-    ...Object.fromEntries(
-      Object.entries(ends).map(([name, value]) => [
-        name,
-        { value, writable: true, enumerable: true },
-      ]),
-    ),
+    ...ends,
     git: {
       get: () => {
         const { git } = given;
@@ -140,6 +141,8 @@ export function createContext(
         return gits.get(git)!;
       },
     },
+    // Over the ends, so that a read with two names still says that one ended.
+    ...withNames(Object.create(given, ends), stores, () => services.git),
     compassNames: {
       value: (project: DuckyProject) => namesOf({ services, stores }, project),
     },
@@ -394,6 +397,8 @@ export function createContext(
   };
   const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
     giveEnd(stores, address(), task, prompt);
+  const fillName = (requestId: string, prompt: string) =>
+    giveNameKey(stores, address(), requestId, prompt);
   const fillReport = (
     requestId: string,
     prompt: string,
@@ -687,6 +692,7 @@ export function createContext(
     fillReview,
     fillEnd,
     fillReport,
+    fillName,
     costEngine,
     designEngine,
     approvalEngine,
@@ -706,6 +712,7 @@ export function createContext(
     findEnd: (key: string) => findEnd(stores, key),
     findJudge: (key: string) => findJudge(stores, key),
     findFix: (key: string) => findFix(stores, key),
+    findName: (key: string) => findName(stores, key),
     findReview: (key: string) =>
       findReview(stores, key) ?? bugTestEngine.findReview(key),
     findComparison: bugTestEngine.findComparison,

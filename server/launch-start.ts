@@ -193,7 +193,7 @@ export async function startAgent(
       !taskId && !run?.repair && !run?.lessons && pr
         ? data.tasks.find((t) => linksTask(pr, t))
         : undefined;
-    const filled =
+    const reporting =
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
       (request.workflow && (repair || lessons)
@@ -204,6 +204,11 @@ export async function startAgent(
           })
         : undefined) ??
       complete;
+    // Its agent opens the pull request.
+    const filled =
+      repair || lessons
+        ? (planning.fillName?.(requestId, reporting) ?? reporting)
+        : reporting;
     // Beside the approved prompt, which has no room for them.
     const kinds = canPost(profile) || undefined;
     const parts = kinds ? partsAsked(prompt, run, requestId) : [];

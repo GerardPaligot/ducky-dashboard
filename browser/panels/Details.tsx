@@ -63,6 +63,8 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
+import { codeOf } from "../../services/index.ts";
+import { remoteName } from "../../shared/branches.ts";
 import { codeNameAt, linksTask } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -93,8 +95,9 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   return (
     <>
       <code>
-        {pr.branch}
+        {remoteName(pr)}
         {pr.baseRefName && " → " + pr.baseRefName}
+        {pr.remote && "\nOn this Mac: " + pr.branch}
       </code>
       {reasons.map((reason) => (
         <div className="line" key={reason}>
@@ -318,6 +321,10 @@ function Details({
   const { value: v } = entry;
   // The conversation of a project or of a task does no work to read, send or finish here.
   const chat = entry.kind === "Agent" && !!entry.value.chat;
+  const there =
+    entry.kind === "Agent"
+      ? overview.names?.find((n) => n.local === entry.value.branch)
+      : undefined;
   const talk =
     entry.kind === "Agent" && entry.value.talk
       ? talkSubject(entry.value, overview, data)
@@ -415,6 +422,8 @@ function Details({
               entry.value.stage,
               entry.value.cwd,
               entry.value.branch,
+              there?.remote &&
+                `On ${codeOf(entry.value.branchRepository).name}: ${there.remote}`,
               entry.value.id,
             ]
               .filter(Boolean)

@@ -1,3 +1,4 @@
+import { remoteName } from "./branches.ts";
 import { longLived, repositoryOf } from "./links.ts";
 import { type PR } from "./schema/pulls.ts";
 
@@ -6,8 +7,8 @@ export const below = (pr: PR, prs: PR[]) =>
   prs.find(
     (p) =>
       !pr.intoDefault &&
-      p.branch === pr.baseRefName &&
-      !longLived.has(p.branch) &&
+      remoteName(p) === pr.baseRefName &&
+      !longLived.has(remoteName(p)) &&
       p.isCrossRepository === false &&
       p.url !== pr.url &&
       repositoryOf(p.url) === repositoryOf(pr.url),

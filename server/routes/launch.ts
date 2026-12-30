@@ -17,6 +17,7 @@ export const launch: Routes = ({
   directory,
   fillReview,
   fillEnd,
+  fillName,
   fillReport,
   gardenEngine,
   lessonEngine,
@@ -67,7 +68,15 @@ export const launch: Routes = ({
         projectSnapshot,
         request,
         {
-          ...{ askedAt, always, byHand, fillReview, fillEnd, fillReport },
+          ...{
+            askedAt,
+            always,
+            byHand,
+            fillReview,
+            fillEnd,
+            fillName,
+            fillReport,
+          },
           // An accepted cleanup, and the accepted lines of a file about principles, use the
           // same form.
           ...(ids && !lessons?.lesson && !cleanup?.lesson

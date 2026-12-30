@@ -184,7 +184,10 @@ await proveDemo(async (demo) => {
     const prompt = dialog.getByRole("tabpanel", { name }).locator("pre");
     assert.deepEqual(
       [...new Set(await prompt.locator("mark").allTextContents())].sort(),
-      ["<commit of the pull request>", ...more, "<number of the pull request>"],
+      [
+        ...["<branch on the code service>", "<commit of the pull request>"],
+        ...[...more, "<number of the pull request>"],
+      ],
     );
     await dialog
       .getByText("Ducky adds only what is marked in the prompts")
@@ -625,6 +628,7 @@ await proveDemo(async (demo) => {
       ),
     ].sort(),
     [
+      "<branch on the code service>",
       "<commit of the pull request>",
       "<how to read the approved design>",
       "<new or shared>",
@@ -633,7 +637,7 @@ await proveDemo(async (demo) => {
   );
   await dialog
     .getByText(
-      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task and whether the worktree of a reviewer is new or shared.",
+      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task, the key for the name of the branch, the name of the branch on the code service and whether the worktree of a reviewer is new or shared.",
     )
     .waitFor();
   await button("Back").click();

@@ -89,6 +89,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
+        findName: ducky.findName,
         routes,
       });
       if ("status" in admitted) return await json(admitted);
@@ -128,6 +129,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         talk,
         review,
         fix,
+        name: admitted.name,
         end: admitted.end,
         judge,
         compare: admitted.compare,

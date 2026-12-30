@@ -52,7 +52,7 @@ test("An agent that committed nothing gets an answer, and then commits", async (
   assert.equal(id, l.author);
   // It still knows how to end.
   assert.match(prompt, /Ready for review: <commit SHA>/);
-  assert.doesNotMatch(prompt, /open the pull request against/);
+  assert.doesNotMatch(prompt, /open the pull request from/);
   await f.commits();
   assert.equal((await l.at())[1], "waiting review");
 });

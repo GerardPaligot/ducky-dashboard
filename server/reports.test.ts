@@ -83,7 +83,7 @@ test("Each bot of a workflow on GitHub sends one report", async (t) => {
   // The first message has no key, because the author reports when it opens the pull request.
   assert.equal(unfilled(w.state.started[0].prompt), request.prompt);
   const opening = w.state.sent[0].prompt;
-  assert.ok(opening.startsWith(approvedPart(opening)));
+  assert.ok(unfilled(opening).startsWith(approvedPart(opening)));
   assert.deepEqual(await rows(w), []);
   w.openPull(request, mergeable);
   const head = w.state.pull!.headRefOid;
@@ -170,7 +170,7 @@ test("The author reports also after Open PR by hand", async (t) => {
   assert.deepEqual(await rows(w), [["auto", "checked"]]);
 });
 
-test("Outside a workflow, a message and a review have no key", async (t) => {
+test("Outside a workflow, a message and a review have no key for a report", async (t) => {
   const w = await world(t, { ...reviewing, openPR: false });
   const request = await w.launch({ ...w.approved(), workflow: undefined });
   w.write(request);
@@ -180,7 +180,7 @@ test("Outside a workflow, a message and a review have no key", async (t) => {
   const prompt = publishPrompt(unsent!, false);
   const sent = { requestId: crypto.randomUUID(), agentId: id, updatedAt };
   await w.post("publish", { ...sent, draft: false, prompt });
-  assert.equal(w.state.sent[0].prompt, prompt);
+  assert.equal(unfilled(w.state.sent[0].prompt), prompt);
   assert.ok(!promptOf(w, request.requestId).includes("Your report to Ducky"));
 });
 
@@ -419,7 +419,7 @@ test("The key of a report opens nothing else, and no review", async (t) => {
     const { status } = await ask(w, body, key, own);
     // These take a key too, but another one.
     const other =
-      /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review-choice|talk)(\/|$)/;
+      /^\/api\/(blocked|branch|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review-choice|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, `${method} ${path}`);
   }
   const review = { findings: [found("The list is empty.")] };

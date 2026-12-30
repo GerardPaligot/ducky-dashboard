@@ -301,18 +301,18 @@ test("A branch that only looks like the one of a launch changes nothing", async 
   assert.deepEqual(branchesIn(w.state.sent[0].prompt), [asked]);
 });
 
-test("A pull request from such a branch is not the one of the task", async (t) => {
+test("The known pull request of a task can get another branch name, and never comes from a fork", async (t) => {
   for (const branch of [
     (asked: string) => asked + "-2-fix",
     () => launchBranch(uuid(98)) + "-2",
   ]) {
     const { w, request } = await reviewing(t);
     const { branch: own } = w.state.pull!;
-    // The number of the pull request is known, and its branch is another one now.
+    // Its number is known, so only the name of its branch changed there.
     w.pull({ branch: branch(launchBranch(request.requestId)) });
     w.end(review(request));
     await w.observe();
-    assert.match(await noteOf(w), /cannot check GitHub/);
+    assert.equal(await noteOf(w), "");
     w.pull({ branch: own, isCrossRepository: true });
     await w.observe();
     assert.match(await noteOf(w), /cannot check GitHub/);

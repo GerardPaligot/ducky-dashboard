@@ -248,6 +248,30 @@ A design that waits gets no approval of the Chief of Staff and no message, and n
 
 When another project uses the same repository or list and did not pause it, Ducky still reads it for that project.
 
+### Name the branches as the project asks
+
+A bot works on a branch such as `ducky/<ID>`. On this Mac, the branch keeps this name. On the code service, it can have the name that your project asks for. Write the rule in the `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` of the repository:
+
+```md
+Name each branch `<type>/<author>/<feature>`, such as `fix/alex/input-focus`.
+```
+
+Just before its first push, the bot chooses a name that follows the rule, and Ducky checks it. Without a rule, the branch keeps the name `ducky/<ID>` there too.
+
+Ducky refuses a name that:
+
+- exists already on the code service, or that another task has,
+- is the one of a long-lived branch, such as `main` or `release`,
+- begins with `ducky/`, or has a sign that a command could read in another way,
+- has a secret, or the title of a private task. The ID of the task is fine if your rule asks for it,
+- has the name of one of your bots as its author, or a part that is only `claude` or `codex`.
+
+The bot can then choose another name once. If Ducky refuses that one too, the branch keeps its usual name, and the pull request says why in **Pull requests** of its task. The details of a pull request, an agent and a worktree show both names.
+
+Do not rename the branch of an open pull request on GitHub, because GitHub then closes the pull request.
+
+A branch that a bot already pushed before this update keeps its name. A workflow or a planned agent from before the update also opens its pull request with the usual name, because its message has no rule about names.
+
 ### After the update that brought the services
 
 Each project keeps its agent tools, tasks, and repository. Pull requests of a repository that no project uses are not in Ducky any more.
@@ -2500,7 +2524,7 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 
 1. Choose the button. Check the branch, the number of changed files and the complete message.
 2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
-3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself writes nothing to Git or GitHub.
+3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself makes no commit and writes nothing to GitHub. For a name from the rule of your project, it only sets in the Git settings of the repository where a push of this branch goes.
 
 The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 

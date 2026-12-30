@@ -9,6 +9,8 @@ export const withGit: Record<string, string> = {
   "server/changes.test.ts": "reads the changes of an agent as Git writes them",
   "server/cleanup.test.ts": "removes worktrees without losing work",
   "server/git-joins.test.ts": "joins and replays the work of tasks",
+  "server/git-remotes.test.ts":
+    "pushes to a local remote, and never over another branch",
   "server/git.test.ts": "compares the repository in memory with Git",
   "server/overlaps.test.ts": "merges the work of tasks",
   "server/specs.test.ts": "hides a design from Git",
