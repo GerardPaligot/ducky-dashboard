@@ -25,15 +25,15 @@ test("The two names of a branch and its key are there after a restart", () => {
   first.bind(uuid(1), 7);
   // Nothing knows this launch.
   first.bind(uuid(2), 8);
-  first.saveKey(uuid(1), "old");
-  first.saveKey(uuid(1), "new");
+  first.saveKey(uuid(1), "old", false);
+  first.saveKey(uuid(1), "new", true);
   first.close();
   const again = openBranches(path);
   assert.deepEqual(
     again.list().map(({ at: _, ...known }) => known),
     [(({ at: _, ...known }) => known)(record({ remote: chosen, pulls: [7] }))],
   );
-  assert.equal(again.ownerOf("new"), uuid(1));
+  assert.deepEqual(again.ownerOf("new"), { launch: uuid(1), late: true });
   assert.equal(again.ownerOf("old"), undefined);
   again.close();
 });

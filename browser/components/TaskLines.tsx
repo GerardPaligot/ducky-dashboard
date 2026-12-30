@@ -380,6 +380,12 @@ function PullRow({ pr, ...props }: Props & { pr: PR }) {
             {remoteName(pr)} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
           </small>
           {unresolvedLabel(pr) && <small>{unresolvedLabel(pr)}</small>}
+          {refused && (
+            <small className="whole">
+              The branch keeps this name, because Ducky refused those of the
+              bot. {refused}
+            </small>
+          )}
         </b>
         {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
       </button>
@@ -388,10 +394,6 @@ function PullRow({ pr, ...props }: Props & { pr: PR }) {
         {fixes}
       </div>
       <Reason>{problem}</Reason>
-      <Reason>
-        {refused &&
-          `Ducky named this branch. The names of the bot were refused: ${refused}`}
-      </Reason>
     </div>
   );
 }

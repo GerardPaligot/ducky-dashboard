@@ -2,7 +2,7 @@ import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
 import { approveMethod } from "./approval.ts";
 import { askEarly } from "./asking.ts";
 import { lookMethod } from "./blocked.ts";
-import { nameRule, pushTo, remoteName } from "./branches.ts";
+import { bothNames, nameRule, pushTo, remoteName } from "./branches.ts";
 import { endMethod, endsItself, judgeMethod } from "./completions.ts";
 import {
   buildMethod,
@@ -686,6 +686,8 @@ export function launchPrompt(
         code.pull.url(`${project?.repository}`, prNumber) +
         (revision ? " at " + revision : "") +
         ".",
+    // `feedback` says it below.
+    pr?.remote && !feedback && bothNames(pr.branch, pr.remote),
     rules
       ? rules
       : feedback

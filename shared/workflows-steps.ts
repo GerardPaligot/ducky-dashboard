@@ -1,6 +1,6 @@
 import { codeName } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
-import { nameBlanks } from "./branches.ts";
+import { bothNames, nameBlanks } from "./branches.ts";
 import { hasCode } from "./tasks.ts";
 import { pullAt } from "./links.ts";
 import { partsFor } from "./parts.ts";
@@ -103,7 +103,9 @@ export const fillBranch = (
 ) =>
   prompt
     .replaceAll(launchBranch(runId), branch)
-    .replaceAll(nameBlanks.remote, () => remote);
+    .replaceAll(nameBlanks.remote, () => remote)
+    // Only two different names need this line.
+    .replace(bothNames(branch, branch) + "\n", "");
 
 // Whether an approved step can work in the worktree of the pull request. The prompts that
 // were approved before that was possible speak only of a new one.

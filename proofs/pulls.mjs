@@ -81,4 +81,17 @@ await proveDemo(async (demo) => {
   await both.waitFor();
   assert.match(await both.innerText(), /^ducky\/[\w-]{36}$/m);
   await views("names-agent");
+  await page.keyboard.press("Escape");
+
+  // So does its worktree.
+  await button("Worktrees").click();
+  await map.getByRole("heading", { name: /^In use/ }).click();
+  const tree = map
+    .locator(".worktree")
+    .filter({ hasText: "worktrees/android-input-focus" });
+  await tree.getByText("Details", { exact: true }).click();
+  const there = tree.locator("dl > div").filter({ hasText: "On GitHub" });
+  await there.getByText("fix/alex/input-focus", { exact: true }).waitFor();
+  await tree.scrollIntoViewIfNeeded();
+  await shot("names-worktree");
 });

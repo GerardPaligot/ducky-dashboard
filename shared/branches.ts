@@ -1,7 +1,7 @@
 import { codeOf, codeServices } from "../services/index.ts";
 import { leadBlanks } from "./chat.ts";
 import { launchBranch } from "./launch.ts";
-import { leakIn, tokenStart } from "./lessons.ts";
+import { hasSecret, leakIn } from "./lessons.ts";
 import { longLived } from "./links.ts";
 import { type SentName } from "./schema/branches.ts";
 import { type PR } from "./schema/pulls.ts";
@@ -45,7 +45,27 @@ const isPlain = (name: string) =>
     .split("/")
     .every((part) => !part.startsWith(".") && !/\.lock$/i.test(part));
 
-// Why a branch on the code service cannot have this name. The reason never repeats it.
+// Whether a part of a name looks random. Its signs can split a secret into short words, and a
+// long name of real words has few places where letters and digits change inside one.
+function isRandom(part: string) {
+  const words = part.match(/[A-Za-z0-9]+/g) ?? [];
+  const runs = part.match(/[A-Z]?[a-z]+|[A-Z]+|\d+/g) ?? [];
+  return (
+    part.length >= 32 &&
+    runs.length - words.length >= 8 &&
+    words.join("").length / runs.length < 3.5
+  );
+}
+
+// A name without its spaces, signs and accents, because a branch cannot have them all.
+const lettersOf = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+
+// Why a branch on the code service cannot have this name, and what the bot does instead. Neither
+// repeats the name.
 export function whyNotName(
   { author, name, taskId: withId }: SentName,
   known: {
@@ -61,17 +81,27 @@ export function whyNotName(
     // The names of the owner's bots.
     bots: string[];
   },
-): string | undefined {
+): { why: string; instead: string } | undefined {
+  const no = (why: string, instead: string) => ({ why, instead });
   const lower = name.toLowerCase();
   const parts = lower.split("/");
   if (!isPlain(name) || name.length > longestName)
-    return `Use at most ${longestName} letters, digits and the signs . _ - + # and /, in a form that Git accepts.`;
+    return no(
+      "The name is too long, or has a sign or a form that Ducky does not take.",
+      `Use at most ${longestName} letters, digits and the signs . _ - + # and /, in a form that Git accepts.`,
+    );
   if (lower.startsWith(launchBranch("")))
-    return "Choose a name that does not begin like the ones that Ducky gives.";
+    return no(
+      "The name begins like the ones that Ducky gives.",
+      "Choose another beginning.",
+    );
   if (
     [known.fallback.toLowerCase(), ...longLived, ...neverNamed].includes(lower)
   )
-    return "This is the name of a long-lived branch, so choose one that describes the change.";
+    return no(
+      "This is the name of a long-lived branch.",
+      "Choose one that describes the change.",
+    );
   const clash = (other: string) => {
     const taken = other.toLowerCase();
     return (
@@ -81,30 +111,47 @@ export function whyNotName(
     );
   };
   if (known.existing.some(clash))
-    return "This branch already exists on origin, or is a folder of another one, so choose another name.";
+    return no(
+      "This branch already exists on origin, or is a folder of another one.",
+      "Choose another name.",
+    );
   if (known.reserved.some(clash))
-    return "Another task has this name already, so choose another one.";
+    return no("Another task has this name already.", "Choose another one.");
   const own = withId && known.taskId?.split(":").at(-1);
   const words = (own ? name.replaceAll(own, "") : name).replace(/[-_/]/g, " ");
-  const leak = tokenStart.test(name)
-    ? "something that looks like a secret"
-    : leakIn(words, known.titles);
+  const leak =
+    hasSecret(name) || name.split("/").some(isRandom)
+      ? "something that looks like a secret"
+      : leakIn(words, known.titles);
   if (leak)
-    return `The name has ${leak}, so describe the change in your own words.`;
+    return no(
+      `The name has ${leak}.`,
+      "Describe the change in your own words.",
+    );
   if (author !== undefined) {
     const by = author.toLowerCase();
     if (!lower.includes(by))
-      return "The author that you gave is not in the name, so use the same words in both.";
-    if (known.bots.some((bot) => bot.toLowerCase() === by))
-      return "The author is a bot, so use the name of the owner.";
+      return no(
+        "The author that the bot gave is not in the name.",
+        "Use the same words in both.",
+      );
+    if (known.bots.some((bot) => lettersOf(bot) === lettersOf(author)))
+      return no("The author is a bot.", "Use the name of the owner.");
   }
   if (parts.some((part) => part === "claude" || part === "codex"))
-    return "The name has the name of a bot, so use the one of the owner or none.";
+    return no(
+      "The name has the name of a bot.",
+      "Use the one of the owner or none.",
+    );
 }
 
 // The name that a pull request has on the code service.
 export const remoteName = ({ branch, remote }: Pick<PR, "branch" | "remote">) =>
   remote ?? branch;
+
+// For the agents that work on a pull request, in a line of its own.
+export const bothNames = (local: string, remote: string) =>
+  `Its branch is \`${local}\` on this Mac, also in a shared worktree, and \`${remote}\` on origin.`;
 
 // How to push to this branch, for the middle of a prompt. A person can have given any name
 // there, and only a plain one goes in a command.

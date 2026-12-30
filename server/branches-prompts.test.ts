@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { nameBlanks } from "../shared/branches.ts";
+import { launchPrompt } from "../shared/launch.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type LessonRequest } from "../shared/schema/lessons.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { publishPrompt } from "../shared/publish.ts";
 import { withoutList } from "../shared/tasks.ts";
@@ -12,10 +16,12 @@ import { aloneWorld } from "./alone.fixture.ts";
 import {
   chosen,
   keyOf,
+  lateKey,
   named,
   naming,
   namesIn,
   opening,
+  sendName,
 } from "./branches.fixture.ts";
 import {
   answer,
@@ -126,6 +132,36 @@ test("What the owner starts from the pull request pushes to the name of the serv
   await started;
   assert.deepEqual(pushesIn(state.started.at(-1)!.prompt), [chosen]);
   filled(w);
+});
+
+test("Each prompt about a pull request gives both names of its branch", () => {
+  const pr: PR = {
+    ...{ number: 7, title: "Change", branch: "ducky/one", remote: chosen },
+    ...{ url: "https://github.com/example/app/pull/7", draft: false },
+    ...{ review: "unknown", isCrossRepository: false, baseRefName: "main" },
+    headRefOid: "a".repeat(40),
+  };
+  const project = { id: "p", sourceId: "/app", repository: "example/app" };
+  const data = {
+    ...{ tasks: [], agents: [], prs: [pr], sources: [] },
+    projects: [project],
+  } as unknown as Snapshot;
+  for (const profile of [
+    ...(["conflict-fixer", "docs-updater", "final-fixer"] as const),
+    ...(["review-fixer", "reviewer"] as const),
+  ])
+    for (const worktreeId of [undefined, "/tree"]) {
+      const prompt = launchPrompt(
+        {
+          ...{ requestId: uuid(1), orchestrator: "paseo", projectId: "p" },
+          ...{ profile, provider: "claude", prNumber: 7, instructions: "" },
+          ...{ revision: pr.headRefOid, worktreeId },
+        } as LaunchRequest,
+        data,
+      );
+      for (const name of [pr.branch, chosen])
+        assert.ok(prompt.includes("`" + name + "`"), `${profile}: ${name}`);
+    }
 });
 
 test("Open PR gives a key each time, and the last one counts", async (t) => {
@@ -307,7 +343,10 @@ test("A key from before the project lost its code service names nothing", async 
     tasks: withoutList(w.root),
   });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  const { status, body } = await ask();
+  // The work is over, and a key from after its end finds no code service.
+  assert.equal((await ask()).status, 401);
+  const key = lateKey(t, w, request);
+  const { status, body } = await sendName(w, key, { name: chosen });
   assert.equal(status, 409, JSON.stringify(body));
   assert.equal(record(), undefined);
 });

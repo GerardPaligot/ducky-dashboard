@@ -398,7 +398,7 @@ test("An early task gets a name for its branch only after the merges that it wai
   const key = "k".repeat(43);
   const stores = openStores(l.w.dbPath);
   t.after(() => stores.close());
-  stores.branches.saveKey(two.id, hashOf(key));
+  stores.branches.saveKey(two.id, hashOf(key), false);
   const ask = () => sendName(l.w, key, { name: chosen });
   const early = await ask();
   assert.equal(early.status, 409);

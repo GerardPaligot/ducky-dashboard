@@ -7,6 +7,7 @@ import { folder } from "../testing/folder.ts";
 import {
   branchesThere,
   chosen,
+  lateKey,
   named,
   naming,
   opening,
@@ -95,7 +96,7 @@ test("A refused name can be replaced once, then the usual one stays with its rea
   const { ask, follows, local, record, request, w } = await opening(t);
   const first = await ask("ducky/total");
   assert.equal(first.status, 409);
-  assert.match(first.body.error, /does not begin like/);
+  assert.match(first.body.error, /begins like the ones that Ducky/);
   // The page only says it once the branch keeps its usual name.
   assert.deepEqual((await w.read()).names, []);
   const second = await ask("main");
@@ -105,8 +106,13 @@ test("A refused name can be replaced once, then the usual one stays with its rea
   assert.equal(record()!.refused.length, 2);
   assert.doesNotMatch(JSON.stringify(record()), /ducky\/total|"main"/);
   assert.equal(await follows(), "");
+  // The owner reads the cause, without the request to the bot.
+  assert.match(second.body.note, / Choose one /);
   assert.deepEqual((await w.read()).names, [
-    { launch: request.requestId, local, refused: second.body.note },
+    {
+      ...{ launch: request.requestId, local },
+      refused: "This is the name of a long-lived branch.",
+    },
   ]);
   assert.equal((await ask()).body.push, local);
 });
@@ -199,6 +205,37 @@ test("With its pull request open, the branch stays its own after a commit from e
   assert.deepEqual((await ask()).body, {
     ...{ push: chosen, command: later + chosen },
   });
+});
+
+test("Before the pull request, a commit on top from a robot takes no name back", async (t) => {
+  const { ask, push, record, w } = await opening(t);
+  await ask();
+  push();
+  const robot = memory.commitOn(w.github, chosen, "From a robot");
+  memory.setRef(w.github, "refs/heads/" + chosen, robot);
+  assert.deepEqual((await ask()).body, {
+    ...{ push: chosen, command: later + chosen },
+  });
+  assert.equal(record()!.remote, chosen);
+  // Without a default branch, a shared commit can be anything.
+  const { defaultBranch } = memory.git;
+  t.after(() => void (memory.git.defaultBranch = defaultBranch));
+  memory.git.defaultBranch = async () => null;
+  assert.equal((await ask()).status, 409);
+});
+
+test("A pull request with a commit on top from a robot is the one of the task", async (t) => {
+  const { ask, open, push, record, request, w } = await opening(t);
+  await ask();
+  push();
+  const robot = memory.commitOn(w.github, chosen, "From a robot");
+  memory.setRef(w.github, "refs/heads/" + chosen, robot);
+  w.end(w.agent(request.requestId));
+  open({ headRefOid: robot });
+  await w.observe();
+  assert.equal((await w.run()).pull?.number, 7);
+  assert.equal(await w.at(), "waiting review");
+  assert.deepEqual(record()!.pulls, [7]);
 });
 
 test("After a name was taken back, two refusals leave Git with no other name", async (t) => {
@@ -362,6 +399,17 @@ test("Work that ends leaves its key without use", async (t) => {
   assert.equal((await ask()).status, 401);
 });
 
+test("The key ends with the work, and Open PR gives one that works after it", async (t) => {
+  const { ask, record, request, w } = await opening(t);
+  w.end(w.agent(request.requestId));
+  for (const type of ["stop", "dismiss"])
+    await w.post("workflows", { type, id: request.requestId });
+  assert.equal((await ask()).status, 401);
+  assert.equal(record(), undefined);
+  const key = lateKey(t, w, request);
+  assert.equal((await sendName(w, key, { name: chosen })).status, 200);
+});
+
 // The reads alone, with a service that has these pull requests.
 const own = "a".repeat(40);
 const theirs = "b".repeat(40);
@@ -381,6 +429,8 @@ function reads(more: Partial<Services> = {}) {
     contains: async (_: string, branch: string, commit: string) =>
       branch === local && commit === own,
     refs: async () => new Map(),
+    defaultBranch: async () => "origin/main",
+    remoteBranches: async () => new Map(),
     follow: async (_: string, __: string, name: string) =>
       void followed.push(name),
   };
@@ -465,16 +515,19 @@ test("Every name of the branch finds each pull request once, under the name that
     other: [outcome(12)],
   };
   const seen: unknown[] = [];
-  const { asked, launch, local, services } = reads({
-    readOutcomes(_, wanted, late) {
+  const wanted: unknown[] = [];
+  const { asked, branches, launch, local, services } = reads({
+    readOutcomes(_, items, late) {
       seen.push(late);
+      wanted.push(...items);
       return new Map(
-        wanted.map((item) => [item, Promise.resolve(outcomes[item] ?? [])]),
+        items.map((item) => [item, Promise.resolve(outcomes[item] ?? [])]),
       );
     },
   });
   outcomes[local] = [outcome(6)];
   const numbers = async (item: string | number) => {
+    wanted.length = 0;
     const found = services.readOutcomes(
       "Example/App",
       [item, "other"],
@@ -483,8 +536,18 @@ test("Every name of the branch finds each pull request once, under the name that
     assert.deepEqual([...found.keys()], [item, "other"]);
     return (await found.get(item)!).map((p) => p.number).sort();
   };
-  for (const item of [local, chosen, "ducky/" + launch])
-    assert.deepEqual(await numbers(item), [6, 7], item);
+  assert.deepEqual(await numbers(local), [6, 7]);
+  assert.deepEqual(wanted, [chosen, local, "other"]);
+  // With a known pull request, one question is enough.
+  for (const item of [local, chosen, "ducky/" + launch]) {
+    assert.deepEqual(await numbers(item), [7], item);
+    assert.deepEqual(wanted, [chosen, "other"]);
+  }
+  // One that had another name on the service is asked by its number.
+  branches.bind(launch, 5);
+  outcomes[5] = [outcome(5)];
+  assert.deepEqual(await numbers(local), [5, 7]);
+  assert.deepEqual(wanted, [chosen, "other", 5]);
   assert.deepEqual(await numbers(12), []);
   assert.ok(seen.every((late) => late === "fresh"));
   // One of somebody else is not asked about again for a minute.
@@ -522,7 +585,12 @@ test("The other questions use the name of the service, and answer with the one o
       seen.push(...branches);
       return {
         ...{ heads: new Map(), pushed: new Set() },
-        branches: new Map(branches.map((name) => [name, [known]])),
+        branches: new Map(
+          branches.map((name) => [
+            name,
+            [known, { ...outcome(8), headRefOid: theirs }],
+          ]),
+        ),
       };
     },
   });
@@ -537,7 +605,8 @@ test("The other questions use the name of the service, and answer with the one o
   const { branches } = await services.readPublished(repository, {
     ...{ heads: [], pushes: [], branches: [local] },
   } as Parameters<Services["readPublished"]>[1]);
-  assert.deepEqual([...branches.keys()], [local]);
+  // Not the one of somebody else.
+  assert.deepEqual([...branches], [[local, [known]]]);
   assert.deepEqual([...new Set(seen)], [chosen]);
 });
 
@@ -571,6 +640,24 @@ test("While Git cannot follow a new name, the old one stays and the pull request
   assert.deepEqual(await services.readOpenPR(repository, 7), shown);
   assert.equal(branches.of(launch)!.remote, now);
   assert.deepEqual(followed, [now]);
+});
+
+test("One look at the names is enough for a whole list", async () => {
+  const prs = Array.from({ length: 50 }, (_, i) => pr(20 + i, { branch: "x" }));
+  const { branches, services } = reads({
+    readOpenPRs: async () => prs,
+    readOutcomes: () => new Map(),
+    readSources: async () => ({ tasks: [], prs, errors: {} }),
+  });
+  const { list } = branches;
+  let looks = 0;
+  branches.list = () => (looks++, list());
+  await services.readOpenPRs(repository);
+  assert.equal(looks, 1);
+  await services.readSources([], undefined, []);
+  assert.equal(looks, 2);
+  services.readOutcomes(repository, ["x", "y", "z"]);
+  assert.equal(looks, 3);
 });
 
 test("The lists get both names of a branch", async () => {

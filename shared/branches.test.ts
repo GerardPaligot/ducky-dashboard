@@ -10,14 +10,16 @@ const why = (
   name: string,
   known: Partial<Known> = {},
   more: Partial<SentName> = {},
-) =>
-  whyNotName(
+) => {
+  const reason = whyNotName(
     { name, ...more },
     {
       ...{ existing: [], reserved: [], fallback: "main", titles: [], bots: [] },
       ...known,
     },
   );
+  return reason && `${reason.why} ${reason.instead}`;
+};
 
 test("A good name has no refusal", () => {
   for (const name of [
@@ -73,12 +75,40 @@ test("A name never gives a secret, a title or the ID of a private task away", ()
   }
 });
 
+test("Signs in a secret do not hide it, and long names of real words are fine", () => {
+  for (const secret of [
+    "aB3xQ9_Lm2Zt7-Kp4Rv8Wn1_Yc6Hd5Jf0G",
+    "Qw7-eR2_tY9-uI4_oP1-aS6_dF3-gH8_jK5-lZ0",
+    "9f86d081-884c7d65_9a2feaa0-c55ad015a3bf",
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOi-IxMjM0NTY3ODkwIn0",
+  ])
+    for (const name of [secret, "fix/" + secret, `fix/${secret}/total`])
+      assert.match(why(name) ?? "", /a secret/, name);
+  for (const name of [
+    "feat/addSupportForKeyboardShortcutsInListsOnTheHomePage",
+    "fix/oauth2-over-http2-with-sha256-on-ipv6-and-ipv4-for-ios18",
+    "fix/alex/2026-12-30-round-the-total-of-3-invoices-in-v2",
+  ])
+    assert.equal(why(name), undefined, name);
+});
+
 test("The author is a part of the name, and never a bot", () => {
   const bots = ["Fixer"];
   const by = (name: string, author: string) => why(name, { bots }, { author });
   assert.equal(by("fix/Alex/total", "alex"), undefined);
   assert.match(by("fix/total", "alex")!, /not in the name/);
   assert.match(by("fix/fixer/total", "fixer")!, /is a bot/);
+  for (const [bot, author] of [
+    ["Code Fairy", "code-fairy"],
+    ["Bot 1", "bot_1"],
+    ["Zoé", "zoe"],
+  ])
+    assert.match(
+      why(`fix/${author}/x`, { bots: [bot] }, { author }) ?? "",
+      /is a bot/,
+    );
+  // Only signs are no name.
+  assert.equal(why("fix/-/x", { bots: ["Fairy"] }, { author: "-" }), undefined);
   for (const bot of ["claude", "Codex"])
     assert.match(why(`fix/${bot}/total`)!, /name of a bot/);
   assert.equal(why("fix/claude-settings"), undefined);

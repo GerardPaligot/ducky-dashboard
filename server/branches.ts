@@ -3,6 +3,7 @@
 // the bot chose. Only this file translates between them.
 import { randomBytes } from "node:crypto";
 import { fillName, nameBlanks, whyNotName } from "../shared/branches.ts";
+import { isOver as hasEnded } from "../shared/completions.ts";
 import { isLaunchBranch, launchBranch } from "../shared/launch.ts";
 import { numberOf, repositoryOf } from "../shared/links.ts";
 import {
@@ -26,27 +27,48 @@ import { alone } from "./worktrees.ts";
 
 type Branches = Pick<Stores, "branches">;
 
+type Named = BranchName & { remote: string };
+
+type Works = Pick<
+  Stores,
+  "branches" | "completions" | "projects" | "talks" | "workflows"
+>;
+
+// Whether this work was merged, closed or stopped, as far as Ducky knows.
+function isOver({ completions, talks, workflows }: Works, launch: string) {
+  const run = workflows.run(launch);
+  const ending = completions.get(launch);
+  return (
+    !!run?.dismissed ||
+    (run?.state.kind === "stopped" && !!run.state.closed) ||
+    !!talks.last(launch)?.merged ||
+    (!!ending && hasEnded(ending))
+  );
+}
+
 // Each start has a new key, and only its hash is kept.
 export function giveNameKey(
-  { branches }: Branches,
+  stores: Works,
   address: string,
   launch: string,
   prompt: string,
 ) {
   if (!prompt.includes(nameBlanks.key)) return prompt;
   const key = randomBytes(32).toString("base64url");
-  branches.saveKey(launch, hashOf(key));
+  stores.branches.saveKey(launch, hashOf(key), isOver(stores, launch));
   return fillName(prompt, { address, key });
 }
 
-// The launch whose branch gets a name with this key.
-export function findName(
-  { branches, projects }: Pick<Stores, "branches" | "projects">,
-  key: string,
-): string | undefined {
-  const launch = branches.ownerOf(hashOf(key));
-  const record = launch && projects.assignment(launch);
-  return record && record.status !== "failed" ? launch : undefined;
+// The launch whose branch gets a name with this key. The key ends with the work, but the owner
+// can ask for the pull request of work that is over, which gives another one.
+export function findName(stores: Works, key: string): string | undefined {
+  const { launch, late } = stores.branches.ownerOf(hashOf(key)) ?? {};
+  const record = launch && stores.projects.assignment(launch);
+  return record &&
+    record.status !== "failed" &&
+    (late || !isOver(stores, launch))
+    ? launch
+    : undefined;
 }
 
 // What the page shows of the names in these projects.
@@ -85,6 +107,51 @@ async function has(git: Git, cwd: string, branch: string, commit: string) {
   if (await git.contains(cwd, branch, commit)) return true;
   await git.refs(cwd, ["refs/heads/" + branch]);
   return false;
+}
+
+// Whether the branch of origin is at this commit, on top of work of this Mac. A robot or another
+// computer can push there after the bot. What the default branch has is no work.
+async function isOnTop(
+  git: Git,
+  { local, remote, sourceId: cwd }: Named,
+  commit: string,
+) {
+  const base = await git.defaultBranch(cwd);
+  if (!base || (await git.remoteBranches(cwd)).get(remote) !== commit)
+    return false;
+  await git.fetchBranch(cwd, remote);
+  const shared = await git
+    .mergeBase(cwd, commit, "refs/heads/" + local)
+    .catch(async () => {
+      // As in `has`.
+      await git.refs(cwd, ["refs/heads/" + local]);
+    });
+  return !!shared && !!(await git.beyondRef(cwd, shared, base));
+}
+
+// The owner gave the branch another name on the service, which its pull request keeps. When Git
+// cannot follow it, the work goes on and the next read tries again.
+export async function keepRenamed(
+  { branches }: Branches,
+  git: Git,
+  row: BranchName,
+  pr: PR,
+): Promise<PR> {
+  const isUsual = pr.branch === row.local;
+  const shown = isUsual ? pr : { ...pr, branch: row.local, remote: pr.branch };
+  try {
+    await git.follow(row.sourceId, row.local, pr.branch);
+  } catch {
+    return shown;
+  }
+  const known = branches.of(row.launch) ?? row;
+  branches.save({
+    ...known,
+    remote: isUsual ? undefined : pr.branch,
+    usual: isUsual || undefined,
+    pulls: [...new Set([...known.pulls, pr.number])],
+  });
+  return shown;
 }
 
 // What a bot asks just before its first push. One at a time for each repository, so two tasks
@@ -157,8 +224,9 @@ export async function receiveName(
       const isOurs =
         tip !== undefined &&
         (pulls.length > 0 ||
-          ((await has(git, sourceId, local, tip)) &&
-            !(base && (await git.contains(sourceId, base, tip)))));
+          ((await has(git, sourceId, local, tip))
+            ? !(base && (await git.contains(sourceId, base, tip)))
+            : await isOnTop(git, { ...record, local, remote }, tip)));
       if (tip === undefined || isOurs) {
         // A stop between two steps can have left the setting out.
         await git.follow(sourceId, local, remote);
@@ -188,10 +256,12 @@ export async function receiveName(
     if (reason) {
       const isLast = record.refused.length > 0;
       save({
-        refused: [...record.refused, reason],
+        // The page shows it to the owner, who has nothing to choose.
+        refused: [...record.refused, reason.why],
         usual: isLast || undefined,
       });
-      return isLast ? usual(local, reason) : refuse(409, reason);
+      const said = `${reason.why} ${reason.instead}`;
+      return isLast ? usual(local, said) : refuse(409, said);
     }
     // Saved before the answer, so before the first push.
     await git.follow(sourceId, local, sent.name);
@@ -205,8 +275,6 @@ export async function receiveName(
 // How long a pull request of somebody else is not read again.
 const strangerFor = 60_000;
 
-type Named = BranchName & { remote: string };
-
 type WithPulls = { prs: PR[] };
 
 // The reads of the code service, with the names of this Mac on one side and those of the
@@ -218,22 +286,20 @@ export function withNames(
 ) {
   const strangers = new Map<string, { head: string; until: number }>();
 
-  const rowsOf = (repository?: string) =>
-    branches
-      .list()
-      .filter(
-        (row): row is Named =>
-          !!row.remote &&
-          row.repository.toLowerCase() === repository?.toLowerCase(),
-      );
-  const rowOf = (repository: string, name: string) =>
-    rowsOf(repository).find((row) =>
+  const rowsOf = (repository?: string, all = branches.list()) =>
+    all.filter(
+      (row): row is Named =>
+        !!row.remote &&
+        row.repository.toLowerCase() === repository?.toLowerCase(),
+    );
+  const rowOf = (repository: string, name: string, all = branches.list()) =>
+    rowsOf(repository, all).find((row) =>
       [row.local, launchBranch(row.launch), row.remote].includes(name),
     );
 
   // Whether a pull request is the one of this work. The name alone never proves it, because
   // anyone can make a branch with it. Rejects when the service or Git does not answer.
-  async function isOurs(row: BranchName, number: number, known?: string) {
+  async function isOurs(row: Named, number: number, known?: string) {
     if (row.pulls.includes(number)) return true;
     const key = row.launch + " " + number;
     const stranger = strangers.get(key);
@@ -245,7 +311,11 @@ export function withNames(
       return false;
     const head =
       known ?? (await given.readMergeFacts(row.repository, number)).head;
-    if (await has(gitNow(), row.sourceId, row.local, head)) {
+    const git = gitNow();
+    if (
+      (await has(git, row.sourceId, row.local, head)) ||
+      (await isOnTop(git, row, head))
+    ) {
       branches.bind(row.launch, number);
       return true;
     }
@@ -254,34 +324,44 @@ export function withNames(
   }
 
   const ours = async <T>(
-    row: BranchName,
+    row: Named,
     found: T[],
     number: (one: T) => number,
+    head?: (one: T) => string,
   ) => {
-    const proven = await Promise.all(found.map((p) => isOurs(row, number(p))));
+    const proven = await Promise.all(
+      found.map((p) => isOurs(row, number(p), head?.(p))),
+    );
     return found.filter((_, i) => proven[i]);
   };
 
-  // The rows that a pull request can belong to. None for one that has its names already.
-  const candidates = (pr: PR, rows = rowsOf(repositoryOf(pr.url))) =>
+  // The rows that a pull request can belong to. None for one that has its names already. One
+  // read of the names is enough for a whole list.
+  const candidates = (pr: PR, all: BranchName[]) =>
     pr.remote || pr.isCrossRepository !== false
       ? []
-      : rows.filter((row) => row.local !== pr.branch);
+      : rowsOf(repositoryOf(pr.url), all).filter(
+          (row) => row.local !== pr.branch,
+        );
   const named = (pr: PR, { local, remote }: Named): PR => ({
     ...pr,
     ...{ branch: local, remote },
   });
-  const boundTo = (pr: PR, rows?: Named[]) =>
-    candidates(pr, rows).find((row) => row.pulls.includes(pr.number));
-  async function translate(pr: PR): Promise<PR> {
-    const bound = boundTo(pr);
+  const boundIn = (rows: Named[], { number }: PR) =>
+    rows.find((row) => row.pulls.includes(number));
+  async function translate(pr: PR, all = branches.list()): Promise<PR> {
+    const rows = candidates(pr, all);
+    const bound = boundIn(rows, pr);
     if (bound) return named(pr, bound);
-    const row = candidates(pr).find((r) => r.remote === pr.branch);
+    const row = rows.find((r) => r.remote === pr.branch);
     return row && (await isOurs(row, pr.number, pr.headRefOid))
       ? named(pr, row)
       : pr;
   }
-  const translateAll = (prs: PR[]) => Promise.all(prs.map(translate));
+  const translateAll = (prs: PR[]) => {
+    const all = branches.list();
+    return Promise.all(prs.map((pr) => translate(pr, all)));
+  };
   const withPulls = async <T extends WithPulls>(found: T): Promise<T> => ({
     ...found,
     prs: await translateAll(found.prs),
@@ -289,33 +369,18 @@ export function withNames(
 
   const withHints = <H extends Pick<AgentHints, "branches"> | undefined>(
     hints: H,
-    rows = branches.list(),
   ): H =>
     hints && {
       ...hints,
       branches: [
         ...hints.branches,
-        ...rows.flatMap(({ local, remote }) =>
-          remote && hints.branches.includes(local) ? [remote] : [],
-        ),
+        ...branches
+          .list()
+          .flatMap(({ local, remote }) =>
+            remote && hints.branches.includes(local) ? [remote] : [],
+          ),
       ],
     };
-
-  // The owner gave the branch another name on the service, which its pull request keeps.
-  async function renamed(row: BranchName, pr: PR): Promise<PR> {
-    const isUsual = pr.branch === row.local;
-    try {
-      await gitNow().follow(row.sourceId, row.local, pr.branch);
-    } catch {
-      return { ...pr, branch: row.local, remote: pr.branch };
-    }
-    branches.save({
-      ...(branches.of(row.launch) ?? row),
-      remote: isUsual ? undefined : pr.branch,
-      usual: isUsual || undefined,
-    });
-    return isUsual ? pr : { ...pr, branch: row.local, remote: pr.branch };
-  }
 
   const reads: Pick<
     Services,
@@ -332,10 +397,14 @@ export function withNames(
     | "readTaskPRs"
   > = {
     readOutcomes(repository, wanted, late) {
+      // The usual name only counts until a pull request is known.
+      const namesOf = ({ local, pulls, remote }: Named) =>
+        pulls.length ? [remote] : [remote, local];
+      const all = branches.list();
       const rows = new Map(
         wanted.flatMap((item) => {
           const row =
-            typeof item === "string" ? rowOf(repository, item) : undefined;
+            typeof item === "string" ? rowOf(repository, item, all) : undefined;
           return row ? [[item, row] as const] : [];
         }),
       );
@@ -346,7 +415,7 @@ export function withNames(
           ...new Set(
             wanted.flatMap((item) => {
               const row = rows.get(item);
-              return row ? [row.remote, row.local, ...row.pulls] : [item];
+              return row ? namesOf(row) : [item];
             }),
           ),
         ],
@@ -354,8 +423,18 @@ export function withNames(
       );
       const join = async (row: Named): Promise<Outcome[]> => {
         const [there, ...own] = await Promise.all(
-          [row.remote, row.local, ...row.pulls].map((item) => found.get(item)!),
+          namesOf(row).map((item) => found.get(item)!),
         );
+        // Its own ones are there, except after another name on the service.
+        const missing = row.pulls.filter(
+          (number) => !there.some((p) => p.number === number),
+        );
+        if (missing.length)
+          own.push(
+            ...(await Promise.all(
+              given.readOutcomes(repository, missing, late).values(),
+            )),
+          );
         const proven = await ours(row, there, (p) => p.number);
         return [
           ...new Map([...proven, ...own.flat()].map((p) => [p.number, p])),
@@ -390,18 +469,35 @@ export function withNames(
       return row ? ours(row, urls, numberOf) : urls;
     },
     async readPublished(repository, wanted) {
-      const there = (name: string) => rowOf(repository, name)?.remote ?? name;
+      const all = branches.list();
+      const rows = new Map(
+        wanted.branches.map((name) => [name, rowOf(repository, name, all)]),
+      );
+      const there = (name: string) => rows.get(name)?.remote ?? name;
       const found = await given.readPublished(repository, {
         ...wanted,
         branches: [...new Set(wanted.branches.map(there))],
       });
+      const proven = await Promise.all(
+        wanted.branches.map(async (name) => {
+          const row = rows.get(name);
+          const pulls = found.branches.get(there(name));
+          return [
+            name,
+            row && pulls
+              ? await ours(
+                  ...([row, pulls] as const),
+                  (p) => p.number,
+                  (p) => p.headRefOid,
+                )
+              : pulls,
+          ] as const;
+        }),
+      );
       return {
         ...found,
         branches: new Map(
-          wanted.branches.flatMap((name) => {
-            const pulls = found.branches.get(there(name));
-            return pulls ? [[name, pulls] as const] : [];
-          }),
+          proven.flatMap(([name, pulls]) => (pulls ? [[name, pulls]] : [])),
         ),
       };
     },
@@ -409,7 +505,9 @@ export function withNames(
       const pr = await given.readOpenPR(repository, number);
       if (!pr || pr.isCrossRepository !== false) return pr;
       const row = rowsOf(repository).find((r) => r.pulls.includes(number));
-      return row && pr.branch !== row.remote ? renamed(row, pr) : translate(pr);
+      return row && pr.branch !== row.remote
+        ? keepRenamed({ branches }, gitNow(), row, pr)
+        : translate(pr);
     },
     async readAssignedPR(repository, number, late) {
       const pr = await given.readAssignedPR(repository, number, late);
@@ -421,7 +519,8 @@ export function withNames(
     async readSources(ids, hints, ...more) {
       const found = await given.readSources(ids, withHints(hints), ...more);
       // It only shows them, and one project must not hide the others.
-      const prs = found.prs.map((pr) => translate(pr).catch(() => pr));
+      const all = branches.list();
+      const prs = found.prs.map((pr) => translate(pr, all).catch(() => pr));
       return { ...found, prs: await Promise.all(prs) };
     },
     readProjectSources: async (tasks, repository, ids, hints, older) =>
@@ -434,11 +533,11 @@ export function withNames(
       const found = given.lastListed(
         ...([tasks, repository, linked, withHints(hints), withheld] as const),
       );
-      const rows = rowsOf(repository);
+      const all = branches.list();
       return {
         ...found,
         prs: found.prs.map((pr) => {
-          const row = boundTo(pr, rows);
+          const row = boundIn(candidates(pr, all), pr);
           return row ? named(pr, row) : pr;
         }),
       };

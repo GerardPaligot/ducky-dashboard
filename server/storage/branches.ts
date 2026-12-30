@@ -13,7 +13,7 @@ export function openBranches(path: string) {
       launch TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS branchKeys (
-      launch TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
+      launch TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, late INTEGER NOT NULL
     ) STRICT;
   `);
   const parse = (row: Record<string, unknown>) =>
@@ -45,18 +45,18 @@ export function openBranches(path: string) {
         if (known && !known.pulls.includes(number))
           save({ ...known, pulls: [...known.pulls, number] });
       }),
-    // Only the hash, so the database cannot give a key away.
-    saveKey(launch: string, hash: string) {
-      db.prepare("INSERT OR REPLACE INTO branchKeys VALUES (?,?)").run(
-        launch,
-        hash,
+    // Only the hash, so the database cannot give a key away. `late` says that the work was
+    // over already.
+    saveKey(launch: string, hash: string, late: boolean) {
+      db.prepare("INSERT OR REPLACE INTO branchKeys VALUES (?,?,?)").run(
+        ...[launch, hash, Number(late)],
       );
     },
-    ownerOf(hash: string): string | undefined {
+    ownerOf(hash: string): { launch: string; late: boolean } | undefined {
       const row = db
-        .prepare("SELECT launch FROM branchKeys WHERE hash=?")
+        .prepare("SELECT launch, late FROM branchKeys WHERE hash=?")
         .get(hash);
-      return row && z.string().parse(row.launch);
+      return row && { launch: z.string().parse(row.launch), late: !!row.late };
     },
     close: () => db.close(),
   };

@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { type TestContext } from "node:test";
-import { branchPath } from "../shared/branches.ts";
+import { branchPath, nameBlanks } from "../shared/branches.ts";
 import { type BranchName } from "../shared/schema/branches.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
+import { giveNameKey } from "./branches.ts";
 import { memory } from "./repositories.fixture.ts";
+import { openStores } from "./storage/index.ts";
 import { automatic, world, type World } from "./workflows.fixture.ts";
 
 // What a bot chooses in a project with a rule.
@@ -31,6 +33,13 @@ export async function sendName(
     body: JSON.stringify(body),
   });
   return { status: answer.status, body: await answer.json() };
+}
+
+// The key that Open PR gives now, also after the end of the work.
+export function lateKey(t: TestContext, w: World, request: ApprovedLaunch) {
+  const stores = openStores(w.dbPath);
+  t.after(() => stores.close());
+  return giveNameKey(stores, "", request.requestId, nameBlanks.key);
 }
 
 export function namesIn(dbPath: string): BranchName[] {

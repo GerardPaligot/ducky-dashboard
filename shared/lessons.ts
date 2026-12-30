@@ -88,7 +88,7 @@ const plainOf = (value: string) =>
 export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
 // How the tokens of some services begin.
-export const tokenStart =
+const tokenStart =
   /\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|AIza)[\w-]{12,}/;
 
 const secrets = [
@@ -97,9 +97,14 @@ const secrets = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\beyJ[\w-]{10,}\.[\w-]{10,}/,
   /\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'`]?[^\s"'`]{8,}/i,
-  // A long random word. A name in the code rarely has digits all over it.
-  /(?=[\w+/=-]*\d[\w+/=-]*\d[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+=-]{32,}/i,
 ];
+
+// A long random word. A name in the code rarely has digits all over it.
+const randomWord =
+  /(?=[\w+/=-]*\d[\w+/=-]*\d[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+=-]{32,}/i;
+
+// A secret that its form gives away.
+export const hasSecret = (value: string) => secrets.some((s) => s.test(value));
 
 // What a rule can never hold, because its pull request shows it to everybody who can read
 // the repository. `titles` are those of private tasks.
@@ -110,7 +115,7 @@ export function leakIn(value: string, titles: string[] = []) {
   // A commit is a whole word, and has letters too.
   const words = value.replace(/\b(?=\d*[a-f])[\da-f]{7,40}\b/gi, "");
   if (hidden.some((s) => s.private!.id.test(words))) return "the ID of a task";
-  if (secrets.some((secret) => secret.test(value)))
+  if (hasSecret(value) || randomWord.test(value))
     return "something that looks like a secret";
   if (
     /(?:^|[^\w~])~\/|(?:^|[^\w.*)\]}])\/(?:Users|home|root|private|var|tmp|opt|etc|Volumes)\/|(?:^|[^\w])[A-Za-z]:\\/.test(

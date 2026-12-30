@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chosen, named, opening, pushTo } from "./branches.fixture.ts";
+import { chosen, named, namesIn, opening, pushTo } from "./branches.fixture.ts";
 import {
   answer,
   back,
@@ -15,6 +15,7 @@ import { memory } from "./repositories.fixture.ts";
 import {
   automatic,
   lead,
+  noteOf,
   review,
   thread,
   uuid,
@@ -105,6 +106,9 @@ test("Work from before two names goes on when its branch is renamed on the servi
   t.after(answers);
   await w.observe();
   assert.equal(await w.at(), "waiting review");
+  // The work goes on meanwhile: its pull request was read.
+  assert.equal(await noteOf(w), "");
+  assert.deepEqual(namesIn(w.dbPath), []);
   answers();
   await w.observe();
   assert.equal((await memory.git.upstreams(w.root)).get(local), chosen);
