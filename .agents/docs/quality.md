@@ -25,7 +25,7 @@
 CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/setup.test.ts`, `deploy/install.test.ts`, `deploy/release.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
-2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
+2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed, those beside the changed code and those that use a changed script or fixture. It runs every test only for the files of [the short check](#the-short-check). It can miss a failure. CI then finds it.
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
    ```sh
@@ -82,9 +82,15 @@ CI runs on an Ubuntu computer of the owner, with three runners that have the lab
 
 `npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. `scripts/choose.mjs` has the rules:
 
-- Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that import it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
+- Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that use it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
 - A part of a file has the tests of that file. Without a test beside `x-part.ts`, those beside `x.ts` run: the last `-part` of the name goes away until there is a test.
-- Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/` (not the list `long-files.json`), or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in `npm run release -- local`.
+- A file of `scripts/` has the tests beside it, and those that use it, also through another script or a fixture. A file uses another one if it has its name between quotes, such as `"./queue.mjs"` or `run("ci.mjs")`. A script that no test uses runs none.
+- Everything runs if one of these changed:
+  - `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, or a file of `testing/` that is not a test;
+  - a script that runs the tests: `scripts/test.mjs`, `scripts/check.mjs`, and each script that one of them uses, also through another script;
+  - a fixture that more than half of the test files use, or one that no test uses and that has none beside it;
+  - a file of `scripts/` that is not code, such as a list, when no test uses it. The list `long-files.json` needs no test.
+- Everything also runs if Git cannot say what changed, as in `npm run release -- local`.
 
 ### The length of a file
 
@@ -101,12 +107,15 @@ A code file has at most 800 lines, also a test or a proof, so that an agent can 
 - **For a new public domain**, add it to the list with its reason.
 - **For words that only the owner knows**, such as a name of a server, the owner writes one on each line of `~/.ducky/private-words`. A line that begins with `#` is a comment. CI does not have this file, so only the Mac checks these words. Never copy one into the project or a pull request.
 
-### Full runs on one Mac
+### Full runs on one computer
 
-`npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. All the worktrees of this repository share what follows, in `~/.cache/ducky-checks/`. CI and a release use none of it.
+`npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. They share what follows, in `~/.cache/ducky-checks/`. CI and a release have no place in the queue and reuse nothing.
 
-- **The queue.** One full run of the tests or of the proofs works at a time, in the order of arrival. The others print what they wait for. The place of a run that was killed is free again. After 15 minutes, a run starts anyway. `--now` does not wait. Named files and the short check never wait.
-- **The reuse.** A full run that passed is remembered for 7 days, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. Only `private` runs again, because the private words are not in these files. The page in `dist/` is not built again either: use `npm run build` if you need it.
+- **The queue.** One full run of the tests or of the proofs works at a time on the computer, for every clone and its worktrees, in the order of arrival. The others print what they wait for and how many are before them, and never start because they waited too long. `--now` does not wait. Failures can then come from the other run. Named files never wait, nor does the short check when it chose the test files.
+- **The time limit.** A full run works for 30 minutes at most, without the time that it waits. Then it is stopped with everything that it started. It ends with the exit code 124, and counts as stopped, not as failed.
+- **The guard.** Each run of the tests or of the proofs, also of named files, has its own process for this: `scripts/guard.mjs`. When the run ends in any way, also killed, the guard stops what its tests left within 10 seconds, such as a server or a test in an endless loop. The place in the queue is free only after that. It stops only what it saw descend from its tests, or what has the mark of its run. If the guard itself is killed, the run says that some tests can still work. It looks once a second, and macOS hides the mark of a system program such as `sleep`. So one that a test starts with `detached: true` can go on if the test ends before the next look.
+- **Older scripts.** A worktree without these scripts knows only the file of its clone, `queue-1.sqlite`. New runs write there too, and wait for the runs that they find there. An old run still starts after 15 minutes.
+- **The reuse.** In each clone, a full run that passed is remembered for 7 days, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. Only `private` runs again, because the private words are not in these files. The page in `dist/` is not built again either: use `npm run build` if you need it.
 
 To count the full runs of each day, for the last 30 days:
 
