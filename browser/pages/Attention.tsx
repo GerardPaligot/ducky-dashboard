@@ -13,12 +13,13 @@ import {
   GitPullRequest,
   GraduationCap,
   ListOrdered,
+  MonitorOff,
   PlugZap,
   Workflow,
 } from "lucide-react";
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
-import { AgentTasks } from "../components/Agents.tsx";
+import { AgentPlace, AgentTasks } from "../components/Agents.tsx";
 import { ClickNote } from "../components/ClickNotes.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
 import { MergeButton } from "../components/Merge.tsx";
@@ -27,6 +28,7 @@ import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { clickOn } from "../lib/clicks.ts";
 import { reviewLabel } from "../lib/labels.ts";
+import { type SilentComputer } from "../lib/missingTools.ts";
 import { type Open } from "../lib/navigation.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
 import {
@@ -72,12 +74,16 @@ function sinceText(health: Health) {
   return `Since ${number ? `#${number} ` : ""}${title} · ${ago(at)}${orEarlier ? " or earlier" : ""}`;
 }
 
+const sinceAway = ({ awaySince, items }: SilentComputer) =>
+  `Its last answer was ${ago(awaySince)}. Waiting for it: ${items.length}`;
+
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
   if (entry.kind === "Agent")
     return (
       <>
         <AgentBot agent={entry.value} />
+        <AgentPlace agent={entry.value} />
         <AgentTasks agent={entry.value} data={data} />
       </>
     );
@@ -92,16 +98,18 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
             ? describeCompletion(entry.value).reason
             : entry.kind === "Branch"
               ? sinceText(entry.value)
-              : entry.kind === "Tool"
-                ? entry.value.detail
-                : entry.kind === "Lesson"
-                  ? lessonNeed(entry.value)?.detail
-                  : entry.kind === "Compass"
-                    ? compassNeed(entry.value)?.detail
-                    : entry.kind === "Garden"
-                      ? entry.value.need?.detail
-                      : entry.kind === "Roadmap" &&
-                        roadmapNeed(entry.value)?.detail;
+              : entry.kind === "Computer"
+                ? sinceAway(entry.value)
+                : entry.kind === "Tool"
+                  ? entry.value.detail
+                  : entry.kind === "Lesson"
+                    ? lessonNeed(entry.value)?.detail
+                    : entry.kind === "Compass"
+                      ? compassNeed(entry.value)?.detail
+                      : entry.kind === "Garden"
+                        ? entry.value.need?.detail
+                        : entry.kind === "Roadmap" &&
+                          roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -139,11 +147,13 @@ export function Attention({
                             ? Compass
                             : entry.kind === "Tool"
                               ? PlugZap
-                              : entry.kind === "Garden"
-                                ? Sprout
-                                : entry.kind === "Branch"
-                                  ? GitBranch
-                                  : GitPullRequest;
+                              : entry.kind === "Computer"
+                                ? MonitorOff
+                                : entry.kind === "Garden"
+                                  ? Sprout
+                                  : entry.kind === "Branch"
+                                    ? GitBranch
+                                    : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -189,6 +199,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
   if (entry.kind === "Branch") return entry.value.repository;
   if (entry.kind === "Tool")
     return orchestratorNames[entry.value.tool.orchestrator];
+  if (entry.kind === "Computer") return "Computer";
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber

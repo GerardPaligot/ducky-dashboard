@@ -1,9 +1,8 @@
-import { execFile, execFileSync, spawn } from "node:child_process";
-import { devNull } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { isNumbered } from "../shared/launch.ts";
-import { fields, joinsOf, lines, plainDiff } from "./git-joins.ts";
+import { diskHere, type Disk } from "./computers/disk.ts";
+import { type Run, runHere } from "./computers/run.ts";
+import { devNull, fields, joinsOf, lines, plainDiff } from "./git-joins.ts";
 import { parseWorktrees } from "./git-parse.ts";
 import { remotesOf } from "./git-remotes.ts";
 import { atMost } from "./sources/cache.ts";
@@ -13,7 +12,8 @@ import { atMost } from "./sources/cache.ts";
 
 export { type Worktrees } from "./git-parse.ts";
 
-const execute = promisify(execFile);
+// What Ducky needs on every computer.
+export const program = "git";
 
 // The longest file that Ducky reads from a commit.
 export const longestText = 64 * 1024;
@@ -48,36 +48,35 @@ const careful: Way = {
 export const removeTimeout = 600_000;
 
 // Nobody is there to type a password.
-const withoutPassword = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
+const withoutPassword = { GIT_TERMINAL_PROMPT: "0" };
 
 const withoutEnd = (output: string) => output.replace(/\n$/, "");
+
+const codeOf = (error: unknown) => (error as { code?: unknown }).code;
 
 // Git also gives the refs below a name that does not end with a slash.
 export const isBelow = (ref: string, name: string) =>
   name.endsWith("/") && ref.startsWith(name);
 
-const codeOf = (error: unknown) => (error as { code?: unknown }).code;
-
-// `patience` multiplies every time limit. Only the tests change it.
-export function createGit(patience = 1) {
+// Git on one computer, whose programs `start` runs and whose files `disk` has. `patience`
+// multiplies every time limit. Only the tests change it.
+export function createGit(start: Run, disk: Disk, patience = 1) {
   const run = (
     cwd: string,
-    { before, ...limits }: Way,
+    { before, maxBuffer, timeout }: Way,
     args: string[],
-    env?: NodeJS.ProcessEnv,
+    set?: Record<string, string>,
+    stdin?: string,
   ) =>
-    execute("git", [...before, ...args], {
-      ...limits,
-      timeout: limits.timeout * patience,
-      cwd,
-      env,
-      encoding: "utf8",
+    start({
+      argv: ["git", ...before, ...args],
+      ...{ cwd, set, stdin, timeout: timeout * patience, most: maxBuffer },
     });
   const ask = async (cwd: string, way: Way, ...args: string[]) =>
     (await run(cwd, way, args)).stdout;
   const line = async (cwd: string, ...args: string[]) =>
     (await ask(cwd, usual, ...args)).trim();
-  const compare: Compare = (args, command) => inTurn(args, command, patience);
+  const compare = atMost(4, comparing(start, patience));
 
   return {
     // The Git folder that all the worktrees of a repository share.
@@ -102,7 +101,7 @@ export function createGit(patience = 1) {
           ...["rev-parse", "--path-format=absolute"],
           ...["--show-toplevel", "--git-dir", "--git-common-dir"],
         ],
-        { ...process.env, LC_ALL: "C" },
+        { LC_ALL: "C" },
       );
       const [top, folder, shared] = stdout.trim().split("\n");
       return { top, folder, shared };
@@ -324,15 +323,10 @@ export function createGit(patience = 1) {
         ),
       ),
     // Puts a text in the store, where no branch leads to it. Gives its ID.
-    keepText: (cwd: string, text: string) =>
-      execFileSync("git", ["hash-object", "-w", "--stdin"], {
-        timeout: usual.timeout * patience,
-        maxBuffer: usual.maxBuffer,
-        cwd,
-        input: text,
-        encoding: "utf8",
-        stdio: ["pipe", "pipe", "ignore"],
-      }).trim(),
+    async keepText(cwd: string, text: string) {
+      const args = ["hash-object", "-w", "--stdin"];
+      return (await run(cwd, usual, args, undefined, text)).stdout.trim();
+    },
 
     // The changes of an agent. They compare the files with a commit.
     topFolder: async (cwd: string) =>
@@ -618,11 +612,15 @@ export function createGit(patience = 1) {
       ]);
     },
 
-    ...joinsOf((cwd, args, env, timeout = forChanges.timeout) =>
-      run(cwd, { ...forChanges, timeout }, args, env),
+    ...joinsOf(
+      (cwd, args, set, timeout = forChanges.timeout) =>
+        run(cwd, { ...forChanges, timeout }, args, set),
+      disk,
     ),
-    ...remotesOf((cwd, args, more) =>
-      run(cwd, { ...usual, ...more }, args, withoutPassword()),
+    ...remotesOf(
+      (cwd, args, more) =>
+        run(cwd, { ...usual, ...more }, args, withoutPassword),
+      disk,
     ),
 
     fetchCommit,
@@ -635,7 +633,8 @@ export function createGit(patience = 1) {
   async function fetchCommit(store: string, root: string, commit: string) {
     const url = await line(root, "remote", "get-url", "origin");
     const { env } = await programs(compare, root);
-    await start(
+    // It has its own turns, so a long one holds back no question.
+    await comparing(start, patience)(
       [
         ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"],
         ...["--no-auto-maintenance", "--no-recurse-submodules"],
@@ -643,32 +642,22 @@ export function createGit(patience = 1) {
       ],
       {
         cwd: root,
+        whole: true,
         env: {
-          ...process.env,
           ...env,
           GIT_OBJECT_DIRECTORY: join(store, "objects"),
           GIT_TERMINAL_PROMPT: "0",
         },
       },
-      patience,
     );
   }
 }
 
 export type Git = ReturnType<typeof createGit>;
 
-export const realGit = createGit();
+export const realGit = createGit(runHere, diskHere);
 
 // Comparing tasks, in a repository that is not the owner's.
-
-// Without the settings of the caller, which can name a program or another repository.
-// The tests count the processes with the trace.
-const plain = () =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !name.startsWith("GIT_") || name.startsWith("GIT_TRACE2"),
-    ),
-  );
 
 const settings = (values: [string, string][]) =>
   Object.fromEntries([
@@ -697,48 +686,41 @@ const input = (paths: string[]) => paths.map((path) => path + "\0").join("");
 
 interface Command {
   cwd: string;
-  env: NodeJS.ProcessEnv;
+  env: Record<string, string>;
+  // Also with the settings of the caller, which the others never have.
+  whole?: boolean;
   input?: string;
   // The exit codes that are an answer.
   codes?: number[];
   signal?: AbortSignal;
 }
 
-function start(
-  args: string[],
-  { cwd, env, input, codes, signal }: Command,
-  patience: number,
-) {
-  return new Promise<{ code: number; stdout: string }>((resolve, reject) => {
-    const child = spawn("git", args, {
-      cwd,
-      env: {
-        ...plain(),
-        GIT_OPTIONAL_LOCKS: "0",
-        GIT_NO_LAZY_FETCH: "1",
-        ...env,
-      },
-      signal,
-      stdio: ["pipe", "pipe", "ignore"],
-      timeout: 60_000 * patience,
-    });
-    const chunks: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-    // Git can end before it reads everything. Its exit code tells why.
-    child.stdin.on("error", () => {});
-    child.stdin.end(input);
-    child.on("error", reject);
-    child.on("close", (code) =>
-      code !== null && (codes ?? [0]).includes(code)
-        ? resolve({ code, stdout: Buffer.concat(chunks).toString() })
-        : reject(Error(`git ${args[0]} failed`)),
-    );
-  });
+function comparing(run: Run, patience: number) {
+  return async (
+    args: string[],
+    { cwd, env, whole, input, codes = [0], signal }: Command,
+  ): Promise<{ code: number; stdout: string }> => {
+    const set = { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", ...env };
+    const limits = { timeout: 60_000 * patience, signal };
+    try {
+      const { stdout } = await run({
+        argv: ["git", ...args],
+        ...{ cwd, set, plain: !whole, stdin: input, ...limits },
+      });
+      return { code: 0, stdout };
+    } catch (error) {
+      const code = codeOf(error);
+      if (typeof code === "number" && codes.includes(code))
+        return { code, stdout: (error as { stdout: string }).stdout };
+      // A computer that does not answer says so. Nothing else that Git said is kept.
+      if (typeof code !== "number" && !(error as { killed?: boolean }).killed)
+        throw error;
+      throw Error(`git ${args[0]} failed`);
+    }
+  };
 }
 
-const inTurn = atMost(4, start);
-
-type Compare = (args: string[], command: Command) => ReturnType<typeof start>;
+type Compare = ReturnType<typeof comparing>;
 
 // The programs that the settings of a checkout name, and settings without them.
 async function programs(compare: Compare, cwd: string, signal?: AbortSignal) {

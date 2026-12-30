@@ -1,3 +1,4 @@
+import { agentProblem } from "../lib/computers.ts";
 import { onAgent, useClick, useOff } from "../lib/clicking.ts";
 import { type Again } from "../lib/clicks.ts";
 import { useForm } from "../lib/forms.ts";
@@ -11,12 +12,7 @@ import {
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { useDucky } from "../lib/ducky.ts";
-import {
-  asksPermission,
-  permissionLabel,
-  toolProblem,
-  type Entry,
-} from "../lib/work.ts";
+import { asksPermission, permissionLabel, type Entry } from "../lib/work.ts";
 import { Reason, Status } from "./ui.tsx";
 
 // What remains to do about an agent. The same everywhere.
@@ -80,7 +76,7 @@ export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
   const progress = progressOf(agent);
   const marked = progress.kind === "finished" && !!progress.marked;
   // Ducky can remove a mark by itself.
-  const problem = marked ? undefined : toolProblem(agent.orchestrator, data);
+  const problem = marked ? undefined : agentProblem(agent, data);
   if (agent.status === "running" || (progress.kind === "finished" && !marked))
     return null;
   // Work that is not on the code service, or that Ducky could not check, can be

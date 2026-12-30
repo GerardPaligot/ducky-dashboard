@@ -21,6 +21,7 @@ import { asStarted } from "../shared/workflows-steps.ts";
 import { type Planning } from "./launch-planning.ts";
 import { hashOf, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
+import { whereOfWork } from "./located.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -162,6 +163,7 @@ export function createTalking(
   ) {
     const request: LaunchRequest = {
       ...{ ...settings, requestId: id, projectId, taskId, profile: talkJob },
+      ...whereOfWork(stores, work),
       ...{ includeRelated: false, instructions: "" },
     };
     const project = projects.list().find((p) => p.id === projectId)!;

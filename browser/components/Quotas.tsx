@@ -132,8 +132,9 @@ export function usedAccounts(
         ]
       : [];
   return choices.flatMap(
-    ({ accounts: { account, orchestrator, provider }, value }) =>
-      account
+    ({ accounts: { account, orchestrator, provider }, computer, value }) =>
+      // Ducky does not read what the accounts of another computer used.
+      account && !computer
         ? {
             name: account.name,
             ref: {
@@ -189,6 +190,8 @@ export function QuotaWarnings({
 export const GoesOn = ({ queue }: { queue?: Queue }) =>
   queue?.tool ? (
     <>It goes on by itself once the tool is back. </>
+  ) : queue?.computer ? (
+    <>It goes on by itself once the computer answers. </>
   ) : (
     queue?.account && (
       <>

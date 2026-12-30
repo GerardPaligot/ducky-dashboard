@@ -21,6 +21,7 @@ import { tasksOf } from "../services/index.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch-accounts.ts";
+import { lacksSkills, notSetUp } from "./elsewhere.ts";
 import { expectName, nameAgent } from "./launch-agents.ts";
 import { linkableSources, linkedProjects } from "./linked.ts";
 import { notInDucky, notListed, unknownProject } from "./messages.ts";
@@ -34,6 +35,8 @@ import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { NotStarted } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { explained } from "./tools.ts";
+import { checkoutAt } from "./located.ts";
+import { computerOf } from "../shared/places.ts";
 
 // The checkout where a run from outside a project starts.
 export async function placeRun(
@@ -63,7 +66,8 @@ export async function placeRun(
   if (!id) return refuse(400, "Choose a project.");
   const chosen = linkableSources(projects, catalog).find((s) => s.id === id);
   if (!chosen) return refuse(403, notInDucky);
-  const current = catalog.sources.find((d) => d.project.id === id);
+  const root = checkoutAt(projects, { sourceId: id })?.root;
+  const current = catalog.sources.find((d) => d.project.id === root);
   if (!current)
     return notListed(
       catalog,
@@ -96,19 +100,26 @@ export async function startRun(
   if (run.taskId && isWritten(run.taskId)) return refuse(409, startsInProject);
   const own = bound.length
     ? bound
-    : projects.all().filter((p) => p.sourceId === current.project.id);
+    : projects.all().filter((p) => p.sourceId === current.home);
   if (own.length && !own.some((p) => usesTool(p, run.orchestrator)))
     return refuse(
       409,
       toolOff(run.orchestrator, own.find(hasAgents) ?? own[0]),
     );
+  const computer = computerOf(current.project.id);
+  const unready =
+    notSetUp(services, run.orchestrator, computer) ??
+    (await services.checks?.problem(computer, {
+      ...{ code: own.every(hasCode), tool: run.orchestrator },
+    }));
+  if (unready) return refuse(409, unready);
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)
     return refuse(400, "Select a linked pull request from a project task.");
   if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))
     return refuse(400, "Enter instructions.");
   const lacking = lacksSkill(run.profile, run);
   if (lacking) return refuse(400, lacking);
-  if (run.prompt !== globalPrompt(run))
+  if (run.prompt !== globalPrompt(run, computer))
     return refuse(409, "Review the updated prompt.");
   const digest = createHash("sha256").update(JSON.stringify(run)).digest("hex");
   const replay = (previous: ReturnType<typeof projects.globalRun>) => {
@@ -129,7 +140,7 @@ export async function startRun(
   const source = sourceRef(current, run.orchestrator);
   if (!orchestrator || !source)
     return refuse(409, unknownProject(run.orchestrator, catalog));
-  if (run.sourceId && run.sourceId !== current.project.id)
+  if (run.sourceId && run.sourceId !== current.home)
     return refuse(
       409,
       "This task now belongs to another project. Check the account, then start again.",
@@ -137,7 +148,7 @@ export async function startRun(
   const changedBot =
     run.bot && !bound.length
       ? "This task no longer belongs to a project. Open the form again."
-      : botProblem(run, current.project.id, bots.list());
+      : botProblem(run, current.home, bots.list());
   if (changedBot) return refuse(409, changedBot);
   // Beside the checks below, because only the name of the agent needs it.
   const title =
@@ -151,18 +162,29 @@ export async function startRun(
     services.tools,
     orchestrator,
     projects,
-    current.project.id,
-    run,
+    current.home,
+    { ...run, computer },
   );
   if (typeof account !== "string") return account;
-  const problem = await validateModel(orchestrator, run, account);
+  const lacks = await lacksSkills(
+    ...([services, { ...run, computer }, account] as const),
+    {
+      ...{ root: current.project.id, sourceId: current.home },
+      tasks: own[0]?.tasks,
+    },
+  );
+  if (lacks) return lacks;
+  const problem = await validateModel(
+    orchestrator,
+    { ...run, computer },
+    account,
+  );
   if (problem) return problem;
   const name = agentName({
     ...{ taskId: run.taskId, title: await title, profile: run.profile },
     bot: bots.list().find((b) => b.id === run.bot?.id),
   });
-  if (!projects.enabled().has(current.project.id))
-    return refuse(403, notInDucky);
+  if (!projects.enabled().has(current.home)) return refuse(403, notInDucky);
   const base = await defaultBranch(services.git, current.project.id);
   if (!base) return refuse(409, noDefaultBranch(own.every(hasCode)));
   if (!projects.reserveGlobal(run, digest, askedAt))
@@ -172,6 +194,7 @@ export async function startRun(
     ? {
         requestId: run.requestId,
         projectId: bound[0].id,
+        computer,
         taskId: run.taskId,
         botId: run.bot?.id,
         profile: run.profile,
@@ -193,11 +216,11 @@ export async function startRun(
       run.taskId ? { taskIds: [run.taskId] } : { none: "a pull request alone" },
     )
     .catch((error) => {
-      services.tools?.learnFrom(run, error);
+      services.tools?.learnFrom({ ...run, computer }, error);
       if (error instanceof OpenedTerminal) return error;
       if (!(error instanceof NotStarted)) throw error;
       projects.release(run.requestId);
-      throw explained(services.tools, run, error);
+      throw explained(services.tools, { ...run, computer }, error);
     });
   if (answer instanceof OpenedTerminal) {
     const { workspaceId } = answer;

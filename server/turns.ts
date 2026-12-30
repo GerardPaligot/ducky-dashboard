@@ -1,5 +1,6 @@
 // Where a workflow is, in a few words.
 import { codeName } from "../services/index.ts";
+import { type ComputerId } from "../shared/places.ts";
 import { type BlockedStep } from "../shared/schema/blocks.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import {
@@ -31,12 +32,16 @@ export const still = (
   { state }: Pick<Run, "state">,
   step: StepId,
   note?: string,
-) =>
-  wait(
+  // The computer that does not answer.
+  away?: ComputerId,
+): Waiting => ({
+  ...wait(
     step,
     note,
     state.kind === "waiting" && state.step === step ? state.you : undefined,
-  );
+  ),
+  ...(away && { away }),
+});
 
 // What a step waits for or stops with, when its agent failed or ended its turn as it should.
 // Not when it was stopped, or when nobody can tell.
@@ -62,9 +67,10 @@ export const withoutProject = (
   step: StepId,
   kind: "silent" | "checking" | "missing",
   reason: string,
+  away?: ComputerId,
 ): Waiting =>
   kind === "silent"
-    ? still(run, step, reason)
+    ? still(run, step, reason, away)
     : {
         ...still(
           run,
@@ -119,6 +125,8 @@ export function beforeLate(
     [turns.code, "wrote the code"],
     [turns.final, "does the final check"],
   ] as const) {
+    if (turn.kind === "working" && turn.away)
+      return still(run, step, turn.note, turn.away);
     if (turn.kind === "working")
       return wait(
         step,
@@ -151,7 +159,7 @@ export function pending(
       return still(
         run,
         state.kind === "waiting" ? state.step : step,
-        turn.note,
+        ...([turn.note, turn.away] as const),
       );
     const next = wait(step, turn.note);
     // The questions of a reviewer inside its turn stay with the owner.

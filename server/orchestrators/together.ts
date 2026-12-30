@@ -1,0 +1,372 @@
+import {
+  agentOn,
+  computerOf,
+  type ComputerId,
+  idOf,
+  pathOf,
+  placeOn,
+} from "../../shared/places.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type SavedComputer, toolsOn } from "../../shared/schema/computers.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { ComputerAway, isAway } from "../computers/away.ts";
+import { type Computers } from "../computers/index.ts";
+import { type Link } from "../computers/link.ts";
+import { Refusal } from "../refusal.ts";
+import { patience, waits } from "../sources/cache.ts";
+import { explain } from "../sources/problems.ts";
+import { type Inventory, type Orchestrator, type SourceRef } from "./index.ts";
+import { OpenedTerminal } from "./tools.ts";
+
+// One tool on this Mac and on the other computers, as one tool. Each computer has its own
+// adapter, which knows its paths and IDs without the name of the computer.
+
+// How long the list of agents waits for one computer. A page waits less, so that a slow
+// computer does not make it show older agents of this Mac.
+const mostWait = 5000;
+const pageWait = patience - 500;
+
+// The ID of an agent, or the place of a workspace or a project.
+const own = (computer: ComputerId, name: string) => {
+  if (computerOf(name) !== computer)
+    throw Error("This is on another computer than its tool.");
+  return name.startsWith(computer + ":") ? pathOf(name) : idOf(name);
+};
+
+const named = (computer: ComputerId, name: string) =>
+  name.startsWith("/") ? placeOn(computer, name) : agentOn(computer, name);
+
+// What a computer says can be anything, and one path that Ducky refuses must not hide the rest.
+function flat<T, U>(rows: T[], change: (row: T) => U): U[] {
+  return rows.flatMap((row) => {
+    try {
+      return [change(row)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function placed(computer: ComputerId, found: Inventory): Inventory {
+  const place = (path: string) => placeOn(computer, path);
+  return {
+    projects: flat(found.projects, (p) => ({ ...p, root: place(p.root) })),
+    workspaces: flat(found.workspaces, (w) => ({
+      ...w,
+      ...{ path: place(w.path), root: place(w.root) },
+      handle: named(computer, w.handle),
+    })),
+    agents: flat(found.agents, (a) => ({
+      ...a,
+      id: agentOn(computer, a.id),
+      ...{ path: place(a.path), cwd: place(a.cwd) },
+    })),
+    ambiguous: flat(found.ambiguous ?? [], place),
+    busy: flat(found.busy, ({ agentId, path }) => ({
+      path: place(path),
+      ...(agentId && { agentId: agentOn(computer, agentId) }),
+    })),
+  };
+}
+
+// The same tool, whose paths and IDs have the name of the computer.
+export function onComputer(
+  tool: Orchestrator,
+  computer: ComputerId,
+): Orchestrator {
+  const id = (name: string) => own(computer, name);
+  const agentThere = (agent: Agent): Agent => ({
+    ...agent,
+    id: id(agent.id),
+    ...(agent.cwd && { cwd: pathOf(agent.cwd) }),
+    ...(agent.workspace && {
+      workspace: { ...agent.workspace, id: id(agent.workspace.id) },
+    }),
+  });
+  const there = (source: SourceRef) => ({ ...source, root: id(source.root) });
+  // A start can open a terminal in a worktree that Ducky then has to know.
+  const starting = <T>(start: Promise<T>) =>
+    start.catch((error: unknown) => {
+      throw error instanceof OpenedTerminal && error.workspaceId
+        ? new OpenedTerminal(error.why, placeOn(computer, error.workspaceId))
+        : error;
+    });
+  const { addProject, asker, asking, firstRequests, open, openCheckout } = tool;
+  const { openFile, records, skills, stop } = tool;
+  return {
+    id: tool.id,
+    async inventory() {
+      const found = await tool.inventory();
+      return found && placed(computer, found);
+    },
+    tools: () => tool.tools(),
+    accounts: (provider) => tool.accounts(provider),
+    models: (provider, account) => tool.models(provider, account),
+    ...(skills && {
+      skills: (asked) => skills({ ...asked, root: id(asked.root) }),
+    }),
+    async createWorkspace(source, ...more) {
+      const made = await tool.createWorkspace(there(source), ...more);
+      return { ...made, id: placeOn(computer, made.id) };
+    },
+    async launch(source, ...more) {
+      const made = await starting(tool.launch(there(source), ...more));
+      return {
+        ...made,
+        agentId: agentOn(computer, made.agentId),
+        workspaceId: placeOn(computer, made.workspaceId),
+      };
+    },
+    async launchIn(workspace, ...more) {
+      const made = await starting(tool.launchIn(id(workspace), ...more));
+      return { ...made, agentId: agentOn(computer, made.agentId) };
+    },
+    send: (agent, ...more) => tool.send(agentThere(agent), ...more),
+    rename: (agentId, name) => tool.rename(id(agentId), name),
+    ...(tool.namesAtStart && { namesAtStart: true }),
+    completed: (agentId) => tool.completed(id(agentId)),
+    answer: (agentId) => tool.answer(id(agentId)),
+    worktrees: async (root) =>
+      (await tool.worktrees(id(root))).map((path) => placeOn(computer, path)),
+    removeWorktree: (path) => tool.removeWorktree(id(path)),
+    ...(addProject && { addProject: (root) => addProject(id(root)) }),
+    ...(openCheckout && {
+      async openCheckout(source) {
+        const opened = await openCheckout(there(source));
+        return { ...opened, id: placeOn(computer, opened.id) };
+      },
+    }),
+    ...(firstRequests && {
+      async firstRequests(agentIds) {
+        const found = await firstRequests(agentIds.map(id));
+        return new Map(
+          [...found].map(([agentId, text]) => [
+            agentOn(computer, agentId),
+            text,
+          ]),
+        );
+      },
+    }),
+    ...(asker && { asker: (agentId) => asker(id(agentId)) }),
+    ...(asking && { asking: (agentId) => asking(id(agentId)) }),
+    ...(tool.reply && {
+      reply: (agentId, ...more) => tool.reply!(id(agentId), ...more),
+    }),
+    ...(records && {
+      records: async (agentIds) =>
+        (await records(agentIds.map(id))).map(({ parentId, ...found }) => ({
+          ...found,
+          agentId: agentOn(computer, found.agentId),
+          ...(parentId && { parentId: agentOn(computer, parentId) }),
+        })),
+    }),
+    ...(stop && { stop: (agent) => stop(agentThere(agent)) }),
+    ...(open && { open: (agent) => open(agentThere(agent)) }),
+    ...(openFile && {
+      openFile: (workspace, file) => openFile(id(workspace), file),
+    }),
+  };
+}
+
+export type Make = (saved: SavedComputer, link: Link) => Orchestrator;
+
+export function together(
+  here: Orchestrator,
+  computers: Computers | undefined,
+  make: Make,
+): Orchestrator {
+  if (!computers) return here;
+  const { id: tool } = here;
+  const name = orchestratorNames[tool];
+  // One adapter for each connection, because it remembers what its computer said.
+  const made = new WeakMap<Link, { key: string; tool: Orchestrator }>();
+  const all = () =>
+    computers.on().flatMap((saved) => {
+      const link = computers.link(saved.id);
+      if (!link || !toolsOn(saved).includes(tool)) return [];
+      const key = JSON.stringify(saved);
+      let known = made.get(link);
+      if (known?.key !== key) {
+        known = { key, tool: onComputer(make(saved, link), saved.id) };
+        made.set(link, known);
+      }
+      return [{ computer: saved.id, tool: known.tool }];
+    });
+  const at = (computer: ComputerId | undefined) => {
+    if (!computer) return here;
+    const found = all().find((c) => c.computer === computer);
+    if (!found) throw new ComputerAway(computer);
+    return found.tool;
+  };
+  const of = (name: string) => at(computerOf(name));
+
+  // The one that has these agents, for a question about several of them.
+  const byComputer = (agentIds: string[]) => [
+    ...Map.groupBy(agentIds, computerOf),
+  ];
+
+  // Orders the reads of each computer, because a slow one can end after a later one.
+  let step = 0;
+  const read = new Map<ComputerId, number>();
+  async function inventoryOf(computer: ComputerId, there: Orchestrator) {
+    const start = ++step;
+    const at = new Date().toISOString();
+    const found = await there.inventory();
+    if (!found) throw new Refusal(409, `${name} is not installed there.`);
+    if (start > (read.get(computer) ?? 0)) {
+      read.set(computer, start);
+      computers!.saveLast(tool, computer, at, found);
+    }
+    return found;
+  }
+
+  const inTime = <T>(asked: Promise<T>, computer: ComputerId) => {
+    const store = waits.getStore();
+    const most = store && !store.unhurried ? pageWait : mostWait;
+    // A late failure is not a failure of Ducky.
+    asked.catch(() => {});
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new ComputerAway(computer)), most);
+      asked.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
+  };
+
+  async function inventory(only?: "mac"): Promise<Inventory | null> {
+    // Nobody may think that the agents there are gone.
+    const off = computers!
+      .saved()
+      .filter((c) => !c.on)
+      .map(({ id, name }) => ({
+        ...{ computer: id, reason: `${name} is turned off in Settings.` },
+      }));
+    const skipped = only
+      ? all().map(({ computer }) => ({
+          ...{
+            computer,
+            reason: `Ducky did not ask ${computers!.nameOf(computer)}.`,
+          },
+        }))
+      : [];
+    const unasked = [...off, ...skipped];
+    const others = only ? [] : all();
+    const [mac, ...answers] = await Promise.all([
+      here.inventory(),
+      ...others.map(async ({ computer, tool }) => {
+        try {
+          return await inTime(inventoryOf(computer, tool), computer);
+        } catch (error) {
+          const reason = isAway(error)
+            ? `${computers!.nameOf(computer)} does not answer.`
+            : // The help is written for the tool of this Mac.
+              `${computers!.nameOf(computer)}: ${explain(name, error).replace("Check the local ", "Check the ")}`;
+          return { computer, reason };
+        }
+      }),
+    ]);
+    if (!others.length)
+      return mac && unasked.length ? { ...mac, away: unasked } : mac;
+    const found = answers.filter((a) => "projects" in a);
+    const away = [...unasked, ...answers.filter((a) => "computer" in a)];
+    const parts = [...(mac ? [mac] : []), ...found];
+    return {
+      ...(!mac && { missing: true }),
+      projects: parts.flatMap((p) => p.projects),
+      workspaces: parts.flatMap((p) => p.workspaces),
+      agents: parts.flatMap((p) => p.agents),
+      ambiguous: parts.flatMap((p) => p.ambiguous ?? []),
+      busy: parts.flatMap((p) => p.busy),
+      away,
+    };
+  }
+
+  // A part of the contract that a tool can lack. `make` never gives less than this Mac has.
+  const has = (part: keyof Orchestrator) => !!here[part] || all().length > 0;
+  const part = <K extends keyof Orchestrator>(tool: Orchestrator, name: K) => {
+    const found = tool[name];
+    if (!found)
+      throw new Refusal(
+        409,
+        `${orchestratorNames[tool.id]} cannot do this on this computer.`,
+      );
+    return found as NonNullable<Orchestrator[K]>;
+  };
+
+  const { asker, asking, open, openCheckout, openFile, records, stop } = here;
+  return {
+    id: tool,
+    inventory: (_late, only) => inventory(only),
+    // These three can be asked of a computer that is off, which rejects.
+    tools: async (computer) => at(computer).tools(),
+    accounts: async (provider, computer) => at(computer).accounts(provider),
+    models: async (provider, account, computer) =>
+      at(computer).models(provider, account),
+    skills: async (asked, computer) =>
+      part(at(computer), "skills")(asked, computer),
+    createWorkspace: async (source, ...more) =>
+      of(source.root).createWorkspace(source, ...more),
+    launch: async (source, ...more) => of(source.root).launch(source, ...more),
+    launchIn: async (workspace, ...more) =>
+      of(workspace).launchIn(workspace, ...more),
+    send: async (agent, ...more) => of(agent.id).send(agent, ...more),
+    rename: async (agentId, name) => of(agentId).rename(agentId, name),
+    ...(here.namesAtStart && { namesAtStart: true }),
+    completed: async (agentId) => of(agentId).completed(agentId),
+    answer: async (agentId) => of(agentId).answer(agentId),
+    worktrees: async (root) => of(root).worktrees(root),
+    removeWorktree: async (path) => of(path).removeWorktree(path),
+    // The limits of an account are only those of this Mac, also when another computer has an
+    // account with the same ID.
+    ...(here.quotas && { quotas: here.quotas }),
+    get addProject() {
+      return has("addProject")
+        ? async (root: string) => part(of(root), "addProject")(root)
+        : undefined;
+    },
+    get firstRequests() {
+      if (!has("firstRequests")) return undefined;
+      return async (agentIds: string[]) => {
+        const found = await Promise.all(
+          byComputer(agentIds)
+            .map(async ([computer, ids]) => {
+              const { firstRequests } = at(computer);
+              // One computer without an answer only loses its own references.
+              return (await firstRequests?.(ids)) ?? new Map<string, string>();
+            })
+            .map((asked) => asked.catch(() => new Map<string, string>())),
+        );
+        return new Map(found.flatMap((map) => [...map]));
+      };
+    },
+    ...(openCheckout && {
+      openCheckout: async (source) =>
+        part(of(source.root), "openCheckout")(source),
+    }),
+    ...(asker && {
+      asker: async (agentId) => part(of(agentId), "asker")(agentId),
+    }),
+    ...(asking && {
+      asking: async (agentId) => part(of(agentId), "asking")(agentId),
+    }),
+    ...(here.reply && {
+      reply: async (agentId, ...more) =>
+        part(of(agentId), "reply")(agentId, ...more),
+    }),
+    // It rejects when one of them is away, because a missing agent is gone.
+    ...(records && {
+      records: async (agentIds) =>
+        (
+          await Promise.all(
+            byComputer(agentIds).map(async ([computer, ids]) =>
+              part(at(computer), "records")(ids),
+            ),
+          )
+        ).flat(),
+    }),
+    ...(stop && { stop: async (agent) => part(of(agent.id), "stop")(agent) }),
+    ...(open && { open: async (agent) => part(of(agent.id), "open")(agent) }),
+    ...(openFile && {
+      openFile: async (workspace, file) =>
+        part(of(workspace), "openFile")(workspace, file),
+    }),
+  };
+}

@@ -20,6 +20,8 @@ import {
   type Address,
   type Reason,
 } from "../shared/unavailable.ts";
+import { computerOf, type ComputerId } from "../shared/places.ts";
+import { checkoutAt, homeOf, noFolder, runsOn, type Where } from "./located.ts";
 import { silence, unreadOrigin } from "./messages.ts";
 import { repositoryIn, type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
@@ -30,28 +32,49 @@ import { type FailureLog } from "./sources/problems.ts";
 const patience = 5 * 60_000;
 
 // The catalog as this project needs it. A tool that it does not use cannot hold it back.
-export function seenBy<C extends Pick<Catalog, "errors" | "older">>(
-  project: Pick<DuckyProject, "services">,
-  catalog: C,
-): C {
+export function seenBy<
+  C extends Pick<Catalog, "errors" | "older"> & Partial<Pick<Catalog, "away">>,
+>(project: Pick<DuckyProject, "services">, catalog: C): C {
   const own = (tool: OrchestratorId) => concerns(project, tool);
   // The same object if it can, because some callers keep what they read for it.
-  return catalog.errors.every(own) && catalog.older.every(own)
+  return catalog.errors.every(own) &&
+    catalog.older.every(own) &&
+    !catalog.away?.some((c) => !own(c.tool))
     ? catalog
     : {
         ...catalog,
+        ...(catalog.away && {
+          away: catalog.away.filter((c) => own(c.tool)),
+        }),
         errors: catalog.errors.filter(own),
         older: catalog.older.filter(own),
       };
 }
 
 // The same for a folder, which several projects can have.
-export function seenAt(projects: Projects, catalog: Catalog, sourceId = "") {
+export function seenAt(projects: Projects, catalog: Catalog, root = "") {
+  const sourceId = homeOf(projects, root);
   const own = projects.list().filter((p) => p.sourceId === sourceId);
   const concerned = (tool: OrchestratorId) =>
     !own.length || own.some((p) => concerns(p, tool));
   return { ...catalog, errors: catalog.errors.filter(concerned) };
 }
+
+// What says that this computer does not answer, for one of its tools or for any of them.
+export const awayFrom = (
+  { away }: Pick<Catalog, "away">,
+  computer: ComputerId | undefined,
+  tool?: OrchestratorId,
+) =>
+  computer &&
+  away.find((c) => c.computer === computer && (!tool || c.tool === tool));
+
+// The agents of this tool that worked there before its computer stopped answering.
+export const awayAgents = (
+  away: Catalog["away"],
+  tool: OrchestratorId,
+  before: Catalog["agents"] = [],
+) => before.filter((a) => awayFrom({ away }, computerOf(a.id), tool));
 
 const answered = (handles: object) => Object.keys(handles).length > 0;
 
@@ -89,16 +112,30 @@ export function outageOf(
   };
 }
 
+// The project with its folder on one computer.
+export type Located = LinkedProject & { root: string; workspace: string };
+
 // What everything that answered says about a link: the project, or why it is not there.
 function locate(
+  projects: Projects,
   project: DuckyProject,
   everything: Catalog,
   enabled: Set<string>,
-): LinkedProject | { reason: Reason; address?: Address } {
+  where: Where = runsOn(projects, project),
+): Located | { reason: Reason; address?: Address } {
   const catalog = seenBy(project, everything);
-  const { sourceId, workspaceId, repository } = project;
+  const { sourceId, repository } = project;
   if (!enabled.has(sourceId)) return { reason: "removed" };
-  const source = catalog.sources.find((s) => s.project.id === sourceId);
+  const at = checkoutAt(projects, project, where);
+  if (!at) return { reason: "workspace" };
+  const { root, workspace: workspaceId } = at;
+  const away = awayFrom(catalog, where.computer);
+  if (away)
+    return {
+      ...{ ...project, ...at },
+      outage: { reason: away.reason, readAt: away.at, blocked: true },
+    };
+  const source = catalog.sources.find((s) => s.project.id === root);
   // Without a code service, the origin of the folder can be anything.
   const linksCode = hasCode(project);
   if (
@@ -109,7 +146,7 @@ function locate(
   )
     return { reason: "repository", address: source.origin?.address };
   const found = catalog.workspaces.get(workspaceId);
-  const workspace = found?.root === sourceId ? found : undefined;
+  const workspace = found?.root === root ? found : undefined;
   // Nothing has to list the folder of a project without an agent tool.
   const listed =
     !hasAgents(project) || (!!workspace && answered(workspace.handles));
@@ -120,9 +157,9 @@ function locate(
       reason: catalog.ambiguous.has(workspaceId) ? "name" : "workspace",
     };
   return {
-    ...project,
+    ...{ ...project, ...at },
     workspaceName: workspace?.name ?? project.workspaceName,
-    outage: outageOf(catalog, sourceId, listed, linksCode),
+    outage: outageOf(catalog, root, listed, linksCode),
   };
 }
 
@@ -133,9 +170,10 @@ export function linkedProjects(projects: Projects, catalog: Catalog) {
   const shown: LinkedProject[] = [];
   const unavailable: UnavailableProject[] = [];
   for (const project of projects.all()) {
-    const found = locate(project, catalog, enabled);
+    const found = locate(projects, project, catalog, enabled);
     if (!("reason" in found)) {
-      shown.push(found);
+      const { root: _, workspace: __, ...linked } = found;
+      shown.push(linked);
       continue;
     }
     const { reason, address } = found;
@@ -164,11 +202,16 @@ export function linkedProjects(projects: Projects, catalog: Catalog) {
 }
 
 export type Access =
-  | { kind: "ready"; project: LinkedProject }
-  // A tool or Git did not answer.
-  | { kind: "silent"; project: LinkedProject; reason: string }
+  | { kind: "ready"; project: Located }
+  // A tool, Git or the computer of the work did not answer. `away` only for that computer.
+  | {
+      kind: "silent";
+      project: Located;
+      reason: string;
+      away?: ComputerId;
+    }
   // The answer does not fit the link. It can be wrong for a moment.
-  | { kind: "checking"; project: LinkedProject; reason: string }
+  | { kind: "checking"; project: Located; reason: string }
   // It still does not fit after some minutes. The owner has to look.
   | { kind: "missing"; reason: string }
   // The owner removed the project or its link.
@@ -177,12 +220,12 @@ export type Access =
 // Why a tool that answered shows nothing of a project that another tool still knows.
 export function hiddenBy(
   tool: OrchestratorId,
-  { sourceId }: DuckyProject,
+  { root }: { root: string },
   { ambiguous, sources }: Catalog,
 ) {
   const nameIn = (source?: Catalog["sources"][number]) =>
     source?.handles[tool]?.name;
-  const name = nameIn(sources.find((s) => s.project.id === sourceId));
+  const name = nameIn(sources.find((s) => s.project.id === root));
   if (!name)
     return {
       fact: `${orchestratorNames[tool]} does not list this project.`,
@@ -196,23 +239,73 @@ export function hiddenBy(
     return whyUnavailable("name");
 }
 
-// With a tool, also whether that one shows the project, for a step that needs it.
+const isSameWhere = (a: Where, b: Where) => a.computer === b.computer;
+
+// The project on another computer than the one where it runs now, because older work can
+// still be there. Undefined when the usual answer is about the right one.
+function elsewhere(
+  projects: Projects,
+  catalog: Catalog,
+  id: string,
+  where: Where | undefined,
+) {
+  const known = where && projects.all().find((p) => p.id === id);
+  if (!known || isSameWhere(where, runsOn(projects, known))) return;
+  const found = locate(projects, known, catalog, projects.enabled(), where);
+  if (!("reason" in found)) return { project: found };
+  if (found.reason === "removed") return;
+  const at = checkoutAt(projects, known, where);
+  if (!at) return { reason: noFolder };
+  const { fact, help } = whyUnavailable(
+    found.reason,
+    known.repository,
+    found.address,
+  );
+  const since = projects.problemSince(id, hereOr(where)) ?? Date.now();
+  return Date.now() - since < patience
+    ? {
+        project: {
+          ...{ ...known, ...at },
+          outage: {
+            reason: fact,
+            blocked: true,
+            since: new Date(since).toISOString(),
+          },
+        },
+      }
+    : { reason: `This project is unavailable there. ${fact} ${help}` };
+}
+
+// Where a problem on a computer is kept, beside those of the tools.
+const hereOr = ({ computer = "mac" }: Where) => computer;
+
+// With a tool, also whether that one shows the project, for a step that needs it. Without
+// `where`, the answer is about the computer where the project runs.
 export function accessTo(
   projects: Projects,
   catalog: Catalog,
   id: string,
   tool?: OrchestratorId,
+  where?: Where,
 ): Access {
+  const other = elsewhere(projects, catalog, id, where);
+  if (other?.reason) return { kind: "missing", reason: other.reason };
   const { shown, unavailable } = linkedProjects(projects, catalog);
-  const project = shown.find((p) => p.id === id);
+  const usual = shown.find((p) => p.id === id);
+  const project: Located | undefined =
+    other?.project ?? (usual && { ...usual, ...checkoutAt(projects, usual)! });
   if (project) {
     const { outage } = project;
-    if (outage?.blocked)
+    if (outage?.blocked) {
+      const { reason } = outage;
+      if (outage.since) return { kind: "checking", project, reason };
+      const { computer } = where ?? runsOn(projects, project);
+      const away = awayFrom(seenBy(project, catalog), computer);
       return {
-        kind: outage.since ? "checking" : "silent",
-        project,
-        reason: outage.reason,
+        ...{ kind: "silent", project, reason },
+        ...(away && { away: away.computer }),
       };
+    }
     const hidden =
       tool &&
       !catalog.errors.includes(tool) &&
@@ -242,9 +335,15 @@ export type Hidden = {
 export function hiddenIn(
   projects: Projects,
   catalog: Catalog,
-  { projectId, orchestrator }: Pick<Assignment, "projectId" | "orchestrator">,
+  {
+    computer,
+    projectId,
+    orchestrator,
+  }: Pick<Assignment, "computer" | "orchestrator" | "projectId">,
 ): Hidden | undefined {
-  const access = accessTo(projects, catalog, projectId, orchestrator);
+  const access = accessTo(projects, catalog, projectId, orchestrator, {
+    computer,
+  });
   return access.kind === "ready" || access.kind === "gone"
     ? undefined
     : { kind: access.kind, reason: access.reason };
@@ -257,8 +356,9 @@ export function findLinked(
   catalog: Catalog,
   id: string,
   use: "act" | "read" = "act",
+  where?: Where,
 ) {
-  const access = accessTo(projects, catalog, id);
+  const access = accessTo(projects, catalog, id, undefined, where);
   if ("project" in access && (use === "read" || access.kind === "ready"))
     return access.project;
   const { kind, reason } = access as Exclude<Access, { kind: "ready" }>;
@@ -271,11 +371,14 @@ export function findLinked(
 export function originProblem(
   projects: Projects,
   catalog: Catalog,
-  sourceId: string,
+  root: string,
 ) {
   const enabled = projects.enabled();
+  const sourceId = homeOf(projects, root);
   const links = projects.list().filter((p) => p.sourceId === sourceId);
-  const found = links.map((project) => locate(project, catalog, enabled));
+  const found = links.map((project) =>
+    locate(projects, project, catalog, enabled, { computer: computerOf(root) }),
+  );
   const [first] = found;
   return first &&
     found.every((f) => "reason" in f && f.reason === "repository") &&
@@ -307,6 +410,30 @@ function gitSaid({ sources }: Catalog, sourceId: string) {
     : "Git not asked, the tool does not list a Git folder";
 }
 
+// The same for the other folders of a project, where older work can still be.
+function trackElsewhere(
+  projects: Projects,
+  project: DuckyProject,
+  catalog: Catalog,
+  enabled: Set<string>,
+) {
+  const checkouts = projects.checkoutsOf(project.sourceId);
+  if (!checkouts.length) return;
+  const usual = runsOn(projects, project);
+  for (const where of [{}, ...checkouts]) {
+    const key = hereOr(where);
+    if (isSameWhere(where, usual)) {
+      projects.endProblem(project.id, key);
+      continue;
+    }
+    const found = locate(projects, project, catalog, enabled, {
+      computer: (where as Where).computer,
+    });
+    if ("reason" in found) projects.startProblem(project.id, Date.now(), key);
+    else if (!found.outage?.blocked) projects.endProblem(project.id, key);
+  }
+}
+
 // Remembers since when an answer does not fit a link, also after a restart. Only an
 // answer that is certain starts or ends such a problem.
 export function trackProblems(
@@ -320,8 +447,12 @@ export function trackProblems(
   const worksAgain = (since: number) =>
     `Project · works again after ${Math.round((Date.now() - since) / 1000)} s`;
   for (const project of projects.all()) {
-    const { id, sourceId, workspaceId } = project;
-    const found = locate(project, catalog, enabled);
+    const { id } = project;
+    const { root, workspace } = checkoutAt(projects, project) ?? {
+      ...{ root: project.sourceId, workspace: project.workspaceId },
+    };
+    trackElsewhere(projects, project, catalog, enabled);
+    const found = locate(projects, project, catalog, enabled);
     if ("reason" in found) {
       if (found.reason === "removed") {
         projects.endProblem(id);
@@ -329,7 +460,7 @@ export function trackProblems(
           projects.endProblem(id, tool);
       } else if (projects.startProblem(id, Date.now()))
         failures?.note(
-          `Project · ${answers[found.reason]} · ${gitSaid(catalog, sourceId)}`,
+          `Project · ${answers[found.reason]} · ${gitSaid(catalog, root)}`,
         );
       continue;
     }
@@ -338,27 +469,27 @@ export function trackProblems(
       if ([catalog.errors, catalog.older, catalog.absent].flat().includes(tool))
         continue;
       const since = projects.problemSince(id, tool);
-      if (used.has(tool) && hiddenBy(tool, project, catalog)) {
+      if (used.has(tool) && hiddenBy(tool, { root }, catalog)) {
         if (projects.startProblem(id, Date.now(), tool))
           failures?.note(
-            `Project · not shown by ${orchestratorNames[tool]} · ${gitSaid(catalog, sourceId)}`,
+            `Project · not shown by ${orchestratorNames[tool]} · ${gitSaid(catalog, root)}`,
           );
       } else if (since !== undefined) {
         projects.endProblem(id, tool);
         failures?.note(
-          `${worksAgain(since)} · ${orchestratorNames[tool]} · ${gitSaid(catalog, sourceId)}`,
+          `${worksAgain(since)} · ${orchestratorNames[tool]} · ${gitSaid(catalog, root)}`,
         );
       }
     }
     const since = projects.problemSince(id);
-    const { handles = {} } = catalog.workspaces.get(workspaceId) ?? {};
+    const { handles = {} } = catalog.workspaces.get(workspace) ?? {};
     // An older answer of a tool is not what is true now.
     const fresh = orchestratorId.options.some(
       (tool) => handles[tool] && !catalog.older.includes(tool),
     );
     if (since === undefined || found.outage?.blocked || !fresh) continue;
     projects.endProblem(id);
-    failures?.note(`${worksAgain(since)} · ${gitSaid(catalog, sourceId)}`);
+    failures?.note(`${worksAgain(since)} · ${gitSaid(catalog, root)}`);
   }
 }
 
@@ -376,7 +507,7 @@ export function withLinkedOrigins(
     sources: catalog.sources.map((source) => {
       const { project } = source;
       const repository = checking.find(
-        (p) => p.sourceId === project.id,
+        (p) => checkoutAt(projects, p)?.root === project.id,
       )?.repository;
       return repository && originProblem(projects, catalog, project.id)
         ? { ...source, project: { ...project, repository } }
@@ -393,7 +524,8 @@ export function linkableSources(
 ): SourceProject[] {
   const { sources } = catalog;
   return [...projects.enabled()].map((id) => {
-    const source = sources.find((s) => s.project.id === id);
+    const root = checkoutAt(projects, { sourceId: id })?.root ?? id;
+    const source = sources.find((s) => s.project.id === root);
     const own = projects.all().filter((p) => p.sourceId === id);
     const linked = own.find(hasCode)?.repository;
     const linksCode = !own.length || own.some(hasCode);
@@ -406,10 +538,10 @@ export function linkableSources(
       workspaces: [],
     };
     return {
-      ...project,
+      ...{ ...project, id },
       outage: outageOf(
         catalog,
-        id,
+        root,
         (!!own.length && !own.some(hasAgents)) ||
           (!!source && answered(source.handles)),
         linksCode,

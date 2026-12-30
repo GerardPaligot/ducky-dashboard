@@ -76,6 +76,7 @@ export function TeamNotes({
   commenting,
   advice,
   stays,
+  on,
 }: {
   // Where the bots come from, with all of them.
   from: Team;
@@ -88,11 +89,13 @@ export function TeamNotes({
   advice: string;
   // The work of this project stays on this Mac.
   stays?: boolean;
+  // The name of the other computer where it stays.
+  on?: string;
 }) {
   const conditions = conditionsOf(team);
   return (
     <div className="team-notes">
-      <p>{whatStarts(team.workflow, team.bots, stays)}</p>
+      <p>{whatStarts(team.workflow, team.bots, stays, on)}</p>
       <p>
         {reviewersName}: {team.reviewers}
       </p>

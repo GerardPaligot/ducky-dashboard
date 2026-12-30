@@ -9,9 +9,10 @@ import {
 } from "../shared/schema/designs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
+import { type Services } from "./services.ts";
 import { resumedAt } from "../shared/services.ts";
 import { whyOwner } from "./blocks.ts";
-import { type isGone } from "./cleanup-git.ts";
+import { type isGone } from "./computers/disk.ts";
 import { decisionOn } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
 import { unsureTools } from "./messages.ts";
@@ -19,6 +20,7 @@ import { type Catalog } from "./orchestrators/index.ts";
 import {
   agentHours,
   timeOf,
+  awayTimes,
   whyHeldTooLong,
   whyOverdue,
   workOf as timesOf,
@@ -39,6 +41,7 @@ type Seen = {
 };
 
 export function createLooking(
+  services: Pick<Services, "computers" | "disk">,
   stores: Stores,
   outside: { readSpec: typeof readSpec; isGone: typeof isGone },
   // The designers whose last words nobody but the owner reads, and when each one last did
@@ -47,7 +50,9 @@ export function createLooking(
   // The designs that waited only for an approval when somebody last looked.
   written: Set<string>,
 ) {
+  const { disk } = services;
   const { bots, projects } = stores;
+  const { backAt } = awayTimes(services, stores);
   const { isGone, readSpec } = outside;
 
   const failed = ({ agentId }: Assignment, { agents }: Catalog) =>
@@ -95,7 +100,10 @@ export function createLooking(
     const { since, waitsForYou } = timesOf([launch]);
     return (
       !waitsForYou &&
-      !!whyOverdue("agent", Date.now(), since, project ? resumedAt(project) : 0)
+      !!whyOverdue(
+        ...(["agent", Date.now(), since] as const),
+        ...[project ? resumedAt(project) : 0, backAt(launch.computer)],
+      )
     );
   }
 
@@ -110,7 +118,11 @@ export function createLooking(
     if (state.unread) {
       // Never from the launch, because the owner can have had to act until now.
       const { since, unseen } = design.hold ?? {};
-      return unseen && whyOverdue("agent", Date.now(), timeOf(since))
+      return unseen &&
+        whyOverdue(
+          ...(["agent", Date.now(), timeOf(since)] as const),
+          backAt(launch.computer),
+        )
         ? {
             kind: "missing",
             reason: `Ducky could not check this design for ${agentHours} hours. Check its tool.`,
@@ -141,9 +153,9 @@ export function createLooking(
       );
       if (found.length === 1) known = found[0][0];
     }
-    const gone = !known || (await isGone(known).catch(() => false));
+    const gone = !known || (await isGone(disk, known).catch(() => false));
     const place = gone ? undefined : known;
-    const found = place ? await readSpec(place, design.path) : undefined;
+    const found = place ? await readSpec(disk, place, design.path) : undefined;
     const now = found && "text" in found ? found : undefined;
     const end = decisionOn(design, projects);
     if (end)
@@ -283,7 +295,7 @@ export function createLooking(
       const state = limited(working, design, launch, "The second opinion");
       return { path, who, shown: { ...shown, state } };
     }
-    const found = place ? await readSpec(place, path, who) : undefined;
+    const found = place ? await readSpec(disk, place, path, who) : undefined;
     if (found && "text" in found) {
       const state = { kind: "ready" as const, failed: failed(launch, catalog) };
       return { path, who, shown: { ...shown, state }, text: found };

@@ -18,12 +18,14 @@ const iso = (time?: number) =>
 // The services of a project, with how the last reads of each one went.
 export function servicesOf(
   project: LinkedProject,
+  // Its folder where it runs.
+  root: string,
   catalog: Catalog,
   states?: States,
 ): ServiceStatus[] {
   const { agents, code, tasks } = project.services;
   const { errors, known, reasons, sources } = catalog;
-  const source = sources.find((s) => s.project.id === project.sourceId);
+  const source = sources.find((s) => s.project.id === root);
   const has = (id: OrchestratorId) => !!source?.handles[id];
   const problems = toolErrors(catalog);
   const tools = orchestratorId.options
@@ -31,13 +33,12 @@ export function servicesOf(
       agents.tools
         ? agents.tools.includes(id)
         : has(id) ||
-          (errors.includes(id) &&
-            known.get(id)?.roots.has(project.sourceId) !== false),
+          (errors.includes(id) && known.get(id)?.roots.has(root) !== false),
     )
     .map((id): ServiceStatus => {
       const failed = reasons[id] !== undefined;
       const hidden =
-        failed || has(id) ? undefined : hiddenBy(id, project, catalog);
+        failed || has(id) ? undefined : hiddenBy(id, { root }, catalog);
       return {
         ...{ id, role: "agents" },
         // One that answered was read for this overview.

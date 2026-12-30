@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computerId } from "../places.ts";
 import { approvedChief } from "./talks.ts";
 import { commitId, resourceId, text } from "./basics.ts";
 import { answererChoice, answering, block, questionLimit } from "./blocks.ts";
@@ -113,6 +114,8 @@ export const runState = z.discriminatedUnion("kind", [
     // The last commit of an open pull request that misses a reviewed one. The owner can
     // say that it is right.
     head: commitId.optional(),
+    // Its computer does not answer, so none of its limits counts.
+    away: computerId.optional(),
   }),
   z.object({
     kind: z.literal("ready"),
@@ -284,6 +287,8 @@ export const shownRun = run
   .extend({
     // Present when its bots review in Ducky, and its pull request opens after that.
     local: shownLocal.optional(),
+    // The name of its computer, when it is not this Mac.
+    on: text.optional(),
     // Present when it started from code that was not merged yet: the messages that bring the
     // merged code into its branch, and whether it has it.
     updates: z

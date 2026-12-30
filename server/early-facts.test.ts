@@ -52,11 +52,14 @@ function home() {
       memory.addWorktree(root, path, { create: name, from });
       return path;
     },
-    project: withServices({
-      ...{ id: "app", sourceId: root, workspaceId: "w", workspaceName: "" },
-      ...{ tasks: { tracker: "github" as const }, name: "app" },
-      repository: "example/app",
-    }),
+    project: {
+      ...withServices({
+        ...{ id: "app", sourceId: root, workspaceId: "w", workspaceName: "" },
+        ...{ tasks: { tracker: "github" as const }, name: "app" },
+        repository: "example/app",
+      }),
+      ...{ root, workspace: "w" },
+    },
   };
 }
 
@@ -92,6 +95,7 @@ function joining(second: Record<string, string> = { "b.ts": "two" }) {
         }),
         allAssignments: () => [],
         publications: () => [],
+        checkoutsOf: () => [],
       },
       workflows: {
         run: (id: string) => ({ local: { commit: reviewed.get(id) } }),
@@ -183,6 +187,7 @@ test("A step that changed nothing holds back nobody", async () => {
           }),
         },
         workflows: { run: () => run },
+        projects: { assignment: () => undefined },
       } as unknown as Parameters<typeof createStepCheck>[0],
       () => assert.fail("nothing to ask"),
     )({ roadmap: "plan", step: "two" } as never, project, catalog());
@@ -223,7 +228,10 @@ function updating(merged: "squash" | "merge") {
       readMerge: async () => facts.merge,
     } as unknown as Parameters<typeof createEarly>[0],
     {
-      projects: { assignment: (id: string) => started.has(id) || undefined },
+      projects: {
+        assignment: (id: string) => started.has(id) || undefined,
+        checkoutsOf: () => [],
+      },
       branches: { of: () => undefined },
       roadmaps: { list: () => [] },
       workflows: { run: () => ({}) },
@@ -391,7 +399,11 @@ test("A commit that already moved stays, also when another one looks the same", 
         moveCommits: (_: string, to: Map<string, string>) =>
           moved.push(...to.keys()),
       },
-      projects: { list: () => [h.project] },
+      projects: {
+        list: () => [h.project],
+        assignment: () => undefined,
+        checkoutsOf: () => [],
+      },
       workflows: {
         run: () => ({ projectId: "app", early: {}, local: { commit: second } }),
         change: () => {},

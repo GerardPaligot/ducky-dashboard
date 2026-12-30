@@ -11,6 +11,7 @@ import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
 import { shownName } from "./branches.ts";
 import { chat } from "./chats.ts";
+import { shownCheckout, shownComputer } from "./computers.ts";
 import { shownCompletion } from "./completions.ts";
 import { shownGoal } from "./goals.ts";
 import { fix } from "./conflicts.ts";
@@ -83,6 +84,10 @@ export const snapshot = z.object({
   compass: z.array(compassHead).optional(),
   // How each task without a pull request ended. Only the overview has them.
   completions: z.array(shownCompletion).optional(),
+  // Where the projects are on other computers. Absent when there is none.
+  checkouts: z.array(shownCheckout).optional(),
+  // The other computers of the owner that are on. Absent when there is none.
+  computers: z.array(shownComputer).optional(),
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
   designs: z.array(shownDesign).optional(),

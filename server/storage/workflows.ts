@@ -367,6 +367,12 @@ export function openWorkflows(path: string) {
           others.forEach(replace);
         });
     },
+    // One whose agent never started, so that its start can make it again.
+    forget: (id: string) =>
+      transaction(db, () => {
+        db.prepare("DELETE FROM workflowRuns WHERE id=?").run(id);
+        db.prepare("DELETE FROM runMoves WHERE runId=?").run(id);
+      }),
     // Every one that started early and does not have the merged code yet. In no order, which
     // would read the whole table.
     early: (): Run[] =>

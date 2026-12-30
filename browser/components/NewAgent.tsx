@@ -34,6 +34,7 @@ import { RelatedOption } from "./TaskState.tsx";
 import { Team } from "./Team.tsx";
 import { useDetour } from "./useDetour.ts";
 import { useReading } from "./useOutside.ts";
+import { useWhichComputer } from "./WhichComputer.tsx";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { repairProblem } from "../lib/health.ts";
@@ -125,7 +126,7 @@ type AgentProps = {
 );
 
 export function NewAgent(props: AgentProps) {
-  const { data, off, cancel, tools } = props;
+  const { data, off, cancel } = props;
   const project = "project" in props ? props.project : undefined;
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
@@ -181,6 +182,11 @@ export function NewAgent(props: AgentProps) {
     pr: sourcePR,
   });
   const { agent, fixing, reuse } = existing;
+  const at = useWhichComputer({
+    ...{ agent, draft, project, sourceId: from.id, tools: props.tools },
+  });
+  const { computer, tools } = at;
+  const accountsAt = { ...from.accounts, ...at.where };
   // The author of a pull request fixes its conflicts as itself, without a bot.
   const alone = fixing && reuse;
   // What the button that opened the form asks for, if it says it.
@@ -206,9 +212,7 @@ export function NewAgent(props: AgentProps) {
   );
   const chosen = useBotChoice({
     name: "bot",
-    sourceId: home?.sourceId,
-    place: from.accounts,
-    tools,
+    ...{ sourceId: home?.sourceId, place: accountsAt, tools },
     enabled: !!home && !reuse && !existing.undecided,
     // The owner chooses between several, except for conflicts.
     initial: plan
@@ -242,8 +246,7 @@ export function NewAgent(props: AgentProps) {
   const run = useAgentChoice({
     // No account or tool of another project stays.
     name: "run " + (from.id ?? ""),
-    tools,
-    place: from.accounts,
+    ...{ tools, place: accountsAt },
     enabled: !home && !!from.id,
     initial: () => startOfRun(plainUse, opening),
   });
@@ -285,7 +288,7 @@ export function NewAgent(props: AgentProps) {
     (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
   );
   const design = useDesignStep({
-    ...{ project, tools, planned: plan?.request },
+    ...{ project, computer, tools, planned: plan?.request },
     offered: switched && !!profile && canFollow({ profile, taskId: task?.id }),
   });
   const plannable =
@@ -302,7 +305,7 @@ export function NewAgent(props: AgentProps) {
     tasks: [...open, ...others],
   });
   const worktree = useWorktree({
-    ...{ project, pr, orchestrator },
+    ...{ project, pr, orchestrator, computer },
     // A planned agent always gets a new worktree.
     offered: !!project && !reuse && !schedule.planning,
     ready: !existing.checking,
@@ -332,7 +335,7 @@ export function NewAgent(props: AgentProps) {
     (task || sourcePR || noTask) &&
     (!sourcePR || (pr && !unsafePR)) &&
     (!reuse || agent) && {
-      ...common,
+      ...{ ...common, ...at.where },
       // The design holds what the owner has to say.
       ...(design.on && {
         design: { kind: "follow" as const },
@@ -364,7 +367,7 @@ export function NewAgent(props: AgentProps) {
           ...{ projects: [project], prs, workflows: overview.workflows },
         })
       : "";
-  const prompt = project ? promptOf(request) : globalPrompt(global);
+  const prompt = project ? promptOf(request) : globalPrompt(global, computer);
   const designing = request ? design.requestFor(request) : undefined;
   const designPrompt = promptOf(designing);
   const prompts = promptsOf(
@@ -513,7 +516,6 @@ export function NewAgent(props: AgentProps) {
   }
   // Who gets the work, if it has a name.
   const mate = design.on ? design.name : reuse ? existing.name : chosen.name;
-  const later = schedule.planning || plan;
   const accounts = usedAccounts(
     [...(design.on ? [design.designer.choice] : []), choice],
     agent,
@@ -580,6 +582,7 @@ export function NewAgent(props: AgentProps) {
           </label>
         )}
         {work && <WorkFields work={work} />}
+        {at.field}
         {home ? (
           <Who
             existing={existing}
@@ -613,7 +616,7 @@ export function NewAgent(props: AgentProps) {
           />
         )}
         {next.offered ? (
-          <Team {...{ accepted, author, next }} />
+          <Team {...{ accepted, author, next }} on={at.name} />
         ) : (
           next.on &&
           !picked &&
@@ -628,16 +631,13 @@ export function NewAgent(props: AgentProps) {
           )
         )}
         <LaunchNotes
-          profile={profile}
+          {...{ accounts, agent, lacking, profile }}
           request={request || undefined}
-          agent={agent}
           unchecked={detail.isError ? () => void detail.refetch() : undefined}
           problem={(!unread && pullProblem) || undefined}
           goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
           fork={!!fork}
-          lacking={lacking}
           shared={!!challenge || (!!worktree.id && !worktree.checking)}
-          accounts={accounts}
           later={schedule.planning}
         />
         {clash && (
@@ -746,7 +746,7 @@ export function NewAgent(props: AgentProps) {
         <LaunchButtons
           use={reuse ? "send" : home ? "start" : "run"}
           name={mate}
-          later={!!later}
+          later={!!(schedule.planning || plan)}
           reason={reason}
           off={off}
           showPrompts={() => leaveTo("prompts")}

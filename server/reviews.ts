@@ -46,6 +46,7 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles, titlesOfRuns } from "./titles.ts";
 import { isAtWork } from "./turns.ts";
+import { rooted, rootOfWork, type Rooted } from "./located.ts";
 
 type Keys = Pick<Stores, "checks" | "projects" | "workflows">;
 
@@ -242,10 +243,11 @@ function reviewed(ducky: Context, { requestId }: ReviewKey) {
   const { isStep, run } = found;
   if (isStep ? !isReviewing(run) : run.dismissed) return;
   // Another project can have the repository too, and this review works in its checkout.
-  const [project, owner] = [launch, run].map(({ projectId }) =>
+  const [linked, owner] = [launch, run].map(({ projectId }) =>
     ducky.projects.list().find((p) => p.id === projectId),
   );
-  if (!project || !owner) return;
+  if (!linked || !owner) return;
+  const project = rooted(ducky.projects, linked, requestId);
   return { ...{ run, launch, project, owner }, commit: launch.revision };
 }
 
@@ -254,7 +256,7 @@ async function readChange(
   { services }: Context,
   { commit, project, run }: NonNullable<ReturnType<typeof reviewed>>,
 ) {
-  return ownChange(services.git, project.sourceId, ownWork(run, commit));
+  return ownChange(services.git, project.root, ownWork(run, commit));
 }
 
 const outcomeOf = ({ answer }: LocalFinding) =>
@@ -402,12 +404,12 @@ export const uncheckedTitles = () =>
 // a secret.
 export const filesAt = (
   { services }: Context,
-  { sourceId }: DuckyProject,
+  { root }: Pick<Rooted, "root">,
   commit: string,
   paths: string[],
 ) =>
   services.git
-    .filesAt(sourceId, commit, [...new Set(paths)])
+    .filesAt(root, commit, [...new Set(paths)])
     .catch((): string[] => []);
 
 // The first answer counts. The same one again is a retry after a lost response.
@@ -573,9 +575,9 @@ async function checkCommits(
   { answers }: SentFixes,
 ): Promise<Problem[]> {
   const { git } = services;
-  const { sourceId } = project;
+  const root = rootOfWork(projects, project, run.id);
   const path = projects.assignment(run.id)?.workspaceId ?? "";
-  const tree = (await git.worktrees(sourceId)).get(path);
+  const tree = (await git.worktrees(root)).get(path);
   if (!tree || !isLaunchBranch(run.id, tree.branch))
     return [
       { at: "answers", problem: "The worktree is not on the branch any more." },
@@ -590,9 +592,9 @@ async function checkCommits(
     const { commit: before } = findings.find((f) => f.id === given.id) ?? {};
     if (given.answer !== "fixed" || !before) continue;
     const at = `answers.${i}.commit`;
-    if (!(await git.contains(sourceId, tree.head, given.commit)))
+    if (!(await git.contains(root, tree.head, given.commit)))
       problems.push({ at, problem: "It is not on the branch of the work." });
-    else if (await git.contains(sourceId, before, given.commit))
+    else if (await git.contains(root, before, given.commit))
       problems.push({ at, problem: "It was there before the review." });
   }
   return problems;
@@ -611,7 +613,8 @@ export async function receiveFixes(
   if (!found || !(await isAlive(ducky, ducky.projects.assignment(key.send))))
     return over();
   const { answers, report } = value;
-  const { project, run } = found;
+  const { run } = found;
+  const project = rooted(ducky.projects, found.project, run.id);
   const work = report && workOf(ducky, key.send);
   // Also those that the change removed.
   const commits = new Set(found.findings.map((f) => f.commit));

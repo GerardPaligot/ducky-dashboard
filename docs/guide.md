@@ -36,7 +36,7 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 
 ### What Ducky keeps in `settings.json`
 
-`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
+`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from), your [other computers](#run-agents-on-another-computer) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
@@ -1497,6 +1497,7 @@ Where **Who merges?** is **Chief of Staff**, Ducky starts an agent of a workflow
 This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, the bot that builds it after the approval of the Chief of Staff, the look of a [Gardener](#ask-for-a-look) after merges, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). An agent that waits for your input counts, and so does one whose tool does not answer. One that waits inside its turn with a question that [its task handles](#when-an-agent-asks) does not count until its answer goes out, because it would hold back the one that answers. So you can see more open agents than the limit. An agent that you start with a click never waits and never counts. The agents of a test on known bugs do both, although a click starts the test.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
+- **For [another computer](#run-agents-on-another-computer)**, choose **Agents at the same time** below its name in **Computers**. Its agents do not count for the Mac, and those of the Mac do not count there.
 - **For one project**, open the project, choose **Workflow**, then **Agents at the same time** beside the title. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
 
 When several starts wait, the one that has waited the longest goes first, in all the projects together. A start that waits only for the limit of its project does not hold back the other projects.
@@ -1963,7 +1964,7 @@ An agent answers Ducky with a key. Another account on your Mac can list the runn
 - **A program that runs with your account** can read these files, as it can read your other files.
 - **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
 
-These files work only for agents on this Mac.
+For an agent [on another computer](#run-agents-on-another-computer), a file with the same key is on that computer.
 
 ## What an agent can do on this Mac
 
@@ -1973,7 +1974,7 @@ An agent works on your Mac with your rights. It can read your files, run command
 - **An instruction in a prompt reduces a risk, but does not remove it.** An agent can misunderstand a rule, or a text that it reads can lead it away from the rule.
 - **A program with your account can do what you do.** It can also call the page of Ducky on this Mac, and confirm or merge in your place. Ducky cannot tell the difference.
 
-For work that must not reach your files, use a separate account of macOS or another computer.
+For work that must not reach your files, use a separate account of macOS or [another computer](#run-agents-on-another-computer).
 
 ### A task from outside
 
@@ -2004,6 +2005,54 @@ A bot only reads a pull request from a fork. It runs none of its code, and a bot
 ### Report a security problem
 
 Do not write it in a public issue. [SECURITY.md](../SECURITY.md) says how to report it in private.
+
+## Run agents on another computer
+
+The agents of a project can work on another computer that you reach with SSH, such as a Linux computer at home. Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
+
+1. **Update Ducky.** Every device then has the same version.
+2. **Prepare the computer.** Ducky installs nothing there. It needs:
+   - Orca, paired with the Orca of your Mac, or Paseo, installed and started there. It can have both.
+   - SSH without a password. Connect to it once in Terminal, so that its host key is known. Python 3 has to be there.
+   - Git, and Claude Code or Codex, signed in there. For a project on GitHub, `gh` too, signed in there.
+3. **Turn it on.** Open [Settings](http://127.0.0.1:4179/#settings) and find **Computers**. Choose **Add a computer**, give it a name, and enter what you write after `ssh` in Terminal. Choose its agent tools. Then turn it on. Ducky checks what it needs there and says what to do about each part that is missing. **Check again** does this once more.
+4. **Choose where a project runs.** Open the project, choose **Workflow**, then **Bring to another computer**. Ducky clones it into the folder `ducky` of your home folder there, or uses a clone that you name. Then choose the computer in **Runs on**.
+
+To add a project that is only on the other computer, choose the computer in **Add project**.
+
+- **New work** goes where the project runs. The form of a start has **Computer**, to choose another one for this time. It shows only the tools, the accounts and the models of that computer.
+- **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
+- **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
+- A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** uses the pairing.
+
+You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
+
+### What does not move
+
+- **Conversations and worktrees** stay on the computer where they are.
+- **Accounts.** Agents use those that are signed in there. A bot whose account is not there uses the usual one of that computer. Ducky does not read how much of them is used there, so they never make a start wait.
+- **`.env` files** and other files that Git ignores. Copy them yourself.
+- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there, and says which one.
+
+### When a computer does not answer
+
+- The page keeps what Ducky read last, and says since when. The projects of your Mac go on.
+- Its workflows and planned agents wait, and go on by themselves once it is back. The time does not count for their limits.
+- If work waits for more than 24 hours, **Needs you** has one card for the computer.
+- Its new costs are unknown until then, and Ducky removes no worktree there.
+- If the connection breaks during a start, Ducky first looks there for the agent. It starts another one only when it is sure that nothing is there.
+
+**Your Mac has to be awake** to get the answers of the agents and to start the next step. An agent that cannot reach Ducky tries again for 30 minutes. After that, Ducky treats its answer as missing.
+
+To stop using a computer, end its work and turn it off. Its projects stay in Ducky, and the clones stay there.
+
+### What the other computer can read
+
+- **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
+- **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
+- **They answer through the SSH connection of your Mac.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
+- **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
 ## Use Ducky from other devices
 

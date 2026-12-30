@@ -28,6 +28,7 @@ import { type Services } from "./services.ts";
 import { type Outcome } from "./sources/roles.ts";
 import { openBranches } from "./storage/branches.ts";
 import { openStores } from "./storage/index.ts";
+import { openProjects } from "./storage/projects.ts";
 import { noteOf, review, uuid } from "./workflows.fixture.ts";
 
 const later = "git push origin HEAD:refs/heads/";
@@ -447,6 +448,7 @@ const repository = "example/app";
 
 function reads(more: Partial<Services> = {}) {
   const branches = openBranches(join(folder("names"), "db.sqlite"));
+  const projects = openProjects(":memory:");
   const launch = uuid(1);
   const local = "ducky/" + launch;
   branches.save({
@@ -476,9 +478,12 @@ function reads(more: Partial<Services> = {}) {
   };
   const services: Services = Object.create(
     given,
-    withNames(given, { branches }, () => git as unknown as Git),
+    withNames(given, { branches, projects }, () => git as unknown as Git),
   );
-  return { asked, branches, followed, given, git, launch, local, services };
+  return {
+    ...{ asked, branches, followed, given, git, launch, local, projects },
+    services,
+  };
 }
 
 const pr = (number: number, change: Partial<PR> = {}): PR => ({
@@ -550,10 +555,10 @@ test("With its usual name back, a pull request has only this one", async () => {
 });
 
 test("A followed pull request stays known, whatever its commit is", async () => {
-  const { branches, git, launch } = reads();
+  const { branches, git, launch, projects } = reads();
   const shown = pr(7, { branch: "fix/alex/sum", headRefOid: theirs });
   await keepRenamed(
-    ...([{ branches }, git as unknown as Git] as const),
+    ...([{ branches, projects }, git as unknown as Git] as const),
     ...([branches.of(launch)!, shown] as const),
   );
   assert.deepEqual(branches.of(launch)!.pulls, [7]);

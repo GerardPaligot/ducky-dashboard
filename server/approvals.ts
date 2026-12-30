@@ -30,6 +30,7 @@ import { type DesignEngine, outsideDesigns } from "./designs.ts";
 import { hashOf, newKey } from "./leads.ts";
 import {
   agentHours,
+  awayTimes,
   heldSince,
   timeOf,
   whyHeldTooLong,
@@ -61,7 +62,7 @@ const unseen: Found = {
 type Seen = Awaited<ReturnType<DesignEngine["find"]>>;
 
 export function createApprovals(
-  services: Pick<Services, "writtenTasks">,
+  services: Pick<Services, "computers" | "disk" | "writtenTasks">,
   stores: Stores,
   designEngine: Pick<DesignEngine, "approve" | "find" | "whyBlocked">,
   {
@@ -79,6 +80,7 @@ export function createApprovals(
   { isGone }: Pick<typeof outsideDesigns, "isGone"> = outsideDesigns,
 ) {
   const { checks, designs, projects, workflows } = stores;
+  const { backAt, isAwayFor } = awayTimes(services, stores);
   const started = (requestId: string) => !!projects.assignment(requestId);
 
   // Since when each start or message meets only errors. A restart gives it the whole time
@@ -279,7 +281,10 @@ export function createApprovals(
     if (designs.get(design.id)?.checks?.at(-1)?.answer) return "again";
     if (isAtWork(turn)) {
       const { since, waitsForYou } = workOf(launch ? [launch] : []);
-      const times = [since, timeOf(check.at), resumedAt(project)];
+      const times = [
+        ...[since, timeOf(check.at), resumedAt(project)],
+        backAt(launch?.computer),
+      ];
       if (!waitsForYou && whyOverdue("agent", Date.now(), ...times))
         return {
           you: `The Chief of Staff gave no answer after ${agentHours} hours.`,
@@ -449,7 +454,12 @@ export function createApprovals(
 
   // What holds it back, and since when.
   const heldBy = (id: string, { hold, yours }: Held) =>
-    hold && heldSince(designs.get(id)?.hold, hold, Date.now(), yours);
+    hold &&
+    heldSince(
+      ...([designs.get(id)?.hold, hold, Date.now()] as const),
+      // No limit counts while its computer does not answer.
+      yours || isAwayFor(id),
+    );
 
   // The owner decides once something holds it back for too long. What Ducky cannot check
   // says so in the state of the design.
@@ -514,7 +524,7 @@ export function createApprovals(
     // Without this, each design of the past makes Ducky list every agent again.
     if (!canReturn(design)) return false;
     const place = projects.assignment(id)?.workspaceId;
-    return !place || !(await isGone(place).catch(() => false));
+    return !place || !(await isGone(services.disk, place).catch(() => false));
   }
 
   // More steps can follow at once, such as the message after an approval.

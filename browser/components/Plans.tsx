@@ -26,9 +26,9 @@ import {
   planStatus,
   projectFor,
   projectProblem,
-  toolProblem,
   type Entry,
 } from "../lib/work.ts";
+import { toolProblem, nameOf } from "../lib/computers.ts";
 import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
 import { GoesOn } from "./Quotas.tsx";
@@ -213,11 +213,11 @@ export function ScheduleFields({
 
 // Why a planned agent cannot start now, even with a click.
 export const startProblem = (
-  { request: { orchestrator, projectId } }: Plan,
+  { request: { computer, orchestrator, projectId } }: Plan,
   overview: Snapshot,
 ) =>
   projectProblem({ id: projectId }, overview) ??
-  toolProblem(orchestrator, overview);
+  toolProblem(orchestrator, overview, computer);
 
 export function PlanButtons({
   plan,
@@ -387,6 +387,7 @@ export function PlanDetails({ plan }: { plan: Plan }) {
     ["Pull request", request.prNumber && "#" + request.prNumber],
     ["Bot", data.bots?.find((b) => b.id === request.bot?.id)?.name],
     ["Work", profileOf(request.profile).use],
+    ["Computer", nameOf(data, request.computer)],
     ["Orchestrator", orchestratorNames[request.orchestrator]],
     ["Provider", toolName(request)],
     ["Model", request.model ?? "Default"],

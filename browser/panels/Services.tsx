@@ -18,6 +18,7 @@ import {
 } from "../components/ServiceChoices.tsx";
 import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
+import { placeName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -89,7 +90,7 @@ function Form({
   project: DuckyProject;
   folder: FolderCheck;
 }) {
-  const { close, finish, notify, report } = useDucky();
+  const { close, data, finish, notify, report } = useDucky();
   const gone = useGone();
   const saved = useSaved();
   const { tools } = folder;
@@ -236,6 +237,7 @@ function Form({
           }
         />
         <CodeChoice
+          on={placeName(data, project)}
           repository={repository}
           chosen={code}
           open={open.code}

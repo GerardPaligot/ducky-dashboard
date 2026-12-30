@@ -10,7 +10,9 @@ type Props = { asked: MissingTool };
 
 function MissingToolDialog({ asked }: Props) {
   const { data } = useDucky();
-  const checking = useMutation({ mutationFn: () => checkTool(asked.tool) });
+  const checking = useMutation({
+    mutationFn: () => checkTool(asked.tool, asked.tool.computer),
+  });
   // The work of every project, also from the page of one of them.
   const now = toolEntries(data).find((e) => e.value.id === asked.id)?.value;
   const { detail, items, title } = now ?? asked;

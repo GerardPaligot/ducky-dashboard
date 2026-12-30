@@ -23,7 +23,7 @@ import {
   stores,
   type DesignWorld,
 } from "./forever-designs.fixture.ts";
-import { shortOutages, type Event } from "./forever-explore.fixture.ts";
+import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 
 const { pass, setAgent } = base;
 
@@ -284,7 +284,7 @@ export const eventsOf = (): Event[] =>
               },
             ]
           : []),
-        ...Object.entries(shortOutages).map(([outage, name]): Event => ({
+        ...outagesFor(now().kind).map(([outage, name]): Event => ({
           ...{ name, by: "surprise" },
           async run() {
             set({ outage: outage as DesignWorld["outage"] });
@@ -292,7 +292,7 @@ export const eventsOf = (): Event[] =>
               await check();
               pass(3);
             }
-            set({ outage: undefined });
+            set(base.other.ended());
           },
         })),
       ].sort((a, b) => (a.name < b.name ? -1 : 1));

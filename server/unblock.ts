@@ -521,6 +521,7 @@ export function createUnblock(
             },
             fill: () =>
               answerPrompt(sent, {
+                computer: record.computer,
                 design: block.step === "design",
                 step: promptOf(run, block, facts),
                 opens: opensItself(run),

@@ -101,7 +101,7 @@ export function TakeWork({ run }: { run: ShownRun }) {
   return (
     <>
       {/* Only the Mac can show it. */}
-      {end.path && !remote && (
+      {end.path && !remote && !run.on && (
         <button
           className="secondary"
           disabled={isPending}

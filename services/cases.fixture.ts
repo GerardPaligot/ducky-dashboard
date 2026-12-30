@@ -1,3 +1,4 @@
+import { type Pretend } from "../server/computers/pretend.fixture.ts";
 import { type Orchestrator } from "../server/orchestrators/index.ts";
 import { type Home } from "../server/sources/roles.ts";
 import { type Read } from "../server/sources/run.ts";
@@ -36,6 +37,8 @@ type Run = (args: string[]) => Promise<unknown>;
 // A tool with one project and an agent at rest there.
 export interface AgentsCase {
   create(run: Run): Orchestrator;
+  // The same on another computer, whose commands answer with `run`.
+  createOn(there: Pretend, run: Run): Orchestrator;
   run: Run;
   root: string;
   agentId: string;

@@ -13,6 +13,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Planning } from "./launch-planning.ts";
 import { launch } from "./launch.ts";
 import { hashOf, newKey } from "./leads.ts";
+import { runsOn } from "./located.ts";
 import { findLinked } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { createWriting, type Item, type Writing } from "./proposals-writing.ts";
@@ -73,9 +74,10 @@ export async function startAlone(
   fill: (prompt: string, address: string, key: string) => string,
 ): Promise<Answer> {
   const { bots, checks, designs, projects, workflows } = stores;
+  const placed = { ...request, ...runsOn(projects, project) };
   const approved: ApprovedLaunch = {
-    ...request,
-    prompt: launchPrompt(request, {
+    ...placed,
+    prompt: launchPrompt(placed, {
       ...{ agents: [], errors: {}, prs: [], tasks: [] },
       projects: [project],
     }),

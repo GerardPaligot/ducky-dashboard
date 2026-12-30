@@ -1,4 +1,5 @@
 import { type TestContext } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import {
   projectCosts,
@@ -55,7 +56,7 @@ export async function counting(
       ];
     });
   };
-  w.services.records = openRecords(f.home);
+  w.services.records = openRecords(diskHere, f.home);
   await w.restart();
   const read = async (path: string) => {
     const { status, body } = await w.get("costs/" + path);

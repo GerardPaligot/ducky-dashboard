@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { progressTone } from "../../shared/progress.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type Worktree } from "../../shared/schema/worktrees.ts";
+import { computerOf, pathOf } from "../../shared/places.ts";
+import { nameOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { agentEntry, age } from "../lib/work.ts";
 import { plural, reasonOf, type Result } from "../lib/worktrees.ts";
@@ -58,6 +60,7 @@ export function WorktreeRow({
   // It leaves the page with the focus, and is still there.
   onLeave(row: Element): void;
 }) {
+  const away = nameOf(useDucky().data, computerOf(w.id));
   const row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = row.current!;
@@ -77,7 +80,9 @@ export function WorktreeRow({
           <b>{w.title}</b>
         </label>
         <small className={result?.reason && "reason"}>
-          {[showProject && w.project, reason].filter(Boolean).join(" · ")}
+          {[showProject && w.project, away && "On " + away, reason]
+            .filter(Boolean)
+            .join(" · ")}
         </small>
       </div>
       <div className="when">
@@ -114,7 +119,8 @@ function Details({
 }) {
   const { data, open } = useDucky();
   const facts: [name: string, value: ReactNode][] = [
-    ["Path", id],
+    ["Computer", nameOf(data, computerOf(id))],
+    ["Path", pathOf(id)],
     ["Branch", branch ?? "None"],
     ["On " + codeName(), remote],
     ["Commit", head.slice(0, 7)],

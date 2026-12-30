@@ -2,6 +2,7 @@ import { firstTool } from "../../services/index.ts";
 import { z } from "zod";
 import { accountId } from "./accounts.ts";
 import { commitId, id, resourceId, text } from "./basics.ts";
+import { computerId } from "../places.ts";
 import { commenter } from "./comments.ts";
 import { part } from "./parts.ts";
 import { profiles } from "./profiles.ts";
@@ -38,6 +39,8 @@ const launchFields = {
   existingAgentId: id.optional(),
   // The checkout path of a worktree to share, instead of a new one.
   worktreeId: resourceId.optional(),
+  // Where the work is. Absent for this Mac. Everything that follows it is there too.
+  computer: computerId.optional(),
   profile: z.enum(profiles.map((p) => p.id)),
   ...launchSettings.shape,
   prNumber: z.int().positive().optional(),

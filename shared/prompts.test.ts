@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setWays } from "../services/ways.ts";
 import { runNothing } from "./final.ts";
+import { folderRepository } from "../services/none/index.ts";
+import { answerPrompt } from "./blocked.ts";
+import { bothNames } from "./branches.ts";
+import { fillEarly } from "./early.ts";
+import { commitPrompt, fixRules, reviewRules } from "./local.ts";
 import { lists, messages, rareMessages } from "./prompts.fixture.ts";
 
 // What every installation used before the launcher was a setting.
@@ -160,4 +165,41 @@ test("Who decides about work or a design is never asked to run something", () =>
       );
     }
   assert.equal(seen.size, deciding.length);
+});
+
+test("An agent on another computer reads the same prompt, about its own computer", () => {
+  const computer = "computer-1a2b3c4d";
+  const there = (text: string) => text.replaceAll("this Mac", "this computer");
+  for (const repository of ["example/app", folderRepository("/app")]) {
+    const near = messages(undefined, undefined, "robot/topic", { repository });
+    const far = messages(undefined, undefined, "robot/topic", {
+      ...{ computer, repository },
+    });
+    let changed = 0;
+    for (const [name, prompt] of near) {
+      assert.equal(far.get(name), there(prompt), name);
+      if (there(prompt) !== prompt) changed += 1;
+    }
+    assert.ok(changed > 20, String(changed));
+  }
+  const folder = folderRepository("/app");
+  const at = { revision: "a".repeat(40), taskId: "42" };
+  const early = { from: [], start: "the code of another task" };
+  const texts = (computer?: string) => [
+    ...[true, false].map((stays) => commitPrompt("a", "b", stays, computer)),
+    fixRules({ ...at, computer }, "a", folder),
+    reviewRules({ ...at, computer, profile: "reviewer" }, folder),
+    bothNames("a", "b", computer),
+    answerPrompt({ by: "you", text: "Yes." }, { computer, stays: true }),
+  ];
+  assert.deepEqual(texts(computer), texts().map(there));
+  assert.ok(texts().every((text) => text.includes("this Mac")));
+  const [near, far] = [undefined, computer].map((computer) => {
+    const all = messages(undefined, undefined, undefined, {
+      ...{ computer, repository: folder },
+    });
+    return fillEarly(all.get("auto, task")!, early, folder, computer);
+  });
+  assert.match(near, /starts at the code of another task/);
+  assert.match(far, /starts at the code of another task/);
 });

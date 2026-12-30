@@ -59,6 +59,8 @@ import { type Services } from "./services.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
+import { computerOf } from "../shared/places.ts";
+import { rootAt, runsOn } from "./located.ts";
 
 // A source that does not answer. It says nothing about the plan.
 export class Unread extends Error {}
@@ -126,11 +128,12 @@ export function createPreparing(
     if (paused) throw new Unread(paused);
     const seen = seenBy(project, catalog);
     if (seen.errors.length) throw new Unread(uncheckedTools(seen));
-    const base = await defaultBranch(services.git, project.sourceId).catch(
-      () => {
-        throw new Unread("Ducky cannot check Git.");
-      },
-    );
+    const base = await defaultBranch(
+      services.git,
+      rootAt(projects, project),
+    ).catch(() => {
+      throw new Unread("Ducky cannot check Git.");
+    });
     if (!base) throw new Refusal(409, noDefaultBranch(hasCode(project)));
     const workflow = followedBy(project, workflows.list());
     const designer = designerAt(workflow, bots.list());
@@ -180,11 +183,15 @@ export function createPreparing(
     profile: ProfileId,
     ground: Ground,
     known?: ApprovedLaunch,
+    // The computer of the step whose code it starts from. Without one, it goes where the
+    // project runs.
+    where = runsOn(projects, ground.project),
   ): ApprovedLaunch {
     const { base, comments, local, project, reviewers, workflow } = ground;
     const work: LaunchRequest = {
       requestId: known?.requestId ?? randomUUID(),
       ...{ projectId: project.id, taskId, profile },
+      ...(where.computer && { computer: where.computer }),
       ...bot.settings,
       bot: { id: bot.id, instructions: bot.instructions },
       ...{ includeRelated: false, instructions: direction },
@@ -322,6 +329,8 @@ export function createPreparing(
     const below = after.flatMap(({ step, until }) =>
       until === "code" ? (keys.find((k) => k.key === step) ?? []) : [],
     );
+    // One that is not in the plan yet goes where the project runs, as this one.
+    const before = below.find((b) => "launch" in b) as Step | undefined;
     const bot = botsOf(bots.list(), project.sourceId).find(
       (b) => b.id === botId,
     );
@@ -329,7 +338,10 @@ export function createPreparing(
     const use = old ? wanted.use : bot && stepUse(bot.kind, wanted.use);
     const launch =
       bot && use
-        ? launchFor(wanted, bot, use, ground, known?.launch)
+        ? launchFor(
+            ...([wanted, bot, use, ground, known?.launch] as const),
+            before && { computer: before.launch.computer },
+          )
         : known?.launch;
     // Nothing can be made for a teammate that nobody knows. `propose` says it.
     if (!launch) throw new Refusal(409, "This teammate is not in the project.");
@@ -445,6 +457,7 @@ export function createPreparing(
             ...{ projectId: project.id, taskId: row.taskId, profile: "custom" },
             ...{ orchestrator: row.orchestrator, provider: tool },
             ...{ existingAgentId: agentId, includeRelated: false },
+            computer: computerOf(agentId),
             instructions: text,
           };
     const launch = request

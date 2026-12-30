@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { renameSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ const thread = (n: number) =>
 
 // Reads like Ducky does, and keeps each message once.
 function reader(home: string) {
-  const records = openRecords(home);
+  const records = openRecords(diskHere, home);
   const states = new Map<string, ReadState>();
   return {
     states,
@@ -301,4 +302,27 @@ test("A file that was read before the compactions counted is read once more", as
   assert.equal(again.compactions.length, 1);
   const { compactions, messages } = await r.read(claude("one"));
   assert.deepEqual([compactions, messages], [[], []]);
+});
+
+test("the records of another computer are read there, and never here instead", async () => {
+  const { home } = recordHome();
+  const computer = "computer-1a2b3c4d";
+  const there: string[] = [];
+  const disk = {
+    ...diskHere,
+    async list(place: string) {
+      there.push(place);
+      return [];
+    },
+  };
+  const agent = { ...claude("one"), agentId: computer + "_a" };
+  const locate = async (homeOn?: () => string) => {
+    const records = openRecords(disk, home, homeOn);
+    return [...(await records.locate([agent])).values()][0];
+  };
+  // Before its first answer, nobody knows where they are, which is not that they are gone.
+  assert.equal((await locate()).unlisted, true);
+  assert.deepEqual(there, []);
+  assert.equal((await locate(() => "/account")).unlisted, undefined);
+  assert.deepEqual(there, [computer + ":/account/.claude/projects"]);
 });

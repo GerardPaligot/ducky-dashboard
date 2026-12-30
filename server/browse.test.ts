@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, type Dirent } from "node:fs";
 import fs from "node:fs/promises";
@@ -28,7 +29,7 @@ test("A folder that macOS asks about does not hold the caller, or the other fold
   });
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const open = (name: string) =>
-    listFolders(home, new Set(), join(home, name)).then(
+    listFolders(diskHere, home, new Set(), join(home, name)).then(
       (list) => list.id,
       (error: Error) => error.message,
     );

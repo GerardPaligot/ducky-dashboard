@@ -11,6 +11,8 @@ import {
 import { workersOf } from "../lib/planned.ts";
 import { Explain } from "./Explain.tsx";
 import { SafetyLink } from "./SafetyLink.tsx";
+import { nameOf, runsOnOf } from "../lib/computers.ts";
+import { projectFor, taskEntry } from "../lib/work.ts";
 import { useConfirmation, useOutsideText } from "./useOutside.ts";
 
 // Who wrote a task, when it is not the owner. A whole row is a button, so it has no icon.
@@ -69,6 +71,10 @@ export function ReadOutside({
   cancel(): void;
   done(): void;
 }) {
+  const { data } = useDucky();
+  const task = data.tasks.find((t) => t.id === taskId);
+  const project = task && projectFor(taskEntry(task), data);
+  const where = nameOf(data, runsOnOf(data, project?.sourceId));
   const { data: text, error, isFetching, refetch } = useOutsideText(taskId);
   const { busy, confirm, error: refusal } = useConfirmation({ done });
   return (
@@ -119,8 +125,8 @@ export function ReadOutside({
           </p>
         ) : (
           <p className="waiting">
-            An agent will read this text on your Mac, with your accounts.{" "}
-            <SafetyLink />
+            An agent will read this text on {where ?? "your Mac"}, with your
+            accounts. <SafetyLink />
           </p>
         ))}
       <div className="flex justify-end gap-2">

@@ -14,6 +14,7 @@ import { dayText } from "../lib/results.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam } from "../lib/team.ts";
 import { toolsOf } from "../lib/work.ts";
+import { placeOf } from "./Accounts.tsx";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
 import { detailsOf } from "./BotChoice.tsx";
 import { concurrency, Uses } from "./BotForm.tsx";
@@ -252,7 +253,7 @@ function useSuggested(project: DuckyProject, kind: KindId) {
   const [id] = useState(() => crypto.randomUUID());
   const choice = useAgentChoice({
     tools,
-    place: { project: sourceId },
+    place: placeOf(sourceId),
     initial: () => setupFor(data, { sourceId, kind }, firstOrchestrator(tools)),
   });
   const { account } = choice.accounts;

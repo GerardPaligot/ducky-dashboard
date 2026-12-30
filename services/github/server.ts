@@ -411,4 +411,17 @@ function create({ gate, linked, pace, read, watched }: Tools) {
   return { tasks, code };
 }
 
-export default { create, limits: createGitHubLimits } satisfies Adapter;
+export default {
+  create,
+  elsewhere: {
+    check: {
+      what: "GitHub",
+      help: (name) =>
+        `The gh command of ${name} is missing or signed out. Install it there and run: gh auth login`,
+      run: (_, { run }) =>
+        run({ argv: ["gh", "auth", "status"], timeout: 10_000 }),
+    },
+    clone: (repository, folder) => ["gh", "repo", "clone", repository, folder],
+  },
+  limits: createGitHubLimits,
+} satisfies Adapter;

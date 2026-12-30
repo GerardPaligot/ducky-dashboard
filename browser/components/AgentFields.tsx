@@ -8,6 +8,7 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
+import { whereName } from "../lib/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
@@ -69,16 +70,23 @@ export function useAgentChoice({
   const [form, setForm] = useKept(name, () =>
     filledForm(typeof initial === "function" ? initial() : initial),
   );
-  const where = "project" in place || "run" in place ? undefined : "here";
+  const { computer } = place;
+  const where = computer
+    ? "on " + whereName(data, computer)
+    : "project" in place || "run" in place
+      ? undefined
+      : "here";
   const { filled, orchestrator, settings } = form;
   const { provider, model, reasoning } = settings;
-  const scope = accountScope(orchestrator, provider);
+  // An account of one computer says nothing about another one.
+  const scope = (computer ?? "") + accountScope(orchestrator, provider);
   const accounts = useAccount({
     orchestrator,
     provider,
     place,
     enabled,
     picked: form.picks[scope],
+    usual: filled.account,
     pick: (id) =>
       setForm((old) => ({ ...old, picks: { ...old.picks, [scope]: id } })),
   });
@@ -86,11 +94,12 @@ export function useAgentChoice({
   const offered = useTools(
     orchestrator,
     enabled && tools.includes(orchestrator),
+    computer,
   );
   const missing = toolProblem(offered.data, { orchestrator, provider });
   const catalog = useQuery({
     enabled: enabled && !accounts.query.isPending,
-    queryKey: ["models", orchestrator, provider, account?.id],
+    queryKey: ["models", orchestrator, provider, account?.id, computer],
     staleTime: 60000,
     retry: false,
     queryFn: ({ signal }) =>
@@ -100,6 +109,7 @@ export function useAgentChoice({
             orchestrator,
             provider,
             ...(account && { account: account.id }),
+            ...(computer && { computer }),
           }),
         launchModels,
         { signal },
@@ -118,7 +128,7 @@ export function useAgentChoice({
         : `The model ${model} is not available any more. Choose another one.`
       : undefined;
   return {
-    ...{ tools, where },
+    ...{ tools, where, computer },
     settings,
     change: (settings: Settings) => setForm({ ...form, settings }),
     accounts,
@@ -160,7 +170,9 @@ export function useAgentChoice({
     changed:
       orchestrator !== filled.orchestrator ||
       !sameSettings(settings, filled) ||
-      (accounts.picked !== filled.account && account?.id !== usual?.id),
+      (computer
+        ? !!accounts.chosen
+        : accounts.picked !== filled.account && account?.id !== usual?.id),
     // What the owner must change. Nothing while Ducky still reads.
     problem: !enabled
       ? undefined

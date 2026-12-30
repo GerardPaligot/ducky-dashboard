@@ -25,7 +25,11 @@ export function useLimitChange() {
           scope: "limit",
           form: limitForm(
             request.type,
-            "sourceId" in request ? request.sourceId : undefined,
+            "sourceId" in request
+              ? request.sourceId
+              : "id" in request
+                ? request.id
+                : undefined,
           ),
           said: () => saved,
         });

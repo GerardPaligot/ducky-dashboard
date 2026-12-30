@@ -37,7 +37,7 @@ export const changes: Routes = ({
       const changes = await (
         file
           ? readPatch(services.git, cwd, file, known)
-          : readChanges(services.git, cwd, known)
+          : readChanges(services, cwd, known)
       ).catch(() => null);
       if (changes === null)
         return refuse(502, "Git could not read this agent's checkout.");

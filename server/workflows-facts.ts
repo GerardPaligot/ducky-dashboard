@@ -8,6 +8,7 @@ import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { whyNotAgain, whyOwner } from "./blocks.ts";
 import { type EarlyReader } from "./early-updates.ts";
 import { accessTo } from "./linked.ts";
+import { whereOf } from "./located.ts";
 import { heard } from "./local.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { goOf } from "./returns.ts";
@@ -58,7 +59,10 @@ export function createFacts(
       reviews: [],
     };
     const { turns } = facts;
-    const access = accessTo(projects, catalog, run.projectId);
+    const access = accessTo(
+      ...([projects, catalog, run.projectId, undefined] as const),
+      whereOf(projects, run.id),
+    );
     if (access.kind !== "ready") return { ...facts, project: access };
     const { project } = access;
     const of = (step?: { requestId: string }) =>
@@ -150,7 +154,7 @@ export function createFacts(
       hasFailed(writer) ||
       (writer.kind === "lost" && (writer.gone || writer.hidden || run.resumed))
     ) {
-      const names = await branchesFor(run, project.sourceId).catch(
+      const names = await branchesFor(run, project.root).catch(
         () => "unread" as const,
       );
       if (names === "unread" || names.length > 1) facts.unclear = names;
@@ -173,7 +177,7 @@ export function createFacts(
         !whyOwner(stores, run) ||
         !whyNotAgain(stores, run))
     )
-      facts.work = await workOf(run, project.sourceId, catalog);
+      facts.work = await workOf(run, project.root, catalog);
     const reviewed = reviewers.flatMap((r) => of(r) ?? []);
     facts.reviewed = reviewed.find((r) => r.revision)?.revision;
     if (
@@ -240,7 +244,7 @@ export function createFacts(
     if (ended && unfixed && !facts.fixAsked)
       facts.changes = await changesOf(
         run,
-        project.sourceId,
+        project.root,
         pull,
         facts.reviewed,
         reviewed,

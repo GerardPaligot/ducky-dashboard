@@ -10,6 +10,14 @@ export const shortOutages = {
   switch: "Start planned agents is off for some minutes",
 };
 
+// The same for the work on another computer only.
+export const shortAway = {
+  computer: "the computer of the work does not answer for some minutes",
+};
+
+export const outagesFor = ({ elsewhere }: { elsewhere?: true }) =>
+  Object.entries(elsewhere ? { ...shortOutages, ...shortAway } : shortOutages);
+
 // What can be wrong all the time while nobody does anything.
 export const outages = {
   "with everything answering": undefined,

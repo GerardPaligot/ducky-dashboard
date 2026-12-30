@@ -870,7 +870,7 @@ test("Conversations take no place of the agents that Ducky starts by itself", ()
         "",
       );
     return slots.held(catalog as unknown as Catalog, {
-      ...{ id: "", launcher: undefined, owner: "" },
+      ...{ id: "", launcher: undefined, owner: "", computer: undefined },
       sourceId: project.sourceId,
     });
   };

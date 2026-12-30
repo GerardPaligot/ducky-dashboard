@@ -1,7 +1,9 @@
+import { type ComputerId } from "../../shared/places.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ToolRef } from "../../shared/schema/tools.ts";
 import { toolItem, toolName } from "../../shared/tool-names.ts";
-import { waitingForTool } from "../../shared/waiting.ts";
+import { waitingForTool, waitingForComputer } from "../../shared/waiting.ts";
+import { nameOf } from "./computers.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 
 type Waiting = ReturnType<typeof waitingForTool>[number];
@@ -10,7 +12,7 @@ type Waiting = ReturnType<typeof waitingForTool>[number];
 export interface MissingTool {
   id: string;
   title: string;
-  tool: ToolRef;
+  tool: ToolRef & { computer?: ComputerId };
   detail?: string;
   since: string;
   items: Waiting[];
@@ -25,14 +27,37 @@ export const toolEntries = (data: Snapshot) =>
     return {
       kind: "Tool",
       value: {
-        ...{ id: `${tool.orchestrator}/${tool.provider}`, tool, items },
-        ...{ title: toolName(tool), detail, since },
+        ...{ id: toolItem(tool).replace("Tool:", ""), tool, items },
+        title:
+          toolName(tool) +
+          (tool.computer ? " on " + nameOf(data, tool.computer) : ""),
+        ...{ detail, since },
       },
     } satisfies Entry;
   });
 
-export const toolQueue = (data: Snapshot): QueueItem[] =>
-  toolEntries(data).map((entry) => ({
+type AwayComputer = ReturnType<typeof waitingForComputer>[number];
+
+// Another computer that did not answer for a day, with the work that waits for it.
+export type SilentComputer = AwayComputer & { title: string };
+
+// One for each computer, not one for each work.
+export const computerEntries = (data: Snapshot) =>
+  waitingForComputer(data).map(
+    (value) =>
+      ({
+        kind: "Computer",
+        value: { ...value, title: value.name },
+      }) satisfies Entry,
+  );
+
+export const toolQueue = (data: Snapshot): QueueItem[] => [
+  ...toolEntries(data).map((entry) => ({
     ...{ entry, tone: "waiting" },
     reason: "Tool missing",
-  }));
+  })),
+  ...computerEntries(data).map((entry) => ({
+    ...{ entry, tone: "waiting" },
+    reason: "Computer away",
+  })),
+];

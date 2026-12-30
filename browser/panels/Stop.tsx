@@ -1,3 +1,4 @@
+import { agentProblem } from "../lib/computers.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
@@ -6,7 +7,7 @@ import { onAgent, useClick, useOff } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useForm } from "../lib/forms.ts";
 import { type Popup } from "../lib/popup.ts";
-import { toolProblem, type Entry } from "../lib/work.ts";
+import { type Entry } from "../lib/work.ts";
 
 type Props = {
   agent: Agent;
@@ -20,7 +21,7 @@ function Stop({ agent, from }: Props) {
   const form = useForm();
   const on = onAgent(agent.id);
   const off = useOff(on);
-  const problem = toolProblem(agent.orchestrator, data);
+  const problem = agentProblem(agent, data);
   return (
     <>
       <Dialog.Title>Stop this run?</Dialog.Title>

@@ -1,10 +1,10 @@
 # Costs
 
-What a task or a project costs, from the records that Claude and Codex keep on this Mac. Another tool has no reader, so its cost is unknown. `shared/prices.ts` holds the prices of the API, with their date and page.
+What a task or a project costs, from the records that Claude and Codex keep on the computer of the agent. While [another computer](computers.md) does not answer, its new costs are unknown, never 0. Another tool has no reader, so its cost is unknown. `shared/prices.ts` holds the prices of the API, with their date and page.
 
 ## From a record to an amount
 
-1. The adapter of each tool says where the conversations of an agent are (`records` in `services/paseo/server.ts` and `services/orca/server.ts`). Orca has them in its `agent-session-domain.db`, Paseo in the files of its `agents` folder. Neither format is public.
+1. The adapter of each tool says where the conversations of an agent are (`records` in `services/paseo/at.ts` and `services/orca/at.ts`). Orca has them in its `agent-session-domain.db`, Paseo in the files of its `agents` folder. Neither format is public.
 2. `server/records.ts` finds the files, with one search and one format for each tool, and reads each one from where it stopped, only up to its last whole line. It parses only the lines that have a marker, such as `"type":"assistant"`. A file that is smaller than before is read again from its start.
 3. `server/storage/costs.ts` keeps one row for each message, by its ID. A message that is written or read again only raises its numbers, so nothing counts twice. The rows stay when the file, the agent or the worktree is gone.
 4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more, it has a new compaction, Ducky learns or no longer knows all its compactions, or Ducky sends it something, because a refresh must not add up every message again.

@@ -2,13 +2,24 @@ import {
   type Worktree,
   type WorktreeSizes,
 } from "../shared/schema/worktrees.ts";
-import { execute } from "./orchestrators/index.ts";
+import { ComputerAway } from "./computers/away.ts";
+import { computerOf, pathOf } from "../shared/places.ts";
+import { type Run, runHere } from "./computers/run.ts";
 
 // In bytes. It fails when a folder cannot be read, because the rest is not the size.
-async function measureFolder(path: string) {
-  const { stdout } = await execute("du", ["-sk", path], { timeout: 600_000 });
-  return Number.parseInt(stdout, 10) * 1024;
-}
+export const measureWith =
+  (runAt: (computer: string) => Run) => async (place: string) => {
+    const computer = computerOf(place);
+    const { stdout } = await (computer ? runAt(computer) : runHere)({
+      argv: ["du", "-sk", pathOf(place)],
+      timeout: 600_000,
+    });
+    return Number.parseInt(stdout, 10) * 1024;
+  };
+
+const noComputer = (computer: string) => {
+  throw new ComputerAway(computer);
+};
 
 interface Folder {
   sourceIds: string[];
@@ -20,7 +31,7 @@ interface Folder {
 }
 
 // Measures folders in the background, one at a time, because it reads every file.
-export function createSizes(measure = measureFolder) {
+export function createSizes(measure = measureWith(noComputer)) {
   const folders = new Map<string, Folder>();
   let running = false;
   const waiting = () =>

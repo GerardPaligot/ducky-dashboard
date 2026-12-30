@@ -1,0 +1,73 @@
+.computers {
+  padding: 0;
+}
+.computer {
+  padding: 14px 18px;
+}
+.computer + .computer {
+  border-left: 0;
+  border-top: 1px solid var(--stroke);
+}
+.computer > .line {
+  align-items: center;
+  gap: 10px;
+}
+.computer > .line .switch {
+  margin-left: auto;
+}
+.computer > label {
+  margin-top: 12px;
+  white-space: nowrap;
+}
+.computer input:not([type="checkbox"]) {
+  flex: 0 1 260px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--bg);
+}
+.computer > small {
+  display: block;
+}
+.computer-checks {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.computer-checks li {
+  display: flex;
+  gap: 8px;
+}
+.computer-checks svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+.computer-checks span {
+  min-width: 0;
+  color: var(--mid);
+  overflow-wrap: anywhere;
+}
+.computer-checks small {
+  display: block;
+}
+.agent-place {
+  color: var(--dim);
+  font-size: 12px;
+}
+.runs-on label {
+  white-space: nowrap;
+}
+.clone-form label:has(select) {
+  display: block;
+  margin-top: 12px;
+}
+.clone-form select {
+  margin-top: 4px;
+}
+.clone-form fieldset {
+  margin: 0;
+}

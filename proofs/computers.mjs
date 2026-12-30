@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
+import { areaViewsOf, viewsOf } from "./lib/views.mjs";
+
+const at = (page, address) =>
+  page.evaluate((value) => {
+    location.hash = value;
+  }, address);
+
+// The computers in Settings.
+await proveDemo(async (demo) => {
+  const { page, map, button, dialog } = demo;
+  const views = areaViewsOf(demo);
+  await button("Settings").click();
+  const area = map.locator("section").filter({
+    has: page.getByRole("heading", { name: "Computers", exact: true }),
+  });
+  const card = (name) =>
+    area
+      .locator(".computer")
+      .filter({ has: page.locator("b").getByText(name, { exact: true }) });
+  await card("Studio").getByText("Ready", { exact: true }).waitFor();
+  const laptop = card("Old laptop");
+  await laptop.getByText("Does not answer", { exact: true }).waitFor();
+  await laptop.getByText(/cannot be reached/).waitFor();
+  await views("settings", area);
+
+  // One that does not answer says so after a check too.
+  await button("Check again Old laptop").click();
+  await later(laptop.getByText("Connection, does not work"));
+
+  // It cannot be turned off while it has work.
+  const isOn = (name) => area.getByRole("switch", { name: "Use " + name });
+  await isOn("Studio").click();
+  await later(card("Studio").getByText(/still has work of Ducky/));
+  assert(await isOn("Studio").isChecked());
+
+  // A new one is off, and says what turning it on means.
+  await button("Add a computer").click();
+  const add = area.getByRole("button", { name: "Add computer", exact: true });
+  assert(await add.isDisabled());
+  await area.getByLabel("Orca").last().selectOption("Garage");
+  const name = area.getByLabel("Name", { exact: true });
+  assert.equal(await name.inputValue(), "Garage");
+  await area.getByLabel("SSH name", { exact: true }).fill("-oProxy");
+  assert(await add.isDisabled());
+  await area.getByLabel("SSH name", { exact: true }).fill("garage");
+  await views("add", area.locator("form"));
+  await add.click();
+  await later(card("Garage"));
+  assert(!(await isOn("Garage").isChecked()));
+  await card("Garage")
+    .getByText(/They get your tasks, and a key/)
+    .waitFor();
+  await isOn("Garage").click();
+  await later(card("Garage").getByText("Files, works"));
+  assert.equal(await dialog.count(), 0);
+
+  // Its own limit, and the one of the Mac stays.
+  const limit = "Agents at the same time";
+  await card("Garage").getByLabel(limit).selectOption("5");
+  assert.equal(await map.getByLabel(limit).first().inputValue(), "3");
+});
+
+// Where a project runs, and a start there.
+await proveDemo(async (demo) => {
+  const { page, map, tabs, dialog, button } = demo;
+  const views = areaViewsOf(demo);
+  const dialogViews = viewsOf(demo);
+  await at(page, "projects/lighthouse/workflow");
+  const runs = map.getByLabel("Runs on");
+  assert.equal(await runs.locator("option:checked").textContent(), "Studio");
+  await views("runs-on", map.locator(".workflow-head"));
+  await runs.selectOption("This Mac");
+  await map.getByText("Same as the Mac").waitFor({ state: "attached" });
+  assert.equal(await runs.locator("option:checked").textContent(), "This Mac");
+  await runs.selectOption("Studio");
+
+  // Its agents say where they are.
+  await tabs.getByText("Tasks").click();
+  await map.getByText("On Studio").first().waitFor();
+  await map.getByText("Turn the lamp on at sunset").first().click();
+  const agents = await demo.openLine("Agents");
+  await agents.getByText("On Studio").waitFor();
+  await dialogViews("task");
+  await page.keyboard.press("Escape");
+
+  // A new start has the tools and the accounts of the computer, never those of the Mac.
+  await map.getByText("Turn the lamp on at sunset").first().click();
+  await demo.openMore();
+  await demo.newAgent.click();
+  await demo.pickBot("Keeper");
+  await demo.adjust();
+  const where = demo.field("Computer");
+  assert.equal(await where.locator("option:checked").textContent(), "Studio");
+  const account = dialog.getByText("Account · Claude (Studio)");
+  await account.waitFor();
+  await dialogViews("start");
+  await where.selectOption("This Mac");
+  await account.waitFor({ state: "detached" });
+  const accounts = await demo.field("Account").innerText();
+  assert(accounts.includes("Personal") && !accounts.includes("Studio"));
+  await page.keyboard.press("Escape");
+});
+
+// Adding a project from a folder of another computer.
+await proveDemo(async (demo) => {
+  const { dialog, button, map } = demo;
+  await button("Projects").click();
+  await button("Add project").click();
+  await dialog
+    .getByText("Choose the folder of the project on your Mac.")
+    .waitFor();
+  await demo.field("Computer").selectOption("Studio");
+  await dialog
+    .getByText("Choose the folder of the project on Studio.")
+    .waitFor();
+  await dialog.getByText("observatory").waitFor();
+  await viewsOf(demo)("add-project");
+  await demo.pickFolder("observatory");
+  await dialog.getByText("Studio · /work/home/observatory").waitFor();
+  await button("Add").click();
+  await map.getByRole("heading", { name: "observatory" }).waitFor();
+});
+
+// Work that waits for a computer that does not answer.
+await proveDemo(async (demo) => {
+  const { page, dialog } = demo;
+  await demo.attention("lighthouse");
+  await demo.map.getByText("Computer away").first().click();
+  await dialog.getByRole("heading", { name: "Old laptop" }).waitFor();
+  await dialog.getByText("Sound the horn in the fog").waitFor();
+  await viewsOf(demo)("away");
+});
+
+// A project gets its folder there.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button } = demo;
+  await at(page, "projects/recipes/workflow");
+  await button("Bring to another computer").click();
+  const views = viewsOf(demo);
+  await dialog
+    .getByRole("radio", { name: /^Clone example\/recipes/ })
+    .waitFor();
+  await views("clone");
+  const there = dialog.getByLabel("Path on Studio");
+  assert.equal(await there.count(), 0);
+  await dialog
+    .getByRole("radio", { name: "Use a clone that is there" })
+    .check();
+  await there.fill("projects/recipes");
+  const use = dialog.getByRole("button", { name: "Use this folder" });
+  assert(await use.isDisabled());
+  await there.fill("~/projects/recipes");
+  assert(!(await use.isDisabled()));
+  await views("folder");
+  await dialog.getByRole("radio", { name: /^Clone example\/recipes/ }).check();
+  await dialog.getByRole("button", { name: "Clone", exact: true }).click();
+  const runs = map.getByLabel("Runs on");
+  await runs
+    .locator("option", { hasText: "Studio" })
+    .waitFor({ state: "attached" });
+  await runs.selectOption("Studio");
+  await map.getByText("Same as Studio").waitFor({ state: "attached" });
+});

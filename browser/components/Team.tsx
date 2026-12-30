@@ -25,8 +25,11 @@ const namesOf = (bots: Bot[]) =>
 export function Team({
   accepted,
   next,
+  on,
   author,
 }: {
+  // The name of the computer that does the work.
+  on: string;
   // What a launch of `onlyByYou` writes.
   accepted: string;
   next: ReturnType<typeof useNextSteps>;
@@ -57,7 +60,7 @@ export function Team({
     <section className="team">
       <h3>
         {stays ? (
-          "Then the team continues on this Mac"
+          `Then the team continues on ${on}`
         ) : (
           <label>
             Then the team continues
@@ -115,10 +118,10 @@ export function Team({
           {stays && (
             <p>
               This project has no code service, so the work stays in its own
-              branch on this Mac. Nobody pushes it, and you merge it yourself.
+              branch on {on}. Nobody pushes it, and you merge it yourself.
             </p>
           )}
-          {placeable && <PlaceChoice place={place} choose={setPlace} />}
+          {placeable && <PlaceChoice on={on} place={place} choose={setPlace} />}
           {conditional.map(({ bot: { id, name }, byLead, rule }) => (
             <div key={id} className="reviews-when">
               <p id={ruleId + id}>

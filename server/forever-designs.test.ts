@@ -27,9 +27,11 @@ import * as results from "./forever-results.fixture.ts";
 import {
   closeWorld,
   openWorld,
+  other,
   pass,
   services,
   setAgent,
+  type World,
 } from "./forever.fixture.ts";
 
 before(openWorld);
@@ -49,7 +51,7 @@ type Subject<W, E> = {
   why: (world: W) => string | undefined;
   createEngine: () => E;
   check: (engine: E) => Promise<unknown>;
-  set: (outage?: "code" | "tool" | "places" | "switch") => void;
+  set: (outage?: World["outage"]) => void;
 };
 
 const ofDesigns: Subject<designs.DesignWorld, designs.Engines> = {
@@ -136,6 +138,40 @@ async function silence<W, E>(
   return failures;
 }
 
+// The computer of the work is off for 20 days. No limit counts then, and each one starts again
+// once it is back.
+async function away<W extends { kind: { elsewhere?: true } }, E>(
+  { check, createEngine, rules, set, shows, why, ...of }: Subject<W, E>,
+  nodes: Node<W>[],
+) {
+  const failures: Failure<W>[] = [];
+  for (const node of nodes) {
+    if (!node.world.kind.elsewhere) return [];
+    if (of.isOver(node.world) || of.waitsForOwner(node.world)) continue;
+    rules.load(node.world);
+    set("computer");
+    const engine = createEngine();
+    for (const minutes of [3, 61, minutesOfDays(1), minutesOfDays(19)]) {
+      await check(engine);
+      pass(minutes);
+    }
+    await check(engine);
+    if (of.waitsForOwner())
+      failures.push(
+        failure(node, `20 days without it, and ${shows(rules.now())}`),
+      );
+    rules.load({ ...rules.now(), ...other.ended() });
+    await rules.check();
+    pass(3);
+    await rules.check();
+    if (/\d+ (days|hours)/.test(why(rules.now()) ?? ""))
+      failures.push(
+        failure(node, `it is back after 20 days → ${shows(rules.now())}`),
+      );
+  }
+  return failures;
+}
+
 const works = ({ agents }: { agents: { status: string }[] }) =>
   agents.some((a) => a.status === "running");
 
@@ -184,12 +220,14 @@ const once = <W extends { broken: string[] }>(nodes: Node<W>[]) =>
 
 const seen = new Set<string>();
 
-function prove<W extends { agents: { status: string }[]; broken: string[] }, E>(
-  subject: Subject<W, E>,
-  name: string,
-  begin: () => void,
-  most?: Limits,
-) {
+function prove<
+  W extends {
+    agents: { status: string }[];
+    broken: string[];
+    kind: { elsewhere?: true };
+  },
+  E,
+>(subject: Subject<W, E>, name: string, begin: () => void, most?: Limits) {
   const { isOver, lines, rules, waitsForOwner } = subject;
   test(name, async (t) => {
     const began = performance.now();
@@ -213,6 +251,7 @@ function prove<W extends { agents: { status: string }[]; broken: string[] }, E>(
       "key: two situations with the same key differ": differences,
       ends: storiesOf(ends(nodes, (w) => isOver(w) || waitsForOwner(w))),
       silence: storiesOf(await silence(subject, nodes)),
+      away: storiesOf(await away(subject, nodes)),
       acted: storiesOf(await acted(subject, nodes)),
       asks: storiesOf(asks(subject, nodes)),
       limits: storiesOf(limits(nodes)),
@@ -238,6 +277,13 @@ const ofDesign: [designs.DesignKind, Limits?][] = [
   ],
   [
     {
+      name: "a design on another computer",
+      ...{ lead: true, answers: true, opinion: true, elsewhere: true },
+    },
+    { wrong: 1, acts: 0 },
+  ],
+  [
+    {
       name: "a design with everything on",
       ...{ lead: true, answers: true, opinion: true, flow: true },
     },
@@ -252,6 +298,7 @@ const ofResult: [results.ResultKind, Limits?][] = [
   [{ name: "a result that you complete" }, { wrong: 1, acts: 2 }],
   [{ name: "a result that Ducky completes", lead: true }],
   [{ name: "an agent that found nothing to change", writes: true, lead: true }],
+  [{ name: "a result on another computer", lead: true, elsewhere: true }],
   [{ name: "an idea to evaluate", idea: true }],
   [{ name: "an agent whose goal you correct", writes: true, goal: true }],
 ];

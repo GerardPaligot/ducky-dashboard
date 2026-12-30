@@ -1,3 +1,4 @@
+import { agentProblem } from "../lib/computers.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton } from "../components/ui.tsx";
 import { codeName } from "../../services/index.ts";
@@ -8,7 +9,7 @@ import { useFinish } from "../components/Progress.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
 import { Reason } from "../components/ui.tsx";
-import { toolProblem, type Entry } from "../lib/work.ts";
+import { type Entry } from "../lib/work.ts";
 
 // The agent when the form opened, and the panel to return to.
 type Props = { agent: Agent; source: Entry };
@@ -17,7 +18,7 @@ function ConfirmFinished({ agent: asked, source }: Props) {
   const { close, data, finish } = useDucky();
   const agent = data.agents.find((a) => a.id === asked.id) ?? asked;
   const marking = useFinish(asked, { kind: "finish", agent: asked, source });
-  const problem = toolProblem(agent.orchestrator, data);
+  const problem = agentProblem(agent, data);
   const progress = progressOf(agent);
   const note = "note" in progress ? progress.note : undefined;
   return (

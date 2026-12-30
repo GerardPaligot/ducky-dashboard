@@ -5,6 +5,8 @@ import {
   type Tool,
   type ToolRef,
 } from "../shared/schema/tools.ts";
+import { agentOn, type ComputerId } from "../shared/places.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { goneTool, setToolNames, toolName } from "../shared/tool-names.ts";
 import {
   OpenedTerminal,
@@ -34,6 +36,14 @@ function problemOf(ref: ToolRef, why: NoChat) {
   }
 }
 
+// Where a start is, and what it is for.
+type Where = {
+  computer?: ComputerId;
+  profile?: ProfileId;
+  // The first folder of its project.
+  sourceId?: string;
+};
+
 type Answer = {
   endedAt: number;
   // Absent when it did not answer.
@@ -46,76 +56,147 @@ export function createToolReader(
   { failures, orchestrators }: Pick<Services, "failures" | "orchestrators">,
   store: ToolList,
   isUsed: (id: OrchestratorId) => boolean = () => true,
+  // The other computers where a project is, with each tool that is on there.
+  elsewhere: () => { id: OrchestratorId; computer: ComputerId }[] = () => [],
+  nameOf: (computer: ComputerId) => string = () => "another computer",
 ) {
+  // By the tool, and by its computer when that is not this Mac.
   const reads = new Map<
-    OrchestratorId,
+    string,
     { at: number; done: Promise<void> } & Partial<Answer>
   >();
+  const keyOf = (id: OrchestratorId, computer?: ComputerId) =>
+    computer ? agentOn(computer, id) : id;
+  const lastRead = (id: OrchestratorId, computer?: ComputerId) =>
+    reads.get(keyOf(id, computer));
+  const find = (id: OrchestratorId) => orchestrators.find((o) => o.id === id)!;
   setToolNames(store.names());
 
-  async function read(id: OrchestratorId): Promise<Answer> {
+  async function read(
+    id: OrchestratorId,
+    computer?: ComputerId,
+  ): Promise<Answer> {
     const name = orchestratorNames[id];
     const start = Date.now();
     try {
-      const found = await orchestrators.find((o) => o.id === id)!.tools();
+      const found = await find(id).tools(computer);
       // Nothing can store or start another ID.
       const tools = found.filter((t) => provider.safeParse(t.id).success);
-      store.save(id, tools);
+      store.save(id, tools, computer);
       setToolNames(store.names());
-      failures?.worked(name, "tools");
+      if (!computer) failures?.worked(name, "tools");
       return { tools, endedAt: Date.now() };
     } catch (error) {
-      failures?.failed(name, "tools", error, Date.now() - start);
+      // The state of another computer says it, and it can be off for a whole night.
+      if (!computer) failures?.failed(name, "tools", error, Date.now() - start);
       return { error, endedAt: Date.now() };
     }
   }
 
   // Never rejects. Callers at the same time share one read.
-  function refresh(id: OrchestratorId, now = false): Promise<void> {
-    const last = reads.get(id);
+  function refresh(
+    id: OrchestratorId,
+    now = false,
+    computer?: ComputerId,
+  ): Promise<void> {
+    const key = keyOf(id, computer);
+    const last = reads.get(key);
     if (last && !now && Math.abs(Date.now() - last.at) < freshFor)
       return last.done;
     const at = Date.now();
-    const done = read(id).then((answer) => {
+    const done = read(id, computer).then((answer) => {
       // A later read can have ended first.
-      if (reads.get(id)?.at === at) reads.set(id, { at, done, ...answer });
+      if (reads.get(key)?.at === at) reads.set(key, { at, done, ...answer });
     });
     // Until it ends, the last answer counts.
-    reads.set(id, { ...last, at, done });
+    reads.set(key, { ...last, at, done });
     return done;
   }
 
   // At once, without a command. Undefined when the tool can start, and when nobody knows:
   // an orchestrator that is silent says nothing about its tools.
-  function missing(ref: ToolRef): string | undefined {
-    const { tools } = reads.get(ref.orchestrator) ?? {};
+  function missing(ref: ToolRef, where: Where = {}): string | undefined {
+    const { computer } = where;
+    const { tools } = lastRead(ref.orchestrator, computer) ?? {};
     const tool = tools?.find((t) => t.id === ref.provider);
-    if (!tools || tool?.unread) return;
-    if (!tool) return goneTool(ref);
-    const why = store.problem(ref);
-    return why && problemOf(ref, why);
+    const why = store.problem(ref, computer);
+    const reason =
+      !tools || tool?.unread
+        ? undefined
+        : tool
+          ? why && problemOf(ref, why)
+          : goneTool(ref);
+    if (!computer) return reason;
+    if (reason) return `On ${nameOf(computer)}: ${reason}`;
+    const known = skills.get(skillKey(ref, where));
+    return known && Date.now() - known.at < tooOld ? known.reason : undefined;
+  }
+
+  // Why the skills of a start were not there at the last look.
+  const skills = new Map<string, { at: number; reason?: string }>();
+  const skillKey = (
+    { orchestrator, provider }: ToolRef,
+    { computer, profile, sourceId }: Where,
+  ) => JSON.stringify([orchestrator, provider, computer, profile, sourceId]);
+
+  // Why this start misses a skill on another computer. Nobody sees the skills there, and an
+  // agent without its skill does other work than the owner asked for. Rejects when nobody can
+  // tell now.
+  async function lacking(
+    ref: ToolRef & { account?: string },
+    where: Where & { computer: ComputerId; root: string; skills: string[] },
+  ): Promise<string | undefined> {
+    const { computer, root, skills: names } = where;
+    const key = skillKey(ref, where);
+    const known = skills.get(key);
+    if (!names.length) return;
+    if (known && Date.now() - known.at < tooOld) return known.reason;
+    const { account, orchestrator, provider } = ref;
+    const found = await find(orchestrator).skills!(
+      { provider, account, root, names },
+      computer,
+    );
+    const absent = names.filter((_, i) => found[i] === "missing");
+    if (found.includes("unknown"))
+      failures?.note(
+        `${orchestratorNames[orchestrator]} · nobody can tell if ${toolName(ref)} has a skill on another computer`,
+      );
+    const reason = absent.length
+      ? `${toolName(ref)} does not have the skill ${absent.join(" and ")} on ${nameOf(computer)}. Install it there.`
+      : undefined;
+    skills.set(key, { at: Date.now(), reason });
+    return reason;
   }
 
   return {
+    lacking,
     missing,
     // The last list has it, and says what it is.
-    offers: ({ orchestrator, provider }: ToolRef) =>
-      !!reads
-        .get(orchestrator)
-        ?.tools?.some((t) => t.id === provider && !t.unread),
-    refresh: (id: OrchestratorId) => refresh(id),
-    async list(orchestrator: OrchestratorId): Promise<Tool[]> {
+    offers: ({ orchestrator, provider }: ToolRef, computer?: ComputerId) =>
+      !!lastRead(orchestrator, computer)?.tools?.some(
+        (t) => t.id === provider && !t.unread,
+      ),
+    refresh: (id: OrchestratorId, computer?: ComputerId) =>
+      refresh(id, false, computer),
+    async list(
+      orchestrator: OrchestratorId,
+      computer?: ComputerId,
+    ): Promise<Tool[]> {
       // After a failure, the owner can try again at once.
-      await refresh(orchestrator, !!reads.get(orchestrator)?.error);
-      const { error, tools } = reads.get(orchestrator)!;
+      const failed = !!lastRead(orchestrator, computer)?.error;
+      await refresh(orchestrator, failed, computer);
+      const { error, tools } = lastRead(orchestrator, computer)!;
       if (!tools) throw error;
       return tools.map(({ id, name, unread }) => ({
         ...{ id, name, ...(unread && { unread }) },
-        problem: missing({ orchestrator, provider: id }),
+        problem: missing({ orchestrator, provider: id }, { computer }),
       }));
     },
     // Before the starts of a check, as in `quotas.ts`.
     async ready() {
+      // Nothing waits for another computer. Its starts read the list themselves.
+      for (const { id, computer } of elsewhere())
+        void refresh(id, false, computer);
       await Promise.all(
         orchestrators
           .filter(({ id }) => isUsed(id))
@@ -128,17 +209,20 @@ export function createToolReader(
       );
     },
     // What a start that failed says about its tool.
-    learnFrom(ref: ToolRef, problem: unknown) {
+    learnFrom(ref: ToolRef & { computer?: ComputerId }, problem: unknown) {
       if (!(
         problem instanceof WithoutChat || problem instanceof OpenedTerminal
       ))
         return;
-      if (problem.why) store.setProblem(ref, toolName(ref), problem.why);
+      if (problem.why)
+        store.setProblem(ref, toolName(ref), problem.why, ref.computer);
     },
     // Forgets what Ducky learned, and asks again.
-    async again(ref: ToolRef) {
-      if (store.problem(ref)) store.setProblem(ref, toolName(ref), null);
-      await refresh(ref.orchestrator, true);
+    async again(ref: ToolRef, computer?: ComputerId) {
+      if (store.problem(ref, computer))
+        store.setProblem(ref, toolName(ref), null, computer);
+      skills.clear();
+      await refresh(ref.orchestrator, true, computer);
     },
   };
 }
@@ -149,9 +233,11 @@ export type ToolReader = ReturnType<typeof createToolReader>;
 // the tool.
 export function explained(
   tools: ToolReader | undefined,
-  ref: ToolRef,
+  ref: ToolRef & { computer?: ComputerId },
   problem: NotStarted,
 ) {
-  const why = problem instanceof WithoutChat && tools?.missing(ref);
+  const { computer } = ref;
+  const why =
+    problem instanceof WithoutChat && tools?.missing(ref, { computer });
   return why ? new NotStarted(why, problem.temporary) : problem;
 }

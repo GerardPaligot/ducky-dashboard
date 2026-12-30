@@ -1,0 +1,660 @@
+import { basename } from "node:path";
+import { z } from "zod";
+import { type Row } from "../../server/computers/link.ts";
+import { type Disk } from "../../server/computers/disk.ts";
+import { type Account } from "../../shared/schema/accounts.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { launchModels } from "../../shared/schema/launch.ts";
+import {
+  provider as knownProvider,
+  type Provider,
+} from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
+import { hasSkills } from "../../server/computers/skills.ts";
+import { hasFormat } from "../../server/records.ts";
+import { NotStarted, Refusal } from "../../server/refusal.ts";
+import {
+  notInstalled,
+  real,
+  type Inventory,
+  type LaunchInput,
+  type Orchestrator,
+  type SourceRef,
+  type FoundRecord,
+} from "../../server/orchestrators/index.ts";
+import {
+  type FoundSkill,
+  OpenedTerminal,
+  type SkillsAsked,
+} from "../../server/orchestrators/tools.ts";
+import { accountState, describeAccounts, quotasIn } from "./accounts.ts";
+import { refusalOf, refusedStart, whyNoChat } from "./refusals.ts";
+
+// Orca on one computer, with the paths and the IDs as that computer has them.
+
+export interface Place {
+  // One command of Orca, for the Orca of that computer.
+  run(args: string[]): Promise<unknown>;
+  disk: Disk;
+  // The rows of `recordsQuery`. Undefined without the file.
+  records(sql: string, values: string[]): Promise<Row[] | undefined>;
+  // Only for another computer, whose Orca is asked through the one of this Mac.
+  there?: {
+    // The account that a tool uses there, as its command names it.
+    account(provider: Provider): Promise<string>;
+    open(path: string): Promise<void>;
+    openFile(): Promise<void>;
+  };
+}
+
+const agentRow = z.object({
+  paneKey: z.string().min(1),
+  orcaSessionId: z.string().min(1).nullish(),
+  state: z.string(),
+  agentType: z.string(),
+  conversationName: z.string().nullish(),
+  displayName: z.string().nullish(),
+  taskTitle: z.string().nullish(),
+  updatedAt: z.number(),
+  interrupted: z.boolean().nullish(),
+  mainAgent: z.object({ outcome: z.string().nullish() }).nullish(),
+  activity: z.object({ unread: z.boolean().optional() }).nullish(),
+});
+
+const worktreeList = z.object({
+  truncated: z.literal(false),
+  worktrees: z.array(
+    z.object({
+      hostId: z.string(),
+      workspaceKind: z.string(),
+      isArchived: z.boolean().optional(),
+      isMainWorktree: z.boolean().optional(),
+      repoId: z.string().min(1),
+      repo: z.string(),
+      path: z.string().min(1),
+      branch: z.string().nullish(),
+      displayName: z.string().nullish(),
+      agents: z.array(agentRow).optional(),
+    }),
+  ),
+});
+
+const sessionList = z.object({
+  truncated: z.literal(false),
+  agents: z.array(
+    z.object({ orcaSessionId: z.string().nullish(), kind: z.string() }),
+  ),
+});
+
+const conversation = z.object({
+  kind: z.string(),
+  // Something is missing: older entries, or a part of one.
+  limited: z.boolean(),
+  entries: z.array(
+    z.object({
+      kind: z.string(),
+      role: z.string().optional(),
+      text: z.string().optional(),
+      shortened: z.boolean().optional(),
+    }),
+  ),
+});
+
+// Orca answered that it cannot give this conversation.
+const unreadable = ["agent_unknown", "agent_no_transcript", "agent_invalid_id"];
+
+const created = z.object({
+  id: z.string().min(1),
+  path: z.string().min(1),
+  displayName: z.string().nullish(),
+});
+
+const launched = z.object({
+  worktreeId: z.string(),
+  outcome: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("structured"),
+      sessionId: z.string().min(1),
+    }),
+    z.object({ kind: z.literal("terminal") }),
+  ]),
+  // Why Orca chose this kind.
+  receipt: z.object({ reason: z.string().nullish() }).nullish(),
+});
+
+// The conversation that started. Orca can open a terminal in place of a chat.
+function chatOf(
+  { outcome, receipt }: z.infer<typeof launched>,
+  workspaceId?: string,
+) {
+  if (outcome.kind === "terminal")
+    throw new OpenedTerminal(
+      whyNoChat(receipt?.reason ?? undefined),
+      workspaceId,
+    );
+  return outcome.sessionId;
+}
+
+// The only account of a tool whose accounts Orca does not list: the one that it uses now.
+const active = {
+  ...{ id: "active", name: "Active account", usable: true },
+  unlisted: true as const,
+};
+
+const installed = z.object({
+  skills: z.array(
+    z.object({ name: z.string(), providers: z.array(z.string()) }),
+  ),
+});
+
+// What Orca calls the skills that several tools read.
+const sharedSkills = "agent-skills";
+
+// Several agents, which Ducky cannot follow.
+const teams = "claude-agent-teams";
+
+const agentOptions = (request: LaunchInput) => [
+  "--surface",
+  "chat",
+  ...(request.model ? ["--model", request.model] : []),
+  ...(request.reasoning ? ["--effort", request.reasoning] : []),
+  "--prompt",
+  request.prompt,
+];
+
+function statusOf(agent: z.infer<typeof agentRow>): Agent["status"] {
+  if (agent.state === "blocked" || agent.state === "waiting") return "waiting";
+  if (agent.state === "done")
+    // The owner stopped it, which can also look like a failure.
+    return agent.mainAgent?.outcome === "failure" && !agent.interrupted
+      ? "failed"
+      : "done";
+  // An unknown state must never look safe to reuse.
+  return "running";
+}
+
+// How long an unanswered launch may still read the active account.
+const settleTime = 5 * 60_000;
+
+// Orca has no labels, so the branch Ducky named carries the launch id.
+// Launches made before the rename use "factory".
+const launchBranch =
+  /^(?:refs\/heads\/)?(?:ducky|factory)\/(?:global-)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:-\d+)?$/;
+
+const recordRow = z.object({
+  agentId: z.string(),
+  provider: knownProvider,
+  home: z.string().min(1).nullable(),
+  sessions: z
+    .string()
+    .transform((json): unknown => JSON.parse(json))
+    .pipe(z.array(z.string().nullable())),
+});
+
+// Orca's own list of its conversations, which has no public format. It is only read, and
+// only these parts of it, because others have what the owner wrote. An older SQLite has no
+// `->>`.
+const recordsQuery = `
+  SELECT session_id AS agentId, json_extract(record_json, '$.provider') AS provider,
+    json_extract(record_json, '$.accountHome.path') AS home,
+    (SELECT json_group_array(coalesce(
+        json_extract(link.value, '$.handle.sessionId'),
+        json_extract(link.value, '$.handle.nativeId'),
+        json_extract(link.value, '$.handle.threadId')))
+      FROM json_each(record_json, '$.providerHandleChain') AS link) AS sessions
+  FROM agent_session_records
+  WHERE session_id IN (SELECT value FROM json_each(?))`;
+
+async function readRecords(
+  { records }: Place,
+  agentIds: string[],
+): Promise<FoundRecord[]> {
+  const rows = await records(recordsQuery, [JSON.stringify(agentIds)]);
+  return (rows ?? []).map((row) => {
+    const { data } = recordRow.safeParse(row);
+    const sessions = [...new Set(data?.sessions.filter((id) => id !== null))];
+    return data && (sessions.length || !hasFormat(data.provider))
+      ? { ...data, home: data.home ?? undefined, sessions }
+      : { agentId: String(row.agentId), unread: true };
+  });
+}
+
+export function createOrcaAt(place: Place): Orchestrator {
+  const { disk, run, there } = place;
+  // A start that Orca refuses for sure can be sent again.
+  const begin = (args: string[]) =>
+    run(args).catch((error) => {
+      throw refusedStart(error) ?? error;
+    });
+
+  const readAccounts = async (provider: Provider) =>
+    describeAccounts(
+      accountState.parse(await run(["account", "list", "--agent", provider])),
+    );
+
+  // Orca has one active account per provider and no option for a single launch.
+  // Each launch has to finish before the next one may change it.
+  const turns = new Map<Provider, Promise<unknown>>();
+  // Orca can go on with a launch after its command failed or timed out.
+  const unsettled = new Map<Provider, number>();
+  async function withAccount<T extends object>(
+    provider: Provider,
+    account: string,
+    start: () => Promise<T>,
+  ): Promise<T & { account?: string }> {
+    // Nobody can choose another one, so there is nothing to check.
+    if (account === active.id) return { ...(await start()), account };
+    const name = toolName({ orchestrator: "orca", provider });
+    const turn = (turns.get(provider) ?? Promise.resolve()).then(async () => {
+      const before = await readAccounts(provider).catch(() => {
+        throw new NotStarted(
+          `Ducky could not read the ${name} accounts in Orca, so it started nothing.`,
+          true,
+        );
+      });
+      if (!before.accounts.some((a) => a.id === account && a.usable))
+        throw new NotStarted(
+          `This ${name} account was removed or signed out in Orca. Ducky started nothing.`,
+        );
+      if (before.active !== account) {
+        if (Date.now() < (unsettled.get(provider) ?? 0))
+          throw new NotStarted(
+            `An earlier ${name} agent may still be starting on another account in Orca, so Ducky started nothing. Try again in a few minutes.`,
+            true,
+          );
+        const active = await run([
+          "account",
+          "select",
+          "--agent",
+          provider,
+          "--account",
+          account,
+        ])
+          .then(() => readAccounts(provider))
+          .then((now) => now.active)
+          .catch(() => undefined);
+        if (active !== account)
+          throw new NotStarted(
+            `Orca did not confirm the ${name} account, so Ducky started nothing.`,
+            true,
+          );
+      }
+      const result = await start().catch((error) => {
+        if (!(error instanceof NotStarted))
+          unsettled.set(provider, Date.now() + settleTime);
+        throw error;
+      });
+      const after = await readAccounts(provider).catch(() => undefined);
+      return {
+        ...result,
+        account: after?.active === account ? account : undefined,
+      };
+    });
+    turns.set(
+      provider,
+      turn.catch(() => {}),
+    );
+    return turn;
+  }
+
+  const listWorktrees = async () =>
+    worktreeList.parse(await run(["worktree", "ps", "--limit", "10000"]));
+  const usable = (w: z.infer<typeof worktreeList>["worktrees"][number]) =>
+    w.hostId === "local" && !w.isArchived && w.workspaceKind === "git";
+
+  async function inventory(): Promise<Inventory> {
+    const [worktrees, sessions] = await Promise.all([
+      listWorktrees(),
+      run(["agent", "list"]).then((v) => sessionList.parse(v)),
+    ]);
+    const chats = new Set(
+      sessions.agents.flatMap((a) =>
+        a.kind === "chat" && a.orcaSessionId ? [a.orcaSessionId] : [],
+      ),
+    );
+    const listed = worktrees.worktrees.filter(usable);
+    const infos = await disk.infos(
+      listed.map((w) => w.path),
+      { follow: true },
+    );
+    const rows = listed.filter((_, i) => !("code" in infos[i]));
+    const roots = new Map(
+      rows.filter((w) => w.isMainWorktree).map((w) => [w.repoId, w]),
+    );
+    const owned = rows.flatMap((w) => {
+      const main = roots.get(w.repoId);
+      return main ? [{ ...w, root: main.path }] : [];
+    });
+    const unplaced = worktrees.worktrees.filter(
+      (w) => w.hostId === "local" && !(rows.includes(w) && roots.has(w.repoId)),
+    );
+    return {
+      projects: [...roots.values()].map((w) => ({
+        root: w.path,
+        name: w.repo,
+        handle: w.repoId,
+        git: true,
+      })),
+      workspaces: owned.map((w) => ({
+        path: w.path,
+        root: w.root,
+        name: w.displayName || basename(w.path),
+        handle: w.path,
+      })),
+      agents: owned.flatMap((w) =>
+        (w.agents ?? []).map((agent) => {
+          const id = agent.orcaSessionId ?? agent.paneKey;
+          const title =
+            agent.conversationName ||
+            agent.displayName ||
+            agent.taskTitle ||
+            "Untitled agent";
+          const status = statusOf(agent);
+          return {
+            id,
+            title,
+            parsableTitle: title.endsWith("…")
+              ? title.slice(0, -1).replace(/\d+$/, "")
+              : title,
+            provider: agent.agentType,
+            updatedAt: new Date(agent.updatedAt).toISOString(),
+            cwd: w.path,
+            path: w.path,
+            status,
+            unread:
+              status === "done" || status === "failed"
+                ? agent.activity?.unread
+                : false,
+            launchId: w.branch?.match(launchBranch)?.[1],
+            reusable:
+              !!agent.orcaSessionId &&
+              chats.has(agent.orcaSessionId) &&
+              agent.state === "done",
+          };
+        }),
+      ),
+      busy: unplaced.flatMap((w) =>
+        w.agents?.some((a) => ["running", "waiting"].includes(statusOf(a)))
+          ? [{ path: w.path }]
+          : [],
+      ),
+    };
+  }
+
+  // Orca returns 100 entries at most.
+  const read = async (agentId: string) =>
+    conversation.parse(
+      await run([
+        ...["agent", "read", "orca_session_id:" + agentId],
+        ...["--limit", "100"],
+      ]).catch((error) => {
+        if (!unreadable.includes(refusalOf(error)?.code ?? "")) throw error;
+        throw new Refusal(
+          409,
+          "Orca cannot give the messages of this agent. Open it in Orca.",
+        );
+      }),
+    );
+
+  const create = (
+    source: SourceRef,
+    base: string,
+    branch: string,
+    title: string,
+  ) => [
+    "worktree",
+    "create",
+    "--repo",
+    "id:" + source.handle,
+    "--name",
+    title,
+    "--branch",
+    branch,
+    "--base-branch",
+    base,
+    "--no-parent",
+  ];
+
+  return {
+    id: "orca",
+    inventory: () =>
+      inventory().catch((error) => {
+        if (notInstalled(error)) return null;
+        throw error;
+      }),
+    async tools() {
+      const { agents } = z
+        .object({
+          agents: z.array(z.object({ id: z.string(), name: z.string() })),
+        })
+        .parse(await run(["agent", "installed"]));
+      return agents
+        .filter(({ id }) => id !== teams)
+        .map(({ id, name }) => ({ id, name }));
+    },
+    ...(there && {
+      async skills({ names, provider }: SkillsAsked) {
+        const { skills } = installed.parse(await run(["skills", "installed"]));
+        const own = skills.filter(({ providers }) =>
+          [provider, sharedSkills].some((id) => providers.includes(id)),
+        );
+        return names.map((name): FoundSkill => {
+          if (!hasSkills(provider)) return "unknown";
+          // Orca lists the skill of a plugin without the name of the plugin.
+          const [id] = name.split(":").slice(-1);
+          return own.some((skill) => skill.name === id) ? "there" : "missing";
+        });
+      },
+    }),
+    accounts: async (provider): Promise<Account[]> => {
+      // Its accounts are not those of this Mac, and only a click there may change them.
+      if (there) return [{ ...active, name: await there.account(provider) }];
+      return readAccounts(provider).then(
+        ({ accounts }) => accounts,
+        (error) => {
+          // Orca lists the accounts of some tools only.
+          if (refusalOf(error)?.code === "invalid_argument") return [active];
+          throw error;
+        },
+      );
+    },
+    async models(provider) {
+      const answer = await run(["agent", "models", "--agent", provider]).catch(
+        (error) => {
+          // It has no list of models, which is no failure.
+          if (refusalOf(error)?.code === "capability_unsupported")
+            return { models: [] };
+          throw error;
+        },
+      );
+      const { models } = z
+        .object({
+          models: z.array(
+            z.object({
+              id: z.string(),
+              label: z.string(),
+              efforts: z.array(z.object({ value: z.string() })).optional(),
+            }),
+          ),
+        })
+        .parse(answer);
+      return launchModels.parse(
+        models.map((m) => ({
+          id: m.id,
+          model: m.label,
+          thinkingOptionIds: m.efforts?.map((e) => e.value) ?? [],
+        })),
+      );
+    },
+    records: (agentIds) => readRecords(place, agentIds),
+    async quotas() {
+      const answer = await run(["account", "list"]).catch((error) => {
+        if (notInstalled(error)) return;
+        throw error;
+      });
+      if (!answer) return [];
+      return quotasIn(answer);
+    },
+    async addProject(root) {
+      z.object({ repo: z.object({ id: z.string().min(1) }) }).parse(
+        await run(["repo", "add", "--path", root]),
+      );
+    },
+    async createWorkspace(source, base, branch, title) {
+      const { worktree } = z
+        .object({ worktree: created })
+        .parse(await run(create(source, base, branch, title)));
+      return {
+        id: await real(disk, worktree.path),
+        name: worktree.displayName || basename(worktree.path),
+      };
+    },
+    launch: (source, base, branch, request, ready) =>
+      withAccount(request.provider, request.account, async () => {
+        // Another launch can take minutes before this turn.
+        await ready?.();
+        // Orca can omit the worktree here, but the launch always names it as repo::path.
+        const { launch } = z
+          .object({
+            launch: launched.extend({
+              worktreeId: z.string().startsWith(source.handle + "::"),
+            }),
+          })
+          .parse(
+            await begin([
+              ...create(
+                source,
+                base,
+                branch,
+                request.workspaceTitle ?? basename(branch),
+              ),
+              "--agent",
+              request.provider,
+              ...agentOptions(request),
+            ]),
+          );
+        const workspaceId = await real(
+          disk,
+          launch.worktreeId.slice(source.handle.length + 2),
+        );
+        return { agentId: chatOf(launch, workspaceId), workspaceId };
+      }),
+    launchIn: (workspace, request, ready) =>
+      withAccount(request.provider, request.account, async () => {
+        // Another launch can take minutes before this turn.
+        await ready();
+        // Unlike `worktree create`, this command returns the launch itself.
+        const answer = launched.parse(
+          await begin([
+            "agent",
+            "launch",
+            "--agent",
+            request.provider,
+            "--worktree",
+            "path:" + workspace,
+            ...agentOptions(request),
+          ]),
+        );
+        return { agentId: chatOf(answer) };
+      }),
+    async send(agent, prompt, ready) {
+      const deliver = async () => {
+        z.object({ status: z.literal("accepted") }).parse(
+          await run(["agent", "send", "orca_session_id:" + agent.id, prompt]),
+        );
+        return {};
+      };
+      const provider = knownProvider.safeParse(agent.provider).data;
+      // Orca may restart an idle chat, and a restart can use the active account.
+      return provider && agent.account
+        ? withAccount(provider, agent.account, async () => {
+            // Another launch can take minutes before this turn.
+            await ready();
+            return deliver();
+          })
+        : deliver();
+    },
+    async rename(agentId, name) {
+      z.object({ applied: z.literal(true) }).parse(
+        // After a space, Orca would read a name with a dash as an option.
+        await run(["chat", "rename", "--session=" + agentId, "--name=" + name]),
+      );
+    },
+    async completed(agentId) {
+      const { worktrees } = worktreeList.parse(
+        await run(["worktree", "ps", "--limit", "10000"]),
+      );
+      const agent = worktrees
+        .flatMap((w) => w.agents ?? [])
+        .find((a) => (a.orcaSessionId ?? a.paneKey) === agentId);
+      if (!agent) throw Error("Orca no longer lists this agent");
+      return (
+        agent.state === "done" &&
+        agent.mainAgent?.outcome === "success" &&
+        !agent.interrupted
+      );
+    },
+    async asker(agentId) {
+      const { entries } = await read(agentId);
+      // Orca shows what a harness writes, such as the end of a command, as "system". Nobody
+      // can tell if it began a turn, so the owner has to write again.
+      const last = entries.findLast(
+        (e) =>
+          e.kind === "message" && ["user", "system"].includes(e.role ?? ""),
+      );
+      return last?.role === "user" ? { text: last.text } : {};
+    },
+    async answer(agentId) {
+      const { kind, entries, limited } = await read(agentId);
+      const last = entries.findLast(
+        (e) =>
+          e.kind === "message" &&
+          ((e.role === "assistant" && e.text?.trim()) ||
+            // Orca puts a note of its own in place of a message that is too large.
+            (e.role === "system" && e.shortened)),
+      );
+      return last?.role === "assistant"
+        ? {
+            text: last.text,
+            // Orca cuts the messages of a terminal without marking which ones.
+            whole: !last.shortened && !(limited && kind === "terminal"),
+          }
+        : { whole: !last && !limited };
+    },
+    async worktrees(root) {
+      const listed = await listWorktrees().catch((error) => {
+        if (notInstalled(error)) return { worktrees: [] };
+        throw error;
+      });
+      const rows = await Promise.all(
+        listed.worktrees.filter(usable).map(async (w) => ({
+          ...w,
+          isRoot: (await real(disk, w.path)) === root,
+        })),
+      );
+      const main = rows.find((w) => w.isMainWorktree && w.isRoot);
+      return rows
+        .filter((w) => !w.isMainWorktree && w.repoId === main?.repoId)
+        .map((w) => w.path);
+    },
+    async removeWorktree(path) {
+      await run(["worktree", "rm", "--worktree", "path:" + path]);
+    },
+    async open(agent) {
+      if (there) return there.open(agent.workspace!.id);
+      await run([
+        "worktree",
+        "activate",
+        "--worktree",
+        "path:" + agent.workspace!.id,
+      ]);
+    },
+    async openFile(workspace, file) {
+      if (there) return there.openFile();
+      await run([
+        ...["file", "open", file],
+        ...["--worktree", "path:" + workspace, "--focus"],
+      ]);
+    },
+  };
+}

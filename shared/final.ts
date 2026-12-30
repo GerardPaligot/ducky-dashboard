@@ -5,6 +5,7 @@ import { askRules } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
 import { cleanupGoal } from "./garden.ts";
 import { lessonsGoal } from "./lessons.ts";
+import { hereIn } from "./places.ts";
 import {
   historyLength,
   type AskReason,
@@ -170,13 +171,14 @@ const inWords = (criteria: string[]) =>
 export function checkMethod(
   {
     cleanup,
+    computer,
     lessons,
     prNumber,
     revision,
     taskId,
   }: Pick<
     LaunchRequest,
-    "cleanup" | "lessons" | "prNumber" | "revision" | "taskId"
+    "computer" | "cleanup" | "lessons" | "prNumber" | "revision" | "taskId"
   >,
   repository: string | undefined,
   base = "its base branch",
@@ -188,7 +190,7 @@ export function checkMethod(
   const { command, none } = codeOf(repository);
   const call = `curl -sS -H "Authorization: Bearer ${checkBlanks.key}" ${checkBlanks.address}${checkPath}`;
   return [
-    `You are the last one who looks at this work. ${none ? "It stays on this Mac, and its owner takes it" : "It can be merged"} after your answer, so read the ${goal}, the whole change${none ? "" : " and CI"} yourself, and compare each report of the bots with them.`,
+    `You are the last one who looks at this work. ${none ? `It stays on ${hereIn(computer)}, and its owner takes it` : "It can be merged"} after your answer, so read the ${goal}, the whole change${none ? "" : " and CI"} yourself, and compare each report of the bots with them.`,
     `${runNothing} Make no copy of the project to run it. Use only Git${none ? "" : `, ${command}`} and \`curl\` to Ducky, to read.`,
     none
       ? `1. Read what Ducky knows with \`${call}\`: the ${goal}, the commit of the work, where the change starts, the design, the reports, the findings of the review, and the earlier answers.`

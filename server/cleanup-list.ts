@@ -9,7 +9,6 @@ import {
   type Facts,
   findRepositories,
   inside,
-  isGone,
   readCommits,
   readCommitsHere,
   readFolder,
@@ -26,6 +25,9 @@ import {
   titleOf,
   unreadable,
 } from "./cleanup-groups.ts";
+import { type Disk, isGone } from "./computers/disk.ts";
+import { notSetUp } from "./elsewhere.ts";
+import { computerOf, type ComputerId } from "../shared/places.ts";
 import { expandHome } from "./config.ts";
 import { type Context } from "./context.ts";
 import { decisionOn, undecided } from "./decisions.ts";
@@ -59,6 +61,9 @@ export type Ducky = Pick<
 export interface Listing {
   list: WorktreeList;
   silent: string[];
+  // The computers that did not answer. What they had stays, and the rest of their projects
+  // does not wait for them.
+  away?: ComputerId[];
   // What this list lacks. An earlier one that stays in its place does not.
   partial?: WorktreeList["errors"];
 }
@@ -76,7 +81,7 @@ interface Check {
   // Every worktree and workspace that exists, to find one inside another.
   folders: string[];
   // Projects whose worktrees Git could not list. One can be inside another.
-  unlisted: string[];
+  unlisted: { name: string; computer?: ComputerId }[];
 }
 
 const designWaits =
@@ -86,6 +91,7 @@ type DesignAt = (row: Pick<Row, "id" | "branch">) => string | undefined;
 
 // Why the design of a worktree still needs the owner.
 export async function openPlaces(
+  disk: Disk,
   stores: Pick<Ducky, "designs" | "projects">,
 ): Promise<DesignAt> {
   const { designs, projects } = stores;
@@ -96,7 +102,7 @@ export async function openPlaces(
       const end = decisionOn(design, projects);
       const place = projects.assignment(design.id)?.workspaceId;
       if (end?.kind !== "approved" || !place) return;
-      const now = await readSpec(place, design.path);
+      const now = await readSpec(disk, place, design.path);
       if ("version" in now && now.version !== end.version)
         places.set(
           place,
@@ -114,12 +120,19 @@ export async function openPlaces(
       : undefined);
 }
 
+// Every folder where a project of Ducky works.
+export const workspacesOf = (projects: Ducky["projects"]) =>
+  new Set([
+    ...projects.all().map((p) => p.workspaceId),
+    ...projects.checkouts().flatMap((c) => [c.root, c.workspaceId]),
+  ]);
+
 // The agents that work in a worktree, or in a folder inside it.
-export async function findAgents({ agents }: Catalog) {
+export async function findAgents({ agents, disk }: Catalog) {
   const placed = await Promise.all(
     agents.map(async (agent) => ({
       agent,
-      cwd: await real(expandHome(agent.cwd)),
+      cwd: await real(disk, expandHome(agent.cwd)),
     })),
   );
   return (id: string) =>
@@ -139,18 +152,29 @@ async function checkRepository(
   silent: string[];
   partial: WorktreeList["errors"];
 }> {
-  const { ducky, catalog, assignments, linked, folders, unlisted } = context;
+  const { ducky, catalog, assignments, linked, folders } = context;
   const { services } = ducky;
-  const { git } = services;
+  const computer = computerOf(root);
+  const unlisted = context.unlisted
+    .filter((u) => u.computer === computer)
+    .map((u) => u.name);
+  const { disk, git } = services;
   const { alone } = source;
   const repository =
     source.project.repository ??
     (alone ? folderRepository(source.project.id) : undefined);
-  const down = [...catalog.errors];
+  const down = [
+    ...new Set([
+      ...catalog.errors,
+      ...catalog.away.flatMap((a) => (a.computer === computer ? a.tool : [])),
+    ]),
+  ];
   const managers = new Map<string, NonNullable<Facts["manager"]>>();
   const owned = await Promise.all(
     services.orchestrators
-      .filter((tool) => !down.includes(tool.id))
+      .filter(
+        ({ id }) => !down.includes(id) && !notSetUp(services, id, computer),
+      )
       .map(async ({ id, worktrees }) => {
         const paths = await worktrees(root).catch(() => {
           down.push(id);
@@ -162,7 +186,7 @@ async function checkRepository(
   // A tool can list only its own worktrees, and has to forget them too.
   for (const tool of orchestratorId.options)
     for (const path of owned.find((o) => o.id === tool)?.paths ?? []) {
-      const id = await real(path);
+      const id = await real(disk, path);
       if (!managers.has(id)) managers.set(id, { id: tool, path });
     }
   const shared = down.length
@@ -206,10 +230,10 @@ async function checkRepository(
       manager: managers.get(id),
     };
     all.push(facts);
-    const disk = id.match(/^\/Volumes\/[^/]+/)?.[0];
+    const volume = id.match(/^\/Volumes\/[^/]+/)?.[0];
     try {
-      const gone = await isGone(id);
-      if (gone && disk && (await isGone(disk)))
+      const gone = await isGone(disk, id);
+      if (gone && volume && (await isGone(disk, volume)))
         facts.problem =
           "Its disk is not connected. Connect it, then refresh the page.";
       else facts.missing = gone;
@@ -219,8 +243,8 @@ async function checkRepository(
           (facts.missing
             ? restoreIt
             : " Make the first one there, then refresh the page.");
-      else if (facts.missing) await readMissing(git, root, common, facts);
-      else if (!gone) await readFolder(git, root, common, facts);
+      else if (facts.missing) await readMissing(services, root, common, facts);
+      else if (!gone) await readFolder(services, root, common, facts);
     } catch {
       facts.problem ??= unreadable(facts);
     }
@@ -360,11 +384,8 @@ export async function check(
   const { kept, projects } = ducky;
   // Read before Git answers, so that a slow answer never drops a newer mark.
   const marks = kept.list();
-  const { repositories, errors, folders, unlisted } = await findRepositories(
-    ducky.services.git,
-    catalog,
-    projects,
-  );
+  const { away, repositories, errors, folders, unlisted } =
+    await findRepositories(ducky.services, catalog, projects);
   if (!id)
     for (const { rows } of repositories)
       for (const mark of marks)
@@ -377,8 +398,8 @@ export async function check(
     fresh: !!id,
     assignments: projects.allAssignments(),
     publications: projects.publications(),
-    linked: new Set(projects.all().map((p) => p.workspaceId)),
-    designAt: await openPlaces(ducky),
+    linked: workspacesOf(projects),
+    designAt: await openPlaces(ducky.services.disk, ducky),
     folders,
     unlisted,
   };
@@ -404,7 +425,7 @@ export async function check(
           (n) => n.local === w.branch && w.sourceIds.includes(n.sourceId),
         )?.remote,
       })),
-    errors,
+    ...{ away, errors },
     partial: found.flatMap((r) => r.partial),
     // A tool that is down can hide any project.
     silent: catalog.errors.length
@@ -439,7 +460,7 @@ export async function listWorktrees(
   ducky: Ducky,
   sourceId?: string,
 ): Promise<Listing> {
-  const { worktrees, errors, partial, silent } = await check(
+  const { away, worktrees, errors, partial, silent } = await check(
     ducky,
     await ducky.directory(),
     { sourceId },
@@ -455,8 +476,10 @@ export async function listWorktrees(
     list: worktreeList.parse({
       worktrees: shareTasks(worktrees),
       // The other projects have their own page.
-      errors: sourceId ? [] : errors,
+      errors: sourceId
+        ? errors.filter((e) => e.away && e.sourceId === sourceId)
+        : errors,
     }),
-    ...{ partial, silent },
+    ...{ away, partial, silent },
   };
 }

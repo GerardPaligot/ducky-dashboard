@@ -10,6 +10,7 @@ import { openChoices } from "./choices.ts";
 import { openCleared } from "./cleared.ts";
 import { openCompass } from "./compass.ts";
 import { openCompletions } from "./completions.ts";
+import { openComputerStates } from "./computer-states.ts";
 import { openCorrections } from "./corrections.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
@@ -56,6 +57,7 @@ export function openStores(dbPath?: string) {
     cleared: openCleared(path),
     compass: openCompass(path),
     completions: openCompletions(path),
+    computerStates: openComputerStates(path),
     corrections: openCorrections(path),
     costs: openCosts(path),
     designs: openDesigns(path),

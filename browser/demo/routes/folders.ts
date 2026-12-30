@@ -6,11 +6,32 @@ import {
 import { orchestratorId } from "../../../shared/schema/tools.ts";
 import { hasAgents } from "../../../shared/services.ts";
 import { hasCode } from "../../../shared/tasks.ts";
-import { folders as samples, home, work } from "../data/folders.ts";
-import { Refusal, type Route } from "../route.ts";
+import { computerOf, placeOn } from "../../../shared/places.ts";
+import { computers, foldersThere, homeThere } from "../data/computers.ts";
+import { folders as here, home as homeHere, work } from "../data/folders.ts";
+import { Refusal, type Call, type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { commenterOf } from "./comments.ts";
 import { checkouts, noOrigin, withOutage } from "./projects.ts";
+
+const samples = [...here, ...foldersThere];
+
+const homeOf = (place: string) => {
+  const computer = computerOf(place);
+  return computer ? placeOn(computer, homeThere) : homeHere;
+};
+
+// The folder that the page asks for. A typed path does not say its computer.
+function askedIn({ query }: Call, usual = "~") {
+  const path = query.get("path") ?? usual;
+  const computer = query.get("computer") ?? computerOf(path);
+  const known = computers.find((c) => c.id === computer);
+  if (known && known.state !== "ready")
+    throw new Refusal(502, `${known.name} does not answer.`);
+  if (computerOf(path)) return path;
+  const whole = path.replace(/^~/, computer ? homeThere : homeHere);
+  return placeOn(computer, whole.replace(/\/+$/, ""));
+}
 
 const parentOf = (id: string) => id.slice(0, id.lastIndexOf("/"));
 
@@ -35,6 +56,7 @@ function list(path: string): FolderList {
       "Ducky cannot show this folder. Choose a visible one in your home folder.",
     );
   const { id } = folder;
+  const home = homeOf(id);
   return {
     id,
     name: id.replace(home, "~"),
@@ -53,7 +75,7 @@ function list(path: string): FolderList {
 
 // The main checkout of a folder, as the server finds it.
 function examine(path: string) {
-  const chosen = find(path.replace(/^~/, home).replace(/\/+$/, ""));
+  const chosen = find(path);
   if (!chosen)
     throw new Refusal(
       400,
@@ -108,13 +130,13 @@ export const folders: Route[] = [
   {
     method: "GET",
     path: "/api/folder",
-    answer: ({ query }) => check(query.get("path")!),
+    answer: (call) => check(askedIn(call)),
   },
   {
     method: "GET",
     path: "/api/folder/commenter",
-    answer({ query }) {
-      const { repository, unchecked } = examine(query.get("path")!);
+    answer(call) {
+      const { repository, unchecked } = examine(askedIn(call));
       if (unchecked) throw new Refusal(502, unreadCommenter());
       if (!repository) throw new Refusal(409, noOrigin);
       return commenterOf(repository);
@@ -123,6 +145,7 @@ export const folders: Route[] = [
   {
     method: "GET",
     path: "/api/folders",
-    answer: ({ query }) => list(query.get("path") ?? work),
+    answer: (call) =>
+      list(askedIn(call, call.query.has("computer") ? "~" : work)),
   },
 ];

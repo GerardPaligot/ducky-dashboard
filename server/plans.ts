@@ -60,6 +60,7 @@ import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
+import { type Located } from "./linked.ts";
 
 // What the tools and the trackers said about who works where.
 type Seen = Others & { catalog: Catalog };
@@ -167,11 +168,13 @@ export function createPlanner(
   ): Promise<{
     verdict: Verdict;
     title: string;
-    project?: DuckyProject;
+    project?: Located;
     pr?: PR;
   }> {
     const { orchestrator, taskId, prNumber, revision } = request;
-    const project = findLinked(projects, catalog, request.projectId);
+    const project = findLinked(
+      ...([projects, catalog, request.projectId, "act", request] as const),
+    );
     let pr: PR | null | undefined;
     const answer = (verdict: Verdict, title = "") => ({
       verdict,
@@ -231,7 +234,7 @@ export function createPlanner(
 
   async function checkCondition(
     condition: Condition,
-    project: DuckyProject,
+    project: Located,
     catalog: Catalog,
     awaitedIn?: OrchestratorId,
   ): Promise<{ verdict: Verdict; title: string }> {
@@ -319,7 +322,7 @@ export function createPlanner(
           stop(`#${condition.number} was closed without a merge.`),
           pr.title,
         );
-      const main = await defaultBranch(git, project.sourceId).catch(
+      const main = await defaultBranch(git, project.root).catch(
         () => undefined,
       );
       if (main === undefined) return answer(unchecked("Git"), pr.title);
@@ -358,7 +361,10 @@ export function createPlanner(
     );
   }
 
-  const checkBefore = createStepCheck({ roadmaps, workflows }, checkCondition);
+  const checkBefore = createStepCheck(
+    { projects, roadmaps, workflows },
+    checkCondition,
+  );
   const { joinStart } = createJoining(services, {
     ...{ designs, plans, projects, roadmaps, workflows },
   });
@@ -366,10 +372,10 @@ export function createPlanner(
   // The worktree starts from this Mac's copy of the default branch.
   async function prepare(
     { id, request }: Start,
-    home: DuckyProject,
+    home: Located,
     catalog: Catalog,
   ): Promise<Verdict> {
-    const { sourceId } = home;
+    const { root } = home;
     // Restoring an older database brings back a plan, but not its launch.
     const again: Verdict = {
       kind: "unconfirmed",
@@ -379,8 +385,7 @@ export function createPlanner(
     if (catalog.agents.some((a) => a.launchId && ids.includes(a.launchId)))
       return again;
     try {
-      if ((await git.branchesOf(sourceId, launchBranch(id))).length)
-        return again;
+      if ((await git.branchesOf(root, launchBranch(id))).length) return again;
       const latest = await latestDefault(git, home);
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
@@ -396,8 +401,17 @@ export function createPlanner(
   function settle({ id, request }: Start) {
     const record = projects.assignment(firstOf(request).requestId);
     if (!record) return false;
+    const unclear = services.unclear?.of(record);
     if (record.status === "started" && !record.terminal) starts.started(id);
-    else starts.setState(id, unconfirmed(record, request.orchestrator));
+    else if (unclear === "wait") {
+      const known = starts.get(id);
+      const note = "The start was not confirmed, so Ducky looks for its agent.";
+      if (known?.state.kind === "waiting")
+        starts.setState(
+          id,
+          withHold(known, ranked(known, { kind: "waiting", note })),
+        );
+    } else starts.setState(id, unconfirmed(record, request.orchestrator));
     return true;
   }
 
@@ -490,13 +504,16 @@ export function createPlanner(
   async function checkPlan(
     plan: Start,
     catalog: Catalog,
-  ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
+  ): Promise<{ verdict: Verdict; project?: Located }> {
     const { afterOthers, condition, createdAt, idleSince = createdAt } = plan;
     const now = Date.now();
     const linked = projects.list().find((p) => p.id === plan.request.projectId);
     // Even one that waits for an agent starts from the code and reads its tasks.
     const paused = linked && pausedReason(linked, "code", "tasks");
     if (paused) return { verdict: wait(paused) };
+    const { computer, orchestrator } = plan.request;
+    const away = slots.away(catalog, computer, orchestrator);
+    if (away) return { verdict: queue(plan, away) };
     const since = Math.max(
       Date.parse(idleSince),
       heldUntil(heldOf(plan), now),
@@ -512,7 +529,10 @@ export function createPlanner(
         : verdict;
     if (condition.type === "steps") {
       // First what it waits for, because that asks the task tracker for nothing.
-      const project = findLinked(projects, catalog, plan.request.projectId);
+      const project = findLinked(
+        ...([projects, catalog, plan.request.projectId] as const),
+        ...(["act", plan.request] as const),
+      );
       if (!projects.list().some((p) => p.id === plan.request.projectId))
         return { verdict: stop("Its project is not in Ducky any more.") };
       if ("status" in project) return { verdict: wait(project.body.error) };
@@ -552,7 +572,7 @@ export function createPlanner(
     const starting = firstOf(plan.request);
     const place = {
       ...{ id: starting.requestId, launcher: starting },
-      ...{ owner: plan.id, sourceId },
+      ...{ owner: plan.id, sourceId, computer: plan.request.computer },
     };
     const held = slots.held(first, place);
     if (held) return queue(plan, held);
@@ -582,12 +602,10 @@ export function createPlanner(
     const found = await findOthers(plan, catalog, project);
     if ("others" in found) return found.others;
     const { seen } = found;
-    const main = await defaultBranch(git, project.sourceId).catch(
-      () => undefined,
-    );
+    const main = await defaultBranch(git, project.root).catch(() => undefined);
     if (main === undefined) return unchecked("Git");
     for (const commit of verdict.commits ?? [])
-      if (!(main && (await git.contains(project.sourceId, main, commit))))
+      if (!(main && (await git.contains(project.root, main, commit))))
         return wait(
           `The merge is not in the default branch on ${codeName(project.repository)} yet.`,
         );
@@ -784,7 +802,10 @@ export function createPlanner(
         `An agent may already have started from this plan. Check ${orchestratorNames[plan.request.orchestrator]}.`,
       );
     const catalog = await directory();
-    const project = findLinked(projects, catalog, plan.request.projectId);
+    const project = findLinked(
+      ...([projects, catalog, plan.request.projectId] as const),
+      ...(["act", plan.request] as const),
+    );
     if ("status" in project) return project;
     const prepared = await prepare(plan, project, catalog);
     if (prepared.kind === "waiting") return failure(502, prepared.note!);

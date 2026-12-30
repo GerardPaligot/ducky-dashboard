@@ -38,6 +38,7 @@ import { worktreeBlank } from "../../shared/launch.ts";
 import { localBlanks, reviewPlaceOf } from "../../shared/local.ts";
 import { alwaysReviews, ruleOf } from "../../shared/rules.ts";
 import { read } from "../lib/connection.ts";
+import { whereName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
 import { StepBot } from "./Steps.tsx";
@@ -280,6 +281,10 @@ export function StepList({
     ...(final ? [shown("final", final.check)] : []),
   ];
   const back = sentBack(final);
+  const { data } = useDucky();
+  // Every step is on the computer of the launch.
+  const one = final?.check ?? fix ?? review?.[0];
+  const on = whereName(data, one?.computer);
   return (
     <>
       <ol className="next-steps" aria-label="Next steps">
@@ -289,7 +294,7 @@ export function StepList({
       </ol>
       <small>
         {local?.stays
-          ? "Then the work is finished on this Mac, and you merge it."
+          ? `Then the work is finished on ${on}, and you merge it.`
           : !final
             ? "Then the task is ready for you."
             : final.byYou

@@ -1,0 +1,111 @@
+import { computerOf, hereOn, type ComputerId } from "../../shared/places.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import {
+  orchestratorId,
+  orchestratorNames,
+  type OrchestratorId,
+} from "../../shared/schema/tools.ts";
+import { usesTool } from "../../shared/services.ts";
+import { toolsOf } from "./work.ts";
+
+type Known = Pick<Snapshot, "checkouts" | "computers">;
+
+// What the owner calls it. Undefined for this Mac, where nothing says it.
+export const nameOf = (
+  { checkouts, computers }: Known,
+  computer: ComputerId | undefined,
+) =>
+  computer
+    ? ((
+        computers?.find((c) => c.id === computer) ??
+        checkouts?.find((c) => c.computer === computer)
+      )?.name ?? "another computer")
+    : undefined;
+
+export const whereName = (data: Known, computer: ComputerId | undefined) =>
+  hereOn(nameOf(data, computer));
+
+// The folder that an address is about. A path alone does not say where it is.
+export function folderQuery(asked: { path?: string; computer?: ComputerId }) {
+  const query = new URLSearchParams(
+    Object.entries(asked).filter(([, value]) => value),
+  ).toString();
+  return query && "?" + query;
+}
+
+// Where a new work of the project goes, unless the owner says another place.
+export const runsOnOf = (
+  { checkouts }: Pick<Snapshot, "checkouts">,
+  sourceId: string | undefined,
+) => checkouts?.find((c) => c.home === sourceId && c.runs)?.computer;
+
+// "this Mac", or the name of the computer where the project runs.
+export const placeName = (
+  data: Known,
+  { sourceId }: Pick<DuckyProject, "sourceId">,
+) => whereName(data, runsOnOf(data, sourceId));
+
+// The computers that have a folder of the project, this Mac first.
+export const placesOf = (
+  { checkouts = [] }: Pick<Snapshot, "checkouts">,
+  sourceId: string,
+): (ComputerId | undefined)[] => [
+  ...(computerOf(sourceId) ? [] : [undefined]),
+  ...checkouts.filter((c) => c.home === sourceId).map((c) => c.computer),
+];
+
+// The main folder of the project on each computer.
+export const rootsOf = (
+  { checkouts = [] }: Pick<Snapshot, "checkouts">,
+  sourceId: string,
+) => [
+  sourceId,
+  ...checkouts.filter((c) => c.home === sourceId).map((c) => c.root),
+];
+
+// The tools that can start work of the project there. `undefined` is this Mac.
+export function toolsAt(
+  data: Snapshot,
+  project: Pick<DuckyProject, "sourceId" | "services">,
+  computer: ComputerId | undefined,
+): OrchestratorId[] {
+  const { sourceId } = project;
+  // Its list is about the place where it runs.
+  if (computer === runsOnOf(data, sourceId))
+    return toolsOf(data, sourceId, project);
+  const there = data.computers?.find((c) => c.id === computer);
+  const tools = !computer
+    ? orchestratorId.options.filter((id) => !data.errors[id])
+    : there?.state === "ready"
+      ? there.tools
+      : [];
+  return tools.filter((id) => usesTool(project, id));
+}
+
+// What a click names while a project gets its folder on another computer.
+export const onClone = (sourceId: string) => ["Clone:" + sourceId];
+
+// Why nothing can be asked to an agent of this tool now.
+export function toolProblem(
+  tool: OrchestratorId,
+  overview: Snapshot,
+  // Absent for this Mac.
+  computer?: ComputerId,
+) {
+  // Its answer on this Mac says nothing about the one there.
+  const there = overview.computers?.find((c) => c.id === computer);
+  const isSilent = computer
+    ? there?.state !== "ready"
+    : !!overview.errors[tool];
+  const name = computer
+    ? (there?.name ?? "Its computer")
+    : orchestratorNames[tool];
+  return isSilent ? `${name} does not answer now.` : undefined;
+}
+
+export const agentProblem = (
+  { id, orchestrator }: Pick<Agent, "id" | "orchestrator">,
+  overview: Snapshot,
+) => toolProblem(orchestrator, overview, computerOf(id));

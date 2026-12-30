@@ -202,7 +202,7 @@ const answers = proveDemo(async (demo) => {
     "No change, because you chose there",
   ];
   assert.deepEqual(under(changed, bare), ["Recipes", "Poems", "Clock"]);
-  assert.deepEqual(under(bare, off), ["Notes", "Songs"]);
+  assert.deepEqual(under(bare, off), ["Notes", "Songs", "Lighthouse"]);
   assert.match(under(off, own).join(), /^Android/);
   assert.deepEqual(under(own), ["Plants"]);
   await views("answers-confirm");

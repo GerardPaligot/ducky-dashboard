@@ -1,10 +1,10 @@
 import { earlyDepth } from "../shared/early.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { type Condition, type PlanState } from "../shared/schema/plans.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type StepCondition } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
+import { type Located } from "./linked.ts";
 
 // A step whose code is not merged yet, with the launch of its builder.
 export type EarlierStep = { id: string; taskId: string; title: string };
@@ -18,10 +18,14 @@ export const wait = (note?: string): Verdict => ({ kind: "waiting", note });
 export const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
 
 export function createStepCheck(
-  { roadmaps, workflows }: Pick<Stores, "roadmaps" | "workflows">,
+  {
+    projects,
+    roadmaps,
+    workflows,
+  }: Pick<Stores, "projects" | "roadmaps" | "workflows">,
   checkCondition: (
     condition: Condition,
-    project: DuckyProject,
+    project: Located,
     catalog: Catalog,
   ) => Promise<{ verdict: Verdict }>,
 ) {
@@ -29,11 +33,12 @@ export function createStepCheck(
   // the ones that wait for it. They start once the owner solved it.
   return async function checkBefore(
     { roadmap, step }: StepCondition,
-    project: DuckyProject,
+    project: Located,
     catalog: Catalog,
   ): Promise<Verdict> {
     const steps = withoutLeft(roadmaps.get(roadmap)?.steps ?? []);
-    const after = steps.find((s) => s.key === step)?.after ?? [];
+    const own = steps.find((s) => s.key === step);
+    const after = own?.after ?? [];
     const merges: number[] = [];
     const early: EarlierStep[] = [];
     let held: Verdict | undefined;
@@ -48,7 +53,12 @@ export function createStepCheck(
         const hasCommit = !!run?.local?.commit;
         // It ended without a change, so there is nothing to include.
         if (state.kind === "done" && !hasCommit) continue;
+        const there = projects.assignment(launch.requestId)?.computer;
         if (needsOwner(state)) held ??= wait(`“${title}” needs you first.`);
+        else if (hasCommit && there !== own?.launch.computer)
+          held ??= wait(
+            `The code of “${title}” is on another computer, so this step waits for its merge.`,
+          );
         else if ((run?.early?.depth ?? 0) >= earlyDepth)
           held ??= wait(
             `“${title}” started early itself, so this step waits for its merge.`,

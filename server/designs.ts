@@ -29,10 +29,11 @@ import { orchestratorNames } from "../shared/schema/tools.ts";
 import { settledSteps, shownBlocks } from "../shared/workflows-runs.ts";
 import { canFollow } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
-import { isGone } from "./cleanup-git.ts";
+import { isGone } from "./computers/disk.ts";
 import { approverIn, decisionOn, returning, shownPart } from "./decisions.ts";
 import { readyAgents } from "./launch-agents.ts";
 import { type HowDesigned, type Planning } from "./launch-planning.ts";
+import { rootAt } from "./located.ts";
 import { stepIds } from "./launch-steps.ts";
 import { createLooking } from "./designs-look.ts";
 import { launch } from "./launch.ts";
@@ -56,6 +57,7 @@ import {
   narrowRules,
   readSpec,
 } from "./specs.ts";
+import { shortList } from "./short-list.ts";
 import { howReviewed } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone, findDesigned, hasCommits } from "./worktrees.ts";
@@ -69,21 +71,6 @@ type Challenge = Extract<DesignRequest, { type: "challenge" }>;
 type Send = Extract<DesignRequest, { type: "send" }>;
 
 type Change = Extract<DesignRequest, { type: "change" }>;
-
-const listed = (names: string[]) =>
-  names.length > 1
-    ? names.slice(0, -1).join(", ") + " and " + names.at(-1)
-    : names[0];
-
-const namesShown = 5;
-
-const shortList = (files: string[]) => {
-  const more = files.length - namesShown;
-  return listed([
-    ...files.slice(0, namesShown),
-    ...(more > 0 ? [`${more} more`] : []),
-  ]);
-};
 
 // No design holds the direction of the owner then, so the builder gets it.
 const withoutDesign = (
@@ -122,7 +109,13 @@ export function createDesigns(
   const left = new Map<string, string>();
   // The designs that waited only for an approval when somebody last looked.
   const written = new Set<string>();
-  const looking = createLooking(stores, { isGone, readSpec }, left, written);
+  const looking = createLooking(
+    services,
+    stores,
+    { isGone, readSpec },
+    left,
+    written,
+  );
   const { by, hear, lastOf, lastOpinion, look } = looking;
   const { lookWithBlocks, nameOf, workOf } = looking;
   const start = (value: unknown, catalog: Catalog, how: Planning) =>
@@ -207,14 +200,17 @@ export function createDesigns(
     if (!design || !projects.assignment(id))
       throw new Refusal(404, "This design is no longer available.");
     const catalog = listed ?? (await directory());
-    const project = findLinked(projects, catalog, design.projectId, "read");
+    const project = findLinked(
+      ...([projects, catalog, design.projectId, "read"] as const),
+      projects.assignment(id),
+    );
     if ("status" in project)
       throw new Refusal(project.status, project.body.error);
     // A tool can have listed the designer since the last refresh.
     if (!projects.assignment(id)!.agentId) await linkedAgents(catalog);
     const launch = projects.assignment(id)!;
     const seen = await lookWithBlocks(
-      ...([design, launch, catalog, project.sourceId] as const),
+      ...([design, launch, catalog, project.root] as const),
     );
     const heard = await hear(design, catalog, seen.place);
     // Whether its tool does not answer now, also when that is already too long.
@@ -240,7 +236,7 @@ export function createDesigns(
     const opinions = design.opinions?.map((o) => o.path);
     const files = place
       ? (
-          await hiddenFiles(git, place, design.path, project.sourceId).catch(
+          await hiddenFiles(services, place, design.path, project.root).catch(
             () => [],
           )
         ).filter((name) => !opinions?.includes(name))
@@ -276,7 +272,7 @@ export function createDesigns(
       );
     const seen = seenBy(project, catalog);
     if (seen.errors.length) return later(uncheckedTools(seen));
-    const linked = findLinked(projects, catalog, project.id);
+    const linked = findLinked(projects, catalog, project.id, "act", launch);
     if ("status" in linked) return later(linked.body.error);
     if (!place)
       return {
@@ -287,7 +283,7 @@ export function createDesigns(
     if (returning(design, projects)) return;
     const moved = async () => {
       const name = launchBranch(requestId);
-      const [branch = name] = await git.branchesOf(project.sourceId, name);
+      const [branch = name] = await git.branchesOf(project.root, name);
       return {
         reason: `The worktree of this design is not on its branch any more. Run git switch ${branch} there, then try again.`,
       };
@@ -297,12 +293,12 @@ export function createDesigns(
     );
     try {
       // The rules of its own .gitignore can differ from those of the main checkout.
-      const visible = await hideSpec(git, place, design.path, "HEAD");
+      const visible = await hideSpec(services, place, design.path, "HEAD");
       if (visible) return { reason: visible };
       const found = await findDesigned(
         git,
         catalog,
-        project.sourceId,
+        project.root,
         requestId,
         place,
         launch.orchestrator,
@@ -351,7 +347,7 @@ export function createDesigns(
     if (state.kind === "working") return waitFor(state);
     const seen = seenBy(project, catalog);
     if (seen.errors.length) return uncheckedTools(seen);
-    const linked = findLinked(projects, catalog, project.id);
+    const linked = findLinked(projects, catalog, project.id, "act", launch);
     if ("status" in linked) return linked.body.error;
     const name = nameOf(launch.botId, "The designer");
     const ready = await readyAgents(
@@ -513,14 +509,14 @@ export function createDesigns(
     const checked = await checkBuilder({ request, build }, catalog, how);
     if (!("title" in checked.body)) return checked;
     const { title } = checked.body;
-    const project = findLinked(projects, catalog, projectId);
+    const project = findLinked(projects, catalog, projectId, "act", request);
     if ("status" in project) return project;
-    const { sourceId } = project;
+    const { root, sourceId } = project;
     let path;
     try {
-      const base = await defaultBranch(git, sourceId);
+      const base = await defaultBranch(git, root);
       if (!base) return refuse(409, noDefaultBranch(hasCode(project)));
-      path = await nameSpec(git, sourceId, base, title);
+      path = await nameSpec(git, root, base, title);
       // Projects of one repository can share the rules.
       const same = new Set(
         projects
@@ -530,8 +526,8 @@ export function createDesigns(
       );
       const known = designs.all().filter((d) => same.has(d.projectId));
       await narrowRules(
-        git,
-        sourceId,
+        services,
+        root,
         base,
         known.flatMap((d) => [
           d.path,
@@ -539,7 +535,7 @@ export function createDesigns(
         ]),
       );
       // Before the designer writes it, so that no command can ever add it.
-      const visible = await hideSpec(git, sourceId, path, base);
+      const visible = await hideSpec(services, root, path, base);
       if (visible) return refuse(409, visible);
     } catch (error) {
       if (error instanceof Refusal) throw error;
@@ -565,12 +561,12 @@ export function createDesigns(
     );
     const place = projects.assignment(id)?.workspaceId;
     // The page says it when this fails, because the check of the builder does it again.
-    if (place) await hideSpec(git, place, path, "HEAD").catch(() => {});
+    if (place) await hideSpec(services, place, path, "HEAD").catch(() => {});
     return answer;
   }
 
   async function isChanged(place: string, path: string, version: string) {
-    const last = await readSpec(place, path);
+    const last = await readSpec(services.disk, place, path);
     return !("version" in last) || last.version !== version;
   }
 
@@ -612,12 +608,13 @@ export function createDesigns(
       return refuse(found.catalog.errors.length ? 502 : 409, blocked.reason);
     const earlier = design.opinions ?? [];
     const path = await nameOpinion(
+      services.disk,
       place!,
       design.path,
       earlier.map((o) => o.path),
     );
     // Before the teammate writes it, so that no command can ever add it.
-    const visible = await hideSpec(git, place!, path, "HEAD");
+    const visible = await hideSpec(services, place!, path, "HEAD");
     if (visible) return refuse(409, visible);
     return start({ ...request, worktreeId: place }, found.catalog, {
       askedAt,
@@ -893,12 +890,12 @@ export function createDesigns(
           const project = visible.find((p) => p.id === design.projectId);
           const launch = projects.assignment(design.id);
           if (!project || !launch) return [];
-          const { sourceId } = project;
+          const root = rootAt(projects, project, launch);
           const { state, place } = await lookWithBlocks(
             design,
             launch,
             catalog,
-            sourceId,
+            root,
           );
           // Finding what it became reads all the launches and its file. After the start
           // of the builder, only the page of the design needs it.
@@ -944,8 +941,8 @@ export function createDesigns(
       const launch = projects.assignment(design.id);
       const project = projects.list().find((p) => p.id === design.projectId);
       if (!launch || !project || decisionOn(design, projects)) return;
-      const { sourceId } = project;
-      const { place, state } = await look(design, launch, catalog, sourceId);
+      const root = rootAt(projects, project, launch);
+      const { place, state } = await look(design, launch, catalog, root);
       const agent = catalog.agents.find((a) => a.id === launch.agentId);
       return {
         ...{ agent, place, state },

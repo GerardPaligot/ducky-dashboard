@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computerId } from "../../shared/places.ts";
 import { orchestratorId } from "../../shared/schema/tools.ts";
 import {
   worktreeKeeping,
@@ -7,12 +8,15 @@ import {
   worktreeRun,
 } from "../../shared/schema/worktrees.ts";
 import { keepWorktree } from "../cleanup-remove.ts";
+import { located } from "../located.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { findWorktree } from "../worktrees.ts";
 
 const wanted = z.object({
   pr: z.coerce.number().int().positive(),
   orchestrator: orchestratorId,
+  // Absent for this Mac, as in the launch that follows.
+  computer: computerId.optional(),
 });
 
 const dismissal = worktreeRun.pick({ id: true }).strict();
@@ -38,6 +42,8 @@ export const worktrees: Routes = ({
       const found = await findProject(params.id);
       if ("status" in found) return found;
       const { catalog, project } = found;
+      const there = located(projects, project, { computer: data.computer });
+      if ("status" in there) return there;
       const pr = await services.readOpenPR(project.repository, data.pr);
       if (!pr) return refuse(404, "This pull request is not open.");
       return ok(
@@ -45,7 +51,7 @@ export const worktrees: Routes = ({
           await findWorktree(
             services.git,
             catalog,
-            project.sourceId,
+            there.root,
             pr,
             data.orchestrator,
             projects.allAssignments(),
@@ -86,7 +92,7 @@ export const worktrees: Routes = ({
     async answer({ value }) {
       const { data } = worktreeKeeping.safeParse(value);
       if (!data) return refuse(400, "Choose a worktree from the list.");
-      const answer = await keepWorktree(services.git, { kept, projects }, data);
+      const answer = await keepWorktree(services, { kept, projects }, data);
       if (answer.status === 200) worktreeCheck.mark(data.id, data.kept);
       return answer;
     },

@@ -9,6 +9,7 @@ import { Refusal } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Workflows } from "./storage/workflows.ts";
+import { rootOfWork } from "./located.ts";
 
 // The default branch as the code service has it now, if it is still broken at this
 // commit.
@@ -55,11 +56,12 @@ export async function whyRepaired(
   }: ReturnType<typeof repairsSince>[number]) => {
     const branch = launchBranch(requestId);
     const known = workflows.run(requestId)?.pull;
-    const { sourceId } = work.projects.find((p) => p.id === projectId)!;
+    const project = work.projects.find((p) => p.id === projectId)!;
+    const root = rootOfWork(projects, project, requestId);
     // The tool can add a number to the name.
     const items = known
       ? [known.number]
-      : [branch, ...(await git.branchesOf(sourceId, branch))];
+      : [branch, ...(await git.branchesOf(root, branch))];
     const found = await Promise.all(
       readOutcomes(health.repository, items, "fresh").values(),
     );
