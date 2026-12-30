@@ -54,7 +54,7 @@ import { inBatches, type LateIn } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
-import { keptFor, showCompletions } from "./completions.ts";
+import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 
@@ -551,9 +551,7 @@ export function createSnapshots(
     });
     talks.noteMerged(checked.pulls);
     // Read once, for the results and for the goals.
-    const ended = stores.completions.since(
-      new Date(Date.now() - keptFor).toISOString(),
-    );
+    const ended = stores.completions.shown();
     const completions = showCompletions(
       ...([stores, catalog, visible, result.tasks, ended] as const),
     );

@@ -19,8 +19,8 @@ import { useSnapshots } from "../lib/snapshots.ts";
 import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
 import { compassEntry, withAccepted } from "../lib/compass.ts";
 import { lessonEntry } from "../lib/lessonsWork.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
@@ -36,7 +36,7 @@ function Launch(draft: Draft) {
     ? challenge.design.projectId !== ducky.projectId
     : !!source && ducky.locate(source).elsewhere;
   const here = elsewhere ? undefined : ducky.project;
-  const writing = useNewWork(here);
+  const writing = useNewWork(here, evaluatesIdea(draft.profile));
   const work = writes && writing;
   const opened = work ? work.task : (draft.task ?? ducky.task);
   // The lists do not hold every task that the page can open. After a start that failed, they
@@ -72,6 +72,8 @@ function Launch(draft: Draft) {
       const task = here && listed.find((t) => t.id === request.taskId);
       if (!gone.current) {
         if (challenge) finishOn(designEntry(challenge.design));
+        // The overview of a project with a task list does not show it.
+        else if (work && work.idea) finishOn(taskEntry(work.task));
         else if (task) open(taskEntry(task));
       }
       report(
@@ -169,11 +171,11 @@ function Launch(draft: Draft) {
   );
 }
 
-// A plan opens from any page, but the form needs the tasks of its project. So it reads
-// that project here, and the page behind stays as it is.
-function Change(draft: Draft & { plan: Plan }) {
+// A plan or an evaluation opens from any page, but the form needs the tasks of its project.
+// So it reads that project here, and the page behind stays as it is.
+function InProject({ projectId, ...draft }: Draft & { projectId: string }) {
   const ducky = useDucky();
-  const { live, ...snapshots } = useSnapshots(draft.plan.request.projectId);
+  const { live, ...snapshots } = useSnapshots(projectId);
   return (
     <DuckyContext.Provider value={{ ...ducky, ...snapshots }}>
       <Launch {...draft} />
@@ -202,12 +204,14 @@ export const launch: Popup<Draft> = {
           ? compassEntry({ projectId: lessons.projectId, waits: 0 })
           : lessonEntry(lessons)
         : (from ?? source),
-  Content: ({ plan, ...draft }) =>
-    plan ? (
-      <Change {...draft} plan={plan} />
+  Content({ projectId, ...draft }) {
+    const reads = projectId ?? draft.plan?.request.projectId;
+    return reads ? (
+      <InProject {...draft} projectId={reads} />
     ) : draft.compass ? (
       <Accepted {...draft} />
     ) : (
       <Launch {...draft} />
-    ),
+    );
+  },
 };

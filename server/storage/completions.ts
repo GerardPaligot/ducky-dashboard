@@ -14,6 +14,9 @@ const mostGoals = 20;
 const parse = (row: Record<string, unknown>) =>
   completion.parse(JSON.parse(z.string().parse(row.record)));
 
+// How long the pages have a result after the end of its task.
+export const keptFor = 90 * 24 * 60 * 60_000;
+
 // How each task without a pull request ended, and which launch each key belongs to. An older
 // release does not read these tables, so they need no newer format.
 export function openCompletions(path: string) {
@@ -47,12 +50,15 @@ export function openCompletions(path: string) {
     list: () => select("true"),
     // The ones that are not over, which are few.
     open: () => select(isOpen),
-    // Also the ones that ended since a time.
-    since: (at: string) =>
-      select(
-        `${isOpen} OR json_extract(record, '$.events[#-1].at') > ?`,
-        ...[at],
-      ),
+    // What the pages have: also the ones that ended lately. With a task, only its own.
+    shown(task?: Pick<Completion, "projectId" | "taskId">) {
+      const since = new Date(Date.now() - keptFor).toISOString();
+      const ofTask = `json_extract(record, '$.taskId')=? AND json_extract(record, '$.projectId')=?`;
+      return select(
+        `(${isOpen} OR json_extract(record, '$.events[#-1].at') > ?) AND ${task ? ofTask : "true"}`,
+        ...[since, ...(task ? [task.taskId, task.projectId] : [])],
+      );
+    },
     // A start that is tried again keeps the first one.
     add(value: Completion) {
       db.prepare("INSERT OR IGNORE INTO completions VALUES (?,?)").run(

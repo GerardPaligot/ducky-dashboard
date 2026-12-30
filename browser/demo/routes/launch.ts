@@ -14,6 +14,8 @@ import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
 import { followLaunch } from "../runs.ts";
 import { change, read } from "../state.ts";
+import { evaluatesIdea } from "../../../shared/evaluations.ts";
+import { finishIdea, replaced } from "./completions.ts";
 import { applyCompass, checkCompass, isCompass } from "./compass.ts";
 import { finishPush } from "./conflicts.ts";
 import { checkRepair, finishRepair } from "./health.ts";
@@ -96,6 +98,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
   };
   return {
     ...followLaunch(data, launch),
+    completions: replaced(data, launch),
     agents: [run, ...data.agents.filter((agent) => agent.id !== agentId)],
     assignments: [
       {
@@ -147,6 +150,7 @@ export const launch: Route[] = [
       if (value.repair) setTimeout(finishRepair, 4000, value);
       if (ofCompass) applyCompass(value);
       else if (value.lessons) apply(value);
+      if (evaluatesIdea(value.profile)) setTimeout(finishIdea, 4000, value);
       setTimeout(finishHere, 4000, value.requestId);
       if (value.profile === "conflict-fixer")
         setTimeout(finishPush, 4000, value, { conflicts: false });

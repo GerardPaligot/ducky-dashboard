@@ -15,9 +15,10 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type Catalog } from "./orchestrators/index.ts";
-import { isAlive, keptFor, over, wasGiven } from "./completions.ts";
+import { isAlive, over, wasGiven } from "./completions.ts";
 import { type Context } from "./context.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { keptFor } from "./storage/completions.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 

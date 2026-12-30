@@ -58,6 +58,18 @@ export const profiles = [
     shares: false,
   },
   {
+    id: "idea-evaluator",
+    label: "Idea evaluator",
+    use: "Evaluate the idea",
+    description:
+      "Test if the idea is worth it before anybody builds it, and say do it, do a smaller version, don't or not yet.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     id: "reviewer",
     label: "PR reviewer",
     use: "Review the change",

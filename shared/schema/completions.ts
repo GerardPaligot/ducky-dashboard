@@ -2,6 +2,7 @@ import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { askReason, words } from "./checks.ts";
 import { goal } from "./goals.ts";
+import { evaluated, evaluationFields } from "./ideas.ts";
 import { queue } from "./limits.ts";
 
 // The end of a task that needs no pull request: what its agent answered, what the final check
@@ -31,6 +32,8 @@ export const ending = z.discriminatedUnion("answer", [
     // What the agent would do.
     recommend: words,
   }),
+  // Only from the agent that evaluates an idea, and never `finished`.
+  evaluated,
 ]);
 
 export type Ending = z.infer<typeof ending>;
@@ -78,6 +81,10 @@ export const completionEvent = z.discriminatedUnion("kind", [
     ...{ kind: z.literal("question"), at, because: askReason },
     ...{ question: words, recommend: words },
   }),
+  // Its agent tested if the idea is worth it. The task stays open, and nobody checks this.
+  z.object({ kind: z.literal("evaluated"), at, ...evaluationFields }),
+  // The owner read the evaluation, and leaves the task open.
+  z.object({ kind: z.literal("left"), at }),
   // Its agent ended without an answer that Ducky can read.
   z.object({ kind: z.literal("silent"), at, reason: text }),
   // The agent gets the answer of the owner, or what the check found missing. Its launch
@@ -129,7 +136,11 @@ export const completionEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stopped"), at }),
   z.object({ kind: z.literal("resumed"), at }),
   // Newer work on the task took its place.
-  z.object({ kind: z.literal("over"), at, reason: text }),
+  z.object({
+    ...{ kind: z.literal("over"), at, reason: text },
+    // The owner started the work after the evaluation of the idea.
+    chose: z.literal("start").optional(),
+  }),
 ]);
 
 export type CompletionEvent = z.infer<typeof completionEvent>;
@@ -141,6 +152,8 @@ export const completion = z.object({
   taskId: resourceId,
   title: text,
   createdAt: at,
+  // The text of the task at the start, only for the evaluation of an idea.
+  digest: text.optional(),
   events: z.array(completionEvent),
   // What the agent understood of its task, the last one last. An older release leaves it out.
   goals: z.array(goal).optional(),
@@ -185,7 +198,11 @@ export const completionRequest = z.discriminatedUnion("type", [
     ...{ type: z.literal("send"), id: z.uuid(), at },
     text: words,
   }),
-  z.strictObject({ type: z.enum(["stop", "resume"]), id: z.uuid(), at }),
+  z.strictObject({
+    type: z.enum(["stop", "resume", "leave"]),
+    id: z.uuid(),
+    at,
+  }),
 ]);
 
 export type CompletionRequest = z.infer<typeof completionRequest>;

@@ -31,6 +31,7 @@ import {
   versionMark,
   writesNoCode,
 } from "../shared/completions.ts";
+import { evaluatesIdea } from "../shared/evaluations.ts";
 import { justLaunched, launchPrompt } from "../shared/launch.ts";
 import { agentIdOf } from "../shared/launches.ts";
 import { pullsProblem, taskPRs } from "../shared/links.ts";
@@ -44,7 +45,6 @@ import {
   type CompletionRequest,
   type Ending,
   type Judgement,
-  type ShownCompletion,
 } from "../shared/schema/completions.ts";
 import {
   type ApprovedLaunch,
@@ -54,7 +54,6 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { type Task } from "../shared/schema/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { talkJob } from "../shared/talks.ts";
 import { hasCode, taskName } from "../shared/tasks.ts";
@@ -64,6 +63,13 @@ import { type JudgeKey } from "./access.ts";
 import { earlierOf, howToEnd, howToJudge } from "./completions-answers.ts";
 import { type Context } from "./context.ts";
 import { waitingDesigns } from "./decisions.ts";
+import {
+  choseStart,
+  endEvent,
+  endOfIdea,
+  howToEvaluate,
+  wrongEnd,
+} from "./ideas.ts";
 import { type Planning } from "./launch-planning.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
@@ -92,6 +98,10 @@ type Event<Kind extends CompletionEvent["kind"]> = Extract<
   { kind: Kind }
 >;
 
+// What this agent can answer, for one whose answer Ducky cannot read.
+export const howFor = ({ projects }: Launches, id: string) =>
+  evaluatesIdea(projects.assignment(id)?.profile) ? howToEvaluate : howToEnd;
+
 const now = () => new Date().toISOString();
 
 // The step of a workflow that has the same switch and the same words.
@@ -99,12 +109,6 @@ const step = "final";
 
 // How often Ducky asks if somebody completed a task that waits for the owner.
 const askedEvery = 5 * 60_000;
-
-// How long the pages have a result after the end of its task.
-export const keptFor = 90 * 24 * 60 * 60_000;
-
-// How much of a long text of an ended task the pages always have.
-const cutAt = 200;
 
 // How long Ducky tries to complete an issue when the code service does not answer.
 const triesFor = 60 * 60_000;
@@ -114,7 +118,7 @@ const callsSomebody =
 
 // Whether only the owner, or newer work, can move it.
 const rests = (value: Completion) =>
-  ["asks", "kept", "question", "silent", "stopped"].includes(
+  ["asks", "evaluated", "kept", "question", "silent", "stopped"].includes(
     completionState(value).kind,
   );
 
@@ -122,7 +126,9 @@ const rests = (value: Completion) =>
 const answering = ({ events, id }: Pick<Completion, "events" | "id">) =>
   events.findLast((e) => e.kind === "sent")?.requestId ?? id;
 
-const requestOf = (record: Assignment): Parameters<typeof endsItself>[0] => ({
+export const requestOf = (
+  record: Assignment,
+): Parameters<typeof endsItself>[0] => ({
   ...record,
   design: undefined,
 });
@@ -131,7 +137,9 @@ const requestOf = (record: Assignment): Parameters<typeof endsItself>[0] => ({
 export function giveEnd(
   { completions }: Pick<Stores, "completions">,
   address: string,
-  task: Pick<Completion, "id" | "projectId" | "title"> & { taskId?: string },
+  task: Pick<Completion, "digest" | "id" | "projectId" | "title"> & {
+    taskId?: string;
+  },
   prompt: string,
 ) {
   const key = randomBytes(32).toString("base64url");
@@ -154,9 +162,10 @@ export function findEnd(
     value &&
     (!kind ||
       // The agent goes on with its code, and can still change its goal.
-      ["sent", "answered", "finished", "over", "question", "silent"].includes(
-        kind,
-      ))
+      [
+        ...["sent", "answered", "finished", "evaluated"],
+        ...["over", "question", "silent"],
+      ].includes(kind))
     ? id
     : undefined;
 }
@@ -210,28 +219,22 @@ export async function receiveEnd(
   value: Ending,
 ): Promise<Answer> {
   const { completions, projects, workflows } = ducky;
-  const event: CompletionEvent =
-    value.answer === "finished"
-      ? {
-          ...{ kind: "finished", at: now(), result: value.result },
-          comment: value.comment,
-        }
-      : {
-          ...{ kind: "question", at: now(), because: value.because },
-          ...{ question: value.question, recommend: value.recommend },
-        };
+  const event = endEvent(value, now());
   const lastOf = (value = completions.get(id)) => value && lastEvent(value);
   const known = () => {
     const last = lastOf();
     if (last && isSame(last, event)) return ok();
     // The owner can answer a question in the conversation of the agent, which then ends again.
-    return last?.kind === "finished"
+    return last?.kind === "finished" || last?.kind === "evaluated"
       ? refuse(409, "Ducky already has another answer for this task.")
       : undefined;
   };
   const before = known();
   if (before) return before;
   const found = completions.get(id);
+  const wrong = wrongEnd(projects.assignment(id)?.profile, value);
+  if (found && wrong)
+    return { status: 400, body: { error: wrong, how: howFor(ducky, id) } };
   // The pages show this link to the owner, and an agent can be told to send any address.
   if (
     found &&
@@ -344,115 +347,25 @@ export function endOf(
   const record = projects.assignment(id);
   const value = completions.get(id);
   if (!record || !value) return;
+  const noCode = writesNoCode(requestOf(record));
   // It left code after all, so its pull request says it.
-  if (value.events.at(-1)?.kind === "over" && !writesNoCode(requestOf(record)))
-    return;
+  if (value.events.at(-1)?.kind === "over" && !noCode) return;
+  const isIdea = evaluatesIdea(record.profile);
+  const idea = isIdea && endOfIdea(value);
+  if (idea) return idea;
   const state = completionState(value);
   // Ducky did not look yet if an agent that writes code left some.
-  if (
-    state.kind === "finished" &&
-    !value.hold?.busy &&
-    !writesNoCode(requestOf(record))
-  )
+  if (state.kind === "finished" && !value.hold?.busy && !noCode)
     return { kind: "open" };
-  if (hasFinished(value)) return { kind: "finished" };
+  if (!isIdea && hasFinished(value)) return { kind: "finished" };
   if (state.kind === "question")
     return { kind: "needsYou", reason: state.question };
   if (state.kind === "silent")
     return { kind: "needsYou", reason: state.reason };
-  if (!writesNoCode(requestOf(record)))
-    return value.events.length ? { kind: "open" } : undefined;
+  if (!noCode) return value.events.length ? { kind: "open" } : undefined;
   return state.kind === "over"
     ? { kind: "needsYou", reason: "Its agent did not finish this task." }
     : { kind: "open" };
-}
-
-// What the pages see. A task whose agent ended in an older release is here too, because
-// nobody told Ducky what that agent found.
-export function showCompletions(
-  {
-    completions,
-    designs,
-    projects,
-  }: Pick<Stores, "completions" | "designs" | "projects">,
-  { agents }: Pick<Catalog, "agents">,
-  visible: Pick<DuckyProject, "id">[],
-  tasks: Task[],
-  recent: Completion[],
-): ShownCompletion[] {
-  const ids = new Set(visible.map((p) => p.id));
-  const all = recent.filter((c) => ids.has(c.projectId));
-  // A design has its own page.
-  const designed = new Set(designs.all().map((d) => d.id));
-  const newest = new Map<string, Assignment>();
-  const launches = projects.allAssignments();
-  const launched = new Set(launches.map((a) => a.requestId));
-  for (const a of launches) {
-    if (!a.taskId || a.profile === talkJob || a.existingAgentId) continue;
-    const last = newest.get(a.taskId);
-    if (!last || Date.parse(a.createdAt) >= Date.parse(last.createdAt))
-      newest.set(a.taskId, a);
-  }
-  const older = [...newest.values()].flatMap((a): ShownCompletion[] => {
-    const { requestId: id, agentId, createdAt, projectId, status, taskId } = a;
-    const agent = agents.find((x) => x.id === agentId);
-    const task = tasks.find((t) => t.id === taskId);
-    // Only one that the lists show as open can still be completed.
-    return task &&
-      !task.completed &&
-      ids.has(projectId) &&
-      status === "started" &&
-      !designed.has(id) &&
-      writesNoCode(requestOf(a)) &&
-      !completions.get(id) &&
-      (agent ? !["running", "waiting"].includes(agent.status) : !!a.ended)
-      ? [
-          {
-            ...{ id, projectId, taskId: task.id, title: task.title },
-            ...{ createdAt, events: [], unread: true },
-          },
-        ]
-      : [];
-  });
-  return [
-    ...older,
-    ...all
-      // A task that somebody works on says so itself.
-      .filter((c) => saysEnd(c) && launched.has(c.id))
-      .map((c): ShownCompletion => {
-        if (isOver(c)) return withoutTexts(c);
-        const result = resultOf(c);
-        return result && !isWritten(c) ? { ...c, comment: result.result } : c;
-      }),
-  ];
-}
-
-// There can be many that ended, so the pages ask for the whole texts of the one that they
-// show.
-function withoutTexts(value: Completion): ShownCompletion {
-  const cut = (text: string) =>
-    text.length > cutAt ? text.slice(0, cutAt - 1) + "…" : text;
-  const events = value.events.map((e) =>
-    e.kind === "finished"
-      ? { ...e, result: cut(e.result) }
-      : e.kind === "approved"
-        ? { ...e, comment: cut(e.comment) }
-        : e,
-  );
-  return isDeepStrictEqual(events, value.events)
-    ? value
-    : { ...value, events, cut: true };
-}
-
-// One of them with all its texts.
-export function readCompletion(
-  { completions, projects }: Launches & Pick<Stores, "completions">,
-  id: string,
-): Answer {
-  const value = completions.get(id);
-  return value && projects.list().some((p) => p.id === value.projectId)
-    ? ok(value)
-    : refuse(404, "This result is no longer available.");
 }
 
 export function createCompletions(
@@ -560,10 +473,10 @@ export function createCompletions(
     return last?.kind === "approved" ? last : undefined;
   };
 
-  // Another agent began the task again after this one.
-  function isReplaced(value: Completion) {
+  // The other agents that began the task again after this one.
+  function newer(value: Completion) {
     const own = projects.assignment(value.id);
-    return others(value).some(
+    return others(value).filter(
       (a) => own && Date.parse(a.createdAt) > Date.parse(own.createdAt),
     );
   }
@@ -822,7 +735,7 @@ export function createCompletions(
       ...{ kind: "silent", at: now() },
       reason:
         turn.kind === "done"
-          ? "Its agent ended without a result that Ducky can read. Read what it wrote."
+          ? `Its agent ended without a ${evaluatesIdea(first.profile) ? "decision" : "result"} that Ducky can read. Read what it wrote.`
           : `${"reason" in turn ? turn.reason : turn.note} Ducky has no result of it.`,
     });
   }
@@ -1089,10 +1002,12 @@ export function createCompletions(
 
   // True when newer work took its place.
   function replace(value: Completion) {
-    if (!isReplaced(value)) return false;
+    const starts = newer(value);
+    if (!starts.length) return false;
     const done = note(value, {
       ...{ kind: "over", at: now() },
       reason: "Another agent began this task again.",
+      ...(choseStart(value, starts) && { chose: "start" }),
     });
     if (done) endRun(value.id);
     return done;

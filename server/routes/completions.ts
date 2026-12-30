@@ -10,10 +10,11 @@ import { type Access } from "../access.ts";
 import { howToEnd, howToJudge } from "../completions-answers.ts";
 import {
   describeJudge,
-  readCompletion,
+  howFor,
   receiveEnd,
   receiveJudge,
 } from "../completions.ts";
+import { readCompletion } from "../completions-shown.ts";
 import { howToGoal, receiveGoal } from "../goals.ts";
 import { refuse, type Answer, type Routes } from "../route.ts";
 
@@ -48,7 +49,14 @@ export const completions: Routes = (ducky) => [
     access: ends,
     answer({ end, value }) {
       const { data, error } = endAnswer.safeParse(value);
-      if (!data) return unreadable(error!, { ...howToEnd, ...howToGoal });
+      if (!data) {
+        const how = howFor(ducky, end!);
+        // An agent that evaluates an idea writes no code, so it has no goal to say.
+        return unreadable(
+          error!,
+          how === howToEnd ? { ...how, ...howToGoal } : how,
+        );
+      }
       return data.answer === "goal"
         ? receiveGoal(ducky, end!, data)
         : receiveEnd(ducky, end!, data);

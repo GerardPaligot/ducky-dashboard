@@ -75,6 +75,9 @@ const looking = { "interface-reviewer": "8ca5d3441004c0b7" };
 // The second use of the Tester.
 const breaking = { "test-checker": "200f80fcab44cb2c" };
 
+// The second use of the Challenger on a task.
+const evaluating = { "idea-evaluator": "ad37c9492b160571" };
+
 // The uses for the principles and the goals of a project. Ducky adds their method at the start.
 const choosing = {
   "compass-finder": "2127d9c1c462fa81",
@@ -98,6 +101,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
+    ...evaluating,
   });
 });
 
@@ -107,9 +111,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "230b6b1d268abb23",
-  "Asana project": "6dbada1de7cab5cd",
-  "Asana parent task": "6ac61d11b48c9bf9",
+  "GitHub Issues": "c021d0d2dfd010eb",
+  "Asana project": "c2bcbc039f3750d4",
+  "Asana parent task": "1f95fcc5ff273d75",
 };
 
 test("Every message stays the same for each kind of task list", () => {

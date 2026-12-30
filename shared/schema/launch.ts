@@ -214,6 +214,8 @@ export const assignment = z.object({
   done: z.boolean().optional(),
   // Set when Ducky started it from a plan, without a click.
   planned: z.boolean().optional(),
+  // When the owner planned it, for one that is no step of a plan with several.
+  plannedAt: text.optional(),
   // The workflow that started it, without a click.
   workflow: z.uuid().optional(),
   // The commit of the base branch that a workflow found in conflict with `revision`.

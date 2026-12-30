@@ -267,6 +267,7 @@ test("A decision about a result or a plan has a link to it", async (t) => {
   g.decided([
     ...many(5),
     { id: "completion:one:x", kind: "completion", said: "Two." },
+    { id: "evaluation:one:y", kind: "evaluation", said: "Start the work." },
     { id: "plan:two", kind: "plan", said: "No." },
   ]);
   await g.propose();
@@ -274,9 +275,9 @@ test("A decision about a result or a plan has a link to it", async (t) => {
     decisions: { id: string }[];
   };
   const sources = decisions
-    .filter(({ id }) => /^(completion|plan)/.test(id))
+    .filter(({ id }) => /^(completion|evaluation|plan)/.test(id))
     .map(({ id }) => ({ choice: id }));
-  assert.ok(sources.some((s) => s.choice === "plan:two"));
+  assert.equal(sources.length, 3);
   const sent = { principles: [principle("One", sources)] };
   await g.askAs({ ...sent, goals: [], questions: [] });
   const line = (await g.view()).proposal!.principles.at(-1)!;

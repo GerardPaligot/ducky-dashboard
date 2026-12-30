@@ -2,7 +2,7 @@
 
 An investigation, a design in the task or an answer has no commit, so no merge completes its task. The agent says itself how it ended, the Chief of Staff checks the result, and Ducky completes the task or asks the owner.
 
-`shared/completions.ts` has the texts, the states and what the owner can choose. `shared/schema/completions.ts` has the shapes, `server/completions.ts` the engine, and `services/github/closings.ts` what GitHub is asked. There is no second engine: `tick` in `server/workflows.ts` calls it, and a check is a message in the [conversation of the task](talks.md), with its places, its queue and its limits.
+`shared/completions.ts` has the texts, the states and what the owner can choose. `shared/schema/completions.ts` has the shapes, `server/completions.ts` the engine, `server/completions-shown.ts` what the pages get, and `services/github/closings.ts` what GitHub is asked. There is no second engine: `tick` in `server/workflows.ts` calls it, and a check is a message in the [conversation of the task](talks.md), with its places, its queue and its limits.
 
 1. `endsItself` says which launches get the question. `writesNoCode` says that the work itself is the answer. An agent that writes code only answers when nothing has to change, and its workflow goes on without an answer. `leftNothing` asks Git before the check. If there is work in its worktree, the record is `over` and the workflow continues. The workflow stays until the task is completed, because the agent can still find something to change. If the owner stops the workflow, the check stops too.
 2. `giveEnd` adds a record to the table `completions` just before the start, and puts a key in the prompt. The ID is the one of the launch. The record is a list of events, and `completionState` finds the state from the last one, so nothing else is stored. A record without an event says nothing yet about the end, and the pages get only its [goals](#the-goal-of-a-bot).
@@ -21,8 +21,21 @@ An investigation, a design in the task or an answer has no commit, so no merge c
 9. The owner answers with `POST /api/completions`. `at` is the time of the last event that the page showed, so a click never answers something newer. `send` goes to the same agent, as the use `block-fixer`. `stop` and `resume` are events too.
 10. `open` gives two groups. Only `moves` need the list of the agents. An agent that was at work in the last list is in neither group, so it costs no list. For `rest`, `look` checks every five minutes if somebody completed the task on its own page, first in the lists that the pages share, and looks if another agent began it again. Then the event is `over`.
 11. `showCompletions` adds the tasks whose agent ended before this rule, as `unread`. They have no record until the owner decides. A task that ended has only the start of its long texts there (`cut`), for 90 days. `GET /api/completions` has the whole ones, and **Decisions** asks for them when it opens.
-12. After a [restore](updates.md), `takeCompletions` in `server/storage/starts.ts` keeps what the replaced database knows. Every record of the copy that is not over has `restored`, and nothing moves until the owner resumes it. An agent that still worked can answer, and its answer waits for the owner.
+12. After a [restore](updates.md), `takeCompletions` in `server/storage/starts.ts` keeps what the replaced database knows, without the evaluations of ideas that an older release cannot read. Every record of the copy that is not over has `restored`, and nothing moves until the owner resumes it. An agent that still worked can answer, and its answer waits for the owner.
 13. The database gets the format 24 (`endings` in `server/storage/format.ts`) only once it holds something that an older release cannot read.
+
+## The evaluation of an idea
+
+The use `idea-evaluator` of the Challenger ends the same way, but the work was not done yet. So its agent sends `evaluated` in the place of `finished`, and no check follows. `shared/evaluations.ts` has the method and the words, `shared/schema/ideas.ts` the answer with its refusals, and `server/ideas.ts` what only the server needs.
+
+- `wrongEnd` refuses `finished` from this agent, and `evaluated` from another one. The answer says what to send.
+- `evaluated` is at rest like a question. Nothing closes the task: only the owner does, starts the work, or leaves it open (`left`). When the closing fails or the owner stops it, the state is `evaluated` again, with the `problem`. A Resume after that stop does not close it.
+- A newer agent makes the record `over`. `chose` says that the owner began the work after the answer. `choseStart` compares the time of their click, so a start that they planned before, or a step of a plan, is no decision about the idea. For one that they planned alone, `plannedAt` has that time.
+- `endOfIdea` finishes the step of a [plan](roadmaps.md), and lets an agent start that was [planned](plans.md) after the evaluator, only for `do`, a start by the owner or a completed task. Otherwise they need the owner, also after `left`, because the next step can build what the answer advises against. A click to close the task does not count until the task is closed.
+- `services.ideaNote` adds the last evaluation of the task to the prompt of who begins the work (`beginsWork`), just before the start. So the approved prompt stays valid. `digest` of the record is the text of the task at the start of the evaluation. If the task has another text now, the note and the page say it.
+- `POST /api/written` with `idea: true` accepts the text of the owner in a project with a task list too. After that, it is a task as in a [project without a list](alone.md).
+- A run from outside a project has no record here, so `startRun` refuses this use.
+- The use raises the format of the database to 31.
 
 ## The goal of a bot
 

@@ -71,7 +71,12 @@ export const [, , chief] = leads;
 export const gardener = bot(source.id, "Gardener", { picture: "worm" });
 export const botanist = bot(source.id, "Botanist", { picture: "snail" });
 
-export const bots = [...leads, gardener, botanist];
+export const doubter = bot(source.id, "Doubter", {
+  picture: "panda",
+  kind: "challenger",
+});
+
+export const bots = [...leads, gardener, botanist, doubter];
 
 const talks = [
   ["browser", android],

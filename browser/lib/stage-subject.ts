@@ -1,4 +1,5 @@
 import { hasCode } from "../../shared/tasks.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { isOpen } from "../../shared/designs.ts";
 import { goalOf } from "../../shared/goals.ts";
 import { pullsProblem, taskIds, taskPRs } from "../../shared/links.ts";
@@ -132,6 +133,17 @@ export function subjectOf(
     ),
   };
 }
+
+// Whether these launches only say if the idea of the task is worth it.
+export const onlyEvaluate = (
+  { overview, taskId }: Subject,
+  isOwn: (launch: Assignment) => boolean,
+) => {
+  const own = (overview.assignments ?? []).filter(
+    (a) => a.taskId === taskId && isOwn(a),
+  );
+  return own.length > 0 && own.every((a) => evaluatesIdea(a.profile));
+};
 
 // Its pull request is merged, or its work stays on this Mac and is done.
 export const isLanded = (run: ShownRun) =>

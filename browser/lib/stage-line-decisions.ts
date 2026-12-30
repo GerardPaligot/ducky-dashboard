@@ -16,6 +16,7 @@ export function decisionsLine(subject: Subject, unsent: boolean): Said {
   const times = (kind: CompletionEvent["kind"]) =>
     ends.filter((e) => e.kind === kind).length;
   const results = times("finished");
+  const evaluations = times("evaluated");
   const questions = times("question");
   const looks = times("judged");
   if (!checks.length && !blocks.length && !asked && !ends.length) return;
@@ -24,9 +25,10 @@ export function decisionsLine(subject: Subject, unsent: boolean): Said {
   return {
     result: joined([
       !!results && counted(results, "result"),
+      !!evaluations && counted(evaluations, "evaluation"),
       !!looks && counted(looks, "check") + " of it",
       !!questions && counted(questions, "question") + " of its agent",
-      !!ends.length && !results && !questions && "No result",
+      !!ends.length && !results && !evaluations && !questions && "No result",
       !!made && counted(made, "decision"),
       !!checks.length && counted(checks.length, "final check"),
       !!alone && counted(alone, "answer") + " to an agent",
