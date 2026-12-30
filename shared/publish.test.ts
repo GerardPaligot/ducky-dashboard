@@ -124,7 +124,7 @@ test("Every message that permits a push says not to wait for CI with conflicts",
 
 test("Every message that permits a push names both branches, and pushes only to the one of the code service", () => {
   const remote = "fix/alex/round-total";
-  for (const [name, text] of messages(undefined, remote)) {
+  for (const [name, text] of messages(undefined, undefined, remote)) {
     if (!permitsPush(text.replace(afterPush(), ""))) continue;
     assert.ok(
       text.includes("Push with `git push origin HEAD:refs/heads/" + remote),

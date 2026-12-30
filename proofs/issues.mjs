@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, openDetails } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
 import { openLine, openMore, openTask } from "./lib/page.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -109,6 +110,7 @@ try {
       sent.push([url.pathname, request.postDataJSON()]);
       return route.fulfill({ status: 409, json: { error: "Proof." } });
     }
+    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/changes")
       return route.fulfill({

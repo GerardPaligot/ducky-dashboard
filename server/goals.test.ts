@@ -8,7 +8,7 @@ import { finished, investigating, judges } from "./completions.fixture.ts";
 import { studio } from "./designs.fixture.ts";
 import { ask, keyOf } from "./final.fixture.ts";
 import { answer, go, looks, setAnswerer } from "./unblock.fixture.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { type World } from "./workflows.fixture.ts";
 

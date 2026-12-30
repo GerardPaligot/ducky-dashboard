@@ -381,6 +381,17 @@ for (const { folder, id, name } of agentServices()) {
     assert.ok(["done", "idle"].includes(agent.status));
   });
 
+  test(`${name} lists a tool that Ducky never heard of, or fails`, async () => {
+    const { create, run } = given();
+    assert.deepEqual(await create(run).tools(), [
+      { id: "sample", name: "Sample" },
+    ]);
+    const tool = create(async () => {
+      throw silent();
+    });
+    await assert.rejects(tool.tools());
+  });
+
   test(`${name} is absent without its command, and never empty when it is silent`, async () => {
     const { agentId, create } = given();
     const absent = create(async () => {

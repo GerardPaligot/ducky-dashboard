@@ -6,14 +6,14 @@ Ducky shows your coding agents, tasks and GitHub pull requests on one page. Each
 
 Ducky works only on macOS for now. You need:
 
-| Needed               | Version                              | Tested with                        |
-| -------------------- | ------------------------------------ | ---------------------------------- |
-| macOS                | 13.5 or later                        |                                    |
-| Node.js, with npm    | The one of [.nvmrc](.nvmrc) or later |                                    |
-| Git                  | 2.41 or later                        |                                    |
-| `gh`, signed in      |                                      | 2.103.3                            |
-| Paseo or Orca        |                                      | Paseo 0.23.0, Orca 1.4.322         |
-| Claude Code or Codex |                                      | Claude Code 2.1.356, Codex 0.177.4 |
+| Needed                                       | Version                              | Tested with                        |
+| -------------------------------------------- | ------------------------------------ | ---------------------------------- |
+| macOS                                        | 13.5 or later                        |                                    |
+| Node.js, with npm                            | The one of [.nvmrc](.nvmrc) or later |                                    |
+| Git                                          | 2.41 or later                        |                                    |
+| `gh`, signed in                              |                                      | 2.103.3                            |
+| Paseo or Orca                                |                                      | Paseo 0.23.0, Orca 1.4.322         |
+| A coding agent, such as Claude Code or Codex |                                      | Claude Code 2.1.356, Codex 0.177.4 |
 
 Asana and the [access from other devices](docs/guide.md#use-ducky-from-other-devices) are optional.
 

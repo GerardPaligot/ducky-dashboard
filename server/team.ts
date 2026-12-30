@@ -9,7 +9,8 @@ import {
   type TeamEdit,
   type TeamRequest,
 } from "../shared/schema/team.ts";
-import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
+import { toolName } from "../shared/tool-names.ts";
 import { usesTool } from "../shared/services.ts";
 import { stable, type Places } from "../shared/team.ts";
 import { renameChats } from "./chats.ts";
@@ -91,12 +92,16 @@ function checkSetups({ directory, projects, services }: Context) {
         why: `${name} uses ${tool}, which does not have this project. Add the project to ${tool}, or choose another tool for ${name}.`,
       };
     const list = await accounts(`${id} ${provider}`, () =>
-      readAccounts(orchestrator, provider),
+      readAccounts(services.tools, orchestrator, provider),
     );
     if (!Array.isArray(list))
-      return { why: `${name}: ${list.body.error}`, unsure: true };
+      // Nobody knows more later about a tool that is gone.
+      return {
+        why: `${name}: ${list.body.error}`,
+        ...(list.status !== 409 && { unsure: true as const }),
+      };
     const account = list.find((a) => a.id === settings.account);
-    const what = `${providerNames[provider]} account of ${name}`;
+    const what = `${toolName(settings)} account of ${name}`;
     if (account?.unread)
       return {
         why: `${tool} could not check the ${what}. Try again.`,

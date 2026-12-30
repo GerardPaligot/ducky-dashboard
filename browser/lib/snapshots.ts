@@ -29,6 +29,7 @@ import {
 import { compassEntry, compassNeed } from "./compass.ts";
 import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
 import { lessonEntry } from "./lessonsWork.ts";
+import { toolEntries } from "./missingTools.ts";
 
 const empty: Snapshot = {
   agents: [],
@@ -52,6 +53,7 @@ export const entriesOf = (data: Snapshot) => {
     health,
   } = data;
   return [
+    ...toolEntries(data),
     ...agents.map(agentEntry),
     ...tasks.map(taskEntry),
     ...prs.map(prEntry),

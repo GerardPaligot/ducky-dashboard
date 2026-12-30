@@ -166,7 +166,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     [model],
   );
   assert.equal(
-    (await fetch(origin + "/api/models?orchestrator=paseo&provider=other"))
+    (await fetch(origin + "/api/models?orchestrator=paseo&provider=-other"))
       .status,
     400,
   );
@@ -1816,7 +1816,7 @@ function withOrca() {
     updatedAt: 1_700_000_000_000,
   });
   const tool = createOrca(async (args) => {
-    if (state.down) throw Error("private");
+    if (state.down || args[1] === "installed") throw Error("private");
     if (args[1] === "ps") return { truncated: false, worktrees: rows };
     if (args[0] === "account") return { accounts: [], activeAccountId: null };
     if (args[1] === "list") return { truncated: false, agents: [] };

@@ -20,6 +20,7 @@ export function LaunchNotes({
   problem,
   goOn,
   fork,
+  lacking,
   shared,
   accounts,
   later,
@@ -37,6 +38,8 @@ export function LaunchNotes({
   goOn?: () => void;
   // The work does not accept a pull request from a fork.
   fork: boolean;
+  // Why the tool of one of its agents cannot do the work.
+  lacking?: string;
   // Other agents work in the same worktree.
   shared: boolean;
   // Those that the start uses, as far as Ducky knows them.
@@ -88,6 +91,7 @@ export function LaunchNotes({
         ))}
       <QuotaWarnings accounts={accounts} later={later} />
       {fork && <p role="alert">{forkRefused}</p>}
+      {lacking && <p role="alert">{lacking}</p>}
       {shared && (
         <p>
           Until this agent finishes, do not message the other agents of this

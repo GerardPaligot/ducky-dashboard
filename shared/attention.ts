@@ -81,6 +81,7 @@ export const activityLabels: Record<ActivityKind, string> = {
   "result-ready": "A result needs you",
   "roadmap-attention": "A plan needs you",
   "roadmap-proposed": "Plan to approve",
+  "tool-missing": "Work waits for a tool",
   "workflow-asks": "The Chief of Staff asks you",
   "workflow-merged": "Ducky merged a pull request",
   "workflow-ready": "Ready for you",

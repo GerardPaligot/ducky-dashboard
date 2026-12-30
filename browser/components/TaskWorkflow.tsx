@@ -75,11 +75,13 @@ function stateOf(run: ShownRun, step: ShownRun["steps"][number]) {
     case "review-waiting": {
       const { waiting } = reviews;
       const queue = state.kind === "waiting" ? state.queue : undefined;
-      return queue?.account
-        ? { ...waiting, label: "Waiting for the account" }
-        : ["mac", "project"].includes(queue?.by ?? "")
-          ? { ...waiting, label: "Waiting for room" }
-          : waiting;
+      return queue?.tool
+        ? { ...waiting, label: "Waiting for the tool" }
+        : queue?.account
+          ? { ...waiting, label: "Waiting for the account" }
+          : ["mac", "project"].includes(queue?.by ?? "")
+            ? { ...waiting, label: "Waiting for room" }
+            : waiting;
     }
   }
   // A review in Ducky waits for the owner at this step.

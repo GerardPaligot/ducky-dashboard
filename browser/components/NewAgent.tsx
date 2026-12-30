@@ -25,7 +25,7 @@ import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
-import { type UsedAccount } from "./Quotas.tsx";
+import { usedAccounts } from "./Quotas.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { runFrom, type RunPlace } from "./RunProject.tsx";
 import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
@@ -84,6 +84,7 @@ import { type Action } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { lacksSkill, stepLacksSkill } from "../../shared/skills.ts";
 import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 import { canFollow } from "../../shared/workflows-steps.ts";
@@ -365,6 +366,9 @@ export function NewAgent(props: AgentProps) {
     overview.bots,
     design.on ? designPrompt : undefined,
   );
+  const lacking =
+    (profile && lacksSkill(profile, common)) ||
+    stepLacksSkill({ designer: designing, workflow: next.steps });
   const required =
     (!project && !global.taskId) ||
     (!design.on && lacksInstructions({ ...common, instructions: "" }));
@@ -434,6 +438,7 @@ export function NewAgent(props: AgentProps) {
     [fork, "This work cannot start for a fork."],
     [!reuse && choice.blocked, choice.blocked],
     ...design.reasons,
+    [lacking, "Its tool cannot do this work."],
     [clash, "They need the same tool."],
     [schedule.problem, schedule.problem],
     [required && !instructions.trim(), "Write what it must do."],
@@ -500,25 +505,10 @@ export function NewAgent(props: AgentProps) {
   // Who gets the work, if it has a name.
   const mate = design.on ? design.name : reuse ? existing.name : chosen.name;
   const later = schedule.planning || plan;
-  // The accounts that the start uses. Ducky does not know the one of every agent.
-  const accounts: UsedAccount[] = agent
-    ? agent.account
-      ? [
-          {
-            name: "The account of this agent",
-            ref: { ...agent, account: agent.account },
-          },
-        ]
-      : []
-    : [...(design.on ? [design.designer.choice] : []), choice].flatMap(
-        ({ accounts: { account, orchestrator, provider } }) =>
-          account
-            ? {
-                name: account.name,
-                ref: { orchestrator, provider, account: account.id },
-              }
-            : [],
-      );
+  const accounts = usedAccounts(
+    [...(design.on ? [design.designer.choice] : []), choice],
+    agent,
+  );
   const author = {
     name: chosen.name ?? "The agent",
     picture: (chosen.live ?? picked)?.picture,
@@ -636,6 +626,7 @@ export function NewAgent(props: AgentProps) {
           problem={(!unread && pullProblem) || undefined}
           goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
           fork={!!fork}
+          lacking={lacking}
           shared={!!challenge || (!!worktree.id && !worktree.checking)}
           accounts={accounts}
           later={schedule.planning}

@@ -1,7 +1,7 @@
 import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -219,6 +219,7 @@ export async function world(
             agents: [],
             busy: [],
           }),
+          tools: usualTools,
           accounts: async () => [],
           models: async () => [],
           worktrees: async () => [],

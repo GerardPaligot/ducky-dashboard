@@ -1,4 +1,5 @@
-import { NotStarted, type Orchestrator } from "./index.ts";
+import { NotStarted } from "../refusal.ts";
+import { type Orchestrator } from "./index.ts";
 
 // What a start or a message is about. Each caller has to say it.
 export type About = { taskIds: [string, ...string[]] } | { none: string };

@@ -6,9 +6,11 @@ import {
   type OrchestratorId,
   type Provider,
 } from "../../../shared/schema/tools.ts";
+import { goneTool } from "../../../shared/tool-names.ts";
 import { known } from "../data/accounts.ts";
 import { android } from "../data/projects.ts";
-import { type Call, type Route } from "../route.ts";
+import { tools } from "../data/tools.ts";
+import { Refusal, type Call, type Route } from "../route.ts";
 import { changed } from "../state.ts";
 
 const place = (
@@ -29,6 +31,12 @@ export const accounts: Route[] = [
     answer({ query }): AccountChoices {
       const orchestrator = query.get("orchestrator") as OrchestratorId;
       const provider = query.get("provider") as Provider;
+      const tool = tools[orchestrator].find((t) => t.id === provider);
+      if (!tool || tool.problem)
+        throw new Refusal(
+          409,
+          tool?.problem ?? goneTool({ orchestrator, provider }),
+        );
       // A run always starts in the same project here.
       const sourceId =
         query.get("project") ?? (query.has("run") ? android : undefined);

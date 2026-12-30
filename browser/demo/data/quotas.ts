@@ -41,6 +41,13 @@ const accounts: Quota[] = [
       { kind: "session", used: 38, resetsAt: soon(140) },
       { kind: "week", used: 54, resetsAt: soon(3 * day) },
     ],
+    // Only for these models.
+    groups: [
+      {
+        name: "Fable",
+        windows: [{ kind: "week", used: 61, resetsAt: soon(3 * day) }],
+      },
+    ],
   },
   {
     ...busy,

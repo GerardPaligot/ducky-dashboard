@@ -1,43 +1,56 @@
 import { accountFor } from "../shared/launch.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
-import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
+import { toolName } from "../shared/tool-names.ts";
 import { type ToolReads } from "./orchestrators/guarded.ts";
-import { type Projects } from "./services.ts";
+import { type Projects, type Services } from "./services.ts";
 
 type Failure = { status: number; body: { error: string } };
 
+// The reason when its tool cannot start there now.
 export async function readAccounts(
+  tools: Services["tools"],
   orchestrator: ToolReads,
   provider: GlobalRequest["provider"],
 ): Promise<AccountChoices["accounts"] | Failure> {
-  const accounts = await orchestrator.accounts(provider).catch(() => null);
+  const ref = { orchestrator: orchestrator.id, provider };
+  const read = () => orchestrator.accounts(provider).catch(() => null);
+  const refreshed = tools?.refresh(orchestrator.id);
+  // Both at once when the last list has this tool. Else the list can spare the accounts.
+  const early = tools?.offers(ref) ? read() : undefined;
+  await refreshed;
+  const missing = tools?.missing(ref);
+  if (missing) return { status: 409, body: { error: missing } };
+  const accounts = await (early ?? read());
   return (
     accounts ?? {
       status: 502,
       body: {
-        error: `Ducky could not read the ${providerNames[provider]} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
+        error: `Ducky could not read the ${toolName(ref)} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
       },
     }
   );
 }
 
 export async function chooseAccount(
+  tools: Services["tools"],
   orchestrator: ToolReads,
   projects: Projects,
   sourceId: string,
   request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
-  // A planned start tries again when the tool could not check the account.
+  // A planned start tries again when the tool is gone or could not check the account.
   planned = false,
 ): Promise<string | Failure> {
-  const accounts = await readAccounts(orchestrator, request.provider);
-  if (!Array.isArray(accounts)) return accounts;
+  const accounts = await readAccounts(tools, orchestrator, request.provider);
+  if (!Array.isArray(accounts))
+    return planned ? { ...accounts, status: 502 } : accounts;
   const wanted = accounts.find((a) => a.id === request.account);
   if (planned && wanted?.unread)
     return {
       status: 502,
       body: {
-        error: `${orchestratorNames[orchestrator.id]} could not check this ${providerNames[request.provider]} account. Try again.`,
+        error: `${orchestratorNames[orchestrator.id]} could not check this ${toolName(request)} account. Try again.`,
       },
     };
   const preferred = projects.preferredAccount(sourceId, request);
@@ -45,7 +58,7 @@ export async function chooseAccount(
     accountFor({ accounts, preferred }, request.account)?.id ?? {
       status: 409,
       body: {
-        error: `Choose a ${providerNames[request.provider]} account that is signed in.`,
+        error: `Choose a ${toolName(request)} account that is signed in.`,
       },
     }
   );

@@ -647,6 +647,7 @@ export function createSnapshots(
       limits: limits.get(),
       points: services.limits.status(),
       ways: services.ways?.(),
+      toolNames: stores.toolList.names(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),

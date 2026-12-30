@@ -1,5 +1,5 @@
 import { justLaunched } from "../shared/launch.ts";
-import { hasRested } from "../shared/launches.ts";
+import { hasRested, openedTerminal } from "../shared/launches.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import {
   orchestratorNames,
@@ -27,6 +27,8 @@ export function createTurns(services: Services, stores: Stores) {
     before?: boolean,
   ): Promise<Turn> {
     if (!record) return { kind: "none" };
+    if (record.terminal)
+      return { kind: "lost", reason: openedTerminal(record.orchestrator) };
     const { agentId, createdAt, existingAgentId, orchestrator } = record;
     const tool = orchestratorNames[orchestrator];
     const working = (note?: string): Turn => ({ kind: "working", note });

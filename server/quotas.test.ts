@@ -1,10 +1,14 @@
 import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
+  type Quota,
   type QuotaLimit,
   type Quotas,
   type QuotaWindow,
@@ -24,6 +28,7 @@ import { leadWorld, step } from "./roadmaps.fixture.ts";
 import { createSlots } from "./slots.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { openStores } from "./storage/index.ts";
+import { openQuotas } from "./storage/quotas.ts";
 import {
   automatic,
   minute,
@@ -678,4 +683,77 @@ test("The log and the page say that a tool failed, and nothing of its answer", a
   await reader.refresh();
   assert.deepEqual(reader.show().errors, {});
   stores.close();
+});
+
+test("The limit of one model holds back only the starts that can use it", async (t) => {
+  const w = await world(t, automatic);
+  w.state.models = ["claude-fable-5-2", "claude-opus-5-5"].map((id) => ({
+    ...{ id, model: id, thinkingOptionIds: [] },
+  }));
+  const resetsAt = new Date(Date.now() + 60 * minute).toISOString();
+  w.state.quotas.paseo = [
+    {
+      ...{ provider: "codex", account: "codex", at: new Date().toISOString() },
+      windows: [{ kind: "week", used: 10, resetsAt }],
+      groups: [
+        { name: "Fable", windows: [{ kind: "week", used: 100, resetsAt }] },
+      ],
+    },
+  ];
+  await w.limit({ type: "mac", running: 1 });
+  const planOf = (model?: string) =>
+    w.plan("before", {
+      ...w.approved({ bot: undefined, model, taskId: w.addTask() }),
+      workflow: undefined,
+    });
+  const waiting = [await planOf("claude-fable-5-2"), await planOf()];
+  const opus = await planOf("claude-opus-5-5");
+  w.end("before");
+  await look(w);
+  await look(w);
+  for (const request of waiting) {
+    const { note: reason, queue } = await waitOf(w, request);
+    assert.equal(
+      reason,
+      "The Codex account in Paseo used 100% of its limit for the week (Fable).",
+    );
+    assert.equal(queue!.account!.model, request.model);
+  }
+  assert.ok(isStarted(w, opus));
+});
+
+test("The numbers of an older release are copied once, and its table stays as it is", () => {
+  const path = join(folder("account-use"), "ducky.sqlite");
+  const old = new DatabaseSync(path);
+  const at = new Date().toISOString();
+  const of = (account: string): Quota => ({
+    ...{ orchestrator: "orca", provider: "codex", account, at },
+    windows: [{ kind: "week", used: 5 }],
+  });
+  old.exec(
+    "CREATE TABLE quotas (account TEXT PRIMARY KEY, at TEXT NOT NULL, record TEXT NOT NULL) STRICT",
+  );
+  const add = old.prepare("INSERT INTO quotas VALUES (?,?,?)");
+  add.run("orca/codex/one", at, JSON.stringify(of("one")));
+  const known = () => {
+    const store = openQuotas(path);
+    const { accounts } = store.get();
+    return { accounts: accounts.map((a) => a.account), store };
+  };
+  const first = known();
+  assert.deepEqual(first.accounts, ["one"]);
+  first.store.remember([{ ...of("two"), provider: "sample" }]);
+  first.store.close();
+  add.run("orca/codex/three", at, JSON.stringify(of("three")));
+  const second = known();
+  assert.deepEqual(second.accounts, ["one", "two"]);
+  second.store.close();
+  assert.deepEqual(
+    old
+      .prepare("SELECT account FROM quotas ORDER BY account")
+      .all()
+      .map((row) => row.account),
+    ["orca/codex/one", "orca/codex/three"],
+  );
+  old.close();
 });

@@ -22,7 +22,15 @@ export async function counting(
   const f = recordHome();
   const state = {
     // By the ID of the agent. Its conversation has the same ID.
-    known: new Map<string, { parentId?: string; sessions?: string[] }>(),
+    known: new Map<
+      string,
+      {
+        parentId?: string;
+        provider?: string;
+        sessions?: string[];
+        also?: string;
+      }
+    >(),
     broken: false,
     // Those that the tool knows, and not where their conversation is.
     unread: new Set<string>(),
@@ -38,9 +46,13 @@ export async function counting(
       const found = state.known.get(agentId);
       if (found && state.unread.has(agentId))
         return [{ agentId, unread: true }];
-      return found
-        ? [{ agentId, provider: "claude", sessions: [agentId], ...found }]
-        : [];
+      if (!found) return [];
+      const { also, ...more } = found;
+      return [
+        { agentId, provider: "claude", sessions: [agentId], ...more },
+        // The tool that it changed to, whose conversations have no name.
+        ...(also ? [{ agentId, provider: also, sessions: [] }] : []),
+      ];
     });
   };
   w.services.records = openRecords(f.home);

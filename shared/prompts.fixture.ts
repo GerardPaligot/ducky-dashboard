@@ -40,7 +40,11 @@ export const lists: { name: string; tasks: TaskSource; taskId: string }[] = [
 
 // Every message that Ducky can send to an agent, by name. `remote` is the name of the branch
 // on the code service, when it is not the one of this Mac.
-export function messages({ taskId, tasks } = lists[0], remote?: string) {
+export function messages(
+  { taskId, tasks } = lists[0],
+  provider: LaunchRequest["provider"] = "codex",
+  remote?: string,
+) {
   const uuid = "11111111-1111-4111-8111-111111111111";
   const revision = "a".repeat(40);
   const url = "https://github.com/example/app/pull/13";
@@ -82,7 +86,7 @@ export function messages({ taskId, tasks } = lists[0], remote?: string) {
         );
       continue;
     }
-    const base = { profile, provider: "codex" as const, instructions: "" };
+    const base = { profile, provider, instructions: "" };
     const launch = (more: Partial<LaunchRequest>, undecided?: boolean) =>
       launchPrompt(
         {

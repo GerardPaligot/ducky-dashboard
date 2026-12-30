@@ -13,6 +13,7 @@ import {
   GitPullRequest,
   GraduationCap,
   ListOrdered,
+  PlugZap,
   Workflow,
 } from "lucide-react";
 import { useContext } from "react";
@@ -89,14 +90,16 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
             ? describeCompletion(entry.value).reason
             : entry.kind === "Branch"
               ? sinceText(entry.value)
-              : entry.kind === "Lesson"
-                ? lessonNeed(entry.value)?.detail
-                : entry.kind === "Compass"
-                  ? compassNeed(entry.value)?.detail
-                  : entry.kind === "Garden"
-                    ? entry.value.need?.detail
-                    : entry.kind === "Roadmap" &&
-                      roadmapNeed(entry.value)?.detail;
+              : entry.kind === "Tool"
+                ? entry.value.detail
+                : entry.kind === "Lesson"
+                  ? lessonNeed(entry.value)?.detail
+                  : entry.kind === "Compass"
+                    ? compassNeed(entry.value)?.detail
+                    : entry.kind === "Garden"
+                      ? entry.value.need?.detail
+                      : entry.kind === "Roadmap" &&
+                        roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -132,11 +135,13 @@ export function Attention({
                           ? GraduationCap
                           : entry.kind === "Compass"
                             ? Compass
-                            : entry.kind === "Garden"
-                              ? Sprout
-                              : entry.kind === "Branch"
-                                ? GitBranch
-                                : GitPullRequest;
+                            : entry.kind === "Tool"
+                              ? PlugZap
+                              : entry.kind === "Garden"
+                                ? Sprout
+                                : entry.kind === "Branch"
+                                  ? GitBranch
+                                  : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -180,6 +185,8 @@ function cardLabel(entry: Entry, data: Snapshot) {
   )
     return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind === "Branch") return entry.value.repository;
+  if (entry.kind === "Tool")
+    return orchestratorNames[entry.value.tool.orchestrator];
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber

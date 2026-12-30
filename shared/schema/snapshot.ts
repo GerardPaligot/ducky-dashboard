@@ -153,6 +153,8 @@ export const snapshot = z.object({
   // How Ducky asks each service that can have a launcher, by its folder. Only the overview has
   // them.
   ways: z.record(text, way).optional(),
+  // The names of the tools, by orchestrator and by ID. Only the overview has them.
+  toolNames: z.record(text, z.record(text, text)).optional(),
   // Those that the owner saved, and those of the tasks. Only the overview has them.
   workflows: shownWorkflows.optional(),
 });

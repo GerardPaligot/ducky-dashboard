@@ -8,7 +8,7 @@ import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
-import { provider } from "../shared/schema/tools.ts";
+import { providerOf } from "../shared/tool-names.ts";
 import { expandHome } from "./config.ts";
 import { hashOf } from "./leads.ts";
 import { uncheckedTools } from "./messages.ts";
@@ -127,17 +127,17 @@ export async function findAuthor(
 // matter who else works in their worktree.
 export const readyTalks = async (catalog: Catalog, sourceId: string) =>
   (await describeAgents(catalog, sourceId)).flatMap((agent) => {
-    const { data } = provider.safeParse(agent.provider.split("/")[0]);
-    return data && agent.talk && !["running", "waiting"].includes(agent.status)
-      ? [{ ...agent, provider: data }]
+    const tool = providerOf(agent);
+    return tool && agent.talk && !["running", "waiting"].includes(agent.status)
+      ? [{ ...agent, provider: tool }]
       : [];
   });
 
 // The agents that wait for an answer inside their turn.
 export const askingAgents = async (catalog: Catalog, sourceId: string) =>
   (await describeAgents(catalog, sourceId)).flatMap((agent) => {
-    const { data } = provider.safeParse(agent.provider.split("/")[0]);
-    return data && agent.status === "waiting"
-      ? [{ ...agent, provider: data }]
+    const tool = providerOf(agent);
+    return tool && agent.status === "waiting"
+      ? [{ ...agent, provider: tool }]
       : [];
   });

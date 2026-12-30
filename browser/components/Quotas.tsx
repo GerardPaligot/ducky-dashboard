@@ -1,8 +1,10 @@
+import { Fragment } from "react";
 import {
   accountKey,
   overQuota,
   quotaOf,
   windowNames,
+  windowsOf,
 } from "../../shared/quotas.ts";
 import { firstLimits } from "../../shared/limits.ts";
 import { type Queue } from "../../shared/schema/limits.ts";
@@ -11,12 +13,14 @@ import {
   type Quota,
   type QuotaLimit,
 } from "../../shared/schema/quotas.ts";
-import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useLimitChange } from "../lib/limits.ts";
 import { useQuotas, whenText } from "../lib/quotas.ts";
 import { ago } from "../lib/work.ts";
 import { useAccountName } from "./Accounts.tsx";
+import { type AgentChoice } from "./AgentFields.tsx";
 
 // An older number says its age.
 const fresh = 5 * 60_000;
@@ -26,32 +30,52 @@ const silent = ({ orchestrator }: AccountRef) =>
   orchestratorNames[orchestrator] + " does not say when it starts again";
 
 // What an account used in each window, and when each one starts again.
-function Windows({ quota, limit }: { quota: Quota; limit: QuotaLimit }) {
+function Windows({
+  model,
+  quota,
+  limit,
+}: {
+  // The one of a start. Without it, the limits of every group of models show.
+  model?: string;
+  quota: Quota;
+  limit: QuotaLimit;
+}) {
   const now = Date.now();
   return (
     <>
       <ul className="quota-windows">
-        {quota.windows.map((w) => {
-          const { kind, resetsAt, used } = w;
+        {windowsOf(quota, model).map((w, i, all) => {
+          const { group, kind, resetsAt, used } = w;
           const holds = (used: number, limit: QuotaLimit) =>
-            overQuota({ ...quota, windows: [{ ...w, used }] }, limit, now);
+            overQuota(
+              { ...quota, groups: undefined, windows: [{ ...w, used }] },
+              limit,
+              now,
+            );
           const over = holds(used, limit);
           // Even all of it would hold nothing, so its number is about the time before.
           const past = !holds(100, 100);
           const percent = Math.floor(used);
           return (
-            <li key={kind} className={over && "over"}>
-              <span>{windowNames[kind]}</span>
-              <i aria-hidden>
-                <i style={{ width: past ? 0 : Math.min(percent, 100) + "%" }} />
-              </i>
-              <b>{past ? "No number" : percent + "%"}</b>
-              <small>
-                {resetsAt
-                  ? `${past ? "Started" : "Starts"} again ${whenText(resetsAt)}`
-                  : !past && silent(quota)}
-              </small>
-            </li>
+            <Fragment key={[group, kind].join(" ")}>
+              {group && group !== all[i - 1]?.group && (
+                <li className="quota-group">{group}</li>
+              )}
+              <li className={over && "over"}>
+                <span>{windowNames[kind]}</span>
+                <i aria-hidden>
+                  <i
+                    style={{ width: past ? 0 : Math.min(percent, 100) + "%" }}
+                  />
+                </i>
+                <b>{past ? "No number" : percent + "%"}</b>
+                <small>
+                  {resetsAt
+                    ? `${past ? "Started" : "Starts"} again ${whenText(resetsAt)}`
+                    : !past && silent(quota)}
+                </small>
+              </li>
+            </Fragment>
           );
         })}
       </ul>
@@ -65,7 +89,13 @@ function Windows({ quota, limit }: { quota: Quota; limit: QuotaLimit }) {
 const useLimit = () => (useDucky().data.limits ?? firstLimits).account;
 
 // The same for the account of a form. Nothing when its tool gives no number.
-export function AccountUse({ account }: { account: AccountRef }) {
+export function AccountUse({
+  account,
+  model,
+}: {
+  account: AccountRef;
+  model?: string;
+}) {
   const { data, isError } = useQuotas();
   const limit = useLimit();
   const quota = quotaOf(data, account);
@@ -75,12 +105,44 @@ export function AccountUse({ account }: { account: AccountRef }) {
     ) : null;
   return (
     <div className="account-use">
-      <Windows quota={quota} limit={limit} />
+      <Windows model={model} quota={quota} limit={limit} />
     </div>
   );
 }
 
-export type UsedAccount = { ref: AccountRef; name: string };
+export type UsedAccount = {
+  ref: AccountRef & { model?: string };
+  name: string;
+};
+
+// The accounts that a start uses. Ducky does not know the one of every agent.
+export function usedAccounts(
+  choices: AgentChoice[],
+  // The agent that exists and gets the work instead.
+  agent?: Omit<AccountRef, "account"> & { account?: string },
+): UsedAccount[] {
+  if (agent)
+    return agent.account
+      ? [
+          {
+            name: "The account of this agent",
+            ref: { ...agent, account: agent.account },
+          },
+        ]
+      : [];
+  return choices.flatMap(
+    ({ accounts: { account, orchestrator, provider }, value }) =>
+      account
+        ? {
+            name: account.name,
+            ref: {
+              ...{ orchestrator, provider, account: account.id },
+              model: value.model,
+            },
+          }
+        : [],
+  );
+}
 
 // Warns about the accounts of a start that are over the limit. The owner still decides.
 export function QuotaWarnings({
@@ -94,15 +156,21 @@ export function QuotaWarnings({
   const { data } = useQuotas();
   const limit = useLimit();
   if (!data) return null;
-  // A designer and a builder can have the same one.
-  const once = new Map(accounts.map((used) => [accountKey(used.ref), used]));
+  // A designer and a builder can have the same one, with the same model.
+  const once = new Map(
+    accounts.map((used) => [
+      [accountKey(used.ref), used.ref.model].join(" "),
+      used,
+    ]),
+  );
   return [...once].map(([key, { ref, name }]) => {
-    const over = overQuota(quotaOf(data, ref), limit);
+    const over = overQuota(quotaOf(data, ref), limit, undefined, ref.model);
     return (
       over && (
         <p key={key} className="waiting" role="status">
           {name} used {Math.floor(over.used)}% of its limit for the{" "}
-          {windowNames[over.kind].toLowerCase()}, and planned work waits from{" "}
+          {windowNames[over.kind].toLowerCase()}
+          {over.group && ` (${over.group})`}, and planned work waits from{" "}
           {limit}%.{" "}
           {later
             ? "If this is still so when it can start, it waits for the reset."
@@ -118,24 +186,44 @@ export function QuotaWarnings({
 
 // When a start that waits for its account goes on. The reason is before it.
 export const GoesOn = ({ queue }: { queue?: Queue }) =>
-  queue?.account && (
-    <>
-      {queue.account.until
-        ? `It goes on by itself after the reset, ${whenText(queue.account.until)}.`
-        : `${silent(queue.account)}. It goes on by itself once the account is under the limit.`}{" "}
-    </>
+  queue?.tool ? (
+    <>It goes on by itself once the tool is back. </>
+  ) : (
+    queue?.account && (
+      <>
+        {queue.account.until
+          ? `It goes on by itself after the reset, ${whenText(queue.account.until)}.`
+          : `${silent(queue.account)}. It goes on by itself once the account is under the limit.`}{" "}
+      </>
+    )
   );
 
-function Account({ quota, limit }: { quota: Quota; limit: QuotaLimit }) {
-  const { orchestrator, provider } = quota;
-  const { name, problem } = useAccountName(quota);
+function Account({
+  account,
+  quota,
+  limit,
+}: {
+  account: AccountRef;
+  // Absent when its tool never gave a number.
+  quota?: Quota;
+  limit: QuotaLimit;
+}) {
+  const { orchestrator, provider } = account;
+  const { name, problem } = useAccountName(account);
   return (
     <div className="quota-account">
       <b>{name ?? problem}</b>{" "}
       <small>
-        {providerNames[provider]} · {orchestratorNames[orchestrator]}
+        {toolName({ orchestrator, provider })} ·{" "}
+        {orchestratorNames[orchestrator]}
       </small>
-      <Windows quota={quota} limit={limit} />
+      {quota ? (
+        <Windows quota={quota} limit={limit} />
+      ) : (
+        <p>
+          <small>Unknown</small>
+        </p>
+      )}
     </div>
   );
 }
@@ -146,6 +234,7 @@ const choices = Array.from({ length: 11 }, (_, i) => 50 + i * 5);
 export function QuotaSettings() {
   const { data, error, refetch } = useQuotas();
   const { act, error: refused, limits } = useLimitChange();
+  const { bots = [] } = useDucky().data;
   if (!data)
     return error ? (
       <p role="alert" className="mt-6">
@@ -158,6 +247,15 @@ export function QuotaSettings() {
       <p className="muted mt-6">Reading what the accounts used…</p>
     );
   const limit = limits.account;
+  // Also those of the bots, whose tool can say nothing.
+  const accounts = new Map(
+    [
+      ...data.accounts,
+      ...bots.flatMap(({ settings: { orchestrator, provider, account } }) =>
+        account ? { orchestrator, provider, account } : [],
+      ),
+    ].map((ref): [string, AccountRef] => [accountKey(ref), ref]),
+  );
   return (
     <section>
       <h2>Accounts</h2>
@@ -188,8 +286,13 @@ export function QuotaSettings() {
             waits.
           </small>
         </div>
-        {data.accounts.map((quota) => (
-          <Account key={accountKey(quota)} quota={quota} limit={limit} />
+        {[...accounts].map(([key, account]) => (
+          <Account
+            key={key}
+            account={account}
+            quota={quotaOf(data, account)}
+            limit={limit}
+          />
         ))}
       </div>
       {Object.entries(data.errors ?? {}).map(([tool, reason]) => (

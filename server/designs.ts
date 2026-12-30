@@ -344,16 +344,16 @@ export function createDesigns(
   function decisionsOf(
     design: Design,
     state: DesignState,
-  ): Pick<ShownDesign, "byLead" | "decides" | "note" | "starting"> {
+  ): Pick<ShownDesign, "byLead" | "decides" | "note" | "queue" | "starting"> {
     const { checks, end, hold } = design;
-    const note = hold?.note;
+    const held = { note: hold?.note, queue: hold?.queue };
     if (
       state.kind !== "working" &&
       state.kind !== "review" &&
       state.kind !== "missing"
     )
       return {
-        note,
+        ...held,
         byLead: (end?.kind === "approved" && end.by === "lead") || undefined,
       };
     const sourceId = projects
@@ -367,7 +367,7 @@ export function createDesigns(
     return next.kind === "you"
       ? { decides: "you" }
       : {
-          ...{ decides: "lead", note },
+          ...{ decides: "lead", ...held },
           starting: next.kind === "start" || undefined,
         };
   }

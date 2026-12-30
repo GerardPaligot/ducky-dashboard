@@ -50,11 +50,12 @@ import { type GlobalRequest } from "./schema/runs.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
   orchestratorNames,
-  provider,
   type OrchestratorId,
   type Provider,
 } from "./schema/tools.ts";
+import { providerOf } from "./tool-names.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
+import { openingOf } from "./skills.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { codeName, codeOf, tasksOf } from "../services/index.ts";
@@ -107,14 +108,6 @@ export const reviews: ProfileId[] = profiles
 export const launchName = (profile: ProfileId) =>
   profile === "challenger" ? "interrogate" : profile;
 
-// The uses that start with a skill of dstack.
-const skills: Partial<Record<ProfileId, string>> = {
-  auto: "auto",
-  "perf-improver": "auto",
-  architect: "architect",
-  challenger: "interrogate",
-};
-
 function profilePrompt(
   {
     profile,
@@ -125,9 +118,9 @@ function profilePrompt(
   // Ducky takes the findings, so the others need not read them in the answer.
   inDucky = false,
 ) {
-  const skill = skills[profile];
+  const opening = openingOf(profile, provider);
   return [
-    skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
+    opening.kind === "skill" && opening.text,
     description,
     canPost(profile) && !comments && !inDucky && "Report findings locally.",
   ]
@@ -348,9 +341,9 @@ export function eligibleAgents(
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return [];
   return data.agents.flatMap((agent) => {
-    const parsed = provider.safeParse(agent.provider.split("/")[0]);
+    const tool = providerOf(agent);
     if (
-      !parsed.success ||
+      !tool ||
       !id.safeParse(agent.id).success ||
       !agent.workspace ||
       !!agent.chat ||
@@ -367,7 +360,7 @@ export function eligibleAgents(
       occupied(data, agent.workspace.id)
     )
       return [];
-    return [{ ...agent, provider: parsed.data }];
+    return [{ ...agent, provider: tool }];
   });
 }
 
@@ -694,7 +687,7 @@ export function launchPrompt(
               buildMethod(
                 project?.repository,
                 design.kind === "follow",
-                !!skills[request.profile],
+                openingOf(request.profile, request.provider).kind === "skill",
               ),
             evaluatesIdea(request.profile) && ideaMethod,
             performanceMethod(request.profile, code),

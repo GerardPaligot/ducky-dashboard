@@ -23,6 +23,7 @@ export { garden } from "./Garden.tsx";
 export { idea } from "./Idea.tsx";
 export { launch } from "./Launch.tsx";
 export { lesson } from "./Lesson.tsx";
+export { missingTool } from "./MissingTool.tsx";
 export { refuseRoadmap } from "./RefuseRoadmap.tsx";
 export { removeProject } from "./RemoveProject.tsx";
 export { roadmapPrompts } from "./RoadmapPrompts.tsx";

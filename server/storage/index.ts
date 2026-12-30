@@ -33,6 +33,7 @@ import { openScreenshots } from "./screenshots.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
 import { openTeam } from "./team.ts";
+import { openToolList } from "./tool-list.ts";
 import { openTools } from "./tools.ts";
 import { openWorkflows } from "./workflows.ts";
 import { openWritten } from "./written.ts";
@@ -77,6 +78,7 @@ export function openStores(dbPath?: string) {
     stars: openStars(path),
     talks: openTalks(path),
     team: openTeam(path),
+    toolList: openToolList(path),
     tools: openTools(path),
     workflows: openWorkflows(path),
     written: openWritten(path),

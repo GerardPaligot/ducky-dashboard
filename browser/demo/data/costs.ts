@@ -29,6 +29,7 @@ export interface Work {
   cost?: Cost;
 }
 
+// Ducky cannot read what the agents of another tool used.
 export const modelOf: Record<Provider, string> = {
   claude: "claude-sonnet-5-6",
   codex: "gpt-6.2-sol",

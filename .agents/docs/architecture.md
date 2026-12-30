@@ -135,6 +135,7 @@ Ducky uses a service for a role. The three roles are **agents**, **tasks** and *
 - `services/<folder>/server.ts` is the half that runs commands. `server/sources/roles.ts` has its contract, except for the agents, where it is `Orchestrator` in `server/orchestrators/index.ts`. The page never loads this half.
 - `services/index.ts` is the only list. Its functions find the service: `tasksOf` and `codeOf` by the form of an ID, `tasksIn` by the list of a project, `toolOf` by an agent tool.
 - `services/none/` answers for a role that [a project does not have](flows/alone.md). It is not in this list, because it is no service.
+- A **tool** is what an agent runs in, such as Claude or Codex, and its ID is a `provider`. Paseo and Orca say which ones they have, so [the code has no list of them](flows/launch.md#the-tool).
 - What only some services can do is an optional part of the contract, such as `completes` or `stop`. The page asks if the part is there. It never compares a name.
 - `services/names.test.ts` fails when a file of `browser/`, `server/` or `shared/` names a service, reads its addresses, starts its command or compares its ID. The tests, their data and the demo are free to. The list `allowed` in this test says which other files may, and why.
 
