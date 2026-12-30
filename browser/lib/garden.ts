@@ -220,7 +220,7 @@ export function withGarden(data: Snapshot, request: GardenRequest): Snapshot {
 export function gardenNotice(request: GardenRequest) {
   switch (request.type) {
     case "look":
-      return "The Gardener looks at the project";
+      return "The Gardener starts";
     case "starts":
       return request.after === null
         ? "It looks only when you ask"

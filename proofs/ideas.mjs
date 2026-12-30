@@ -4,6 +4,7 @@ import { askIdea } from "../shared/ideas.ts";
 import { chatRequest } from "../shared/schema/chats.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { viewsOf } from "./lib/views.mjs";
 
@@ -83,6 +84,8 @@ await proveDemo(async (demo) => {
   await narrow();
   await button("Create a bot").click();
   await button("Create bot").click();
+  // The form of the bot leaves once the bot is saved.
+  await start.waitFor();
   assert.equal(await field.inputValue(), "Sort the notes by date");
   await wide();
   await views("start");
@@ -144,18 +147,32 @@ await prove(async (tools) => {
   await visit();
   await field.fill("  Show the price  ");
   await send.dblclick();
-  await says(
-    "Ducky gave no answer, so your message may have arrived. Try again here. This does not send it twice.",
-  );
+  // The form closes at the click, and the note below the conversations says what failed.
+  await dialog.waitFor({ state: "hidden" });
+  const note = noteIn(map);
+  await note.getByText("Ducky gave no answer about Guide").waitFor();
+  await tryAgain(page);
+  await says("Try again here. This does not send it twice.");
+  assert.equal(await field.inputValue(), "  Show the price  ");
   assert(await field.isDisabled());
   assert.equal(requests.length, 1);
   await views("no-answer");
   const sent = (status) => ({
     json: { assignment: { status, orchestrator: "paseo" } },
   });
+  // Ducky knows the ID of a message that it could not confirm, so the next one gets another.
+  synthetic.assignments = [
+    {
+      ...{ requestId: requests[0].id, projectId, botId: guide.id },
+      ...{ profile: "project-chat", orchestrator: "paseo", provider: "codex" },
+      ...{ status: "uncertain", createdAt: new Date().toISOString() },
+    },
+  ];
   answers.push(sent("uncertain"));
   await button("Try again").click();
-  await toast("Not confirmed. Look in Paseo before you send it again.");
+  await note
+    .getByText("Not confirmed. Look in Paseo before you send it again.")
+    .waitFor();
   assert.deepEqual(requests[0], requests[1]);
   const instructions = askIdea("Show the price");
   const { id, ...asked } = requests[0];
@@ -164,12 +181,15 @@ await prove(async (tools) => {
     prompt: chatMessage(project, { bot: guide, instructions }, false),
   });
 
-  // A refusal says why, and keeps the words too.
+  // Once the owner looked, another message can go. A refusal says why, and keeps the words.
+  await note.getByRole("button", { name: /^Close/ }).click();
   await opens.click();
   assert.equal(await field.inputValue(), "  Show the price  ");
   answers.push({ status: 409, json: { error: "These words are there." } });
   await send.click();
-  await says("These words are there.");
+  await note.getByText("These words are there.").waitFor();
+  await tryAgain(page);
+  assert.equal(await field.inputValue(), "  Show the price  ");
   assert.notEqual(requests[2].id, id);
   assert(await field.isEnabled());
   answers.push(sent("started"));

@@ -8,7 +8,7 @@ import { workflowIn } from "./lib/workflow.mjs";
 
 // A message can arrive just as the timer of the one before ends, when React has not
 // shown it yet. It must stay.
-await prove(async ({ page, base, map }) => {
+await prove(async ({ page, base, map, dialog, button }) => {
   const synthetic = await answerOverview(page);
   Object.assign(synthetic, {
     ...{ bots: [bot(teamId, "Writer")], limits: { running: 3, projects: [] } },
@@ -18,7 +18,7 @@ await prove(async ({ page, base, map }) => {
       saved: [{ sourceId: teamId, on: true, openPR: true }],
     },
   });
-  for (const path of ["limits", "workflows"])
+  for (const path of ["limits", "bots"])
     await page.route("**/api/" + path, (route) =>
       route.fulfill({ json: { ok: true } }),
     );
@@ -62,13 +62,17 @@ await prove(async ({ page, base, map }) => {
   await reviewers.selectOption("2");
   await later(toast.getByText("Limit saved"));
 
+  await map.getByRole("button", { name: /^Writer/ }).click();
+  await button("Change").click();
+  await dialog.getByLabel("Name").fill("Author");
+  assert.equal(await toast.innerText(), "Limit saved");
   await page.evaluate(() => window.hold());
   const reread = page.waitForRequest("**/api/snapshot");
-  await map.getByRole("switch", { name: /^Use this workflow/ }).click();
+  await button("Save bot").click();
   // The page asked for the message just before it reads the overview again.
   await reread;
   assert.equal(await toast.innerText(), "Limit saved");
   assert(await page.evaluate(() => window.endAndDraw()));
-  await toast.getByText("Workflow saved").waitFor();
+  await toast.getByText("Bot saved").waitFor();
   await later(toast, { state: "hidden" });
 });

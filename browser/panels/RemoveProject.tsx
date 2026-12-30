@@ -1,10 +1,10 @@
+import { FormNote } from "../components/ClickNotes.tsx";
+import { ActButton, Reason } from "../components/ui.tsx";
+import { onProject, useClick, useOff } from "../lib/clicking.ts";
+import { useForm } from "../lib/forms.ts";
 import { agentServices, codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { useMutation } from "@tanstack/react-query";
-import { holding } from "../lib/client.ts";
-import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSaved } from "../lib/saved.ts";
 import { linkOf } from "../../shared/follow.ts";
@@ -13,22 +13,12 @@ import { type SourceProject } from "../../shared/schema/projects.ts";
 type Props = { source: Pick<SourceProject, "id" | "name"> };
 
 function RemoveProject({ source: { id, name } }: Props) {
-  const { close, data, finish, notify, report } = useDucky();
-  const gone = useGone();
+  const { close, data, finish } = useDucky();
   const saved = useSaved();
-  const removing = useMutation({
-    mutationKey: holding("remove-project"),
-    mutationFn: () => send("/api/projects/remove", { sourceId: id }),
-    async onSuccess() {
-      await saved();
-      if (!gone.current) finish();
-      report("Removed " + name);
-    },
-    onError(error) {
-      if (gone.current) notify(error.message, true);
-    },
-  });
-  const busy = removing.isPending;
+  const act = useClick();
+  const form = useForm();
+  const on = onProject(id);
+  const off = useOff(on);
   // The page shows the projects of a folder, and not its own name.
   const linked = [...(data.projects ?? []), ...(data.unavailable ?? [])].filter(
     (p) => p.sourceId === id,
@@ -36,6 +26,7 @@ function RemoveProject({ source: { id, name } }: Props) {
   return (
     <>
       <Dialog.Title>Remove {name} from Ducky?</Dialog.Title>
+      <FormNote />
       <p>{id}</p>
       {linked.length > 0 && (
         <>
@@ -68,25 +59,35 @@ function RemoveProject({ source: { id, name } }: Props) {
         {linkOf(data, id) &&
           " It does not follow My team any more, until you choose it again."}
       </p>
-      {removing.isError && (
-        <p role="alert" className="failed">
-          {removing.error.message}
-        </p>
-      )}
+      <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={busy} onClick={close}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={busy}
-          onClick={() => removing.mutate()}
+          off={off}
+          onClick={() => {
+            const accepted = act({
+              ...{ kind: "removeProject", title: name, on, form },
+              request: { sourceId: id },
+              again: { kind: "removeProject", source: { id, name } },
+              said() {
+                void saved();
+                return "Removed " + name;
+              },
+            });
+            if (accepted) finish();
+          }}
         >
-          {busy ? "Removing…" : "Confirm removal"}
-        </button>
+          Confirm removal
+        </ActButton>
       </div>
     </>
   );
 }
 
-export const removeProject: Popup<Props> = { Content: RemoveProject };
+export const removeProject: Popup<Props> = {
+  form: ({ source }) => "remove:" + source.id,
+  Content: RemoveProject,
+};

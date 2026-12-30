@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 
@@ -108,7 +109,7 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("button", { name: /Port privacy controls/ }).click();
   await button("Push to #8428").click();
   await button("Send").click();
-  await dialog.getByText("Request sent", { exact: true }).waitFor();
+  await dialog.locator(".publish").getByText("Request sent").waitFor();
   await page.keyboard.press("Escape");
   await pull("#8428").click();
   await views("panel");
@@ -562,23 +563,50 @@ await prove(async (tools) => {
   await dialog.getByLabel("Rebase and merge").check();
   const reread = page.waitForRequest("**/api/snapshot");
   await button("Merge").click();
-  await dialog.getByText(changed).waitFor();
+  await closed(dialog);
+  // Its row says why, and the form that comes back has read the new commit.
+  const row = map.locator(".pull").filter({ hasText: "#42" });
+  await map.getByText("The merge failed").waitFor();
   await reread;
   await shot("changed");
-  assert.equal(await button("Merge").count(), 0);
-  await button("Check again").click();
+  await tryAgain(page);
+  await noteIn(dialog).getByText(changed).waitFor();
   await button("Merge").waitFor();
-  assert.equal(await dialog.getByText(changed).count(), 0);
+  assert(await dialog.getByLabel("Rebase and merge").isChecked());
   assert.equal(reads, 2);
   assert.equal(sent.length, 1);
 
-  // Nobody answers, so the page cannot tell what became of it.
+  // Nobody answers, so only the next state tells what became of it. It is still open.
   answers.push((route) => route.abort());
   await button("Merge").click();
-  await dialog.getByText("the merge is not confirmed").waitFor();
+  await closed(dialog);
+  await map.getByText("Not confirmed", { exact: true }).waitFor();
   await shot("unconfirmed");
-  await button("Check again").click();
+  await tryAgain(page);
+  await noteIn(dialog).getByText("Ducky gave no answer about").waitFor();
   await button("Merge").waitFor();
+
+  // Ducky answers that the code service did not confirm it. This is not a failure.
+  const unsure =
+    "GitHub gave no confirmation. Look there before you try again.";
+  const told = [];
+  const listen = async () => {
+    const text = await map.innerText();
+    told.push(
+      ...["The merge failed", "Merging…"].filter((t) => text.includes(t)),
+    );
+  };
+  answers.push((route) =>
+    route.fulfill({ status: 502, json: { error: unsure } }),
+  );
+  await button("Merge").click();
+  await closed(dialog);
+  await map.getByText("Not confirmed", { exact: true }).waitFor();
+  await listen();
+  assert.deepEqual(told, []);
+  await tryAgain(page);
+  await noteIn(dialog).getByText(unsure).waitFor();
+  assert.equal(sent.length, 3);
 
   // Two clicks before the answer.
   const held = Promise.withResolvers();
@@ -591,20 +619,20 @@ await prove(async (tools) => {
     el.click();
     el.click();
   });
-  await button("Merging…").waitFor();
-  await page.keyboard.press("Escape");
-  assert(await dialog.isVisible());
+  // The row says it at once, and the button stays there without doing anything.
+  await closed(dialog);
+  await row.getByText("Merging…").first().waitFor();
   held.resolve();
   // The check fails, and the merge is still done.
   const failed = nextCheck("requestfailed");
-  await page.getByText("Merged #42").waitFor();
+  await page.locator(".toast").getByText("Merged #42").waitFor();
   await failed;
   await closed(dialog);
   await button("Merge #42").waitFor({ state: "hidden" });
   await button("Merge #44").waitFor();
   assert.deepEqual(
     sent,
-    ["a", "b", "b"].map((commit) => ({
+    ["a", "b", "b", "b"].map((commit) => ({
       url: first.url,
       head: commit.repeat(40),
       base: "develop",
@@ -645,14 +673,14 @@ await prove(async (tools) => {
     return route.fulfill({ json: { ok: true } });
   });
   await button("Merge").click();
-  await button("Merging…").waitFor();
+  await closed(dialog);
   await page.evaluate(() => {
     location.hash = "#worktrees";
   });
   await closed(dialog);
   const during = nextCheck("requestfinished");
   merged.resolve();
-  await page.getByText("Merged #44").waitFor();
+  await page.locator(".toast").getByText("Merged #44").waitFor();
   await during;
   // The first offer waits for its owner, one at a time.
   await offerOf(page, "#42").waitFor();

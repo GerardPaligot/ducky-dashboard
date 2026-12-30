@@ -1,3 +1,5 @@
+import { useOff } from "../lib/clicking.ts";
+import { ClickNote, ClickState } from "./ClickNotes.tsx";
 import { codeName } from "../../services/index.ts";
 import {
   ArrowUpRight,
@@ -28,8 +30,10 @@ import {
   prEntry,
   projectProblem,
   runEntry,
+  key,
+  branchEntry,
 } from "../lib/work.ts";
-import { Reason, Status } from "./ui.tsx";
+import { Reason, Status, ActButton } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
 // The others are on the page of the code service.
@@ -110,35 +114,41 @@ function Actions({ health, project }: { health: Health; project: string }) {
   const { data, show } = useDucky();
   const { branch, repository, state } = health;
   const problem = projectProblem({ id: project }, data);
+  const on = [key(branchEntry(health))];
+  const off = useOff(on);
   if (state.kind === "untested" && !state.rerun)
     return (
       <p className="muted">{codeName(repository)} cannot run them again.</p>
     );
   return (
     <>
+      <ClickState on={on} />
       <div className="health-actions">
         {state.kind === "broken" ? (
-          <button
+          <ActButton
             className="primary"
             disabled={!!problem}
+            off={off}
             onClick={() => show({ kind: "launch", repair: health })}
           >
             <Wrench />
             Fix {branch}
-          </button>
+          </ActButton>
         ) : (
-          <button
+          <ActButton
             className="primary"
+            off={off}
             onClick={() => show({ kind: "rerun", health, projectId: project })}
           >
             <RotateCcw />
             Run the checks again
-          </button>
+          </ActButton>
         )}
       </div>
-      {state.kind === "broken" && (
-        <Reason projectId={project}>{problem}</Reason>
-      )}
+      <Reason projectId={project}>
+        {(state.kind === "broken" && problem) || off}
+      </Reason>
+      <ClickNote on={on} />
     </>
   );
 }

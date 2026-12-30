@@ -1,0 +1,62 @@
+/* What failed, or was not confirmed, beside the state that Ducky knows. */
+.click-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.click-note p {
+  flex: 1 1 200px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.click-note b,
+.click-notice b {
+  color: var(--red);
+}
+.click-note.small {
+  margin: 0;
+  padding: 0 10px 8px;
+  font-size: 12px;
+}
+/* Below a row of a list. */
+.session + .click-note.small {
+  padding: 8px 16px;
+}
+.click-note.small p {
+  flex: 0 1 auto;
+}
+/* The buttons of a row have its width. */
+.project-task .click-note button {
+  width: auto;
+  padding: 5px 9px;
+}
+.click-notice {
+  max-width: min(640px, 100%);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.click-notice p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.click-note, .click-notice) button {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}
+.click-note + .session {
+  border-top: 1px solid var(--stroke);
+}
+/* A click keeps it off, and it keeps the focus. */
+button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+/* The row of an agent that starts opens nothing, so it is no button. */
+.session > div.row {
+  align-items: center;
+}

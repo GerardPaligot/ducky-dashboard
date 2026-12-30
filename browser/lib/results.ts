@@ -4,6 +4,8 @@ import {
   enoughPulls,
   isEnough,
   notEnough,
+  problemOf,
+  regroup,
   type BotNumbers,
   type BotResults,
   type Each,
@@ -15,6 +17,7 @@ import {
   type CausedItem,
   type ResultFinding,
   type Results,
+  type ResultsRequest,
   type ResultStep,
 } from "../../shared/schema/results.ts";
 import { costText, moneyText } from "./costs.ts";
@@ -221,4 +224,50 @@ export function eachChange({ before, main }: BotNumbers, since: string) {
     return `${notEnough}. A comparison needs ${enoughPulls} ${counts[main.kind]} in these 30 days and in ${month}.`;
   if (!before.main.each) return `None in ${month}.`;
   return moneyChange(main.each, before.main.each) ?? notWhole;
+}
+
+// The results with what the owner says. The same ones when they do not have this finding.
+export function withVerdict(old: Results, request: ResultsRequest): Results {
+  if (request.type === "cause") {
+    const { cause, item } = request;
+    const current = causeOf(old, [item]);
+    return {
+      ...old,
+      causes: [
+        ...old.causes.filter((c) => c !== current),
+        ...(cause
+          ? [
+              {
+                projectId: request.projectId,
+                item,
+                cause,
+                at: new Date().toISOString(),
+              },
+            ]
+          : []),
+      ],
+    };
+  }
+  const find = (id?: string) =>
+    old.findings.find((f) => f.pull === request.pull && f.id === id);
+  const finding = find(request.id);
+  if (!finding) return old;
+  const all = old.findings.filter((f) => f.pull === request.pull);
+  const target = find(request.type === "group" ? request.with : undefined);
+  const chosen = new Map(
+    (request.type === "judge"
+      ? problemOf(all, finding).map(({ id, problem }) => ({
+          ...{ id, problem, importance: request.importance },
+        }))
+      : regroup(all, finding, target)
+    ).map((f) => [f.id, f]),
+  );
+  return {
+    ...old,
+    findings: old.findings.map((f) =>
+      f.pull === request.pull && chosen.has(f.id)
+        ? { ...f, ...chosen.get(f.id), byYou: true }
+        : f,
+    ),
+  };
 }

@@ -1,3 +1,4 @@
+import { missed, tryAgain } from "./lib/clicks.mjs";
 import assert from "node:assert/strict";
 import { prove } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -76,7 +77,10 @@ await prove(async (tools) => {
   });
   no.release();
   await button("Plan Builder").click();
-  await dialog.getByText("This is already done.").waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await tryAgain(page);
+  await dialog.getByText(/This is already done\./).waitFor();
+  await tools.adjust();
   assert.equal(await tools.field("Agent to wait for").inputValue(), "other");
   const late = await hold("/api/plans", { json: { ok: true } });
   await button("Plan Builder").click();
@@ -123,10 +127,10 @@ await prove(async (tools) => {
   await dialog.getByText("Approved prompt").waitFor();
   list([]);
   await dialog.getByRole("button", { name: "Cancel plan" }).click();
-  await dialog.getByText("Item no longer available").waitFor();
-  await dialog.getByText("This agent already started.").waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  // The plan left the list, so a notice says why.
+  await missed(page).getByText("This agent already started.").waitFor();
   await shot("plan-gone");
-  await page.keyboard.press("Escape");
 
   // The gateway says why, when it answers for the Mac.
   await page.route("**/api/accounts?**", (route) =>

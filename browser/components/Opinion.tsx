@@ -1,3 +1,4 @@
+import { ActButton } from "./ui.tsx";
 import { Copy, Send, Square } from "lucide-react";
 import { useRef, useState } from "react";
 import { isOpen } from "../../shared/designs.ts";
@@ -6,6 +7,7 @@ import {
   type DesignRequest,
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
+import { useKept } from "../lib/forms.ts";
 import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { age, designEntry } from "../lib/work.ts";
@@ -20,9 +22,8 @@ export function Opinion({
   read,
   version,
   designer,
-  busy,
+  off,
   send,
-  refused,
 }: {
   design: ShownDesign;
   opinion: NonNullable<ShownDesign["opinion"]>;
@@ -31,10 +32,9 @@ export function Opinion({
   // The version of the design that matters now: the one on screen, or the approved one.
   version?: string;
   designer: string;
-  busy: boolean;
-  send: (request: Extract<DesignRequest, { type: "send" }>) => void;
-  // Why the last message was not sent.
-  refused?: string;
+  // Why a click keeps the buttons off.
+  off?: string;
+  send: (request: Extract<DesignRequest, { type: "send" }>) => unknown;
 }) {
   const { data, show } = useDucky();
   const { by, sentAt, state } = opinion;
@@ -49,7 +49,9 @@ export function Opinion({
       ["running", "waiting"].includes(agent?.status ?? ""));
   const copy = useCopy("Opinion copied");
   // A retry must never send the same opinion twice.
-  const [requestIds] = useState(() => new Map<string, string>());
+  const [requestIds] = useKept("opinionIds", () => new Map<string, string>(), {
+    once: true,
+  });
   // The text that the owner is about to send. Another one needs another click.
   const [asked, ask] = useState<string>();
   const opener = useRef<HTMLButtonElement>(null);
@@ -62,6 +64,8 @@ export function Opinion({
     if (!requestIds.has(version)) requestIds.set(version, crypto.randomUUID());
     const requestId = requestIds.get(version)!;
     send({ type: "send", id: design.id, requestId, version, message });
+    ask(undefined);
+    opener.current?.focus();
   }
   return (
     <section className="opinion" aria-label="Second opinion">
@@ -119,16 +123,16 @@ export function Opinion({
               Copy the opinion
             </button>
             {sendable && (
-              <button
+              <ActButton
                 ref={opener}
                 className="secondary"
                 aria-expanded={confirming}
-                disabled={busy}
+                off={off}
                 onClick={() => ask(confirming ? undefined : read.version)}
               >
                 <Send />
                 Send to {designer}
-              </button>
+              </ActButton>
             )}
           </div>
           {sentAt && (
@@ -149,7 +153,6 @@ export function Opinion({
             <button
               autoFocus
               className="secondary"
-              disabled={busy}
               onClick={() => {
                 ask(undefined);
                 opener.current?.focus();
@@ -157,16 +160,11 @@ export function Opinion({
             >
               Cancel
             </button>
-            <button className="primary" disabled={busy} onClick={confirm}>
+            <ActButton className="primary" off={off} onClick={confirm}>
               Send
-            </button>
+            </ActButton>
           </div>
         </div>
-      )}
-      {refused && (
-        <p role="alert" className="failed">
-          {refused}
-        </p>
       )}
     </section>
   );

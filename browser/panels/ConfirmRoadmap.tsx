@@ -1,3 +1,5 @@
+import { FormNote } from "../components/ClickNotes.tsx";
+import { ActButton, Reason } from "../components/ui.tsx";
 import { toolNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { inOrder } from "../../shared/roadmaps.ts";
@@ -13,41 +15,40 @@ type Props = {
 };
 
 const titles = {
-  stop: ["Stop this plan?", "Stop the plan", "Stopping…"],
-  retry: ["Try this step again?", "Try again", "Starting…"],
-  leave: ["Leave this step out?", "Leave it out", "Leaving it out…"],
+  stop: ["Stop this plan?", "Stop the plan"],
+  retry: ["Try this step again?", "Try again"],
+  leave: ["Leave this step out?", "Leave it out"],
 };
 
 function ConfirmRoadmap({ id, change }: Props) {
   const { close, data } = useDucky();
-  const { act, busy, error } = useRoadmapChange();
+  const { act, off } = useRoadmapChange(id, {
+    ...{ kind: "roadmapChange", id, change },
+  });
   const roadmap = data.roadmaps?.find((r) => r.id === id);
-  const [title, confirm, sending] = titles[change.type];
+  const [title, confirm] = titles[change.type];
   if (!roadmap) return <Dialog.Title>This plan is gone</Dialog.Title>;
   return (
     <>
       <Dialog.Title>{title}</Dialog.Title>
+      <FormNote />
       {change.type === "stop" ? (
         <Stop roadmap={roadmap} />
       ) : (
         <Stuck roadmap={roadmap} {...change} />
       )}
-      {error && (
-        <p role="alert" className="failed">
-          {error}
-        </p>
-      )}
+      <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={busy} onClick={close}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={busy}
+          off={off}
           onClick={() => act({ ...change, id })}
         >
-          {busy ? sending : confirm}
-        </button>
+          {confirm}
+        </ActButton>
       </div>
     </>
   );
@@ -122,4 +123,7 @@ function Stuck({
   );
 }
 
-export const roadmapChange: Popup<Props> = { Content: ConfirmRoadmap };
+export const roadmapChange: Popup<Props> = {
+  form: ({ id, change }) => `roadmap:${id}:${change.type}`,
+  Content: ConfirmRoadmap,
+};

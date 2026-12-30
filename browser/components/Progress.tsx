@@ -1,4 +1,7 @@
-import { useMutation } from "@tanstack/react-query";
+import { onAgent, useClick, useOff } from "../lib/clicking.ts";
+import { type Again } from "../lib/clicks.ts";
+import { useForm } from "../lib/forms.ts";
+import { ActButton } from "./ui.tsx";
 import { CircleCheck, Undo2 } from "lucide-react";
 import { type ReactNode } from "react";
 import {
@@ -7,8 +10,6 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type FinishedRequest } from "../../shared/schema/progress.ts";
-import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   asksPermission,
@@ -54,26 +55,28 @@ export function FinishedAgents({
   );
 }
 
-// Marks an agent as finished, or removes the mark.
-export function useFinish(done: () => void = () => {}) {
-  const { refresh, report } = useDucky();
-  return useMutation({
-    mutationFn: async (request: FinishedRequest) => {
-      await send("/api/finished", request, "The mark was not saved.");
-      // The button waits for the new label.
-      await refresh();
-    },
-    onSuccess(_, { finished }) {
-      done();
-      report(finished ? "Marked as finished" : "Mark removed");
-    },
-    onError: () => void refresh(),
-  });
+// Marks an agent as finished, or removes the mark. A dialog gives `again`, which shows it once
+// more after a failure.
+export function useFinish(agent: Agent, again?: Again) {
+  const act = useClick();
+  const form = useForm();
+  const on = onAgent(agent.id);
+  return {
+    off: useOff(on),
+    // The version of the agent that the owner read.
+    finish: (finished: boolean) =>
+      act({
+        kind: "finished",
+        ...{ on, again, form, title: agent.title },
+        request: { agentId: agent.id, updatedAt: agent.updatedAt, finished },
+        said: () => (finished ? "Marked as finished" : "Mark removed"),
+      }),
+  };
 }
 
 export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
   const { data, show } = useDucky();
-  const finish = useFinish();
+  const { finish, off } = useFinish(agent);
   const progress = progressOf(agent);
   const marked = progress.kind === "finished" && !!progress.marked;
   // Ducky can remove a mark by itself.
@@ -86,28 +89,18 @@ export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
     !marked && (agent.unpushed || ("note" in progress && progress.note));
   return (
     <>
-      <button
+      <ActButton
         className="secondary mb-4"
-        disabled={finish.isPending || !!problem}
+        off={off}
+        disabled={!!problem}
         onClick={() =>
-          asks
-            ? show({ kind: "finish", agent, source: from })
-            : finish.mutate({
-                agentId: agent.id,
-                updatedAt: agent.updatedAt,
-                finished: !marked,
-              })
+          asks ? show({ kind: "finish", agent, source: from }) : finish(!marked)
         }
       >
         {marked ? <Undo2 /> : <CircleCheck />}
         {marked ? "Undo finished" : "Mark as finished"}
-      </button>
-      <Reason>{problem}</Reason>
-      {finish.error && (
-        <p role="alert" className="failed">
-          {finish.error.message}
-        </p>
-      )}
+      </ActButton>
+      <Reason>{problem ?? off}</Reason>
     </>
   );
 }

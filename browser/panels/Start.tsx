@@ -1,36 +1,30 @@
-import { useRef, useState } from "react";
-import { openedTerminal } from "../../shared/launches.ts";
-import { ActionState } from "../components/ActionState.tsx";
+import { useRef } from "react";
+import { type Action } from "../../shared/schema/runs.ts";
 import { NewAgent } from "../components/NewAgent.tsx";
 import { RunProject, type RunPlace } from "../components/RunProject.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { accountWarning } from "../lib/launch.ts";
-import { type Popup } from "../lib/popup.ts";
-import { useAction } from "../lib/runs.ts";
+import { runNotice } from "../lib/launch.ts";
+import { withPull, type Popup } from "../lib/popup.ts";
+import { useClick, useOff } from "../lib/clicking.ts";
+import { useForm, useKept } from "../lib/forms.ts";
 import { placesFor } from "../lib/run-places.ts";
-import { taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
+import { key, taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
 
 type Props = { entry: Entry };
 
+type StartAction = Extract<Action, { type: "start" }>;
+
 // Starts a run from outside a project. The task can still belong to one.
 function Start({ entry }: Props) {
-  const { close, data, finish, go, report } = useDucky();
-  const action = useAction((accountChanged, run, terminal) => {
-    finish();
-    go("Overview");
-    report(
-      terminal && run.type === "start"
-        ? openedTerminal(run.orchestrator)
-        : "Run started" +
-            (run.type === "start"
-              ? accountWarning(accountChanged, run.orchestrator)
-              : ""),
-    );
-  });
+  const { close, data, finish, go } = useDucky();
+  const act = useClick();
+  const form = useForm();
+  const on = [key(entry)];
+  const off = useOff(on);
   const bound =
     entry.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
   const home = bound && data.projects?.find((p) => p.sourceId === bound);
-  const [chosen, choose] = useState<string>();
+  const [chosen, choose] = useKept<string | undefined>("chosen", undefined);
   const kept = useRef<RunPlace["kept"]["current"]>({});
   const places = placesFor(entry, data);
   // The project of the task wins.
@@ -59,11 +53,25 @@ function Start({ entry }: Props) {
         data={data}
         cancel={close}
         entry={entry}
-        busy={action.isPending}
-        submit={action.mutate}
-        confirmed={action.reset}
+        off={off}
+        submit={(run: StartAction) => {
+          const { orchestrator, provider } = run;
+          const { title } = entry.value;
+          const accepted = act({
+            ...{ kind: "action", request: run, title, on, form },
+            again: { kind: "start", entry },
+            start: {
+              ...{ title, orchestrator, provider },
+              ...{ projectId: home ? home.id : undefined },
+              taskId: entry.kind === "Task" ? entry.value.id : undefined,
+            },
+            said: (body) => runNotice(body, orchestrator),
+          });
+          if (!accepted) return;
+          finish();
+          go("Overview");
+        }}
       />
-      <ActionState action={action} />
     </>
   );
 }
@@ -71,5 +79,7 @@ function Start({ entry }: Props) {
 export const start: Popup<Props> = {
   className: "project-form launch-form",
   origin: ({ entry }) => (entry.kind === "Task" ? entry : undefined),
+  form: ({ entry }) => "start:" + key(entry),
+  renew: withPull,
   Content: Start,
 };

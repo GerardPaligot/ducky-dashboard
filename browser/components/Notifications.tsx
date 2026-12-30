@@ -1,10 +1,14 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import {
   notificationSettings,
   type NotificationChoices,
 } from "../../shared/schema/notifications.ts";
-import { demoMode, read, send } from "../lib/connection.ts";
+import { useChoices, useClick, useOff } from "../lib/clicking.ts";
+import { demoMode, read } from "../lib/connection.ts";
+import { browser } from "../lib/push.ts";
+import { ClickNote } from "./ClickNotes.tsx";
+import { ActButton, Reason } from "./ui.tsx";
 
 const path = "/api/notifications";
 
@@ -39,50 +43,11 @@ const apple =
   /iPhone|iPad/.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-const bytes = (key: string) =>
-  Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
-    c.codePointAt(0)!,
-  );
-
-const current = async () =>
-  (await navigator.serviceWorker.getRegistration())?.pushManager
-    .getSubscription()
-    .then((s) => s ?? undefined);
-
-async function subscribe(key: string) {
-  // Safari asks only when this comes first after the click.
-  if ((await Notification.requestPermission()) !== "granted")
-    throw new Error(
-      "Notifications are blocked. Allow them for Ducky in this device's settings.",
-    );
-  await navigator.serviceWorker.register("/sw.js");
-  const { pushManager } = await navigator.serviceWorker.ready;
-  const subscription =
-    (await pushManager.getSubscription()) ??
-    (await pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: bytes(key),
-    }));
-  return {
-    endpoint: subscription.endpoint,
-    keys: subscription.toJSON().keys,
-  };
-}
-
-// What the browser itself does. The demo must not ask it for anything.
-const browser = demoMode
-  ? {
-      receives: async () => true,
-      subscribe: async () => undefined,
-      unsubscribe: async () => {},
-    }
-  : {
-      receives: async () => !!(await current()),
-      subscribe,
-      unsubscribe: async () => void (await (await current())?.unsubscribe()),
-    };
+const on = ["Notifications"];
+const scope = "notices";
 
 export function Notifications() {
+  const last = useChoices("notices").at(-1)?.choices;
   const settings = useQuery({
     queryKey: ["notifications"],
     enabled: supported,
@@ -96,19 +61,21 @@ export function Notifications() {
         choices: (await browser.receives()) ? choices : undefined,
       };
     },
+    select: (data) =>
+      data.choices && last ? { ...data, choices: last } : data,
   });
-  const change = useMutation({
-    mutationFn: async (choices: NotificationChoices | undefined) => {
-      if (choices) {
-        const subscription = await browser.subscribe(settings.data!.key);
-        await send(path, { subscription, choices });
-      } else {
-        await send(path, null);
-        await browser.unsubscribe();
-      }
-    },
-    onSettled: () => settings.refetch(),
-  });
+  const act = useClick();
+  const off = useOff(on);
+  function save(choices?: NotificationChoices, isChange = false) {
+    // In the click itself, because Safari asks only then.
+    const asked = choices && browser.subscribe(settings.data!.key);
+    asked?.catch(() => {});
+    act({
+      ...{ kind: "notices", title: "Notifications", scope },
+      ...{ on: isChange ? [] : on, request: { choices, isChange } },
+      first: asked && (async () => ({ subscription: await asked })),
+    });
+  }
   const choices = settings.data?.choices;
   return (
     <>
@@ -135,9 +102,8 @@ export function Notifications() {
                   <input
                     type="checkbox"
                     checked={choices[id]}
-                    disabled={change.isPending}
                     onChange={(e) =>
-                      change.mutate({ ...choices, [id]: e.target.checked })
+                      save({ ...choices, [id]: e.target.checked }, true)
                     }
                   />
                   <span>
@@ -153,21 +119,19 @@ export function Notifications() {
               Cannot read the notification settings.
             </p>
           )}
-          {change.isError && (
-            <p role="alert" className="failed">
-              {change.error.message}
-            </p>
-          )}
+          <ClickNote on={[...on, scope]} />
           <div className="flex justify-end mt-4">
-            <button
+            <ActButton
               className="secondary"
-              disabled={change.isPending || !settings.data}
-              onClick={() => change.mutate(choices ? undefined : initial)}
+              disabled={!settings.data}
+              off={off}
+              onClick={() => save(choices ? undefined : initial)}
             >
               <Bell />
               {choices ? "Turn off" : "Turn on notifications"}
-            </button>
+            </ActButton>
           </div>
+          <Reason>{off}</Reason>
         </>
       )}
     </>

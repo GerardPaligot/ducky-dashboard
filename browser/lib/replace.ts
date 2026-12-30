@@ -1,5 +1,5 @@
 // Every change of a snapshot that the page keeps. No other file writes one, so that one
-// rule decides which state stays. #269 adds its state here.
+// rule decides which state stays. `clicks.ts` lays what the owner did over it.
 import { learnedPull, learnedTask } from "../../shared/latest.ts";
 import { newerPull, newerTask, remembered } from "../../shared/latest.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -44,6 +44,13 @@ export function learn(items: {
   }
   for (const task of items.tasks ?? [])
     tasks.learn(task.id, learnedTask(task, tasks.get(task.id)));
+}
+
+// A pull request that Ducky merged at this time, by its own clock. No older answer shows it
+// again.
+export function learnEnd(url: string, at: number) {
+  const changedAt = new Date(at).toISOString();
+  pulls.learn(url.toLowerCase(), { ended: true, readAt: at, changedAt });
 }
 
 const latestPulls = (list: PR[]) =>

@@ -1,3 +1,6 @@
+import { FormNote } from "../components/ClickNotes.tsx";
+import { ActButton, Reason } from "../components/ui.tsx";
+import { useKept } from "../lib/forms.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { instructionLimit } from "../../shared/schema/launch.ts";
@@ -10,14 +13,15 @@ type Props = { id: string };
 
 function RefuseRoadmap({ id }: Props) {
   const { close, data } = useDucky();
-  const { act, busy, error } = useRoadmapChange();
+  const { act, off } = useRoadmapChange(id, { kind: "refuseRoadmap", id });
   const [opened] = useState(() => data.roadmaps?.find((r) => r.id === id));
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useKept("reason", "", { text: true });
   if (!opened) return <Dialog.Title>This plan is gone</Dialog.Title>;
   const { projectId, version } = opened;
   return (
     <>
       <Dialog.Title>Refuse this plan?</Dialog.Title>
+      <FormNote />
       <p>
         {revisedBy(opened, data)
           ? "Nothing of this version starts. The plan that you approved goes on as it is."
@@ -27,7 +31,6 @@ function RefuseRoadmap({ id }: Props) {
         Reason (optional)
         <textarea
           value={reason}
-          disabled={busy}
           maxLength={instructionLimit.project}
           onChange={(e) => setReason(e.target.value)}
         />
@@ -36,18 +39,14 @@ function RefuseRoadmap({ id }: Props) {
         {leadName(projectId, data)} reads it the next time that it looks at the
         project. To get another plan, ask in its conversation.
       </p>
-      {error && (
-        <p role="alert" className="failed">
-          {error}
-        </p>
-      )}
+      <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={busy} onClick={close}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={busy}
+          off={off}
           onClick={() =>
             act({
               type: "refuse",
@@ -56,11 +55,14 @@ function RefuseRoadmap({ id }: Props) {
             })
           }
         >
-          {busy ? "Refusing…" : "Refuse plan"}
-        </button>
+          Refuse plan
+        </ActButton>
       </div>
     </>
   );
 }
 
-export const refuseRoadmap: Popup<Props> = { Content: RefuseRoadmap };
+export const refuseRoadmap: Popup<Props> = {
+  form: ({ id }) => "refuse:" + id,
+  Content: RefuseRoadmap,
+};

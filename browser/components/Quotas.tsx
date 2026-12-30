@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { Fragment } from "react";
 import {
   accountKey,
@@ -16,7 +17,7 @@ import {
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { useLimitChange } from "../lib/limits.ts";
+import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { useQuotas, whenText } from "../lib/quotas.ts";
 import { ago } from "../lib/work.ts";
 import { useAccountName } from "./Accounts.tsx";
@@ -233,7 +234,7 @@ const choices = Array.from({ length: 11 }, (_, i) => 50 + i * 5);
 // What each account used, and from where the planned work waits.
 export function QuotaSettings() {
   const { data, error, refetch } = useQuotas();
-  const { act, error: refused, limits } = useLimitChange();
+  const { act, limits } = useLimitChange();
   const { bots = [] } = useDucky().data;
   if (!data)
     return error ? (
@@ -285,6 +286,7 @@ export function QuotaSettings() {
             for the reset of the account, and an agent that you start never
             waits.
           </small>
+          <ClickNote form={limitForm("account")} />
         </div>
         {[...accounts].map(([key, account]) => (
           <Account
@@ -300,9 +302,9 @@ export function QuotaSettings() {
           Cannot read what the accounts used. {reason}
         </p>
       ))}
-      {(refused ?? error) && (
+      {error && (
         <p role="alert" className="failed">
-          {(refused ?? error)!.message}
+          {error.message}
         </p>
       )}
     </section>

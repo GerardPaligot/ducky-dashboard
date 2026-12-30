@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { toolList } from "./lib/tools.mjs";
 
@@ -83,6 +84,11 @@ try {
         const key = body.orchestrator + "." + body.provider;
         assert.equal(body.sourceId, source.id);
         await server.saving;
+        if (server.unsaved)
+          return route.fulfill({
+            status: 409,
+            json: { error: server.unsaved },
+          });
         if (body.account) server.preferred.set(key, body.account);
         else server.preferred.delete(key);
         return route.fulfill({ json: { ok: true } });
@@ -187,7 +193,7 @@ try {
   await button("Start Coder").click({ trial: true });
   assert.equal(await field.count(), 0);
   await button("Start Coder").click();
-  await page.getByText("Agent launched").waitFor();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
   assert.equal(sent.at(-1).account, "codex");
 
   // Several accounts and no default.
@@ -215,6 +221,19 @@ try {
   await button("Remove default").waitFor();
   assert.equal(await field.inputValue(), "work");
 
+  // The change shows at once. A refusal brings the old default back, and says why.
+  server.unsaved = "The accounts changed.";
+  server.saving = new Promise((resolve) => (saved = resolve));
+  await button("Remove default").click();
+  await button("Remove default").waitFor({ state: "detached" });
+  await button("Set as project default")
+    .and(page.locator(":enabled"))
+    .waitFor();
+  saved();
+  await noteIn(dialog).getByText(server.unsaved).waitFor();
+  await button("Remove default").waitFor();
+  server.unsaved = undefined;
+
   // The choice belongs to one tool.
   await tool.selectOption("orca");
   await dialog.getByText(/that you start there by hand/).waitFor();
@@ -234,7 +253,10 @@ try {
   await page.screenshot({ path: output + "/account-orca-phone.png" });
   server.changed = true;
   await button("Start Second").click();
-  await page.getByText(/Ducky cannot confirm its account/).waitFor();
+  await page
+    .locator(".toast")
+    .getByText(/Ducky cannot confirm its account/)
+    .waitFor();
   assert.equal(sent.at(-1).account, "work");
   assert.ok(!sent.at(-1).prompt.includes("example.com"));
 
@@ -247,7 +269,8 @@ try {
   server.claude = [both[0]];
   server.refused = "This account was removed.";
   await button("Start Second").click();
-  await dialog.getByText(server.refused).waitFor();
+  await noteIn(dialog).getByText(server.refused).waitFor();
+  await tryAgain(page);
   await field
     .locator("option", { hasText: long })
     .waitFor({ state: "detached" });
@@ -345,7 +368,7 @@ try {
   await field.selectOption("work");
   server.changed = false;
   await button("Start run").click();
-  await page.getByText("Run started").waitFor();
+  await page.locator(".toast").getByText("Run started").waitFor();
   assert.deepEqual([sent.at(-1).type, sent.at(-1).account], ["start", "work"]);
   assert.equal(sent.at(-1).sourceId, source.id);
 

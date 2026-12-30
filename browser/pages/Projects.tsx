@@ -13,10 +13,12 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { hasList } from "../../shared/tasks.ts";
 import { tasksIn } from "../../services/index.ts";
 import { BranchHealth } from "../components/BranchHealth.tsx";
+import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { ProjectIcon } from "../components/ProjectIcon.tsx";
 import { StarButton } from "../components/StarButton.tsx";
 import { TrackerLogo } from "../components/TrackerLogo.tsx";
-import { Empty, Section } from "../components/ui.tsx";
+import { ActButton, Empty, Reason, Section } from "../components/ui.tsx";
+import { onProject, useOff } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
 import { fullName, projectCards, type ProjectCard } from "../lib/projects.ts";
@@ -172,6 +174,8 @@ function Card({ card }: { card: ProjectCard }) {
   const [choosing, setChoosing] = useState(false);
   const choose = () => show({ kind: "addProject", folder: source.id });
   const actions = "Actions for " + fullName(card);
+  const on = onProject(source.id);
+  const off = useOff(on);
   return (
     <li
       className={hasPage ? "project-card" : "project-card unlinked"}
@@ -181,27 +185,29 @@ function Card({ card }: { card: ProjectCard }) {
         <ProjectIcon id={id} name={name} />
         <b title={name}>{name}</b>
         {repository && <small>{repository}</small>}
-        {problem ? (
-          <small className="waiting">
-            <TriangleAlert />
-            <span>{problem}</span>
-          </small>
-        ) : tracker && !hasList({ tasks: { tracker } }) ? (
-          <small>
-            <Laptop />
-            This Mac
-          </small>
-        ) : tracker ? (
-          <small>
-            <TrackerLogo tracker={tracker} />
-            {tasksIn({ tracker }).name}
-          </small>
-        ) : (
-          <small className="choose">
-            <ListChecks />
-            Choose tasks
-          </small>
-        )}
+        <ClickState on={on}>
+          {problem ? (
+            <small className="waiting">
+              <TriangleAlert />
+              <span>{problem}</span>
+            </small>
+          ) : tracker && !hasList({ tasks: { tracker } }) ? (
+            <small>
+              <Laptop />
+              This Mac
+            </small>
+          ) : tracker ? (
+            <small>
+              <TrackerLogo tracker={tracker} />
+              {tasksIn({ tracker }).name}
+            </small>
+          ) : (
+            <small className="choose">
+              <ListChecks />
+              Choose tasks
+            </small>
+          )}
+        </ClickState>
       </button>
       {hasPage && <StarButton card={card} />}
       {/* A dialog, because the menu of Base UI would add 75 kB to the page. */}
@@ -232,17 +238,20 @@ function Card({ card }: { card: ProjectCard }) {
                 Services
               </button>
             )}
-            <button
+            <ActButton
+              off={off}
               onClick={() => {
                 setChoosing(false);
                 show({ kind: "removeProject", source });
               }}
             >
               Remove from Ducky
-            </button>
+            </ActButton>
+            <Reason>{off}</Reason>
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
+      <ClickNote on={on} small />
     </li>
   );
 }

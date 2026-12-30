@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
@@ -106,7 +107,7 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await stopwatch.value("Always").focus();
   await keyboard.press("Enter");
-  await page.getByText("Choice saved").waitFor();
+  await page.locator(".toast").getByText("Choice saved").waitFor();
   await stopwatch.stateIs("Always");
   // The form is gone, and the focus is on the state that opened it.
   await stopwatch.area.waitFor({ state: "detached" });
@@ -120,7 +121,7 @@ await proveDemo(async (demo) => {
   assert.equal(await stopwatch.list.inputValue(), everythingElse);
   await stopwatch.lines.fill("5");
   await stopwatch.press("Save").click();
-  await page.getByText("Choice saved").waitFor();
+  await page.locator(".toast").getByText("Choice saved").waitFor();
   await stopwatch.stateIs("Not for documentation, 5 lines or more");
   assert(await fits(map));
   await wide();
@@ -128,7 +129,7 @@ await proveDemo(async (demo) => {
   await review.bot("Taster").click();
   await review.says("Stopwatch always reviews");
   assert.equal(await stopwatch.state.count(), 0);
-  await page.getByText("Workflow saved").waitFor();
+  await page.locator(".toast").getByText("Workflow saved").waitFor();
   await review.bot("Taster").click();
   await taster.stateIs("Always");
   // The order in the list does not matter, only who came first.
@@ -197,7 +198,7 @@ await proveDemo(async (demo) => {
     await go(at);
     const limit = map.getByLabel("Agents at the same time");
     await limit.selectOption({ label });
-    await page.getByText("Limit saved").waitFor();
+    await page.locator(".toast").getByText("Limit saved").waitFor();
   }
   await go(task);
   await openLine("Steps");
@@ -303,7 +304,8 @@ await prove(async (tools) => {
   // A refused change keeps what was written.
   server.refused = "This bot does not review in this project any more.";
   await press("Save").click();
-  await says(server.refused);
+  await noteIn(page).getByText(server.refused).waitFor();
+  await state.click();
   assert.equal(await list.inputValue(), "server/");
   server.refused = undefined;
   await press("Save").click();

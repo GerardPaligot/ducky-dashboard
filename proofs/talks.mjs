@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { talkStart } from "../shared/schema/talks.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { viewsOf } from "./lib/views.mjs";
@@ -251,7 +252,7 @@ await prove(async (tools) => {
     await openLine("Agents");
     await talk.waitFor();
   };
-  const alert = talk.getByRole("alert");
+  const alert = noteIn(talk);
   const start = talk.getByRole("button", { name: talkTo });
 
   // Without a tool for its agents, the row says why the button is off.
@@ -276,7 +277,7 @@ await prove(async (tools) => {
   await views("refused");
   // Without an answer, a retry repeats the same request. So does a double click.
   await start.dblclick();
-  await alert.getByText("so the conversation may have started").waitFor();
+  await alert.getByText("Ducky gave no answer about Example task").waitFor();
   assert.equal(requests.length, 2);
   answers.push((route) => {
     now({ kind: "starting" }, { id: requests[0].id });

@@ -31,7 +31,7 @@ async function noLimit(page, base) {
   await running.selectOption("none");
   await page.goto(base + "/?demo#projects/recipes/workflow");
   await running.selectOption("same");
-  await page.getByText("Limit saved").waitFor();
+  await page.locator(".toast").getByText("Limit saved").waitFor();
 }
 
 await proveDemo(async (demo) => {
@@ -241,6 +241,8 @@ await proveDemo(async (demo) => {
   await shot("stopped-dark");
   await button("Start now").press("Enter");
   await cards.waitFor({ state: "detached" });
+  // The card changes its height once Ducky confirmed the start.
+  await now.getByText("Writing the code", { exact: true }).waitFor();
   await (
     await openLine("Agents")
   )

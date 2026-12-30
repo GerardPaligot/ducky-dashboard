@@ -1,11 +1,7 @@
-import { useMutation } from "@tanstack/react-query";
-import { withClick } from "../../shared/completions.ts";
 import { type CompletionRequest } from "../../shared/schema/completions.ts";
-import { holding, isHeld } from "./client.ts";
-import { send } from "./connection.ts";
+import { onResult, useClick, useOff } from "./clicking.ts";
 import { useDucky } from "./ducky.ts";
-import { useGone } from "./gone.ts";
-import { replaceSnapshot } from "./replace.ts";
+import { resultEntry } from "./work.ts";
 
 const notices: Record<CompletionRequest["type"], string> = {
   complete: "Ducky completes the task soon",
@@ -15,36 +11,32 @@ const notices: Record<CompletionRequest["type"], string> = {
   leave: "The task stays open",
 };
 
-// Changes how a task ends. The card shows `error`.
-export function useResultChange({ done }: { done?: () => void } = {}) {
-  const { notify, refresh, report } = useDucky();
-  const gone = useGone();
-  const { mutate, error, isPending } = useMutation({
-    mutationKey: holding("result"),
-    async mutationFn(request: CompletionRequest) {
-      await send("/api/completions", request, "The task was not changed.");
-      // A refresh can take seconds, and the field must not come back meanwhile.
-      replaceSnapshot((old) => ({
-        ...old,
-        completions: withClick(
-          ...([old.completions, request, new Date().toISOString()] as const),
-        ),
-      }));
-    },
-    onSuccess(_, { type }) {
-      if (!gone.current) done?.();
-      report(notices[type]);
-    },
-    onError(error) {
-      if (gone.current) notify(error.message, true);
-    },
-    onSettled: () => void refresh(),
-  });
+// Changes how a task ends. `done` runs at the click.
+export function useResultChange({
+  on,
+  done,
+}: {
+  on: string[];
+  done?: () => void;
+}) {
+  const { data, shown } = useDucky();
+  const act = useClick();
+  const off = useOff(on);
   return {
-    busy: isPending,
-    error,
+    busy: !!off,
+    off,
     act(request: CompletionRequest) {
-      if (!isHeld("result")) mutate(request);
+      const completion = [shown, data]
+        .flatMap((v) => v.completions ?? [])
+        .find((c) => c.id === request.id);
+      const accepted = act({
+        ...{ kind: "result", request },
+        title: completion?.title ?? "Result",
+        on: completion ? onResult(completion) : on,
+        place: completion && { entry: resultEntry(completion) },
+        said: () => notices[request.type],
+      });
+      if (accepted) done?.();
     },
   };
 }

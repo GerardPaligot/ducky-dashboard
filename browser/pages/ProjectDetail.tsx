@@ -1,3 +1,4 @@
+import { startsIn } from "../components/ClickNotes.tsx";
 import { agentsOff, hasAgents } from "../../shared/services.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { codeOf, firstTool, tasksIn } from "../../services/index.ts";
@@ -18,7 +19,7 @@ import { FinishedAgents } from "../components/Progress.tsx";
 import { Empty, Reason } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open, type ProjectTab } from "../lib/navigation.ts";
-import { byProgress, queue } from "../lib/work.ts";
+import { byProgress, splitQueue } from "../lib/work.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
@@ -174,6 +175,8 @@ function ProjectAgents({ data, open }: Shown) {
     ...data.agents.filter((a) => a.chat && !a.talk),
     ...data.agents.filter((a) => !a.chat || a.talk),
   ]);
+  const { projectId } = useDucky();
+  const starts = startsIn(data, { projectId });
   return (
     <section aria-label="Agents">
       <h2>
@@ -181,7 +184,7 @@ function ProjectAgents({ data, open }: Shown) {
         <code>{data.agents.length}</code>
       </h2>
       <div className="panel">
-        {left.length || !finished.length ? (
+        {left.length || starts.length || !finished.length ? (
           <Agents data={data} list={left} open={open} />
         ) : (
           <Empty>Every agent is finished.</Empty>
@@ -198,12 +201,14 @@ function ProjectAgents({ data, open }: Shown) {
 function ProjectBoard({ data, open }: Shown) {
   const { data: overview } = useDucky();
   const filter = useFilter();
+  const { clicked, needs } = splitQueue(data, overview);
   return (
     <>
       <div className="board-filter">{filter.input}</div>
       <Board
         data={data}
-        attention={queue(data, overview)}
+        attention={needs}
+        clicked={clicked}
         matches={filter.matches}
         open={open}
       />

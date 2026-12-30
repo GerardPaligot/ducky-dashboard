@@ -1,38 +1,42 @@
+import {
+  onDesign,
+  onLaunch,
+  pullOf,
+  onPlan,
+  useClick,
+  useOff,
+} from "../lib/clicking.ts";
+import { useForm } from "../lib/forms.ts";
+import { type PlanRequest } from "../../shared/schema/plans.ts";
 import { useNewWork } from "../lib/written.ts";
-import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
 import { NewAgent, type Sent } from "../components/NewAgent.tsx";
-import { holding, isHeld } from "../lib/client.ts";
 import { DuckyContext, useDucky } from "../lib/ducky.ts";
-import { useGone } from "../lib/gone.ts";
-import {
-  challengeDesign,
-  launch as sendLaunch,
-  launchNotice,
-  refreshAccounts,
-  startDesign,
-} from "../lib/launch.ts";
-import { usePlanning } from "../lib/plans.ts";
-import { type Popup } from "../lib/popup.ts";
+import { launchedOf, launchNotice, startOf } from "../lib/launch.ts";
+import { planNotice, type Awaited } from "../lib/plans.ts";
+import { withPull, type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
-import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import {
+  branchEntry,
+  designEntry,
+  key,
+  projectFor,
+  taskEntry,
+  toolsOf,
+} from "../lib/work.ts";
 import { compassEntry, withAccepted } from "../lib/compass.ts";
 import { gardenEntry, gardenTitle, withCleanup } from "../lib/garden.ts";
 import { lessonEntry } from "../lib/lessonsWork.ts";
 import { evaluatesIdea } from "../../shared/evaluations.ts";
-import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { inProject } from "../../shared/tasks.ts";
-import { orchestratorNames } from "../../shared/schema/tools.ts";
-
-type Start = Sent & { build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
   const { challenge, from, lessons, repair, source, plan, writes } = draft;
   const ducky = useDucky();
-  const { close, data, finish, finishOn, open, refresh, report } = ducky;
+  const { close, data, finish, finishOn } = ducky;
   // Another project can list the task of a design too.
   const elsewhere = challenge
     ? challenge.design.projectId !== ducky.projectId
@@ -53,58 +57,20 @@ function Launch(draft: Draft) {
   const about = challenge ? designEntry(challenge.design) : source;
   // Kept with the form, so a failed poll cannot remove it and its launch ID.
   const [project] = useState(here ?? (about && projectFor(about, data)));
-  const planning = usePlanning({
-    back: work ? taskEntry(work.task) : plan && from,
-  });
-  const gone = useGone();
-  const launching = useMutation({
-    mutationKey: holding("launch"),
-    retry: false,
-    // With `build`, the agent writes the design of that launch.
-    async mutationFn({ request, build, ...choices }: Start) {
-      if (work) await work.save();
-      return challenge
-        ? challengeDesign(challenge.design.id, request)
-        : build
-          ? startDesign(request, build, choices)
-          : sendLaunch({ ...request, ...choices });
-    },
-    onSuccess(launched, { request, build }) {
-      finish();
-      const task = here && listed.find((t) => t.id === request.taskId);
-      if (!gone.current) {
-        if (challenge) finishOn(designEntry(challenge.design));
-        // The overview of a project with a task list does not show it.
-        else if (work && work.idea) finishOn(taskEntry(work.task));
-        else if (task) open(taskEntry(task));
-      }
-      report(
-        launchNotice(
-          launched,
-          challenge
-            ? "Second opinion started"
-            : build
-              ? "Design started"
-              : request.existingAgentId
-                ? "Sent to agent"
-                : request.repair
-                  ? "Repair started"
-                  : request.lessons
-                    ? draft.compass
-                      ? "An agent writes the files"
-                      : draft.cleanup
-                        ? "An agent does the cleanup"
-                        : "An agent writes the rules"
-                    : undefined,
-        ),
-      );
-    },
-    onError: refreshAccounts,
-    onSettled: () => void refresh(),
-  });
+  const act = useClick();
+  const form = useForm();
+  const other = repair
+    ? [key(branchEntry(repair))]
+    : lessons
+      ? [
+          `${draft.compass ? "Compass" : draft.cleanup ? "Garden" : "Lesson"}:` +
+            (draft.compass || draft.cleanup ? lessons.projectId : lessons.id),
+        ]
+      : [];
+  // The works that another click kept off when the owner wanted to start.
+  const [wanted, want] = useState(challenge ? onDesign(challenge.design) : []);
+  const off = useOff(wanted);
   if (!project) return null;
-  const { error, variables } = launching;
-  const sent = variables?.request;
   const view = elsewhere ? data : ducky.shown;
   const tasks = here ? listed : data.tasks.filter((t) => inProject(t, project));
   // The overview does not list the task of each design.
@@ -112,6 +78,87 @@ function Launch(draft: Draft) {
     ...{ id: challenge.design.taskId, title: challenge.design.title, url: "" },
     ...tasks.find((t) => t.id === challenge.design.taskId),
   };
+  // The end of a start of any kind. `build` is the launch whose design comes first.
+  function send(
+    { request, ...choices }: Sent,
+    { build, awaited }: { build?: Sent; awaited?: Awaited } = {},
+  ) {
+    const task = listed.find((t) => t.id === request.taskId);
+    const about = onLaunch(request, project!.repository, view, other);
+    const on = challenge
+      ? onDesign(challenge.design)
+      : [...about, ...(plan ? onPlan(plan) : [])];
+    const { existingAgentId } = request;
+    const title =
+      task?.title ??
+      challenge?.design.title ??
+      pullOf(request, project!.repository, view)?.title ??
+      project!.name;
+    const sent = challenge
+      ? "Second opinion started"
+      : build
+        ? "Design started"
+        : existingAgentId
+          ? "Sent to agent"
+          : request.repair
+            ? "Repair started"
+            : request.lessons
+              ? draft.compass
+                ? "An agent writes the files"
+                : draft.cleanup
+                  ? "An agent does the cleanup"
+                  : "An agent writes the rules"
+              : undefined;
+    const said = (body: unknown) => launchNotice(launchedOf(body), sent);
+    const shared = {
+      ...{ title, on, form },
+      first: work ? work.save : undefined,
+      // The same form, with the task and the project of this one.
+      again: {
+        ...{ kind: "launch" as const, ...draft },
+        ...(!writes && { task: opened }),
+        projectId: project!.id,
+      },
+      ...(!awaited &&
+        !existingAgentId && {
+          start: startOf(title, request),
+        }),
+    };
+    const planned: PlanRequest | undefined = awaited && {
+      ...{ type: "create", request, ...choices },
+      ...{ condition: awaited.condition, replaces: plan?.id },
+    };
+    const accepted = planned
+      ? act({
+          ...{ ...shared, kind: "plan", request: planned },
+          said: (body) =>
+            planNotice(planned, body, data.plans?.paused, awaited!.title),
+        })
+      : challenge
+        ? act({
+            ...{ ...shared, kind: "design", said },
+            request: { type: "challenge", id: challenge.design.id, request },
+          })
+        : build
+          ? act({
+              ...{ ...shared, kind: "design", said },
+              request: {
+                ...{ type: "start", request },
+                ...{ build: build.request, ...choices },
+              },
+            })
+          : act({
+              ...{ ...shared, kind: "launch", said },
+              request: { ...request, ...choices },
+            });
+    if (!accepted) return want(on);
+    if (challenge) finishOn(designEntry(challenge.design));
+    // The overview of a project with a task list does not show it.
+    else if (work && (work.idea || awaited)) finishOn(taskEntry(work.task));
+    else if (plan && from) finishOn(from);
+    else if (!awaited && !work && here && task) finishOn(taskEntry(task));
+    else finish();
+  }
   return (
     <>
       <NewAgent
@@ -130,49 +177,14 @@ function Launch(draft: Draft) {
         work={work}
         unread={!!here && ducky.detail.isError}
         agents={data.agents}
-        busy={launching.isPending || planning.busy}
-        submit={(sent, awaited) => {
-          if (awaited)
-            planning.act(
-              {
-                type: "create",
-                ...sent,
-                condition: awaited.condition,
-                replaces: plan?.id,
-              },
-              awaited.title,
-              work?.save,
-            );
-          else if (!isHeld("launch")) launching.mutate(sent);
-        }}
-        submitDesign={(request, { request: build, ...choices }) => {
-          if (!isHeld("launch"))
-            launching.mutate({ request, build, ...choices });
+        off={off}
+        submit={(sent, awaited) => send(sent, { awaited })}
+        submitDesign={(request, build) => {
+          const { request: _, ...choices } = build;
+          send({ request, ...choices }, { build });
         }}
         cancel={close}
-        confirmed={launching.reset}
       />
-      {error && (
-        <p role="alert" className="failed">
-          {error.message} Check{" "}
-          {sent ? orchestratorNames[sent.orchestrator] : "the agent tool"}{" "}
-          before retrying.
-        </p>
-      )}
-      {launching.isPending && (
-        <p role="status">
-          {sent?.existingAgentId
-            ? "Sending to agent…"
-            : sent?.worktreeId || challenge
-              ? "Starting agent…"
-              : "Creating worktree and starting agent…"}
-        </p>
-      )}
-      {planning.error && (
-        <p className="failed" role="alert">
-          {planning.error.message}
-        </p>
-      )}
     </>
   );
 }
@@ -184,10 +196,17 @@ function InProject({ projectId, ...draft }: Draft & { projectId: string }) {
   const { live, ...snapshots } = useSnapshots(projectId);
   return (
     <DuckyContext.Provider value={{ ...ducky, ...snapshots }}>
-      <Launch {...draft} />
+      <Form {...draft} />
     </DuckyContext.Provider>
   );
 }
+
+const Form = (draft: Draft) =>
+  draft.compass || draft.cleanup ? (
+    <Accepted {...draft} />
+  ) : (
+    <Launch {...draft} />
+  );
 
 // The form of the accepted principles and goals, and the one of an accepted cleanup, are the one
 // of the accepted rules.
@@ -219,14 +238,25 @@ export const launch: Popup<Draft> = {
               })
             : lessonEntry(lessons)
         : (from ?? source),
+  form: ({ challenge, from, lessons, plan, repair, source, task, ...draft }) =>
+    [
+      "launch",
+      ...[location.hash, draft.projectId, draft.profile, draft.prNumber],
+      ...[draft.writes, draft.reuse, task?.id, plan?.id, lessons?.id],
+      ...[challenge?.version, repair?.commit, source && key(source)],
+      from && key(from),
+    ].join(":"),
+  // The form refuses a pull request that is not at the commit that it opened with.
+  renew: ({ source, ...draft }, data) => ({
+    ...draft,
+    source: source && withPull({ entry: source }, data).entry,
+  }),
   Content({ projectId, ...draft }) {
     const reads = projectId ?? draft.plan?.request.projectId;
     return reads ? (
       <InProject {...draft} projectId={reads} />
-    ) : draft.compass || draft.cleanup ? (
-      <Accepted {...draft} />
     ) : (
-      <Launch {...draft} />
+      <Form {...draft} />
     );
   },
 };

@@ -1,18 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { openWork, type GardenRequest } from "../../shared/schema/garden.ts";
+import { openWork } from "../../shared/schema/garden.ts";
 import { read } from "../lib/connection.ts";
-import { gardenNotice, gardenOf, withGarden } from "../lib/garden.ts";
+import { gardenNotice, gardenOf } from "../lib/garden.ts";
 import { useChange } from "./useChange.ts";
 
 export type GardenChange = ReturnType<typeof useGarden>;
 
 // What the Gardener found in a project, and how the owner decides.
 export function useGarden(projectId: string) {
-  const { now, ...change } = useChange<GardenRequest>(projectId, {
-    ...{ path: "garden", apply: withGarden, notice: gardenNotice },
-    isChoice: ({ type }) => type === "starts",
-    starts: ({ type }) => type === "look",
-  });
+  const { now, ...change } = useChange("garden", projectId, gardenNotice);
   return { ...gardenOf(projectId, now), ...change };
 }
 

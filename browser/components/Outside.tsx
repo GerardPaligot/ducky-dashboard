@@ -157,21 +157,16 @@ export function ReadOutside({
 export const ReadInForm = ({
   taskId,
   back,
-  confirmed,
 }: {
   taskId: string;
   back: (to?: string) => void;
-  confirmed: () => void;
 }) => (
   <>
     <h2>Read a text from outside</h2>
     <ReadOutside
       taskId={taskId}
       cancel={() => back()}
-      done={() => {
-        confirmed();
-        back(".launch-actions button:last-child:enabled");
-      }}
+      done={() => back(".launch-actions button:last-child:enabled")}
     />
   </>
 );

@@ -3,6 +3,7 @@ import { type ReactNode } from "react";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { prEntry } from "../lib/work.ts";
+import { ClickNote } from "./ClickNotes.tsx";
 
 // The names of the three columns, above the rows.
 export const TaskColumns = ({ first = "Task" }: { first?: string }) => (
@@ -17,6 +18,7 @@ export const TaskColumns = ({ first = "Task" }: { first?: string }) => (
 export function TaskRow({
   lead,
   title,
+  id,
   open,
   url,
   fold,
@@ -29,6 +31,8 @@ export function TaskRow({
   // What stands before the title: the state, or the number of a step.
   lead: ReactNode;
   title: ReactNode;
+  // The ID of the task, for an action on it that failed.
+  id: string;
   // Opens the task. Without it, the title leads to `url`, if that is an address.
   open?: () => void;
   url?: string;
@@ -80,6 +84,7 @@ export function TaskRow({
             <div className="task-title">{face}</div>
           )}
         </div>
+        <ClickNote on={["Task:" + id]} small />
         {actions && <div className="task-actions">{actions}</div>}
       </div>
       <div>{agents}</div>

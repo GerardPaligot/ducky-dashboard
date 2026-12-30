@@ -1,9 +1,9 @@
-import { useIsMutating, useMutation } from "@tanstack/react-query";
 import { type RoadmapRequest } from "../../shared/schema/roadmaps.ts";
-import { holding, isHeld } from "./client.ts";
-import { Refused, send } from "./connection.ts";
+import { onRoadmap, useClick, useOff } from "./clicking.ts";
+import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
-import { useGone } from "./gone.ts";
+import { useForm } from "./forms.ts";
+import { roadmapEntry, roadmapTitle } from "./work.ts";
 
 function noticeOf({ type }: RoadmapRequest, paused?: boolean) {
   switch (type) {
@@ -26,34 +26,25 @@ function noticeOf({ type }: RoadmapRequest, paused?: boolean) {
   }
 }
 
-// Changes a plan of the Chief of Staff. A dialog shows `error` itself. A page has no
-// place for it, so it asks for a notice.
-export function useRoadmapChange({ notice = false } = {}) {
-  const { data, finish, notify, refresh, report } = useDucky();
-  const gone = useGone();
-  const reason = (error: Error) =>
-    error instanceof Refused
-      ? error.message
-      : "Ducky gave no answer. Look at the plan before you try again.";
-  const { mutate, error } = useMutation({
-    mutationKey: holding("roadmap"),
-    mutationFn: (request: RoadmapRequest) =>
-      send("/api/roadmaps", request, "Ducky could not change this plan."),
-    onSuccess(_, request) {
-      if (!notice && !gone.current) finish();
-      report(noticeOf(request, data.plans?.paused));
-    },
-    onError(error) {
-      if (notice || gone.current) notify(reason(error), true);
-    },
-    // Also after a refusal, because the plan can be another version.
-    onSettled: () => void refresh(),
-  });
+// Changes a plan of the Chief of Staff. A dialog gives `again`, which shows it once more
+// after a failure, and closes at the click.
+export function useRoadmapChange(id: string, again?: Again) {
+  const { data, finish } = useDucky();
+  const act = useClick();
+  const form = useForm();
+  const on = onRoadmap(id);
+  const off = useOff(on);
+  const roadmap = data.roadmaps?.find((r) => r.id === id);
   return {
-    busy: useIsMutating({ mutationKey: holding("roadmap") }) > 0,
-    error: error && reason(error),
+    off,
     act(request: RoadmapRequest) {
-      if (!isHeld("roadmap")) mutate(request);
+      const accepted = act({
+        ...{ kind: "roadmap", request, on, again, form },
+        title: roadmap ? roadmapTitle(roadmap) : "Plan",
+        place: roadmap && { entry: roadmapEntry(roadmap) },
+        said: () => noticeOf(request, data.plans?.paused),
+      });
+      if (accepted && again) finish();
     },
   };
 }

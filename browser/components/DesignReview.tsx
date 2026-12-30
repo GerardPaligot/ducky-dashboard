@@ -24,11 +24,11 @@ import {
   type DesignState,
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
-import { holding, isHeld } from "../lib/client.ts";
+import { onDesign, useClick, useFailed, useOff } from "../lib/clicking.ts";
 import { demoMode, read, remote, send } from "../lib/connection.ts";
 import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { useGone } from "../lib/gone.ts";
+import { FormContext, useForm } from "../lib/forms.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
 import {
   age,
@@ -39,14 +39,15 @@ import {
 } from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AskForChanges } from "./AskForChanges.tsx";
+import { ClickState } from "./ClickNotes.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { DesignHistory } from "./DesignHistory.tsx";
 import { StepsToCode } from "./DesignSteps.tsx";
 import { DesignText, Folded } from "./DesignText.tsx";
 import { Opinion } from "./Opinion.tsx";
-import { Reason, Status } from "./ui.tsx";
+import { Reason, Status, ActButton } from "./ui.tsx";
 
-type Change = Exclude<DesignRequest, { type: "start" | "challenge" }>;
+type Change = Exclude<DesignRequest, { type: "open" | "start" | "challenge" }>;
 
 const canApprove = (state: DesignState) =>
   state.kind === "review" || (state.kind === "approved" && !!state.changed);
@@ -133,59 +134,71 @@ function useFile(design: ShownDesign) {
   };
 }
 
+// Opens the file in its tool, which changes nothing in Ducky.
+function useOpening(id: string, tool: string) {
+  const { notify, report } = useDucky();
+  return useMutation({
+    mutationFn: () => send("/api/designs", { type: "open", id }),
+    onSuccess: () => report("Opened in " + tool),
+    onError: (error) => notify(error.message, true),
+  });
+}
+
 // Sends what the owner decided. `read` then reads the design again.
 function useChange(
-  { builder, designer, tool }: Record<"builder" | "designer" | "tool", string>,
+  design: ShownDesign,
+  { builder, designer }: Record<"builder" | "designer", string>,
   read: () => Promise<void>,
 ) {
-  const { notify, refresh, report } = useDucky();
-  const gone = useGone();
-  const { mutate, error, isPending, variables } = useMutation({
-    mutationKey: holding("design"),
-    retry: false,
-    mutationFn: (request: Change) =>
-      send("/api/designs", request, "The design was not changed."),
-    async onSuccess(answer, request) {
-      const launched = launchedOf(answer);
-      report(
-        launched
-          ? launchNotice(
+  const act = useClick();
+  const form = useForm();
+  const on = onDesign(design);
+  const failed = useFailed({ on });
+  const id = failed?.id;
+  // The file can be another one than the one that the owner read.
+  useEffect(() => {
+    if (id) void read();
+  }, [id]);
+  return {
+    // What failed last.
+    failed: failed?.kind === "design" ? failed.request : undefined,
+    off: useOff(on),
+    act: (request: Change) =>
+      act({
+        ...{ kind: "design", title: design.title, request, on, form },
+        again: { entry: designEntry(design), line: "design" },
+        said(body) {
+          void read();
+          const sent = "Sent to " + designer;
+          const started = builder + " started";
+          const launched = launchedOf(body);
+          if (launched)
+            return launchNotice(
               launched,
               request.type === "send" || request.type === "change"
-                ? "Sent to " + designer
-                : builder + " started",
-            )
-          : {
-              approve: "Version approved",
-              skip: builder + " started",
-              stop: "Design stopped",
-              open: "Opened in " + tool,
-              send: "Sent to " + designer,
-              change: "Sent to " + designer,
-            }[request.type],
-      );
-      // Until then, the same button would offer it again.
-      await read();
-    },
-    async onError(error) {
-      if (gone.current) notify(error.message, true);
-      await read();
-    },
-    onSettled: () => void refresh(),
-  });
-  return {
-    error,
-    busy: isPending,
-    // What was asked last.
-    asked: variables,
-    act(request: Change) {
-      if (!isHeld("design")) mutate(request);
-    },
+                ? sent
+                : started,
+            );
+          return {
+            approve: "Version approved",
+            skip: started,
+            stop: "Design stopped",
+            send: sent,
+            change: sent,
+          }[request.type];
+        },
+      }),
   };
 }
 
 // The design of a task, and what the owner can do with it.
-export function DesignReview({ design }: { design: ShownDesign }) {
+export const DesignReview = ({ design }: { design: ShownDesign }) => (
+  <FormContext value={"design:" + design.id}>
+    <Review design={design} />
+  </FormContext>
+);
+
+function Review({ design }: { design: ShownDesign }) {
   const { data, show } = useDucky();
   const { id, path, designer, builder } = design;
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id);
@@ -195,11 +208,17 @@ export function DesignReview({ design }: { design: ShownDesign }) {
   const agent = data.agents.find((a) => a.id === designer.agentId);
   const { file, opinion, state, ...reading } = useFile(design);
   const { shown, newer, showLatest, readAgain } = reading;
-  const { error, busy, asked, act } = useChange(
+  const tool = orchestratorNames[designer.orchestrator];
+  const opening = useOpening(id, tool);
+  const {
+    act,
+    failed,
+    off: busy,
+  } = useChange(
+    design,
     {
       builder: nameOf(builder.botId)?.name ?? "Builder",
       designer: name,
-      tool: orchestratorNames[designer.orchestrator],
     },
     readAgain,
   );
@@ -232,11 +251,8 @@ export function DesignReview({ design }: { design: ShownDesign }) {
       : (shown?.text ?? approved?.text);
   // Only the Mac has the file.
   const here = !remote && !!shown && !!place;
-  const refused =
-    error &&
-    (asked?.type === "approve" && shown && shown.version !== asked.version
-      ? "The file changed, so nothing was approved. This is the new version."
-      : error.message);
+  const moved =
+    failed?.type === "approve" && shown && shown.version !== failed.version;
   // Its teammate works where the builder would.
   const challenged = open && opinion?.state?.kind === "working";
   const project = projectFor(designEntry(design), data);
@@ -260,11 +276,11 @@ export function DesignReview({ design }: { design: ShownDesign }) {
       <button
         key="file"
         className="secondary"
-        disabled={busy}
-        onClick={() => act({ type: "open", id })}
+        disabled={opening.isPending}
+        onClick={() => opening.mutate()}
       >
         <ArrowUpRight />
-        Open the file in {orchestratorNames[designer.orchestrator]}
+        Open the file in {tool}
       </button>
     ),
     agent && <AgentLink key="agent" agent={agent} name={name} />,
@@ -283,10 +299,12 @@ export function DesignReview({ design }: { design: ShownDesign }) {
   ];
   return (
     <div className="design-review">
-      <Status tone={tone}>
-        {label}
-        {"at" in state && " · " + age(state.at)}
-      </Status>
+      <ClickState on={onDesign(design)}>
+        <Status tone={tone}>
+          {label}
+          {"at" in state && " · " + age(state.at)}
+        </Status>
+      </ClickState>
       {detail && <p className={tone}>{detail}</p>}
       {design.stuck && (
         <p>
@@ -370,9 +388,8 @@ export function DesignReview({ design }: { design: ShownDesign }) {
           read={file.data?.opinion}
           version={decided ? approved?.version : shown?.version}
           designer={name}
-          busy={busy}
+          off={busy}
           send={act}
-          refused={asked?.type === "send" ? error?.message : undefined}
         />
       )}
       {state.kind === "working" && (
@@ -393,11 +410,12 @@ export function DesignReview({ design }: { design: ShownDesign }) {
           {blocked}
         </p>
       )}
-      {refused && asked?.type !== "send" && (
-        <p role="alert" className="failed">
-          {refused}
+      {moved && (
+        <p className="waiting">
+          The file changed, so nothing was approved. This is the new version.
         </p>
       )}
+      <Reason>{busy}</Reason>
       {askable && (
         <div className="decision">
           <span>
@@ -406,11 +424,10 @@ export function DesignReview({ design }: { design: ShownDesign }) {
               {blocked ? undefined : problem}
             </Reason>
           </span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={
-              !shown || newer || !!blocked || busy || !project || !!problem
-            }
+            disabled={!shown || newer || !!blocked || !project || !!problem}
+            off={busy}
             onClick={() =>
               shown &&
               show({
@@ -422,7 +439,7 @@ export function DesignReview({ design }: { design: ShownDesign }) {
           >
             <MessagesSquare />
             Ask for a second opinion
-          </button>
+          </ActButton>
         </div>
       )}
       {/* The status already says what the owner decided. */}
@@ -433,7 +450,7 @@ export function DesignReview({ design }: { design: ShownDesign }) {
         <AskForChanges
           key={look?.id}
           advice={advice?.do === "send" ? advice.message : undefined}
-          busy={busy}
+          off={busy}
           designer={name}
           disabled={!shown || newer}
           send={(requestId, text) =>
@@ -456,18 +473,17 @@ export function DesignReview({ design }: { design: ShownDesign }) {
               : `${next} gets exactly this version.`}
             {!back && <Reason projectId={project?.id}>{off}</Reason>}
           </span>
-          <button
+          <ActButton
             className="primary"
-            disabled={
-              !shown || newer || !!blocked || same || busy || (!back && !!off)
-            }
+            disabled={!shown || newer || !!blocked || same || (!back && !!off)}
+            off={busy}
             onClick={() =>
               shown && act({ type: "approve", id, version: shown.version })
             }
           >
             <Rocket />
             {back ? `Approve for ${next}` : `Approve and start ${next}`}
-          </button>
+          </ActButton>
         </div>
       )}
       {state.kind === "missing" && !challenged && !back && (
@@ -476,28 +492,30 @@ export function DesignReview({ design }: { design: ShownDesign }) {
             {next} can also work from the task.
             <Reason projectId={project?.id}>{off}</Reason>
           </span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={!file.data || !!blocked || busy || !!off}
+            disabled={!file.data || !!blocked || !!off}
+            off={busy}
             onClick={() => act({ type: "skip", id })}
           >
             <FastForward />
             Start {next} without a design
-          </button>
+          </ActButton>
         </div>
       )}
       {decided && state.changed && (
         <div className="decision">
           <span>{next} is not told about it.</span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={!shown || newer || !!blocked || busy}
+            disabled={!shown || newer || !!blocked}
+            off={busy}
             onClick={() =>
               shown && act({ type: "approve", id, version: shown.version })
             }
           >
             Approve this version
-          </button>
+          </ActButton>
         </div>
       )}
       {open && (
@@ -510,14 +528,14 @@ export function DesignReview({ design }: { design: ShownDesign }) {
               ? `If you stop, you answer ${next} yourself.`
               : `If you stop, ${next} does not start.`}
           </span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={busy}
+            off={busy}
             onClick={() => act({ type: "stop", id })}
           >
             <Square />
             Stop here
-          </button>
+          </ActButton>
         </div>
       )}
     </div>

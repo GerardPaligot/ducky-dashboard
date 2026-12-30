@@ -4,6 +4,7 @@ import { canStack, type CanStack } from "../../shared/schema/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
+import { ClickNote } from "./ClickNotes.tsx";
 import { Choose, InEach } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
 
@@ -22,7 +23,8 @@ export function EarlyPull({
 
 function InProject({ project: { sourceId } }: { project: DuckyProject }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
+  const form = "stacks " + sourceId;
   const on = data.workflows?.stacking?.some((s) => s.sourceId === sourceId);
   // Where the bots review changes the answer.
   const place = data.workflows?.places?.find((p) => p.sourceId === sourceId);
@@ -56,9 +58,9 @@ function InProject({ project: { sourceId } }: { project: DuckyProject }) {
           },
         ]}
         value={on ? "stack" : "after"}
-        choose={(value) => {
-          if (!busy) act({ type: "stacking", sourceId, on: value === "stack" });
-        }}
+        choose={(value) =>
+          act({ type: "stacking", sourceId, on: value === "stack" }, form)
+        }
       />
       {failed ? (
         <p role="alert" className="failed">
@@ -70,11 +72,7 @@ function InProject({ project: { sourceId } }: { project: DuckyProject }) {
       ) : (
         no && <small>{no.why}</small>
       )}
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </>
   );
 }

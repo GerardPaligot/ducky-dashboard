@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
+import { sends } from "./lib/clicks.mjs";
 import { prove } from "./lib/demo.mjs";
 import { answerTask } from "./lib/server.mjs";
 import { readable } from "./lib/steps.mjs";
@@ -172,7 +173,8 @@ await prove(async (tools) => {
     await field("Task to wait for").selectOption({ label: other.title });
     await look(steps, name + "-plan-form", options);
     server.posts = [];
-    await button("Plan " + names.coder).click();
+    const plans = () => button("Plan " + names.coder).click();
+    await sends(page, "/api/plans", plans);
     await dialog.locator(".launch-actions").waitFor({ state: "detached" });
     const [address, { condition, request }] = server.posts[0];
     assert.equal(address, "/api/plans");

@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { chiefOf } from "../../shared/blocked.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
 import {
@@ -22,7 +23,8 @@ export function WhoChooses({
   inTeam: boolean;
 }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
+  const form = "chooses " + sourceId;
   const { chooses = "all", ...place } = reviewPlaceOf(
     data.workflows?.places,
     sourceId,
@@ -44,18 +46,13 @@ export function WhoChooses({
         ]}
         value={chooses}
         choose={(value) => {
-          if (busy) return;
           // Nothing is stored for the usual choice.
           const lead = value === "lead" && { chooses: value };
-          act({ type: "place", ...place, ...lead });
+          act({ type: "place", ...place, ...lead }, form);
         }}
       />
       {note && <small>{note}</small>}
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { Reason } from "./ui.tsx";
+import { Reason, ActButton } from "./ui.tsx";
 import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { ArrowUpRight, RotateCcw, Send } from "lucide-react";
 import { askingBlock } from "../../shared/blocked.ts";
@@ -84,14 +84,17 @@ function Asked(props: Props) {
     );
   if (finalAnswer(run) && !run.dismissed)
     return (
-      <FinalAnswer
-        // Another question starts with its own parts closed.
-        key={`${last?.requestId} ${last?.events.length}`}
-        {...{ run, source, change, changed, write }}
-        draft={written[0]}
-        seeFinding={see("comments")}
-        seeProof={see("proof")}
-      />
+      <>
+        <FinalAnswer
+          // Another question starts with its own parts closed.
+          key={`${last?.requestId} ${last?.events.length}`}
+          {...{ run, source, change, changed, write }}
+          draft={written[0]}
+          seeFinding={see("comments")}
+          seeProof={see("proof")}
+        />
+        <Reason>{change.off}</Reason>
+      </>
     );
   if (state.kind === "stopped") return <Stopped {...props} />;
   if (state.kind === "ready") return <Ready {...props} />;
@@ -130,16 +133,17 @@ function Stopped({ run, source, change }: Props) {
           <ResumeButton className="primary" {...{ run, source, change }} />
         ) : (
           !run.dismissed && (
-            <button
+            <ActButton
               className="primary"
-              disabled={change.busy}
+              off={change.off}
               onClick={() => change.act({ type: "dismiss", id: run.id })}
             >
               Dismiss
-            </button>
+            </ActButton>
           )
         )}
       </div>
+      <Reason>{change.off}</Reason>
       {canResume(run) && (
         <small className="help">
           It continues from this step, with the bots and prompts that you
@@ -182,6 +186,7 @@ function Ready({ change, run, source, see, subject }: Props) {
             </button>
           )}
         </div>
+        <Reason>{change.off}</Reason>
       </>
     );
   return (
@@ -233,22 +238,23 @@ function agentAt({ agents, overview, talker }: Subject, run: ShownRun) {
 function Held(props: Props) {
   const { run, source, change, see, subject } = props;
   const { open } = useDucky();
-  const { act, busy } = change;
+  const { act, off } = change;
   const { id, local, pull, state } = run;
   const head = state.kind === "waiting" ? state.head : undefined;
   if (head)
     return (
       <>
         <div className="now-buttons">
-          <button
+          <ActButton
             className="primary"
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "anyway", id, head })}
           >
             <Send />
             Go on with this pull request
-          </button>
+          </ActButton>
         </div>
+        <Reason>{off}</Reason>
         <small className="help">
           Choose this only if the pull request has all the work, as after a
           rebase or a squash.
@@ -294,7 +300,7 @@ function Held(props: Props) {
 // Who fixes the findings ended without an answer to all of them, or nobody can fix them.
 function Unanswered({
   run: { id, local, pull, steps },
-  change: { act, busy },
+  change: { act, off },
   see,
   besides,
 }: Props & {
@@ -315,28 +321,30 @@ function Unanswered({
           </button>
         )}
         {send && (
-          <button
+          <ActButton
             className={comments ? "secondary" : first}
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "resend", id, send })}
           >
             <RotateCcw />
             Send again
-          </button>
+          </ActButton>
         )}
         {!(besides && secret) && (
-          <button
+          <ActButton
             className={comments || send ? "secondary" : first}
-            disabled={busy || secret}
+            disabled={secret}
+            off={off}
             onClick={() => act({ type: "anyway", id, send })}
           >
             <Send />
             {pull || local?.stays
               ? "Go on anyway"
               : "Open the pull request anyway"}
-          </button>
+          </ActButton>
         )}
       </div>
+      {!besides && <Reason>{off}</Reason>}
       <small className="help">
         {secret
           ? `Replace the secret first. The history of the ${local.stays ? "branch" : "pull request"} would show it.`

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove } from "./lib/demo.mjs";
+import { noteIn, sends, tryAgain } from "./lib/clicks.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 // The feedback of a pull request goes to a new or an existing agent, and a launch
@@ -88,7 +89,9 @@ await prove(async (tools) => {
   assert(!prompt.includes("Private Asana description"));
   assert.equal(launches.length, 0);
   await button("Start Builder").click();
-  await dialog.getByText(/Test interruption/).waitFor();
+  // Nobody answered, so the page does not know. The same form is still there.
+  await noteIn(dialog).getByText("Not confirmed", { exact: true }).waitFor();
+  await tryAgain(dialog);
   await button("Start Builder").click();
   await (await openLine("Agents")).getByText(/Unconfirmed/).waitFor();
   assert.equal(launches.length, 2);
@@ -122,7 +125,7 @@ await prove(async (tools) => {
   await reasoning.selectOption("low");
   await shot("pr-feedback-new");
   const freshPrompt = await readPrompt();
-  await button("Start Fixer").click();
+  await sends(page, "/api/launch", () => button("Start Fixer").click());
   await working.getByText("New review fixer").waitFor();
   assert.equal(launches.length, 3);
   assert.equal(launches[2].projectId, projectId);
@@ -148,7 +151,7 @@ await prove(async (tools) => {
     /pull\/42[\s\S]*comments[\s\S]*verification succeeds[\s\S]*push/i,
   );
   await shot("pr-feedback-reuse");
-  await button("Send to agent").click();
+  await sends(page, "/api/launch", () => button("Send to agent").click());
   await working.getByText("Test session").waitFor();
   assert.equal(launches.length, 4);
   assert.equal(launches[3].existingAgentId, "sample1");
@@ -190,7 +193,7 @@ await prove(async (tools) => {
   assert.equal(await button("Create a bot").count(), 0);
   assert.match(await readPrompt(), /Investigate the cause/);
   await shot("reuse-without-bot");
-  await button("Send to agent").click();
+  await sends(page, "/api/launch", () => button("Send to agent").click());
   await dialog.getByRole("link", { name: "Open Asana" }).waitFor();
   assert.equal(launches.length, 5);
   assert.equal(launches[4].existingAgentId, "sample1");

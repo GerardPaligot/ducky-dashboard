@@ -1,13 +1,14 @@
 import { mayUseActive } from "./Accounts.tsx";
 import { codeName, toolOf } from "../../services/index.ts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Send } from "lucide-react";
-import { holding, isHeld } from "../lib/client.ts";
-import { read, Refused } from "../lib/connection.ts";
+import { onPull, useClick, useOff } from "../lib/clicking.ts";
+import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { launch, launchNotice } from "../lib/launch.ts";
+import { launchedOf, launchNotice } from "../lib/launch.ts";
 import {
   findingOf,
+  prEntry,
   projectFor,
   projectProblem,
   pullLabel,
@@ -29,7 +30,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { providerOf } from "../../shared/tool-names.ts";
 import { goesOn } from "../../shared/workflows-runs.ts";
-import { Status, Reason } from "./ui.tsx";
+import { ActButton, Status, Reason } from "./ui.tsx";
 
 const comments = (count: number) =>
   `${count} robot ${count === 1 ? "comment is" : "comments are"} not resolved`;
@@ -41,14 +42,16 @@ function Offer({
   data,
   project,
   newAgent,
+  from,
 }: {
   finding: Finding;
   pr: PR;
   data: Snapshot;
   project: DuckyProject;
   newAgent: () => void;
+  from?: Entry;
 }) {
-  const { data: overview, refresh, report } = useDucky();
+  const { data: overview } = useDucky();
   const { requestId } = finding;
   const problem = projectProblem(project, overview);
   // The server checks the author again before it sends.
@@ -64,33 +67,12 @@ function Offer({
         { signal },
       ),
   });
-  const sending = useMutation({
-    mutationKey: holding("findings"),
-    retry: false,
-    mutationFn: launch,
-    onSuccess: (launched) => report(launchNotice(launched, "Findings sent")),
-    onSettled: () => void refresh(),
-  });
-  const { error, isPending, isSuccess, variables } = sending;
-  // Until the page shows what the agent does with them.
-  const sent =
-    isPending || (isSuccess && variables.requestId === finding.requestId);
-  const failure = error && (
-    <p role="alert" className="failed">
-      {error.message}
-      {!(error instanceof Refused) &&
-        variables &&
-        ` The message is not confirmed. Check the agent in ${orchestratorNames[variables.orchestrator]}.`}
-    </p>
-  );
+  const act = useClick();
+  const on = onPull(pr, data);
+  const off = useOff(on);
   if (author.isPending)
     return (
-      <>
-        <small role="status">
-          Checking which agent wrote this pull request…
-        </small>
-        {failure}
-      </>
+      <small role="status">Checking which agent wrote this pull request…</small>
     );
   const found = author.isError ? undefined : author.data;
   const agent =
@@ -114,7 +96,6 @@ function Offer({
           Start another agent
         </button>
         <Reason projectId={project.id}>{problem}</Reason>
-        {failure}
       </>
     );
   const silent = problem ?? toolProblem(agent.orchestrator, overview);
@@ -137,17 +118,23 @@ function Offer({
   });
   return (
     <>
-      <button
+      <ActButton
         className="secondary"
-        disabled={sent || !!silent}
-        title={silent}
-        onClick={() => {
-          if (!isHeld("findings")) sending.mutate({ ...request, prompt });
-        }}
+        disabled={!!silent}
+        off={off}
+        title={silent ?? off}
+        onClick={() =>
+          act({
+            ...{ kind: "launch", title: pr.title, on },
+            request: { ...request, prompt },
+            again: { entry: from ?? prEntry(pr) },
+            said: (body) => launchNotice(launchedOf(body), "Findings sent"),
+          })
+        }
       >
         <Send />
-        <span>{sent ? "Sending…" : "Send to " + agent.title}</span>
-      </button>
+        <span>Send to {agent.title}</span>
+      </ActButton>
       <p>
         It can push to this pull request, answer the robot comments and resolve
         them, with your {codeName()} account. It never answers a person.
@@ -161,7 +148,6 @@ function Offer({
         </summary>
         <pre className="whole">{prompt}</pre>
       </details>
-      {failure}
     </>
   );
 }
@@ -259,6 +245,7 @@ export function Findings({
               pr={pr}
               data={data}
               project={home!}
+              from={from}
               newAgent={() =>
                 show({ kind: "launch", profile: "review-fixer", source, from })
               }

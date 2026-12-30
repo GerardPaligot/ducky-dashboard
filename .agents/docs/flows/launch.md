@@ -2,7 +2,7 @@
 
 In a project, a [bot](bots.md) fills the form. If the bot can do several things there, the form asks which one. A run outside any project asks for that and, if the task belongs to none and several are possible, for a **Project**. It starts from the defaults of the browser. `placeRun` in `server/runs.ts` takes the project of the task first, then this choice. A refresh never changes a field.
 
-`browser/components/NewAgent.tsx` holds the state of the form and builds the request. Each part of the dialog has its own component: `Who`, `DesignStep`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
+`browser/components/NewAgent.tsx` builds the request. Its choices, texts and request IDs are in `browser/lib/forms.ts`. A new field uses `useKept` with a name, because one with `useState` is empty after **Try again**. Each part of the dialog has its own component: `Who`, `DesignStep`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `checkPrompt` in `server/launch-prompt.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs from outside a project: a task, and a pull request with **Run with dstack**.

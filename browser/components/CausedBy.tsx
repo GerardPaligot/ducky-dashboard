@@ -2,9 +2,10 @@ import { useState } from "react";
 import { repairsSomething } from "../../shared/results.ts";
 import { type CausedItem, type Results } from "../../shared/schema/results.ts";
 import { causeOf, counted, pullLink } from "../lib/results.ts";
+import { ClickNote } from "./ClickNotes.tsx";
 import { PullLink, ResultState } from "./Results.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
-import { useResultChange, useResults, useSuspects } from "./useResults.ts";
+import { useResults, useSuspects, useVerdict } from "./useResults.ts";
 
 // The pull requests that last changed the same lines. Asked only once the owner looks.
 function Suspects({
@@ -12,14 +13,12 @@ function Suspects({
   results,
   pull,
   own,
-  disabled,
   choose,
 }: {
   projectId: string;
   results: Results;
   pull?: number;
   own: number[];
-  disabled: boolean;
   choose: (cause: number) => void;
 }) {
   const { data, error, isFetching, refetch } = useSuspects(projectId, pull);
@@ -48,11 +47,7 @@ function Suspects({
           <li key={number}>
             <PullLink url={pullLink(results, number)} number={number} />
             <span>{counted(lines, "line")}</span>
-            <button
-              className="secondary"
-              disabled={disabled}
-              onClick={() => choose(number)}
-            >
+            <button className="secondary" onClick={() => choose(number)}>
               Choose #{number}
             </button>
           </li>
@@ -69,11 +64,9 @@ function Suspects({
 
 function Other({
   own,
-  disabled,
   choose,
 }: {
   own: number[];
-  disabled: boolean;
   choose: (cause: number) => void;
 }) {
   const [text, setText] = useState("");
@@ -103,7 +96,7 @@ function Other({
           onChange={(e) => setText(e.target.value)}
         />
       </label>
-      <button className="secondary" disabled={disabled || !number || !!problem}>
+      <button className="secondary" disabled={!number || !!problem}>
         Save
       </button>
       {problem && (
@@ -132,18 +125,16 @@ export function CausedBy({
   title: string;
 }) {
   const [open, setOpen] = useState(false);
-  const change = useResultChange("Cause saved");
+  const form = `verdict:cause:${projectId}:${JSON.stringify(items[0])}`;
+  const act = useVerdict(title, "Cause saved", form);
   const area = useKeptFocus<HTMLElement>("button");
   const current = causeOf(results, items);
   const own = items.flatMap((item) => ("pull" in item ? [item.pull] : []));
-  const record = (cause?: number) =>
-    change.mutate(
-      {
-        ...{ type: "cause", projectId, cause },
-        item: current?.item ?? items[0],
-      },
-      { onSuccess: () => setOpen(false) },
-    );
+  function record(cause?: number) {
+    const item = current?.item ?? items[0];
+    act({ type: "cause", projectId, cause, item });
+    setOpen(false);
+  }
   return (
     <section className="caused-by" aria-label="Caused by" {...area}>
       {(open || current || repairsSomething(title)) && <h3>Caused by</h3>}
@@ -158,11 +149,7 @@ export function CausedBy({
               <button className="secondary" onClick={() => setOpen(true)}>
                 Change
               </button>
-              <button
-                className="secondary"
-                disabled={change.isPending}
-                onClick={() => record()}
-              >
+              <button className="secondary" onClick={() => record()}>
                 Remove
               </button>
             </>
@@ -188,22 +175,14 @@ export function CausedBy({
         ))}
       {open && (
         <>
-          <Suspects
-            {...{ projectId, results, pull, own }}
-            disabled={change.isPending}
-            choose={record}
-          />
-          <Other own={own} disabled={change.isPending} choose={record} />
+          <Suspects {...{ projectId, results, pull, own }} choose={record} />
+          <Other own={own} choose={record} />
           <button className="textbtn" onClick={() => setOpen(false)}>
             Cancel
           </button>
         </>
       )}
-      {change.error && (
-        <p role="alert" className="failed">
-          {change.error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </section>
   );
 }

@@ -1,25 +1,29 @@
 import { Send } from "lucide-react";
-import { useState } from "react";
+import { ActButton } from "./ui.tsx";
+import { useKept } from "../lib/forms.ts";
 import { reasonLimit } from "../../shared/schema/checks.ts";
 
 // What the owner wants to change in a design, in a message to who wrote it.
 export function AskForChanges({
   advice = "",
-  busy,
+  off,
   designer,
   disabled,
   send,
 }: {
   // What the Chief of Staff suggests. The owner can change it.
   advice?: string;
-  busy: boolean;
+  // Why a click keeps it off.
+  off?: string;
   designer: string;
   disabled: boolean;
   send: (requestId: string, text: string) => void;
 }) {
-  const [text, write] = useState(advice);
+  const [text, write] = useKept("text", advice, { text: true });
   // A retry must never send the same words twice.
-  const [requestIds] = useState(() => new Map<string, string>());
+  const [requestIds] = useKept("requestIds", () => new Map<string, string>(), {
+    once: true,
+  });
   const words = text.trim();
   function submit() {
     if (!requestIds.has(words)) requestIds.set(words, crypto.randomUUID());
@@ -36,14 +40,15 @@ export function AskForChanges({
           onChange={(e) => write(e.target.value)}
         />
       </label>
-      <button
+      <ActButton
         className="secondary"
-        disabled={disabled || busy || !words}
+        disabled={disabled || !words}
+        off={off}
         onClick={submit}
       >
         <Send />
         Send to {designer}
-      </button>
+      </ActButton>
     </details>
   );
 }

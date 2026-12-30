@@ -13,7 +13,9 @@ export function StarButton({ card }: { card: ProjectCard }) {
       className={starred ? "star starred" : "star"}
       aria-label={label}
       title={label}
-      onClick={() => change({ projectId: card.id, starred: !starred })}
+      onClick={() =>
+        change({ projectId: card.id, starred: !starred }, fullName(card))
+      }
     >
       <Star />
     </button>

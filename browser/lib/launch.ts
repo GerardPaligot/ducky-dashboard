@@ -1,13 +1,16 @@
 import { z } from "zod";
-import { type DesignRequest } from "../../shared/schema/designs.ts";
 import { openedTerminal } from "../../shared/launches.ts";
-import { assignment, type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import {
+  assignment,
+  type ApprovedLaunch,
+  type Assignment,
+} from "../../shared/schema/launch.ts";
+import { type Start } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { client } from "./client.ts";
-import { Refused, send } from "./connection.ts";
 
 const launched = z.object({
   assignment: assignment.pick({
@@ -26,50 +29,18 @@ export function launchedOf(answer: unknown): Launched | undefined {
   return data && { ...data.assignment, accountChanged: !!data.accountChanged };
 }
 
-const refused = "Launch unconfirmed.";
-
-async function start(path: string, value: unknown): Promise<Launched> {
-  const answer = await send(path, value, refused).catch((error) => {
-    // The form must show where the agent can work and who posts now.
-    if (error instanceof Refused && error.status === 409)
-      for (const name of ["worktree", "author", "commenter", "base"])
-        client.invalidateQueries({ queryKey: [name] });
-    throw error;
-  });
-  const result = launchedOf(answer);
-  if (!result) throw new Error(refused);
-  return result;
-}
-
 // The bots that review this task whatever it changes, and those that the owner turned on by
 // hand, whom only a rule can still skip.
 export type Choices = { always?: string[]; byHand?: string[] };
 
-export const launch = (value: ApprovedLaunch & Choices) =>
-  start("/api/launch", value);
-
-// Starts the designer. The builder waits until the owner approves the design.
-export const startDesign = (
-  request: Omit<ApprovedLaunch, "workflow">,
-  build: ApprovedLaunch,
-  choices?: Choices,
-) =>
-  start("/api/designs", {
-    type: "start",
-    request,
-    ...{ build, ...choices },
-  } satisfies DesignRequest);
-
-// Starts the teammate who challenges a design.
-export const challengeDesign = (
-  id: string,
-  request: Omit<ApprovedLaunch, "workflow">,
-) =>
-  start("/api/designs", {
-    type: "challenge",
-    id,
-    request,
-  } satisfies DesignRequest);
+// What the lists show of a start before its agent is there.
+export const startOf = (
+  title: string,
+  { bot, orchestrator, projectId, provider, taskId }: ApprovedLaunch,
+): Start => ({
+  ...{ title, orchestrator, projectId, provider, taskId },
+  botId: bot?.id,
+});
 
 // A refused request can mean that the accounts in the form are out of date.
 export const refreshAccounts = () =>
@@ -81,12 +52,34 @@ export const accountWarning = (changed: boolean, tool: OrchestratorId) =>
     ? `. Ducky cannot confirm its account, because the account changed or could not be checked in ${orchestratorNames[tool]}`
     : "";
 
-export const launchNotice = (
-  { status, orchestrator, accountChanged, terminal }: Launched,
-  sent = "Agent launched",
-) =>
-  status === "started"
+// Whether a start is over. Nobody can read what an agent in a terminal does, so nothing else
+// will confirm it.
+export const isStarted = ({
+  status,
+  terminal,
+}: Pick<Assignment, "status" | "terminal">) =>
+  status === "started" || !!terminal;
+
+// The same for the answer to a run or a message, which has no launch.
+export const warningIn = (body: unknown, tool: OrchestratorId) =>
+  accountWarning(
+    !!launched.pick({ accountChanged: true }).safeParse(body).data
+      ?.accountChanged,
+    tool,
+  );
+
+export const runNotice = (body: unknown, tool: OrchestratorId) =>
+  (body as { terminal?: boolean } | undefined)?.terminal
+    ? openedTerminal(tool)
+    : "Run started" + warningIn(body, tool);
+
+// Without an answer, a later state proved that it started.
+export const launchNotice = (launched?: Launched, sent = "Agent launched") => {
+  if (!launched) return sent;
+  const { status, orchestrator, accountChanged, terminal } = launched;
+  return status === "started"
     ? sent + accountWarning(accountChanged, orchestrator)
     : terminal
       ? openedTerminal(orchestrator)
       : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;
+};

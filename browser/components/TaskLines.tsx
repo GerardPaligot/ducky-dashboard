@@ -17,7 +17,6 @@ import { type Drafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
-import { type Planning } from "../lib/plans.ts";
 import { kindsOf, lastCommitOf } from "../lib/stage-line-comments.ts";
 import { historyOf } from "../lib/stage-line-history.ts";
 import { workOf } from "../lib/stage-line-overlaps.ts";
@@ -68,7 +67,6 @@ import { Reason, Status } from "./ui.tsx";
 
 type Props = PartProps & {
   drafts: Drafts;
-  planning: Planning;
   see: CardProps["see"];
 };
 
@@ -246,7 +244,7 @@ function StepsLine({ change, stage, subject: { overview, run } }: Props) {
   );
 }
 
-function AgentsLine({ planning, source, stage, subject }: Props) {
+function AgentsLine({ source, stage, subject }: Props) {
   // Only the overview has the bots.
   const { data, open } = useDucky();
   const botOf = useBotOf();
@@ -321,22 +319,12 @@ function AgentsLine({ planning, source, stage, subject }: Props) {
           </div>
         );
       })}
-      {plans.length > 0 && planning.error && (
-        <p role="alert" className="failed">
-          {planning.error.message}
-        </p>
-      )}
       {task && plans.length > 0 && (
         <section
           aria-label={plans.length > 1 ? "Planned agents" : "Planned agent"}
         >
           {plans.map((plan) => (
-            <PlannedAgent
-              key={plan.id}
-              plan={plan}
-              planning={planning}
-              from={taskEntry(task)}
-            />
+            <PlannedAgent key={plan.id} plan={plan} from={taskEntry(task)} />
           ))}
         </section>
       )}

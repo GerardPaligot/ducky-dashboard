@@ -1,34 +1,36 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useKept } from "./forms.ts";
 import { workId } from "../../services/none/index.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type WrittenRequest } from "../../shared/schema/written.ts";
 import { toTask } from "../../shared/written.ts";
-import { holding, isHeld } from "./client.ts";
+import { onDesign, onResult, onRun, useClick, useOff } from "./clicking.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
-import { useGone } from "./gone.ts";
+import { taskEntry } from "./work.ts";
 
-// Ends a piece of work that the owner wrote in Ducky. Its place shows `error`.
-export function useWrittenDone() {
-  const { notify, refresh, report } = useDucky();
-  const gone = useGone();
-  const { mutate, error, isPending } = useMutation({
-    mutationKey: holding("written"),
-    mutationFn: (id: string) =>
-      send("/api/written/done", { id }, "The work was not changed."),
-    onSuccess: () => report("Marked as done"),
-    onError(error) {
-      if (gone.current) notify(error.message, true);
-    },
-    // Its card stays until the lists say that it is done.
-    onSettled: refresh,
-  });
+// Ends a piece of work that the owner wrote in Ducky.
+export function useWrittenDone(id: string) {
+  const { data, shown } = useDucky();
+  const act = useClick();
+  // It ends with everything that is about it.
+  const isOwn = ({ taskId }: { taskId?: string }) => taskId === id;
+  const on = [
+    "Task:" + id,
+    ...(data.workflows?.runs ?? []).filter(isOwn).flatMap(onRun),
+    ...(data.designs ?? []).filter(isOwn).flatMap(onDesign),
+    ...(data.completions ?? []).filter(isOwn).flatMap(onResult),
+  ];
+  const off = useOff(on);
+  const task = [...shown.tasks, ...data.tasks].find((t) => t.id === id);
   return {
-    ...{ busy: isPending, error },
-    done(id: string) {
-      if (!isHeld("written")) mutate(id);
-    },
+    off,
+    done: () =>
+      act({
+        ...{ kind: "written", request: { id }, on },
+        title: task?.title ?? "Work",
+        place: task && { entry: taskEntry(task) },
+        said: () => "Marked as done",
+      }),
   };
 }
 
@@ -43,9 +45,11 @@ export function useNewWork(
   idea = false,
 ) {
   // A retry in the same form is about the same work.
-  const [id] = useState(() => workId(crypto.randomUUID()));
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
+  const [id] = useKept("workId", () => workId(crypto.randomUUID()), {
+    text: true,
+  });
+  const [title, setTitle] = useKept("title", "", { text: true });
+  const [text, setText] = useKept("text", "", { text: true });
   const request: WrittenRequest = {
     ...{ id, projectId: project?.id ?? "", text: text.trim() },
     // A paste can bring more than one line.

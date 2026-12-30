@@ -320,7 +320,7 @@ await proveDemo(async (demo) => {
   // A higher limit lets both go on.
   await map.getByLabel("Agents at the same time").selectOption("none");
   await waiting.selectOption("95");
-  await page.getByText("Limit saved").first().waitFor();
+  await page.locator(".toast").getByText("Limit saved").first().waitFor();
   assert.equal(await waiting.inputValue(), "95");
   await goTo(taskAt("plants", 93));
   await openLine("Steps");
@@ -476,12 +476,12 @@ await prove(async (demo) => {
   assert.match(await map.locator(".quota-account").innerText(), /Unknown$/);
   answers.refusal = "Check the limit, then save again.";
   await waiting.selectOption("80");
-  await map.getByRole("alert").getByText(answers.refusal).waitFor();
+  await map.locator(".click-note").getByText(answers.refusal).waitFor();
   assert.equal(await waiting.inputValue(), "90");
   answers.refusal = undefined;
   synthetic.limits = { running: 3, account: "none", projects: [] };
   await waiting.selectOption("none");
-  await page.getByText("Limit saved").waitFor();
+  await page.locator(".toast").getByText("Limit saved").waitFor();
   assert.equal(await waiting.inputValue(), "none");
   assert.deepEqual(posts, [
     { type: "account", account: 80 },

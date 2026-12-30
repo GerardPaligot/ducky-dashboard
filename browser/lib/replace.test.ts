@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
-const { learn, receive, withLatest } = await import("./replace.ts");
+const { learn, learnEnd, receive, withLatest } = await import("./replace.ts");
 
 const task = { id: "42", title: "Task", url: "" };
 const answer = (run: string, startedAt: number, title: string): Snapshot => ({
@@ -32,4 +32,23 @@ test("Every list shows the newest state, and a new run forgets it", () => {
   assert.equal(withLatest(list).tasks[0].title, "Renamed");
   learn(answer("two", 1000, "Task"));
   assert.equal(withLatest(list).tasks[0].title, "Task");
+});
+
+test("A merged pull request does not return from an older list, or from an open task", () => {
+  const url = "https://github.com/example/notes/pull/17";
+  const pr = {
+    ...{ number: 17, title: "Change", url, branch: "topic" },
+    ...{ ci: "passed" as const, review: "approved" as const },
+    updatedAt: new Date(1000).toISOString(),
+  };
+  const list = (startedAt: number): Snapshot => ({
+    ...answer("merge", startedAt, "Task"),
+    prs: [{ ...pr, readAt: startedAt }],
+  });
+  learn(list(2000));
+  assert.equal(withLatest(list(2000)).prs.length, 1);
+  learnEnd(url.replace("notes", "Notes"), 3000);
+  assert.equal(withLatest(list(2500)).prs.length, 0);
+  // The answer of an open task says nothing about when it was read.
+  assert.equal(withLatest({ ...list(2000), prs: [pr] }).prs.length, 0);
 });

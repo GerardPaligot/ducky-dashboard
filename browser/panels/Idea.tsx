@@ -14,9 +14,18 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { botCard } from "../components/BotChoice.tsx";
 import { Cards } from "../components/Cards.tsx";
-import { conversationsOf, useChatChange } from "../lib/chats.ts";
+import { FormNote } from "../components/ClickNotes.tsx";
+import { ActButton, Reason } from "../components/ui.tsx";
+import {
+  conversationsOf,
+  nameOfChat,
+  useChatChange,
+  useLost,
+} from "../lib/chats.ts";
+import { onChat } from "../lib/clicking.ts";
 import { stored } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { useKept } from "../lib/forms.ts";
 import { type Popup } from "../lib/popup.ts";
 import { projectProblem } from "../lib/work.ts";
 import {
@@ -25,6 +34,7 @@ import {
   Place,
   PromptPreview,
   Start,
+  withProject,
   type Idea,
 } from "./Chat.tsx";
 
@@ -68,9 +78,14 @@ function NewIdea({ project }: Props) {
   });
   const isOpen = (b: Bot) =>
     (chatOf(data, project, b)?.state.kind ?? "gone") !== "gone";
+  const [botId, keepBot] = useKept<string | undefined>(
+    "botId",
+    () => (team.find(isOpen) ?? team[0])?.id,
+    { once: true },
+  );
   const [{ bot, chat, moved }, setChosen] = useState<
     ReturnType<typeof choose> & { moved?: true }
-  >(() => choose(team.find(isOpen) ?? team[0]));
+  >(() => choose(team.find((b) => b.id === botId) ?? team[0]));
   const idea: Idea = {
     ...draft,
     teammates: bot && team.length > 1 && (
@@ -78,9 +93,10 @@ function NewIdea({ project }: Props) {
         <Cards
           legend="Teammate"
           cards={team.map((b) =>
-            botCard(b, b.id === bot.id, () =>
-              setChosen({ ...choose(b), moved: true }),
-            ),
+            botCard(b, b.id === bot.id, () => {
+              keepBot(b.id);
+              setChosen({ ...choose(b), moved: true });
+            }),
           )}
         />
       </div>
@@ -105,10 +121,13 @@ function Ask({
   chatId,
   ...idea
 }: Idea & { project: DuckyProject; bot: Bot; chatId: string }) {
-  const { close, data } = useDucky();
-  const { busy, error, lost, act } = useChatChange(undefined, idea.forget);
+  const { close, data, finish } = useDucky();
+  const lost = useLost();
+  const { off, act } = useChatChange(onChat(project.id, botId), {
+    ...{ kind: "idea", project },
+  });
   // A retry must never send it a second time.
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useKept("id", () => crypto.randomUUID(), { text: true });
   const bot = data.bots?.find((b) => b.id === botId);
   const chat = conversationsOf(data, project).find(
     (c) => c.chat?.id === chatId,
@@ -127,7 +146,8 @@ function Ask({
     <>
       <Dialog.Title>New task from an idea</Dialog.Title>
       <Place project={project} bot={idea.teammates ? undefined : bot} />
-      <fieldset disabled={busy || !!lost}>
+      <FormNote />
+      <fieldset disabled={!!lost}>
         {idea.teammates}
         <IdeaField {...idea} />
         {chat && (
@@ -139,38 +159,46 @@ function Ask({
         )}
         <PromptPreview prompt={prompt} />
       </fieldset>
-      <Failure>
-        {busy
-          ? undefined
-          : lost
-            ? `${error} Try again here. This does not send it twice.`
-            : (problem ?? error)}
-      </Failure>
+      {lost ? (
+        <p>Try again here. This does not send it twice.</p>
+      ) : (
+        // Its own message can be why the agent works now.
+        !off && <Failure>{problem}</Failure>
+      )}
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={busy} onClick={close}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={busy || (!lost && !ready)}
-          onClick={() =>
-            act(
-              lost ?? {
-                ...{ type: "ask", id, projectId: project.id, chat: chatId },
-                ...{ instructions, prompt },
-              },
-            )
-          }
+          disabled={!lost && !ready}
+          off={off}
+          onClick={() => {
+            const accepted = lost
+              ? act(lost.request, lost.title, idea.forget)
+              : act(
+                  {
+                    ...{ type: "ask", id, projectId: project.id, chat: chatId },
+                    ...{ instructions, prompt },
+                  },
+                  nameOfChat(bot),
+                  idea.forget,
+                );
+            if (accepted) finish();
+          }}
         >
           <Send />
-          {busy ? "Sending…" : lost ? "Try again" : "Send idea"}
-        </button>
+          {lost ? "Try again" : "Send idea"}
+        </ActButton>
       </div>
+      <Reason>{off}</Reason>
     </>
   );
 }
 
 export const idea: Popup<Props> = {
+  form: ({ project }) => "idea:" + project.id,
+  renew: withProject,
   className: "project-form launch-form",
   Content: NewIdea,
 };

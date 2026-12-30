@@ -123,6 +123,8 @@ export function needs(data: Snapshot) {
     outside: rest.filter((item) => !isWaiting(item)),
     count: shown.length,
     keys: shown.map(({ entry }) => key(entry)),
+    // What the owner acted on, which can come back after a failure.
+    clicked: (data.clicks ?? []).flatMap(({ on }) => on),
     // The projects that can miss something.
     unsure: projects
       .filter(({ id }) => {

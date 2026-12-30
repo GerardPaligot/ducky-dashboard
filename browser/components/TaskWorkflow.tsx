@@ -1,3 +1,5 @@
+import { onRun } from "../lib/clicking.ts";
+import { ActButton, Reason } from "./ui.tsx";
 import { DoneButton } from "./FinishedWork.tsx";
 import { Check, CirclePause, CircleX, Play, Square, X } from "lucide-react";
 import { type ComponentProps } from "react";
@@ -194,7 +196,7 @@ function Solver({ run }: { run: ShownRun }) {
 export function ResumeButton({
   run,
   source,
-  change: { act, busy },
+  change: { act, off: busy },
   ...button
 }: {
   run: ShownRun;
@@ -205,10 +207,11 @@ export function ResumeButton({
   const { data, show } = useDucky();
   const off = offIn(run.projectId, data);
   return (
-    <button
+    <ActButton
       {...button}
-      disabled={busy || !!off}
-      title={off}
+      disabled={!!off}
+      off={busy}
+      title={off ?? busy}
       onClick={() =>
         run.unsure?.length
           ? show({ kind: "resume", run, source })
@@ -217,7 +220,7 @@ export function ResumeButton({
     >
       <Play />
       Resume
-    </button>
+    </ActButton>
   );
 }
 
@@ -238,7 +241,7 @@ type Change = ReturnType<typeof useWorkflowChange>;
 
 // Ends the workflow, or takes it out of what needs the owner.
 export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
-  const { act, busy } = change;
+  const { act, off } = change;
   const { done, stays } = run.local ?? {};
   const watched = [
     ...(stays ? ["its merge"] : []),
@@ -259,27 +262,27 @@ export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
       )}
       {canStop(run) && (
         <div>
-          <button
+          <ActButton
             className="secondary"
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "stop", id: run.id })}
           >
             <Square />
             Stop the workflow
-          </button>
+          </ActButton>
           <small>{stopNote(run)}</small>
         </div>
       )}
       {needsLook(run) && (
         <div>
-          <button
+          <ActButton
             className="secondary"
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "dismiss", id: run.id })}
           >
             <X />
             Dismiss
-          </button>
+          </ActButton>
           <small>
             It leaves Needs you.
             {canStop(run) &&
@@ -287,6 +290,7 @@ export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
           </small>
         </div>
       )}
+      {(canStop(run) || needsLook(run)) && <Reason>{off}</Reason>}
     </>
   );
 }
@@ -403,18 +407,19 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
               {nothing && <small>{nothing.detail}</small>}
               {reason && <small>{left ? reason : `Skipped: ${reason}`}</small>}
               {reason && requestId && canReview(run) && (
-                <button
+                <ActButton
                   className="secondary"
                   aria-label={"Start it anyway: " + (nameOf(by) ?? "reviewer")}
-                  disabled={change.busy || !!off}
-                  title={off}
+                  disabled={!!off}
+                  off={change.off}
+                  title={off ?? change.off}
                   onClick={() =>
                     change.act({ type: "review", id: run.id, requestId })
                   }
                 >
                   <Play />
                   Start it anyway
-                </button>
+                </ActButton>
               )}
               {id === "final" && run.byYou && (
                 <small>You merge this one yourself.</small>
@@ -431,14 +436,14 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
 // For a list, where the workflow is one line.
 export function RunActions({ run }: { run: ShownRun }) {
   const { pulls } = useDucky();
-  const change = useWorkflowChange({ notice: true });
+  const change = useWorkflowChange({ on: onRun(run) });
   if (toTryOf(run))
     return (
       <div className="run-actions">
-        <button
+        <ActButton
           className="secondary"
           aria-label={"Mark as done: " + run.title}
-          disabled={change.busy}
+          off={change.off}
           onClick={() =>
             change.act({
               ...{ type: "tried", id: run.id },
@@ -448,7 +453,7 @@ export function RunActions({ run }: { run: ShownRun }) {
         >
           <Check />
           Mark as done
-        </button>
+        </ActButton>
       </div>
     );
   if (!needsLook(run)) return null;
@@ -470,15 +475,15 @@ export function RunActions({ run }: { run: ShownRun }) {
           change={change}
         />
       )}
-      <button
+      <ActButton
         className="secondary"
         aria-label={"Dismiss " + run.title}
-        disabled={change.busy}
+        {...{ off: change.off, title: change.off }}
         onClick={() => change.act({ type: "dismiss", id: run.id })}
       >
         <X />
         Dismiss
-      </button>
+      </ActButton>
     </div>
   );
 }

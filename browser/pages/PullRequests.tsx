@@ -1,6 +1,8 @@
+import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { usesCode } from "../lib/services.ts";
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { codePlaces, emptyLabel, reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
@@ -10,6 +12,7 @@ import { type View } from "../lib/view.ts";
 import {
   approvedFilter,
   isApproved,
+  key,
   label,
   prEntry,
   pullRepository,
@@ -41,28 +44,35 @@ function Pull({
   on,
   agents,
 }: List & { pr: PR; on?: PR; agents?: Agent[] }) {
+  const keys = [key(prEntry(pr))];
   const several = list.some((p) => pullRepository(repositoryOf(p.url), data));
   return (
-    <div className="session">
-      <button
-        className={"row pull" + (several ? " named" : "")}
-        onClick={() => open(prEntry(pr))}
-      >
-        <code>
-          <span>{pullRepository(repositoryOf(pr.url), data)}</span> #{pr.number}
-        </code>
-        <b>
-          {pr.title}
-          {on && <small>on #{on.number}</small>}
-        </b>
-        <AgentCount agents={agents} />
-        <Checks pr={pr} />
-        <span className={"review " + pr.review}>
-          {pr.draft ? "Draft" : reviewLabel[pr.review]}
-        </span>
-      </button>
-      <MergeButton pr={pr} />
-    </div>
+    <>
+      <div className="session">
+        <button
+          className={"row pull" + (several ? " named" : "")}
+          onClick={() => open(prEntry(pr))}
+        >
+          <code>
+            <span>{pullRepository(repositoryOf(pr.url), data)}</span> #
+            {pr.number}
+          </code>
+          <b>
+            {pr.title}
+            {on && <small>on #{on.number}</small>}
+          </b>
+          <AgentCount agents={agents} />
+          <Checks pr={pr} />
+          <ClickState on={keys}>
+            <span className={"review " + pr.review}>
+              {pr.draft ? "Draft" : reviewLabel[pr.review]}
+            </span>
+          </ClickState>
+        </button>
+        <MergeButton pr={pr} />
+      </div>
+      <ClickNote on={keys} small />
+    </>
   );
 }
 
@@ -131,12 +141,14 @@ const reviewing = ({ prs }: Snapshot) =>
 function PullRequests({ list }: { list: PR[] }) {
   const { data, filter, open } = useDucky();
   const { query, matches } = filter;
+  // A pull request that is merged leaves the list with its button.
+  const focus = useKeptFocus<HTMLDivElement>(".panel");
   return (
-    <>
+    <div {...focus}>
       <p className="muted">
         Up to 50 authored and 50 review requests for each repository · Open PRs
       </p>
-      <div className="panel">
+      <div className="panel" tabIndex={-1}>
         <StackedPulls
           data={data}
           list={list.filter((p) =>
@@ -155,7 +167,7 @@ function PullRequests({ list }: { list: PR[] }) {
           open={open}
         />
       </div>
-    </>
+    </div>
   );
 }
 

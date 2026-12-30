@@ -132,7 +132,7 @@ When the chosen tool has several accounts for the chosen provider, the forms of 
 - **With Paseo**, an account is a provider with its own ID, such as `claude-personal`. The agent starts with it, and Orca is not affected.
 - **With Orca**, one account is active for each provider. Ducky selects yours, checks it, starts the agent, then checks again. It does not switch back, so the next agents that you start in Orca by hand use it too. Orca can also ask about Claude terminals that are already running, or move them, as set in its own settings. Launches that need different accounts wait for each other.
 
-If Ducky cannot check one Paseo provider, the form lists it as **Could not be checked** and you can choose another account. If Ducky cannot read any account, or Orca does not confirm the selection, nothing starts and the form gives the reason. You can retry in the same form. If Orca did not answer a launch or a message, that agent may still be starting. For five minutes, Ducky then refuses to switch the account of that provider.
+If Ducky cannot check one Paseo provider, the form lists it as **Could not be checked** and you can choose another account. If Ducky cannot read any account, or Orca does not confirm the selection, nothing starts and the form gives the reason. **Try again** opens the same form. If Orca did not answer a launch or a message, that agent may still be starting. For five minutes, Ducky then refuses to switch the account of that provider.
 
 The panel of an agent shows its account. Paseo reports it. Orca does not, so Ducky shows the account it last confirmed when it sent work to that agent. **Account unknown** means that you started the agent in Orca by hand, or that the account changed while the agent was starting. A reused agent keeps its account. For an Orca agent, Ducky selects that account again before it sends the message. If the account is unknown, Ducky cannot do that, and the form warns that Orca may use its active account. If the agent or its checkout changed while the message waited for another launch, Ducky sends nothing.
 
@@ -343,6 +343,18 @@ You also find these in other places:
 
 A [notification](#turn-on-notifications) about one item opens it. One about several items opens the home page.
 
+### What a click shows
+
+The page shows what you did at once, and you can go on while Ducky does it. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests): merge notes #17, which takes 3 seconds, then songs #71, which is refused the first time.
+
+- **A word with "…"**, such as **Merging…**, means that Ducky works on it. The form closes, the buttons of this work are off, and the item leaves **Needs you**.
+- **The word without "…"**, such as **Merged**, means that Ducky confirmed it. The list has the new state a moment later. **Goes out soon** means that Ducky has your message and gives it to the agent later.
+- **A red text** means that it did not happen. The work has its real state again, with the reason and **Try again**. This opens the same form with what you chose and wrote, and sends nothing before you confirm. An action without a form, such as **Approve**, has its button beside the text. From a list or a notice, **Try again** then opens the work. If the work is not on screen, a notice says the same. It stays until you choose **Close** or try again. If a start waits for [a text from outside](#a-task-from-outside), **Read and confirm** is there in place of **Try again**.
+- **Checking…** means that Ducky gave no answer, for example after two minutes or when the connection broke. Ducky reads the real state and sends nothing again.
+- **Not confirmed** means that this state did not prove what happened. Look at the work, then choose **Try again** if you still need it. The same start or message never happens twice.
+
+A setting or a star has its new value at the click. If Ducky refuses it, the old value returns with the reason. Another tab of the same browser shows your clicks too. If you reload the page, a text that you did not send yet is still there.
+
 ### Find your way in a project
 
 The page of a project has six tabs. Try them in the [sample project](http://127.0.0.1:4179/?demo#projects/browser).
@@ -542,7 +554,7 @@ A bot had one job before. The first start of the new version gives each one its 
 
 A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, there is a card for each thing that an agent can do. Under **Details**, **Save defaults** stores the provider, model and reasoning for this choice and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
-Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
+Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. After **Not confirmed**, **Try again** keeps the ID of the start, so it never starts twice, also if you cancel the form and open it again. A start that failed gets a new ID.
 
 ### Set up your team once
 
@@ -1043,7 +1055,7 @@ Ducky selects the existing worktree when all of these are true. Otherwise it sel
 - The chosen orchestrator knows it.
 - The branch is not in a fork, and the worktree is not the main checkout of the project.
 
-Ducky checks again just before the start. If something changed, nothing starts and the form says why. Two agents that you start cannot work in the same worktree at the same time. Several [reviewers of one workflow](#where-the-reviewers-of-a-workflow-work) can. If a launch is not confirmed, Ducky keeps the worktree for five minutes, in case the agent appears late.
+Ducky checks again just before the start. If something changed, nothing starts and the task says why. **Try again** opens the form with your choices. Two agents that you start cannot work in the same worktree at the same time. Several [reviewers of one workflow](#where-the-reviewers-of-a-workflow-work) can. If a launch is not confirmed, Ducky keeps the worktree for five minutes, in case the agent appears late.
 
 The new agent has its own conversation. Its prompt says that the worktree is shared. A reviewer must not change the branch, the commit or the files. A fixer commits on the branch of the pull request.
 
@@ -1726,7 +1738,7 @@ The instructions of the Assistant cover four uses:
 3. Write a first question, or leave it empty. The teammate then says that it is ready, and waits.
 4. Expand **Prompt preview** to read the whole prompt, then choose **Start conversation**.
 
-It starts in the main folder of the project, without a worktree or a branch, also while you have changes there or other agents work. If Ducky gets no answer, choose **Try again** in the same form. It never starts a second one by itself.
+It starts in the main folder of the project, without a worktree or a branch, also while you have changes there or other agents work. If Ducky gets no answer, a note below the conversations says so. Choose **Try again** there, then once more in the form. This never starts a second one.
 
 The instructions of a teammate say what its conversations are for. For one that only answers questions across tasks, write for example:
 
@@ -2591,7 +2603,7 @@ To clean up, on your Mac or on a paired device:
 
 1. Select worktrees under **Ready to clean**, or choose **Select all**. With a filter, **Select all** only takes the rows on screen. Nothing is selected when you open the page. Under **In use**, you can also select [the ones that you used lately](#clean-a-worktree-that-you-used-lately).
 2. Read the bar at the bottom. It has the number selected, their total size and what is deleted: everything in the folders, including the files that Git ignores, such as build output and local settings. The branches stay.
-3. Choose **Clean up**. This is the confirmation, and no other window opens. Ducky checks each worktree again just before it removes it. If something changed, it keeps the worktree and says why.
+3. Choose **Clean up**. This is the confirmation, and no other window opens. Ducky checks each worktree again just before it removes it. If something changed, it keeps the worktree and says why. If the removal does not start at all, the bar says why and your selection stays.
 4. Watch the rows leave. Each worktree leaves the list and the numbers as soon as it is removed, and the line at the bottom gives the progress. At the end, this line has the number removed, the number that stayed and the space that was freed. **Show the removed worktrees** opens their titles.
 5. Read why the others stayed. A worktree that stayed, or whose removal is not confirmed, keeps its row with the reason until you choose **Dismiss**. If every worktree was removed, there is nothing more to read. The line then also goes away when you leave the page.
 
@@ -2744,8 +2756,8 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - Ducky never goes around the rules of the repository, also when your account could.
 - The merge deletes no branch and no worktree. If the repository is set to delete a branch after a merge, GitHub does it, and the confirmation says so. Ducky then offers to [remove its worktrees](#find-forgotten-work-and-clean-up-worktrees).
 - An Asana task stays open after the merge.
-- If the pull request changed since you opened the confirmation, nothing is merged. Choose **Check again**, read it, then confirm again.
-- If the merge is not confirmed, it may have worked. Choose **Check again** before you try again.
+- If the pull request changed since you opened the confirmation, nothing is merged. Choose **Try again**, read it, then confirm again.
+- If the merge is [not confirmed](#what-a-click-shows), it may have worked. Look at the state of the pull request before you choose **Try again**.
 - If the branch that receives it is broken or was not tested, a note next to **Merge** says so. You can still merge, because this can be the repair.
 
 ## Repair the main branch

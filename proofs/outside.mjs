@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerTask } from "./lib/server.mjs";
@@ -286,13 +287,21 @@ for (const size of ["wide", "narrow"])
     const words = dialog.getByRole("textbox", { name: /should know/ });
     await words.fill("Keep it small.");
     await enter(dialog.locator(".launch-actions .primary"));
+    // The refusal opens nothing. Its note leads to the text, in the same form.
+    const refused = noteIn(dialog).getByText("This task is from outside.");
+    await refused.waitFor();
+    assert.equal(await text.count(), 0);
+    await tools[size]();
+    assert(await fits(dialog));
+    const readIt = dialog.getByRole("button", { name: /^Read and confirm: / });
+    await enter(readIt);
     await text.waitFor();
     await enter(button("Cancel"));
     assert.equal(await words.inputValue(), "Keep it small.");
-    const refused = dialog.getByText(/^This task is from outside\. Read and/);
     await refused.waitFor();
     // Once the text is confirmed, the refusal is over.
     await enter(dialog.locator(".launch-actions .primary"));
+    await enter(readIt);
     await text.waitFor();
     await enter(button("Confirm this text"));
     await text.waitFor({ state: "detached" });

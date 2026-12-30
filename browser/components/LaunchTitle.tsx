@@ -9,6 +9,7 @@ import { taskLabel } from "../../shared/tasks.ts";
 import { counted } from "../lib/results.ts";
 import { type Entry } from "../lib/work.ts";
 import { type Draft } from "./AgentActions.tsx";
+import { FormNote } from "./ClickNotes.tsx";
 import { BlockedBy } from "./TaskState.tsx";
 
 // What the launch is about. The pull request comes first, then the task.
@@ -85,6 +86,7 @@ export function LaunchTitle({
           </>
         )}
       </p>
+      <FormNote />
       {task && <BlockedBy task={task} />}
     </>
   );

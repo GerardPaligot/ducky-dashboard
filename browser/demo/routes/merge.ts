@@ -5,6 +5,7 @@ import {
   type MergeOffer,
   type MergeRequest,
 } from "../../../shared/schema/merges.ts";
+import { type PR } from "../../../shared/schema/pulls.ts";
 import { pausedReason } from "../../../shared/services.ts";
 import { tasksOf } from "../../../services/index.ts";
 import { below } from "../../../shared/stacks.ts";
@@ -19,6 +20,16 @@ import { checkAfter } from "./worktrees.ts";
 
 // Whether a pull request is in the notes, whose repository has its own rules.
 const inNotes = (url: string) => url.includes("/" + notes + "/");
+
+// The merge that shows a slow answer, and the one that shows a refusal, once.
+const slow = { is: (pr: PR) => inNotes(pr.url) && pr.number === 17, ms: 3000 };
+const refusedOnce = {
+  is: (pr: PR) => pr.url.endsWith("/songs/pull/71"),
+  done: false,
+};
+
+const changedPull =
+  "This pull request changed. Nothing was merged. Check it again.";
 
 // The last method of each repository.
 const remembered = new Map<boolean, MergeMethod>();
@@ -92,21 +103,31 @@ export const merge: Route[] = [
   {
     method: "POST",
     path: "/api/merge",
-    answer({
+    async answer({
       value: { url, head, base, method, projectId },
     }: Call<MergeRequest>) {
       checkPaused(projectId);
       const offer = offerOf(url);
+      const pr = read().prs.find((p) => p.url === url)!;
+      // Somebody pushed a commit after the owner looked.
+      if (refusedOnce.is(pr) && !refusedOnce.done) {
+        refusedOnce.done = true;
+        change((old) => ({
+          ...old,
+          prs: old.prs.map((p) =>
+            p.url === url ? { ...p, headRefOid: "7".repeat(40) } : p,
+          ),
+        }));
+        throw new Refusal(409, changedPull);
+      }
       if (head !== offer.head || base !== offer.base)
-        throw new Refusal(
-          409,
-          "This pull request changed. Nothing was merged. Check it again.",
-        );
+        throw new Refusal(409, changedPull);
       if (!offer.methods.includes(method))
         throw new Refusal(
           409,
           "The repository does not allow this method. Nothing was merged.",
         );
+      if (slow.is(pr)) await new Promise((next) => setTimeout(next, slow.ms));
       remembered.set(inNotes(url), method);
       mergePull(url, "you");
     },

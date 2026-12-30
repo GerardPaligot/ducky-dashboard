@@ -4,13 +4,10 @@ import { nameLimit } from "../shared/schema/bots.ts";
 import { chatRequest } from "../shared/schema/chats.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { missed, sends, toast, tryAgain } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
-
-const theme = (page, name) =>
-  page.evaluate((value) => {
-    document.documentElement.dataset.theme = value;
-  }, name);
+import { useTheme } from "./lib/views.mjs";
 
 // The parts of the page that every step below uses.
 function chatTools({ page, map, dialog, button, narrow, wide, fits, shot }) {
@@ -48,20 +45,16 @@ function chatTools({ page, map, dialog, button, narrow, wide, fits, shot }) {
     // The same view in both themes, and on a phone.
     async views(title, area = dialog) {
       await shot(title + "-dark");
-      await theme(page, "light");
+      await useTheme(page, "light");
       await shot(title + "-light");
-      await theme(page, "dark");
+      await useTheme(page, "dark");
       await narrow();
       assert(await fits(area), title);
       await shot(title + "-phone");
       await wide();
     },
     says: (text) => dialog.getByText(text).first().waitFor(),
-    toast: async (text) => {
-      const notice = page.locator(".toast").getByText(text);
-      await notice.waitFor();
-      await later(notice, { state: "hidden", within: 15000 });
-    },
+    toast: (text) => toast(page, text),
     start: button("Start conversation"),
     link: button("Link conversation"),
   };
@@ -624,7 +617,11 @@ await prove(async (tools) => {
   // The only teammate is chosen.
   await dialog.getByText("Paseo · Codex · Default model").waitFor();
   await start.dblclick();
-  await says("Ducky gave no answer, so the conversation may have started.");
+  await dialog.waitFor({ state: "hidden" });
+  const note = map.locator(".conversations + .click-note");
+  await note.getByText("Ducky gave no answer about Guide").waitFor();
+  await tryAgain(note);
+  await says("Try again here. This does not start a second one.");
   await views("no-answer");
   assert.equal(requests.length, 1);
   const unknown = {
@@ -632,23 +629,19 @@ await prove(async (tools) => {
   };
   let reply;
   answers.push(new Promise((resolve) => (reply = resolve)));
-  now({ kind: "unconfirmed" });
-  const first = synthetic.chats[0].id;
   assert(await dialog.getByLabel("First question (optional)").isDisabled());
   await button("Try again").click();
-  // Its button cannot keep the focus meanwhile. The page reads the overview again, and
-  // leaves the keyboard out of what is behind the dialog.
-  await button("Starting…").waitFor();
+  // Its row says it at once, and a refresh changes nothing.
+  await dialog.waitFor({ state: "hidden" });
+  await groups.getByText("Starting…").waitFor();
   const read = page.waitForResponse((r) => r.url().includes("/api/snapshot"));
   await page.clock.runFor(16000);
   await read;
-  // The dialog hides it from a search by role.
-  const behind = page.locator(".conversations");
-  await behind.locator(".project-chat:not(.vacant)").waitFor();
-  assert.equal(await behind.locator(":focus").count(), 0);
+  await groups.getByText("Starting…").waitFor();
+  now({ kind: "unconfirmed" });
+  const first = synthetic.chats[0].id;
   reply({ json: unknown });
-  await dialog.waitFor({ state: "hidden" });
-  await page
+  await note
     .getByText("Not confirmed. Look in Paseo before you start another one.")
     .waitFor();
   assert.deepEqual(requests[0], requests[1]);
@@ -682,7 +675,7 @@ await prove(async (tools) => {
     json: { error: "This project has another conversation now." },
   });
   await link.dblclick();
-  await says("This project has another conversation now.");
+  await note.getByText("This project has another conversation now.").waitFor();
   const { id: linkId, ...linked } = requests[2];
   assert.deepEqual(linked, {
     type: "link",
@@ -692,11 +685,18 @@ await prove(async (tools) => {
     botId: teammate.id,
   });
   assert.notEqual(linkId, id);
+  // The same choice is there again.
+  await tryAgain(note);
+  assert(
+    await dialog
+      .getByRole("radio", { name: /^Older conversation/ })
+      .isChecked(),
+  );
   await button("Cancel").click();
 
   await choose("Unlink");
   answers.push({ json: { ok: true } });
-  await button("Unlink").dblclick();
+  await sends(page, "/api/chats", () => button("Unlink").dblclick());
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(requests.slice(3), [
     { type: "unlink", id: first, projectId },
@@ -738,9 +738,10 @@ await prove(async (tools) => {
   const rules = chatRules(project) + "\nOnly answer questions.";
   assert.equal(await dialog.locator("pre").textContent(), rules);
   await button("Give teammate").dblclick();
-  await says("Ducky gave no answer. Try again.");
+  await note.getByText("Ducky gave no answer about Guide").waitFor();
+  await tryAgain(note);
   answers.push({ json: { ok: true } });
-  await button("Give teammate").click();
+  await sends(page, "/api/chats", () => button("Give teammate").click());
   await dialog.waitFor({ state: "hidden" });
   const [gave, again] = requests.slice(4);
   assert.deepEqual(gave, again);
@@ -755,7 +756,7 @@ await prove(async (tools) => {
   // A new one with a teammate takes its place too.
   await plain.choose("Start a new one");
   answers.push({ json: unknown });
-  await start.click();
+  await sends(page, "/api/chats", () => start.click());
   await dialog.waitFor({ state: "hidden" });
   assert.equal(requests.at(-1).replaces, old);
   assert.equal(requests.at(-1).bot.id, teammate.id);
@@ -805,9 +806,9 @@ await prove(async (tools) => {
   });
   answers.push({ status: 409, json: { error: "This teammate left." } });
   await link.click();
-  await says("This teammate left.");
+  // Its row is gone, so a notice says it.
+  await missed(page).getByText("This teammate left.").waitFor();
   assert.equal(requests.at(-1).botId, scouts.id);
-  await button("Cancel").click();
   scouts.deleted = false;
   await visit();
   // Nobody can start another one for a teammate that left.
@@ -826,7 +827,7 @@ await prove(async (tools) => {
     const { x, width } = await el.boundingBox();
     assert(x >= 0 && x + width <= 390);
   }
-  await theme(page, "light");
+  await useTheme(page, "light");
   assert(await fits(map));
   await shot("four-phone-light");
   await talk(long).more.click();

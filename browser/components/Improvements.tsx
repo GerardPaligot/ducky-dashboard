@@ -1,3 +1,4 @@
+import { onRun } from "../lib/clicking.ts";
 import { ArrowUpRight, Send } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toReadIn } from "../../shared/improvements.ts";
@@ -10,7 +11,7 @@ import { type Part } from "../../shared/schema/parts.ts";
 import { PartOf } from "./Proof.tsx";
 import { useReports } from "./Reports.tsx";
 import { StepBot } from "./Steps.tsx";
-import { Reason, Status } from "./ui.tsx";
+import { Reason, Status, ActButton } from "./ui.tsx";
 
 type Improvement = {
   id: string;
@@ -44,7 +45,7 @@ export function Improvements({
   run: ShownRun;
 }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act, busy, off } = useWorkflowChange({ on: onRun(run) });
   const [picked, setPicked] = useState<string[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -120,9 +121,10 @@ export function Improvements({
         })}
       </ul>
       {left.length > 0 && !problem && (
-        <button
+        <ActButton
           className="secondary"
-          disabled={busy || !chosen.length || !!tooMany}
+          disabled={!chosen.length || !!tooMany}
+          off={off}
           onClick={() => {
             // The button can go away with the last one.
             heading.current?.focus();
@@ -131,14 +133,9 @@ export function Improvements({
         >
           <Send />
           Send to the author{chosen.length > 0 && ` (${chosen.length})`}
-        </button>
+        </ActButton>
       )}
-      <Reason>{tooMany}</Reason>
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <Reason>{tooMany ?? off}</Reason>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, contrast, viewsOf } from "./lib/views.mjs";
@@ -299,7 +300,9 @@ await prove(async (tools) => {
     route.fulfill({ status: 409, json: { error: "Nothing was started." } }),
   );
   await start.click();
-  await dialog.getByText("Nothing was started.").waitFor();
+  await closed(dialog);
+  await tryAgain(page);
+  await noteIn(dialog).getByText("Nothing was started.").waitFor();
   const { repair, taskId, plan } = sent.pop();
   assert.deepEqual([repair, taskId, plan], [commit, undefined, undefined]);
   await page.keyboard.press("Escape");
@@ -379,10 +382,15 @@ await prove(async (tools) => {
     route.fulfill({ status: 409, json: { error: "GitHub refused it." } }),
   );
   await again.click();
-  await dialog.getByText("GitHub refused it.").waitFor();
+  await closed(dialog);
+  await noteIn(notice).getByText("GitHub refused it.").waitFor();
+  await tryAgain(page);
+  await noteIn(dialog).getByText("GitHub refused it.").waitFor();
   answers.push((route) => route.abort());
   await again.click();
-  await dialog.getByText("it is not confirmed that the checks run").waitFor();
+  await noteIn(notice).getByText("Not confirmed", { exact: true }).waitFor();
+  await tryAgain(page);
+  await noteIn(dialog).getByText("Ducky gave no answer about").waitFor();
   await shot("unconfirmed");
   assert.equal(sent.length, 2);
 
@@ -396,10 +404,13 @@ await prove(async (tools) => {
     el.click();
     el.click();
   });
-  await button("Asking GitHub…").waitFor();
+  await closed(dialog);
   say({ kind: "running", red: true });
   held.resolve();
-  await page.getByText("The checks of trunk run again").waitFor();
+  await page
+    .locator(".toast")
+    .getByText("The checks of trunk run again")
+    .waitFor();
   await closed(dialog);
   await notice.waitFor({ state: "detached" });
   assert.deepEqual(

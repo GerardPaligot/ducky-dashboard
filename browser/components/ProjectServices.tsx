@@ -1,11 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import { ClickNote } from "./ClickNotes.tsx";
 import { ChevronDown, Pause, Play } from "lucide-react";
 import { useId, useState } from "react";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import {
   pausable,
   role as roles,
-  type PauseRequest,
   type Role,
   type ServiceStatus,
 } from "../../shared/schema/services.ts";
@@ -16,7 +15,7 @@ import {
   statusLine,
 } from "../../shared/services.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
-import { send } from "../lib/connection.ts";
+import { useClick } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { since } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
@@ -44,12 +43,9 @@ function Service({
   service: ServiceStatus;
 }) {
   const { id, pausedAt, problem, role } = service;
-  const { refresh } = useDucky();
-  const change = useMutation({
-    mutationFn: (request: PauseRequest) =>
-      send("/api/projects/pause", request, "Nothing was changed."),
-    onSettled: () => refresh(),
-  });
+  const act = useClick();
+  // One after the other for each service.
+  const scope = `pause ${project.id} ${role}`;
   const { data: part } = pausable.safeParse(role);
   const name = roleNames[role];
   const state = stateOf(service);
@@ -67,10 +63,12 @@ function Service({
             className="secondary"
             aria-label={`${pausedAt ? "Turn on" : "Pause"} ${name.toLowerCase()}`}
             title={pausedAt ? undefined : effects[part]}
-            disabled={change.isPending}
             onClick={() =>
-              change.mutate({
-                ...{ projectId: project.id, role: part, paused: !pausedAt },
+              act({
+                ...{ kind: "pause", title: project.name, scope },
+                request: {
+                  ...{ projectId: project.id, role: part, paused: !pausedAt },
+                },
               })
             }
           >
@@ -82,11 +80,7 @@ function Service({
       {problem && <small className="waiting">{problem}</small>}
       {state && <small>{state}</small>}
       {pausedAt && part && <small>{effects[part]}</small>}
-      {change.isError && (
-        <small role="alert" className="failed">
-          {change.error.message}
-        </small>
-      )}
+      <ClickNote scope={scope} />
     </li>
   );
 }

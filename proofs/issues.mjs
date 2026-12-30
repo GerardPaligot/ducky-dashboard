@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, openDetails } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { openLine, openMore, openTask } from "./lib/page.mjs";
 import { toolList } from "./lib/tools.mjs";
 
@@ -163,11 +164,10 @@ try {
   await openMore(dialog);
   await button("New agent").click();
   await button("Start Builder").click();
-  await dialog.getByText(/^Proof/).waitFor();
+  await noteIn(dialog).getByText(/Proof/).waitFor();
   const [, launch] = sent.at(-1);
   assert.equal(launch.taskId, "example/notes#12");
   assert.match(launch.prompt, /example\/notes\/issues\/12 with gh/);
-  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
   // Two tasks and two pull requests have the number 12.

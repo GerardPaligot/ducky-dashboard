@@ -5,13 +5,12 @@ import {
   type LessonRule,
 } from "../../shared/schema/lessons.ts";
 import { stored } from "../lib/connection.ts";
-import { withLesson } from "../lib/lessons.ts";
 import { useChange } from "./useChange.ts";
 
 function noticeOf(request: LessonRequest) {
   switch (request.type) {
     case "learn":
-      return "An agent reads the reviews";
+      return "An agent starts to read the reviews";
     case "weekly":
       return request.on
         ? "It learns every week"
@@ -37,11 +36,7 @@ export type LessonChange = ReturnType<typeof useLessonChange>;
 
 // Changes what a project learns from its reviews.
 export function useLessonChange(projectId: string) {
-  const { now, ...change } = useChange<LessonRequest>(projectId, {
-    ...{ path: "lessons", apply: withLesson, notice: noticeOf },
-    isChoice: ({ type }) => type === "decide" || type === "weekly",
-    starts: ({ type }) => type === "learn",
-  });
+  const { now, ...change } = useChange("lesson", projectId, noticeOf);
   return {
     lesson: now.lessons?.list.find((l) => l.projectId === projectId),
     weekly: !!now.lessons?.weekly.includes(projectId),

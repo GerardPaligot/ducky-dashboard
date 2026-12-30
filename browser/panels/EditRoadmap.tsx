@@ -1,3 +1,6 @@
+import { FormNote } from "../components/ClickNotes.tsx";
+import { ActButton, Reason } from "../components/ui.tsx";
+import { useKept } from "../lib/forms.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
@@ -67,12 +70,12 @@ const pick = ({ key, botId, use, direction, after, without }: Draft) => ({
 
 function Form({ opened }: { opened: ShownRoadmap }) {
   const { close, data } = useDucky();
-  const { act, busy, error } = useRoadmapChange();
   const { id, projectId, message, version } = opened;
+  const { act, off } = useRoadmapChange(id, { kind: "editRoadmap", id });
   const [first] = useState((): Draft[] => inOrder(opened.steps));
-  const [steps, setSteps] = useState(first);
-  const [sends, setSends] = useState(!!message);
-  const [said, setSaid] = useState("");
+  const [steps, setSteps] = useKept("steps", first);
+  const [sends, setSends] = useKept("sends", !!message);
+  const [said, setSaid] = useKept("said", "", { text: true });
   const status = useRef<HTMLParagraphElement>(null);
   const project = data.projects?.find((p) => p.id === projectId);
   const team = botsOf(data.bots, project?.sourceId).filter(
@@ -104,6 +107,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
   return (
     <>
       <Dialog.Title>Change the plan</Dialog.Title>
+      <FormNote />
       <p>
         Nothing starts when you save. The card then shows the new version, and
         you approve it there.
@@ -111,7 +115,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
       <p role="status" tabIndex={-1} ref={status} className="muted">
         {said}
       </p>
-      <fieldset disabled={busy} className="edit-steps">
+      <fieldset className="edit-steps">
         {steps.map((step) => (
           <StepFields
             key={step.key}
@@ -145,24 +149,21 @@ function Form({ opened }: { opened: ShownRoadmap }) {
           </label>
         )}
       </fieldset>
-      {stale && !busy && (
+      {stale && (
         <p role="alert" className="failed">
           This plan changed while this form was open. Close the form, then look
           at the new version.
         </p>
       )}
-      {error && (
-        <p role="alert" className="failed">
-          {error}
-        </p>
-      )}
+      <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={busy} onClick={close}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={busy || stale || !edited || unsaid}
+          off={off}
+          disabled={stale || !edited || unsaid}
           onClick={() =>
             act({
               type: "edit",
@@ -172,8 +173,8 @@ function Form({ opened }: { opened: ShownRoadmap }) {
             })
           }
         >
-          {busy ? "Saving…" : "Save changes"}
-        </button>
+          Save changes
+        </ActButton>
       </div>
     </>
   );
@@ -396,5 +397,6 @@ function StepFields({
 
 export const editRoadmap: Popup<Props> = {
   className: "project-form launch-form",
+  form: ({ id }) => "edit:" + id,
   Content: EditRoadmap,
 };

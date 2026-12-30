@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type About } from "../../shared/results.ts";
 import {
   results,
@@ -6,18 +6,19 @@ import {
   type ResultsRequest,
   type Suspects,
 } from "../../shared/schema/results.ts";
-import { client } from "../lib/client.ts";
-import { read, send } from "../lib/connection.ts";
-import { useDucky } from "../lib/ducky.ts";
-import { useGone } from "../lib/gone.ts";
+import { useChoices, useClick } from "../lib/clicking.ts";
+import { read } from "../lib/connection.ts";
+import { withVerdict } from "../lib/results.ts";
 import { useReadAgain } from "./useCosts.ts";
 
 const address = (path: string, query: Record<string, string>) =>
   path + "?" + new URLSearchParams(query);
 
-// Of the whole project, or only of a task and some pull requests.
-export const useResults = (project: string, about?: About) =>
-  useReadAgain(
+// Of the whole project, or only of a task and some pull requests. With the choices of the owner
+// that they do not have yet.
+export function useResults(project: string, about?: About) {
+  const choices = useChoices("verdict").filter((c) => c.projectId === project);
+  return useReadAgain(
     ["results", project],
     address("/api/results", {
       project,
@@ -29,7 +30,9 @@ export const useResults = (project: string, about?: About) =>
     results,
     "Cannot read the results.",
     !about,
+    (data) => choices.reduce(withVerdict, data),
   );
+}
 
 export const useSuspects = (project: string, pull?: number) =>
   useQuery<Suspects>({
@@ -44,20 +47,14 @@ export const useSuspects = (project: string, pull?: number) =>
       ),
   });
 
-// Records what the owner says. The page that shows the results shows `error` too.
-export function useResultChange(done: string) {
-  const { notify, report } = useDucky();
-  const gone = useGone();
-  return useMutation({
-    // One after the other, so that a quick second choice is not lost.
-    scope: { id: "results" },
-    async mutationFn(request: ResultsRequest) {
-      await send("/api/results", request, "Your choice was not saved.");
-      await client.refetchQueries({ queryKey: ["results", request.projectId] });
-    },
-    onSuccess: () => report(done),
-    onError(error) {
-      if (gone.current) notify(error.message, true);
-    },
-  });
+// Records what the owner says about a work, and shows it at once. Its note is at `form`.
+export function useVerdict(title: string, done: string, form: string) {
+  const act = useClick();
+  return (request: ResultsRequest) =>
+    act({
+      ...{ kind: "verdict", request, title, form },
+      // One after the other, so that a quick second choice is not lost.
+      scope: "verdict " + request.projectId,
+      said: () => done,
+    });
 }

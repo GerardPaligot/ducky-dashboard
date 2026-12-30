@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { missed, tryAgain } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -447,9 +448,7 @@ await prove(async (demo) => {
   synthetic.errors = {};
   const now = Date.now();
   const ago = (days) => new Date(now - days * 24 * 3600000).toISOString();
-  const [one, two, three] = Array.from({ length: 3 }, () =>
-    crypto.randomUUID(),
-  );
+  const [one, two, three] = [1, 2, 3].map(() => crypto.randomUUID());
   const lesson = (state, more) => ({
     ...{ id: crypto.randomUUID(), projectId, createdAt: ago(1) },
     ...{ pulls: [], rules: [], state: { at: ago(1), ...state }, ...more },
@@ -525,7 +524,7 @@ await prove(async (demo) => {
   // Nobody knows what became of this one.
   answers.push((route) => route.abort());
   await enter(choose("Accept", 1));
-  await alert.getByText("Ducky gave no answer.").waitFor();
+  await alert.getByText("Ducky gave no answer about").waitFor();
   assert.equal(await text(1).inputValue(), mine);
   await shot("no-answer");
   await page.reload();
@@ -557,7 +556,7 @@ await prove(async (demo) => {
   Object.assign(ready.rules[1], { answer: "refused" });
   say(ready);
   held.resolve();
-  await later(page.getByText("Rule refused"));
+  await later(page.locator(".toast").getByText("Rule refused"));
   assert.deepEqual(sent.splice(0), [
     decide(one, "accepted", mine),
     // Without new words, the text on this page can be older than that of Ducky.
@@ -579,7 +578,8 @@ await prove(async (demo) => {
   await demo.pickBot("Builder");
   answers.push(refuse("The rules changed."));
   await button("Start Builder").click();
-  await dialog.getByText("The rules changed.").waitFor();
+  await missed(page).getByText("The rules changed.").waitFor();
+  await tryAgain(page);
   const [{ lessons, taskId, plan, prompt }] = sent.splice(0);
   assert.deepEqual(
     [lessons, taskId, plan],

@@ -80,16 +80,11 @@ const broken = "Cannot work";
 const listed = new Intl.ListFormat("en");
 
 // The workflow of a project as the page shows and saves it.
-export function setupOf(
-  project: DuckyProject,
-  data: Snapshot,
-  // What is being saved, so that the page shows it at once.
-  saving?: Workflow,
-) {
+export function setupOf(project: DuckyProject, data: Snapshot) {
   const { sourceId } = project;
   const inTeam = sourceId === teamId;
   const bots = botsOf(data.bots, sourceId);
-  const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
+  const saved = workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
   const place = reviewPlaceOf(data.workflows?.places, sourceId);
   const only = (id: "fix" | "final" | "conflicts") =>

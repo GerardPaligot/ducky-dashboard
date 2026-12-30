@@ -1,5 +1,5 @@
 import { hasList } from "../../shared/tasks.ts";
-import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { chatJob, leadJob, talkOf } from "../../shared/chat.ts";
 import { isNamed } from "../../shared/names.ts";
@@ -9,12 +9,13 @@ import { type Chat, type ChatRequest } from "../../shared/schema/chats.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { holding, isHeld } from "./client.ts";
-import { Refused, remote, send } from "./connection.ts";
+import { useClick, useFailed, useOff } from "./clicking.ts";
+import { type Again } from "./clicks.ts";
+import { remote } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
-import { useGone } from "./gone.ts";
-import { accountWarning, launchedOf, refreshAccounts } from "./launch.ts";
-import { appLink, toolProblem, type Entry } from "./work.ts";
+import { useForm } from "./forms.ts";
+import { accountWarning, launchedOf } from "./launch.ts";
+import { appLink, toolProblem } from "./work.ts";
 
 // Why Ducky does not find it, on any device. Undefined when its tool lists it.
 function lostOf(chat: Chat, agent: Agent | undefined) {
@@ -137,78 +138,55 @@ export function leftBehind(
   }. Ducky does not stop, archive or delete it.`;
 }
 
-// Without an answer, only the same request can tell what happened.
-export const isLost = (error: Error) => !(error instanceof Refused);
+// What a conversation without a teammate is called.
+export const nameOfChat = (bot?: Pick<Bot, "name">) =>
+  bot?.name ?? "Project chat";
 
-function failure(error: Error, { type }: ChatRequest, tool: string) {
-  if (!isLost(error)) return error.message;
-  if (type === "start")
-    return "Ducky gave no answer, so the conversation may have started.";
-  if (type === "ask")
-    return "Ducky gave no answer, so your message may have arrived.";
-  return type === "name"
-    ? `Ducky gave no answer, so ${tool} may still show the earlier name. Try again.`
-    : "Ducky gave no answer. Try again.";
-}
-
-// Starts, links, renames or unlinks one conversation of a project, or writes to it. It then
-// closes its dialog, or returns to a panel. `arrived` runs once an agent has the words of
-// the owner.
-export function useChatChange(from?: Entry, arrived?: () => void) {
-  const { data, finish, notify, refresh, report } = useDucky();
-  const toolOf = ({ id }: Pick<ChatRequest, "id">) => {
+// Starts, links, renames or unlinks one conversation of a project, or writes to it. `on` is
+// from `onChat`, and `again` is what Try again opens. `arrived` runs once an agent has the
+// words of the owner.
+export function useChatChange(on: string[], again: Again) {
+  const { data } = useDucky();
+  const click = useClick();
+  const form = useForm();
+  const toolOf = (id: string) => {
     const chat = data.chats?.find((c) => c.id === id);
     return chat ? orchestratorNames[chat.orchestrator] : "its tool";
   };
-  const gone = useGone();
-  const { mutate, isPending, isSuccess, error, variables } = useMutation({
-    mutationKey: holding("chat"),
-    retry: false,
-    mutationFn: (request: ChatRequest) =>
-      send("/api/chats", request, "Ducky could not do this."),
-    onSuccess(answer, request) {
-      if (!gone.current) finish(from && { kind: "inspect", entry: from });
-      if (request.type === "name") {
-        report("Conversation renamed in " + toolOf(request));
-        return;
-      }
-      if (request.type !== "start" && request.type !== "ask") {
-        report(`Conversation ${request.type}ed`);
-        return;
-      }
-      const launched = launchedOf(answer);
-      const asks = request.type === "ask";
-      const tool = asks
-        ? toolOf({ id: request.chat })
-        : orchestratorNames[request.orchestrator];
-      if (launched?.status === "started") {
-        arrived?.();
-        report(
-          asks
-            ? "Sent. Open the conversation to answer"
-            : "Conversation started" +
-                accountWarning(launched.accountChanged, request.orchestrator),
-        );
-      } else
-        notify(
-          `Not confirmed. Look in ${tool} before you ${asks ? "send it again" : "start another one"}.`,
-          true,
-        );
-    },
-    onError(error, request) {
-      if (gone.current) notify(failure(error, request, toolOf(request)), true);
-      refreshAccounts();
-    },
-    onSettled: () => void refresh(),
-  });
+  function saidOf(request: ChatRequest, body?: unknown) {
+    if (request.type === "name")
+      return "Conversation renamed in " + toolOf(request.id);
+    if (request.type === "ask") return "Sent. Open the conversation to answer";
+    if (request.type !== "start") return `Conversation ${request.type}ed`;
+    return (
+      "Conversation started" +
+      accountWarning(!!launchedOf(body)?.accountChanged, request.orchestrator)
+    );
+  }
   return {
-    busy: isPending,
-    done: isSuccess,
-    // The request to repeat as it was.
-    lost: error && isLost(error) ? variables : undefined,
-    error: error && variables && failure(error, variables, toolOf(variables)),
-    act(request: ChatRequest) {
-      if (!isHeld("chat")) mutate(request);
-    },
+    off: useOff(on),
+    act: (request: ChatRequest, title: string, arrived?: () => void): boolean =>
+      click({
+        ...{ kind: "chat", request, title, on, again, form },
+        said(body) {
+          arrived?.();
+          return saidOf(request, body);
+        },
+      }),
   };
+}
+
+// The request that got no answer, for a form that opens again. Only the same one can tell what
+// happened. Undefined once Ducky lists the conversation, because then another one can start.
+export function useLost() {
+  const { data } = useDucky();
+  const failed = useFailed({ form: useForm() });
+  const [lost] = useState(() =>
+    failed?.kind === "chat" &&
+    failed.phase === "unsure" &&
+    !data.chats?.some((c) => c.id === failed.request.id)
+      ? failed
+      : undefined,
+  );
+  return lost && { request: lost.request as ChatRequest, title: lost.title };
 }

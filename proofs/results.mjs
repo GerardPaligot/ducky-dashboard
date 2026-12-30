@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, said } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
@@ -586,7 +587,7 @@ await proveDemo(async (demo) => {
   assert.equal(await value.inputValue(), "bug");
   await value.focus();
   await page.keyboard.press("N");
-  await page.getByText("Your choice is saved").waitFor();
+  await said(page, "Your choice is saved");
   assert.equal(await value.inputValue(), "none");
   await shared.getByText("Your choice").waitFor();
   assert(await value.evaluate((el) => el === document.activeElement));
@@ -679,8 +680,7 @@ await proveDemo(async (demo) => {
 
 // Outside the demo: what loads, what fails, and what the page sends.
 await prove(async (demo) => {
-  const { page, map, dialog, base, button, narrow, shot } = demo;
-  const { openLine } = demo;
+  const { page, map, dialog, base, button, narrow, openLine, shot } = demo;
   const { work, results, caused, goTo, close } = parts(demo);
   const { projectId, synthetic, scoped } = await answerProject(page);
   const [builder, fixer] = synthetic.bots;
@@ -705,16 +705,14 @@ await prove(async (demo) => {
     ...{ pulls: [], works: [], checks: [], causes: [] },
   };
   scoped.tasks[1].title = "Fix the example";
-  let answer;
-  let refusal;
-  let suggested;
-  let asked = 0;
-  let reads = 0;
+  let answer, refusal, suggested, held;
+  let [asked, reads] = [0, 0];
   const posts = [];
   await page.route("**/api/results*", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       posts.push(request.postDataJSON());
+      await held?.promise;
       return route.fulfill(
         refusal
           ? { status: 409, json: { error: refusal } }
@@ -727,8 +725,7 @@ await prove(async (demo) => {
       json ? { json } : { status: 500, json: { error: "It did not work." } },
     );
   });
-  let costs;
-  let costReads = 0;
+  let [costs, costReads] = [undefined, 0];
   await page.route("**/api/costs/project*", async (route) => {
     costReads++;
     const json = await costs;
@@ -767,15 +764,19 @@ await prove(async (demo) => {
   await value.waitFor();
   assert.equal(await alert.count(), 0);
 
-  // A refusal keeps the old value, and says why.
+  // The choice shows at once. A refusal brings the old one back, and says why.
   refusal = "Refresh the page, then choose again.";
+  held = Promise.withResolvers();
   await value.selectOption("bug");
-  await alert.getByText(refusal).waitFor();
+  assert(await value.isEnabled());
+  assert.equal(await value.inputValue(), "bug");
+  held.resolve();
+  await noteIn(results).getByText(refusal).waitFor();
   assert.equal(await value.inputValue(), "");
   refusal = undefined;
   recorded.findings[0].importance = "bug";
   await value.selectOption("bug");
-  await alert.waitFor({ state: "detached" });
+  await noteIn(results).waitFor({ state: "detached" });
   assert.equal(await value.inputValue(), "bug");
   const judged = {
     ...{ type: "judge", projectId, pull: 42, id: "7", importance: "bug" },
@@ -795,8 +796,10 @@ await prove(async (demo) => {
   const item = { taskId: "123" };
   recorded.causes = [{ projectId, item, cause: 8, at }];
   await caused.getByRole("textbox").fill("8");
+  const reread = page.waitForResponse((r) => r.url().includes("/api/results?"));
   await caused.getByRole("button", { name: "Save" }).click();
   await caused.getByRole("link", { name: "#8" }).waitFor();
+  await reread;
   recorded.causes = [];
   await caused.getByRole("button", { name: "Remove" }).click();
   await caused.getByText("This seems to repair something.").waitFor();
@@ -805,10 +808,7 @@ await prove(async (demo) => {
   await close();
 
   // An unknown cost is never 0, and a short time gives no comparison.
-  await map
-    .locator(".project-tabs")
-    .getByRole("button", { name: "Team" })
-    .click();
+  await demo.tabs.getByRole("button", { name: "Team" }).click();
   const { table } = parts(demo);
   const { row } = rowsOf(page, table);
   const [found, alone, cost] = [0, 1, 2].map((at) =>

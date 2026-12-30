@@ -1,20 +1,23 @@
-import { Box } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { taskIds } from "../../shared/links.ts";
 import { emptyLabel } from "../lib/labels.ts";
 import { subjectOf } from "../lib/talks.ts";
-import { agentEntry } from "../lib/work.ts";
+import { agentEntry, key } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import {
-  orchestratorId,
-  orchestratorNames,
-} from "../../shared/schema/tools.ts";
+import { orchestratorId } from "../../shared/schema/tools.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentBot } from "./BotTag.tsx";
 import { Progress } from "./Progress.tsx";
+import {
+  ClickNote,
+  AgentProvider,
+  ClickState,
+  StartingAgents,
+  startsIn,
+} from "./ClickNotes.tsx";
 import { Empty } from "./ui.tsx";
 
 export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
@@ -58,31 +61,25 @@ export function AgentRow({
   open: Open;
   data: Snapshot;
 }) {
+  const on = [key(agentEntry(agent))];
   return (
-    <div className="session">
-      <button className="row agent" onClick={() => open(agentEntry(agent))}>
-        <span className="provider">
-          <Box
-            className={
-              agent.provider.toLowerCase().includes("claude") ? "clay" : "blue"
-            }
-          />
-          <span>
-            {agent.provider}
-            <small className="block muted">
-              {orchestratorNames[agent.orchestrator]}
-            </small>
-          </span>
-        </span>
-        <b>
-          <span>{agent.title}</span>
-          <AgentBot agent={agent} />
-        </b>
-        <AgentTasks agent={agent} data={data} />
-        <Progress agent={agent} />
-      </button>
-      <AgentLink agent={agent} />
-    </div>
+    <>
+      <div className="session">
+        <button className="row agent" onClick={() => open(agentEntry(agent))}>
+          <AgentProvider {...agent} />
+          <b>
+            <span>{agent.title}</span>
+            <AgentBot agent={agent} />
+          </b>
+          <AgentTasks agent={agent} data={data} />
+          <ClickState on={on}>
+            <Progress agent={agent} />
+          </ClickState>
+        </button>
+        <AgentLink agent={agent} />
+      </div>
+      <ClickNote on={on} small />
+    </>
   );
 }
 
@@ -95,7 +92,9 @@ export function Agents({
   open: Open;
   data: Snapshot;
 }) {
-  if (!list.length)
+  const { projectId, shown } = useDucky();
+  const starts = startsIn(shown, { projectId });
+  if (!list.length && !starts.length)
     return (
       <Empty>
         {data.agents.length
@@ -115,6 +114,7 @@ export function Agents({
         <span>Task</span>
         <span>Status</span>
       </div>
+      <StartingAgents starts={starts} />
       {list.map((a) => (
         <AgentRow key={a.id} agent={a} data={data} open={open} />
       ))}

@@ -13,17 +13,40 @@ export const demoMode = new URLSearchParams(location.search).has("demo");
 export const stored = (name: string) =>
   `ducky.${demoMode ? "demo" : "live"}.${name}`;
 
+// When Ducky changed something, by its own clock, and in which of its runs.
+export type Changed = { run: string; at: number };
+
 // Ducky answered that it did not do what the page asked.
 export class Refused extends Error {
   status: number;
+  changed?: Changed;
   // The task whose text the owner has to confirm first.
   confirm?: string;
-  constructor(status: number, message: string, confirm?: string) {
+  constructor(
+    status: number,
+    message: string,
+    { changed, confirm }: { changed?: Changed; confirm?: string } = {},
+  ) {
     super(message);
     this.status = status;
+    this.changed = changed;
     this.confirm = confirm;
   }
 }
+
+// Nothing happened. After another error of Ducky, only its real state can tell.
+export const isRefusal = (error: unknown) =>
+  error instanceof Refused && error.status < 500;
+
+// What the error of a change says.
+export const failureOf = (error: unknown) => ({
+  refused: isRefusal(error),
+  ...(error instanceof Refused && {
+    reason: error.message || undefined,
+    changed: error.changed,
+    confirm: error.confirm,
+  }),
+});
 
 // Nobody answered. The gateway answers 503 when the Mac does not.
 export class Unreachable extends Error {}
@@ -48,6 +71,12 @@ const whileChecking = [
 const ask = (path: string, init: RequestInit) =>
   demoMode ? answer(path, init) : fetch(path, init);
 
+// Absent in the demo, and when no route ran.
+function changedOf({ headers }: Response): Changed | undefined {
+  const [run, at] = headers.get("X-Ducky-Changed")?.split(" ") ?? [];
+  return run && at ? { run, at: Number(at) } : undefined;
+}
+
 async function bodyOf(response: Response, failure: string) {
   const away = response.status === 503;
   const body = await response.json().catch((error) => {
@@ -58,7 +87,10 @@ async function bodyOf(response: Response, failure: string) {
   const reason = typeof body.error === "string" ? body.error : failure;
   throw away
     ? new Unreachable(reason)
-    : new Refused(response.status, reason, body.confirm);
+    : new Refused(response.status, reason, {
+        changed: changedOf(response),
+        confirm: body.confirm,
+      });
 }
 
 export async function read<Schema extends z.ZodType>(
@@ -90,11 +122,12 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
   return data;
 }
 
-// Sends a change. Nothing else in the page does.
-export async function send(
+// Sends a change, and says when Ducky made it. Nothing else in the page sends one.
+export async function sendChange(
   path: string,
   value: unknown,
   failure = "Could not save your changes.",
+  signal?: AbortSignal,
 ) {
   if ((checking.overview || checking.project) && !whileChecking.includes(path))
     throw new Refused(
@@ -105,6 +138,13 @@ export async function send(
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Ducky-Token": token },
     body: JSON.stringify(value),
+    signal,
   });
-  return bodyOf(response, failure);
+  return {
+    body: await bodyOf(response, failure),
+    changed: changedOf(response),
+  };
 }
+
+export const send = async (path: string, value: unknown, failure?: string) =>
+  (await sendChange(path, value, failure)).body;
