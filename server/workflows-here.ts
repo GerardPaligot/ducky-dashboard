@@ -6,6 +6,7 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { endedAs } from "../shared/workflows-words.ts";
+import { type StackEngine } from "./early-stacks.ts";
 import { type EarlyReader } from "./early-updates.ts";
 import { hiddenIn } from "./linked.ts";
 import {
@@ -38,6 +39,7 @@ export function createHere(
   stores: Stores,
   { branchesFor, openingByHand }: Pick<Pulls, "branchesFor" | "openingByHand">,
   { readEarlier, readUpdate }: Pick<EarlyReader, "readEarlier" | "readUpdate">,
+  { readStack }: Pick<StackEngine, "readStack">,
 ) {
   const { projects, workflows } = stores;
 
@@ -68,7 +70,9 @@ export function createHere(
       ...facts.reviews.map((r) => r.turn),
     ];
     if (early && !early.end && !agents.some(isAtWork))
-      found.early = { below: await readEarlier(early, project) };
+      found.early = {
+        below: await readEarlier({ id: run.id, early }, project),
+      };
     const place = { git, sourceId, path: code?.workspaceId, branch };
     const agent = catalog.agents.find((a) => a.id === code?.agentId);
     // It was seen to end well, so its turn does not say it.
@@ -109,6 +113,14 @@ export function createHere(
     const isMerged = typeof below === "object" && below.kind === "merged";
     if (isMerged && !pull && !unsent.length)
       found.early!.update = await readUpdate(run, below, project, branch!);
+    if (
+      typeof below === "object" &&
+      (below.kind === "open" || (below.kind === "merged" && early!.stack)) &&
+      !unsent.length
+    )
+      found.early!.stack = await readStack(
+        ...([run, below, pull, branch!, catalog] as const),
+      );
     const { update } = found.early ?? {};
     // Once it is solved, Git does not tell any more.
     if (

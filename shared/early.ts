@@ -51,6 +51,11 @@ export const fillEarly = (
     earlyNote(early),
   ].join("\n");
 
+// The line of a description, and what the task waits for.
+export const mergeFirst = (number: number) => `Merge #${number} first.`;
+
+const mergedNow = "The tasks whose code this work started from are merged now.";
+
 export const updateBlanks = {
   way: "<how to get the merged code>",
   files: "<files that changed on both sides>",
@@ -63,7 +68,7 @@ export const updatePrompt = (
   branch: string,
 ) =>
   [
-    `The tasks whose code this work started from are merged now. This is explicit permission to commit on \`${branch}\` in this worktree, and nothing else. Do not push, do not open or merge a pull request, and never force anything.`,
+    `${mergedNow} This is explicit permission to commit on \`${branch}\` in this worktree, and nothing else. Do not push, do not open or merge a pull request, and never force anything.`,
     `Check that this worktree is on \`${branch}\` at ${revision}, and that nothing is uncommitted. Stop otherwise.`,
     updateBlanks.way,
     "If Git reports a conflict, keep what both sides want. Never drop the merged code of another task. If you cannot solve it, abort, leave the branch as it was, and say why.",
@@ -88,12 +93,15 @@ export function fillUpdate(
   prompt: string,
   {
     files,
+    lower,
     send,
     solved,
     start,
   }: {
     // What changed both in the merged code and in this work, since the start.
     files: string[];
+    // The pull request that it is on, when only that one changed.
+    lower?: number;
     send: Pick<EarlySend, "onto" | "way">;
     // Who fixes the conflicts did it before.
     solved: boolean;
@@ -108,6 +116,11 @@ export function fillUpdate(
     ? `These files changed on both sides: ${JSON.stringify(files.slice(0, mostFiles))}${more > 0 ? `, and ${more} more` : ""}.`
     : "No file changed on both sides.";
   return prompt
+    .replace(mergedNow, (merged) =>
+      lower
+        ? `The code of #${lower}, which this work started from, changed. It is not merged yet.`
+        : merged,
+    )
     .replace(updateBlanks.way, () => how)
     .replace(updateBlanks.files, () => changed);
 }

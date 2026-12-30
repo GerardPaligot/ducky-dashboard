@@ -673,6 +673,14 @@ const calls: {
   commitJoin: (git, cwd, head) => git.commitJoin(cwd, head, [head]),
   keepCommit: (git, cwd, head) => git.keepCommit(cwd, "one", head),
   dropCommit: (git, cwd) => git.dropCommit(cwd, "one"),
+  keepPush: (git, cwd, head) => git.keepPush(cwd, "one", head),
+  dropPush: (git, cwd) => git.dropPush(cwd, "one"),
+  replayOnto: (git, cwd, head) =>
+    git.replayOnto(cwd, { start: head, head, onto: "main" }),
+  moveTo: (git, cwd, head) => git.moveTo(cwd, head),
+  treeOf: (git, cwd, head) => git.treeOf(cwd, head),
+  pushOver: (git, cwd, head) =>
+    git.pushOver(cwd, { branch: "work", from: head, to: head, onto: head }),
   hasMerges: (git, cwd, head) => git.hasMerges(cwd, head, "main"),
   marksOf: (git, cwd, head) => git.marksOf(cwd, head, "main"),
   markOf: (git, cwd, head) => git.markOf(cwd, head),

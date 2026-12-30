@@ -43,6 +43,7 @@ import { createMerges, whyRefused } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { createGitHubLimits } from "./limits.ts";
 import { createPulls, openPull, type Marks } from "./pulls.ts";
+import { createStacks } from "./stacks.ts";
 import { createWriters } from "./writers.ts";
 
 const answersSoon = 15;
@@ -169,6 +170,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
           : 0,
       ),
   );
+  const { stacks } = createStacks(readCode);
   const merges = createMerges(readCode);
   const writers = createWriters({ code: readCode, issues: readIssue });
   const readMergedFiles = byKey(
@@ -343,6 +345,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     ...branches,
     ...findings,
     ...merges,
+    stacks,
     whyRefused,
     // Who the owner is there.
     me,

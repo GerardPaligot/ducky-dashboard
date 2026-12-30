@@ -41,7 +41,23 @@ A step of a [plan](roadmaps.md#a-start-from-code-that-is-not-merged-yet) can sta
 - `early.sends` has each message before it goes out, with a random ID. Its launch record is the proof, as for `sends` of a fix. When Ducky expects a conflict, `fixer` gets the first message and `author` the second one. `early.conflicts` keeps the files of the conflicts, because **Resume** clears `sends` and Git says nothing after a solution by hand.
 - `finish` moves the commits before it writes `early.end`, so a crash in between does all of it again.
 - `heldEarly` in `server/reviews.ts` refuses **Open PR** until then, also after a stop. If the owner opened a pull request by hand, `end.way` is `pull` and the usual fix of the conflicts does the rest.
+- With `early.opens`, the pull request opens [on the one below](#a-pull-request-on-top-of-the-one-below) before that merge.
 - When the earlier work is lost, because its pull request was closed or its step left out, the run waits for the owner. A silence of Git or GitHub changes nothing.
+
+## A pull request on top of the one below
+
+A project of the table `stacking` opens the pull request of an early task on the branch of the one before it. `joinStart` writes the choice in `early.opens`, so a later change of the setting does not touch the task. `GET /api/stacks` says if a project can have it.
+
+1. `readEarlier` answers `open` when exactly one earlier step is not merged, and its pull request has the merges of the others.
+2. `readStack` in `server/early-stacks.ts` reads the facts, only while no agent of the task works. `followStack` decides from them without a read. The first line that fits counts, and `early.start` is the only truth for where the own commits begin.
+3. A merge commit after `early.start` stops every replay, push and message, because a solution in it could be lost. One in the branch below is before `early.start` and stops nothing.
+4. `replayOnto` moves the own commits in a temporary worktree, so no branch and no worktree of a task moves. A conflict changes nothing, and goes to the bots with the message of `update`. Their solution moves `early.start` and sets `stack.unsent`, so its push waits for the same conditions as every other update.
+5. `early.stack.push` is saved before the push, and removed after the records moved, so a crash at any point goes on with the same push. `refs/ducky/push/` keeps its commit.
+6. `pushOver` in `server/git-remotes.ts` is **the one exception to the rule against a force push**. Only Ducky does it, only on the branch of the early task, and only with `--force-with-lease=<branch>:<commit>` and the commit that it read. It refuses the default branch and the long-lived ones. No prompt allows a force push.
+7. After the merge below, GitHub updates the branch of a linked pair. `adopt` accepts its result only with the same files and the same marks of the commits. After two minutes without it, Ducky does the update.
+8. An approval that the rules would remove holds back the update. `dismisses` is undefined when nobody can read the rule, and counts as yes. GitHub enforces no rule in a private repository of a free plan and answers 403 there, which counts as no rule. `approvalLost` keeps that an update removed one.
+
+The first run with this choice raises the format of the database to 34.
 
 ## The findings
 

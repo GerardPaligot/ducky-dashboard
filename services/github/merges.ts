@@ -6,6 +6,7 @@ import { type ChangedFile } from "../../shared/schema/rules.ts";
 import { issueReferences, isRepository } from "./index.ts";
 import { graphql, matchesRepo } from "./api.ts";
 import { type Read } from "../../server/sources/run.ts";
+import { createStacks, StackRefusal } from "./stacks.ts";
 
 const state = z.enum(["MERGED", "CLOSED", "OPEN"]);
 
@@ -94,26 +95,35 @@ const factsQuery = (number: number) => `repository(owner: $owner, name: $name) {
     }
   }`;
 
-// The sentence that GitHub gives for a merge that it refused. Nothing else of the
-// output of gh may reach the page.
-export function whyRefused(error: unknown) {
+function sentenceOf(error: unknown) {
   if (!(error instanceof Error && "stderr" in error)) return;
   const said = String(error.stderr);
   const sentence =
     said.match(/GraphQL: ([^]+?) \(mergePullRequest\)/)?.[1] ??
     said.match(/is not mergeable: (.+)/)?.[1];
-  const reason = sentence
+  return sentence
     ?.replace(/[\s\x00-\x1f]+/g, " ")
     .trim()
     .slice(0, 300);
+}
+
+// The sentence that GitHub gives for a merge that it refused. Nothing else of the
+// output of gh may reach the page.
+export function whyRefused(error: unknown) {
+  const reason =
+    error instanceof StackRefusal ? error.message : sentenceOf(error);
   if (!reason) return;
   const moved = (["head", "base"] as const).find((branch) =>
-    reason.toLowerCase().startsWith(branch + " branch was modified"),
+    reason
+      .toLowerCase()
+      .replace(/^pull request /, "")
+      .startsWith(branch + " branch was modified"),
   );
   return { reason, moved };
 }
 
 export function createMerges(read: Read) {
+  const { mergeIn } = createStacks(read);
   async function readPRState(url: string): Promise<State> {
     const row = z
       .object({ state })
@@ -233,8 +243,8 @@ export function createMerges(read: Read) {
     }
     return files;
   }
-  // With `rerunChecks` and `closings.ts`, all that Ducky writes to GitHub. Without --admin, GitHub applies
-  // its own rules too.
+  // With `rerunChecks`, `closings.ts` and `stacks.ts`, all that Ducky writes to GitHub.
+  // Without --admin, GitHub applies its own rules too.
   async function mergePull(
     repository: string,
     number: number,
@@ -242,6 +252,7 @@ export function createMerges(read: Read) {
     head: string,
   ) {
     if (!isRepository(repository)) throw Error("Invalid repository");
+    if (await mergeIn(repository, number, method, head)) return;
     await read("gh", [
       ...["pr", "merge", String(number), "--repo", repository],
       ...["--" + method, "--match-head-commit", head],
