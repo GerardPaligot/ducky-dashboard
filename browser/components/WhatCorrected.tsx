@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { correctsNames } from "../../shared/finding-kinds.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
 import { type Corrects } from "../../shared/schema/finding-kinds.ts";
@@ -15,7 +16,8 @@ const options = (Object.keys(correctsNames) as Corrects[]).map((value) => ({
 // Which findings the author gets without a click of the owner.
 export function WhatCorrected({ project }: { project: DuckyProject }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
+  const form = "corrects " + project.sourceId;
   const { corrects = "all", ...place } = reviewPlaceOf(
     data.workflows?.places,
     project.sourceId,
@@ -28,17 +30,12 @@ export function WhatCorrected({ project }: { project: DuckyProject }) {
         options={options}
         value={corrects}
         choose={(value) => {
-          if (busy) return;
           // Nothing is stored for the usual choice.
           const bugs = value === "bugs" && { corrects: value };
-          act({ type: "place", ...place, ...bugs });
+          act({ type: "place", ...place, ...bugs }, form);
         }}
       />
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </>
   );
 }

@@ -137,9 +137,10 @@ function OwnWork({ project, data }: Props) {
   const { data: overview, open, show } = useDucky();
   const problem = projectProblem(project, overview);
   const work = data.tasks.filter((t) => !t.linkedOnly && !t.completed);
+  const focus = useKeptFocus<HTMLElement>("h2");
   return (
-    <section aria-label="Work">
-      <h2>
+    <section aria-label="Work" {...focus}>
+      <h2 tabIndex={-1}>
         Work
         <code>{work.length}</code>
         <button

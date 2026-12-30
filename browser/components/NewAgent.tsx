@@ -1,10 +1,11 @@
+import { LaunchButtons } from "./LaunchButtons.tsx";
+import { useKept } from "../lib/forms.ts";
 import { isWritten } from "../../shared/tasks.ts";
 import { AcceptedWork, acceptedOf, OnlyNow } from "./AcceptedWork.tsx";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
 import { codeName, codeOf } from "../../services/index.ts";
-import { Clock, Rocket, Send } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { Failure } from "./BranchHealth.tsx";
@@ -89,7 +90,8 @@ export type Sent = { request: ApprovedLaunch } & Choices;
 
 type AgentProps = {
   data: Snapshot;
-  busy: boolean;
+  // Why nothing can start now, because of another click.
+  off?: string;
   cancel: () => void;
   // The tools that know the project and are answering.
   tools: OrchestratorId[];
@@ -113,7 +115,7 @@ type AgentProps = {
       // The project of the task, when there is one. Its bots do the work.
       home?: DuckyProject;
       place: RunPlace;
-      submit: (value: Action) => void;
+      submit: (value: Extract<Action, { type: "start" }>) => void;
     }
 );
 
@@ -133,7 +135,7 @@ const designerOf = (
   "The designer";
 
 export function NewAgent(props: AgentProps) {
-  const { data, busy, cancel, tools } = props;
+  const { data, off, cancel, tools } = props;
   const project = "project" in props ? props.project : undefined;
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
@@ -168,7 +170,8 @@ export function NewAgent(props: AgentProps) {
           )
         : undefined;
   const linked = source?.kind === "Agent" ? linkedTasks(source, data) : [];
-  const [taskId, setTaskId] = useState(
+  const [taskId, setTaskId] = useKept(
+    "taskId",
     () =>
       (plan
         ? plan.request.taskId
@@ -179,7 +182,8 @@ export function NewAgent(props: AgentProps) {
           : initialTask?.id) ?? "",
   );
   // Only what opens the form names a pull request.
-  const [number, setNumber] = useState(
+  const [number, setNumber] = useKept(
+    "number",
     plan?.request.prNumber ?? sourcePR?.number ?? draft?.prNumber,
   );
   const existing = useExistingAgent({
@@ -211,6 +215,7 @@ export function NewAgent(props: AgentProps) {
     (b) => usesFor(b.kind).length,
   );
   const chosen = useBotChoice({
+    name: "bot",
     sourceId: home?.sourceId,
     place: from.accounts,
     tools,
@@ -224,7 +229,7 @@ export function NewAgent(props: AgentProps) {
   });
   const { picked } = chosen;
   // What the owner chose, which another bot may not be able to do.
-  const [chosenUse, setUse] = useState(outside?.kept.current.use);
+  const [chosenUse, setUse] = useKept("use", outside?.kept.current.use);
   const uses: readonly ProfileId[] =
     wanted || !picked
       ? []
@@ -245,6 +250,8 @@ export function NewAgent(props: AgentProps) {
   const plainUse = chosenUse ?? "auto";
   const [opening] = useState(() => firstOrchestrator(tools));
   const run = useAgentChoice({
+    // No account or tool of another project stays.
+    name: "run " + (from.id ?? ""),
     tools,
     place: from.accounts,
     enabled: !home && !!from.id,
@@ -252,16 +259,21 @@ export function NewAgent(props: AgentProps) {
   });
   const choice = home ? chosen.choice : run;
   const { orchestrator } = choice.value;
-  const [includeRelated, setIncludeRelated] = useState(
+  const [includeRelated, setIncludeRelated] = useKept(
+    "includeRelated",
     plan?.request.includeRelated ?? false,
   );
-  const [instructions, setInstructions] = useState(
+  const [instructions, setInstructions] = useKept(
+    "instructions",
     () =>
       plan?.request.instructions ??
       outside?.kept.current.text ??
       initialInstructions(entry),
+    { text: true },
   );
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useKept("requestId", () => crypto.randomUUID(), {
+    text: true,
+  });
   const settled = broken
     ? repairProblem(broken, overview, requestId)
     : learned && lessonProblem(learned, overview, requestId);
@@ -462,7 +474,6 @@ export function NewAgent(props: AgentProps) {
     ],
   ];
   const reason = reasons.find(([applies]) => applies)?.[1];
-  const reasonId = useId();
   // What waits for the owner in Details.
   const needs =
     (!reuse && from.id && choice.problem) ||
@@ -559,7 +570,7 @@ export function NewAgent(props: AgentProps) {
           condition={schedule.awaited?.condition}
         />
       )}
-      <fieldset disabled={busy}>
+      <fieldset>
         {outside?.field}
         {asksTask && (
           <label>
@@ -744,28 +755,15 @@ export function NewAgent(props: AgentProps) {
             leaveTo("prompts");
           }}
         />
-        <div className="launch-actions">
-          <button className="textbtn" onClick={() => leaveTo("prompts")}>
-            See the full prompts
-          </button>
-          <small id={reasonId}>{!busy && reason}</small>
-          <button className="secondary" onClick={cancel}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={!!reason || busy}
-            aria-describedby={reasonId}
-            onClick={submit}
-          >
-            {reuse ? <Send /> : later ? <Clock /> : <Rocket />}
-            {reuse
-              ? `Send to ${mate ?? "agent"}`
-              : !home
-                ? "Start run"
-                : `${later ? "Plan" : "Start"} ${mate ?? "agent"}`}
-          </button>
-        </div>
+        <LaunchButtons
+          use={reuse ? "send" : home ? "start" : "run"}
+          name={mate}
+          later={!!later}
+          reason={reason}
+          off={off}
+          showPrompts={() => leaveTo("prompts")}
+          {...{ cancel, submit }}
+        />
       </fieldset>
     </>
   );

@@ -413,3 +413,24 @@ test("What an agent left on a pull request is said once, also when its project l
   assert.deepEqual(titles(groups.flatMap((g) => g.items)), ["Change 1"]);
   assert.deepEqual(titles(outside), ["Task free", "Change 2"]);
 });
+
+test("An item leaves at the click, also one that two projects share, and returns after a failure", () => {
+  const shared = agent("both");
+  const data = world({
+    alpha: { agents: [shared], prs: [pull("alpha", 1)] },
+    beta: { agents: [shared] },
+  });
+  const click = (...on: string[]) => ({
+    ...data,
+    clicks: [{ id: "click", on, label: "Merging…", tone: "running" as const }],
+  });
+  const own = click(key(prEntry(data.prs[0])));
+  assert.deepEqual(short(own), [["alpha+beta", 1, ["Agent both"]]]);
+  assert.equal(needs(own).count, 1);
+  assert.deepEqual(needs(own).clicked, [key(prEntry(data.prs[0]))]);
+  const both = click("Agent:both");
+  assert.deepEqual(short(both), [["alpha", 1, ["Change 1"]]]);
+  assert.equal(needs(both).count, 1);
+  // A click that failed is in no snapshot.
+  assert.equal(needs(data).count, 2);
+});

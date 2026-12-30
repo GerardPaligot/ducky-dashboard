@@ -2,6 +2,7 @@ import { createContext, useContext, type RefObject } from "react";
 import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { type useFilter } from "../components/useFilter.tsx";
 import { type useAway } from "./away.ts";
+import { type Click } from "./clicks.ts";
 import {
   type Open,
   type Overlay,
@@ -38,6 +39,8 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   finish(overlay?: Overlay): void;
   // Shows an item, once that request is done.
   finishOn: Open;
+  // Shows again where the owner sent an action that failed. It sends nothing.
+  tryAgain(click: Click): void;
   // Closes the dialog, and returns to the one it was opened from.
   close(): void;
   notify(text: string, failed?: boolean): void;

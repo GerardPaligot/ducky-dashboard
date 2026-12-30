@@ -37,6 +37,7 @@ import { following } from "./team.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { shownTalk } from "./talks.ts";
+import { type OrchestratorId } from "./tools.ts";
 import { shownWorkflows } from "./workflows.ts";
 
 // Why something could not be read, by what it is about.
@@ -161,4 +162,27 @@ export const snapshot = z.object({
   workflows: shownWorkflows.optional(),
 });
 
-export type Snapshot = z.infer<typeof snapshot>;
+// What a start shows in its place until its agent is in the lists.
+export type Start = {
+  title: string;
+  projectId?: string;
+  taskId?: string;
+  botId?: string;
+  orchestrator: OrchestratorId;
+};
+
+// What the page lays over an answer that is older than a click. No server sends it.
+export type ShownClick = {
+  id: string;
+  // The keys of `key(entry)` that show it.
+  on: string[];
+  label: string;
+  tone: "running" | "passed";
+  start?: Start;
+};
+
+export type Snapshot = z.infer<typeof snapshot> & {
+  clicks?: ShownClick[];
+  // The number of the request of the page that brought it. No server sends it either.
+  asked?: number;
+};

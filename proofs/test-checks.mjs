@@ -16,7 +16,7 @@ await proveDemo(async (demo) => {
     await page.goto(base + "/?demo#" + hash);
   };
   const saved = async () => {
-    await page.getByText("Workflow saved").waitFor();
+    await page.locator(".toast").getByText("Workflow saved").waitFor();
     // The page takes no other change of the workflow until then.
     await later(page.locator(".toast"), { state: "hidden" });
   };

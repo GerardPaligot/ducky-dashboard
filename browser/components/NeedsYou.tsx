@@ -199,7 +199,7 @@ export function NeedsYou({
 
 // Tells a screen reader about each new item once, and leaves the focus where it is.
 export function NewNeeds({
-  needs: { groups, keys, unsure, waiting },
+  needs: { clicked, groups, keys, unsure, waiting },
   ready,
 }: {
   needs: Needs;
@@ -218,6 +218,7 @@ export function NewNeeds({
     );
     known.current = new Map<string, string[]>([
       ...missing,
+      ...clicked.map((item) => [item, []] as [string, string[]]),
       ...waiting.map(({ entry }) => [key(entry), []] as [string, string[]]),
       ...groups.flatMap(({ items, projects }) =>
         items.map(
@@ -236,7 +237,12 @@ export function NewNeeds({
         ? `New in Needs you. ${reason}. ${entry.value.title}`
         : `${added.length} new items in Needs you.`;
     setNews((last) => ({ text, id: last.id + 1 }));
-  }, [ready, keys.join(" "), unsure.map((p) => p.id).join(" ")]);
+  }, [
+    ready,
+    keys.join(" "),
+    clicked.join(" "),
+    unsure.map((p) => p.id).join(" "),
+  ]);
   return (
     <div className="sr-only" aria-live="polite">
       {/* The same words can be about other items. */}

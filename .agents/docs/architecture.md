@@ -161,6 +161,7 @@ Every page, phone and minute check shares one refresh:
 - A page waits at most 3 seconds for one source, then shows its last answer. The first full refresh after a start waits for every source.
 - Each task and pull request says when it was read and changed. The server (`server/latest.ts`) and the page (`browser/lib/replace.ts`) keep the newest state with the rule of `shared/latest.ts`, so an older list never takes its place.
 - A page gets the small form of the result (`forOverview` in `shared/history.ts`), and reads the rest of what the owner opens from `GET /api/history`. The server keeps the whole result. Paths that repeat are sent once, and `withPaths` gives them back to the page.
+- A page lays the [clicks of the owner](flows/clicks.md) over each answer until one that is newer than the action. The header `X-Ducky-Changed` of a change says when it ended.
 - The last pages are kept in `server/storage/pages.ts`. After a restart, a page gets one at once, marked as `checking`, and can change nothing until the first full refresh ends.
 - `server/refresh-log.ts` writes one line when full refreshes take more than 5 seconds, and one when they are fast again.
 - `server/sources/cache.ts` keeps each list. A page passes `late` and gets the last good answer while the new one is read. No new one is read while `rest` says that the last one is [still enough](flows/github.md#what-waits). A change passes nothing and gets an answer that has not expired, or the failure. Never pass `late` to decide something.

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { openMore } from "./lib/page.mjs";
 
 // A form must never start work in a tool that the user did not choose.
@@ -195,7 +196,7 @@ try {
     "launch-tool-missing",
     dialog.getByLabel("Orchestrator"),
   );
-  await dialog.getByText("Proof", { exact: false }).last().waitFor();
+  await noteIn(dialog).getByText("Proof").waitFor();
   assert.deepEqual(sent, [["/api/launch", "orca"]]);
 
   const addProject = async () => {
@@ -266,7 +267,12 @@ try {
   await adjust();
   assert.equal(await worktree.inputValue(), "shared");
   await button("Start Checker").click();
-  await dialog.getByText("Nothing was started.").waitFor();
+  await tryAgain(page);
+  await dialog
+    .locator(".click-note")
+    .getByText("Nothing was started.")
+    .waitFor();
+  await adjust();
   await dialog
     .getByText("An agent is working there.", { exact: true })
     .waitFor();
@@ -274,7 +280,9 @@ try {
   assert.equal(await worktree.inputValue(), "new");
   await page.screenshot({ path: output + "/launch-worktree-taken.png" });
   await button("Start Checker").click();
-  await dialog.getByText("Proof", { exact: false }).last().waitFor();
+  await noteIn(dialog).getByText("Proof").waitFor();
+  await tryAgain(page);
+  await adjust();
   assert.equal(launches.at(-1).worktreeId, undefined);
   assert.equal(launches.at(-1).requestId, launches.at(-2).requestId);
   assert.doesNotMatch(launches.at(-1).prompt, /shared/);
@@ -297,6 +305,8 @@ try {
   const shown = commenter;
   commenter = changed;
   await button("Start Checker").click();
+  await tryAgain(page);
+  await adjust();
   await dialog
     .getByText(
       "Reviews are posted as sample-other, and everyone in the enterprise",
@@ -305,7 +315,9 @@ try {
   assert.deepEqual(launches.at(-1).comments, shown);
   assert.match(launches.at(-1).prompt, /prints sample-owner,/);
   await button("Start Checker").click();
-  await dialog.getByText("Proof", { exact: false }).last().waitFor();
+  await noteIn(dialog).getByText("Proof").waitFor();
+  await tryAgain(page);
+  await adjust();
   await eventually(() => launches.at(-1).comments.account === "sample-other");
   assert.deepEqual(launches.at(-1).comments, changed);
   assert.match(launches.at(-1).prompt, /prints sample-other,/);
@@ -362,9 +374,11 @@ try {
   const approved = await readPrompt(dialog);
   await button("Plan Builder").click();
   await page
+    .locator(".toast")
     .getByText("Agent planned. It starts when the agent “Busy agent” finishes.")
     .waitFor();
   await dialog.locator(".launch-actions").waitFor({ state: "detached" });
+  await eventually(() => planned.length);
   const [create] = planned.splice(0);
   assert.equal(create.type, "create");
   assert.deepEqual(create.condition, { type: "agent", id: "busy" });
@@ -409,6 +423,7 @@ try {
   await button("Plan Builder").click();
   // Back to the task of the plan.
   await dialog.locator(".launch-actions").waitFor({ state: "detached" });
+  await eventually(() => planned.length);
   const [replaced] = planned.splice(0);
   assert.equal(replaced.replaces, saved.id);
   assert.notEqual(replaced.request.requestId, saved.id);
@@ -423,7 +438,7 @@ try {
   assert.equal(await button("Change").count(), 0);
   await page.screenshot({ path: output + "/plan-unconfirmed.png" });
   await button("Dismiss").click();
-  await page.getByText("Plan removed").waitFor();
+  await page.locator(".toast").getByText("Plan removed").waitFor();
   assert.deepEqual(planned, [{ type: "cancel", id: unsure }]);
   // A plan that started opens its agent.
   await open(agents[0].launchId);

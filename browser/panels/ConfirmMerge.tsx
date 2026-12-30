@@ -1,16 +1,16 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FormNote } from "../components/ClickNotes.tsx";
 import { IntoRed } from "../components/Merge.tsx";
 import { MergeOverlaps } from "../components/Overlaps.tsx";
 import { ProofBeforeMerge } from "../components/ProofList.tsx";
 import { FirstScreenshots } from "../components/Screenshots.tsx";
 import { StartsAfter } from "../components/TaskPlans.tsx";
-import { Status } from "../components/ui.tsx";
-import { client, holding, isHeld } from "../lib/client.ts";
-import { read, Refused, send } from "../lib/connection.ts";
+import { ActButton, Reason, Status } from "../components/ui.tsx";
+import { onPull, overPull, useClick, useOff } from "../lib/clicking.ts";
+import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { useGone } from "../lib/gone.ts";
+import { useForm, useKept } from "../lib/forms.ts";
 import { unresolvedLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
 import { label, prEntry, type Entry } from "../lib/work.ts";
@@ -19,13 +19,9 @@ import {
   mergeOffer,
   type MergeMethod,
   type MergeOffer,
-  type MergeRequest,
 } from "../../shared/schema/merges.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { tasksOf } from "../../services/index.ts";
-
-const unconfirmed =
-  "Ducky did not answer, so the merge is not confirmed. Check it again.";
 
 const methodNames: Record<MergeMethod, string> = {
   merge: "Create a merge commit",
@@ -37,9 +33,10 @@ const methodNames: Record<MergeMethod, string> = {
 type Props = { pr: PR; source?: Entry };
 
 function ConfirmMerge({ pr, source }: Props) {
-  const { close, data, finish, notify, projectId, refresh, report, worktrees } =
+  const { close, data, finish, projectId, pulls, shown, worktrees } =
     useDucky();
-  const gone = useGone();
+  const act = useClick();
+  const form = useForm();
   const name = label(prEntry(pr), data);
   const reading = useQuery<MergeOffer>({
     queryKey: ["merge", pr.url, projectId],
@@ -59,48 +56,45 @@ function ConfirmMerge({ pr, source }: Props) {
       ),
   });
   const offer = reading.data;
-  const merging = useMutation({
-    mutationKey: holding("merge"),
-    retry: false,
-    mutationFn: async (request: MergeRequest) => {
-      try {
-        await send("/api/merge", request, unconfirmed);
-      } catch (error) {
-        throw error instanceof Refused ? error : new Error(unconfirmed);
-      }
-    },
-    onSuccess(_, { projectId }) {
-      // The merge closes its issue, which then leaves the overview.
-      const back =
-        source?.kind === "Task" &&
-        !offer!.closes.some(
-          ({ id }) => id.toLowerCase() === source.value.id.toLowerCase(),
-        );
-      if (!gone.current)
-        finish(back ? { kind: "inspect", entry: source } : undefined);
-      report("Merged " + name);
-      const project = data.projects?.find((p) => p.id === projectId);
-      const isOwn = project?.repository.toLowerCase() === repositoryOf(pr.url);
-      worktrees.merged(pr.url, name, isOwn ? project : undefined);
-    },
-    onError(error) {
-      if (gone.current) notify(error.message, true);
-    },
-    onSettled: () => {
-      void refresh();
-      void client.invalidateQueries({ queryKey: ["task"] });
-    },
-  });
-  const [choice, setChoice] = useState<MergeMethod>();
+  const [choice, setChoice] = useKept<MergeMethod | undefined>(
+    "choice",
+    undefined,
+  );
+  const on = onPull(pr, shown);
+  const over = overPull(pr, pulls);
+  const off = useOff([...on, ...over]);
+  function send() {
+    const { base, closes, head } = offer!;
+    const accepted = act({
+      ...{ kind: "merge", title: name, on, off: over, form },
+      request: { url: pr.url, head, base, method: method!, projectId },
+      again: { kind: "merge", pr, source },
+      said() {
+        const project = data.projects?.find((p) => p.id === projectId);
+        const isOwn =
+          project?.repository.toLowerCase() === repositoryOf(pr.url);
+        worktrees.merged(pr.url, name, isOwn ? project : undefined);
+        return "Merged " + name;
+      },
+    });
+    if (!accepted) return;
+    // The merge closes its issue, which then leaves the overview.
+    const back =
+      source?.kind === "Task" &&
+      !closes.some(
+        ({ id }) => id.toLowerCase() === source.value.id.toLowerCase(),
+      );
+    finish(back ? { kind: "inspect", entry: source } : undefined);
+  }
   const method =
     choice && offer?.methods.includes(choice) ? choice : offer?.preferred;
-  const { isPending: busy } = merging;
   const checking = reading.isFetching;
-  const error = merging.error ?? reading.error;
+  const { error } = reading;
   return (
     <>
       <Dialog.Title>Merge {name}</Dialog.Title>
       <p>{offer?.title ?? pr.title}</p>
+      <FormNote />
       {offer && (
         <>
           <Facts pr={pr} offer={offer} />
@@ -113,7 +107,7 @@ function ConfirmMerge({ pr, source }: Props) {
           />
           <FirstScreenshots url={pr.url} head={offer.head} />
           {offer.methods.length > 1 ? (
-            <fieldset disabled={busy || checking}>
+            <fieldset disabled={checking}>
               <legend>Method</legend>
               {offer.methods.map((option) => (
                 <label key={option}>
@@ -150,6 +144,7 @@ function ConfirmMerge({ pr, source }: Props) {
           {error.message}
         </p>
       )}
+      <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>
           Cancel
@@ -158,30 +153,19 @@ function ConfirmMerge({ pr, source }: Props) {
           <button
             className="primary"
             disabled={checking}
-            onClick={() => {
-              merging.reset();
-              void reading.refetch();
-            }}
+            onClick={() => void reading.refetch()}
           >
             {checking ? "Checking…" : "Check again"}
           </button>
         ) : (
-          <button
+          <ActButton
             className="primary"
-            disabled={!offer || busy}
-            onClick={() => {
-              if (!isHeld("merge"))
-                merging.mutate({
-                  url: pr.url,
-                  head: offer!.head,
-                  base: offer!.base,
-                  method: method!,
-                  projectId,
-                });
-            }}
+            disabled={!offer}
+            off={off}
+            onClick={send}
           >
-            {busy ? "Merging…" : "Merge"}
-          </button>
+            Merge
+          </ActButton>
         )}
       </div>
     </>
@@ -252,5 +236,10 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
 export const merge: Popup<Props> = {
   className: "project-form merge-form",
   origin: ({ source }) => source,
+  form: ({ pr }) => "merge:" + pr.url,
+  renew: ({ pr, ...props }, { prs }) => ({
+    ...props,
+    pr: prs.find((p) => p.url === pr.url) ?? pr,
+  }),
   Content: ConfirmMerge,
 };

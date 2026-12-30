@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { useId } from "react";
 import { placeNames, reviewPlaceOf } from "../../shared/local.ts";
 import { type ReviewPlace } from "../../shared/schema/local.ts";
@@ -55,7 +56,8 @@ const question = "Where do the bots review?";
 // Where the bots of a project review.
 export function WhereReview({ project }: { project: DuckyProject }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
+  const form = "reviews " + project.sourceId;
   // The lines change their order, which can take the focus away.
   const area = useKeptFocus<HTMLDivElement>("[aria-pressed=true]");
   const saved = reviewPlaceOf(data.workflows?.places, project.sourceId);
@@ -76,15 +78,9 @@ export function WhereReview({ project }: { project: DuckyProject }) {
         explain={<Explain of="place" />}
         options={places}
         value={saved.in}
-        choose={(place) => {
-          if (!busy) act({ type: "place", ...saved, in: place });
-        }}
+        choose={(place) => act({ type: "place", ...saved, in: place }, form)}
       />
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </div>
   );
 }
@@ -92,7 +88,8 @@ export function WhereReview({ project }: { project: DuckyProject }) {
 // Whether the pull request says what the bots found before it.
 export function Summary({ project }: { project: DuckyProject }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
+  const form = "summary " + project.sourceId;
   const saved = reviewPlaceOf(data.workflows?.places, project.sourceId);
   return (
     <>
@@ -104,15 +101,11 @@ export function Summary({ project }: { project: DuckyProject }) {
           { value: "no", name: "No" },
         ]}
         value={saved.summary ? "yes" : "no"}
-        choose={(value) => {
-          if (!busy) act({ type: "place", ...saved, summary: value === "yes" });
-        }}
+        choose={(value) =>
+          act({ type: "place", ...saved, summary: value === "yes" }, form)
+        }
       />
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </>
   );
 }

@@ -24,6 +24,7 @@ import {
   problemsIn,
   reasonsOf,
   timeText,
+  withVerdict,
 } from "./results.ts";
 
 const minute = 60_000;
@@ -250,4 +251,49 @@ test("the cost of a bot is unknown only when nobody could read it", () => {
   const none = { data: undefined };
   assert.equal(text(botId, true, none), "Reading…");
   assert.equal(text(botId, true, { ...none, error: new Error() }), "Unknown");
+});
+
+test("the choice of the owner shows before Ducky has it", () => {
+  const old = of({
+    findings: [
+      finding("one", { problem: "p", importance: "test" }),
+      finding("two", { problem: "p", importance: "test" }),
+      finding("three", { problem: "q" }),
+    ],
+  });
+  const judged = withVerdict(old, {
+    ...{ type: "judge", projectId, pull: 1, id: "one", importance: "bug" },
+  });
+  // Both are about the same problem.
+  assert.deepEqual(
+    judged.findings.map((f) => [f.importance, f.byYou]),
+    [
+      ["bug", true],
+      ["bug", true],
+      [undefined, undefined],
+    ],
+  );
+  const apart = withVerdict(old, {
+    ...{ type: "group", projectId, pull: 1, id: "two" },
+  });
+  assert.equal(problemsIn(apart.findings).length, 3);
+  const together = withVerdict(old, {
+    ...{ type: "group", projectId, pull: 1, id: "three", with: "one" },
+  });
+  assert.equal(problemsIn(together.findings).length, 1);
+  const item = { pull: 1 };
+  const cause = { type: "cause", projectId, item } as const;
+  const caused = withVerdict(old, { ...cause, cause: 8 });
+  assert.equal(causeOf(caused, [item])?.cause, 8);
+  assert.equal(causeOf(withVerdict(caused, cause), [item]), undefined);
+});
+
+test("a choice about a finding that is not there changes nothing", () => {
+  const old = of({ findings: [finding("one")] });
+  assert.equal(
+    withVerdict(old, {
+      ...{ type: "judge", projectId, pull: 2, id: "one", importance: "bug" },
+    }),
+    old,
+  );
 });

@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { limitsOf, reviewersName, runningName } from "../../shared/limits.ts";
 import { mostReviewers } from "../../shared/schema/launch.ts";
 import {
@@ -6,7 +7,7 @@ import {
   type Queue,
 } from "../../shared/schema/limits.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { useLimitChange } from "../lib/limits.ts";
+import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
 import { Explain } from "./Explain.tsx";
 
@@ -19,17 +20,8 @@ const sameAsMac = "Same as the Mac";
 export const limitName = (running: Limits["running"]) =>
   running === "none" ? noLimit : String(running);
 
-type Change = ReturnType<typeof useLimitChange>;
-
-const Refused = ({ error }: Pick<Change, "error">) =>
-  error && (
-    <p role="alert" className="failed">
-      {error.message}
-    </p>
-  );
-
-export function MacLimit({ change }: { change: Change }) {
-  const { act, error, limits } = change;
+export function MacLimit() {
+  const { act, limits } = useLimitChange();
   return (
     <>
       <div className="panel setting">
@@ -57,14 +49,14 @@ export function MacLimit({ change }: { change: Change }) {
           count. A project can have a lower limit in its Workflow tab.
         </small>
       </div>
-      <Refused error={error} />
+      <ClickNote form={limitForm("mac")} />
     </>
   );
 }
 
 // How many agents Ducky starts by itself in a project, also when its workflow is off.
 export function RunningLimit({ sourceId }: { sourceId: string }) {
-  const { act, error, limits } = useLimitChange();
+  const { act, limits } = useLimitChange();
   const { running } = limitsOf(limits, sourceId);
   const above =
     running && limits.running !== "none" && running > limits.running;
@@ -95,7 +87,7 @@ export function RunningLimit({ sourceId }: { sourceId: string }) {
           <a href={pageHash("Settings")}>Open Settings</a>
         </small>
       )}
-      <Refused error={error} />
+      <ClickNote form={limitForm("project", sourceId)} />
     </div>
   );
 }
@@ -109,7 +101,7 @@ export function ReviewerLimit({
   // How many review now.
   reviewing: number;
 }) {
-  const { act, error, limits } = useLimitChange();
+  const { act, limits } = useLimitChange();
   const { reviewers } = limitsOf(limits, sourceId);
   return (
     <div className="line-setting">
@@ -132,7 +124,7 @@ export function ReviewerLimit({
         </select>
       </label>
       <Explain of="reviewers" />
-      <Refused error={error} />
+      <ClickNote form={limitForm("reviewers", sourceId)} />
     </div>
   );
 }

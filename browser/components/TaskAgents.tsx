@@ -21,6 +21,7 @@ import { type NextMate } from "../lib/step-row.ts";
 import { type ChiefAtWork, chiefAtWork, chiefName } from "../lib/talks.ts";
 import { agentEntry, planStatus } from "../lib/work.ts";
 import { Round } from "./BotTag.tsx";
+import { startsIn } from "./ClickNotes.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
 import { Status } from "./ui.tsx";
 
@@ -40,7 +41,8 @@ export function TaskAgents({
   // Its step in the plan of the row, and who comes later there.
   step?: { projectId: string; next: NextMate[] };
 }) {
-  const { data, pulls } = useDucky();
+  const ducky = useDucky();
+  const { data, pulls } = ducky;
   const plans = [
     ...plansOf(task, agents, data, pulls),
     // The plans of the project of the row already say it.
@@ -52,13 +54,29 @@ export function TaskAgents({
     chief: chiefAtWork(task.id, data),
     next: step?.next,
   });
-  if (!shown.length) return <small>No agent</small>;
+  const starts = startsIn(ducky.shown, { taskId: task.id });
+  if (!shown.length && !starts.length) return <small>No agent</small>;
   const left = [
     ...(more ? [`+${more} more`] : []),
     ...(finished ? [`+${finished} finished`] : []),
   ];
   return (
     <ul className="teammates" aria-label={"Agents of " + task.title}>
+      {starts.map(({ id, label, start, tone }) => {
+        const bot = data.bots?.find((b) => b.id === start.botId);
+        return (
+          <li key={id}>
+            <Line
+              picture={bot?.picture}
+              tool={start.orchestrator}
+              name={bot?.name ?? "New agent"}
+              open={see && (() => see("agents"))}
+            >
+              <Status tone={tone}>{label}</Status>
+            </Line>
+          </li>
+        );
+      })}
       {shown.map((mate) => {
         switch (mate.kind) {
           case "agent":

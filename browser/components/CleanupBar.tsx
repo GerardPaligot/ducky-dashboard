@@ -12,6 +12,7 @@ import {
   sizeText,
   type Result,
 } from "../lib/worktrees.ts";
+import { ClickNote } from "./ClickNotes.tsx";
 import { Reason } from "./ui.tsx";
 
 type Sizes = WorktreeSizes["sizes"];
@@ -66,6 +67,7 @@ export function CleanupBar({
   busy,
   left,
   disabled,
+  form,
   clear,
   confirm,
   dismiss,
@@ -81,6 +83,8 @@ export function CleanupBar({
   // The titles that a new check took out of the selection.
   left: string[];
   disabled: boolean;
+  // Where the failure of a removal belongs.
+  form: string;
   clear(): void;
   confirm(): void;
   dismiss(): void;
@@ -128,6 +132,7 @@ export function CleanupBar({
           </ul>
         </details>
       )}
+      <ClickNote form={form} isHere />
       {count > 0 && (
         <div className="confirm">
           <div>

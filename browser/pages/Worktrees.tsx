@@ -4,13 +4,16 @@ import { CleanupBar } from "../components/CleanupBar.tsx";
 import { Empty } from "../components/ui.tsx";
 import { focusAfter, WorktreeRow } from "../components/WorktreeRow.tsx";
 import { Refused } from "../lib/connection.ts";
+import { clicks } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { dropForm, FormContext, useKept } from "../lib/forms.ts";
 import { worktreeHash } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import {
   belongs,
   canSelect,
   readyWorktrees,
+  removalForm,
   sectionOf,
   sections,
   sizeText,
@@ -93,14 +96,19 @@ interface Selection {
 const pick = (list: Worktree[]) =>
   list.map((w) => ({ id: w.id, title: w.title, section: sectionOf(w) }));
 
-// It starts empty, or with the ready ones of a task or a pull request, and ends with the page. A row with
-// a result is not selected again.
+// It starts empty, or with the ready ones of a task or a pull request. A row with a result is
+// not selected again. It ends with the page, or once Ducky took it.
 function useSelection(
   list: WorktreeList | undefined,
   results: Result[],
   place: WorktreePlace,
 ) {
-  const [selection, setSelection] = useState<Selection>();
+  const began = useRef(false);
+  const [selection, setSelection] = useKept<Selection | undefined>(
+    "selection",
+    began.current ? { picked: [], left: [] } : undefined,
+  );
+  if (selection) began.current = true;
   if (list && !selection) {
     const ready =
       place.taskId || place.pull
@@ -139,20 +147,37 @@ function useSelection(
   };
 }
 
-// The worktrees of one project, one task or one pull request, or all of them.
-export function WorktreeBoard({
-  check,
-  matches,
-  project,
-  taskId,
-  pull,
-}: {
+type BoardProps = {
   check: Checked;
   matches: (text: string) => boolean;
   project?: LinkedProject;
   taskId?: string;
   pull?: string;
-}) {
+};
+
+// The worktrees of one project, one task or one pull request, or all of them.
+export function WorktreeBoard(props: BoardProps) {
+  const { project, taskId, pull } = props;
+  const form = removalForm({ projectId: project?.id, taskId, pull });
+  return (
+    <FormContext value={form}>
+      <Board key={form} form={form} {...props} />
+    </FormContext>
+  );
+}
+
+function Board({
+  check,
+  form,
+  matches,
+  project,
+  taskId,
+  pull,
+}: BoardProps & { form: string }) {
+  // Only a removal that did not start brings its selection back.
+  useState(() => {
+    if (!clicks.list().some((c) => c.form === form)) dropForm(form);
+  });
   const { data, go, report, showTab, worktrees } = useDucky();
   const { data: list, error } = check;
   // After a merge, the owner sees why the others stay.
@@ -404,11 +429,10 @@ export function WorktreeBoard({
         left={left}
         disabled={locked}
         clear={() => select(selected, false)}
-        confirm={async () => {
+        form={form}
+        confirm={() => {
           const order = all.map((w) => w.id);
-          // They stay selected when Ducky did not start.
-          if (await worktrees.remove({ worktrees: selected, place, order }))
-            select(selected, false);
+          worktrees.remove({ worktrees: selected, place, order });
         }}
         dismiss={dismiss}
       />

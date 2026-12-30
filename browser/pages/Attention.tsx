@@ -18,11 +18,13 @@ import {
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
+import { ClickNote } from "../components/ClickNotes.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
+import { clickOn } from "../lib/clicks.ts";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open } from "../lib/navigation.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
@@ -190,18 +192,23 @@ function cardLabel(entry: Entry, data: Snapshot) {
 export function Board({
   data,
   attention,
+  clicked,
   matches,
   open,
 }: {
   data: Snapshot;
   attention: QueueItem[];
+  // What the owner already acted on.
+  clicked: QueueItem[];
   matches: (text: string) => boolean;
   open: Open;
 }) {
   const busy = useContext(Busy);
   const waiting: QueueItem[] = [];
   const ready: QueueItem[] = [];
-  const needsAction = new Set(attention.map((item) => key(item.entry)));
+  const needsAction = new Set(
+    [...attention, ...clicked].map((item) => key(item.entry)),
+  );
   // The card of a final check already offers to merge its pull request.
   const checked = new Set(
     attention.map(({ entry }) =>
@@ -236,13 +243,17 @@ export function Board({
       });
     }
   }
-  const running: QueueItem[] = data.agents
-    .filter((agent) => progressOf(agent).kind === "working")
-    .map((agent) => ({
-      entry: agentEntry(agent),
-      tone: progressTone(agent),
-      reason: progressLabel(agent),
-    }));
+  const running: QueueItem[] = [
+    ...clicked,
+    ...data.agents
+      .filter((agent) => progressOf(agent).kind === "working")
+      .map((agent) => ({
+        entry: agentEntry(agent),
+        tone: progressTone(agent),
+        reason: progressLabel(agent),
+      }))
+      .filter(({ entry }) => !clicked.some((c) => key(c.entry) === key(entry))),
+  ];
   // Its agent is there while it works again.
   for (const result of data.completions ?? []) {
     const { label, needsYou, tone } = describeCompletion(result);
@@ -280,19 +291,25 @@ export function Board({
     return [{ entry, tone, reason: text }];
   });
   if (tasks.length) lanes.push(["Open tasks", tasks]);
+  const withClick = (item: QueueItem): QueueItem => {
+    const click = clickOn([key(item.entry)], data);
+    return click ? { ...item, tone: click.tone, reason: click.label } : item;
+  };
   return (
     <div className="board">
       {lanes.map(([title, items]) => {
-        const cards = items.filter(({ reason, entry }) =>
-          matches(
-            [
-              entry.value.title,
-              reason,
-              key(entry),
-              cardLabel(entry, data),
-            ].join(" "),
-          ),
-        );
+        const cards = items
+          .map(withClick)
+          .filter(({ reason, entry }) =>
+            matches(
+              [
+                entry.value.title,
+                reason,
+                key(entry),
+                cardLabel(entry, data),
+              ].join(" "),
+            ),
+          );
         return (
           <div key={title}>
             <h2>
@@ -314,6 +331,7 @@ export function Board({
                     )}
                   </span>
                 </button>
+                <ClickNote on={[key(entry)]} small />
                 {entry.kind === "Agent" && (
                   <footer>
                     <AgentLink agent={entry.value} />

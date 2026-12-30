@@ -17,6 +17,7 @@ import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentBot, useBotOf } from "../components/BotTag.tsx";
 import { Answer } from "../components/Answer.tsx";
 import { ChatName } from "../components/ChatName.tsx";
+import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
@@ -39,7 +40,6 @@ import { Checks, Reason, Status } from "../components/ui.tsx";
 import { conversationsOf } from "../lib/chats.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { taskHash } from "../lib/navigation.ts";
-import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { placesProblem } from "../lib/run-places.ts";
 import { type Linked } from "../lib/screen.ts";
@@ -127,8 +127,10 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
       )}
       <div className="line">
         <Checks pr={pr} />
-        {pr.draft ? "Draft · " : ""}
-        {reviewLabel[pr.review]}
+        <ClickState on={[key(prEntry(pr))]}>
+          {pr.draft ? "Draft · " : ""}
+          {reviewLabel[pr.review]}
+        </ClickState>
       </div>
       {unresolvedLabel(pr) && <p>{unresolvedLabel(pr)}</p>}
       <MergeState pr={pr} source={prEntry(pr)} />
@@ -244,13 +246,6 @@ type Props = { entry: Entry; linked?: Linked };
 function Inspect({ entry: asked, linked }: Props) {
   const { locate, project, reading } = useDucky();
   const { data, elsewhere, entry } = locate(asked);
-  // Kept here, because a plan that started leaves the list before the refusal.
-  const planning = usePlanning();
-  const refusal = planning.error && (
-    <p className="failed" role="alert">
-      {planning.error.message}
-    </p>
-  );
   // The overview has only the short form of it.
   if (reading && entry?.kind === "Workflow" && entry.value.dismissed)
     return <Dialog.Title>Loading workflow…</Dialog.Title>;
@@ -266,16 +261,10 @@ function Inspect({ entry: asked, linked }: Props) {
     return (
       <>
         <Dialog.Title>Item no longer available</Dialog.Title>
-        {refusal}
+        <ClickNote on={[key(asked)]} />
       </>
     );
-  if (entry.kind === "Plan")
-    return (
-      <>
-        <PlanDetails plan={entry.value} planning={planning} />
-        {refusal}
-      </>
-    );
+  if (entry.kind === "Plan") return <PlanDetails plan={entry.value} />;
   const home = elsewhere ? undefined : project;
   if (isTask(entry))
     return (
@@ -342,6 +331,7 @@ function Details({
         {entry.kind === "PR" ? label(entry, data) : entry.kind}
       </p>
       <Dialog.Title>{v.title}</Dialog.Title>
+      <ClickNote on={[key(entry)]} />
       {!demoMode &&
         entry.kind !== "Agent" &&
         v.url &&
@@ -361,7 +351,9 @@ function Details({
               <strong>{entry.value.provider}</strong>{" "}
               <small>{orchestratorNames[entry.value.orchestrator]}</small>
             </span>
-            <Progress agent={entry.value} />
+            <ClickState on={[key(entry)]}>
+              <Progress agent={entry.value} />
+            </ClickState>
           </div>
           {chat && (
             <p className="about-task">
@@ -376,6 +368,7 @@ function Details({
           )}
           {chat && bound && (
             <ChatName
+              project={bound}
               conversation={conversationsOf(overview, bound).find(
                 (c) => c.chat?.agentId === entry.value.id,
               )}

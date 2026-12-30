@@ -18,6 +18,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorId,
   orchestratorNames,
@@ -33,20 +34,25 @@ import { BotForm } from "../components/BotForm.tsx";
 import { BotPicture, BotTag } from "../components/BotTag.tsx";
 import { Cards, CreateCard } from "../components/Cards.tsx";
 import { ChatName } from "../components/ChatName.tsx";
+import { FormNote } from "../components/ClickNotes.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { TooLong } from "../components/TooLong.tsx";
-import { Empty, Reason } from "../components/ui.tsx";
+import { ActButton, Empty, Reason } from "../components/ui.tsx";
 import {
   conversationsOf,
   leadProblem,
   leftBehind,
+  nameOfChat,
   onlyStarted,
   useChatChange,
+  useLost,
   type CurrentChat,
 } from "../lib/chats.ts";
+import { onChat, useOff } from "../lib/clicking.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { useKept } from "../lib/forms.ts";
 import { emptyLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
 import { age, projectProblem, toolProblem, toolsOf } from "../lib/work.ts";
@@ -68,19 +74,20 @@ type StepProps = {
   earlier?: CurrentChat;
 };
 
-function Chat({ project, botId, step: asked }: Props) {
-  const { data, close } = useDucky();
+function Chat({ project, botId, step }: Props) {
+  const { data, close, show } = useDucky();
   // Also when it was deleted since, or a link would have no teammate.
   const bot = data.bots?.find((b) => b.id === botId);
   const conversation = conversationsOf(data, project).find(
     (c) => c.botId === botId,
   );
   const { chat, left, misnamed } = conversation ?? {};
-  const [step, setStep] = useState(asked);
   const [earlier, setEarlier] = useState(chat);
+  const off = useOff(onChat(project.id, botId));
+  // Each step is a form of its own.
   function choose(next: ChatStep) {
     setEarlier(chat);
-    setStep(next);
+    show({ kind: "chat", project, botId, step: next });
   }
   const props = { project, bot, earlier };
   if (step === "start") return <Start {...props} />;
@@ -100,9 +107,10 @@ function Chat({ project, botId, step: asked }: Props) {
     <>
       <Dialog.Title className="bot-title">
         {bot && <BotPicture picture={bot.picture} />}
-        {bot?.name ?? "Project chat"}
+        {nameOfChat(bot)}
       </Dialog.Title>
       <Place project={project} />
+      <FormNote />
       <p className="wrap-anywhere empty:hidden">
         {chat
           ? (chat.problem ??
@@ -112,7 +120,7 @@ function Chat({ project, botId, step: asked }: Props) {
             ? `This teammate has no conversation in this project. Once it has one, one click opens it in ${toolNames("or")}.`
             : `One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in ${toolNames("or")}, and this button opens it.`}
       </p>
-      <ChatName conversation={conversation} />
+      <ChatName project={project} conversation={conversation} />
       {left && <p>{leftNote[left]}</p>}
       {!left && problem && <p>{problem}</p>}
       {offers && leads && <p>{onlyStarted}</p>}
@@ -120,23 +128,35 @@ function Chat({ project, botId, step: asked }: Props) {
         {offers ? (
           <>
             {!leads && (
-              <button className="secondary" onClick={() => choose("link")}>
+              <ActButton
+                className="secondary"
+                off={off}
+                onClick={() => choose("link")}
+              >
                 <Link />
                 Link an existing one
-              </button>
+              </ActButton>
             )}
-            <button className="primary" onClick={() => choose("start")}>
+            <ActButton
+              className="primary"
+              off={off}
+              onClick={() => choose("start")}
+            >
               <MessagesSquare />
               Start a conversation
-            </button>
+            </ActButton>
           </>
         ) : (
           <>
             {left && chat && (
-              <button className="secondary" onClick={() => choose("unlink")}>
+              <ActButton
+                className="secondary"
+                off={off}
+                onClick={() => choose("unlink")}
+              >
                 <Unlink2 />
                 Unlink
-              </button>
+              </ActButton>
             )}
             <button className="secondary" onClick={close}>
               Close
@@ -144,6 +164,7 @@ function Chat({ project, botId, step: asked }: Props) {
           </>
         )}
       </div>
+      <Reason>{off}</Reason>
     </>
   );
 }
@@ -274,21 +295,29 @@ export function Start({
   earlier,
   idea,
 }: StepProps & { idea?: Idea }) {
-  const { close, data } = useDucky();
+  const { close, data, finish } = useDucky();
   const { id: projectId, sourceId } = project;
-  const { busy, error, lost, act } = useChatChange(undefined, idea?.forget);
+  const lost = useLost();
   // A retry must never start a second conversation.
-  const [id] = useState(() => crypto.randomUUID());
-  const [written, setQuestion] = useState("");
+  const [id] = useKept("id", () => crypto.randomUUID(), { text: true });
+  const [written, setQuestion] = useKept("question", "", { text: true });
   const question = idea ? askIdea(idea.words) : written;
   const { offered, reason } = useOffered({ project, bot: only });
   const chosen = useBotChoice({
+    // The form of an idea has one for each teammate.
+    name: "bot" + (only ? " " + only.id : ""),
     sourceId,
     place: { project: sourceId },
     tools: toolsOf(data, sourceId, project),
     initial: offered.length === 1 ? offered[0] : undefined,
   });
   const { bot, picked, choice } = chosen;
+  const { off, act } = useChatChange(
+    onChat(projectId, bot?.id),
+    idea
+      ? { kind: "idea", project }
+      : { kind: "chat", project, botId: only?.id, step: "start" },
+  );
   // It works in the main folder, so there is no worktree to choose.
   const worktree = useWorktree({
     orchestrator: choice.value.orchestrator,
@@ -318,6 +347,7 @@ export function Start({
             {idea ? "New task from an idea" : "Start a conversation"}
           </Dialog.Title>
           <Place project={project} />
+          <FormNote />
           {idea && (
             <p>
               This starts a conversation with your Assistant. You answer its
@@ -337,7 +367,7 @@ export function Start({
             </p>
           )}
           {earlier && <p>{leftBehind(earlier)}</p>}
-          <fieldset disabled={busy || !!lost}>
+          <fieldset disabled={!!lost}>
             {idea?.teammates || (
               <Cards legend="Teammate" cards={botCards(chosen, offered)}>
                 {!offered.length && !only && (
@@ -379,39 +409,43 @@ export function Start({
           {problem === agentsOff ? (
             <Reason projectId={projectId}>{problem}</Reason>
           ) : (
-            <Failure>
-              {problem ??
-                (lost
-                  ? `${error} Try again here. This does not start a second one.`
-                  : error)}
-            </Failure>
+            <Failure>{problem}</Failure>
           )}
+          {lost && <p>Try again here. This does not start a second one.</p>}
           <div className="flex justify-end gap-2">
-            <button className="secondary" disabled={busy} onClick={close}>
+            <button className="secondary" onClick={close}>
               Cancel
             </button>
-            <button
+            <ActButton
               className="primary"
-              disabled={busy || (!lost && !ready)}
+              disabled={!lost && !ready}
+              off={off}
               onClick={() => {
-                if (lost) act(lost);
-                else if (ready)
-                  act({
-                    ...choice.value,
-                    type: "start",
-                    id,
-                    projectId,
-                    replaces: earlier?.id,
-                    bot,
-                    instructions: question,
-                    prompt,
-                  });
+                const accepted = lost
+                  ? act(lost.request, lost.title, idea?.forget)
+                  : ready &&
+                    act(
+                      {
+                        ...choice.value,
+                        type: "start",
+                        id,
+                        projectId,
+                        replaces: earlier?.id,
+                        bot,
+                        instructions: question,
+                        prompt,
+                      },
+                      nameOfChat(picked),
+                      idea?.forget,
+                    );
+                if (accepted) finish();
               }}
             >
               <MessagesSquare />
-              {busy ? "Starting…" : lost ? "Try again" : "Start conversation"}
-            </button>
+              {lost ? "Try again" : "Start conversation"}
+            </ActButton>
           </div>
+          <Reason>{off}</Reason>
         </>
       )}
     </WithNewBot>
@@ -419,10 +453,13 @@ export function Start({
 }
 
 function LinkOne({ project, bot, earlier }: StepProps) {
-  const { close, data } = useDucky();
-  const { busy, error, act } = useChatChange();
+  const { close, data, finish } = useDucky();
   // Each choice is another request, which a retry repeats.
-  const [picked, setPicked] = useState({ id: "", agentId: "" });
+  const [picked, setPicked] = useKept("picked", { id: "", agentId: "" });
+  const { off, act } = useChatChange(
+    onChat(project.id, bot?.id, picked.agentId),
+    { kind: "chat", project, botId: bot?.id, step: "link" },
+  );
   const agents = data.agents
     .filter((a) => a.workspace?.id === project.sourceId)
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
@@ -446,8 +483,9 @@ function LinkOne({ project, bot, earlier }: StepProps) {
     <>
       <Dialog.Title>Link a conversation</Dialog.Title>
       <Place project={project} bot={bot} />
+      <FormNote />
       {earlier && <p>{leftBehind(earlier)}</p>}
-      <fieldset disabled={busy}>
+      <fieldset>
         <legend>Conversations in the main folder of this project</legend>
         <div className="panel chat-list">
           {agents.map((agent) => {
@@ -488,28 +526,33 @@ function LinkOne({ project, bot, earlier }: StepProps) {
           )}
         </div>
         <Rules project={project} bot={bot} />
-        <Failure>{error}</Failure>
         <div className="flex justify-end gap-2">
           <button className="secondary" onClick={close}>
             Cancel
           </button>
-          <button
+          <ActButton
             className="primary"
             disabled={!usable}
-            onClick={() =>
-              act({
-                ...picked,
-                type: "link",
-                projectId: project.id,
-                replaces: earlier?.id,
-                botId: bot?.id,
-              })
-            }
+            off={off}
+            onClick={() => {
+              const accepted = act(
+                {
+                  ...picked,
+                  type: "link",
+                  projectId: project.id,
+                  replaces: earlier?.id,
+                  botId: bot?.id,
+                },
+                nameOfChat(bot),
+              );
+              if (accepted) finish();
+            }}
           >
             <Link />
-            {busy ? "Linking…" : "Link conversation"}
-          </button>
+            Link conversation
+          </ActButton>
         </div>
+        <Reason>{off}</Reason>
       </fieldset>
     </>
   );
@@ -525,27 +568,37 @@ function Give({
   agent: Agent;
   replaces: string;
 }) {
-  const { close } = useDucky();
-  const { busy, error, act } = useChatChange();
+  const { close, finish } = useDucky();
   const { offered, reason } = useOffered({ project });
   // Each choice is another request, which a retry repeats.
   const choose = (botId?: string) => ({ id: crypto.randomUUID(), botId });
-  const [picked, setPicked] = useState(() =>
-    choose(offered.length === 1 ? offered[0].id : undefined),
+  const [picked, setPicked] = useKept(
+    "picked",
+    () => choose(offered.length === 1 ? offered[0].id : undefined),
+    { once: true },
   );
   const bot = offered.find((b) => b.id === picked.botId);
+  const { off, act } = useChatChange(
+    // It has no teammate until then.
+    [
+      ...onChat(project.id, undefined, agent.id),
+      ...onChat(project.id, bot?.id),
+    ],
+    { kind: "chat", project, step: "give" },
+  );
   return (
     <WithNewBot project={project} saved={({ id }) => setPicked(choose(id))}>
       {(create) => (
         <>
           <Dialog.Title>Give it a teammate</Dialog.Title>
           <Place project={project} />
+          <FormNote />
           <p className="wrap-anywhere">{agent.title}</p>
           <p>
             In Ducky, the conversation gets the name and the picture of the
             teammate. It keeps its model and its account.
           </p>
-          <fieldset disabled={busy}>
+          <fieldset>
             <Cards
               legend="Teammate"
               cards={offered.map((b) =>
@@ -559,28 +612,33 @@ function Give({
               )}
             </Cards>
             {bot && <Rules project={project} bot={bot} />}
-            <Failure>{error}</Failure>
             <div className="mt-4 flex justify-end gap-2">
               <button className="secondary" onClick={close}>
                 Cancel
               </button>
-              <button
+              <ActButton
                 className="primary"
                 disabled={!bot}
-                onClick={() =>
-                  act({
-                    ...picked,
-                    type: "link",
-                    projectId: project.id,
-                    replaces,
-                    agentId: agent.id,
-                  })
-                }
+                off={off}
+                onClick={() => {
+                  const accepted = act(
+                    {
+                      ...picked,
+                      type: "link",
+                      projectId: project.id,
+                      replaces,
+                      agentId: agent.id,
+                    },
+                    nameOfChat(bot),
+                  );
+                  if (accepted) finish();
+                }}
               >
                 <UserPlus />
-                {busy ? "Saving…" : "Give teammate"}
-              </button>
+                Give teammate
+              </ActButton>
             </div>
+            <Reason>{off}</Reason>
           </fieldset>
         </>
       )}
@@ -624,37 +682,58 @@ function Unlink({
   bot,
   earlier,
 }: StepProps & { earlier: CurrentChat }) {
-  const { close } = useDucky();
-  const { busy, error, act } = useChatChange();
+  const { close, finish } = useDucky();
+  const botId = earlier.botId;
+  const { off, act } = useChatChange(
+    onChat(project.id, botId, earlier.agent?.id),
+    { kind: "chat", project, botId, step: "unlink" },
+  );
   return (
     <>
       <Dialog.Title>Unlink this conversation?</Dialog.Title>
       <Place project={project} bot={bot} />
+      <FormNote />
       {earlier.agent && <p className="wrap-anywhere">{earlier.agent.title}</p>}
       <p>
         {leftBehind(earlier, "This")}{" "}
         {earlier.agent && "In Ducky, it becomes an agent like the others."}
       </p>
-      <Failure>{error}</Failure>
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={busy} onClick={close}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={busy}
-          onClick={() =>
-            act({ type: "unlink", id: earlier.id, projectId: project.id })
-          }
+          off={off}
+          onClick={() => {
+            const accepted = act(
+              { type: "unlink", id: earlier.id, projectId: project.id },
+              nameOfChat(bot),
+            );
+            if (accepted) finish();
+          }}
         >
-          {busy ? "Unlinking…" : "Unlink"}
-        </button>
+          Unlink
+        </ActButton>
       </div>
+      <Reason>{off}</Reason>
     </>
   );
 }
 
+// `renew` for a dialog of a project. One that is gone stays as it was.
+export const withProject = <P extends { project: DuckyProject }>(
+  props: P,
+  { projects }: Snapshot,
+): P => ({
+  ...props,
+  project: projects?.find((p) => p.id === props.project.id) ?? props.project,
+});
+
 export const chat: Popup<Props> = {
+  form: ({ project, botId = "", step = "" }) =>
+    `chat:${project.id}:${botId}:${step}`,
+  renew: withProject,
   className: "project-form launch-form",
   Content: Chat,
 };

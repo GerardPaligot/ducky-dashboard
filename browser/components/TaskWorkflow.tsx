@@ -1,3 +1,5 @@
+import { onRun } from "../lib/clicking.ts";
+import { ActButton } from "./ui.tsx";
 import { DoneButton } from "./FinishedWork.tsx";
 import { Check, CirclePause, CircleX, Play, Square, X } from "lucide-react";
 import { type ComponentProps } from "react";
@@ -192,7 +194,7 @@ function Solver({ run }: { run: ShownRun }) {
 export function ResumeButton({
   run,
   source,
-  change: { act, busy },
+  change: { act, off: busy },
   ...button
 }: {
   run: ShownRun;
@@ -203,10 +205,11 @@ export function ResumeButton({
   const { data, show } = useDucky();
   const off = offIn(run.projectId, data);
   return (
-    <button
+    <ActButton
       {...button}
-      disabled={busy || !!off}
-      title={off}
+      disabled={!!off}
+      off={busy}
+      title={off ?? busy}
       onClick={() =>
         run.unsure?.length
           ? show({ kind: "resume", run, source })
@@ -215,7 +218,7 @@ export function ResumeButton({
     >
       <Play />
       Resume
-    </button>
+    </ActButton>
   );
 }
 
@@ -401,14 +404,14 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
 // For a list, where the workflow is one line.
 export function RunActions({ run }: { run: ShownRun }) {
   const { pulls } = useDucky();
-  const change = useWorkflowChange({ notice: true });
+  const change = useWorkflowChange({ on: onRun(run) });
   if (toTryOf(run))
     return (
       <div className="run-actions">
-        <button
+        <ActButton
           className="secondary"
           aria-label={"Mark as done: " + run.title}
-          disabled={change.busy}
+          off={change.off}
           onClick={() =>
             change.act({
               ...{ type: "tried", id: run.id },
@@ -418,7 +421,7 @@ export function RunActions({ run }: { run: ShownRun }) {
         >
           <Check />
           Mark as done
-        </button>
+        </ActButton>
       </div>
     );
   if (!needsLook(run)) return null;
@@ -440,15 +443,15 @@ export function RunActions({ run }: { run: ShownRun }) {
           change={change}
         />
       )}
-      <button
+      <ActButton
         className="secondary"
         aria-label={"Dismiss " + run.title}
-        disabled={change.busy}
+        {...{ off: change.off, title: change.off }}
         onClick={() => change.act({ type: "dismiss", id: run.id })}
       >
         <X />
         Dismiss
-      </button>
+      </ActButton>
     </div>
   );
 }

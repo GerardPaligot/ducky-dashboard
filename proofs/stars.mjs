@@ -244,22 +244,24 @@ await prove(async (tools) => {
   const refusal = "Add this project to Ducky first.";
   for (const [title, end, text, offline] of [
     ["refused", { status: 404, error: refusal }, refusal],
-    ["aborted", {}, "The star was not saved."],
-    ["offline", {}, "The star was not saved.", true],
+    ["aborted", {}, "Ducky gave no answer about"],
+    ["offline", {}, "Ducky gave no answer about", true],
   ]) {
-    await later(toast, { state: "hidden" });
     if (offline) await page.context().setOffline(true);
     answer = Promise.withResolvers();
     await star(project.name).click();
     await unstar(project.name).waitFor();
     assert.deepEqual(await inSidebar(), [project.name, other.name]);
     answer.resolve(end);
-    await toast.getByText(text, { exact: true }).waitFor();
+    await toast.getByText(text).waitFor();
     await star(project.name).waitFor();
     assert.deepEqual(await inSidebar(), [other.name]);
     assert.deepEqual(await names(), [other.name, project.name]);
     await shot(title);
     if (offline) await page.context().setOffline(false);
+    // It has no timer.
+    await toast.getByRole("button", { name: /^Close/ }).click();
+    await toast.waitFor({ state: "detached" });
   }
 
   // Many stars, a long name, and two projects with one name.

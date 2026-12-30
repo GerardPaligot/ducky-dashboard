@@ -2,14 +2,11 @@ import assert from "node:assert/strict";
 import { roadmapRequest } from "../shared/schema/roadmaps.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, toast } from "./lib/clicks.mjs";
 import { later, openLine, pairedDevice } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
-
-const theme = (page, name) =>
-  page.evaluate((value) => {
-    document.documentElement.dataset.theme = value;
-  }, name);
+import { useTheme } from "./lib/views.mjs";
 
 const planTools = (demo) => {
   const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
@@ -38,19 +35,15 @@ const planTools = (demo) => {
         (text) => Number(/^Step (\d+)\./.exec(text)[1]),
       ),
     says: (text) => dialog.getByText(text).first().waitFor(),
-    toast: async (text) => {
-      const notice = page.locator(".toast").getByText(text);
-      await notice.waitFor();
-      await later(notice, { state: "hidden", within: 15000 });
-    },
+    toast: (text) => toast(page, text),
     enter,
     focused,
     async views(title, area, top = area) {
       await top.scrollIntoViewIfNeeded();
       await shot(title + "-dark");
-      await theme(page, "light");
+      await useTheme(page, "light");
       await shot(title + "-light");
-      await theme(page, "dark");
+      await useTheme(page, "dark");
       await narrow();
       await top.scrollIntoViewIfNeeded();
       assert(await fits(area), title);
@@ -480,7 +473,7 @@ await prove(async (proof) => {
   // Two clicks send one request. Nobody answers, so the owner looks first.
   const approve = toApprove.getByRole("button", { name: "Approve" });
   await approve.dblclick();
-  await page.getByText("Look at the plan before you try again.").waitFor();
+  await noteIn(map).getByText("Not confirmed", { exact: true }).waitFor();
   assert.deepEqual(requests, [
     { type: "approve", id: first.id, version: "one" },
   ]);
@@ -509,7 +502,9 @@ await prove(async (proof) => {
     };
   });
   await approve.click();
-  await page.getByText("This plan changed. Look at the new version.").waitFor();
+  await noteIn(map)
+    .getByText("This plan changed. Look at the new version.")
+    .waitFor();
   await toApprove.getByText("The title of the task is different.").waitFor();
   await toApprove.getByText("This task is already completed.").waitFor();
   await toApprove
@@ -595,6 +590,7 @@ await prove(async (proof) => {
   });
   await next.getByRole("button", { name: "Approve" }).click();
   await page
+    .locator(".toast")
     .getByText("Plan approved. Planned starts are paused now.")
     .waitFor();
   await stepsOf(atWork).last().getByText("Third task").waitFor();
@@ -615,11 +611,13 @@ await prove(async (proof) => {
     json: { error: "This step does not need you any more." },
   }));
   await dialog.getByRole("button", { name: "Try again" }).click();
-  await says("This step does not need you any more.");
+  await dialog.waitFor({ state: "detached" });
+  await noteIn(atWork)
+    .getByText("This step does not need you any more.")
+    .waitFor();
   assert.deepEqual(requests.at(-1), {
     ...{ type: "retry", id: running.id, launchId: unsure.launchId },
   });
-  await page.keyboard.press("Escape");
 
   // A long plan: 12 steps that are over, then 30 that are not.
   const pull = (number) => ({

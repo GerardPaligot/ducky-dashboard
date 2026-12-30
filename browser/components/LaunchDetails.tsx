@@ -1,3 +1,4 @@
+import { useKept } from "../lib/forms.ts";
 import { codeName } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
@@ -59,7 +60,7 @@ export function useWorktree({
         { signal },
       ),
   });
-  const [separate, setSeparate] = useState(opening);
+  const [separate, setSeparate] = useKept("separate", opening);
   const existing =
     !offer.isError && offer.data && "id" in offer.data
       ? offer.data.id

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { noteIn } from "./lib/clicks.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
-import { later } from "./lib/page.mjs";
+import { later, pairedDevice } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
 const names = ["Agents", "My team", "Devices", "Settings", "Updates"];
@@ -229,4 +230,70 @@ await prove(async ({ page, base, map, button, shot }) => {
   await button("Pair a device").waitFor();
   assert.equal(await map.getByText("Notifications").count(), 0);
   await shot("devices-paired");
+});
+
+// A box of the notifications changes at once, and stays usable while Ducky saves it.
+await prove(async ({ page, base, map, shot }) => {
+  const synthetic = await answerOverview(page);
+  synthetic.errors = {};
+  // This browser has a subscription already.
+  await page.addInitScript(() => {
+    const subscription = {
+      endpoint: "https://push.test/1",
+      toJSON: () => ({}),
+    };
+    const pushManager = { getSubscription: async () => subscription };
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: {
+        getRegistration: async () => ({ pushManager }),
+        register: async () => {},
+        addEventListener() {},
+        removeEventListener() {},
+        startMessages() {},
+        ready: Promise.resolve({ pushManager }),
+      },
+    });
+    Notification.requestPermission = async () => "granted";
+  });
+  let choices = { agents: true, prs: true, titles: false };
+  const posts = [];
+  const waiting = [];
+  await page.route("**/api/devices", (route) =>
+    route.fulfill({ json: { devices: [] } }),
+  );
+  await page.route("**/api/notifications", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST")
+      return route.fulfill({ json: { key: "AAAA", choices } });
+    posts.push(request.postDataJSON().choices);
+    const { promise, resolve } = Promise.withResolvers();
+    waiting.push(resolve);
+    return route.fulfill(await promise);
+  });
+  // Only a paired device has them.
+  await page.goto((await pairedDevice(page, base)) + "/#devices");
+  const box = (name) => map.getByRole("checkbox", { name });
+  await box(/^Agents/).waitFor();
+  assert(await box(/^Agents/).isChecked());
+  const until = async (count) => {
+    for (let left = 200; left && waiting.length < count; left--)
+      await page.waitForTimeout(20);
+  };
+  await box(/^Agents/).uncheck();
+  assert(await box(/^Agents/).isEnabled());
+  await box(/^Show titles/).check();
+  // The second one waits for the first one, and has both.
+  await until(1);
+  assert.deepEqual(posts, [{ agents: false, prs: true, titles: false }]);
+  await shot("notifications-held");
+  choices = posts[0];
+  waiting[0]({ json: { ok: true } });
+  await until(2);
+  assert.deepEqual(posts[1], { agents: false, prs: true, titles: true });
+  assert(await box(/^Show titles/).isChecked());
+  waiting[1]({ status: 409, json: { error: "This device was removed." } });
+  await noteIn(map).getByText("This device was removed.").waitFor();
+  assert.equal(await box(/^Show titles/).isChecked(), false);
+  assert.equal(await box(/^Agents/).isChecked(), false);
+  await shot("notifications-refused");
 });

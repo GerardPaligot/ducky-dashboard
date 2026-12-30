@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later, nowOf, openLine, openTask } from "./lib/page.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
@@ -381,18 +382,26 @@ async function live() {
   const shown = await readPrompt(dialog);
   assert(!shown.includes(instructions));
   await button("Send to Builder").click();
-  await dialog.getByText("Nothing was started.").waitFor();
+  await dialog
+    .locator(".click-note")
+    .getByText("Nothing was started.")
+    .waitFor();
   assert.equal(launches[0].existingAgentId, "author");
   assert.equal(launches[0].profile, "conflict-fixer");
   assert.equal(launches[0].revision, revision);
   assert.equal(launches[0].worktreeId, undefined);
   assert.equal(launches[0].bot, undefined);
   assert.equal(launches[0].prompt, shown);
-  // The new revision needs a new form.
-  await dialog.getByText("Refresh Ducky, then open this form again.").waitFor();
-  assert(await button("Send to Builder").isDisabled());
+  // The form opens again for the new revision, with the same choice.
+  await tryAgain(dialog);
+  await noteIn(dialog).getByText("Nothing was started.").waitFor();
+  assert(await author.isChecked());
   await views("changed");
-  await button("Cancel").click();
+  const again = page.waitForResponse("**/api/launch");
+  await button("Send to Builder").click();
+  await again;
+  assert.equal(launches[1].revision, "b".repeat(40));
+  await dialog.getByRole("button", { name: "Close: Change 7" }).click();
   await dialog.getByRole("heading", { name: "Sample task" }).waitFor();
 
   written = undefined;

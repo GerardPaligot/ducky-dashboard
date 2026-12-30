@@ -6,6 +6,7 @@ import {
   type DesignRequest,
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
+import { useKept } from "../lib/forms.ts";
 import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { age, designEntry } from "../lib/work.ts";
@@ -22,7 +23,6 @@ export function Opinion({
   designer,
   busy,
   send,
-  refused,
 }: {
   design: ShownDesign;
   opinion: NonNullable<ShownDesign["opinion"]>;
@@ -32,9 +32,7 @@ export function Opinion({
   version?: string;
   designer: string;
   busy: boolean;
-  send: (request: Extract<DesignRequest, { type: "send" }>) => void;
-  // Why the last message was not sent.
-  refused?: string;
+  send: (request: Extract<DesignRequest, { type: "send" }>) => unknown;
 }) {
   const { data, show } = useDucky();
   const { by, sentAt, state } = opinion;
@@ -44,7 +42,9 @@ export function Opinion({
   const open = isOpen(design);
   const copy = useCopy("Opinion copied");
   // A retry must never send the same opinion twice.
-  const [requestIds] = useState(() => new Map<string, string>());
+  const [requestIds] = useKept("opinionIds", () => new Map<string, string>(), {
+    once: true,
+  });
   // The text that the owner is about to send. Another one needs another click.
   const [asked, ask] = useState<string>();
   const opener = useRef<HTMLButtonElement>(null);
@@ -57,6 +57,8 @@ export function Opinion({
     if (!requestIds.has(version)) requestIds.set(version, crypto.randomUUID());
     const requestId = requestIds.get(version)!;
     send({ type: "send", id: design.id, requestId, version, message });
+    ask(undefined);
+    opener.current?.focus();
   }
   return (
     <section className="opinion" aria-label="Second opinion">
@@ -159,11 +161,6 @@ export function Opinion({
             </button>
           </div>
         </div>
-      )}
-      {refused && (
-        <p role="alert" className="failed">
-          {refused}
-        </p>
       )}
     </section>
   );

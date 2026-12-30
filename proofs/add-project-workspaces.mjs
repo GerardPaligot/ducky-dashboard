@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { noteIn } from "./lib/clicks.mjs";
 import { prove } from "./lib/demo.mjs";
 
 // An account with several workspaces. The owner chooses one before any search.
@@ -7,12 +8,14 @@ await prove(async (tools) => {
   const root = "/work/fresh";
   let chosen;
   let refusal;
+  let held;
   const asked = [];
-  await page.route("**/api/**", (route) => {
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const answer = (json, status = 200) => route.fulfill({ json, status });
     if (request.method() === "POST") {
+      await held?.promise;
       if (refusal) return answer({ error: refusal }, 409);
       chosen = request.postDataJSON().id;
       asked.push(request.postDataJSON());
@@ -63,8 +66,14 @@ await prove(async (tools) => {
   await shot("workspaces-phone");
   assert.deepEqual(asked, []);
   refusal = "The Asana workspace cannot change while a project uses it.";
+  // The choice shows at once, and stays usable. A refusal brings the old one back.
+  held = Promise.withResolvers();
   await place.selectOption("Another team");
-  await dialog.locator("p.failed").getByText(refusal).waitFor();
+  assert.equal(await place.inputValue(), "2");
+  assert(await place.isEnabled());
+  held.resolve();
+  await noteIn(dialog).getByText(refusal).waitFor();
+  assert.equal(await place.inputValue(), "");
   await shot("workspaces-refused");
   refusal = undefined;
   await place.selectOption("Another team");

@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { ChevronRight, Send } from "lucide-react";
 import { isAnswered, lastGoal, sameGoal } from "../../shared/goals.ts";
 import {
@@ -42,13 +43,15 @@ export function Goal({ drafts, goal }: { drafts: Drafts; goal: ShownGoal }) {
   const { data } = useDucky();
   // The goal that the owner answers, and the words.
   const { at: answered, text: draft } = drafts.ofGoal(goal.id);
-  const area = useKeptFocus<HTMLElement>(answered ? "textarea" : ".goal-title");
   const keep = (next: GoalDraft) => drafts.writeGoal(goal.id, next);
   const close = () => keep({ text: "" });
-  const { busy, correct, error } = useCorrection({ done: close });
   const last = lastGoal(goal);
   const before = goal.goals.at(-2);
   const launch = data.assignments?.find((a) => a.requestId === goal.id);
+  const { correct, off, on } = useCorrection(goal.id, last.goal);
+  // The words are back after a failure.
+  const writes = answered && !off;
+  const area = useKeptFocus<HTMLElement>(writes ? "textarea" : ".goal-title");
   const bot = data.bots?.find((b) => b.id === launch?.botId);
   const text = draft.trim();
   return (
@@ -78,13 +81,13 @@ export function Goal({ drafts, goal }: { drafts: Drafts; goal: ShownGoal }) {
       </details>
       <div role="status">
         <Answered goal={goal} />
-        {answered && answered !== last.at && !busy && (
+        {writes && answered !== last.at && (
           <p className="waiting">
             The goal changed while you were writing. Read it before you send.
           </p>
         )}
       </div>
-      {answered && (
+      {writes && (
         <OwnWords
           label="What you meant"
           draft={draft}
@@ -92,30 +95,25 @@ export function Goal({ drafts, goal }: { drafts: Drafts; goal: ShownGoal }) {
           help="If the bot still works, it gets your words at the end of its turn. Then it says its goal again."
         />
       )}
-      {error && answered && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
-      {answered ? (
+      <ClickNote on={on} />
+      {writes ? (
         <div className="now-buttons">
           <button
             className="primary"
-            disabled={busy || !text || !goal.open}
-            onClick={() => correct({ id: goal.id, at: last.at, text })}
+            disabled={!text || !goal.open}
+            onClick={() => correct({ id: goal.id, at: last.at, text }, close)}
           >
             <Send />
             Send to the bot
           </button>
-          <button className="secondary" disabled={busy} onClick={close}>
+          <button className="secondary" onClick={close}>
             Cancel
           </button>
-          {!goal.open && !busy && (
-            <small>The bot cannot get a correction now.</small>
-          )}
+          {!goal.open && <small>The bot cannot get a correction now.</small>}
         </div>
       ) : (
-        goal.open && (
+        goal.open &&
+        !off && (
           <button
             className="inline-action"
             onClick={() => keep({ at: last.at, text: "" })}

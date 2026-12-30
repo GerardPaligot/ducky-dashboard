@@ -1,3 +1,6 @@
+import { FormNote } from "../components/ClickNotes.tsx";
+import { ActButton, Reason } from "../components/ui.tsx";
+import { onRun } from "../lib/clicking.ts";
 import { codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { repositoryOf } from "../../shared/links.ts";
@@ -15,7 +18,9 @@ type Props = { run: ShownRun; source?: Entry };
 
 function ConfirmResume({ run, source }: Props) {
   const { close, data, finish } = useDucky();
-  const resuming = useWorkflowChange({
+  const { act, off } = useWorkflowChange({
+    on: onRun(run),
+    again: { kind: "resume", run, source },
     done: () => finish(source && { kind: "inspect", entry: source }),
   });
   const { id, pull, title, unsure = [] } = run;
@@ -35,6 +40,7 @@ function ConfirmResume({ run, source }: Props) {
   return (
     <>
       <Dialog.Title>Resume this workflow?</Dialog.Title>
+      <FormNote />
       <p className="wrap-anywhere">{title}</p>
       <p className="waiting">
         Ducky was restored from a copy, and cannot tell if it already asked for{" "}
@@ -84,22 +90,18 @@ function ConfirmResume({ run, source }: Props) {
         When you resume it, all the steps that you approved are back, with the
         same bots and prompts.
       </p>
-      {resuming.error && (
-        <p role="alert" className="failed">
-          {resuming.error.message}
-        </p>
-      )}
+      <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>
           Cancel
         </button>
-        <button
+        <ActButton
           className="primary"
-          disabled={resuming.busy}
-          onClick={() => resuming.act(resumeOf(run))}
+          off={off}
+          onClick={() => act(resumeOf(run))}
         >
           Resume
-        </button>
+        </ActButton>
       </div>
     </>
   );
@@ -107,5 +109,10 @@ function ConfirmResume({ run, source }: Props) {
 
 export const resume: Popup<Props> = {
   origin: ({ source }) => source,
+  form: ({ run }) => "resume:" + run.id,
+  renew: ({ run, ...props }, { workflows }) => ({
+    ...props,
+    run: workflows?.runs.find((r) => r.id === run.id) ?? run,
+  }),
   Content: ConfirmResume,
 };

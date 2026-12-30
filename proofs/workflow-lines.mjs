@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, contrast, useTheme } from "./lib/views.mjs";
@@ -51,7 +52,7 @@ const closed = proveDemo(async (demo) => {
   const kinds = ["Reviewer", "Optimizer", "Tester", "Simplifier"];
   for (const name of [...kinds, "Guardian", "Designer"]) {
     await review.bot(name).click();
-    await page.getByText("Workflow saved").waitFor();
+    await page.locator(".toast").getByText("Workflow saved").waitFor();
     await later(page.locator(".toast"), { state: "hidden" });
   }
   // The keyboard closes it, and stays there.
@@ -268,10 +269,10 @@ const refused = prove(async (tools) => {
   await pull.open();
   const opening = choice("How does it open?");
   await opening.value("You open it").click();
-  await pull.area.getByRole("alert").getByText(reason).waitFor();
+  await noteIn(pull.area).getByText(reason).waitFor();
   await opening.is("By itself");
   await pull.stateIs("Opens by itself");
-  assert.equal(await final.area.getByRole("alert").count(), 0);
+  assert.equal(await noteIn(final.area).count(), 0);
   await views("refused", map, pull.at);
 
   // One click removes what does not fit.

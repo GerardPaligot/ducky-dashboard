@@ -140,6 +140,7 @@ export function ProjectTasks({
                 )
               }
               title={task.title}
+              id={task.id}
               open={() => open(taskEntry(task))}
               agents={
                 <TaskAgents

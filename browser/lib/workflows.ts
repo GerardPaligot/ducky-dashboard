@@ -1,16 +1,13 @@
-import { useMutation } from "@tanstack/react-query";
 import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { teamName } from "../../shared/team.ts";
-import { holding, isHeld } from "./client.ts";
-import { send } from "./connection.ts";
+import { onDesign, onRun, useClick, useOff } from "./clicking.ts";
+import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
-import { useGone } from "./gone.ts";
+import { useForm } from "./forms.ts";
 import { useEdit } from "./team.ts";
-import { withDesigner, withWorkflow } from "./work.ts";
-import { replaceSnapshot } from "./replace.ts";
 
 const notices: Record<
   Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
@@ -60,52 +57,73 @@ export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
   at: state.kind === "stopped" ? state.at : undefined,
 });
 
-// Changes the workflow of a project, or of a task. Its place shows `error`. A list has
-// no place for it, so it asks for a notice. A dialog closes itself in `done`.
+// Changes the workflow of a project, or of a task. `on` is the work whose buttons it has.
+// `done` runs at the click, or once the owner answered the question of My team. A dialog gives
+// `again`, which shows it once more after a failure.
 export function useWorkflowChange({
-  notice = false,
+  on = [],
   done,
-}: { notice?: boolean; done?: () => void } = {}) {
-  const { notify, refresh, report } = useDucky();
-  const gone = useGone();
+  again,
+}: { on?: string[]; done?: () => void; again?: Again } = {}) {
+  const { data, report, shown } = useDucky();
+  const act = useClick();
+  const own = useForm();
   const edit = useEdit();
-  function finished(request: WorkflowRequest) {
-    if (!gone.current) done?.();
-    report(noticeOf(request));
+  const off = useOff(on);
+  // The work or the project that a request is about.
+  function about(request: WorkflowRequest) {
+    if (!("id" in request)) {
+      const { sourceId } = request.type === "save" ? request.workflow : request;
+      const project = data.projects?.find((p) => p.sourceId === sourceId);
+      return {
+        title: project?.name ?? teamName,
+        scope: `${request.type} ${sourceId}`,
+      };
+    }
+    const { id } = request;
+    const views = [shown, data];
+    const run = views
+      .flatMap((v) => v.workflows?.runs ?? [])
+      .find((r) => r.id === id);
+    // Its first agent can be blocked before it has a workflow.
+    const design = views
+      .flatMap((v) => v.designs ?? [])
+      .find((d) => d.builder.requestId === id);
+    return {
+      title: run?.title ?? design?.title ?? "Workflow",
+      on: run
+        ? onRun(run)
+        : design
+          ? onDesign(design)
+          : on.length
+            ? on
+            : ["Workflow:" + id],
+      // Only for the small choices of a work, whose note stands there.
+      ...((request.type === "tried" || request.type === "replaced") && {
+        scope: "Workflow:" + id,
+      }),
+    };
   }
-  const { mutate, error, isPending, variables } = useMutation({
-    mutationKey: holding("workflow"),
-    async mutationFn(request: WorkflowRequest) {
-      await send("/api/workflows", request, "The workflow was not changed.");
-      // A refresh can take seconds, and the next change starts from this one.
-      replaceSnapshot((old) => ({
-        ...old,
-        designs: withDesigner(old.designs, request),
-        workflows: withWorkflow(old.workflows, request),
-      }));
-    },
-    onSuccess: (_, request) => finished(request),
-    onError(error) {
-      if (notice || gone.current) notify(error.message, true);
-    },
-    onSettled: () => void refresh(),
-  });
   return {
-    busy: isPending || edit.busy,
-    error,
-    // The kind of the request that failed.
-    failed: error ? variables?.type : undefined,
-    // What is being saved, so that a control shows it at once.
-    saving:
-      isPending && variables.type === "save" ? variables.workflow : undefined,
-    act(request: WorkflowRequest) {
-      if (isHeld("workflow")) return;
-      const plain = () => mutate(request);
+    busy: !!off || edit.busy,
+    off,
+    // `form` names the control of a setting, for its note.
+    act(request: WorkflowRequest, form = own) {
+      const plain = () => {
+        const accepted = act({
+          ...{ kind: "workflow", request, form, again, ...about(request) },
+          said: () => noticeOf(request),
+        });
+        if (accepted) done?.();
+      };
       // The other ones are not in My team.
       if (["save", "rule", "place"].includes(request.type))
         edit.send({
           ...{ edit: { on: "workflow", request }, plain },
-          done: () => finished(request),
+          done() {
+            done?.();
+            report(noticeOf(request));
+          },
         });
       else plain();
     },

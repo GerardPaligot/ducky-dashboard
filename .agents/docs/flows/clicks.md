@@ -1,0 +1,34 @@
+# A click
+
+The page shows an action at the click and takes it back if it fails. There is one way to do this, for every action. The guide says [what the owner sees](../../../docs/guide.md#what-a-click-shows).
+
+- `browser/lib/clicks.ts` is the store. It knows no React and no window, so its tests give it another world. `lay` puts the clicks over an answer, and nothing writes them into the kept data.
+- `browser/lib/click-kinds.ts` has one line for each action: its address, what it changes, and what confirms it.
+- `browser/lib/click-words.ts` has every word.
+- `browser/lib/clicking.ts` is the store of this page, with the hooks and the keys of each work (`onPull`, `onRun`).
+- `browser/lib/forms.ts` keeps what the owner chose and wrote until the action is confirmed (`useKept`). A text also survives a reload, only in its tab.
+- `browser/components/ClickNotes.tsx` shows and says how it ended.
+
+## The phases
+
+1. `doing`: the request runs. A second click on the same work does nothing, also in another tab: `navigator.locks` holds the first key of `on`, and a `BroadcastChannel` tells the others.
+2. `done`: Ducky confirmed it. The click stays until an answer that Ducky built after the action. `isAfter` compares `refresh` with the header `X-Ducky-Changed: <run> <time>`, which `server/server.ts` adds to each change, also to a refusal. A new run counts only when it is not `checking`.
+3. `failed`: Ducky refused it, with a status below 500. The real state is there again, with the reason.
+4. `checking`: no answer in 2 minutes, a lost connection, a status of 500 or more, or a start that is not `started`. The page never sends it again. It reads the state.
+5. `unsure`: that state did not prove it (`happened`). A retry has the same request ID.
+
+## Rules
+
+- A kind with `isChoice` is a setting. Its value changes at once, it is never off, and those with the same `scope` go one after the other.
+- A kind with `own` has its data in another query. The click stays until `own` read it again.
+- `off` names other works whose buttons wait, such as the next pull request of a stack.
+- **Try again** only opens the form. `renew` of its `Popup` gives it the newest item.
+- Clicks and texts stay in the browser. The other tabs do not get `again`, `form` or the reason.
+
+## The dialogs that stay open
+
+They have something left to show: a task, a design, an agent and a pull request, the proposals, the worktrees, Add project, Services, bots, My team and an update. Those with a request of their own use `holding` and `useGone`.
+
+## Tests
+
+`clicks.test.ts` gives the answers in each order. `proofs/clicks.mjs` has two tabs, a reload and a lost answer.

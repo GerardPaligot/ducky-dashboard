@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chatRequest } from "../shared/schema/chats.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, useTheme, viewsOf } from "./lib/views.mjs";
@@ -190,13 +191,16 @@ await prove(async (tools) => {
     "Orca did not change the name. Update Orca, or rename the tab there.";
   answers.push({ status: 502, json: { error: refusal } });
   await take.dblclick();
-  await dialog.getByRole("alert").getByText(refusal).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await noteIn(map).getByText(refusal).waitFor();
+  await tryAgain(page);
+  await noteIn(dialog).getByText(refusal).waitFor();
   await views("refused");
   // Without an answer, the same request can go again.
   await take.click();
-  const lost =
-    "Ducky gave no answer, so Orca may still show the earlier name. Try again.";
-  await dialog.getByRole("alert").getByText(lost).waitFor();
+  await noteIn(map).getByText("Ducky gave no answer about Guide").waitFor();
+  await tryAgain(page);
+  await take.waitFor();
   await views("no-answer");
   answers.push({ json: { ok: true } });
   await take.click();

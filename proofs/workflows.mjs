@@ -3,6 +3,7 @@ import { pausedNote } from "../shared/plans.ts";
 import { restoredReason, stepNames } from "../shared/workflows-words.ts";
 import { bot, mate } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { missed, noteIn, sends, tryAgain } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerTask } from "./lib/server.mjs";
 import { areaViewsOf as viewsOf } from "./lib/views.mjs";
@@ -39,7 +40,7 @@ await proveDemo(async (demo) => {
   // A click adds a reviewer or takes it away. The page takes no other change of the
   // workflow until this one is saved.
   const saved = async () => {
-    await page.getByText("Workflow saved").waitFor();
+    await page.locator(".toast").getByText("Workflow saved").waitFor();
     await later(page.locator(".toast"), { state: "hidden" });
   };
   const pick = async (name) => {
@@ -465,7 +466,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await tabs.getByText("Workflow").click();
   await toggle.click();
-  await page.getByText("Workflow saved").waitFor();
+  await page.locator(".toast").getByText("Workflow saved").waitFor();
   await tabs.getByText("Tasks").click();
   await map.getByText("Add a note to a recipe").first().click();
   await openLine("Pull requests");
@@ -525,7 +526,7 @@ await proveDemo(async (demo) => {
   // Only a workflow that stopped has the button.
   assert.equal(await button("Resume Convert cups to grams").count(), 0);
   await button("Resume Remember the last portion size").click();
-  await page.getByText("Workflow resumed").waitFor();
+  await page.locator(".toast").getByText("Workflow resumed").waitFor();
   assert.equal(
     await board
       .getByRole("button", { name: "Resume Remember the last portion size" })
@@ -790,10 +791,11 @@ await prove(async (tools) => {
   // A retry sends the same steps, so that none starts twice.
   server.refused = "The workflow changed. Check the next steps again.";
   await launch.click();
-  await dialog.getByText(server.refused).waitFor();
+  await noteIn(dialog).getByText(server.refused).waitFor();
   server.refused = undefined;
+  await tryAgain(page);
   await launch.click();
-  await page.getByText("Agent launched").waitFor();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
   const [first, again] = server.posts.map(([, body]) => body);
   assert.deepEqual(first, again);
   const { review, fix, open: asks } = first.workflow;
@@ -842,7 +844,7 @@ await prove(async (tools) => {
     const box = dialog.getByRole("checkbox", { name: "Inspector" });
     for (let n = 0; n < clicks; n++) await box.click();
     await button("Start Sage").click();
-    await page.getByText("Design started").waitFor();
+    await page.locator(".toast").getByText("Design started").waitFor();
     const [path, { type, build }] = server.posts[0];
     assert.deepEqual([path, type], ["/api/designs", "start"]);
     return build.workflow.review.map((r) => [r.bot.id, r.withDesign]);
@@ -871,10 +873,10 @@ await prove(async (tools) => {
   server.refused = "Enable this project first.";
   await opening.value("By itself").click();
   // The reason is in its line.
-  await opens.area.getByRole("alert").getByText(server.refused).waitFor();
+  await noteIn(opens.area).getByText(server.refused).waitFor();
   await opening.is("You open it");
   await opens.stateIs("You");
-  assert.equal(await map.getByRole("alert").count(), 1);
+  assert.equal(await noteIn(map).count(), 1);
 
   // Without bots, a workflow that is on can still be turned off.
   server.refused = undefined;
@@ -884,7 +886,7 @@ await prove(async (tools) => {
   await tabs.getByText("Workflow").click();
   assert(await toggle.isChecked());
   await toggle.click();
-  await page.getByText("Workflow saved").waitFor();
+  await page.locator(".toast").getByText("Workflow saved").waitFor();
   assert.equal(server.posts.at(-1)[1].workflow.on, false);
   server.bots = bots;
 
@@ -967,7 +969,7 @@ await prove(async (tools) => {
   await shot("gone-dark");
   await openMore();
   await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await page.getByText("Workflow dismissed").waitFor();
+  await page.locator(".toast").getByText("Workflow dismissed").waitFor();
   assert.deepEqual(server.posts.at(-1), [
     "/api/workflows",
     { type: "dismiss", id: run },
@@ -1122,7 +1124,7 @@ await prove(async (tools) => {
       server.workflows = { saved: [], runs: [{ ...stopped, state }] };
     };
     await confirm.click();
-    await page.getByText("Workflow resumed").waitFor();
+    await page.locator(".toast").getByText("Workflow resumed").waitFor();
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual(server.posts, [request]);
     await button("Resume Sample task").waitFor({ state: "detached" });
@@ -1190,13 +1192,15 @@ await prove(async (tools) => {
   await views("resume-both", dialog);
   await visit(task42, runs(both));
 
-  // A refusal stays in the dialog, and nothing is resumed.
+  // The dialog closes at the click. After a refusal, Try again shows it once more.
   await confirm.click();
   await asking.waitFor();
   server.refused = "This workflow changed. Check it again.";
   await confirm.click();
-  await dialog.getByRole("alert").getByText(server.refused).waitFor();
-  assert(await asking.isVisible());
+  await noteIn(dialog).getByText(server.refused).waitFor();
+  await tryAgain(page);
+  await asking.waitFor();
+  await noteIn(dialog).getByText(server.refused).waitFor();
   await views("resume-refused", dialog);
   server.refused = undefined;
   server.accept = () => {
@@ -1216,18 +1220,13 @@ await prove(async (tools) => {
   let refuseNow;
   server.answer = new Promise((resolve) => (refuseNow = resolve));
   await confirm.click();
-  await dialog
-    .getByRole("button", { name: "Resume", disabled: true })
-    .waitFor();
+  await now.getByText("Resuming…").first().waitFor();
   await page.evaluate(() => {
     location.hash = "#agents";
   });
   await dialog.waitFor({ state: "detached" });
   refuseNow("Ducky did not resume it.");
-  await page
-    .getByRole("status")
-    .getByText("Ducky did not resume it.")
-    .waitFor();
+  await missed(page).getByText("Ducky did not resume it.").waitFor();
   assert.equal(await dialog.count(), 0);
   server.answer = undefined;
 
@@ -1280,7 +1279,7 @@ await prove(async (tools) => {
   server.accept = () => {
     server.plans = { paused: false, list: [] };
   };
-  await toggleStarts.click();
+  await sends(page, "/api/plans", () => toggleStarts.click());
   await why.waitFor({ state: "detached" });
   assert(await toggleStarts.isChecked());
   assert.deepEqual(server.posts, [

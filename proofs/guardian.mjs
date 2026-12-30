@@ -56,7 +56,7 @@ await proveDemo(async (demo) => {
   await reviewing.open();
   await reviewing.bot("Reviewer").click();
   // The page takes no other change of the workflow until then.
-  await page.getByText("Workflow saved").waitFor();
+  await page.locator(".toast").getByText("Workflow saved").waitFor();
   await later(page.locator(".toast"), { state: "hidden" });
   await reviewing.bot("Guardian").focus();
   await page.keyboard.press("Enter");
@@ -73,7 +73,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.type("app/");
   await rule.getByRole("button", { name: "Save", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await page.getByText("Choice saved").waitFor();
+  await page.locator(".toast").getByText("Choice saved").waitFor();
   await reviewing.rule("Guardian").getByText("Files in its list").waitFor();
   await views("workflow", map, reviewing.at);
 

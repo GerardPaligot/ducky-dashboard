@@ -579,7 +579,7 @@ await prove(async (tools) => {
     name: "Decisions",
     exact: true,
   });
-  const alert = now.getByRole("alert");
+  const alert = now.locator(".click-note");
   const notSent = dialog.getByRole("region", {
     name: "Text that was not sent",
   });
@@ -649,7 +649,7 @@ await prove(async (tools) => {
     return route.fulfill({ status: 409, json: { error: refusal } });
   };
   await refused();
-  assert.equal(await alert.innerText(), refusal);
+  await alert.getByText(refusal).waitFor();
   // Beside the text, and not after all the lines.
   const { y } = await alert.boundingBox();
   assert(y < (await dialog.locator(".task-lines").boundingBox()).y);
@@ -733,7 +733,9 @@ await prove(async (tools) => {
   await reopen();
   await notSent.getByText("The first text.").waitFor();
   assert.equal(await field.inputValue(), old);
+  const answered = page.waitForResponse("**/api/workflows");
   await press(again);
   await again.waitFor({ state: "detached" });
+  await answered;
   assert.deepEqual(posts.at(-1), { ...request, text: old });
 });

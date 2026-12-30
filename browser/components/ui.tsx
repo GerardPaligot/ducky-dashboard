@@ -7,7 +7,7 @@ import {
   CircleDot,
   CircleX,
 } from "lucide-react";
-import { type ReactNode, type Ref } from "react";
+import { type ComponentProps, type ReactNode, type Ref } from "react";
 import { type PR } from "../../shared/schema/pulls.ts";
 
 const checkIcon = {
@@ -31,6 +31,20 @@ export function Status({
     </span>
   );
 }
+
+// A button for a work that another click can keep off. It keeps the focus meanwhile, and
+// `Reason` says `off` below it.
+export const ActButton = ({
+  off,
+  onClick,
+  ...props
+}: ComponentProps<"button"> & { off?: string | false }) => (
+  <button
+    {...props}
+    aria-disabled={off ? true : undefined}
+    onClick={off ? undefined : onClick}
+  />
+);
 
 // Says why the buttons above it are disabled. `projectId` is the project whose agents are
 // meant, if it is not the one on screen.

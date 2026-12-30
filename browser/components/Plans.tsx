@@ -1,6 +1,9 @@
+import { ClickNote, ClickState } from "./ClickNotes.tsx";
+import { onPlan, useOff } from "../lib/clicking.ts";
+import { useKept } from "../lib/forms.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Clock, Play, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -15,7 +18,7 @@ import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { usePlanning, type Awaited, type Planning } from "../lib/plans.ts";
+import { pauseScope, usePlanning, type Awaited } from "../lib/plans.ts";
 import {
   age,
   planEntry,
@@ -28,7 +31,7 @@ import {
 import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
 import { GoesOn } from "./Quotas.tsx";
-import { Section, Status } from "./ui.tsx";
+import { ActButton, Section, Status } from "./ui.tsx";
 
 const kinds: Record<Condition["type"], [label: string, item: string]> = {
   agent: ["An agent finishes", "Agent to wait for"],
@@ -139,8 +142,8 @@ export function useSchedule({
       condition: { type: "task", id: t.id },
     })),
   };
-  const [later, setLater] = useState(!!plan);
-  const [condition, change] = useState<Choice>({
+  const [later, setLater] = useKept("later", !!plan);
+  const [condition, change] = useKept<Choice>("condition", {
     type: plan?.condition.type ?? "agent",
     item: plan ? conditionItem(plan.condition) : "",
   });
@@ -217,18 +220,24 @@ export const startProblem = (
 
 export function PlanButtons({
   plan,
-  planning: { busy, act },
   main,
+  closes,
   children,
 }: {
   plan: Plan;
-  planning: Planning;
+  // The panel of the plan has nothing more to show.
+  closes?: boolean;
   // The first one is what the owner most likely wants.
   main?: boolean;
   // What stands between the start and the end of the plan, unless it asks.
   children?: ReactNode;
 }) {
-  const { data } = useDucky();
+  const { data, finish } = useDucky();
+  const planning = usePlanning();
+  const act = (type: "start" | "wait" | "cancel") => {
+    if (planning.act(type, plan) && closes) finish();
+  };
+  const off = useOff(onPlan(plan));
   const problem = startProblem(plan, data);
   const unconfirmed = plan.state.kind === "unconfirmed";
   const asks = plan.state.kind === "stopped" && plan.state.asks;
@@ -236,35 +245,36 @@ export function PlanButtons({
   return (
     <>
       {asks && (
-        <button
+        <ActButton
           className={first}
-          disabled={busy}
-          onClick={() => act({ type: "wait", id: plan.id })}
+          {...{ off, title: off }}
+          onClick={() => act("wait")}
         >
           <Clock />
           Wait until it is finished
-        </button>
+        </ActButton>
       )}
       {!unconfirmed && (
-        <button
+        <ActButton
           className={asks ? "secondary" : first}
-          disabled={busy || !!problem}
-          title={problem}
-          onClick={() => act({ type: "start", id: plan.id })}
+          disabled={!!problem}
+          off={off}
+          title={problem ?? off}
+          onClick={() => act("start")}
         >
           <Play />
           {asks ? "Start it anyway" : "Start now"}
-        </button>
+        </ActButton>
       )}
       {!asks && children}
-      <button
+      <ActButton
         className={unconfirmed ? first : "secondary"}
-        disabled={busy}
-        onClick={() => act({ type: "cancel", id: plan.id })}
+        {...{ off, title: off }}
+        onClick={() => act("cancel")}
       >
         <X />
         {unconfirmed ? "Dismiss" : asks ? "Cancel the plan" : "Cancel plan"}
-      </button>
+      </ActButton>
     </>
   );
 }
@@ -272,21 +282,21 @@ export function PlanButtons({
 // Opens the form with the settings of a plan. Nothing may have started from it yet.
 export function ChangePlan({
   plan,
-  busy,
   from,
 }: {
   plan: Plan;
-  busy: boolean;
   // The task to show again after the form.
   from?: Entry;
 }) {
   const { data, show } = useDucky();
+  const off = useOff(onPlan(plan));
   const project = projectFor(planEntry(plan), data);
   if (plan.state.kind === "unconfirmed") return null;
   return (
-    <button
+    <ActButton
       className="secondary"
-      disabled={busy || !project}
+      {...{ off, title: off }}
+      disabled={!project}
       onClick={() =>
         show({
           kind: "launch",
@@ -297,13 +307,12 @@ export function ChangePlan({
       }
     >
       Change
-    </button>
+    </ActButton>
   );
 }
 
 export function PlannedAgents() {
   const { data, go, open } = useDucky();
-  const planning = usePlanning({ notice: true });
   const { list: plans, paused } = data.plans ?? { list: [], paused: false };
   if (!plans.length) return null;
   return (
@@ -323,7 +332,9 @@ export function PlannedAgents() {
         return (
           <div className="session plan" key={plan.id}>
             <button className="row" onClick={() => open(planEntry(plan))}>
-              <Status tone={tone}>{label}</Status>
+              <ClickState on={onPlan(plan)}>
+                <Status tone={tone}>{label}</Status>
+              </ClickState>
               <b>
                 {plan.title}
                 <span className="agent-tasks">
@@ -348,8 +359,9 @@ export function PlannedAgents() {
                   projectId={plan.request.projectId}
                 />
               )}
-              <PlanButtons plan={plan} planning={planning} />
+              <PlanButtons plan={plan} />
             </div>
+            <ClickNote on={onPlan(plan)} />
           </div>
         );
       })}
@@ -357,15 +369,9 @@ export function PlannedAgents() {
   );
 }
 
-export function PlanDetails({
-  plan,
-  planning,
-}: {
-  plan: Plan;
-  planning: Planning;
-}) {
+export function PlanDetails({ plan }: { plan: Plan }) {
   const { data, show } = useDucky();
-  const { busy } = planning;
+  const off = useOff(onPlan(plan));
   const paused = !!data.plans?.paused;
   const project = projectFor(planEntry(plan), data);
   const gone = data.unavailable?.find((p) => p.id === plan.request.projectId);
@@ -388,7 +394,10 @@ export function PlanDetails({
       <p className="label">Planned agent</p>
       <Dialog.Title>{plan.title}</Dialog.Title>
       <p>{planLabel(plan)}</p>
-      <Status tone={tone}>{label}</Status>
+      <ClickState on={onPlan(plan)}>
+        <Status tone={tone}>{label}</Status>
+      </ClickState>
+      <ClickNote on={onPlan(plan)} />
       {detail && (
         <p className={tone}>
           {detail}{" "}
@@ -412,13 +421,13 @@ export function PlanDetails({
         </p>
       )}
       <div className="flex flex-wrap gap-2 my-4">
-        <PlanButtons plan={plan} planning={planning}>
-          <ChangePlan plan={plan} busy={busy} />
+        <PlanButtons plan={plan} closes>
+          <ChangePlan plan={plan} />
         </PlanButtons>
         {demoMode && state.kind === "waiting" && (
           <button
             className="secondary"
-            disabled={busy}
+            disabled={!!off}
             onClick={() => {
               meetCondition(plan.id);
               show();
@@ -456,7 +465,7 @@ export function PlanSwitch({
   paused,
   reason,
 }: Pick<NonNullable<Snapshot["plans"]>, "paused" | "reason">) {
-  const { act, busy } = usePlanning({ notice: true });
+  const { pause } = usePlanning();
   const { running } = useDucky().data.limits ?? firstLimits;
   return (
     <>
@@ -477,8 +486,7 @@ export function PlanSwitch({
             type="checkbox"
             role="switch"
             checked={!paused}
-            disabled={busy}
-            onChange={(e) => act({ type: "pause", paused: !e.target.checked })}
+            onChange={(e) => pause(!e.target.checked)}
           />
           <span>
             <b>Start planned agents</b>
@@ -489,6 +497,7 @@ export function PlanSwitch({
             </small>
           </span>
         </label>
+        <ClickNote scope={pauseScope} />
         <div className="line plan-limit">
           <span>
             {runningName}: <b>{limitName(running)}</b>

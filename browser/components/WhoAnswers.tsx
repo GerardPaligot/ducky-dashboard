@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { chiefOf, choiceOf, noChief } from "../../shared/blocked.ts";
 import {
   answererChoice,
@@ -16,8 +17,9 @@ import { Choose } from "./Choose.tsx";
 // on: in a project, or in My team for the projects that do the same.
 export function WhoAnswers({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
   const { sourceId } = project;
+  const form = "answers " + sourceId;
   const answering = data.workflows?.answering;
   const inTeam = isTeam(project);
   const ofTeam = choiceOf(answering, teamId) ?? "you";
@@ -31,7 +33,7 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
     // Nobody else answers in a project without a Chief of Staff.
     if (by !== "you" && next === "lead" && !noBot)
       show({ kind: "answering", project, by });
-    else act({ type: "answering", sourceId, by });
+    else act({ type: "answering", sourceId, by }, form);
   }
   return (
     <>
@@ -45,9 +47,7 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
             disabled: id === "lead" && noBot && choice !== id,
           }))}
         value={choice}
-        choose={(by) => {
-          if (!busy) choose(by);
-        }}
+        choose={choose}
       />
       {choice === "team" && !inTeam && (
         <small>
@@ -68,11 +68,7 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
           </button>
         </p>
       )}
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useKept } from "../lib/forms.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { chiefOf } from "../../shared/blocked.ts";
 import { designs } from "../../shared/designs.ts";
@@ -53,9 +53,13 @@ export function useDesignStep({
   );
   const workflow = workflowOf(data.workflows?.saved, sourceId ?? "");
   const usual = designerAt(workflow, data.bots);
-  const [wanted, want] = useState(planned ? !!planned.designer : !!usual);
+  const [wanted, want] = useKept(
+    "design",
+    planned ? !!planned.designer : !!usual,
+  );
   const on = offered && wanted;
   const designer = useBotChoice({
+    name: "designer",
     ...{ sourceId, tools },
     place: { project: sourceId ?? "" },
     enabled: on,
@@ -64,11 +68,15 @@ export function useDesignStep({
       ? plannedBot(planned.designer, data.bots)
       : (usual ?? (designers.length === 1 ? designers[0] : undefined)),
   });
-  const [direction, setDirection] = useState(
+  const [direction, setDirection] = useKept(
+    "direction",
     planned?.designer?.instructions ?? "",
+    { text: true },
   );
   // A retry in the same form must never start a second designer.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useKept("designId", () => crypto.randomUUID(), {
+    text: true,
+  });
   const lead =
     !!sourceId && approverOf(sourceId, data).by === "lead"
       ? chiefOf(data.bots, sourceId, workflow.final)

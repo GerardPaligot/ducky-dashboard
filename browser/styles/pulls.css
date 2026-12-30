@@ -8,7 +8,8 @@
 .pull code {
   color: var(--accent);
 }
-.pull .review {
+/* The words of an action take the place of the review. */
+.pull :is(.review, .status:last-child) {
   grid-column: 5;
 }
 .pull.named code {
@@ -50,9 +51,10 @@
   .pull {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .pull .review {
+  .pull :is(.review, .status:last-child) {
     grid-column: 1/4;
     grid-row: 2;
+    justify-self: start;
   }
   .pull .status {
     grid-area: 2/2/3/4;

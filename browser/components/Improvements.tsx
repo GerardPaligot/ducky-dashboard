@@ -1,3 +1,4 @@
+import { onRun } from "../lib/clicking.ts";
 import { ArrowUpRight, Send } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toReadIn } from "../../shared/improvements.ts";
@@ -44,7 +45,7 @@ export function Improvements({
   run: ShownRun;
 }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act, busy } = useWorkflowChange({ on: onRun(run) });
   const [picked, setPicked] = useState<string[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -134,11 +135,6 @@ export function Improvements({
         </button>
       )}
       <Reason>{tooMany}</Reason>
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
     </section>
   );
 }

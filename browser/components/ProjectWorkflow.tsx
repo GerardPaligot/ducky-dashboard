@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -59,19 +60,18 @@ export function ProjectWorkflow({
 }) {
   const { data } = useDucky();
   const { sourceId } = project;
-  const { act, error, saving } = useWorkflowChange();
+  const { act } = useWorkflowChange();
   const [opened, setOpened] = useState<WorkflowLineId[]>([]);
   const [read, setRead] = useState<WorkflowLineId[]>([]);
-  // The line that asked for the last change, or the switch.
-  const [asked, setAsked] = useState<WorkflowLineId>();
+  // The line that asked for a change, or the switch.
+  const formOf = (id = "") => `workflow ${sourceId} ${id}`;
   const area = useRef<HTMLElement>(null);
-  const setup = setupOf(project, data, saving);
+  const setup = setupOf(project, data);
   const { bots, inTeam, stays, workflow } = setup;
   const standing = inTeam ? undefined : standingOf(data, sourceId);
   const { anyTime, steps } = workflowLines(project, data, setup);
   const save = (next: Partial<Workflow>, from?: WorkflowLineId) => {
-    setAsked(from);
-    act({ type: "save", workflow: { ...workflow, ...next } });
+    act({ type: "save", workflow: { ...workflow, ...next } }, formOf(from));
   };
   function open(id: WorkflowLineId) {
     if (!opened.includes(id)) setOpened([...opened, id]);
@@ -86,11 +86,6 @@ export function ProjectWorkflow({
     open(go);
     focus(go);
   }
-  const failed = error && (
-    <p role="alert" className="failed">
-      {error.message}
-    </p>
-  );
   function shown(line: LineState) {
     const { id, note, title } = line;
     const { here, inTeam: ofTeam = here, stays: local = here } = explained[id];
@@ -130,7 +125,7 @@ export function ProjectWorkflow({
             {...{ line, project, seeAnswers, setup }}
             save={(next) => save(next, id)}
           />
-          {asked === id && failed}
+          <ClickNote form={formOf(id)} />
         </div>
       </Line>
     );
@@ -158,7 +153,7 @@ export function ProjectWorkflow({
         {!inTeam && <RunningLimit sourceId={sourceId} />}
       </div>
       {standing && <WorkflowStanding {...{ sourceId, standing }} />}
-      {!asked && failed}
+      <ClickNote form={formOf()} />
       {!bots.length && (
         <p className="missing-bot">
           This project has no bots yet. A workflow needs one that writes the

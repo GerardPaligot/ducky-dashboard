@@ -4,6 +4,7 @@ import { eventFor } from "../shared/completions.ts";
 import { completionRequest } from "../shared/schema/completions.ts";
 import { writtenRequest } from "../shared/schema/written.ts";
 import { bot } from "./lib/bots.mjs";
+import { sends } from "./lib/clicks.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject, answerTask } from "./lib/server.mjs";
@@ -99,7 +100,7 @@ const answered = proveDemo(async (demo) => {
     await later(start.and(page.locator(":enabled")));
     await press(start);
     await now.waitFor();
-    assert.equal(await button("Start the work").count(), 0);
+    await button("Start the work").waitFor({ state: "detached" });
     const started = await openLine("Decisions");
     await started.getByText("You started the work").waitFor();
     await started.getByText("Do a smaller version").waitFor();
@@ -175,6 +176,8 @@ const wrote = proveDemo(async (demo) => {
     await shot("write-" + size);
     await press(start);
     await dialog.getByRole("heading", { name: title }).waitFor();
+    // Until Ducky has the agent, the path is the one of any task.
+    await dialog.getByText("Evaluation", { exact: true }).waitFor();
     assert.deepEqual(await pathOf(dialog), [
       ...["Evaluation now", "Completed later"],
     ]);
@@ -298,7 +301,8 @@ const changed = prove(async (proof) => {
   await button("Leave it open").click();
   await now.getByText("This result changed.").waitFor();
   refuse = false;
-  await button("Leave it open").click();
+  const leave = () => button("Leave it open").click();
+  await sends(page, "/api/completions", leave);
   await button("Leave it open").waitFor({ state: "detached" });
   assert.deepEqual(sent.at(-1), { type: "leave", id, at });
 
@@ -312,7 +316,7 @@ const changed = prove(async (proof) => {
 });
 
 // What the page sends for a text: the idea, then its agent.
-const sends = prove(async (proof) => {
+const writes = prove(async (proof) => {
   const { page, base, map, dialog } = proof;
   const { server, project } = await answerTask(page);
   server.bots = [bot(project.sourceId, "Doubter", { kind: "challenger" })];
@@ -324,7 +328,7 @@ const sends = prove(async (proof) => {
     .fill("Some people cannot look at the page.");
   const start = dialog.getByRole("button", { name: "Start Doubter" });
   await later(start.and(page.locator(":enabled")));
-  await start.click();
+  await sends(page, "/api/launch", () => start.click());
   await dialog
     .getByRole("heading", { name: "Evaluate an idea" })
     .waitFor({ state: "detached" });
@@ -409,7 +413,7 @@ const builds = prove(async (proof) => {
   await dialog.getByRole("radio", { name: /^Builder/ }).check();
   const start = dialog.getByRole("button", { name: "Start Builder" });
   await later(start.and(page.locator(":enabled")));
-  await start.click();
+  await sends(page, "/api/launch", () => start.click());
   await start.waitFor({ state: "detached" });
   const launch = server.posts.find(([to]) => to === "/api/launch")[1];
   assert.equal(launch.taskId, taskId);
@@ -417,4 +421,4 @@ const builds = prove(async (proof) => {
   assert.ok(JSON.stringify(launch.workflow).includes(text));
 });
 
-await Promise.all([answered, wrote, changed, sends, builds]);
+await Promise.all([answered, wrote, changed, writes, builds]);

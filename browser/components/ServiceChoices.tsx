@@ -1,5 +1,5 @@
 import { chooseTools } from "../../shared/services.ts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
@@ -21,9 +21,11 @@ import {
   withoutList,
   type Tracker,
 } from "../../shared/tasks.ts";
-import { read, Refused, send } from "../lib/connection.ts";
+import { useChoices, useClick } from "../lib/clicking.ts";
+import { read, Refused } from "../lib/connection.ts";
 import { useSettled } from "../lib/settled.ts";
 import { Choice } from "./Choice.tsx";
+import { ClickNote } from "./ClickNotes.tsx";
 
 // The lines of the part Services, for a new project and for one that is in Ducky.
 
@@ -199,6 +201,9 @@ export function AgentsChoice({
 // list can be searched. A choice that is made for the owner, or that a project uses, needs
 // no line.
 function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
+  const act = useClick();
+  const scope = "taskPlace " + tracker;
+  const last = useChoices("taskPlace").findLast((c) => c.tracker === tracker);
   const found = useQuery({
     queryKey: ["task-places", tracker],
     enabled,
@@ -211,18 +216,14 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
           signal,
         },
       ),
-  });
-  const choice = useMutation({
-    mutationFn: (id: string) => send("/api/task-places", { tracker, id }),
-    // Also after a failure, because another page can have chosen.
-    onSettled: () => found.refetch(),
+    select: (data) => (last ? { ...data, chosen: last.id } : data),
   });
   const { places = [], fixed, chosen } = found.data ?? {};
   const asks = places.length > 1 && !fixed;
   return {
     chosen,
-    ready:
-      !enabled || (found.isSuccess && !choice.isPending && !(asks && !chosen)),
+    // The search needs the saved one.
+    ready: !enabled || (found.isSuccess && !last && !(asks && !chosen)),
     // Nothing can be searched before the owner does something.
     blocked: found.isError || (asks && !chosen),
     line: (label: string) =>
@@ -236,8 +237,13 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
           <>
             <select
               aria-label={label}
-              value={(choice.isPending && choice.variables) || chosen || ""}
-              onChange={(e) => choice.mutate(e.target.value)}
+              value={chosen ?? ""}
+              onChange={(e) =>
+                act({
+                  ...{ kind: "taskPlace", title: label, scope },
+                  request: { tracker, id: e.target.value },
+                })
+              }
             >
               {!chosen && (
                 <option value="" disabled>
@@ -250,11 +256,7 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
                 </option>
               ))}
             </select>
-            {choice.isError && (
-              <p role="alert" className="failed">
-                {choice.error.message}
-              </p>
-            )}
+            <ClickNote scope={scope} />
           </>
         )
       ),

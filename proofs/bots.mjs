@@ -464,7 +464,7 @@ await prove(async (tools) => {
   await field("Account").waitFor();
   assert.equal(await field("Account").inputValue(), "personal");
   await button("Start Coder").click();
-  await page.getByText("Agent launched").waitFor();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
   const [path, sent] = server.posts[0];
   assert.equal(path, "/api/launch");
   assert.deepEqual(sent.bot, { id: coder.id, instructions: "Own words." });
@@ -655,7 +655,7 @@ await prove(async (tools) => {
   await openMore();
   await button("Test PR").click();
   await launch.click();
-  await page.getByText("Agent launched").waitFor();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
   assert.equal(server.posts[0][1].profile, "tester");
   assert.equal(server.posts[0][1].prNumber, 7);
 
@@ -668,7 +668,7 @@ await prove(async (tools) => {
   await field("Account").waitFor();
   assert.equal(await field("Account").inputValue(), "personal");
   await button("Start Coder").click();
-  await page.getByText("Run started").waitFor();
+  await page.locator(".toast").getByText("Run started").waitFor();
   assert.equal(server.posts[0][1].account, "personal");
   assert.equal(server.posts[0][1].bot.id, coder.id);
 });

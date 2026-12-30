@@ -13,16 +13,16 @@ import {
   type Importance,
   type ResultFinding,
   type Results,
-  type ResultsRequest,
   type ResultWork,
 } from "../../shared/schema/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { dayText, fixText, problemsIn, timeText } from "../lib/results.ts";
 import { CausedBy } from "./CausedBy.tsx";
+import { ClickNote } from "./ClickNotes.tsx";
 import { Author, Fact, PullLink, ResultState } from "./Results.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
-import { useResultChange, useResults } from "./useResults.ts";
+import { useResults, useVerdict } from "./useResults.ts";
 
 function Rounds({ work, results }: { work: ResultWork; results: Results }) {
   const { asked, changes, conflicts, pull, questions, sentBack, waited } = work;
@@ -62,23 +62,23 @@ const worthOf = (problem: ResultFinding[]) =>
 
 function Problems({
   projectId,
+  title,
   findings,
   results,
 }: {
   projectId: string;
+  title: string;
   findings: ResultFinding[];
   results: Results;
 }) {
-  const change = useResultChange("Your choice is saved");
+  const form = `verdict:findings:${projectId}:${findings[0]?.id}`;
+  const act = useVerdict(title, "Your choice is saved", form);
   const [moved, setMoved] = useState("");
   // The line of a finding moves to its new problem.
   const area = useKeptFocus<HTMLDivElement>(
     `[data-finding="${CSS.escape(moved)}"]`,
   );
   const problems = problemsIn(findings);
-  // The choice that is being saved, so that its field shows it at once.
-  const saving = change.isPending ? change.variables : undefined;
-  const act = (request: ResultsRequest) => change.mutate(request);
   const nameOf = (problem: ResultFinding[], i: number) => {
     const value = worthOf(problem);
     return `Problem ${i + 1} · ${value ? importanceNames[value] : unjudged}`;
@@ -89,10 +89,7 @@ function Problems({
         {problems.map((problem, i) => {
           const [first] = problem;
           const { id, pull } = first;
-          const value =
-            saving?.type === "judge" && problem.some((f) => f.id === saving.id)
-              ? saving.importance
-              : (worthOf(problem) ?? "");
+          const value = worthOf(problem) ?? "";
           const others = problems
             .map((p, at) => ({ first: p[0], name: nameOf(p, at), at }))
             .filter((p) => p.at !== i && p.first.pull === pull);
@@ -126,10 +123,6 @@ function Problems({
               <ul>
                 {problem.map((f, place) => {
                   const fixed = fixText(f, results.findings);
-                  const grouping =
-                    saving?.type === "group" && saving.id === f.id
-                      ? (saving.with ?? alone)
-                      : "";
                   return (
                     <li key={f.id}>
                       <PullLink url={f.url} number={f.pull} />
@@ -155,7 +148,7 @@ function Problems({
                           <select
                             data-finding={f.id}
                             aria-label={`Group of finding ${place + 1} of problem ${i + 1}`}
-                            value={grouping}
+                            value=""
                             onChange={(e) => {
                               const to = e.target.value;
                               setMoved(f.id);
@@ -187,11 +180,7 @@ function Problems({
           );
         })}
       </ol>
-      {change.error && (
-        <p role="alert" className="failed">
-          {change.error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </div>
   );
 }
@@ -234,6 +223,7 @@ function Recorded({
               </p>
               <Problems
                 projectId={project.id}
+                title={task.title}
                 findings={findings}
                 results={results}
               />

@@ -141,7 +141,12 @@ export function createDucky(services: Services, publicOrigin?: string) {
       try {
         answer = await route.answer(call);
       } finally {
-        if (route.method === "POST") ducky.changed(touched);
+        if (route.method === "POST") {
+          // Taken before the build that the change starts, so that build is not older.
+          const at = Date.now();
+          ducky.changed(touched);
+          res.setHeader("X-Ducky-Changed", ducky.run + " " + at);
+        }
       }
       if ("content" in answer) await give(answer);
       else await json(answer);

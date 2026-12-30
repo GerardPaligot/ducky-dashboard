@@ -8,11 +8,12 @@ import { withPaths } from "../../shared/history.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
+import { clicks, useClicks } from "./clicking.ts";
+import { clickOn } from "./clicks.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
 import { designerOf } from "./designs.ts";
 import { overviewOf, projectView } from "./held.ts";
 import { useHistory, withHistory } from "./history.ts";
-import { useStarred } from "./stars.ts";
 import { isGone, useTask } from "./task.ts";
 import {
   agentEntry,
@@ -132,16 +133,20 @@ export function useSnapshots(
     // Report a lost network instead of pausing on old data.
     networkMode: "always",
     async queryFn({ signal }) {
-      const answer = withPaths(await readSnapshot(signal, now));
+      const asked = clicks.asked();
+      const answer = {
+        ...withPaths(await readSnapshot(signal, now)),
+        asked,
+      };
       const kept = receive(client.getQueryData<Snapshot>(["snapshot"]), answer);
       learn(kept);
       return kept;
     },
   });
-  const starred = useStarred(live.data?.starred);
+  const clicked = useClicks();
   const older = useHistory(opened, live.data?.refresh?.startedAt);
   const data = withHistory(
-    withLatest({ ...(live.data ?? empty), starred }),
+    withLatest(live.data ? clicks.lay(live.data) : empty),
     older.data,
   );
   // A finished workflow is short until its history is here.
@@ -153,21 +158,36 @@ export function useSnapshots(
     retry: false,
     refetchInterval: ({ state }) => (state.data ? nextRead(state.data) : 15000),
     async queryFn({ signal }) {
-      const answer = withPaths(
-        await read(
-          "/api/projects/" +
-            encodeURIComponent(project!.id) +
-            (now ? "?now" : ""),
-          snapshot,
-          { signal },
+      const asked = clicks.asked();
+      const answer = {
+        ...withPaths(
+          await read(
+            "/api/projects/" +
+              encodeURIComponent(project!.id) +
+              (now ? "?now" : ""),
+            snapshot,
+            { signal },
+          ),
         ),
-      );
+        asked,
+      };
       const key = ["project", projectId];
       const kept = receive(client.getQueryData<Snapshot>(key), answer);
       learn(kept);
       return kept;
     },
   });
+  // Every answer that the page keeps can be the last one that lacks an action.
+  useEffect(() => {
+    if (live.data) clicks.arrived(live.data);
+    clicks.cover(
+      ["snapshot", "project"].flatMap((name) =>
+        client
+          .getQueriesData<Snapshot>({ queryKey: [name] })
+          .flatMap(([, view]) => view ?? []),
+      ),
+    );
+  }, [live.data, detail.data, clicked]);
   // Both show the start and the end of an outage together.
   const outage = project?.outage?.reason;
   const shownOutage = detail.data?.projects?.[0]?.outage?.reason;
@@ -176,7 +196,11 @@ export function useSnapshots(
   }, [live.dataUpdatedAt]);
   const listed = projectId
     ? withHistory(
-        withLatest((project && !detail.isError && detail.data) || empty),
+        withLatest(
+          project && !detail.isError && detail.data
+            ? clicks.lay(detail.data)
+            : empty,
+        ),
         older.data,
       )
     : data;
@@ -206,6 +230,13 @@ export function useSnapshots(
         ]
       : listed.tasks,
     ...overviewOf(data, listed.tasks, projectId),
+    // Each of the two answers can be the older one.
+    clicks: [
+      ...(data.clicks ?? []),
+      ...(listed.clicks ?? []).filter(
+        (c) => !data.clicks?.some(({ id }) => id === c.id),
+      ),
+    ],
     // Its workflows come from the overview, so their launches do too.
     ...(projectId && {
       assignments: [
@@ -342,7 +373,11 @@ export function useSnapshots(
           : undefined;
       return ended
         ? { entry: resultEntry(ended), data, elsewhere }
-        : { entry: here, data: view, elsewhere };
+        : {
+            // A new piece of work is in no list until its agent starts.
+            entry: here ?? (clickOn([key(old)], shown) ? old : undefined),
+            ...{ data: view, elsewhere },
+          };
     },
     // The card that a notification or an old update names.
     card(item: string) {

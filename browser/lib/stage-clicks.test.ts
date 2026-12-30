@@ -1,0 +1,92 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { type Agent } from "../../shared/schema/agents.ts";
+import {
+  type ShownClick,
+  type Snapshot,
+} from "../../shared/schema/snapshot.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { withServices } from "../../shared/services.ts";
+import { subjectOf } from "./stage-subject.ts";
+import { stageOf } from "./stage.ts";
+import { busyTasks, queue, taskNote } from "./work.ts";
+
+const id = "00000000-0000-4000-8000-000000000001";
+const at = "2026-01-02T12:00:00.000Z";
+const url = "https://github.com/example/tools/pull/7";
+
+const project = withServices({
+  ...{ id, name: "Tools", repository: "example/tools", sourceId: "/tools" },
+  ...{ workspaceId: "main", workspaceName: "Main" },
+  tasks: { tracker: "asana" as const, kind: "project" as const, id: "345" },
+});
+const nothing = { tasks: [], unchecked: 0 };
+const run: ShownRun = {
+  ...{ id, projectId: id, taskId: "42", title: "Task 42", createdAt: at },
+  ...{ steps: [{ id: "code", requestId: id }], pull: { number: 7, url } },
+  state: { kind: "stopped", at, step: "code", reason: "Its agent failed." },
+};
+const page: Snapshot = {
+  ...{ agents: [], errors: {}, prs: [], projects: [project] },
+  tasks: [
+    {
+      ...{ id: "42", title: "Task 42", url: "" },
+      relations: { blockedBy: nothing, blocking: nothing },
+    },
+  ],
+};
+const stopped: Snapshot = { ...page, workflows: { saved: [], runs: [run] } };
+
+const click = (...on: string[]): ShownClick => ({
+  ...{ id: "click", on, label: "Resuming…", tone: "running" },
+});
+
+const wordsOf = (view: Snapshot) => {
+  const from = { view, overview: view, project, pulls: view.prs };
+  const about = subjectOf(
+    { task: view.tasks[0] },
+    { ...from, busy: busyTasks(view) },
+  );
+  return stageOf(about);
+};
+
+test("the card of a task has the words of the click, and the real ones after it", () => {
+  const before = wordsOf(stopped).words.label;
+  for (const on of ["Workflow:" + id, "Task:42"]) {
+    const { words } = wordsOf({ ...stopped, clicks: [click(on)] });
+    assert.deepEqual([words.label, words.tone], ["Resuming…", "running"]);
+  }
+  // One of another work changes nothing here.
+  const other = wordsOf({ ...stopped, clicks: [click("Task:43")] });
+  assert.equal(other.words.label, before);
+});
+
+test("the row of a task has the same words as its card", () => {
+  const note = (view: Snapshot) =>
+    taskNote(view.tasks[0], view, busyTasks(view));
+  const clicked = { ...stopped, clicks: [click("Workflow:" + id, "Task:42")] };
+  assert.equal(note(clicked)?.text, "Resuming…");
+  assert.notEqual(note(stopped)?.text, "Resuming…");
+});
+
+test("a task whose start was clicked is not free to start", () => {
+  // Its last agent ended, so another one can start.
+  const agent: Agent = {
+    ...{ orchestrator: "paseo", canStop: true, canOpen: false, id: "writer" },
+    ...{ title: "Writer", provider: "codex", updatedAt: at, taskId: "42" },
+    status: "idle",
+  };
+  const ended = { ...page, agents: [agent] };
+  assert.equal(wordsOf(ended).free, true);
+  assert.equal(wordsOf({ ...ended, clicks: [click("Task:42")] }).free, false);
+});
+
+test("a work with a click leaves what needs the owner, and returns without it", () => {
+  const keys = (view: Snapshot, clicked?: boolean) =>
+    queue(view, view, clicked).map((i) => i.entry.kind);
+  const clicked = { ...stopped, clicks: [click("Workflow:" + id, "Task:42")] };
+  assert.equal(keys(stopped).length, 1);
+  assert.deepEqual(keys(clicked), []);
+  assert.deepEqual(keys(clicked, true), keys(stopped));
+});

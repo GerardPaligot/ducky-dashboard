@@ -1,3 +1,6 @@
+import { ClickNote } from "./ClickNotes.tsx";
+import { useFailed } from "../lib/clicking.ts";
+import { dropForm, FormContext, useKept } from "../lib/forms.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { useQuery } from "@tanstack/react-query";
 import { FileX, Pencil } from "lucide-react";
@@ -57,10 +60,12 @@ export function ReviewRule({
     setOpen(false);
     state.current?.focus();
   };
-  const { act, busy, error } = useWorkflowChange({ done: close });
-  const save = (rule?: Rule) => {
-    if (!busy) act({ type: "rule", sourceId, botId: bot.id, rule });
-  };
+  const { act } = useWorkflowChange({ done: close });
+  // It keeps what the owner wrote until Ducky saved it.
+  const form = `rule ${sourceId} ${bot.id}`;
+  const failed = useFailed({ form });
+  const save = (rule?: Rule) =>
+    act({ type: "rule", sourceId, botId: bot.id, rule }, form);
   if (reviewers.indexOf(bot) === first)
     return (
       <>
@@ -79,7 +84,7 @@ export function ReviewRule({
         aria-expanded={open}
         aria-label={`When ${bot.name} reviews: ${ruleState(saved)}`}
         onClick={() => {
-          setDrafting(!!saved);
+          setDrafting(!!saved || !!failed);
           setOpen(!open);
         }}
       >
@@ -110,15 +115,19 @@ export function ReviewRule({
             }}
           />
           {drafting && (
-            <Draft {...{ project, saved, busy, save }} cancel={close} />
-          )}
-          {error && (
-            <p role="alert" className="failed">
-              {error.message}
-            </p>
+            <FormContext value={form}>
+              <Draft
+                {...{ project, saved, save }}
+                cancel={() => {
+                  dropForm(form);
+                  close();
+                }}
+              />
+            </FormContext>
           )}
         </section>
       )}
+      <ClickNote form={form} />
     </>
   );
 }
@@ -144,18 +153,19 @@ function ruleIn(files: string, lines: string): Rule | string | undefined {
 function Draft({
   project,
   saved,
-  busy,
   save,
   cancel,
 }: {
   project: DuckyProject;
   saved?: Rule;
-  busy: boolean;
   save: (rule: Rule) => void;
   cancel: () => void;
 }) {
-  const [files, setFiles] = useState(() => saved?.files?.join("\n") ?? "");
-  const [lines, setLines] = useState(() => String(saved?.lines ?? ""));
+  const [files, setFiles] = useKept(
+    "files",
+    () => saved?.files?.join("\n") ?? "",
+  );
+  const [lines, setLines] = useKept("lines", () => String(saved?.lines ?? ""));
   const found = ruleIn(files, lines);
   const rule = typeof found === "object" ? found : undefined;
   const [filesId, linesId] = [useId(), useId()];
@@ -163,7 +173,7 @@ function Draft({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (rule && !busy) save(rule);
+        if (rule) save(rule);
       }}
     >
       <span className="name-about">
@@ -212,7 +222,7 @@ function Draft({
         <Tried project={project} rule={rule} />
       )}
       <div className="run-actions">
-        <button className="primary" disabled={!rule || busy}>
+        <button className="primary" disabled={!rule}>
           Save
         </button>
         <button type="button" className="secondary" onClick={cancel}>

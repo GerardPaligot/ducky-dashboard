@@ -9,6 +9,7 @@ import {
 import { launchBranch } from "../shared/launch.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn, said, sends, tryAgain } from "./lib/clicks.mjs";
 import { later, openLine, pairedDevice } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 import { useTheme, viewsOf } from "./lib/views.mjs";
@@ -423,7 +424,7 @@ await proveDemo(async (demo) => {
   await askFor.click();
   await button("Start Critic").dblclick();
   await panel.getByText("Getting a second opinion", { exact: true }).waitFor();
-  await page.getByText("Second opinion started").waitFor();
+  await said(page, "Second opinion started");
   const wait =
     "You cannot approve the design while Critic works in its worktree.";
   await opinion.getByText(wait).waitFor();
@@ -617,15 +618,14 @@ await prove(
     const shown = () => ({
       id: "33333333-3333-4333-8333-333333333333",
       ...{ projectId, taskId: task.id, title: task.title, state },
-      path: "specs/synthetic-task.md",
+      ...{ path: "specs/synthetic-task.md", opinion },
       createdAt: new Date().toISOString(),
       designer: { agentId: "sample1", botId: sage.id, orchestrator },
       builder: { requestId, botId: cook.id },
-      opinion,
     });
     const agent = () => ({
-      ...synthetic.agents[0],
-      ...{ orchestrator, status: "done", canOpen: orchestrator === "orca" },
+      ...{ ...synthetic.agents[0], orchestrator, status: "done" },
+      canOpen: orchestrator === "orca",
       url: orchestrator === "paseo" ? synthetic.agents[0].url : undefined,
       branch: launchBranch(requestId),
     });
@@ -635,12 +635,9 @@ await prove(
     synthetic.bots = [cook, sage];
     synthetic.projects = [
       withServices({
-        id: projectId,
-        name: "Example project",
+        ...{ id: projectId, name: "Example project", sourceId: "p1" },
+        ...{ workspaceName: "Example", workspaceId: "demo" },
         repository: "example/android",
-        workspaceName: "Example",
-        workspaceId: "demo",
-        sourceId: "p1",
         tasks: { tracker: "asana", kind: "project", id: "345" },
       }),
     ];
@@ -873,7 +870,7 @@ await prove(
     // It is disabled until the page has the text.
     await button("Approve this version").click({ trial: true });
     await button("Approve this version").focus();
-    await page.keyboard.press("Enter");
+    await sends(page, "/api/designs", () => page.keyboard.press("Enter"));
     await button("Approve this version").waitFor({ state: "detached" });
     assert.equal(sent.at(-1).version, versions.second);
     // The copy stays once the worktree is gone.
@@ -940,10 +937,12 @@ await prove(
     // The request has the version on screen, and a retry has the same ID.
     refused = "Another agent is working in this worktree.";
     await button("Start Critic").click();
-    await dialog.getByText(refused).waitFor();
+    await noteIn(dialog).getByText(refused).waitFor();
     refused = undefined;
+    // The form comes back with the same request.
+    await tryAgain(page);
     await button("Start Critic").click();
-    await page.getByText("Second opinion started").waitFor();
+    await said(page, "Second opinion started");
     const [first, second] = sent.slice(-2);
     assert.deepEqual(first, second);
     assert.equal(first.type, "challenge");
@@ -1031,10 +1030,12 @@ await prove(
     refused = "Sage is working. Nothing was sent.";
     const send = button("Send");
     await send.click();
-    await heardIn.getByText(refused).waitFor();
+    await noteIn(dialog).getByText(refused).waitFor();
     refused = undefined;
+    await tryAgain(page);
+    await button("Send to Sage").click();
     await send.click();
-    await page.getByText("Sent to Sage", { exact: true }).waitFor();
+    await said(page, "Sent to Sage");
     const [tried, again] = sent.slice(-2);
     assert.deepEqual(tried, again);
     assert.deepEqual(tried, {
@@ -1070,9 +1071,8 @@ await prove(
     await views("not-checked");
     synthetic.assignments.push({
       ...synthetic.assignments[0],
-      requestId: crypto.randomUUID(),
+      ...{ requestId: crypto.randomUUID(), approved: { design: shown().id } },
       createdAt: new Date(Date.parse(at) + 60_000).toISOString(),
-      approved: { design: shown().id },
     });
     await open();
     await heardIn.waitFor();

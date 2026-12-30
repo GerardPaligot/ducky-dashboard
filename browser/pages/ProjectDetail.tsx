@@ -1,3 +1,4 @@
+import { startsIn } from "../components/ClickNotes.tsx";
 import { agentsOff, hasAgents } from "../../shared/services.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { codeOf, firstTool, tasksIn } from "../../services/index.ts";
@@ -174,6 +175,8 @@ function ProjectAgents({ data, open }: Shown) {
     ...data.agents.filter((a) => a.chat && !a.talk),
     ...data.agents.filter((a) => !a.chat || a.talk),
   ]);
+  const { projectId } = useDucky();
+  const starts = startsIn(data, { projectId });
   return (
     <section aria-label="Agents">
       <h2>
@@ -181,7 +184,7 @@ function ProjectAgents({ data, open }: Shown) {
         <code>{data.agents.length}</code>
       </h2>
       <div className="panel">
-        {left.length || !finished.length ? (
+        {left.length || starts.length || !finished.length ? (
           <Agents data={data} list={left} open={open} />
         ) : (
           <Empty>Every agent is finished.</Empty>
@@ -204,6 +207,7 @@ function ProjectBoard({ data, open }: Shown) {
       <Board
         data={data}
         attention={queue(data, overview)}
+        clicked={queue(data, overview, true)}
         matches={filter.matches}
         open={open}
       />

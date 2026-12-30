@@ -1,3 +1,4 @@
+import { ActButton } from "./ui.tsx";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Copy, FolderOpen } from "lucide-react";
 import { lastCheck } from "../../shared/final.ts";
@@ -13,7 +14,7 @@ import { useWrittenDone } from "../lib/written.ts";
 
 export function DoneButton({
   run,
-  change: { act, busy },
+  change: { act, off },
   main,
   label,
 }: {
@@ -24,15 +25,15 @@ export function DoneButton({
   label?: string;
 }) {
   return (
-    <button
+    <ActButton
       className={main ? "primary" : "secondary"}
       aria-label={label}
-      disabled={busy}
+      {...{ off, title: off }}
       onClick={() => act({ type: "done", id: run.id })}
     >
       <Check />
       Done
-    </button>
+    </ActButton>
   );
 }
 
@@ -120,22 +121,15 @@ export function TakeWork({ run }: { run: ShownRun }) {
 
 // For work that the owner wrote in Ducky, when no workflow has its end.
 export function WrittenDone({ id, main }: { id: string; main?: boolean }) {
-  const { busy, done, error } = useWrittenDone();
+  const { done, off } = useWrittenDone(id);
   return (
-    <>
-      <button
-        className={main ? "primary" : "secondary"}
-        disabled={busy}
-        onClick={() => done(id)}
-      >
-        <Check />
-        Done
-      </button>
-      {error && (
-        <span role="alert" className="failed">
-          {error.message}
-        </span>
-      )}
-    </>
+    <ActButton
+      className={main ? "primary" : "secondary"}
+      {...{ off, title: off }}
+      onClick={done}
+    >
+      <Check />
+      Done
+    </ActButton>
   );
 }

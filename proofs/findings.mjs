@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 
 // The robot comments of a pull request go to its author with one click, and the task
@@ -215,7 +216,9 @@ await prove(async (tools) => {
     }),
   );
   await send.click();
-  await block.getByText("has a new commit. Nothing was sent.").waitFor();
+  await noteIn(dialog)
+    .getByText("has a new commit. Nothing was sent.")
+    .waitFor();
   await shot("new-commit");
   assert.deepEqual(launches, [
     {
@@ -249,11 +252,13 @@ await prove(async (tools) => {
     el.click();
     el.click();
   });
-  const pending = dialog.getByRole("button", { name: "Sending…" });
-  await pending.waitFor();
-  assert(await pending.isDisabled());
+  await dialog.getByText("Sending…").first().waitFor();
+  assert.equal(await send.getAttribute("aria-disabled"), "true");
   held.resolve();
-  await page.getByText("Findings sent", { exact: true }).waitFor();
+  await page
+    .locator(".toast")
+    .getByText("Findings sent", { exact: true })
+    .waitFor();
   await block.getByText("Fixing the findings", { exact: true }).waitFor();
   assert.equal(launches.length, 2);
   assert.equal(launches[1].requestId, requestId(1));
@@ -263,9 +268,7 @@ await prove(async (tools) => {
   await refresh({ requestId: requestId(3) });
   answers.push((route) => route.abort());
   await send.click();
-  await block
-    .getByText(/The message is not confirmed\. Check the agent in Orca/)
-    .waitFor();
+  await noteIn(dialog).getByText("Not confirmed", { exact: true }).waitFor();
   assert.equal(launches.length, 3);
 
   // Not confirmed, so it is not offered again.

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { sends } from "./lib/clicks.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -416,8 +417,9 @@ await prove(async (demo) => {
   await now.getByText(note).waitFor();
   assert.equal(await button("Send again").count(), 0);
   await shot("nobody-fixes");
-  await button("Open the pull request anyway").click();
-  await button("Open the pull request anyway").waitFor({ state: "detached" });
+  const anyway = button("Open the pull request anyway");
+  await sends(page, "/api/workflows", () => anyway.click());
+  await anyway.waitFor({ state: "detached" });
   assert.deepEqual(posts, [{ type: "anyway", id }]);
   // The texts go away after a time, and the rest stays.
   const old = {

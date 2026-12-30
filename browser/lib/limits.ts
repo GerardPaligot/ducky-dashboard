@@ -1,49 +1,38 @@
-import { useMutation } from "@tanstack/react-query";
-import { firstLimits, withLimit } from "../../shared/limits.ts";
+import { firstLimits } from "../../shared/limits.ts";
 import { type LimitRequest } from "../../shared/schema/limits.ts";
-import { holding } from "./client.ts";
-import { send } from "./connection.ts";
+import { useClick } from "./clicking.ts";
 import { useDucky } from "./ducky.ts";
-import { useGone } from "./gone.ts";
 import { useEdit } from "./team.ts";
-import { replaceSnapshot } from "./replace.ts";
 
-// The limits, and how the owner changes one. The page that shows them shows `error` too.
+const saved = "Limit saved";
+
+// The control of a limit, for its note.
+export const limitForm = (type: LimitRequest["type"], sourceId = "") =>
+  `limit ${type} ${sourceId}`;
+
+// The limits, and how the owner changes one.
 export function useLimitChange() {
-  const { data, notify, refresh, report } = useDucky();
-  const gone = useGone();
+  const { data, report } = useDucky();
+  const click = useClick();
   const edit = useEdit();
-  const finished = () => report("Limit saved");
-  const { mutate, error, isPending, variables } = useMutation({
-    mutationKey: holding("limit"),
-    // One after the other, so that a quick second choice is not lost.
-    scope: { id: "limit" },
-    async mutationFn(request: LimitRequest) {
-      await send("/api/limits", request, "The limit was not changed.");
-      // A refresh can take seconds, and the page must not show the old value meanwhile.
-      replaceSnapshot((old) => ({
-        ...old,
-        limits: withLimit(old.limits, request),
-      }));
-    },
-    onSuccess: finished,
-    onError(error) {
-      if (gone.current) notify(error.message, true);
-    },
-    onSettled: () => void refresh(),
-  });
   return {
-    error,
-    // With the one that is being saved, so that a control shows it at once.
-    limits: isPending
-      ? withLimit(data.limits, variables)
-      : (data.limits ?? firstLimits),
+    limits: data.limits ?? firstLimits,
     act(request: LimitRequest) {
-      const plain = () => mutate(request);
+      const plain = () =>
+        void click({
+          ...{ kind: "limit", request, title: "Limits" },
+          // One after the other, so that a quick second choice is not lost.
+          scope: "limit",
+          form: limitForm(
+            request.type,
+            "sourceId" in request ? request.sourceId : undefined,
+          ),
+          said: () => saved,
+        });
       if (request.type === "reviewers")
         edit.send({
           ...{ edit: { on: "reviewers", request }, plain },
-          done: finished,
+          done: () => report(saved),
         });
       else plain();
     },

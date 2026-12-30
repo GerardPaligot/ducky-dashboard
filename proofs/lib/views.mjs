@@ -81,8 +81,8 @@ export const areaViewsOf =
   async (title, area, at = area) => {
     const show = () =>
       at.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
-    // A notice would cover the view.
-    await later(page.locator(".toast"), { state: "hidden" });
+    // A notice would cover the view. The one of a failure stays until the owner closes it.
+    await later(page.locator(".toast:not(.click-notice)"), { state: "hidden" });
     await show();
     await shot(title + "-dark");
     await useTheme(page, "light");

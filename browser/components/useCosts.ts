@@ -13,6 +13,7 @@ export function useReadAgain<Schema extends z.ZodType>(
   failure: string,
   // A part of the page that opens later uses what was read since the last refresh.
   shared = false,
+  select?: (data: z.infer<Schema>) => z.infer<Schema>,
 ) {
   const { readAt } = useDucky();
   const query = useQuery<z.infer<Schema>>({
@@ -20,6 +21,7 @@ export function useReadAgain<Schema extends z.ZodType>(
     retry: false,
     queryFn: ({ signal }) => read(address, schema, { signal, failure }),
     refetchOnMount: !shared,
+    select,
   });
   const { dataUpdatedAt, refetch } = query;
   useEffect(() => {

@@ -18,7 +18,7 @@ import { type Subject } from "../lib/stage-subject.ts";
 import { nowOfStep } from "../lib/step-row.ts";
 import { namesOf, stepOfWork, waitingFor } from "../lib/steps.ts";
 import { offIn, roadmapEntry, taskEntry } from "../lib/work.ts";
-import { Reason } from "./ui.tsx";
+import { ActButton, Reason } from "./ui.tsx";
 
 // The parts of a step that the plan and the panel of its task share.
 
@@ -80,32 +80,32 @@ export function RetryOrLeave({
   step: ShownStep;
 }) {
   const { data, show } = useDucky();
-  const { busy } = useRoadmapChange();
+  const { off: busy } = useRoadmapChange(plan.id);
   const off = offIn(plan.projectId, data);
   const ask = (type: "retry" | "leave") =>
     show({ kind: "roadmapChange", id: plan.id, change: { type, launchId } });
   return (
     <>
-      <button
+      <ActButton
         className="secondary"
         disabled={!!off}
-        title={off}
-        aria-disabled={busy || !!off}
+        title={off ?? busy}
+        off={busy}
         aria-label={"Try again: " + title}
         onClick={() => ask("retry")}
       >
         <RotateCcw />
         Try again
-      </button>
-      <button
+      </ActButton>
+      <ActButton
         className="secondary"
-        aria-disabled={busy}
+        {...{ off: busy, title: busy }}
         aria-label={"Leave out: " + title}
         onClick={() => ask("leave")}
       >
         <SkipForward />
         Leave out
-      </button>
+      </ActButton>
     </>
   );
 }

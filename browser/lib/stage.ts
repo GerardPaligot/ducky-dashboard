@@ -1,3 +1,4 @@
+import { clickOn } from "./clicks.ts";
 import { type Line } from "./stage-line.ts";
 import { linesOf } from "./stage-lines.ts";
 import {
@@ -43,13 +44,21 @@ export function stageOf(
   const now = need?.now ?? restOf(about);
   const subject = now.kind === "run" ? { ...about, run: now.run } : about;
   const path = pathOf(subject, now, need);
-  const { busy, task, view } = subject;
+  const { busy, task, taskId, view } = subject;
+  // What the owner did here, until the lists show what it changed.
+  const click = clickOn(
+    [idOf(now), ...(taskId ? ["Task:" + taskId] : [])],
+    view,
+  );
   return {
     ...{ now, path, subject, id: idOf(now) },
-    words: wordsOf(now, subject, need),
+    words: click
+      ? { label: click.label, tone: click.tone }
+      : wordsOf(now, subject, need),
     silence: silenceOf(now, subject),
     needed: !!need,
     free:
+      !click &&
       now.kind !== "start" &&
       !!task &&
       taskState(task, view, busy)?.kind === "ready",

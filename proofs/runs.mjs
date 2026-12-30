@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { sends } from "./lib/clicks.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
@@ -104,7 +105,7 @@ await prove(async (tools) => {
   await reasoning.selectOption("low");
   const globalPrompt = await readPrompt();
   assert.match(globalPrompt, /\$dstack:auto[\s\S]*Asana task 123/);
-  await button("Start run").click();
+  await sends(page, "/api/action", () => button("Start run").click());
   await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
   assert.deepEqual(mutations, [
     ["example", { type: "stop", id: "sample1" }],
@@ -155,7 +156,7 @@ await prove(async (tools) => {
   // Only one project needs no choice.
   await open();
   assert.equal(await chosen(), "Android");
-  assert.equal(await button("Start run").isDisabled(), false);
+  await button("Start run").click({ trial: true });
 
   synthetic.sources = [
     android,
@@ -186,7 +187,7 @@ await prove(async (tools) => {
   await narrow();
   assert(await fits(dialog));
   await shot("project-phone");
-  await button("Start run").click();
+  await sends(page, "/api/action", () => button("Start run").click());
   await map.waitFor();
   await dialog.waitFor({ state: "hidden" });
   assert(asked.length && asked.every((id) => id === "p1"));

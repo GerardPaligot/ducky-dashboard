@@ -1,3 +1,4 @@
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -51,7 +52,7 @@ await proveDemo(async (demo) => {
   await draft.check();
   await button("Send").click();
   await page.getByText("Demo · Request sent").waitFor();
-  await dialog.getByText("Request sent", { exact: true }).waitFor();
+  await dialog.locator(".publish").getByText("Request sent").waitFor();
   await openLine("Agents");
   assert.equal(await button("Open PR").count(), 0);
   await views("publish-sent");
@@ -89,7 +90,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await button("Push to #8428").click();
   await button("Send").click();
-  await dialog.getByText("Request sent", { exact: true }).waitFor();
+  await dialog.locator(".publish").getByText("Request sent").waitFor();
   await page.keyboard.press("Escape");
 });
 
@@ -138,7 +139,14 @@ await prove(async (tools) => {
   await views("publish-no-task");
   const request = await preview.innerText();
   await button("Send").click();
-  await dialog.getByText("Test refusal. Ducky sent nothing.").waitFor();
+  // The form closed at the click. The reason follows, and the same form comes back.
+  await button("Send").waitFor({ state: "detached" });
+  const why = noteIn(dialog).getByText("Test refusal. Ducky sent nothing.");
+  await why.waitFor();
+  await tryAgain(page);
+  await button("Send").waitFor();
+  await why.waitFor();
+  assert.equal(await preview.innerText(), request);
   await button("Send").click();
   await dialog
     .getByText("Not confirmed. Check the agent in Paseo before you send again.")

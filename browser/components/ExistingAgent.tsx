@@ -1,5 +1,5 @@
+import { useKept } from "../lib/forms.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { authorReasons } from "../../shared/launch.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
@@ -63,7 +63,7 @@ export function useExistingAgent({
   )
     ? authorReasons.working
     : authorReasons.unavailable;
-  const [picked, pick] = useState(() => {
+  const [picked, pick] = useKept("agent", () => {
     if (scoped) return agents.length === 1 ? agents[0].id : undefined;
     return source?.kind === "Agent" &&
       agents.some((a) => a.id === source.value.id)

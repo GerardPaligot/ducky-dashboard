@@ -1,5 +1,5 @@
 import { toolOf } from "../../services/index.ts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
@@ -12,7 +12,9 @@ import {
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
-import { read, send } from "../lib/connection.ts";
+import { useChoices, useClick } from "../lib/clicking.ts";
+import { read } from "../lib/connection.ts";
+import { ClickNote } from "./ClickNotes.tsx";
 
 // Where the default account comes from: a checkout, or wherever a run starts. My team and
 // a folder that is not in Ducky have none.
@@ -59,6 +61,7 @@ export function useAccount({
   pick: (id: string) => void;
 }) {
   const scope = accountScope(orchestrator, provider);
+  const choices = useChoices("account");
   // Read once for each form and after a refusal, so the choice cannot change under the user.
   const query = useQuery({
     enabled,
@@ -68,6 +71,18 @@ export function useAccount({
     retry: false,
     queryFn: ({ signal }) =>
       readAccounts(orchestrator, provider, signal, place),
+    // The default that the owner just chose.
+    select: (data) =>
+      choices
+        .filter(
+          (c) =>
+            c.sourceId === data.sourceId &&
+            accountScope(c.orchestrator, c.provider) === scope,
+        )
+        .reduce(
+          (old, c) => ({ ...old, preferred: c.account ?? undefined }),
+          data,
+        ),
   });
   return {
     scope,
@@ -137,17 +152,18 @@ export function AccountField({
 }) {
   const { orchestrator, provider, query, account, picked, pick } = choice;
   const tool = orchestratorNames[orchestrator];
-  const saving = useMutation({
-    mutationFn: async (id: string | null) => {
-      // Removing the default must not also change the account of this run.
-      if (account) pick(account.id);
-      const sourceId = query.data?.sourceId;
-      if (!sourceId) return;
-      const value = { sourceId, orchestrator, provider, account: id };
-      await send("/api/accounts", value);
-      await query.refetch();
-    },
-  });
+  const act = useClick();
+  const scope = `account ${query.data?.sourceId} ${choice.scope}`;
+  function save(id: string | null) {
+    // Removing the default must not also change the account of this run.
+    if (account) pick(account.id);
+    const sourceId = query.data?.sourceId;
+    if (!sourceId) return;
+    act({
+      ...{ kind: "account", title: "Default account", scope },
+      request: { sourceId, orchestrator, provider, account: id },
+    });
+  }
   if (query.isPending) return <small>Loading accounts…</small>;
   if (query.isError)
     return (
@@ -213,30 +229,24 @@ export function AccountField({
       {query.data.sourceId && (
         <div className="defaults">
           <span role="status">
-            {saving.isError
-              ? saving.error.message
-              : isDefault
-                ? "Default account of this project."
-                : "Use this account each time in this project."}
+            {isDefault
+              ? "Default account of this project."
+              : "Use this account each time in this project."}
           </span>
           {!isDefault && (
             <button
-              disabled={!account || saving.isPending}
-              onClick={() => account && saving.mutate(account.id)}
+              disabled={!account}
+              onClick={() => account && save(account.id)}
             >
               Set as project default
             </button>
           )}
           {preferred && (
-            <button
-              disabled={saving.isPending}
-              onClick={() => saving.mutate(null)}
-            >
-              Remove default
-            </button>
+            <button onClick={() => save(null)}>Remove default</button>
           )}
         </div>
       )}
+      {query.data.sourceId && <ClickNote scope={scope} />}
     </>
   );
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { readable } from "./lib/steps.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
@@ -22,7 +23,7 @@ const parts = ({ page, map, now }) => ({
   review: workflowIn(page).line("Review"),
   panel: now,
   hash: () => new URL(page.url()).hash,
-  saved: () => page.getByText("Limit saved").waitFor(),
+  saved: () => page.locator(".toast").getByText("Limit saved").waitFor(),
 });
 
 const optionsOf = (select) => select.locator("option").allTextContents();
@@ -277,7 +278,7 @@ await proveDemo(async (demo) => {
   // More than three fit now.
   for (const label of ["Quiet taster", "Inspector"]) {
     await review.bot(label).click();
-    await page.getByText("Workflow saved").waitFor();
+    await page.locator(".toast").getByText("Workflow saved").waitFor();
     await later(page.locator(".toast"), { state: "hidden" });
   }
   assert.equal(await review.chosen().count(), 4);
@@ -406,7 +407,7 @@ await prove(async (tools) => {
       .getByText("No limit", { exact: true })
       .waitFor({ state: "attached" });
     resolve();
-    await page.getByText("Limit saved").waitFor();
+    await page.locator(".toast").getByText("Limit saved").waitFor();
     assert.equal(await running.inputValue(), "none");
     assert.deepEqual(server.posts, [
       ["/api/limits", { type: "mac", running: "none" }],
@@ -432,12 +433,12 @@ await prove(async (tools) => {
   assert.equal((await optionsOf(reviewing))[5], "6 · Remove 4 first");
   server.refused = "Add this project to Ducky first.";
   await running.selectOption("2");
-  await map.getByRole("alert").getByText(server.refused).waitFor();
+  await noteIn(map).getByText(server.refused).waitFor();
   assert.equal(await running.inputValue(), "1");
   await shot("refused-dark");
   server.refused = undefined;
   await running.selectOption("same");
-  await page.getByText("Limit saved").waitFor();
+  await page.locator(".toast").getByText("Limit saved").waitFor();
   assert.deepEqual(server.posts, [
     ["/api/limits", { type: "project", sourceId: root, running: 2 }],
     ["/api/limits", { type: "project", sourceId: root, running: "same" }],
@@ -501,7 +502,7 @@ await prove(async (tools) => {
   await boxes.nth(3).click();
   server.posts = [];
   await button("Start Coder").click();
-  await page.getByText("Agent launched").waitFor();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
   assert.deepEqual(
     server.posts[0][1].workflow.review.map((r) => r.bot.id),
     team.filter((_, i) => i !== 3).map((b) => b.id),

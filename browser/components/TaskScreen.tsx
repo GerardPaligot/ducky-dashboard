@@ -15,7 +15,6 @@ import { useResultChange } from "../lib/completions.ts";
 import { useDrafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
-import { usePlanning } from "../lib/plans.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
 import { settle } from "../lib/stage-lines.ts";
 import { askerOf, askersOf, versionOf } from "../lib/stage-now.ts";
@@ -96,10 +95,13 @@ export function TaskScreen({
   const [held, hold] = useState<Stage>();
   const [target, goTo] = useState<Linked>();
   const drafts = useDrafts();
-  const planning = usePlanning();
-  const cardChange = useWorkflowChange({ done: () => hold(undefined) });
-  const ending = useResultChange({ done: () => hold(undefined) });
-  const lineChange = useWorkflowChange();
+  const on = [
+    ...(about.taskId ? ["Task:" + about.taskId] : []),
+    ...(about.run ? ["Workflow:" + about.run.id] : []),
+  ];
+  const cardChange = useWorkflowChange({ on, done: () => hold(undefined) });
+  const ending = useResultChange({ on, done: () => hold(undefined) });
+  const lineChange = useWorkflowChange({ on });
   const screen = useRef<HTMLDivElement>(null);
   const area = useKeptFocus<HTMLDivElement>(".task-now");
 
@@ -115,13 +117,13 @@ export function TaskScreen({
     [about, chosen, sent, unsent],
   );
   const sending = cardChange.busy || ending.busy;
-  const changed =
-    !!held && !sending && versionOf(held.now) !== versionOf(live.now);
-  const shown = changed || (held && sending) ? held : live;
+  const changed = !!held && versionOf(held.now) !== versionOf(live.now);
+  const shown = changed ? held : live;
   const asker = askerOf(shown.now, shown.subject);
   // Also a text from before a dialog.
   if (
     !held &&
+    !sending &&
     ["run", "design", "result"].includes(live.now.kind) &&
     asker &&
     drafts.isUnsent(asker)
@@ -194,7 +196,7 @@ export function TaskScreen({
       ].flat(),
     ),
   ];
-  const parts = { project, source, planning, drafts };
+  const parts = { project, source, drafts };
   const isField = ({ target }: FocusEvent) =>
     target instanceof HTMLTextAreaElement;
   return (
@@ -217,7 +219,7 @@ export function TaskScreen({
         ref={area.ref}
         onFocus={(e) => {
           area.onFocus();
-          if (isField(e) && !held) hold(live);
+          if (isField(e) && !held && !sending) hold(live);
         }}
         onBlur={(e) => {
           area.onBlur(e);
@@ -256,11 +258,6 @@ export function TaskScreen({
         />
       )}
       <div className="task-lines">
-        {lineChange.error && (
-          <p role="alert" className="failed">
-            {lineChange.error.message}
-          </p>
-        )}
         {next.map((id) => (
           <TaskLine
             key={id}

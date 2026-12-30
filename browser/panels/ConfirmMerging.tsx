@@ -1,6 +1,7 @@
+import { FormNote } from "../components/ClickNotes.tsx";
 import { closedNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { useState } from "react";
+import { useKept } from "../lib/forms.ts";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
 import { answererOf, chiefOf } from "../../shared/blocked.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -11,17 +12,22 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 type Props = { project: DuckyProject };
 
 // Asks before Ducky merges in a project without the owner.
-function ConfirmMerging({ project: { name, sourceId } }: Props) {
+function ConfirmMerging({ project }: Props) {
+  const { name, sourceId } = project;
   const { close, data, finish } = useDucky();
-  const [answers, setAnswers] = useState(true);
+  const [answers, setAnswers] = useKept("answers", true);
   // Without a Chief of Staff, nobody could answer.
   const offers =
     !!chiefOf(data.bots, sourceId) &&
     answererOf(data.workflows?.answering, sourceId) !== "lead";
-  const { act, busy, error } = useWorkflowChange({ done: () => finish() });
+  const { act } = useWorkflowChange({
+    done: () => finish(),
+    again: { kind: "merging", ...{ project } },
+  });
   return (
     <>
       <Dialog.Title>Let Ducky merge in {name}?</Dialog.Title>
+      <FormNote />
       <p>
         The Chief of Staff decides if the work is finished. Then Ducky merges
         the pull request, and you get one notification with its decisions. A{" "}
@@ -52,18 +58,12 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
       <p>
         You can go back to <b>You</b> at any time. No merge starts after that.
       </p>
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>
           Cancel
         </button>
         <button
           className="primary"
-          disabled={busy}
           onClick={() =>
             act({
               ...{ type: "merging", sourceId, by: "lead" },
@@ -79,4 +79,7 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
   );
 }
 
-export const merging: Popup<Props> = { Content: ConfirmMerging };
+export const merging: Popup<Props> = {
+  form: ({ project }) => "merges " + project.sourceId,
+  Content: ConfirmMerging,
+};

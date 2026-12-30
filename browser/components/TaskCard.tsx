@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { agentsOff, hasAgents } from "../../shared/services.ts";
 import { WrittenDone } from "./FinishedWork.tsx";
 import { Bot, GitMerge, Play, Plus } from "lucide-react";
@@ -17,7 +18,6 @@ import {
 import { askedByDesigner } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
-import { type Planning } from "../lib/plans.ts";
 import { type Need, type Now } from "../lib/stage-now.ts";
 import { placesProblem } from "../lib/run-places.ts";
 import { isLanded } from "../lib/stage-subject.ts";
@@ -48,7 +48,7 @@ import { BlockedBy } from "./TaskState.tsx";
 import { EndRun } from "./TaskWorkflow.tsx";
 import { Reason, Status } from "./ui.tsx";
 
-type Props = CardProps & { planning: Planning };
+type Props = CardProps;
 
 type Of<Kind extends Now["kind"]> = Extract<Now, { kind: Kind }>;
 
@@ -96,14 +96,12 @@ export function TaskCard({
   setMore: (open: boolean) => void;
   showNew: () => void;
 }) {
-  const { change, ending, planning, stage } = props;
+  const { stage } = props;
   const { free, now, silence, words } = stage;
   const { label, since, text, tone } = words;
   const at = ago(since);
   const Content = cards[now.kind] as ComponentType<Now & Props>;
-  // The line of the agents says it next to the other plans.
-  const plans = props.subject.plans.length > 0 && now.kind !== "plan";
-  const errors = [change.error, ending.error, plans ? null : planning.error];
+  const { taskId } = props.subject;
   return (
     <section className="task-now" aria-label="Now" tabIndex={-1}>
       <div role="status">
@@ -130,14 +128,7 @@ export function TaskCard({
           Nobody works on it now, so the lists say “Ready”.
         </p>
       )}
-      {errors.map(
-        (error, i) =>
-          error && (
-            <p key={i} role="alert" className="failed">
-              {error.message}
-            </p>
-          ),
-      )}
+      <ClickNote on={[stage.id, ...(taskId ? ["Task:" + taskId] : [])]} />
       {others.length > 0 && (
         <ul className="now-others" aria-label="Also on this task">
           {others.map(({ id, now, reason, tone }) => (
@@ -216,15 +207,10 @@ function DesignCard({
   );
 }
 
-function PlanCard({ plan, planning, subject }: Of<"plan"> & Props) {
+function PlanCard({ plan, subject }: Of<"plan"> & Props) {
   return (
     <section aria-label="Planned agent">
-      <PlannedAgent
-        plan={plan}
-        planning={planning}
-        from={taskEntry(subject.task!)}
-        said
-      />
+      <PlannedAgent plan={plan} from={taskEntry(subject.task!)} said />
     </section>
   );
 }

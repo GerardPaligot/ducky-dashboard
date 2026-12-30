@@ -1,0 +1,192 @@
+import { type ClickKind, type Requests } from "./click-kinds.ts";
+
+// Every word of a click. "…" says that Ducky works on it, and no word says that something is
+// done before Ducky confirmed it.
+export type Words = {
+  // Absent for a small choice, whose new value is on screen.
+  doing?: string;
+  done?: string;
+  failed: string;
+};
+
+const words = (doing: string, done: string, failed: string): Words => ({
+  ...{ doing, done, failed },
+});
+
+const starting = words("Starting…", "Started", "The agent did not start");
+const sending = words("Sending…", "Sent", "It was not sent");
+const stopping = words("Stopping…", "Stopped", "It was not stopped");
+const dismissing = words("Dismissing…", "Dismissed", "It was not dismissed");
+const resuming = words("Resuming…", "Resumed", "It was not resumed");
+const finishing = words("Finishing…", "Done", "It was not marked as done");
+const asking = words("Asking…", "Asked", "It was not asked");
+const saving = words("Saving…", "Saved", "Nothing was changed");
+const talking = words(
+  ...(["Starting…", "Started", "The conversation did not start"] as const),
+);
+
+const choice: Words = { failed: "It was not saved" };
+
+type WordsOf<Request extends { type: string }> = Record<Request["type"], Words>;
+
+const designs: WordsOf<Requests["design"]> = {
+  start: words("Starting…", "Design started", "The design did not start"),
+  approve: words("Approving…", "Approved", "The design was not approved"),
+  skip: starting,
+  challenge: starting,
+  change: sending,
+  send: sending,
+  stop: stopping,
+};
+
+const plans: WordsOf<Requests["plan"]> = {
+  create: words("Planning…", "Planned", "The agent was not planned"),
+  start: starting,
+  wait: words("Saving…", "Waits", "The plan was not changed"),
+  cancel: words("Cancelling…", "Cancelled", "The plan was not cancelled"),
+  pause: choice,
+};
+
+const workflows: WordsOf<Requests["workflow"]> = {
+  answer: sending,
+  reply: sending,
+  improve: sending,
+  resend: sending,
+  stop: stopping,
+  dismiss: dismissing,
+  resume: resuming,
+  done: finishing,
+  recheck: asking,
+  review: asking,
+  anyway: words("Continuing…", "Goes on", "The workflow does not go on"),
+  save: choice,
+  merging: choice,
+  answering: choice,
+  approving: choice,
+  guard: choice,
+  place: choice,
+  rule: choice,
+  tried: choice,
+  replaced: choice,
+};
+
+const results: WordsOf<Requests["result"]> = {
+  complete: words(
+    ...([
+      "Finishing…",
+      "Completes soon",
+      "The task was not completed",
+    ] as const),
+  ),
+  send: sending,
+  stop: stopping,
+  resume: resuming,
+  leave: words("Saving…", "Stays open", "It was not saved"),
+};
+
+const roadmaps: WordsOf<Requests["roadmap"]> = {
+  approve: words("Approving…", "Approved", "The plan was not approved"),
+  edit: words("Saving…", "Saved", "The plan was not changed"),
+  refuse: words("Refusing…", "Refused", "The plan was not refused"),
+  stop: stopping,
+  dismiss: dismissing,
+  retry: words("Starting…", "Starts soon", "The step did not start"),
+  leave: words("Leaving it out…", "Left out", "The step was not left out"),
+};
+
+const chats: WordsOf<Requests["chat"]> = {
+  start: talking,
+  ask: words("Sending…", "Sent", "Your message was not sent"),
+  link: words("Linking…", "Linked", "The conversation was not linked"),
+  unlink: words("Unlinking…", "Unlinked", "The conversation was not unlinked"),
+  name: words("Renaming…", "Renamed", "The conversation was not renamed"),
+};
+
+const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
+  merge: () => words("Merging…", "Merged", "The merge failed"),
+  action: ({ type }) =>
+    type === "stop"
+      ? words("Stopping…", "Stop requested", "The agent was not stopped")
+      : starting,
+  launch: ({ existingAgentId }) => (existingAgentId ? sending : starting),
+  design: ({ type }) => designs[type],
+  plan: ({ type }) => plans[type],
+  workflow: ({ type }) => workflows[type],
+  result: ({ type }) => results[type],
+  roadmap: ({ type }) => roadmaps[type],
+  publish: () => sending,
+  finished: ({ finished }) =>
+    finished
+      ? words("Finishing…", "Finished", "It was not marked as finished")
+      : words("Saving…", "Mark removed", "The mark was not removed"),
+  written: () => finishing,
+  goal: () => sending,
+  rerun: () => words("Asking…", "Asked", "The checks were not started"),
+  removeProject: () =>
+    words("Removing…", "Removed", "The project was not removed"),
+  star: () => choice,
+  limit: () => choice,
+  pause: () => choice,
+  lesson: ({ type }) =>
+    type === "learn"
+      ? starting
+      : type === "decide" || type === "weekly"
+        ? choice
+        : saving,
+  garden: ({ type }) =>
+    type === "look" ? starting : type === "starts" ? choice : saving,
+  chat: ({ type }) => chats[type],
+  talk: () => talking,
+  // The bar of the page says its steps and its end.
+  removal: () => ({
+    ...{ doing: "Removing…", failed: "The worktrees were not removed" },
+  }),
+  notices: ({ choices, isChange }) =>
+    isChange
+      ? choice
+      : choices
+        ? words(
+            ...([
+              "Turning on…",
+              "Notifications are on",
+              "Notifications are not on",
+            ] as const),
+          )
+        : words(
+            ...([
+              "Turning off…",
+              "Notifications are off",
+              "Notifications are still on",
+            ] as const),
+          ),
+  account: () => choice,
+  taskPlace: () => choice,
+  verdict: () => choice,
+};
+
+export const wordsFor = <Kind extends ClickKind>(
+  kind: Kind,
+  request: Requests[Kind],
+): Words => all[kind](request);
+
+export const checkingWords = "Checking…";
+
+export const unsureLabel = "Not confirmed";
+
+export const againLabel = "Try again";
+
+export const closeLabel = "Close";
+
+export const offReason = (title: string, doing = "Saving…") =>
+  `${title}: ${doing} Wait for its end.`;
+
+export const offAfter = (title: string) =>
+  `Ducky reads the new state of ${title}.`;
+
+export const unsureText = (title: string, reason?: string) =>
+  reason
+    ? `${title}: ${reason} The page shows the state that Ducky knows now.`
+    : `Ducky gave no answer about ${title}, so this is not confirmed. The page shows the state that Ducky knows now.`;
+
+// What had to come first got no answer.
+export const lateFirst = "There was no answer in time, so nothing was sent.";

@@ -23,7 +23,11 @@ await proveDemo(async (demo) => {
   const review = workflowIn(page).line("Review");
   const who = review.choice(question);
   const saved = async () => {
-    await page.getByText("Workflow saved").or(toast("Choice saved")).waitFor();
+    await page
+      .locator(".toast")
+      .getByText("Workflow saved")
+      .or(toast("Choice saved"))
+      .waitFor();
     await later(page.locator(".toast"), { state: "hidden" });
   };
   const toast = (text) => page.locator(".toast").getByText(text);
@@ -92,7 +96,7 @@ await proveDemo(async (demo) => {
   await map
     .getByLabel("Agents at the same time")
     .selectOption({ label: "No limit" });
-  await page.getByText("Limit saved").waitFor();
+  await page.locator(".toast").getByText("Limit saved").waitFor();
   await go(task);
   await openLine("Steps");
   await line.getByText("Not needed", { exact: true }).waitFor();

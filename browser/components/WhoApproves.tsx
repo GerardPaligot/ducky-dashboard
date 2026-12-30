@@ -1,3 +1,4 @@
+import { ClickNote } from "./ClickNotes.tsx";
 import { chiefOf, noChief } from "../../shared/blocked.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { approverOf } from "../../shared/workflows-deciders.ts";
@@ -17,7 +18,8 @@ export function WhoApproves({
   final?: string;
 }) {
   const { data } = useDucky();
-  const { act, busy, error } = useWorkflowChange();
+  const { act } = useWorkflowChange();
+  const form = "approves " + sourceId;
   const { by } = approverOf(sourceId, data);
   const chief = chiefOf(data.bots, sourceId, final);
   const { on } = workflowOf(data.workflows?.saved, sourceId);
@@ -37,16 +39,10 @@ export function WhoApproves({
           { value: "lead", name: answererNames.lead, disabled: !!cannot },
         ]}
         value={by}
-        choose={(by) => {
-          if (!busy) act({ type: "approving", sourceId, by });
-        }}
+        choose={(by) => act({ type: "approving", sourceId, by }, form)}
       />
       {cannot && <small>{cannot}</small>}
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
+      <ClickNote form={form} />
     </>
   );
 }

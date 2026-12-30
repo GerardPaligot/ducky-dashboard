@@ -1,3 +1,4 @@
+import { useKept } from "../lib/forms.ts";
 import { useState } from "react";
 import { botsOf, sameBot } from "../../shared/bots.ts";
 import { formatOf } from "../../shared/designs.ts";
@@ -60,12 +61,15 @@ export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
 
 // The bot of one agent, and its setup for this start.
 export function useBotChoice({
+  name,
   sourceId,
   place,
   tools,
   enabled = true,
   initial,
 }: {
+  // Its name in the form that keeps it.
+  name: string;
   sourceId?: string;
   place: Place;
   tools: OrchestratorId[];
@@ -74,11 +78,12 @@ export function useBotChoice({
   initial?: Picked;
 }) {
   const { data } = useDucky();
-  const [picked, setPicked] = useState(initial);
+  const [picked, setPicked] = useKept(name, initial);
   const [kept] = useState(initial?.planned && initial);
-  const [posting, setPosting] = useState(!!initial?.comments);
+  const [posting, setPosting] = useKept(name + " posting", !!initial?.comments);
   const [opening] = useState(() => firstOrchestrator(tools));
   const choice = useAgentChoice({
+    name: name + " choice",
     tools,
     place,
     enabled: enabled && !!picked,

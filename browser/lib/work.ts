@@ -57,6 +57,7 @@ import { type CompassHead } from "../../shared/schema/compass.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { compassItem } from "../../shared/compass.ts";
 import { gardenItem } from "../../shared/garden.ts";
+import { clickOn } from "./clicks.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
 import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
@@ -491,6 +492,11 @@ export const worksBeside = (
   );
 
 export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
+  const click = clickOn(["Task:" + task.id], data);
+  if (click) {
+    const tone = click.tone === "passed" ? "done" : click.tone;
+    return { text: click.label, tone, stuck: false };
+  }
   const state = taskState(task, data, busy);
   const prs = taskPRs(task.id, data);
   const stuck = prs.filter((p) => p.conflicts);
@@ -611,7 +617,7 @@ export function branchEntry(value: Health): Entry {
   };
 }
 
-const roadmapTitle = ({ steps }: ShownRoadmap) =>
+export const roadmapTitle = ({ steps }: ShownRoadmap) =>
   steps.length === 1 ? "Plan with 1 step" : `Plan with ${steps.length} steps`;
 
 // Why a plan needs the owner. A workflow already says it for its own step.
@@ -915,8 +921,9 @@ const redBranches = (
   });
 
 // What needs the owner, the most urgent kind first. For the page of a project, it comes from
-// the overview, so that the number is the same as in the panel beside every page.
-export function queue(page: Snapshot, overview = page) {
+// the overview, so that the number is the same as in the panel beside every page. With
+// `clicked`, only what the owner already acted on, which does not need them now.
+export function queue(page: Snapshot, overview = page, clicked = false) {
   const [own] = (page !== overview && page.held) || [];
   const data = own ? projectView(own.projectId, overview) : page;
   const items = redBranches(data, overview);
@@ -1040,7 +1047,7 @@ export function queue(page: Snapshot, overview = page) {
         reason: reasons.join(" · "),
       });
   }
-  return items;
+  return items.filter(({ entry }) => !!clickOn([key(entry)], data) === clicked);
 }
 
 export function age(date?: string) {

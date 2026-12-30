@@ -1,3 +1,4 @@
+import { FormNote } from "../components/ClickNotes.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { asksOnly } from "../../shared/asking.ts";
 import { answerLimit } from "../../shared/blocked.ts";
@@ -19,7 +20,10 @@ type Props = {
 // My team.
 function ConfirmAnswering({ project, by }: Props) {
   const { close, data, finish } = useDucky();
-  const { act, busy, error } = useWorkflowChange({ done: () => finish() });
+  const { act } = useWorkflowChange({
+    done: () => finish(),
+    again: { kind: "answering", ...{ project, by } },
+  });
   const { name, sourceId } = project;
   const inTeam = isTeam(project);
   const reach = inTeam ? reachOfTeam(data) : undefined;
@@ -30,6 +34,7 @@ function ConfirmAnswering({ project, by }: Props) {
           ? `Let the Chief of Staff answer for ${teamName}?`
           : `Let the Chief of Staff answer in ${name}?`}
       </Dialog.Title>
+      <FormNote />
       {reach && <Reach reach={reach} />}
       {by === "team" && (
         <p>
@@ -58,18 +63,12 @@ function ConfirmAnswering({ project, by }: Props) {
       <p>
         You can go back to <b>You</b> at any time. No answer is sent after that.
       </p>
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>
           Cancel
         </button>
         <button
           className="primary"
-          disabled={busy}
           onClick={() =>
             act({ type: "answering", sourceId, by, named: reach?.ids })
           }
@@ -115,4 +114,7 @@ function Reach({
   );
 }
 
-export const answering: Popup<Props> = { Content: ConfirmAnswering };
+export const answering: Popup<Props> = {
+  form: ({ project }) => "answers " + project.sourceId,
+  Content: ConfirmAnswering,
+};

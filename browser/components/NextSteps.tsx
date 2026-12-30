@@ -1,7 +1,7 @@
+import { useKept } from "../lib/forms.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import {
   conflictLimit,
   type ApprovedLaunch,
@@ -57,15 +57,23 @@ export function useNextSteps(
   const planned = plan?.request;
   const { data } = useDucky();
   const { bots } = data;
-  const [follow, setFollow] = useState(!planned || !!planned.workflow);
+  const [follow, setFollow] = useKept("follow", !planned || !!planned.workflow);
   // A retry in the same form must never start a step twice.
-  const [ids] = useState(() => ({
-    commit: crypto.randomUUID(),
-    open: crypto.randomUUID(),
-    fix: crypto.randomUUID(),
-    conflicts: Array.from({ length: conflictLimit }, () => crypto.randomUUID()),
-  }));
-  const [reviewIds] = useState(() => new Map<string, string>());
+  const [ids] = useKept(
+    "ids",
+    () => ({
+      commit: crypto.randomUUID(),
+      open: crypto.randomUUID(),
+      fix: crypto.randomUUID(),
+      conflicts: Array.from({ length: conflictLimit }, () =>
+        crypto.randomUUID(),
+      ),
+    }),
+    { once: true },
+  );
+  const [reviewIds] = useKept("reviewIds", () => new Map<string, string>(), {
+    once: true,
+  });
   const reviewId = (bot: string) => {
     if (!reviewIds.has(bot)) reviewIds.set(bot, crypto.randomUUID());
     return reviewIds.get(bot)!;
@@ -75,7 +83,7 @@ export function useNextSteps(
   const stays = !!project && !hasCode(project);
   const reviewers = workflow ? botsAt("review", workflow, bots) : [];
   // The reviewers that the owner put in or left out for this task, by ID.
-  const [chosen, choose] = useState<Record<string, boolean>>(() =>
+  const [chosen, choose] = useKept<Record<string, boolean>>("chosen", () =>
     Object.fromEntries(
       planned?.workflow
         ? reviewers.map(({ id }) => [
@@ -96,7 +104,7 @@ export function useNextSteps(
   const first = alwaysReviews(wanted.map((b) => useAt("review", b.kind)));
   // Or when the Chief of Staff says so, except those that the owner turned on by hand. A plan
   // that is changed shows its whole list as chosen, so only a click counts.
-  const [byHand, setByHand] = useState(plan?.byHand ?? []);
+  const [byHand, setByHand] = useKept("byHand", plan?.byHand ?? []);
   const sourceId = project?.sourceId ?? "";
   const saved = reviewPlaceOf(data.workflows?.places, sourceId);
   const choosing =
@@ -108,12 +116,13 @@ export function useNextSteps(
     return rule || byLead ? { bot, rule, byLead } : [];
   });
   // Those that the owner wants for this task in any case, by ID.
-  const [always, setAlways] = useState(plan?.always ?? []);
+  const [always, setAlways] = useKept("always", plan?.always ?? []);
   const checker = workflow && botsAt("final", workflow, bots).at(0);
-  const [checked, setChecked] = useState(
+  const [checked, setChecked] = useKept(
+    "checked",
     !planned?.workflow || !!planned.workflow.final,
   );
-  const [byYou, setByYou] = useState(!!planned?.workflow?.final?.byYou);
+  const [byYou, setByYou] = useKept("byYou", !!planned?.workflow?.final?.byYou);
   // Whether Ducky can merge this task by itself.
   const byDucky =
     checked &&
@@ -133,7 +142,8 @@ export function useNextSteps(
   const on = offered && (stays || follow);
   // Where the bots review this task. The setting decides, until the owner does it here. A
   // plan keeps its own choice.
-  const [here, setPlace] = useState<ReviewPlace["in"] | undefined>(
+  const [here, setPlace] = useKept<ReviewPlace["in"] | undefined>(
+    "place",
     planned?.workflow?.review?.length
       ? planned.workflow.local
         ? "ducky"

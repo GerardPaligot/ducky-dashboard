@@ -28,7 +28,6 @@ import {
   type Planned,
   type PlannedStep,
 } from "../lib/planned.ts";
-import { type Planning } from "../lib/plans.ts";
 import { waitsUntil } from "../lib/steps.ts";
 import {
   agentEntry,
@@ -139,7 +138,6 @@ export const PlannedAgent = ({
   ...props
 }: {
   plan: Planned;
-  planning: Planning;
   from: Entry;
   // What stands above it says its state.
   said?: boolean;
@@ -243,12 +241,10 @@ function Held({
 
 function PlanCard({
   plan,
-  planning,
   from,
   said,
 }: {
   plan: Plan;
-  planning: Planning;
   from: Entry;
   said?: boolean;
 }) {
@@ -284,8 +280,8 @@ function PlanCard({
           <Afterwards plan={plan} steps={request.workflow} />
         )}
         <div className="flex flex-wrap gap-2">
-          <PlanButtons plan={plan} planning={planning} main>
-            <ChangePlan plan={plan} busy={planning.busy} from={from} />
+          <PlanButtons plan={plan} main>
+            <ChangePlan plan={plan} from={from} />
           </PlanButtons>
         </div>
       </Card>

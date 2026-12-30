@@ -3,8 +3,11 @@ import { ChevronDown, CircleX, Hand, MessagesSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { leadJob, talkOf } from "../../shared/chat.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { onChat, useOff } from "../lib/clicking.ts";
+import { clickOn } from "../lib/clicks.ts";
 import {
   conversationsOf,
+  nameOfChat,
   type Conversation,
   type CurrentChat,
 } from "../lib/chats.ts";
@@ -14,6 +17,8 @@ import { type ChatStep } from "../panels/Chat.tsx";
 import { useOpening } from "./AgentLink.tsx";
 import { BotPicture } from "./BotTag.tsx";
 import { takeName } from "./ChatName.tsx";
+import { ClickNote } from "./ClickNotes.tsx";
+import { ActButton, Reason } from "./ui.tsx";
 
 // The only place that says that a conversation needs the owner.
 function signOf({ agent, state }: CurrentChat) {
@@ -78,27 +83,33 @@ export function ProjectChats({
         (same ?? all[0]).querySelector<HTMLElement>("a, button")?.focus();
     });
   });
+  const conversations = conversationsOf(data, project);
   return (
-    <div
-      className="conversations"
-      role="group"
-      aria-label="Conversations"
-      ref={row}
-      onFocus={({ target }) => {
-        focused.current =
-          target.closest<HTMLElement>(".project-chat")?.dataset.bot;
-      }}
-      onBlur={({ relatedTarget }) => {
-        // The focus comes back from a dialog.
-        if (!relatedTarget?.closest("[role=dialog]"))
-          focused.current = undefined;
-      }}
-    >
-      <span aria-hidden>Conversations</span>
-      {conversationsOf(data, project).map((c) => (
-        <ProjectChat key={c.botId ?? ""} project={project} conversation={c} />
-      ))}
-    </div>
+    <>
+      <div
+        className="conversations"
+        role="group"
+        aria-label="Conversations"
+        ref={row}
+        onFocus={({ target }) => {
+          focused.current =
+            target.closest<HTMLElement>(".project-chat")?.dataset.bot;
+        }}
+        onBlur={({ relatedTarget }) => {
+          // The focus comes back from a dialog.
+          if (!relatedTarget?.closest("[role=dialog]"))
+            focused.current = undefined;
+        }}
+      >
+        <span aria-hidden>Conversations</span>
+        {conversations.map((c) => (
+          <ProjectChat key={c.botId ?? ""} project={project} conversation={c} />
+        ))}
+      </div>
+      <ClickNote
+        on={conversations.flatMap((c) => onChat(project.id, c.botId))}
+      />
+    </>
   );
 }
 
@@ -110,7 +121,7 @@ function ProjectChat({
   project: DuckyProject;
   conversation: Conversation;
 }) {
-  const { show } = useDucky();
+  const { data, show } = useDucky();
   const opening = useOpening();
   const place = useRef<HTMLDivElement>(null);
   const [choosing, setChoosing] = useState(false);
@@ -118,8 +129,11 @@ function ProjectChat({
   const ask = (step?: ChatStep) => show({ kind: "chat", project, botId, step });
   const openable = chat?.problem ? undefined : chat?.agent;
   const link = openable && appLink(openable);
-  const sign = chat && signOf(chat);
-  const note = chat ? left : "No conversation";
+  const on = onChat(project.id, botId);
+  const off = useOff(on);
+  const click = clickOn(on, data);
+  const sign = chat && !click && signOf(chat);
+  const note = click?.label ?? (chat ? left : "No conversation");
   const change = bot
     ? "Change the conversation with " + bot.name
     : "Change the project chat";
@@ -127,7 +141,7 @@ function ProjectChat({
     <>
       {bot ? <BotPicture picture={bot.picture} /> : <MessagesSquare />}
       <span className="chat-face">
-        <span>{bot?.name ?? "Project chat"}</span>
+        <span>{nameOfChat(bot)}</span>
         {note && <small>{note}</small>}
         {sign && (
           <span className={"chat-sign " + sign.tone}>
@@ -170,16 +184,18 @@ function ProjectChat({
           <Dialog.Portal container={place}>
             <Dialog.Popup className="menu" aria-label={change}>
               {stepsOf(conversation).map(([step, text]) => (
-                <button
+                <ActButton
                   key={text}
+                  off={off}
                   onClick={() => {
                     setChoosing(false);
                     ask(step);
                   }}
                 >
                   {text}
-                </button>
+                </ActButton>
               ))}
+              <Reason>{off}</Reason>
             </Dialog.Popup>
           </Dialog.Portal>
         </Dialog.Root>

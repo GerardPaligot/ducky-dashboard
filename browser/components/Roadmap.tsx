@@ -18,6 +18,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { advance } from "../demo/routes/roadmaps.ts";
 import { demoMode } from "../lib/connection.ts";
+import { onRoadmap } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { workersOf } from "../lib/planned.ts";
@@ -45,6 +46,7 @@ import {
   type Names,
 } from "../lib/steps.ts";
 import { age, agentEntry, offIn, taskEntry, type Entry } from "../lib/work.ts";
+import { ClickNote, ClickState } from "./ClickNotes.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { PlanProgress } from "./PlanProgress.tsx";
@@ -52,7 +54,7 @@ import { GoesOn } from "./Quotas.tsx";
 import { RetryOrLeave, Said, StepReasons } from "./PlanStep.tsx";
 import { TaskAgents } from "./TaskAgents.tsx";
 import { TaskColumns, TaskPulls, TaskRow } from "./TaskRow.tsx";
-import { Reason, Status } from "./ui.tsx";
+import { ActButton, Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
 // The plans of the Chief of Staff for a project.
@@ -103,11 +105,14 @@ function Roadmap({ roadmap }: Shown) {
     <section className="roadmap" aria-label={title} tabIndex={-1} ref={card}>
       <h2>
         {title}
-        <Status tone={tone}>
-          <StateText roadmap={roadmap} />
-        </Status>
+        <ClickState on={onRoadmap(id)}>
+          <Status tone={tone}>
+            <StateText roadmap={roadmap} />
+          </Status>
+        </ClickState>
         {state.kind === "running" && <StopPlan id={id} />}
       </h2>
+      <ClickNote on={onRoadmap(id)} />
       <div className="panel">
         {/* Nothing of a refused one started. */}
         {state.kind !== "refused" && <PlanProgress plan={roadmap} />}
@@ -134,11 +139,11 @@ function Roadmap({ roadmap }: Shown) {
 
 function StopPlan({ id }: { id: string }) {
   const { show } = useDucky();
-  const { busy } = useRoadmapChange({ notice: true });
+  const { off } = useRoadmapChange(id);
   return (
-    <button
+    <ActButton
       className="secondary"
-      aria-disabled={busy}
+      {...{ off, title: off }}
       aria-label="Stop the plan"
       onClick={() =>
         show({ kind: "roadmapChange", id, change: { type: "stop" } })
@@ -146,7 +151,7 @@ function StopPlan({ id }: { id: string }) {
     >
       <Square />
       Stop
-    </button>
+    </ActButton>
   );
 }
 
@@ -273,6 +278,7 @@ function Step({
             {title}
           </>
         }
+        id={taskId}
         open={task && (() => open(taskEntry(task)))}
         url={url}
         agents={
@@ -402,8 +408,8 @@ function Message({
 
 function Decisions({ roadmap, names }: Shown & { names: Names }) {
   const { data, show } = useDucky();
-  const { act, busy } = useRoadmapChange({ notice: true });
   const { id, projectId, state, version } = roadmap;
+  const { act, off } = useRoadmapChange(id);
   const problem =
     state.kind === "proposed" &&
     (offIn(projectId, data) ?? approvalProblem(roadmap, names));
@@ -419,33 +425,32 @@ function Decisions({ roadmap, names }: Shown & { names: Names }) {
   if (state.kind === "proposed")
     return (
       <>
-        <button
+        <ActButton
           className="primary"
           disabled={!!problem}
-          // A disabled button would lose the focus.
-          aria-disabled={busy || !!problem}
+          {...{ off, title: off }}
           onClick={() => act({ type: "approve", id, version })}
         >
           <Check />
-          {busy ? "Sending…" : "Approve"}
-        </button>
-        <button
+          Approve
+        </ActButton>
+        <ActButton
           className="secondary"
-          aria-disabled={busy}
+          {...{ off, title: off }}
           onClick={() => show({ kind: "editRoadmap", id })}
         >
           <Pencil />
           Change
-        </button>
+        </ActButton>
         {prompts}
-        <button
+        <ActButton
           className="secondary"
-          aria-disabled={busy}
+          {...{ off, title: off }}
           onClick={() => show({ kind: "refuseRoadmap", id })}
         >
           <X />
           Refuse
-        </button>
+        </ActButton>
         <Reason>{problem || undefined}</Reason>
       </>
     );
@@ -459,13 +464,13 @@ function Decisions({ roadmap, names }: Shown & { names: Names }) {
       )
     );
   return (
-    <button
+    <ActButton
       className="secondary"
-      aria-disabled={busy}
+      {...{ off, title: off }}
       onClick={() => act({ type: "dismiss", id })}
     >
       <X />
       Dismiss
-    </button>
+    </ActButton>
   );
 }

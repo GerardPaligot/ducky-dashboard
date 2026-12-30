@@ -6,6 +6,7 @@ import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
 import { type WorktreePlace } from "../shared/schema/worktrees.ts";
 import { Age } from "./components/Age.tsx";
+import { ClickNotices, ClickSpeech } from "./components/ClickNotes.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { PointsNotice } from "./components/PointsLeft.tsx";
 import { Header } from "./components/Header.tsx";
@@ -19,8 +20,11 @@ import { Empty } from "./components/ui.tsx";
 import { useFilter } from "./components/useFilter.tsx";
 import { useAway } from "./lib/away.ts";
 import { isHeld } from "./lib/client.ts";
+import { clicks, onNotice, useClicks } from "./lib/clicking.ts";
+import { type Click } from "./lib/clicks.ts";
 import { demoMode, Refused, remote, Unreachable } from "./lib/connection.ts";
 import { DuckyContext, type Ducky } from "./lib/ducky.ts";
+import { dropForm, FormContext, openForm } from "./lib/forms.ts";
 import { againAt } from "./lib/points.ts";
 import { sources } from "./lib/labels.ts";
 import { useMedia } from "./lib/media.ts";
@@ -117,9 +121,12 @@ export function App() {
     (overlay?.kind === "inspect" && historyKey(overlay.entry)) || taskId;
   const { live, ...snapshots } = useSnapshots(projectId, taskId, opened);
   const { data, detail, project, refresh, tasks } = snapshots;
-  const needs = useMemo(() => needsIn(data), [live.data, data.starred]);
+  const clicked = useClicks();
+  const needs = useMemo(() => needsIn(data), [live.data, clicked]);
   const worktrees = useWorktrees(page, notice);
   const update = useUpdate(notice.report);
+  // The end of a click, wherever the owner is then.
+  useEffect(() => onNotice(notice.tell), []);
   const view: View<Page> = pages.find((p) => p.name === page)!;
 
   useEffect(() => {
@@ -292,7 +299,38 @@ export function App() {
   const shown: Overlay | undefined =
     overlay ?? (taskId ? { kind: "task" } : undefined);
   const popup: Popup<any> | undefined = shown && dialogs[shown.kind];
+  // The form of the dialog on screen. While its action runs, the same dialog can open once
+  // more, and is then another form.
+  const form = useRef<{ base?: string; name?: string }>({});
+  const again = useRef<string>(undefined);
+  const base = popup?.form?.(shown);
+  if (base !== form.current.base) {
+    let name = again.current ?? base;
+    while (name && clicked.some((c) => c.form === name && clicks.isBusy(c)))
+      name += "+";
+    form.current = { base, name };
+    if (name)
+      openForm(
+        ...([name, data] as const),
+        clicked.some((c) => c.form === name && c.phase === "unsure"),
+      );
+  }
+  again.current = undefined;
+  function tryAgain({ again: place, form: name }: Click) {
+    if (!place) return;
+    if ("hash" in place) {
+      show();
+      location.hash = place.hash;
+      return;
+    }
+    if (!("kind" in place)) return open(place.entry, place.line);
+    const { kind, ...props } = place;
+    const { renew }: Popup<any> = dialogs[kind];
+    again.current = name;
+    show({ kind, ...(renew?.(props, data) ?? props) } as Overlay);
+  }
   function close() {
+    if (form.current.name) dropForm(form.current.name);
     const origin = popup?.origin?.(shown);
     if (origin) open(origin);
     else if (overlay) show();
@@ -371,6 +409,7 @@ export function App() {
     showWorktrees,
     spot,
     tab,
+    tryAgain,
     update,
     worktrees,
     worktreePlace,
@@ -500,12 +539,17 @@ export function App() {
               {panel}
             </div>
           )}
+          {!shown && !(over && !fits) && <ClickSpeech />}
           <NewNeeds needs={needs} ready={!!live.data && !failed} />
           <div className="notices">
             {/* It could not be used under a dialog. */}
             {!shown && !(over && !fits) && <CleanUpOffer />}
+            <ClickNotices />
             {notice.text && (
-              <div className="toast" role="status">
+              <div
+                className="toast"
+                role={notice.isSaid ? undefined : "status"}
+              >
                 {notice.failed ? <TriangleAlert /> : <Check />}
                 {notice.text}
               </div>
@@ -522,6 +566,7 @@ export function App() {
                   <X />
                 </Dialog.Close>
                 {panel}
+                <ClickSpeech />
               </Dialog.Popup>
             </Dialog.Portal>
           </Dialog.Root>
@@ -554,10 +599,13 @@ export function App() {
                 <button className="close" aria-label="Close" onClick={close}>
                   <X />
                 </button>
+                {shown && <ClickSpeech />}
                 {popup && (
-                  <TeamQuestions>
-                    <popup.Content {...shown} />
-                  </TeamQuestions>
+                  <FormContext value={form.current.name}>
+                    <TeamQuestions>
+                      <popup.Content {...shown} />
+                    </TeamQuestions>
+                  </FormContext>
                 )}
               </Dialog.Popup>
             </Dialog.Portal>

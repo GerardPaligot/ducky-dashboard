@@ -1,3 +1,4 @@
+import { useKept } from "../lib/forms.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { accountFor } from "../../shared/launch.ts";
@@ -46,11 +47,14 @@ function filledForm(filled: Setup): Form {
 // The tool, account, model and reasoning of one agent. `initial` fills them once, and
 // `fill` again. A refresh never does.
 export function useAgentChoice({
+  name,
   tools,
   place,
   enabled = true,
   initial,
 }: {
+  // Its name in the form that keeps it.
+  name?: string;
   // The tools that know the project and are answering.
   tools: OrchestratorId[];
   place: Place;
@@ -60,7 +64,7 @@ export function useAgentChoice({
   const { data } = useDucky();
   // Name the tool whenever it is not simply the default.
   const [preferred] = useState(defaultOrchestrator);
-  const [form, setForm] = useState(() =>
+  const [form, setForm] = useKept(name, () =>
     filledForm(typeof initial === "function" ? initial() : initial),
   );
   const where = "project" in place || "run" in place ? undefined : "here";
