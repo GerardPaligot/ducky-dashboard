@@ -27,6 +27,9 @@ export const agent = z.object({
   // Ducky started it, and its tool did not confirm the name that Ducky gave.
   unnamed: z.literal(true).optional(),
   provider: text,
+  // Its account could not be read, so nobody knows its tool, and `provider` starts with the ID
+  // of the account.
+  unknownTool: z.literal(true).optional(),
   updatedAt: text,
   status: z.enum(["running", "waiting", "idle", "failed", "done"]),
   // It waits with a question that the Chief of Staff answers, or that its task shows to the

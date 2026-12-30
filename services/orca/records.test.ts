@@ -37,20 +37,25 @@ test("Orca says where each agent keeps its conversations, or that it does not kn
     ),
     two: record("codex", [{ threadId: "t1" }]),
     new: record("claude", []),
-    unsupported: record("opencode", [{ nativeId: "n1" }]),
+    sample: record("sample", [{ nativeId: "n1" }]),
+    // Its conversations have a form that Ducky does not know, and it reads none of them.
+    strange: record("sample", [{ id: "n2" }]),
     other: record("claude", [{ sessionId: "s3" }]),
   });
   t.after(() => o.db.close());
-  assert.deepEqual(await o.records("one", "two", "new", "unsupported"), [
+  assert.deepEqual(await o.records("one", "two", "new", "sample", "strange"), [
     { agentId: "new", unread: true },
     {
       ...{ agentId: "one", provider: "claude", home: "/profiles/a/home" },
       sessions: ["s1", "s2"],
     },
+    ...[
+      { agentId: "sample", sessions: ["n1"] },
+      { agentId: "strange", sessions: [] },
+    ].map((r) => ({ ...r, provider: "sample", home: undefined })),
     ...[{ agentId: "two", provider: "codex", home: undefined }].map((r) => ({
       ...{ ...r, sessions: ["t1"] },
     })),
-    { agentId: "unsupported", unread: true },
   ]);
 });
 

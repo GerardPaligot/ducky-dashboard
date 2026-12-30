@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { health, type Health } from "../../shared/schema/health.ts";
+import { standing } from "../../shared/schema/outside.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type ChangedFile } from "../../shared/schema/rules.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type Findings } from "../../shared/findings.ts";
+import { ofTeam } from "../../shared/outside.ts";
 import { byKey, cached, keeps } from "../../server/sources/cache.ts";
 import { explain, said } from "../../server/sources/problems.ts";
 import {
@@ -26,6 +28,8 @@ const taskRow = z.object({
   title: z.string(),
   text: z.string(),
   author: z.string(),
+  // What the author is for the repository, which everybody can see. Absent for the owner.
+  standing: standing.optional(),
   open: z.boolean(),
   // When the command that read it started. Ducky sets it.
   readAt: z.number().optional(),
@@ -67,6 +71,8 @@ function create({ gate, read, watched }: Tools) {
     title: row.title,
     url: tasks!.words.url!(`${repository}/${row.number}`),
     completed: !row.open,
+    author: row.standing && row.author,
+    outside: row.standing && !ofTeam(row.standing) ? {} : undefined,
     // It has no links between tasks and no subtasks.
     relations: { blockedBy: none, blocking: none },
     openSubtasks: 0,
@@ -152,6 +158,15 @@ function create({ gate, read, watched }: Tools) {
       return row && { title: row.title, state: row.open ? "open" : "complete" };
     },
     wrote: async (id) => (await findTask(id)).author === (await me()),
+    async origin(id) {
+      const row = await ifThere(findTask(id));
+      if (!row) throw new NotThere("This task is not in the sample.");
+      return {
+        ...{ title: row.title, body: row.text, author: row.author },
+        ...{ standing: row.standing ?? "owner", open: true },
+        digest: JSON.stringify([row.title, row.text]),
+      };
+    },
     settle(id) {
       taskLists.forget(partsOf(id).repository);
       beside.forget(id);

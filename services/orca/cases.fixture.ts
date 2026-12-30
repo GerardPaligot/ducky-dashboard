@@ -24,13 +24,18 @@ export const cases: Cases = {
   agents: {
     create: (run) => createOrca(run, folder("orca-data")),
     run: async (args) =>
-      args[0] === "agent"
-        ? { truncated: false, agents: [{ orcaSessionId: "one", kind: "chat" }] }
-        : args[0] === "account"
-          ? { accounts: [], activeAccountId: null, systemDefaultEmail: null }
-          : args[1] === "ps"
-            ? { truncated: false, worktrees: [worktree] }
-            : {},
+      args[1] === "installed"
+        ? { agents: [{ id: "sample", name: "Sample" }] }
+        : args[0] === "agent"
+          ? {
+              truncated: false,
+              agents: [{ orcaSessionId: "one", kind: "chat" }],
+            }
+          : args[0] === "account"
+            ? { accounts: [], activeAccountId: null, systemDefaultEmail: null }
+            : args[1] === "ps"
+              ? { truncated: false, worktrees: [worktree] }
+              : {},
     ...{ root, agentId: "one" },
   },
 };

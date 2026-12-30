@@ -278,7 +278,8 @@ function Inspect({ entry: asked, linked }: Props) {
     entry.kind === "Lesson" ||
     entry.kind === "Compass" ||
     entry.kind === "Garden" ||
-    entry.kind === "Branch"
+    entry.kind === "Branch" ||
+    entry.kind === "Tool"
   )
     return (
       <>

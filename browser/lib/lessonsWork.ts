@@ -1,6 +1,7 @@
-import { acceptedIn } from "../../shared/lessons.ts";
+import { acceptedIn, needsDecision } from "../../shared/lessons.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
-import { type Entry } from "./work.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Entry, type QueueItem } from "./work.ts";
 
 // What an agent learned from the reviews of a project. Its key is the item of its
 // notification.
@@ -24,3 +25,10 @@ export function lessonNeed({ rules, state }: Lesson) {
       ? { reason: "Rules to apply", detail: "You decided about each one." }
       : { reason: "Rules to close", detail: "You refused all of them." };
 }
+
+export const lessonQueue = ({ lessons }: Snapshot): QueueItem[] =>
+  (lessons?.list ?? []).filter(needsDecision).map((lesson) => ({
+    entry: lessonEntry(lesson),
+    tone: "waiting",
+    reason: lessonNeed(lesson)!.reason,
+  }));

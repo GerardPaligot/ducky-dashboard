@@ -31,6 +31,8 @@ import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
+import { createKeyCleaner } from "./keys-end.ts";
+import { openKeyFiles } from "./keys.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -57,7 +59,9 @@ import {
   type Directory,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
+import { createOutside } from "./outside.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
@@ -79,6 +83,7 @@ import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { createToolReader } from "./tools.ts";
 import {
   touchNames,
   touchOf,
@@ -131,6 +136,11 @@ export function createContext(
       { value, writable: true, enumerable: true },
     ]),
   );
+  // Two guards are around each tool. The outer one lets nothing start an agent on a text from
+  // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
+  // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
+  const keyFiles = openKeyFiles(given.dbPath);
+  const guardedTools = new WeakMap<object, GuardedTool>();
   const services: Services = Object.create(given, {
     ...ends,
     git: {
@@ -141,6 +151,17 @@ export function createContext(
         return gits.get(git)!;
       },
     },
+    orchestrators: {
+      get: () =>
+        given.orchestrators.map((tool) => {
+          const known =
+            guardedTools.get(tool) ??
+            outside.guard(keyFiles.guard(tool as Orchestrator));
+          guardedTools.set(tool, known);
+          return known;
+        }),
+    },
+    whyClick: { value: (taskIds: string[]) => outside.whyClick(taskIds) },
     // Over the ends, so that a read with two names still says that one ended.
     ...withNames(Object.create(given, ends), stores, () => services.git),
     compassNames: {
@@ -151,6 +172,7 @@ export function createContext(
         noteOfIdea(stores, ...asked),
     },
   }) as Services;
+  const outside = createOutside({ services, stores });
   const without = () => {
     const linked = projects.list();
     const rootsOf = (own: (project: DuckyProject) => boolean) =>
@@ -171,7 +193,7 @@ export function createContext(
     tools,
     workflows,
   } = stores;
-  const slots = createSlots(stores);
+  const slots = createSlots(stores, (ref) => services.tools?.missing(ref));
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
     const linked = projects.list();
@@ -203,6 +225,7 @@ export function createContext(
         projects.assignments(p.id).some((a) => a.orchestrator === tool),
       );
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
+  services.tools = createToolReader(services, stores.toolList, isUsed);
   const costEngine = createCosts(services, stores, wasUsed);
   const resultEngine = createResults(services, stores, costEngine);
   const chats = createChats(stores);
@@ -311,7 +334,7 @@ export function createContext(
   }
   // A tool that the owner removed is asked until its last agent there ends.
   function settleLeaving(
-    tools: Orchestrator[],
+    tools: ToolReads[],
     { agents, errors, older }: Catalog,
     at: number,
   ) {
@@ -335,7 +358,7 @@ export function createContext(
     }
   }
   const read = async (
-    orchestrators: Orchestrator[],
+    orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
     again?: (root: string) => boolean,
   ) => {
@@ -366,7 +389,7 @@ export function createContext(
     });
     return withoutTalks({ ...catalog, agents });
   };
-  const asked = (tools: Orchestrator[]) => tools.filter((t) => isUsed(t.id));
+  const asked = (tools: ToolReads[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
   const directory: Directory = (tools) =>
     read(tools ? services.orchestrators : asked(services.orchestrators));
@@ -437,6 +460,7 @@ export function createContext(
       lessons: lessonEngine.shown(visible),
       compass: compassEngine.shown(visible),
       garden: gardenEngine.shown(visible),
+      outside: outside.shown(),
     }),
     talks,
     csrf,
@@ -659,6 +683,8 @@ export function createContext(
         projects: linked,
       });
     },
+    // In place of its store, which nothing else uses.
+    outside,
     projectView,
     // A random ID of this run of the server. It is not the page token.
     run,
@@ -667,6 +693,8 @@ export function createContext(
     services,
     publicOrigin,
     csrf,
+    keyFiles,
+    removeEndedKeys: createKeyCleaner(),
     directory,
     everyTool,
     followServices,
@@ -743,6 +771,7 @@ export function createContext(
       costEngine.close();
       resultEngine.close();
       void overlaps.close();
+      keyFiles.close();
       stores.close();
     },
   };

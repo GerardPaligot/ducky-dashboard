@@ -17,6 +17,7 @@ import { StarButton } from "./components/StarButton.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { TeamQuestions } from "./components/TeamQuestions.tsx";
 import { Empty } from "./components/ui.tsx";
+import { useAskedText } from "./components/useOutside.ts";
 import { useFilter } from "./components/useFilter.tsx";
 import { useAway } from "./lib/away.ts";
 import { isHeld } from "./lib/client.ts";
@@ -232,6 +233,8 @@ export function App() {
       setSpot(asked.value.id);
       return;
     }
+    if (asked.kind === "Tool")
+      return place({ kind: "missingTool", asked: asked.value });
     // Every page of its projects says it, so the one on screen stays.
     if (asked.kind === "Branch") {
       const { id } = asked.value;
@@ -264,7 +267,8 @@ export function App() {
   // Goes to a project from the panel, and Back returns to where the owner was. Without an
   // item, it shows everything that needs the owner there.
   function visit(id?: string, asked?: Entry) {
-    if (!id || id === projectId) {
+    // Its dialog has the work of every project.
+    if (!id || id === projectId || asked?.kind === "Tool") {
       if (asked) return open(asked);
       setOver(false);
       return showTab("board");
@@ -315,6 +319,12 @@ export function App() {
     else if (kind === "Design" && design) open(designEntry(design));
     else notice.notify("This item is no longer open");
   }
+
+  // A form that starts an agent shows the text itself, so that it keeps what the owner wrote.
+  useAskedText((asked) => {
+    if (shown?.kind !== "launch" && shown?.kind !== "start")
+      show({ kind: "outside", taskId: asked, source: popup?.origin?.(shown) });
+  });
 
   // It starts again once the task is closed.
   useEffect(() => {

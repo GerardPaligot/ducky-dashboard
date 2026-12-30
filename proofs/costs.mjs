@@ -228,8 +228,15 @@ await proveDemo(async (demo) => {
   const old = account("System default (work@example.com)");
   assert.match(await old.innerText(), /These numbers are from 3h ago\./);
   assert.match(await old.innerText(), /Session\s+No number\s+Started again /);
-  // Three other accounts of the demo give no number.
-  assert.equal(await map.locator(".quota-account").count(), 4);
+  // Two more have a bot and no number, and the others are not here.
+  assert.equal(await map.locator(".quota-account").count(), 6);
+  assert.equal(
+    await map
+      .locator(".quota-account")
+      .filter({ hasText: /Unknown/ })
+      .count(),
+    2,
+  );
   assert.equal(await account("personal@example.com").count(), 0);
   await views("settings", map, waiting);
 
@@ -270,7 +277,7 @@ await proveDemo(async (demo) => {
 
   // A step and a planned agent wait for the account, and link to the setting.
   const reason =
-    "The Claude Code account in Paseo used 94% of its limit for the session.";
+    "The Claude account in Paseo used 94% of its limit for the session.";
   const goesOn = /It goes on by itself after the reset, (at|on) \S/;
   const change = { name: "Change this limit" };
   await goTo(taskAt("plants", 93));
@@ -465,8 +472,8 @@ await prove(async (demo) => {
   await waiting.waitFor();
   await map.getByText(unread.errors.paseo).waitFor();
   await shot("live-quotas-failed");
-  // No account gave a number, so none is there.
-  assert.equal(await map.locator(".quota-account").count(), 0);
+  // No account gave a number, so only the one of the bots is there.
+  assert.match(await map.locator(".quota-account").innerText(), /Unknown$/);
   answers.refusal = "Check the limit, then save again.";
   await waiting.selectOption("80");
   await map.getByRole("alert").getByText(answers.refusal).waitFor();

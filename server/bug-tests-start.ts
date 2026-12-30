@@ -1,6 +1,5 @@
 // Starts one agent of a test on known bugs: a review of an old commit, or the comparison of
 // its findings.
-import { randomBytes } from "node:crypto";
 import {
   approvedAs,
   fillApproved,
@@ -31,7 +30,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { giveDesign } from "./approved.ts";
 import { type Planning } from "./launch-planning.ts";
 import { launch } from "./launch.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -132,7 +131,7 @@ export async function startAgent(
       return began() ? undefined : "This test does not run any more.";
     },
     fill(prompt) {
-      const key = randomBytes(32).toString("base64url");
+      const key = newKey();
       checks.saveKey(id, hashOf(key));
       const filled = fillLocal(version ? fillApproved(prompt, how) : prompt, {
         ...{ address: address(), key },

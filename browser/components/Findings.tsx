@@ -26,7 +26,8 @@ import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { orchestratorNames, provider } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { providerOf } from "../../shared/tool-names.ts";
 import { goesOn } from "../../shared/workflows-runs.ts";
 import { Status, Reason } from "./ui.tsx";
 
@@ -96,8 +97,8 @@ function Offer({
     found && "id" in found
       ? overview.agents.find((a) => a.id === found.id)
       : undefined;
-  const tool = provider.safeParse(agent?.provider.split("/")[0].toLowerCase());
-  if (!agent || !tool.success)
+  const tool = agent && providerOf(agent);
+  if (!agent || !tool)
     return (
       <>
         <p className="muted">
@@ -123,7 +124,7 @@ function Offer({
     projectId: project.id,
     existingAgentId: agent.id,
     profile: "findings-fixer",
-    provider: tool.data,
+    provider: tool,
     prNumber: pr.number,
     revision: pr.headRefOid,
     instructions: "",

@@ -136,22 +136,24 @@ async function world(t: TestContext) {
     const repo = github[name.toLowerCase()];
     if (!repo) throw said("GraphQL: Could not resolve to a Repository");
     const question = questionOf(args);
-    if (repo.problem && (kind === "issue" || question === "Issues"))
+    if (repo.problem && /^Issues?$/.test(question ?? ""))
       throw said(repo.problem);
+    const alone = question === "Origin" || question === "Issue";
+    if (alone && repo.viewProblem) throw said(repo.viewProblem);
     if (question)
       return (
         withoutCommit(args) ??
         githubAnswer(args, {
           pulls: repo.prs,
           issues: repo.issues.filter(
-            (r) => !(r.state === "CLOSED" && repo.late?.includes(r.number)),
+            (r) =>
+              alone || !(r.state === "CLOSED" && repo.late?.includes(r.number)),
           ),
           issuesOff: repo.issuesOff,
         })
       );
     const rows = kind === "issue" ? repo.issues : repo.prs;
     if (verb === "view") {
-      if (repo.viewProblem) throw said(repo.viewProblem);
       const row = rows.find((r) => String(r.number) === args[2]);
       if (row) return row;
       throw said("GraphQL: Could not resolve to an issue or pull request");
@@ -733,7 +735,7 @@ for (const withAgent of [true, false])
     f.reads.length = 0;
     assert.deepEqual(await shown(400), completed);
     assert.deepEqual(
-      f.reads.filter(([, verb]) => verb === "view"),
+      f.reads.filter((args) => questionOf(args) === "Issue"),
       [],
     );
   });
@@ -786,7 +788,7 @@ test("An issue that was closed before the merge is not waited for", async (t) =>
   f.reads.length = 0;
   const { tasks } = await f.snapshot("projects/" + project.id);
   assert.deepEqual(mine(tasks), ["example/notes#2"]);
-  assert.ok(f.reads.every(([, verb]) => verb !== "view"));
+  assert.ok(f.reads.every((args) => questionOf(args) !== "Issue"));
 });
 
 test("An Asana task that no list holds opens, except from the Meta section", async (t) => {
@@ -861,7 +863,7 @@ test("An issue that no list holds opens in its project, and only there", async (
 
   f.reads.length = 0;
   assert.deepEqual(await list(), ["example/notes#2"]);
-  assert.ok(f.reads.every(([, verb]) => verb !== "view"));
+  assert.ok(f.reads.every((args) => questionOf(args) !== "Issue"));
   assert.deepEqual(await opened(f, project.id, id), {
     status: 200,
     id,
@@ -884,7 +886,7 @@ test("An issue that no list holds opens in its project, and only there", async (
     );
     assert.notEqual((await startOn(f, project.id, foreign)).status, 200);
   }
-  assert.ok(f.reads.every(([, verb]) => verb !== "view"));
+  assert.ok(f.reads.every((args) => questionOf(args) !== "Issue"));
 });
 
 test("A task that cannot be read says whether it is gone", async (t) => {

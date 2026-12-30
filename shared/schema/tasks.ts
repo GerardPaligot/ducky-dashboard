@@ -34,6 +34,8 @@ export const task = z.object({
   linkedOnly: z.boolean().optional(),
   // The account of whoever wrote it, unless it is the owner.
   author: text.optional(),
+  // Somebody outside of the project wrote it. Only for the label: a start reads it again.
+  outside: z.object({ editedAt: text.optional() }).optional(),
   due: text.optional(),
   completed: z.boolean().optional(),
   // Its goal, for work that the owner wrote in Ducky.

@@ -129,6 +129,9 @@ export type Block = z.infer<typeof block>;
 export const answering = z.object({
   sourceId: resourceId,
   by: z.enum(["you", "lead"]),
+  // Ducky wrote it for a new project, and the owner chose nothing yet. An older release reads
+  // it without this.
+  first: z.literal(true).optional(),
 });
 
 export type Answering = z.infer<typeof answering>;

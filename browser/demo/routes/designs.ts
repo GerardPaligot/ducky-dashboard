@@ -36,6 +36,7 @@ import { work } from "../data/folders.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { startAgent } from "./launch.ts";
+import { checkOutside } from "./outside.ts";
 
 const written = (title: string) => `Start small, and keep what is there today.
 
@@ -485,8 +486,10 @@ export const designs: Route[] = [
     answer({ value }: Call<DesignRequest>) {
       switch (value.type) {
         case "start":
-          if (!records.some((r) => r.design.id === value.request.requestId))
+          if (!records.some((r) => r.design.id === value.request.requestId)) {
+            checkOutside(value.request);
             change((data) => startDesign(data, value));
+          }
           return { assignment: launchOf(value.request.requestId, read()) };
         case "challenge":
           return challenge(value);

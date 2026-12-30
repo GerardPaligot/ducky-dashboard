@@ -184,7 +184,7 @@ export function hub() {
     // closed issues.
     add(name: string, pulls: number, issues: number) {
       const row = (number: number, state: string) => ({
-        ...{ number, state, title: "Issue " + number, updatedAt: at },
+        ...{ number, state, title: "Issue " + number, body: "", updatedAt: at },
         url: link(name, "issues", number),
         author: { login: "owner" },
         assignees: [],

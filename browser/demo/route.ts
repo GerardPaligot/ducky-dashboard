@@ -16,8 +16,11 @@ export interface Route {
 
 export class Refusal extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // The task whose text the owner has to confirm first.
+  confirm?: string;
+  constructor(status: number, message: string, confirm?: string) {
     super(message);
     this.status = status;
+    this.confirm = confirm;
   }
 }

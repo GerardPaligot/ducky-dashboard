@@ -25,6 +25,7 @@ import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
 import { partsFor, removalRule } from "./parts.ts";
 import { performanceMethod } from "./performance.ts";
+import { commentRule } from "./outside.ts";
 import { afterPush } from "./publish.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -49,17 +50,20 @@ import { type GlobalRequest } from "./schema/runs.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
   orchestratorNames,
-  provider,
   type OrchestratorId,
   type Provider,
 } from "./schema/tools.ts";
+import { providerOf } from "./tool-names.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
+import { openingOf } from "./skills.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { codeName, codeOf, tasksOf } from "../services/index.ts";
 import { isWritten, privateTasks, readTask, taskInstruction } from "./tasks.ts";
 import {
   gapOf,
+  maybeFork,
+  readsFork,
   reviewsInterface,
   testingMethod,
   testsProduct,
@@ -104,14 +108,6 @@ export const reviews: ProfileId[] = profiles
 export const launchName = (profile: ProfileId) =>
   profile === "challenger" ? "interrogate" : profile;
 
-// The uses that start with a skill of dstack.
-const skills: Partial<Record<ProfileId, string>> = {
-  auto: "auto",
-  "perf-improver": "auto",
-  architect: "architect",
-  challenger: "interrogate",
-};
-
 function profilePrompt(
   {
     profile,
@@ -122,9 +118,9 @@ function profilePrompt(
   // Ducky takes the findings, so the others need not read them in the answer.
   inDucky = false,
 ) {
-  const skill = skills[profile];
+  const opening = openingOf(profile, provider);
   return [
-    skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
+    opening.kind === "skill" && opening.text,
     description,
     canPost(profile) && !comments && !inDucky && "Report findings locally.",
   ]
@@ -132,12 +128,12 @@ function profilePrompt(
     .join(" ");
 }
 
-// The prompt of a builder as it was when a design took the place of the skill. A start that
-// was approved then still has it.
+// The prompt of a builder as it was when a design took the place of the skill, and before the
+// rule about comments. A start that was approved then still has it.
 export const withoutSkill = (prompt: string) =>
   [true, false].reduce(
     (text, none) => text.replace(designFirst(none) + "\n", ""),
-    prompt.replace(/^[/$]dstack:auto /, ""),
+    prompt.replace(/^[/$]dstack:auto /, "").replace("\n" + commentRule, ""),
   );
 
 // Whether this use only says to follow instructions, and nobody gave any. A builder has
@@ -230,6 +226,8 @@ export function globalPrompt(request: GlobalRequest): string {
     securityMethod(request.profile),
     request.profile === "code-simplifier" && simplifyCodeMethod,
     externalContent,
+    commentRule,
+    !request.taskId && maybeFork,
     request.bot?.instructions.trim(),
     request.instructions.trim(),
   ]
@@ -343,9 +341,9 @@ export function eligibleAgents(
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return [];
   return data.agents.flatMap((agent) => {
-    const parsed = provider.safeParse(agent.provider.split("/")[0]);
+    const tool = providerOf(agent);
     if (
-      !parsed.success ||
+      !tool ||
       !id.safeParse(agent.id).success ||
       !agent.workspace ||
       !!agent.chat ||
@@ -362,7 +360,7 @@ export function eligibleAgents(
       occupied(data, agent.workspace.id)
     )
       return [];
-    return [{ ...agent, provider: parsed.data }];
+    return [{ ...agent, provider: tool }];
   });
 }
 
@@ -655,6 +653,8 @@ export function launchPrompt(
         ".",
     // `feedback` says it below.
     pr?.remote && !feedback && bothNames(pr.branch, pr.remote),
+    // The branch of a fork is in no worktree of the project.
+    prNumber && !inTalk && !worktreeId && readsFork(request.profile, pr),
     rules
       ? rules
       : feedback
@@ -663,6 +663,7 @@ export function launchPrompt(
             "Check the PR is open, its head belongs to this repository, and the head branch is writable and distinct from the base and default branches. Verify the origin fetch and push URLs. Stop on any mismatch or uncertainty.",
             `Fetch the PR head. ${worktreeId ? "Work in this worktree." : "Use a new clean, isolated detached worktree at the exact revision above."} Never reset, stash, overwrite or include someone else's work. Stop if the head changed.`,
             "Evaluate each comment against current code. Implement only applicable fixes for outstanding feedback. Explain skipped items. Run relevant tests and project checks, review the diff and commit only your verified changes.",
+            commentRule,
             removalRule,
             `Only if verification succeeds and fixes were needed, recheck the open PR, head repository, branch and exact original SHA with ${tool} and the remote immediately before pushing. Stop on stale state, unexpected edits or commits, or failed checks. Push only your fast-forward commits to that PR head branch.`,
             pr &&
@@ -686,7 +687,7 @@ export function launchPrompt(
               buildMethod(
                 project?.repository,
                 design.kind === "follow",
-                !!skills[request.profile],
+                openingOf(request.profile, request.provider).kind === "skill",
               ),
             evaluatesIdea(request.profile) && ideaMethod,
             performanceMethod(request.profile, code),
@@ -747,6 +748,7 @@ export function launchPrompt(
                     : judges
                       ? judgeMethod()
                       : externalOf(code),
+            (taskId || prNumber) && !inTalk && !comments && commentRule,
           ]
             .filter(Boolean)
             .join("\n"),

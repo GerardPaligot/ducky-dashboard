@@ -1,5 +1,5 @@
 import { folder } from "../testing/folder.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { kindFor } from "../shared/schema/kinds.ts";
@@ -37,6 +37,7 @@ import {
 } from "./orchestrators/index.ts";
 import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
+import { reading } from "./keys.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { type createGitHubLimits } from "../services/github/limits.ts";
@@ -311,6 +312,7 @@ export async function world(
           ),
       };
     },
+    tools: usualTools,
     accounts: async () => [
       { id: "codex", name: "Codex", usable: state.accounts },
       // As in the real tools, a name can be an email address.
@@ -429,7 +431,7 @@ export async function world(
   const services: Services = {
     ...fakeServices,
     dbPath: join(folder("db"), "ducky.sqlite"),
-    orchestrators: [create("paseo"), create("orca")],
+    orchestrators: [create("paseo"), create("orca")].map(reading),
     readOutcomes: (_, wanted) =>
       new Map(
         wanted.map((item) => {
@@ -674,7 +676,8 @@ export async function world(
       return {
         ...request,
         prompt: launchPrompt(request, {
-          ...{ agents: [], errors: {}, tasks, prs: [], projects },
+          ...{ agents: [], errors: {}, tasks, projects },
+          prs: state.listed && state.pull ? [state.pull] : [],
           health: state.health && [state.health],
           lessons: state.lessons,
         }),

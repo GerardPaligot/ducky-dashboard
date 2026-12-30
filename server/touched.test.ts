@@ -12,7 +12,13 @@ const expected: Record<string, "ducky" | "everything" | "named"> = {};
 const ducky = [
   ...["/api/bots", "/api/stars", "/api/limits", "/api/quiet"],
   ...["/api/show-again", "/api/notifications", "/api/devices/remove"],
-  ...["/api/pair", "/api/worktrees/dismiss", "/api/results"],
+  ...[
+    "/api/pair",
+    "/api/worktrees/dismiss",
+    "/api/results",
+    "/api/outside",
+    "/api/tools",
+  ],
 ];
 const whole = [
   ...["/api/projects", "/api/projects/pause", "/api/projects/remove"],

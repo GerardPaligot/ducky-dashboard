@@ -31,7 +31,7 @@ export const launch: Routes = ({
     path: "/api/models",
     async answer({ query }) {
       const choice = provider.safeParse(query.get("provider"));
-      if (!choice.success) return refuse(400, "Choose Claude Code or Codex.");
+      if (!choice.success) return refuse(400, "Choose a tool.");
       const wanted = orchestratorId.safeParse(query.get("orchestrator"));
       const orchestrator = services.orchestrators.find(
         (o) => o.id === wanted.data,

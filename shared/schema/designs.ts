@@ -259,6 +259,8 @@ export const shownDesign = design
     decides: z.enum(["you", "lead"]).optional(),
     // What the Chief of Staff or the start of the builder waits for.
     note: text.optional(),
+    // Present when that waits for a place, an account or a tool.
+    queue: queue.optional(),
     // It approved this text, and the builder starts once it can.
     starting: z.literal(true).optional(),
     // Why the builder waits for the owner, when it has no workflow that says it.

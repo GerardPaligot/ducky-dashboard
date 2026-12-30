@@ -11,7 +11,7 @@ import {
   setPlace,
   skipping,
 } from "./local.fixture.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
   automatic,

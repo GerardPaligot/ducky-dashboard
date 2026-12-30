@@ -1,7 +1,7 @@
 import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -100,7 +100,6 @@ export function github() {
     g.calls.push(args);
     const [kind, verb] = args;
     if (kind === "api" && verb === "user") return { login: "owner" };
-    if (kind === "issue") return issue();
     if (verb === "merge") {
       g.merges.push(args);
       await g.merge();
@@ -114,7 +113,11 @@ export function github() {
         if (!g.pages && questionOf(args) === "PullPages")
           throw Error("private");
         return githubAnswer(args, {
-          issues: g.late && g.issueState === "CLOSED" ? [] : [issue()],
+          // An issue that is read alone does not come from the late list.
+          issues:
+            g.late && g.issueState === "CLOSED" && questionOf(args) !== "Issue"
+              ? []
+              : [issue()],
           mergedInto: g.mergedInto,
           pulls: [
             {
@@ -216,6 +219,7 @@ export async function world(
             agents: [],
             busy: [],
           }),
+          tools: usualTools,
           accounts: async () => [],
           models: async () => [],
           worktrees: async () => [],

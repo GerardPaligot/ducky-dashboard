@@ -50,7 +50,7 @@ export const merge: Routes = ({
         const { projectId, ...request } = data;
         const paused = whyPaused(projectId);
         if (paused) return paused;
-        await send(services, merges, request);
+        await send(services, merges, request, { by: "owner" });
         // In the background, because it takes long.
         worktreeCheck.changed(afterAnswer);
         return ok();

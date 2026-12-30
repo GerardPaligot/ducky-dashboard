@@ -20,10 +20,7 @@ import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Health } from "../shared/schema/health.ts";
-import { type Queue } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { gardenItem } from "../shared/garden.ts";
-import { lessonItem } from "../shared/lessons.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -31,6 +28,8 @@ import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
+import { toolItem, toolName } from "../shared/tool-names.ts";
+import { waitingForAccount, waitingForTool } from "../shared/waiting.ts";
 import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import {
   finalAnswer,
@@ -94,6 +93,9 @@ export type Seen = {
   // The accounts that work waits for, once the owner was told, and the time in milliseconds
   // when the next wait is news again. Absent in what older versions stored.
   quotas?: Record<string, number>;
+  // The tools that work waits for, once the owner was told. Absent in what older versions
+  // stored.
+  tools?: string[];
   // When the last update that went back to the previous version failed, once the owner
   // was told. `observe` keeps it.
   update?: string;
@@ -122,50 +124,6 @@ const withoutReset = 24 * 60 * 60 * 1000;
 // What the owner reads about a merge: what was decided without them.
 const detailOf = ({ answer }: Check) =>
   answer?.decisions?.length ? answer.decisions.join(" ") : answer?.reason;
-
-// The starts that wait for an account that is almost used, the longest first.
-function waitingForAccount({
-  garden,
-  lessons,
-  plans,
-  roadmaps = [],
-  workflows,
-}: Snapshot) {
-  const waits = (
-    state: { kind: string; note?: string; queue?: Queue },
-    item: string,
-    title: string,
-  ) =>
-    state.kind === "waiting" && state.queue?.account
-      ? [
-          {
-            ...{ account: state.queue.account, since: state.queue.since },
-            ...{ item, title, detail: state.note },
-          },
-        ]
-      : [];
-  return [
-    ...(plans?.list ?? []).flatMap(({ id, state, title }) =>
-      waits(state, planItem(id), title),
-    ),
-    ...(workflows?.runs ?? []).flatMap(({ id, state, title }) =>
-      waits(state, runItem(id), title),
-    ),
-    ...(lessons?.list ?? []).flatMap(({ projectId, state }) =>
-      waits(state, lessonItem(projectId), profileOf("lesson-finder").use),
-    ),
-    ...(garden?.looks ?? []).flatMap(({ projectId, state }) =>
-      waits(state, gardenItem(projectId), profileOf("cleanup-finder").use),
-    ),
-    ...roadmaps
-      .filter((r) => r.state.kind === "running")
-      .flatMap(({ id, steps }) =>
-        steps.flatMap(({ state, title }) =>
-          waits(state, roadmapItem(id), title),
-        ),
-      ),
-  ].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
-}
 
 // What a new answer about a default branch changes, and what to tell the owner. From the
 // first red commit to the next one that passed, the owner hears of it once.
@@ -592,6 +550,21 @@ export async function compare(
     // It can go on for a longer window, and the owner knows it already.
     next.quotas[key] = Math.max(known ?? 0, until);
   }
+  // Once for each tool, until nothing waits for it any more.
+  const tools = new Map(
+    waitingForTool(data)
+      .map(({ detail, tool }) => ({
+        ...{ detail, title: toolName(tool) },
+        item: toolItem(tool),
+      }))
+      .reverse()
+      .map((news) => [news.item, news]),
+  );
+  next.tools = [...tools.keys()];
+  if (seen)
+    for (const news of tools.values())
+      if (!seen.tools?.includes(news.item))
+        found.push({ kind: "tool-missing", ...news });
   if (seen) {
     for (const run of ended.filter(needsLook))
       if (!told(run.id))

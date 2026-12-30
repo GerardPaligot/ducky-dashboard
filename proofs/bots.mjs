@@ -7,6 +7,7 @@ import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // The demo has a project with a bot of each kind, and one without.
 await proveDemo(async (demo) => {
@@ -57,7 +58,9 @@ await proveDemo(async (demo) => {
   await field("Kind").selectOption("reviewer");
   assert.equal(await name.inputValue(), "Reviewer 2");
   const posting = dialog.getByLabel("Post the review on GitHub");
-  assert(await posting.isChecked());
+  // Nothing of a new bot goes out before the owner says so.
+  assert.equal(await posting.isChecked(), false);
+  await posting.check();
   await dialog.getByText("sample-owner will post the comments").waitFor();
   await field("Kind").selectOption("challenger");
   assert.equal(await posting.count(), 0);
@@ -86,7 +89,7 @@ await proveDemo(async (demo) => {
   await name.fill("Builder");
   await button("Save bot").click();
   const agents = map.locator(".row.agent");
-  const started = agents.filter({ hasText: /Codex.*· Implementer/s });
+  const started = agents.filter({ hasText: /codex.*· Implementer/s });
   await started.getByText("Builder", { exact: true }).waitFor();
   await views("agents", map, agents);
   await started.click();
@@ -128,7 +131,11 @@ await proveDemo(async (demo) => {
     .getByText(/Codex · Codex demo · low/)
     .nth(1)
     .waitFor();
-  await map.getByText("sample-owner will post the comments").nth(1).waitFor();
+  // They post nothing until the owner says so.
+  await map
+    .getByText("It posts no comment. You can change that in its settings.")
+    .nth(1)
+    .waitFor();
   await views("suggested", map);
   // On a large screen too, the Architect is under the Reviewer.
   await page.setViewportSize({ width: 1920, height: 1000 });
@@ -228,7 +235,7 @@ await proveDemo(async (demo) => {
   await says(
     "Use the product, try each success criterion and report what fails, without editing code.",
   );
-  assert(await posting.isChecked());
+  assert.equal(await posting.isChecked(), false);
   await hint.waitFor();
   await later(page.locator(".toast"), { state: "hidden" });
   await views("test-form", dialog);
@@ -418,6 +425,7 @@ await prove(async (tools) => {
       server.bots = [...server.bots, ...body.bots];
       return route.fulfill({ json: { ok: true } });
     }
+    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (pathname === "/api/models")
       return route.fulfill({ json: server.models });
     if (pathname === "/api/accounts")
@@ -584,7 +592,7 @@ await prove(async (tools) => {
   await says(server.refused);
   server.refused = undefined;
   await button("Create bot").click();
-  await setup.getByText(/^Paseo · Claude Code/).waitFor();
+  await setup.getByText(/^Paseo · Claude/).waitFor();
   assert(await mate("Coder").isChecked());
   assert.equal(await notes.inputValue(), "Mine");
   await launch.click({ trial: true });

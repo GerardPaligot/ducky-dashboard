@@ -157,11 +157,11 @@ export function createStarts(
     const reason = off(sourceId);
     if (reason) return wait(step, reason, true);
     // It keeps its rank until it starts.
-    const queue = ({ account, by, note }: Held): Waiting => ({
+    const queue = ({ account, by, note, tool }: Held): Waiting => ({
       ...hold(note),
       queue: {
         since: queueAt(run, step)?.since ?? new Date().toISOString(),
-        ...{ by, account },
+        ...{ by, account, tool },
       },
     });
     const place = { id: requestId, launcher, ...{ owner: run.id, sourceId } };
@@ -220,6 +220,8 @@ export function createStarts(
       // It is missing once an origin was added again.
       if ([noDefaultBranch(), noDefaultBranch(false)].some((e) => e === error))
         return wait(step, error, true);
+      // Only the owner ends it. It is tried again each minute.
+      if ("confirm" in body && body.confirm) return wait(step, error, true);
       if (isLimited()) return hold(unchecked());
       return status === 502 ? hold(error) : stop(step, error);
     } catch (error) {

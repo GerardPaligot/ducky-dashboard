@@ -10,7 +10,6 @@ import {
 } from "../../server/sources/cache.ts";
 import { Paused, unlessPaused } from "../../server/sources/gate.ts";
 import {
-  NotThere,
   type Adapter,
   type CodeReads,
   type Linked,
@@ -30,6 +29,7 @@ import {
   findIssue,
   isMine,
   issueAnswer,
+  issueNotThere,
   listIssues,
   listProblem,
   openLimit,
@@ -40,6 +40,7 @@ import {
 import { readEnded, readMerged, readMergedTimes } from "./merged.ts";
 import { readPersonComments } from "./person-comments.ts";
 import { createMerges, whyRefused } from "./merges.ts";
+import { readOrigin } from "./origin.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { createGitHubLimits } from "./limits.ts";
 import { createPulls, openPull, type Marks } from "./pulls.ts";
@@ -235,6 +236,8 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     else beside.forget(id);
   }
 
+  const origin = (id: string) => readOrigin(readIssue, id, me);
+
   const tasks: TasksReads = {
     async list({ repository }, late) {
       const [{ rows, partial }, login] = await Promise.all([
@@ -289,13 +292,10 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     },
     async detail(id) {
       const [issue, login] = await Promise.all([
-        findIssue(readIssue, id, true),
+        findIssue(readIssue, id),
         me().catch(() => undefined),
       ]);
-      if (!issue)
-        throw new NotThere(
-          "This issue is not on GitHub, or your account cannot see it.",
-        );
+      if (!issue) throw issueNotThere();
       return {
         ...toTask(issue, homeOf(id), login),
         digest: issueDigest(issue.title, issue.body),
@@ -311,6 +311,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       );
     },
     wrote: writers.wroteIssue,
+    origin,
     settle,
     completes: createClosings(readIssue),
     kept: {

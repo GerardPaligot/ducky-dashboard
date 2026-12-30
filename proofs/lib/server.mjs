@@ -1,5 +1,6 @@
 import { withServices } from "../../shared/services.ts";
 import { bot } from "./bots.mjs";
+import { toolList } from "./tools.mjs";
 
 // Answers for a page outside the demo. A proof can change what they hold, and the
 // page reads it with its next request.
@@ -49,6 +50,8 @@ export async function answerOverview(page) {
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
+    if (req.url().includes("/api/tools?"))
+      return route.fulfill({ json: toolList });
     if (req.url().includes("/api/models?"))
       return route.fulfill({
         json: [
@@ -206,6 +209,7 @@ export async function answerTask(page) {
         },
       });
     }
+    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (pathname === "/api/models") return route.fulfill({ json: [] });
     if (pathname === "/api/stacks")
       return route.fulfill({ json: { can: true } });

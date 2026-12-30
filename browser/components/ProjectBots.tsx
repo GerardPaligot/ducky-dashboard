@@ -27,7 +27,6 @@ import {
 import { BotState, setupKey } from "./BotState.tsx";
 import { MergedBots } from "./MergedBots.tsx";
 import { BotPicture, BotTag } from "./BotTag.tsx";
-import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { Reviewers } from "./Reviewers.tsx";
 import { estimate } from "./TaskCosts.tsx";
@@ -197,7 +196,6 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
   const reviewer = useSuggested(project, "reviewer");
   const architect = useSuggested(project, "architect");
   const posts = hasCode(project);
-  const commenting = useCommenter(project.id, posts);
   const all = [implementer, reviewer, architect];
   const change = useBotChange(() => report("Three bots created"));
   const bots = all.flatMap(({ bot }) => (bot ? [bot] : []));
@@ -223,7 +221,11 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
             {(choice.problem || choice.changed) && (
               <AgentFields choice={choice} />
             )}
-            {posts && canReview(kind) && <CommenterNote {...commenting} />}
+            {posts && canReview(kind) && (
+              <small className="block">
+                It posts no comment. You can change that in its settings.
+              </small>
+            )}
           </fieldset>
         ))}
       </div>
@@ -263,7 +265,8 @@ function useSuggested(project: DuckyProject, kind: KindId) {
           ...look,
           kind,
           settings: { ...choice.value, account: account.id },
-          comments: canReview(kind),
+          // Others can read them, so the owner turns them on.
+          comments: false,
         }
       : undefined;
   return { kind, look, choice, bot };

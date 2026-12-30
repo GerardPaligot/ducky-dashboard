@@ -16,7 +16,11 @@ import { type ServiceStatus } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
+import { toolItem } from "../../shared/tool-names.ts";
+import { toolEntries } from "./missingTools.ts";
 import { needs, waitsSince, type Needs } from "./needs.ts";
+import { needsOf } from "./stage-now.ts";
+import { subjectOf } from "./stage-subject.ts";
 import {
   branchEntry,
   key,
@@ -354,6 +358,64 @@ test("Each kind of item has its own time", () => {
   assert.equal(plan("running"), undefined);
 });
 
+test("A missing tool is one card for each tool, which two projects share, and is in no task", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const note = "Orca does not have Sample now.";
+  const queue = (provider: string, hour: number) => ({
+    ...{ ahead: 0, since: `2026-01-02T0${hour}:00:00.000Z` },
+    tool: { orchestrator: "orca" as const, provider },
+  });
+  const run = (n: number, projectId: string, waits: object) =>
+    ({
+      ...{ id: id(n), projectId, taskId: String(n), title: "Task " + n },
+      ...{ createdAt: at, next: {}, steps: [] },
+      state: { kind: "waiting", step: "start", note, ...waits },
+    }) as unknown as ShownRun;
+  const task = { id: "1", title: "Task 1", url: "" };
+  const data = world(
+    { plants: { tasks: [task] }, trees: {} },
+    {
+      workflows: {
+        ...{ paused: false, saved: [] },
+        runs: [
+          run(1, "plants", { queue: queue("sample", 5) }),
+          run(2, "trees", { queue: queue("sample", 4) }),
+          run(3, "trees", { queue: queue("other", 6) }),
+          run(4, "trees", {}),
+        ],
+      },
+      garden: {
+        ...{ cleanups: [], starts: [] },
+        looks: [
+          {
+            ...{ id: id(5), projectId: "plants", createdAt: at, pulls: [] },
+            state: { kind: "waiting", note, queue: queue("sample", 7) },
+          },
+        ],
+      },
+    },
+  );
+  assert.deepEqual(short(data), [
+    ["plants+trees", 1, ["Sample"]],
+    ["trees", 2, ["Other"]],
+  ]);
+  const [entry] = toolEntries(data);
+  assert.equal(key(entry), toolItem(entry.value.tool));
+  const { detail, items, since } = entry.value;
+  assert.deepEqual(
+    [detail, since, items.map((i) => i.title)],
+    [
+      ...[note, queue("sample", 4).since],
+      ["Task 2", "Task 1", "Look for what to clean"],
+    ],
+  );
+  const item = { entry, reason: "Tool missing", tone: "waiting" };
+  assert.equal(waitsSince(item, data), since);
+  // The line of its own workflow says it there.
+  const from = { view: data, overview: data, busy: new Set<string>() };
+  assert.deepEqual(needsOf(subjectOf({ task }, { ...from, pulls: [] })), []);
+});
+
 test("The overview gets only what can matter of the pull requests and tasks of other people", () => {
   const calm = { mine: false, ci: "passed" } as const;
   const first = pull("plants", 1, { ...calm, isCrossRepository: false });
@@ -412,4 +474,24 @@ test("What an agent left on a pull request is said once, also when its project l
   const { groups, outside } = needs(data);
   assert.deepEqual(titles(groups.flatMap((g) => g.items)), ["Change 1"]);
   assert.deepEqual(titles(outside), ["Task free", "Change 2"]);
+});
+
+test("a task of somebody else that waits for the confirmation is in its project", () => {
+  const task = { ...{ id: "example/app#7", title: "Add a clock", url: "" } };
+  const { id: taskId, title } = task;
+  const data = world(
+    { app: { tasks: [{ ...task, author: "eve", outside: {} }] } },
+    {
+      outside: {
+        confirmed: [],
+        asked: [{ taskId, title, author: "eve", at }],
+      },
+    },
+  );
+  const { count, groups } = needs(data);
+  assert.equal(count, 1);
+  assert.deepEqual(
+    groups.flatMap((g) => g.items.map((i) => i.reason)),
+    ["Confirm its text"],
+  );
 });

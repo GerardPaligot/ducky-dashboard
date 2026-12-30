@@ -20,6 +20,7 @@ import { openLessons } from "./lessons.ts";
 import { openLimits } from "./limits.ts";
 import { openLocal } from "./local.ts";
 import { openMerges } from "./merges.ts";
+import { openOutside } from "./outside.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
@@ -33,6 +34,7 @@ import { openScreenshots } from "./screenshots.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
 import { openTeam } from "./team.ts";
+import { openToolList } from "./tool-list.ts";
 import { openTools } from "./tools.ts";
 import { openWorkflows } from "./workflows.ts";
 import { openWritten } from "./written.ts";
@@ -64,6 +66,7 @@ export function openStores(dbPath?: string) {
     limits: openLimits(path),
     local: openLocal(path),
     merges: openMerges(path),
+    outside: openOutside(path),
     plans: openPlans(path),
     progress: openProgress(path),
     projects: openProjects(path),
@@ -77,6 +80,7 @@ export function openStores(dbPath?: string) {
     stars: openStars(path),
     talks: openTalks(path),
     team: openTeam(path),
+    toolList: openToolList(path),
     tools: openTools(path),
     workflows: openWorkflows(path),
     written: openWritten(path),

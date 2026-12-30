@@ -21,9 +21,11 @@ import { finishPush } from "./conflicts.ts";
 import { applyClean, checkClean } from "./garden.ts";
 import { checkRepair, finishRepair } from "./health.ts";
 import { apply, checkApply } from "./lessons.ts";
+import { checkOutside } from "./outside.ts";
 import { pullOf } from "./pulls.ts";
 
-const models: Record<Provider, LaunchModel[]> = {
+// Another tool gives no list.
+const models: Partial<Record<Provider, LaunchModel[]>> = {
   codex: [
     {
       id: "demo-codex",
@@ -139,12 +141,13 @@ export const launch: Route[] = [
   {
     method: "GET",
     path: "/api/models",
-    answer: ({ query }) => models[query.get("provider") as Provider],
+    answer: ({ query }) => models[query.get("provider")!] ?? [],
   },
   {
     method: "POST",
     path: "/api/launch",
     answer({ value }: Call<ApprovedLaunch>) {
+      checkOutside(value);
       if (value.repair) checkRepair(value);
       // The accepted lines of the principles start as the rules of the reviews do.
       const ofCompass = !!value.lessons && isCompass(value.lessons);

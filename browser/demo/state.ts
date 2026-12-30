@@ -27,8 +27,10 @@ import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as songs from "./data/reviews.ts";
+import * as written from "./data/outside.ts";
 import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
+import * as added from "./data/tools.ts";
 import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
@@ -39,6 +41,7 @@ let data = team.withFollowers({
     ...checked.activity,
     ...ended.activity,
     ...limited.activity,
+    ...added.activity,
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
   agents: [
     ...agents,
@@ -52,6 +55,7 @@ let data = team.withFollowers({
     ...ended.agents,
     ...largest.agents,
     ...limited.agents,
+    ...added.agents,
     ...songs.agents,
     ...stacked.agents,
     ...parted.agents,
@@ -70,6 +74,7 @@ let data = team.withFollowers({
     ...ended.assignments,
     ...largest.assignments,
     ...limited.assignments,
+    ...added.assignments,
     ...songs.assignments,
     ...stacked.assignments,
     ...parted.assignments,
@@ -88,6 +93,7 @@ let data = team.withFollowers({
     ...songs.bots,
     ...parted.bots,
     ...alone.bots,
+    ...added.bots,
   ],
   completions: ended.completions,
   errors: {},
@@ -99,9 +105,10 @@ let data = team.withFollowers({
     ...recipes.limits,
     projects: [...recipes.limits.projects, team.limits],
   },
+  outside: { confirmed: [], asked: [] },
   plans: {
     ...plans!,
-    list: [...plans!.list, ...planned.plans, ...limited.plans],
+    list: [...plans!.list, ...planned.plans, ...limited.plans, ...added.plans],
   },
   points: [
     {
@@ -142,17 +149,20 @@ let data = team.withFollowers({
   tasks: [
     ...tasks,
     ...recipes.tasks,
+    written.task,
     ...planned.tasks,
     ...plants.tasks,
     ...checked.tasks,
     ...ended.tasks,
     ...largest.tasks,
     ...limited.tasks,
+    ...added.tasks,
     ...songs.tasks,
     ...stacked.tasks,
     ...parted.tasks,
     ...alone.tasks,
   ],
+  toolNames: added.toolNames,
   workflows: {
     saved: [
       ...recipes.workflows.saved,

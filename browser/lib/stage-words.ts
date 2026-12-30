@@ -17,6 +17,7 @@ import { below } from "../../shared/stacks.ts";
 import { mergerOf } from "../../shared/workflows-deciders.ts";
 import { runLabel } from "../../shared/workflows-words.ts";
 import { askedByDesigner, askedText } from "./blocked.ts";
+import { outsideOf, waitsBecause } from "./outside.ts";
 import { planSummary } from "./planned.ts";
 import { type Need, type Now } from "./stage-now.ts";
 import { isLanded, type Subject } from "./stage-subject.ts";
@@ -228,7 +229,11 @@ export function wordsOf(now: Now, subject: Subject, need?: Need): Words {
             text:
               now.state.kind === "ready"
                 ? "No agent works on it and nothing blocks it."
-                : undefined,
+                : now.state.kind === "text"
+                  ? waitsBecause(
+                      outsideOf(subject.task!, subject.overview) === "changed",
+                    )
+                  : undefined,
           }
         : {
             label: "Open",

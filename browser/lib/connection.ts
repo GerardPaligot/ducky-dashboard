@@ -1,5 +1,6 @@
 import { type z } from "zod";
 import { setWays } from "../../services/ways.ts";
+import { setToolNames } from "../../shared/tool-names.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
 import { answer } from "../demo/server.ts";
 
@@ -15,9 +16,12 @@ export const stored = (name: string) =>
 // Ducky answered that it did not do what the page asked.
 export class Refused extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // The task whose text the owner has to confirm first.
+  confirm?: string;
+  constructor(status: number, message: string, confirm?: string) {
     super(message);
     this.status = status;
+    this.confirm = confirm;
   }
 }
 
@@ -52,7 +56,9 @@ async function bodyOf(response: Response, failure: string) {
   });
   if (response.ok) return body;
   const reason = typeof body.error === "string" ? body.error : failure;
-  throw away ? new Unreachable(reason) : new Refused(response.status, reason);
+  throw away
+    ? new Unreachable(reason)
+    : new Refused(response.status, reason, body.confirm);
 }
 
 export async function read<Schema extends z.ZodType>(
@@ -80,6 +86,7 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
   setChecking("overview", data.refresh?.checking);
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
+  setToolNames(data.toolNames ?? {});
   return data;
 }
 

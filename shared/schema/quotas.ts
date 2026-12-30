@@ -26,7 +26,12 @@ export type AccountRef = z.infer<typeof accountRef>;
 // What an account used of its subscription, as its tool last said it.
 export const quota = accountRef.extend({
   at: z.iso.datetime(),
-  windows: z.array(quotaWindow).min(1),
+  // The limits of the whole account. `groups` has those of some models only. One of the two
+  // has a window.
+  windows: z.array(quotaWindow),
+  groups: z
+    .array(z.object({ name: text, windows: z.array(quotaWindow).min(1) }))
+    .optional(),
 });
 
 export type Quota = z.infer<typeof quota>;

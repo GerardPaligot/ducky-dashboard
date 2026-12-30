@@ -31,6 +31,7 @@ const tones: Record<ActivityKind, string> = {
   "result-ready": "waiting",
   "roadmap-attention": "waiting",
   "roadmap-proposed": "waiting",
+  "tool-missing": "waiting",
   "workflow-asks": "waiting",
   "workflow-merged": "passed",
   "workflow-ready": "passed",

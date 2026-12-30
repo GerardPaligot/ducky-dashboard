@@ -10,6 +10,7 @@ import { createContext } from "./context.ts";
 import { readPage } from "./files.ts";
 import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
+import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { Refusal } from "./refusal.ts";
 import { partOf } from "./ranges.ts";
 import { refuse, type Answer, type Call, type Picture } from "./route.ts";
@@ -148,17 +149,24 @@ export function createDucky(services: Services, publicOrigin?: string) {
       if ("content" in answer) await give(answer);
       else await json(answer);
     } catch (error) {
-      await json(
-        error instanceof Refusal
-          ? refuse(error.status, error.message)
-          : refuse(
-              502,
-              call?.failure ??
-                (req.method === "POST"
-                  ? unconfirmed()
-                  : "Refresh the dashboard to retry."),
-            ),
-      );
+      if (!(error instanceof Refusal))
+        return await json(
+          refuse(
+            502,
+            call?.failure ??
+              (req.method === "POST"
+                ? unconfirmed()
+                : "Refresh the dashboard to retry."),
+          ),
+        );
+      await json({
+        status: error.status,
+        body: {
+          error: error.message,
+          // The page opens the text of this task.
+          confirm: error instanceof NotConfirmed ? error.taskId : undefined,
+        },
+      });
     } finally {
       release?.();
     }
