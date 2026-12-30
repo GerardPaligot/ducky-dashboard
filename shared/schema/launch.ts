@@ -51,7 +51,11 @@ export const instructionLimit = { project: 4096, global: 8192 };
 
 // One with a task that only Ducky has holds its text too, with a quote before each line. A
 // text of only empty lines is three times as long there.
-export const promptLimit = { project: 9216, global: 10_240, written: 22_016 };
+// `chat` has room for the longest instructions and the longest question.
+export const promptLimit = {
+  ...{ project: 9216, global: 10_240 },
+  ...{ chat: 18_432, written: 22_016 },
+};
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
@@ -237,6 +241,9 @@ export const assignment = z.object({
   kinds: z.literal(true).optional(),
   // The parts that its agent was asked to review, only for an Architect.
   parts: z.array(part).optional(),
+  // Only for a conversation of a project: the hash of what the owner wrote, so that the same
+  // words never arrive twice.
+  said: text.optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

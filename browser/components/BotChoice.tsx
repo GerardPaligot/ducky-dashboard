@@ -123,6 +123,16 @@ export type BotChoice = ReturnType<typeof useBotChoice>;
 export const detailsOf = ({ name, kind }: Pick<Bot, "name" | "kind">) =>
   name === kindOf(kind).name ? [] : [kindOf(kind).name];
 
+// One bot among others, for a choice without a setup.
+export const botCard = (
+  { id, name, picture, kind }: Bot,
+  checked: boolean,
+  pick: () => void,
+): Card => ({
+  ...{ id, name, picture, checked, pick },
+  details: detailsOf({ name, kind }),
+});
+
 // The cards of the bots that can do the work, and of the one that is chosen.
 export function botCards(
   { picked, name, kept, pick }: BotChoice,
