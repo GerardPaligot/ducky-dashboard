@@ -58,6 +58,8 @@ export interface Located {
   missing: string[];
   // Their folder could not be listed, so there can be more to read.
   unlisted?: true;
+  // Ducky cannot read the files of this tool.
+  unknown?: true;
 }
 
 // Small enough that the other work of the server goes on between two of them.
@@ -149,90 +151,94 @@ interface Format {
   ): RecordMessage | RecordCompaction | undefined;
 }
 
-const formats: Record<Provider, Format> = {
-  claude: {
-    markers: [
-      Buffer.from('"type":"assistant"'),
-      Buffer.from('"subtype":"compact_boundary"'),
-    ],
-    read(line, { inside }) {
-      if (line.type === "system" && line.subtype === "compact_boundary") {
-        if (inside) return;
-        const { uuid: id, timestamp: at } = claudeCompaction.parse(line);
-        return { id, at };
-      }
-      if (line.type !== "assistant") return;
-      const { timestamp: at, message } = claudeLine.parse(line);
-      const { id, model, usage } = message;
-      // Claude Code wrote this one itself, such as an error.
-      if (model === "<synthetic>") return;
-      const written = usage.cache_creation_input_tokens ?? 0;
-      const cacheWriteLong = Math.min(
-        usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-        written,
-      );
-      return {
-        ...{ id, inside, model, at },
-        input: usage.input_tokens,
-        output: usage.output_tokens,
-        cacheRead: usage.cache_read_input_tokens ?? 0,
-        cacheWrite: written - cacheWriteLong,
-        cacheWriteLong,
-        fast: usage.speed === "fast" || undefined,
-      };
-    },
-  },
-  codex: {
-    markers: [
-      Buffer.from('"type":"turn_context"'),
-      Buffer.from('"type":"thread_settings_applied"'),
-      Buffer.from('"type":"token_count"'),
-      // Codex also writes an event about it, which would count it twice.
-      Buffer.from('"type":"compacted"'),
-    ],
-    read(line, { key, inside, start = 0 }, state) {
-      if (line.type === "turn_context") {
-        state.model = codexModel.parse(line.payload).model;
-        return;
-      }
-      if (line.type === "compacted") {
-        if (inside) return;
-        const { timestamp: at } = codexCompaction.parse(line);
-        return { id: `${key}:${at}`, at };
-      }
-      if (line.type !== "event_msg") return;
-      if (line.payload?.type === "thread_settings_applied") {
-        const { thread_settings } = codexSettings.parse(line).payload;
-        const { service_tier: tier } = thread_settings;
-        state.fast = (!!tier && tier !== "default") || undefined;
-        return;
-      }
-      if (line.payload?.type !== "token_count") return;
-      const {
-        timestamp: at,
-        ordinal = start,
-        payload,
-      } = codexCount.parse(line);
-      if (!payload.info || ordinal < start) return;
-      const { last_token_usage: last, total_token_usage: total } = payload.info;
-      const cacheRead = last.cached_input_tokens;
-      const cacheWrite = last.cache_write_input_tokens;
-      const input = last.input_tokens - cacheRead - cacheWrite;
-      if (input < 0) throw Error("Unknown format");
-      // Codex can write the same total again, and then with nothing used.
-      if (!last.input_tokens && !last.output_tokens) return;
-      return {
-        // The total only grows, so it names the request.
-        id: `${key}:${total.total_tokens}`,
-        ...{ inside, at, input, cacheRead, cacheWrite, cacheWriteLong: 0 },
-        // Without a name, it has no price.
-        model: state.model ?? "unknown",
-        output: last.output_tokens,
-        fast: state.fast,
-      };
-    },
+const claude: Format = {
+  markers: [
+    Buffer.from('"type":"assistant"'),
+    Buffer.from('"subtype":"compact_boundary"'),
+  ],
+  read(line, { inside }) {
+    if (line.type === "system" && line.subtype === "compact_boundary") {
+      if (inside) return;
+      const { uuid: id, timestamp: at } = claudeCompaction.parse(line);
+      return { id, at };
+    }
+    if (line.type !== "assistant") return;
+    const { timestamp: at, message } = claudeLine.parse(line);
+    const { id, model, usage } = message;
+    // Claude Code wrote this one itself, such as an error.
+    if (model === "<synthetic>") return;
+    const written = usage.cache_creation_input_tokens ?? 0;
+    const cacheWriteLong = Math.min(
+      usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+      written,
+    );
+    return {
+      ...{ id, inside, model, at },
+      input: usage.input_tokens,
+      output: usage.output_tokens,
+      cacheRead: usage.cache_read_input_tokens ?? 0,
+      cacheWrite: written - cacheWriteLong,
+      cacheWriteLong,
+      fast: usage.speed === "fast" || undefined,
+    };
   },
 };
+
+const codex: Format = {
+  markers: [
+    Buffer.from('"type":"turn_context"'),
+    Buffer.from('"type":"thread_settings_applied"'),
+    Buffer.from('"type":"token_count"'),
+    // Codex also writes an event about it, which would count it twice.
+    Buffer.from('"type":"compacted"'),
+  ],
+  read(line, { key, inside, start = 0 }, state) {
+    if (line.type === "turn_context") {
+      state.model = codexModel.parse(line.payload).model;
+      return;
+    }
+    if (line.type === "compacted") {
+      if (inside) return;
+      const { timestamp: at } = codexCompaction.parse(line);
+      return { id: `${key}:${at}`, at };
+    }
+    if (line.type !== "event_msg") return;
+    if (line.payload?.type === "thread_settings_applied") {
+      const { thread_settings } = codexSettings.parse(line).payload;
+      const { service_tier: tier } = thread_settings;
+      state.fast = (!!tier && tier !== "default") || undefined;
+      return;
+    }
+    if (line.payload?.type !== "token_count") return;
+    const { timestamp: at, ordinal = start, payload } = codexCount.parse(line);
+    if (!payload.info || ordinal < start) return;
+    const { last_token_usage: last, total_token_usage: total } = payload.info;
+    const cacheRead = last.cached_input_tokens;
+    const cacheWrite = last.cache_write_input_tokens;
+    const input = last.input_tokens - cacheRead - cacheWrite;
+    if (input < 0) throw Error("Unknown format");
+    // Codex can write the same total again, and then with nothing used.
+    if (!last.input_tokens && !last.output_tokens) return;
+    return {
+      // The total only grows, so it names the request.
+      id: `${key}:${total.total_tokens}`,
+      ...{ inside, at, input, cacheRead, cacheWrite, cacheWriteLong: 0 },
+      // Without a name, it has no price.
+      model: state.model ?? "unknown",
+      output: last.output_tokens,
+      fast: state.fast,
+    };
+  },
+};
+
+// Another tool has no entry, so what its agents used is unknown.
+const formats = new Map<Provider, Format>([
+  ["claude", claude],
+  ["codex", codex],
+]);
+
+// Without it, no conversation of the tool has to be found.
+export const hasFormat = (tool: Provider) => formats.has(tool);
 
 // The lines that have one of the markers, in their order. The chunk ends with a line.
 function* linesWith(chunk: Buffer, markers: Buffer[]) {
@@ -367,6 +373,30 @@ export function openRecords(home = homedir()) {
     );
   }
 
+  // The files of these conversations, by the tool that wrote them.
+  const searches = new Map<
+    Provider,
+    (folder: string, wanted: string[]) => Promise<Map<string, RecordFile[]>>
+  >([
+    [
+      "claude",
+      async (folder, wanted) => {
+        const files = new Map<string, RecordFile[]>();
+        const sessions = await claudeSessions(folder);
+        await inBatches(
+          wanted.filter((id) => sessions.has(id)),
+          async (id) =>
+            void files.set(id, await claudeFiles(id, sessions.get(id)!)),
+        );
+        return files;
+      },
+    ],
+    [
+      "codex",
+      async (folder, wanted) => codexFiles(wanted, await codexThreads(folder)),
+    ],
+  ]);
+
   return {
     // The files of each agent, with those of the agents that it started itself.
     async locate(records: AgentRecord[]): Promise<Map<AgentRecord, Located>> {
@@ -378,22 +408,12 @@ export function openRecords(home = homedir()) {
       for (const [group, records] of groups) {
         const [{ provider }] = records;
         const folder = group.slice(provider.length + 1);
-        const wanted = records.flatMap((r) => r.sessions);
-        const files = new Map<string, RecordFile[]>();
+        const search = searches.get(provider);
+        let files = new Map<string, RecordFile[]>();
         let unlisted: true | undefined;
         try {
-          if (provider === "codex") {
-            const threads = await codexThreads(folder);
-            for (const [id, found] of await codexFiles(wanted, threads))
-              files.set(id, found);
-          } else {
-            const sessions = await claudeSessions(folder);
-            await inBatches(
-              wanted.filter((id) => sessions.has(id)),
-              async (id) =>
-                void files.set(id, await claudeFiles(id, sessions.get(id)!)),
-            );
-          }
+          const wanted = records.flatMap((r) => r.sessions);
+          if (search) files = await search(folder, wanted);
         } catch {
           unlisted = true;
         }
@@ -402,6 +422,7 @@ export function openRecords(home = homedir()) {
             files: record.sessions.flatMap((id) => files.get(id) ?? []),
             missing: record.sessions.filter((id) => !files.has(id)),
             unlisted,
+            unknown: !search || undefined,
           });
       }
       return located;
@@ -417,7 +438,7 @@ export function openRecords(home = homedir()) {
       const before = file.inside || known?.compactions ? known : undefined;
       const found = await stat(file.path).catch(orNothing(undefined));
       if (!found || found.size === before?.offset) return;
-      const { markers, read } = formats[file.provider];
+      const { markers, read } = formats.get(file.provider)!;
       // One that is smaller was cut or written again.
       const state: ReadState =
         before && before.offset < found.size

@@ -8,7 +8,8 @@ import {
   type Version,
 } from "../../shared/schema/bug-tests.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { amountText, timeText } from "../lib/results.ts";
@@ -33,7 +34,7 @@ const setupOf = ({
 }: Version) =>
   [
     orchestratorNames[orchestrator],
-    providerNames[provider],
+    toolName({ orchestrator, provider }),
     model ?? "Default model",
     reasoning ?? "Default reasoning",
   ].join(" · ");

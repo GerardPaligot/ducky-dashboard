@@ -14,7 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileBlank } from "../shared/designs.ts";
 import { launchBranch } from "../shared/launch.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 
 for (const tool of ["paseo", "orca"] as const)
   test(`A task starts with a design in ${tool}, and its approval starts the builder in the same worktree`, async (t) => {

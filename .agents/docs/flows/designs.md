@@ -57,7 +57,7 @@ A step of a plan asks `holds` too. The end of a builder that cannot use its desi
 | Changes that the Chief of Staff asks for                        | 2                                     | It approves or asks the owner           | `changeLimit` in `shared/approval.ts`                     |
 | A design that cannot work                                       | 2 returns                             | The owner answers the builder           | `returnLimit`, there                                      |
 
-`hold.since` and `waits.since` say since when something holds the design back. Neither has one while the owner has to act, for a pause, or for an account that waits for its reset. The rules of the time are those of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit). A design that needs the owner because of a time goes on by itself if its agent ends later.
+`hold.since` and `waits.since` say since when something holds the design back. Neither has one while the owner has to act, for a pause, for an account that waits for its reset, or for a [missing tool](launch.md#the-tool). The rules of the time are those of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit). A design that needs the owner because of a time goes on by itself if its agent ends later.
 
 ## An older release
 

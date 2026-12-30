@@ -110,6 +110,7 @@ export async function launch(
   let account: string | undefined;
   if (!existingAgentId) {
     const chosen = await chooseAccount(
+      services.tools,
       orchestrator,
       projects,
       project.sourceId,

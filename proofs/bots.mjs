@@ -7,6 +7,7 @@ import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // The demo has a project with a bot of each kind, and one without.
 await proveDemo(async (demo) => {
@@ -88,7 +89,7 @@ await proveDemo(async (demo) => {
   await name.fill("Builder");
   await button("Save bot").click();
   const agents = map.locator(".row.agent");
-  const started = agents.filter({ hasText: /Codex.*· Implementer/s });
+  const started = agents.filter({ hasText: /codex.*· Implementer/s });
   await started.getByText("Builder", { exact: true }).waitFor();
   await views("agents", map, agents);
   await started.click();
@@ -424,6 +425,7 @@ await prove(async (tools) => {
       server.bots = [...server.bots, ...body.bots];
       return route.fulfill({ json: { ok: true } });
     }
+    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (pathname === "/api/models")
       return route.fulfill({ json: server.models });
     if (pathname === "/api/accounts")
@@ -590,7 +592,7 @@ await prove(async (tools) => {
   await says(server.refused);
   server.refused = undefined;
   await button("Create bot").click();
-  await setup.getByText(/^Paseo · Claude Code/).waitFor();
+  await setup.getByText(/^Paseo · Claude/).waitFor();
   assert(await mate("Coder").isChecked());
   assert.equal(await notes.inputValue(), "Mine");
   await launch.click({ trial: true });

@@ -9,7 +9,7 @@ import { createOutside } from "./outside.ts";
 import { written } from "./outside.fixture.ts";
 import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 import { type Stores } from "./storage/index.ts";
 import { openOutside } from "./storage/outside.ts";
 

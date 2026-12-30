@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { approvedPart, unfilled } from "./workflows.fixture.ts";
 import { folder } from "../testing/folder.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
@@ -22,12 +22,12 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import {
-  NotStarted,
   type InventoryAgent,
   type LaunchInput,
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { type Message } from "./push.ts";
+import { NotStarted } from "./refusal.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { backUp, restore } from "./storage/backups.ts";
@@ -129,6 +129,7 @@ async function world(
         busy: [],
       };
     },
+    tools: usualTools,
     accounts: async () => [
       {
         id: "codex",

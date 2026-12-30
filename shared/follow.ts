@@ -32,7 +32,8 @@ import {
   type TeamLink,
   type TeamRequest,
 } from "./schema/team.ts";
-import { orchestratorNames, providerNames } from "./schema/tools.ts";
+import { orchestratorNames } from "./schema/tools.ts";
+import { toolName } from "./tool-names.ts";
 import {
   author,
   type TriggerId,
@@ -160,11 +161,7 @@ export function botDifferences(a: Bot, b: Bot, stays = false): Difference[] {
       orchestratorNames[from.orchestrator],
       orchestratorNames[to.orchestrator],
     ),
-    ...only(
-      "Provider",
-      providerNames[from.provider],
-      providerNames[to.provider],
-    ),
+    ...only("Provider", toolName(from), toolName(to)),
     // Its ID says nothing to the owner, and only `/api/accounts` gives its name.
     ...text("Account", from.account, to.account),
     ...only("Model", from.model ?? "Default", to.model ?? "Default"),

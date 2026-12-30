@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { NotStarted, type Orchestrator } from "./orchestrators/index.ts";
+import { type Orchestrator } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 
 // The keys that no tool got yet.
 const fresh = new Set<string>();

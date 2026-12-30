@@ -44,7 +44,7 @@ Without this file, Ducky uses its defaults. For Asana, that is the public comman
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
 - **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky only reads and drives the local Orca, not paired environments or SSH hosts.
-- **Both**. Configure Codex or Claude Code with the dstack skills on your approved account.
+- **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. Some uses of a bot start with a dstack skill, which only Claude and Codex can have, so install these skills there.
 - **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
 - **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
 
@@ -93,9 +93,39 @@ Orca agents lack some features.
 
 Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky/` branch.
 
+## Choose a tool
+
+A bot can run in every tool that Paseo or Orca can start with a chat. The field **Provider** lists the tools that the chosen orchestrator has now. Ducky has no list of its own, so a tool that you install or turn on there is in the field at the next read, at most a minute later.
+
+Ducky needs four things from a tool, through Paseo or Orca:
+
+- start a conversation,
+- know when its turn ends,
+- read its answer,
+- send it another message.
+
+The rest can stay unknown:
+
+- **The accounts.** If Orca does not list the accounts of a tool, Ducky uses the active one and says so.
+- **The models.** Without a list of models, the agent starts with the default model of the tool.
+- **The use of the account.** **Settings** then says **Unknown**, and [nothing waits for this account](#wait-for-an-account-that-is-almost-used).
+- **The cost.** Ducky can only read the records of Claude and Codex. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
+
+Some uses start with a dstack skill, such as **Write the code**. A tool that does not have these skills cannot do them. The form says it and does not start. You can still save the bot, and give it a use without a skill.
+
+A tool that cannot start is off in the field, with the reason below it. For example, Orca can only open some tools in a terminal, and Ducky cannot read an answer there. Ducky learns this when Orca refuses a start or opens a terminal. In the second case, the task says that Orca opened a terminal. Look at the agent there. Ducky never starts a second one for it. After you changed something there, such as an update of the tool, select **Check again** below the reason.
+
+### When a tool is missing
+
+You can remove a tool from Orca or Paseo while a bot still uses it. A start by a click is then refused, with the reason. What Ducky starts by itself waits: the planned agents, the workflows and the plans. It takes no place from the others, and this time does not count in its 14 days.
+
+[**Needs you**](#see-what-needs-you) then has one card for each tool, with the reason **Tool missing**. Open it to see what waits. Install the tool or turn it on, then select **Check again**. The work goes on by itself. Ducky never takes another tool by itself. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants), with **Sample Old**.
+
+If Paseo or Orca does not answer, Ducky does not know which tools it has, and does not say that one is missing.
+
 ## Choose an account
 
-When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Run with dstack** show an **Account** field under **Details**. It lists the accounts of Claude Code or Codex with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
+When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Run with dstack** show an **Account** field under **Details**. It lists the accounts of the provider, with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
 
 - **Set as project default** keeps the account for this checkout, tool and provider. It is stored on the Mac, so every device starts with it. Links to the same checkout share it.
 - Without a default, choose an account before you launch. If the default account was removed or signed out, **Details** opens by itself, says so and waits for your choice.
@@ -298,6 +328,8 @@ The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are
 The [principles and goals](#principles-and-goals) of a project are in both places too: while proposals or questions wait for you, until you apply or close them, and when their agent stopped.
 
 So are the [cleanups](#decide-about-each-cleanup) that a Gardener found, until you decided about each one, and a look of it that stopped. Select the line to open the panel **Cleanups**.
+
+A [tool that is missing](#when-a-tool-is-missing) is there once for each project where work waits for it. If several projects wait for the same one, their shared group has it.
 
 A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
 
@@ -715,7 +747,7 @@ A design needs you, and says why, in these cases:
 - Ducky cannot check the design for 4 hours.
 - A start or a message waits for a [free place](#choose-how-many-agents-run-at-the-same-time) for 24 hours.
 
-The time that waits for you does not count. The same is true for a pause, for **Start planned agents** and for [an account](#wait-for-an-account-that-is-almost-used). If the bot that writes the design ends later, the design goes on by itself.
+The time that waits for you does not count. The same is true for a pause, for **Start planned agents**, for [an account](#wait-for-an-account-that-is-almost-used) and for [a missing tool](#when-a-tool-is-missing). If the bot that writes the design ends later, the design goes on by itself.
 
 ### Ask for a second opinion
 
@@ -878,7 +910,7 @@ The [sample project](http://127.0.0.1:4179/?demo#projects/browser/tasks/1004) ha
 
 If the task, the pull request, the [approved design](#start-a-task-with-a-design) or the instructions name a design, for example in Figma, the agent opens it and compares the change with it. It opens only this design, and changes and comments nothing there.
 
-**The design tool is connected in the agent, not in Ducky.** Connect it in Claude or Codex, for example with the MCP server of Figma, for the account that the bot uses. Ducky cannot see if it is there. Without a tool that can open the design, the agent compares with the app only. Its answer says which design it did not see, and why.
+**The design tool is connected in the agent, not in Ducky.** Connect it in the tool of the bot, such as Claude or Codex, for example with the MCP server of Figma, for the account that the bot uses. Ducky cannot see if it is there. Without a tool that can open the design, the agent compares with the app only. Its answer says which design it did not see, and why.
 
 If the design and the rest of the app do not agree, the answer of the agent says so, and you choose. It is not a finding for the author. A comment on GitHub has no image, address or text of a design that is not already public there.
 
@@ -1141,7 +1173,7 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
 - An agent that fails can first [start again or get an answer](#when-an-agent-fails), in the projects that allow it. Otherwise, the rules below apply.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
-- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The [final check](#end-with-a-final-check) and a fix of conflicts stop earlier: after 4 hours if their agent does not end or if Ducky cannot check it, and after 24 hours if they wait for a [free place](#choose-how-many-agents-run-at-the-same-time) or if GitHub does not answer. If GitHub stops answering while their agent works, they stop after 4 hours. The time that waits for you, for [an account](#wait-for-an-account-that-is-almost-used) or for **Start planned agents** does not count in the 4 and the 24 hours, and the time for an account does not count in the 14 days either. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The [final check](#end-with-a-final-check) and a fix of conflicts stop earlier: after 4 hours if their agent does not end or if Ducky cannot check it, and after 24 hours if they wait for a [free place](#choose-how-many-agents-run-at-the-same-time) or if GitHub does not answer. If GitHub stops answering while their agent works, they stop after 4 hours. The time that waits for you, for [an account](#wait-for-an-account-that-is-almost-used), for [a missing tool](#when-a-tool-is-missing) or for **Start planned agents** does not count in the 4 and the 24 hours, and the time for an account or a missing tool does not count in the 14 days either. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow**, under **More**, ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. A Guardian with [an older security problem](#what-is-never-public) still sends its own. **Dismiss**, in the same place, only takes a ready task out of **Needs you**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its step, which can then be on **Nobody**.
@@ -1465,17 +1497,18 @@ A task that waits says why, for example **2 of 2 agents are running in this proj
 
 An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents, the steps of a plan, the work on a design that starts without a click, the look of a [Gardener](#ask-for-a-look) after merges, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). Any other agent that you start with a click never waits.
 
-- **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. If the numbers are older than five minutes, the page says from when they are. If Paseo or Orca does not answer, the page says why.
+- **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. Some limits are only for some models. The page shows them apart, under the name that Paseo or Orca gives them. If the numbers are older than five minutes, the page says from when they are. If Paseo or Orca does not answer, the page says why.
 - **To change the limit**, choose **Wait once an account has used**, from 50% to 100%, or **Never**. It is 90% until you change it. A higher limit lets what waits go on at the next check, at most a minute later.
 - **In the form of a start**, **Details** shows the same numbers under the account. If the account reached your limit, the form warns you and says when the reset is. You can still start.
 
-A start that waits says which account and how much it used, for example **The Claude Code account in Paseo used 94% of its limit for the session**, and when it goes on, in the time zone of your device. **Change this limit** opens the setting. A reviewer that waits says **Waiting for the account**. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks), with **Show the plants in two languages** and **Keep a list of seeds**.
+A start that waits says which account and how much it used, for example **The Claude account in Paseo used 94% of its limit for the session**, and when it goes on, in the time zone of your device. **Change this limit** opens the setting. A reviewer that waits says **Waiting for the account**. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks), with **Show the plants in two languages** and **Keep a list of seeds**.
 
+- A limit for some models only holds back a start with one of these models. A start without a chosen model waits too, because it can use any of them. If an account has only limits of this kind and none is for the model of the start, the one that is used the most counts.
 - A start that waits for its account takes no place from the others. The wait can be long, so its time does not count in the 14 days of a workflow or of a planned agent.
 - When an account starts to hold back work, **Since you left** and the [notifications](#turn-on-notifications) say **Work waits for a subscription**, once until its reset. Open it to see what has waited the longest.
 - Ducky never takes another account by itself. To use another one, change the planned agent, or start it yourself with the other account.
 - An old number counts until its reset, also when the tool does not answer any more. After the reset it does not count, and the work goes on. Sometimes the tool does not say when the limit starts again, and the page says so. The number then counts for at most 5 hours for a session, 7 days for a week and 31 days for a month.
-- Some accounts have no number, because their tool does not give it, or does not say which account it is about. They are not in **Accounts**, and nothing waits for them.
+- Some accounts have no number, because their tool does not give it, or does not say which account it is about. In **Accounts**, those that a bot uses say **Unknown**, and nothing waits for them.
 
 ### Skip a reviewer that the change does not need
 
@@ -2141,7 +2174,7 @@ The context is everything that an agent sends to its model with one request: its
 
 ### What is counted
 
-Ducky reads the records that Claude Code and Codex keep on your Mac. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
+Ducky reads the records that Claude and Codex keep on your Mac. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
 
 - It counts the agents that Ducky started or sent a message to, and the agents that they started themselves.
 - An agent that worked on several tasks counts once. What it used belongs to the task of the last message that Ducky sent to it.
@@ -2150,7 +2183,7 @@ Ducky reads the records that Claude Code and Codex keep on your Mac. It stores t
 
 ### When something is missing
 
-- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
+- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it, or because Ducky does not know the records of this [tool](#choose-a-tool). It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
 - **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step, of a result or of one of the most expensive tasks says **At least** instead.
 

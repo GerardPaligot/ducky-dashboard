@@ -2,7 +2,7 @@ import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
 import { checkout } from "../fixture.ts";
 import { enable } from "../prepared.fixture.ts";
-import { fakeServices } from "../services.fixture.ts";
+import { fakeServices, usualTools } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { kinds } from "../../shared/schema/kinds.ts";
@@ -55,6 +55,7 @@ async function start(t: TestContext, dbPath: string) {
           agents: [],
           busy: [],
         }),
+        tools: usualTools,
         accounts: async () => [],
         models: async () => [],
         createWorkspace: () => Promise.reject(),

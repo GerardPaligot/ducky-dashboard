@@ -9,6 +9,7 @@ import { profiles } from "../shared/schema/profiles.ts";
 import { type Action } from "../shared/schema/runs.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolOff, usesTool, hasAgents } from "../shared/services.ts";
+import { lacksSkill } from "../shared/skills.ts";
 import { talkJob } from "../shared/talks.ts";
 import {
   taskRepository,
@@ -24,13 +25,15 @@ import { expectName, nameAgent } from "./launch-agents.ts";
 import { linkableSources, linkedProjects } from "./linked.ts";
 import { notInDucky, notListed, unknownProject } from "./messages.ts";
 import {
-  NotStarted,
   defaultBranch,
   sourceRef,
   type Catalog,
   noDefaultBranch,
 } from "./orchestrators/index.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
+import { NotStarted } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { explained } from "./tools.ts";
 
 // The checkout where a run from outside a project starts.
 export async function placeRun(
@@ -103,6 +106,8 @@ export async function startRun(
     return refuse(400, "Select a linked pull request from a project task.");
   if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))
     return refuse(400, "Enter instructions.");
+  const lacking = lacksSkill(run.profile, run);
+  if (lacking) return refuse(400, lacking);
   if (run.prompt !== globalPrompt(run))
     return refuse(409, "Review the updated prompt.");
   const digest = createHash("sha256").update(JSON.stringify(run)).digest("hex");
@@ -143,6 +148,7 @@ export async function startRun(
         )
       : undefined;
   const account = await chooseAccount(
+    services.tools,
     orchestrator,
     projects,
     current.project.id,
@@ -179,7 +185,7 @@ export async function startRun(
       }
     : undefined;
   if (record) projects.reserve(record, digest);
-  const { account: used, ...launched } = await orchestrator
+  const answer = await orchestrator
     .launch(
       ...([source, base, "ducky/global-" + run.requestId] as const),
       { ...run, account, name },
@@ -187,9 +193,18 @@ export async function startRun(
       run.taskId ? { taskIds: [run.taskId] } : { none: "a pull request alone" },
     )
     .catch((error) => {
-      if (error instanceof NotStarted) projects.release(run.requestId);
-      throw error;
+      services.tools?.learnFrom(run, error);
+      if (error instanceof OpenedTerminal) return error;
+      if (!(error instanceof NotStarted)) throw error;
+      projects.release(run.requestId);
+      throw explained(services.tools, run, error);
     });
+  if (answer instanceof OpenedTerminal) {
+    const { workspaceId } = answer;
+    if (record) projects.confirm({ ...record, workspaceId, terminal: true });
+    return ok({ id: run.requestId, terminal: true });
+  }
+  const { account: used, ...launched } = answer;
   const { agentId } = launched;
   projects.confirmGlobal(run.requestId, agentId);
   if (record) projects.confirm({ ...record, ...launched, status: "started" });

@@ -38,7 +38,8 @@ import { talkMessage } from "../shared/talks.ts";
 import { type KeyKind } from "./access.ts";
 import { withKeys } from "./keys.fixture.ts";
 import { aboutKeys, newKey, openKeyFiles } from "./keys.ts";
-import { NotStarted, type Orchestrator } from "./orchestrators/index.ts";
+import { type Orchestrator } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 import { leadWorld } from "./roadmaps.fixture.ts";
 import { automatic, world, type World } from "./workflows.fixture.ts";
 

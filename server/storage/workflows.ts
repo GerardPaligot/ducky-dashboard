@@ -1,3 +1,4 @@
+import { isHeldBack } from "../../shared/waiting.ts";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { reviewPlaceOf } from "../../shared/local.ts";
@@ -56,7 +57,7 @@ function moveOf({ dismissed, state }: Run): Pick<Move, "step" | "kind"> {
         ? "you"
         : ci
           ? "ci"
-          : queue?.by || queue?.account
+          : queue?.by || isHeldBack(queue)
             ? "place"
             : "none",
   };

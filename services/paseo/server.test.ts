@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { paseoProviders } from "../../server/fixture.ts";
 import { memory } from "../../server/repositories.fixture.ts";
 import { createPaseo, paseo } from "./server.ts";
 import { describeAgents, discover } from "../../server/orchestrators/index.ts";
@@ -539,15 +540,19 @@ test("Paseo gives the number of Codex only when there is one login", async () =>
     assert.deepEqual(await accountsOf(withUsage(logins, reports)), []);
 });
 
-test("Paseo's windows of one model are left out, and the time is that of the numbers", async () => {
+test("Paseo's windows of some models are groups, and the time is that of the numbers", async () => {
   const report = usage(
     "claude:me.org-a",
     [
       {},
       { id: "weekly", resetsAt: null },
       { id: "extra_usage_monthly", usedPct: 99.9 },
-      { id: "weekly_model_fable", usedPct: 100 },
-      { id: "limit:x:weekly", usedPct: 100 },
+      { id: "weekly_model_fable", label: "Weekly · Fable", usedPct: 100 },
+      { id: "limit:x:weekly", label: "Small · fast · Weekly", usedPct: 90 },
+      { id: "limit:x:five_hour", label: "Small · fast · 5h", usedPct: 80 },
+      { id: "limit:y:weekly", usedPct: 70 },
+      // Of a surface.
+      { id: "weekly_surface_web", label: "Weekly · Web", usedPct: 100 },
       { id: "five_hour", usedPct: null },
     ],
     { successfulAt: "2026-05-01T11:00:00.000Z" },
@@ -563,8 +568,30 @@ test("Paseo's windows of one model are left out, and the time is that of the num
         { kind: "week", used: 18, resetsAt: undefined },
         { kind: "month", used: 99.9, resetsAt },
       ],
+      groups: [
+        { name: "Fable", windows: [{ kind: "week", used: 100, resetsAt }] },
+        {
+          name: "Small · fast",
+          windows: [
+            { kind: "week", used: 90, resetsAt },
+            { kind: "session", used: 80, resetsAt },
+          ],
+        },
+        { name: "y", windows: [{ kind: "week", used: 70, resetsAt }] },
+      ],
     },
   ]);
+  const codex = usage("codex:me", [
+    { id: "limit:small:weekly", label: "Small · Weekly", usedPct: 3 },
+  ]);
+  const [only] = await withUsage({ codex: { base: "Codex" } }, [
+    codex,
+  ]).quotas();
+  assert.deepEqual(only.windows, []);
+  assert.deepEqual(
+    only.groups?.map((g) => g.name),
+    ["Small"],
+  );
 });
 
 test("An unknown shape of the usage in Paseo is a failure, except for another provider", async () => {
@@ -579,6 +606,34 @@ test("An unknown shape of the usage in Paseo is a failure, except for another pr
     [usage("claude:me.org-a", [{ resetsAt: "soon" }])],
   ])
     await assert.rejects(withUsage(logins, reports).quotas());
+});
+
+test("A report of Paseo with a time that is no date says nothing about the others", async () => {
+  const logins = { codex: { base: "Codex" }, sample: { base: "sample" } };
+  const known = usage("codex:me");
+  for (const wrong of [
+    usage("sample:me", [{ resetsAt: "in 3 days" }]),
+    usage("sample:me", [{}], { fetchedAt: "just now" }),
+    usage("sample:me", [{}], { successfulAt: "just now" }),
+  ])
+    assert.deepEqual(await accountsOf(withUsage(logins, [wrong, known])), [
+      ["codex", "codex", 18],
+    ]);
+});
+
+test("Paseo is not asked again about the providers of other tools", async () => {
+  const logins = {
+    claude: { organization: "org-a" },
+    one: { base: "one" },
+    two: { base: "two" },
+  };
+  const p = withUsage(logins, [usage("claude:me.org-a")]);
+  const count = () => p.asked.filter((a) => a.includes("diagnostic")).length;
+  await p.quotas();
+  assert.equal(count(), 3);
+  p.state.reports = [usage("claude:me.org-a"), usage("claude:me.org-b")];
+  assert.equal((await p.quotas()).length, 1);
+  assert.equal(count(), 4);
 });
 
 test("Paseo is asked who is signed in only when its accounts change, and by each launch", async () => {
@@ -603,4 +658,84 @@ test("Paseo is asked who is signed in only when its accounts change, and by each
     (await p.quotas()).map((q) => q.account),
     ["claude", "other"],
   );
+});
+
+test("The commands for Claude and Codex are those of before", async () => {
+  for (const [provider, account, model, effort] of [
+    ["claude", "claude-personal", "claude-opus-5-5[1m]", "high"],
+    ["codex", "codex", "gpt-5.6-sol", "xhigh"],
+  ] as const) {
+    const asked: string[][] = [];
+    const tool = createPaseo(async (args) => {
+      asked.push(args);
+      if (args[0] === "provider")
+        return args[1] === "models" ? [] : paseoProviders(args);
+      if (args[0] === "workspace")
+        return {
+          ...{ workspaceId: "ws", project: "P", isolation: "worktree" },
+          ...{ background: false, name: "one", cwd: "/ducky-test/one" },
+        };
+      return { agentId: "agent", status: "sent" };
+    });
+    const commands = async (act: () => Promise<unknown>) => {
+      asked.length = 0;
+      await act();
+      return asked;
+    };
+    const input = {
+      ...{ requestId: "one", provider, account, name: "Name" },
+      prompt: "$dstack:auto Do it.",
+    };
+    const launched = (...options: string[]) => [
+      ...["run", "--json", "--no-wait", "--provider", account, ...options],
+      ...["--workspace", "ws", "--label", "ducky=one", "--title", "Name"],
+      ...["--", "$dstack:auto Do it."],
+    ];
+    assert.deepEqual(
+      await commands(() =>
+        tool.launch(
+          { root, handle: "p", name: "P" },
+          ...(["origin/main", "ducky/one"] as const),
+          { ...input, model, reasoning: effort },
+        ),
+      ),
+      [
+        [
+          ...["workspace", "create", "--json", "--isolation", "worktree"],
+          ...["--mode", "branch-off", "--base", "origin/main"],
+          ...["--new-branch", "ducky/one", "--project", "p", "--path", root],
+          "--no-background",
+        ],
+        launched("--model", model, "--thinking", effort),
+      ],
+    );
+    assert.deepEqual(
+      await commands(() => tool.launchIn("ws", input, async () => {})),
+      [launched()],
+    );
+    const agent = {
+      ...{ id: "agent", title: "Agent", provider, account, canStop: true },
+      ...{ orchestrator: "paseo", canOpen: false, updatedAt: "2026-01-01" },
+      status: "idle" as const,
+    };
+    assert.deepEqual(
+      await commands(() => tool.send(agent, "Go on.", async () => {})),
+      [
+        [
+          ...["send", "--json", "--no-wait", "--behavior", "queue"],
+          ...["--", "agent", "Go on."],
+        ],
+      ],
+    );
+    const others = provider === "claude" ? ["claude"] : ["codex"];
+    assert.deepEqual(await commands(() => tool.accounts(provider)), [
+      ["provider", "ls", "--json"],
+      ...[...others, "claude-personal", "opencode-local"].map((id) => [
+        ...["provider", "diagnostic", id, "--json"],
+      ]),
+    ]);
+    assert.deepEqual(await commands(() => tool.models(provider, account)), [
+      ["provider", "models", account, "--json"],
+    ]);
+  }
 });

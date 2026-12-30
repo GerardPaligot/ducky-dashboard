@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { comparing } from "./bug-tests.fixture.ts";
 import { judges, judging } from "./completions.fixture.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import {
   bearer,
   everything,
@@ -136,7 +136,7 @@ async function world(
       };
     },
     accounts: async () => [{ id: "codex", name: "Codex", usable: true }],
-    models: async () => [],
+    ...{ models: async () => [], tools: usualTools },
     createWorkspace: async () => ({ id: "/ducky-test/new", name: "New" }),
     async launch(_source, _base, _branch, request) {
       state.launched.push(request.requestId);

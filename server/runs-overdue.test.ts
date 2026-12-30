@@ -167,10 +167,11 @@ test("A step that waits for the owner has no limit", async () => {
   assert.equal(state().kind, "waiting");
 });
 
-test("An account that is almost used and a project that is not there have no limit", async () => {
+test("An account that is almost used, a missing tool and a project that is not there have no limit", async () => {
   await atFinal();
   const { run } = now();
   const account = { orchestrator: "paseo", account: "codex" } as const;
+  const tool = { orchestrator: "paseo", provider: "codex" } as const;
   const since = "2020-01-01T00:00:00.000Z";
   const facts = { now: now().now } as Facts;
   const limit = (more: object) =>
@@ -182,6 +183,7 @@ test("An account that is almost used and a project that is not there have no lim
   assert.equal(limit({}).next.kind, "stopped");
   for (const more of [
     { queue: { since, account } },
+    { queue: { since, tool } },
     { project: "missing" },
     { you: true },
   ]) {

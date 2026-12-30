@@ -10,11 +10,8 @@ import { type Subject } from "./launch-subject.ts";
 import { accessTo, findLinked } from "./linked.ts";
 import { checkFindings, sendProblem, toSend } from "./findings.ts";
 import { toolErrors, uncheckedTools } from "./messages.ts";
-import {
-  NotStarted,
-  describeAgents,
-  type Catalog,
-} from "./orchestrators/index.ts";
+import { describeAgents, type Catalog } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 import { explain } from "./sources/problems.ts";
 import {
   findTalk,

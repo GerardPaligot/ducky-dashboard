@@ -4,6 +4,7 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { isHeldBack } from "../shared/waiting.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 
 // After this, an agent that did not end needs the owner.
@@ -30,9 +31,9 @@ export function whyOverdue(what: WaitsFor, now: number, ...since: number[]) {
     : undefined;
 }
 
-// The owner holds the starts back, or the account waits for its reset.
+// The owner holds the starts back, the account waits for its reset, or the tool is missing.
 export const isOwnPause = (queue?: Queue) =>
-  !!queue && (!!queue.account || queue.by === "switch");
+  isHeldBack(queue) || queue?.by === "switch";
 
 export const timeOf = (at?: string) => Date.parse(at ?? "") || 0;
 

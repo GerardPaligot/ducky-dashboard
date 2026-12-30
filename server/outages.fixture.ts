@@ -108,6 +108,7 @@ export async function inGarden(t: TestContext): Promise<Scene> {
     asked: [
       ["/api/garden", "/api/garden?project=" + g.projectId],
       [gardenPath, gardenPath, key],
+      ["/api/tools", "/api/tools?orchestrator=paseo"],
       everything,
     ],
   };

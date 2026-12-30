@@ -15,11 +15,7 @@ import {
   type ApprovedLaunch,
   type Assignment,
 } from "../shared/schema/launch.ts";
-import {
-  type Condition,
-  type PlanRequest,
-  type PlanState,
-} from "../shared/schema/plans.ts";
+import { type Condition, type PlanRequest } from "../shared/schema/plans.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -49,6 +45,7 @@ import {
   type Directory,
 } from "./orchestrators/index.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
+import { heldOf, queue, ranked, unconfirmed, withHold } from "./plans-hold.ts";
 import { createStepCheck, stop, type Verdict, wait } from "./plans-steps.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -66,43 +63,6 @@ import { alone } from "./worktrees.ts";
 
 // What the tools and the trackers said about who works where.
 type Seen = Others & { catalog: Catalog };
-
-// Ready but for a place. It keeps its rank until it starts.
-const queue = ({ state }: Start, { account, by, note }: Held): Verdict => {
-  const since =
-    (state.kind === "waiting" && state.queue?.since) ||
-    new Date().toISOString();
-  return { kind: "waiting", note, queue: { since, by, account } };
-};
-
-// Something else can hold back a start that waited for a place. It then holds back no
-// other one, and keeps its rank. Without a note, its condition is not met any more.
-const ranked = ({ state }: Start, next: PlanState): PlanState =>
-  next.kind === "waiting" &&
-  next.note &&
-  !next.queue &&
-  state.kind === "waiting" &&
-  state.queue
-    ? { ...next, queue: { since: state.queue.since } }
-    : next;
-
-const heldOf = ({ state }: Start) => ({
-  state,
-  heldUntil: state.kind === "waiting" ? state.heldUntil : undefined,
-});
-
-// Keeps until when its account held it back, whatever holds it back now. A plan that asks
-// can wait again.
-function withHold(plan: Start, next: PlanState): PlanState {
-  if (
-    next.kind === "unconfirmed" ||
-    (next.kind === "stopped" && !next.asks) ||
-    (next.kind === "waiting" && next.queue?.account)
-  )
-    return next;
-  const until = heldUntil(heldOf(plan), Date.now());
-  return until ? { ...next, heldUntil: new Date(until).toISOString() } : next;
-}
 
 const failure = (status: number, error: string) => ({
   status,
@@ -436,12 +396,8 @@ export function createPlanner(
   function settle({ id, request }: Start) {
     const record = projects.assignment(firstOf(request).requestId);
     if (!record) return false;
-    if (record.status === "started") starts.started(id);
-    else
-      starts.setState(id, {
-        kind: "unconfirmed",
-        reason: `The start was not confirmed, so Ducky does not try again. Check ${orchestratorNames[request.orchestrator]}.`,
-      });
+    if (record.status === "started" && !record.terminal) starts.started(id);
+    else starts.setState(id, unconfirmed(record, request.orchestrator));
     return true;
   }
 

@@ -9,18 +9,22 @@ import { folder } from "../../testing/folder.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
+import { withServices } from "../../shared/services.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
 import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
 import { openLessons } from "./lessons.ts";
+import { openProjects } from "./projects.ts";
 import { openWorkflows } from "./workflows.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
 import {
   blockSince,
   formatOf,
   knowsLaunch,
+  raiseForBot,
   raiseForLaunch,
   raiseForSteps,
+  toolSince,
 } from "./format.ts";
 
 // A project with this many reviewers. `needsCopy` says if the release from before the
@@ -356,6 +360,80 @@ test("A prompt that an older release finds too long needs a newer one", () => {
     raised((db) => raiseForSteps(db, workflow)),
     23,
   );
+});
+
+test("Another tool or a longer model name needs a newer release, wherever it is stored", () => {
+  const of = (provider: string, model?: string) => ({
+    ...{ orchestrator: "orca" as const, provider, model },
+  });
+  const formats = (tool: ReturnType<typeof of>) => {
+    const step = { ...tool, profile: "auto", prompt: "" } as ApprovedLaunch;
+    const next = { ...of("claude"), profile: "auto", prompt: "" };
+    const launches = [
+      step,
+      { ...next, designer: step } as ApprovedLaunch,
+      { ...next, workflow: { review: [step] } } as ApprovedLaunch,
+    ];
+    const raised = [
+      (db: DatabaseSync) =>
+        raiseForBot(db, { kind: "builder", settings: tool }),
+      ...launches.map((l) => (db: DatabaseSync) => raiseForLaunch(db, l)),
+      (db: DatabaseSync) => raiseForSteps(db, { review: [step] }),
+    ].map((raise) => {
+      const db = new DatabaseSync(":memory:");
+      raise(db);
+      const format = formatOf(db);
+      db.close();
+      return format;
+    });
+    assert.deepEqual(
+      launches.map((l) => knowsLaunch(34, l)),
+      launches.map(() => toolSince(tool) < 35),
+    );
+    return raised;
+  };
+  for (const tool of [of("sample"), of("codex", "sample/large:free")])
+    assert.deepEqual(formats(tool), [35, 35, 35, 35, 35]);
+  for (const tool of [of("claude", "claude-opus-5-5[1m]"), of("codex")])
+    assert.ok(formats(tool).every((format) => format < 35));
+});
+
+test("An assignment, a run and a default account raise the format for another tool", () => {
+  for (const provider of ["sample", "codex"]) {
+    const requestId = crypto.randomUUID();
+    const tool = { orchestrator: "orca" as const, provider };
+    const saves: ((db: ReturnType<typeof openProjects>) => unknown)[] = [
+      (db) =>
+        db.reserve(
+          {
+            ...{ ...tool, requestId, projectId: requestId, profile: "custom" },
+            ...{ title: "Agent", createdAt: "2026-01-01", status: "uncertain" },
+          },
+          "digest",
+        ),
+      (db) =>
+        db.reserveGlobal(
+          { ...tool, requestId, profile: "custom", instructions: "" },
+          "digest",
+          "2026-01-01",
+        ),
+      (db) => db.preferAccount({ ...tool, sourceId: "/app", account: "one" }),
+    ];
+    for (const save of saves) {
+      const path = join(folder("any-tool"), "ducky.sqlite");
+      const projects = openProjects(path);
+      const project = withServices({
+        ...{ id: requestId, name: "App", sourceId: "/app" },
+        ...{ workspaceId: "/app", workspaceName: "Main" },
+        ...{ repository: "example/app", tasks: { tracker: "github" } },
+      });
+      projects.save(project);
+      save(projects);
+      const db = new DatabaseSync(path);
+      assert.equal(formatOf(db) === 35, provider === "sample");
+      db.close();
+    }
+  }
 });
 
 test("A Gardener needs a newer release, and its start without a click does not", async (t) => {
