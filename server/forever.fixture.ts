@@ -557,7 +557,7 @@ const tell = (id: string, job: string) =>
 // Stands for the tool. Like the real ones, both write the record before the agent gets
 // anything, and read once more if the start still counts.
 export const outside: Outside = {
-  launch: async (...all) => {
+  startAgent: async (...all) => {
     const [request, how] = [all[8] as ApprovedLaunch, all[9]!];
     const { existingAgentId, requestId } = request;
     const known = twice(requestId);

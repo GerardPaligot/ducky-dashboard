@@ -141,7 +141,7 @@ const textOf = (version: number) => ({
 
 // Stands for the tool. A design adds what `launch` does around a start: a look without a start,
 // and the record of the design just before it.
-const start: Outside["launch"] = async (...all) => {
+const start: Outside["startAgent"] = async (...all) => {
   const request = all[8] as ApprovedLaunch;
   const how = (all[9] ?? {}) as HowDesigned & {
     check?: boolean;
@@ -153,7 +153,7 @@ const start: Outside["launch"] = async (...all) => {
   const refused = await how.design?.refuse?.();
   if (refused) return { status: 409, body: { error: refused } };
   const undo = how.design?.keep?.();
-  const answer = await base.outside.launch(...all);
+  const answer = await base.outside.startAgent(...all);
   if (answer.status !== 200) {
     undo?.();
     return answer;
@@ -203,7 +203,7 @@ export function createEngines() {
   );
   const workflowEngine = base.createEngine({
     ...{ stores, designers: designEngine },
-    does: { ...base.outside, launch: start },
+    does: { ...base.outside, startAgent: start },
   });
   const approvalEngine = createApprovals(
     ...([services, stores, designEngine, workflowEngine] as const),

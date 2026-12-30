@@ -56,7 +56,7 @@ import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
 // What a workflow does outside of Ducky. A test can put something else in its place.
-export const outside = { launch, publish };
+export const outside = { startAgent: launch, publish };
 
 export type Outside = typeof outside;
 
@@ -248,7 +248,7 @@ export function createStarts(
     how: Omit<Planning, "planned" | "approvedBot">,
     byOwner?: true,
   ) =>
-    does.launch(
+    does.startAgent(
       services,
       projects,
       bots,
