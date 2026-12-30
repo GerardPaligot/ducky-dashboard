@@ -9,7 +9,6 @@ import {
 } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { tasksOf } from "../../services/index.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useResultChange } from "../lib/completions.ts";
@@ -59,8 +58,8 @@ const Path = ({ path }: { path: Part[] }) => (
 );
 
 // How much was said in it, because each message can have new words of the owner.
-const saidIn = ({ blocks = [], checks = [] }: ShownRun) =>
-  [...blocks, ...checks].reduce((sum, x) => sum + x.events.length, 0);
+const saidIn = (parts: { events: unknown[] }[]) =>
+  parts.reduce((sum, { events }) => sum + events.length, 0);
 
 // The same screen for a task, a workflow and a design, wherever it opens: where the work
 // is, what to do now, and one line for each other part.
@@ -179,12 +178,18 @@ export function TaskScreen({
   const runs = (live.subject.overview.workflows?.runs ?? []).filter((r) =>
     about.taskId ? r.taskId === about.taskId : r.id === about.run?.id,
   );
-  const { design } = live.subject;
-  // A design has its launch before its workflow.
+  const { completion, design, earlier } = live.subject;
+  const results = [completion ?? [], earlier].flat();
+  // A design has its launch before its workflow, and a task without a pull request can have
+  // no workflow.
   const works = [
-    ...runs.map((r) => r.id),
-    design?.builder.requestId ?? [],
-  ].flat();
+    ...new Set(
+      [
+        ...[...runs, ...results].map((x) => x.id),
+        design?.builder.requestId ?? [],
+      ].flat(),
+    ),
+  ];
   const parts = { project, source, planning, drafts };
   const isField = ({ target }: FocusEvent) =>
     target instanceof HTMLTextAreaElement;
@@ -264,9 +269,12 @@ export function TaskScreen({
       {project && works.length > 0 && (
         <OwnCorrections
           projectId={project.id}
-          runs={works}
+          works={works}
           stamp={[
-            runs.map(saidIn).join(),
+            ...runs.map(({ blocks = [], checks = [] }) =>
+              saidIn([...blocks, ...checks]),
+            ),
+            saidIn(results),
             design?.builder.requestId,
             design?.state.kind,
           ].join()}

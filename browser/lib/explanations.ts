@@ -3,6 +3,7 @@ import { changeLimit } from "../../shared/approval.ts";
 import { mostCleanups } from "../../shared/schema/garden.ts";
 import {
   cameBack,
+  correctedTwice,
   mostPulls,
   weeklyPulls,
 } from "../../shared/schema/lessons.ts";
@@ -168,7 +169,7 @@ export const explanations = {
   },
   lessons: {
     name: "the rules from the reviews",
-    text: `An agent reads the comments of the bots on the last merged pull requests, ${mostPulls} at most. It proposes rules for the mistakes that came back in ${cameBack} of them. You decide about each one.`,
+    text: `An agent reads the comments of the bots on the last ${mostPulls} merged pull requests, and your corrections. It proposes rules for mistakes in ${cameBack} pull requests or ${correctedTwice} corrections, or one with Never again. You decide about each one.`,
     chapter: "ask-an-agent-to-learn",
   },
   garden: {

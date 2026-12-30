@@ -7,7 +7,7 @@ import {
   type GardenLook,
 } from "../../shared/schema/garden.ts";
 import { type ProposalState } from "../../shared/schema/proposals.ts";
-import { recordsIn } from "./records.ts";
+import { recordOf, recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
 
 const startsRow = z.object({ projectId: z.string(), after: z.number() });
@@ -52,7 +52,24 @@ export function openGarden(path: string) {
   const changeLook = changeIn(looks);
   return {
     looks: { ...looks, change: changeLook },
-    cleanups: { ...cleanups, change: changeIn(cleanups) },
+    cleanups: {
+      ...cleanups,
+      change: changeIn(cleanups),
+      // Those of the last look that had an answer. Each overview asks, so nothing else is
+      // parsed.
+      latest: (projectId: string): GardenCleanup[] =>
+        db
+          .prepare(
+            `SELECT record FROM gardenCleanups
+              WHERE projectId=?1 AND record ->> '$.look' = (
+                SELECT id FROM gardenLooks
+                WHERE projectId=?1 AND record ->> '$.read' IS NOT NULL
+                ORDER BY rowid DESC LIMIT 1)
+              ORDER BY rowid DESC`,
+          )
+          .all(projectId)
+          .map((row) => gardenCleanup.parse(recordOf(row))),
+    },
     // The answer of a look with its cleanups, all of them or none. One that comes back
     // keeps its ID.
     take(

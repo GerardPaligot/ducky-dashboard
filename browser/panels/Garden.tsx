@@ -75,11 +75,19 @@ function Found({
 }) {
   const focus = useKeptFocus<HTMLDivElement>(".lesson");
   const words = useOwnWords(cleanups[0].look);
-  const { open, unread } = useOpenWork(project.id);
+  const { again, open, unread } = useOpenWork(project.id);
   return (
     <div {...focus}>
       {/* It takes the focus of a button that goes. */}
       <div className="lesson garden" tabIndex={-1}>
+        {unread && (
+          <p role="alert" className="failed">
+            {unread} Other work can change the same files.{" "}
+            <button className="inline-action" onClick={again}>
+              Try again
+            </button>
+          </p>
+        )}
         <div className="panel">
           <p className="lesson-part">
             Each cleanup that you accept has its own pull request, with the rule
@@ -95,10 +103,10 @@ function Found({
             ))}
           </ol>
         </div>
-        {(unread || !!open?.unread) && (
+        {!!open?.unread && (
           <p className="muted">
-            {unread ??
-              `Ducky could not read ${counted(open!.unread, "part")} of the open work, so more work can change the same files.`}
+            Ducky could not read {counted(open.unread, "part")} of the open
+            work, so more work can change the same files.
           </p>
         )}
       </div>

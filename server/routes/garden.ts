@@ -2,6 +2,7 @@ import { z } from "zod";
 import { gardenPath } from "../../shared/garden.ts";
 import { gardenAnswer, gardenRequest } from "../../shared/schema/garden.ts";
 import { type Access } from "../access.ts";
+import { expected } from "../compass-test.ts";
 import { howToPropose } from "../garden.ts";
 import { refuse, type Routes } from "../route.ts";
 
@@ -39,21 +40,9 @@ export const garden: Routes = ({ gardenEngine }) => [
     method: "POST",
     path: gardenPath,
     access,
-    answer({ garden, value }) {
-      const { data, error } = gardenAnswer.safeParse(value);
-      if (data) return gardenEngine.receive(garden!, data);
-      return {
-        status: 400,
-        body: {
-          error:
-            "Ducky cannot read these proposals. Correct them and send them again.",
-          problems: error.issues.map(({ message, path }) => ({
-            at: path.join("."),
-            problem: message,
-          })),
-          how: howToPropose,
-        },
-      };
-    },
+    answer: ({ garden, value }) =>
+      expected(gardenAnswer, howToPropose, (data) =>
+        gardenEngine.receive(garden!, data),
+      )(value),
   },
 ];

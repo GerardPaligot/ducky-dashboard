@@ -29,14 +29,9 @@ export function Garden({ project }: { project: DuckyProject }) {
     ? (gardenHolds(project, data) ?? projectProblem(project, data))
     : undefined;
   const accepted = cleanups.filter((c) => c.state.kind === "applied");
-  // A number that the owner can choose, and the one that is saved.
-  const counts = [
-    ...new Set([
-      startsAfter.usual,
-      startsAfter.most,
-      after ?? startsAfter.usual,
-    ]),
-  ].sort((a, b) => a - b);
+  const { least, most, usual } = startsAfter;
+  const starts = (count: number | null) =>
+    act({ type: "starts", projectId, after: count });
   return (
     <div className="learning">
       <div className="learning-start">
@@ -90,20 +85,30 @@ export function Garden({ project }: { project: DuckyProject }) {
         options={[
           { value: "ask", name: "When I ask" },
           // One that is on can always be turned off.
-          ...counts.map((count) => ({
-            value: String(count),
-            name: `After ${count} merges`,
+          {
+            value: "merges",
+            name: `After ${after ?? usual} merges`,
             disabled: !gardener && after === undefined,
-          })),
+          },
         ]}
-        value={after === undefined ? "ask" : String(after)}
-        choose={(value) =>
-          act({
-            ...{ type: "starts", projectId },
-            after: value === "ask" ? null : Number(value),
-          })
-        }
+        value={after === undefined ? "ask" : "merges"}
+        choose={(value) => starts(value === "ask" ? null : usual)}
       />
+      {after !== undefined && (
+        <div className="line-setting">
+          <label>
+            After how many merges?
+            <select
+              value={after}
+              onChange={(e) => starts(Number(e.target.value))}
+            >
+              {Array.from({ length: most - least + 1 }, (_, i) => (
+                <option key={i}>{least + i}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <GardenFailed failed={failed} of={(r) => r.type === "starts"} />
     </div>
   );

@@ -5,8 +5,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type OpenWork } from "../shared/schema/garden.ts";
 import { type PR } from "../shared/schema/pulls.ts";
-import { gardener, type Gardener } from "./garden.fixture.ts";
+import { cleanup, gardener, type Gardener } from "./garden.fixture.ts";
 import { readOpenWork } from "./open-work.ts";
+import { automatic } from "./workflows.fixture.ts";
 
 const pull = (number: number, branch: string): PR => ({
   ...{ number, title: "A private title", branch, baseRefName: "main" },
@@ -51,6 +52,37 @@ test("The open work is each pull request, and each worktree without one", async 
   // The Gardener reads the same.
   await g.look();
   assert.deepEqual((await g.askGardener()).body.openWork.unread, 0);
+});
+
+test("An accepted cleanup is open work before its pull request, until the owner takes it back", async (t) => {
+  const g = await gardener(t, automatic);
+  const [{ id }] = await g.found([cleanup("Water once")]);
+  const request = await g.accepting(id);
+  assert.equal((await g.post("launch", request)).status, 200);
+  const tree = join(g.trees, request.requestId);
+  writeFileSync(join(tree, "new-pot.ts"), "pot\n");
+  assert.deepEqual(await workOf(g), {
+    work: [{ branch: g.branchOf(request), files: ["new-pot.ts"] }],
+    unread: 0,
+  });
+  // So is a repair of the default branch, and only in its own project and with its worktree.
+  const data = await g.read();
+  const project = data.projects!.find((p) => p.id === g.projectId)!;
+  const read = (more: object, id = project.id) =>
+    readOpenWork(g.services, { ...project, id }, { ...data, ...more });
+  const repairs = data.assignments!.map((a) => ({
+    ...{ ...a, lessons: undefined, repair: a.lessons && "a".repeat(40) },
+  }));
+  assert.equal((await read({ assignments: repairs })).work.length, 1);
+  assert.deepEqual((await read({}, crypto.randomUUID())).work, []);
+  const agents = data.agents.map((a) => ({ ...a, checkout: undefined }));
+  assert.deepEqual(await read({ agents }), { work: [], unread: 0 });
+  g.end(g.agent(request.requestId), { status: "failed" });
+  g.pass(5);
+  await g.observe();
+  const back = await g.sendGarden({ type: "reopen", id });
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.deepEqual(await workOf(g), { work: [], unread: 0 });
 });
 
 test("What Ducky cannot read counts, and work that is over does not", async (t) => {

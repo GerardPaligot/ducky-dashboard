@@ -411,7 +411,9 @@ export function createLessons(
         if (leak) add(`${at}.${field}`, `It has ${leak}. Leave that out.`);
       }
       // Never which words, because the agent has to find its own.
-      for (const [field, words] of Object.entries({ text, why }))
+      const { "replaces.text": replaced } = fields;
+      const shown = { text, why, "replaces.text": replaced };
+      for (const [field, words] of Object.entries(shown))
         if ([...written.values()].some(({ said }) => copiesWords(words, said)))
           add(
             `${at}.${field}`,

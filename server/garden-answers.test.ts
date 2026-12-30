@@ -216,6 +216,23 @@ test("A refused cleanup comes back only with twice as many places", async (t) =>
   assert.equal(back.state.kind, "proposed");
 });
 
+test("A refused cleanup with very many places comes back with all that an answer can hold", async (t) => {
+  const g = await gardener(t);
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...{ file: "AGENTS.md", line: i + 1 },
+    }));
+  const [{ id }] = await g.found([
+    cleanup("Water once", { places: many(101) }),
+  ]);
+  await g.sendGarden({ type: "refuse", id, refused: true });
+  await g.look();
+  const again = (count: number) => ({ again: [{ id, places: many(count) }] });
+  assert.match((await g.refusals([], again(199)))[0], /200 are needed/);
+  const { body } = await g.askGardener({ cleanups: [], ...again(200) });
+  assert.equal(body.cleanups, 1);
+});
+
 test("Two cleanups with the same words, or one that the owner accepted, are refused", async (t) => {
   const g = await gardener(t);
   const [first] = await g.found([cleanup("Water once")]);

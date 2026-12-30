@@ -260,6 +260,14 @@ test("The answers about a result and a refused plan count, without a title", () 
   });
   const isOpen = { ...completion, events: completion.events.slice(0, 2) };
   assert.deepEqual(made({ completions: [isOpen] }), []);
+  // The owner took the recommendation as it was.
+  const [asked, sent, , over] = completion.events;
+  const same = { ...sent, text: "All of them." };
+  const taken = {
+    ...completion,
+    events: [asked, same, over],
+  } as unknown as Completion;
+  assert.equal(made({ completions: [taken] })[0].click, true);
   const found = made({
     completions: [completion],
     roadmaps: [

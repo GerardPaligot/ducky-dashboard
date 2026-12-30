@@ -21,6 +21,24 @@ const isOver = (agent: Agent, data: Snapshot) =>
       (id) => data.tasks.find((t) => t.id === id)?.completed,
     ));
 
+// The agents that write what the owner accepted, or repair the default branch. They have no
+// task. One that the owner took back is not open any more.
+function othersIn(project: LinkedProject, data: Snapshot) {
+  const dropped = new Set(
+    data.workflows?.runs.flatMap((r) => (r.dismissed ? [r.id] : [])),
+  );
+  const own = new Set(
+    (data.assignments ?? []).flatMap((a) =>
+      a.projectId === project.id &&
+      (a.lessons || a.repair) &&
+      !dropped.has(a.requestId)
+        ? [a.agentId]
+        : [],
+    ),
+  );
+  return data.agents.filter((a) => a.checkout && own.has(a.id));
+}
+
 // It gives numbers, branches and files, and never a title. What cannot be read counts in
 // `unread`.
 export async function readOpenWork(
@@ -42,7 +60,7 @@ export async function readOpenWork(
   unread += Math.max(0, latest.length - mostPulls);
   const branches = new Set(open.map((p) => p.branch));
   const checkouts = new Map(
-    writersIn(project, data)
+    [...writersIn(project, data), ...othersIn(project, data)]
       .filter(
         (a) =>
           !a.branchPRs?.length &&

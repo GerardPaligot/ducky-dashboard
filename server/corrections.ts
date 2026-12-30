@@ -45,10 +45,10 @@ export function createCorrections(
         .flatMap((r) => (r.corrections ?? []).map((c) => c.id)),
     );
 
-  function all(projectId: string) {
+  function all(projectId: string, works?: string[]) {
     const marks = corrections.of(projectId);
     const accepted = acceptedIn(projectId);
-    return choices.corrections(projectId).map((c) => ({
+    return choices.corrections(projectId, works).map((c) => ({
       ...c,
       never: !!marks.get(c.id)?.never,
       used: accepted.has(c.id),
@@ -103,9 +103,9 @@ export function createCorrections(
           unused.some((c) => !since || Date.parse(c.at) > Date.parse(since)))
       );
     },
-    // For the page, the latest first.
-    shown: (projectId: string): OwnCorrection[] =>
-      all(projectId)
+    // For the page, the latest first. With `works`, only those of these launches.
+    shown: (projectId: string, works?: string[]): OwnCorrection[] =>
+      all(projectId, works)
         .map(({ at, id, kind, never, runId, said, used }) => ({
           ...{ id, at, kind, said, runId, never, used },
         }))

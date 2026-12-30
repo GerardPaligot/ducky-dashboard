@@ -35,6 +35,22 @@ const sent = (n: number, text: string, more: object = {}) => ({
   ...more,
 });
 
+// What the final check of a task without a pull request asks, and what the owner sends.
+const judged = (n: number) => ({
+  ...{ kind: "judged", at: at(n), requestId: uuid(12), answer: "ask" },
+  ...{ reason: "Too few.", question: "Is it enough?" },
+  recommend: { do: "send", message: "Count the pots." },
+});
+
+const question = (n: number) => ({
+  ...{ kind: "question", at: at(n), because: "scope" },
+  ...{ question: "Do the old ones count?", recommend: "Yes." },
+});
+
+const toAgent = (n: number, text: string) => ({
+  ...{ kind: "sent", at: at(n), by: "you", requestId: uuid(51), text },
+});
+
 const idAt = (n: number) => `check:${uuid(10)}:${at(n)}`;
 
 function open(checks: Check[] = [], isFinished = false) {
@@ -56,9 +72,15 @@ function open(checks: Check[] = [], isFinished = false) {
   const marks = openCorrections(":memory:");
   const stores = {
     ...{ choices, corrections: marks },
-    workflows: { since: () => [run()], run: () => state.writer },
+    workflows: {
+      since: () => [run()],
+      run: (id: string) => (id === uuid(20) ? run() : state.writer),
+    },
     designs: { all: () => [], ofWork: () => undefined },
-    completions: { list: () => state.completions },
+    completions: {
+      list: () => state.completions,
+      get: (id: string) => state.completions.find((c) => c.id === id),
+    },
     roadmaps: { list: () => [] },
     lessons: { of: () => state.lessons, refusedOf: () => state.refused },
   } as unknown as Stores;
@@ -85,23 +107,44 @@ test("What the owner wrote to change the work of a bot is a correction, also in 
   c.state.completions = [
     {
       ...{ id: uuid(50), projectId, title: "A private title" },
-      events: [
-        { kind: "question", at: at(4), because: "scope", question: "Which?" },
-        {
-          kind: "sent",
-          at: at(5),
-          by: "you",
-          requestId: uuid(51),
-          text: "Two.",
-        },
-      ],
+      events: [judged(4), toAgent(5, "Two.")],
     } as unknown as Completion,
   ];
   assert.deepEqual(c.said().toSorted(), [
     ...["Again.", "Make it red.", "Two.", "Use two tables."],
   ]);
+  // The task finds it by the launch of its agent, and reads no other work.
+  const inTask = (id: string) =>
+    c.engine.shown(projectId, [id]).map((x) => [x.said, x.runId]);
+  assert.deepEqual(inTask(uuid(50)), [["Two.", uuid(50)]]);
+  assert.deepEqual(inTask(uuid(20)).toSorted(), [
+    ["Again.", uuid(20)],
+    ["Make it red.", uuid(20)],
+  ]);
+  assert.deepEqual(inTask(uuid(99)), []);
+  assert.deepEqual(c.engine.shown(uuid(2), [uuid(20), uuid(50)]), []);
   // The principles do not get work that goes on.
   assert.deepEqual(c.made.madeIn(projectId, []), []);
+});
+
+test("A recommendation sent as it is, and an answer to the question of an agent, are no corrections", () => {
+  const c = open();
+  const completion = {
+    ...{ id: uuid(50), projectId, title: "A private title" },
+    events: [
+      ...[judged(1), toAgent(2, "Count the pots."), judged(3)],
+      ...[toAgent(4, "Count the pots and the seeds."), question(5)],
+      ...[toAgent(6, "Yes, the old ones count too.")],
+      { kind: "over", at: at(7), reason: "Done." },
+    ],
+  } as unknown as Completion;
+  c.state.completions = [completion];
+  assert.deepEqual(c.said(), ["Count the pots and the seeds."]);
+  // Also once the principles have a copy of each one.
+  c.made.collect(projectId, []);
+  assert.equal(c.choices.of(projectId).length, 3);
+  assert.deepEqual(c.said(), ["Count the pots and the seeds."]);
+  assert.deepEqual(c.given(), ["Count the pots and the seeds."]);
 });
 
 test("A click, the words of the Chief of Staff and a refused plan are no corrections", () => {

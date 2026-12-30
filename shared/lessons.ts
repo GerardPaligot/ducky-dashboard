@@ -81,14 +81,21 @@ export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
 const copied = 6;
 
-// Whether a text repeats some words in a row that the owner wrote.
+// One or two words, such as "Use tabs", are also normal ones in a rule.
+const fewest = 3;
+
+// Whether a text repeats some words in a row that the owner wrote, or all of a short text.
 export function copiesWords(value: string, said: string) {
   const words = plainOf(said).split(" ");
   const own = ` ${plainOf(value)} `;
-  return words.some(
-    (_, i) =>
-      i + copied <= words.length &&
-      own.includes(` ${words.slice(i, i + copied).join(" ")} `),
+  const count = Math.min(copied, words.length);
+  return (
+    count >= fewest &&
+    words.some(
+      (_, i) =>
+        i + count <= words.length &&
+        own.includes(` ${words.slice(i, i + count).join(" ")} `),
+    )
   );
 }
 

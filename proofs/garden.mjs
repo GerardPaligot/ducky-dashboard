@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { proveDemo } from "./lib/demo.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
+import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, contrast, useTheme } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 
@@ -61,7 +62,8 @@ await proveDemo(async (demo) => {
   for (const part of [
     "It is in 10 places.",
     "src/water/amount.ts:12",
-    "scripts/check-amounts.mjs",
+    "Way Check",
+    "File scripts/check-amounts.mjs",
     "Write each amount of water in the same way.",
     "Open work changes the same files:",
   ])
@@ -109,10 +111,17 @@ await proveDemo(async (demo) => {
   await enter(inCard("Refuse cleanup 2"));
   await two.getByText("Refused", { exact: true }).waitFor();
   await focused(inCard("Refuse cleanup 2"));
+  // One click changes the mind of the owner.
+  const form = dialog.getByRole("heading", { name: "Do an accepted cleanup" });
+  await enter(inCard("Accept cleanup 2"));
+  await form.waitFor();
+  await page.keyboard.press("Escape");
+  await two.getByText("To decide", { exact: true }).waitFor();
+  await enter(inCard("Refuse cleanup 2"));
+  await two.getByText("Refused", { exact: true }).waitFor();
 
   // The form has this cleanup only. A form that starts nothing leads back.
   const accept = () => enter(inCard("Accept cleanup 1"));
-  const form = dialog.getByRole("heading", { name: "Do an accepted cleanup" });
   await accept();
   await form.waitFor();
   await page.keyboard.press("Escape");
@@ -143,6 +152,8 @@ await proveDemo(async (demo) => {
   await starts.value("After 20 merges").click();
   await starts.is("After 20 merges");
   await line.stateIs("After 20 merges");
+  await garden.getByLabel("After how many merges?").selectOption("5");
+  await line.stateIs("After 5 merges");
   await enter(look);
   await garden.getByText("The Gardener reads the project").waitFor();
   await later(garden.getByText("Nothing to clean"));
@@ -195,4 +206,81 @@ await proveDemo(async (demo) => {
   await corrections.scrollIntoViewIfNeeded();
   assert(await fits(dialog));
   await shot("phone-task");
+});
+
+// What Ducky cannot read says so where the owner decides, and one click reads it again.
+await prove(async (demo) => {
+  const { page, base, shot } = demo;
+  const { card, corrections, enter } = parts(demo);
+  const { projectId, synthetic } = await answerProject(page);
+  synthetic.errors = {};
+  const at = new Date().toISOString();
+  const look = crypto.randomUUID();
+  synthetic.garden = {
+    looks: [
+      {
+        ...{ id: look, projectId, createdAt: at, pulls: [], read: at },
+        state: { kind: "proposed", at },
+      },
+    ],
+    cleanups: [
+      {
+        ...{ id: crypto.randomUUID(), projectId, look, createdAt: at },
+        ...{ kind: "unused", title: "One old file", wrong: "Nobody uses it." },
+        ...{ what: "Remove it.", gain: "Less to read.", risk: "Nothing." },
+        places: [{ file: "src/old.ts" }],
+        rule: { how: "check", text: "No unused file.", file: "check.mjs" },
+        state: { kind: "proposed", at },
+      },
+    ],
+    starts: [],
+  };
+  const ended = crypto.randomUUID();
+  synthetic.completions = [
+    {
+      ...{ id: ended, projectId, taskId: "123", title: "Example task" },
+      ...{ createdAt: at, events: [{ kind: "finished", at, result: "Done." }] },
+    },
+  ];
+  let isDown = true;
+  const asked = [];
+  const answer = (address, error, json) =>
+    page.route(address, (route) => {
+      asked.push(route.request().url());
+      return route.fulfill(
+        isDown ? { status: 502, json: { error } } : { json },
+      );
+    });
+  const work = [{ pull: 42, branch: "demo", files: ["src/old.ts"] }];
+  await answer("**/api/garden?*", "No open work.", { work, unread: 0 });
+  await answer("**/api/lessons/corrections?*", "No corrections.", [
+    {
+      ...{ id: "check:1", at, kind: "check", said: "Use one zone." },
+      ...{ never: false, used: false, runId: ended },
+    },
+  ]);
+  await page.goto(`${base}/#projects/${projectId}/workflow`);
+  await workflowIn(page).line("Rules from the reviews").open();
+  const again = (area) => area.getByRole("button", { name: "Try again" });
+  await corrections.getByRole("alert").getByText("No corrections.").waitFor();
+  await shot("unread-corrections");
+  isDown = false;
+  await enter(again(corrections));
+  await corrections.getByText("Use one zone.").waitFor();
+  assert.equal(await corrections.getByRole("alert").count(), 0);
+  isDown = true;
+  await workflowIn(page).line(title).open();
+  await page.getByRole("button", { name: "See the cleanup" }).click();
+  await card.getByRole("alert").getByText("No open work.").waitFor();
+  await shot("unread-work");
+  isDown = false;
+  await enter(again(card));
+  await card.getByText("Open work changes the same files:").waitFor();
+  assert.equal(await card.getByRole("alert").count(), 0);
+
+  // A task that needs no pull request has its own corrections too, without a workflow.
+  await page.goto("about:blank");
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  await corrections.getByText("Use one zone.").waitFor();
+  assert(asked.at(-1).includes(ended));
 });

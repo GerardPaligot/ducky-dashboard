@@ -12,6 +12,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { ruleTextLimit, whatLimit } from "../../shared/schema/rule-parts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { cleanerOf, workOn } from "../lib/garden.ts";
+import { useGone } from "../lib/gone.ts";
 import { counted } from "../lib/results.ts";
 import { projectProblem } from "../lib/work.ts";
 import { Applied } from "./Learning.tsx";
@@ -97,7 +98,8 @@ export function CleanupCard({
   words: ReturnType<typeof useOwnWords>;
 }) {
   const { data, show } = useDucky();
-  const { act, busy, failed } = change;
+  const { act, busy, failed, look } = change;
+  const gone = useGone();
   const { enforced, id, places, refused, rule, state, title } = cleanup;
   const noteId = useId();
   const own = words.of(id) ?? {};
@@ -111,9 +113,25 @@ export function CleanupCard({
     state.kind === "proposed" || state.kind === "applied"
       ? states[state.kind]
       : { tone: "idle", label: refused ? "Refused" : "Left" };
-  const problem = changed
-    ? "Save your text first."
-    : projectProblem(project, data);
+  // The server takes a refusal back until a newer look starts.
+  const canAccept = isOpen || (!!refused && look?.id === cleanup.look);
+  const problem =
+    isOpen && changed ? "Save your text first." : projectProblem(project, data);
+  const accept = () => {
+    const start = () =>
+      show({
+        ...{ kind: "launch", cleanup: true },
+        lessons: asCleanupLesson({
+          ...{ ...cleanup, refused: undefined },
+          state: { kind: "proposed", at: new Date().toISOString() },
+        }),
+      });
+    if (isOpen) return start();
+    // It is open again first. A text that is not saved is then there to save.
+    act({ type: "refuse", id, refused: false }, () => {
+      if (!changed && !gone.current) start();
+    });
+  };
   const name = `cleanup ${number}`;
   return (
     <li className="lesson-part">
@@ -146,10 +164,7 @@ export function CleanupCard({
       {rule &&
         (isOpen ? (
           <label className="cleanup-text">
-            <small>
-              Its rule, as {howNames[rule.how].toLowerCase()} in{" "}
-              <code>{rule.file}</code>
-            </small>
+            <small>Its rule</small>
             <textarea
               aria-label={`Rule of ${name}`}
               aria-describedby={changed || blank ? noteId : undefined}
@@ -160,8 +175,7 @@ export function CleanupCard({
           </label>
         ) : (
           <p>
-            <small>{howNames[rule.how]}</small> {rule.text}{" "}
-            <code>{rule.file}</code>
+            <small>Its rule</small> {rule.text}
           </p>
         ))}
       {isOpen && (changed || blank) && (
@@ -194,7 +208,17 @@ export function CleanupCard({
           </button>
         </div>
       )}
-      {rule && <Reasons rule={rule} />}
+      {rule && (
+        <>
+          <p>
+            <small>Way</small> {howNames[rule.how]}
+          </p>
+          <p>
+            <small>File</small> <code>{rule.file}</code>
+          </p>
+          <Reasons rule={rule} />
+        </>
+      )}
       {enforced && (
         <p>
           <small>{howNames[enforced.how]}</small> <code>{enforced.name}</code>{" "}
@@ -225,20 +249,14 @@ export function CleanupCard({
         (isOpen || refused) && (
           <>
             <div className="lesson-actions">
-              {isOpen && (
+              {canAccept && (
                 <button
                   className="primary"
                   disabled={!!problem}
                   aria-label={"Accept " + name}
                   // A disabled button would lose the focus.
                   aria-disabled={busy || !!problem}
-                  onClick={() =>
-                    !busy &&
-                    show({
-                      ...{ kind: "launch", cleanup: true },
-                      lessons: asCleanupLesson(cleanup),
-                    })
-                  }
+                  onClick={() => !busy && accept()}
                 >
                   <Check />
                   Accept
@@ -256,7 +274,7 @@ export function CleanupCard({
                 Refuse
               </button>
             </div>
-            {isOpen && <Reason projectId={project.id}>{problem}</Reason>}
+            {canAccept && <Reason projectId={project.id}>{problem}</Reason>}
           </>
         )
       )}

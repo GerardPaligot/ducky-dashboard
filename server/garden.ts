@@ -20,7 +20,7 @@ import {
   type GardenRequest,
 } from "../shared/schema/garden.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type CleanupText } from "../shared/schema/rule-parts.ts";
+import { mostPlaces, type CleanupText } from "../shared/schema/rule-parts.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { defaultCommit } from "./compass-files.ts";
@@ -88,7 +88,7 @@ export const howToPropose = {
     `There are ${mostCleanups} at most, with those of \`again\`. Without any, send {"cleanups":[]}.`,
     "Every kind has `rule`, except `enforced`.",
     "Each place is a file of `commit`, and is there once. Ducky counts them.",
-    "A refused cleanup comes back only with at least twice as many places.",
+    `A refused cleanup comes back only with at least twice as many places, or with ${mostPlaces}.`,
   ],
 };
 
@@ -162,10 +162,7 @@ export function createGarden(
 
   // Those of the last look that had an answer. No other look starts before the owner decided
   // about them and each accepted one has its pull request.
-  function latest(projectId: string) {
-    const last = looks.of(projectId).find((l) => l.read);
-    return last ? cleanups.of(projectId).filter((c) => c.look === last.id) : [];
-  }
+  const { latest } = cleanups;
 
   const isProposed = (projectId: string) =>
     latest(projectId).some((c) => c.state.kind === "proposed");
@@ -174,9 +171,10 @@ export function createGarden(
   async function unwritten(
     project: DuckyProject,
     catalog: Awaited<ReturnType<typeof directory>>,
+    read?: "fresh" | "paced",
   ) {
     for (const cleanup of latest(project.id)) {
-      const reason = await writing.unwritten(cleanup, project, catalog);
+      const reason = await writing.unwritten(cleanup, project, catalog, read);
       if (reason) return reason;
     }
   }
@@ -215,22 +213,29 @@ export function createGarden(
       !["waiting", "working", "stopped"].includes(last?.state.kind ?? "") &&
       !isProposed(projectId),
     // Since the last look began, whatever its end was. So one that failed does not start
-    // again each hour.
+    // again each hour. One that waited also read what was merged meanwhile.
     async isEnough({ id, repository }, last) {
-      const since = last ? Date.parse(last.createdAt) : 0;
+      const since = last
+        ? Math.max(
+            ...[last.createdAt, ...last.pulls.map((p) => p.mergedAt)].map(
+              Date.parse,
+            ),
+          )
+        : 0;
       const found = await services.readMergedTimes(repository);
       return (
         found.filter((p) => Date.parse(p.mergedAt) > since).length >=
         (afterOf(id) ?? Infinity)
       );
     },
-    // The last points of the hour are for work that somebody waits for.
+    // The last points of the hour are for work that somebody waits for. It is asked each
+    // minute, so the usual pace of the reads is enough.
     holds: async (project, catalog) =>
       services.limits.level() === "reserve"
         ? `Few requests to ${codeName(project.repository)} are left this hour. It waits for the next ones.`
         : isProposed(project.id)
           ? toDecide
-          : unwritten(project, catalog),
+          : unwritten(project, catalog, "paced"),
     create(projectId) {
       const createdAt = now();
       return {
@@ -394,7 +399,8 @@ export function createGarden(
         if (leak)
           add(`${at}.places.${j}.file`, `It has ${leak}. Leave that out.`);
       }
-      const needed = 2 * before.refused!.places;
+      // An answer can hold no more.
+      const needed = Math.min(2 * before.refused!.places, mostPlaces);
       if (more.places.length < needed)
         add(
           at + ".places",

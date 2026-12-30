@@ -71,7 +71,13 @@ export function createWriting<
     ({ state }) as Partial<Omit<T, "id">>;
 
   // The pull request that has what the owner accepted, unless it was closed without a merge.
-  async function pullWith(launch: string, project: DuckyProject) {
+  // "fresh" is for a decision that must not rest on an old answer, and "paced" for one that
+  // is asked again and again.
+  async function pullWith(
+    launch: string,
+    project: DuckyProject,
+    read: "fresh" | "paced" = "fresh",
+  ) {
     const branch = launchBranch(launch);
     const known = workflows.run(launch)?.pull;
     try {
@@ -83,7 +89,12 @@ export function createWriting<
             ...(await services.git.branchesOf(project.sourceId, branch)),
           ];
       const found = await Promise.all(
-        services.readOutcomes(project.repository, items, "fresh").values(),
+        services
+          .readOutcomes(
+            ...([project.repository, items] as const),
+            read === "fresh" ? read : undefined,
+          )
+          .values(),
       );
       return found.flat().find((p) => p.state !== "CLOSED");
     } catch (error) {
@@ -107,9 +118,10 @@ export function createWriting<
     { state }: Pick<T, "state">,
     project: DuckyProject,
     catalog: Catalog,
+    read?: "fresh" | "paced",
   ) {
     if (state.kind !== "applied") return;
-    if (await pullWith(state.launch, project)) return;
+    if (await pullWith(state.launch, project, read)) return;
     return (await isWriting(state.launch, catalog)) ? texts.works : texts.left;
   }
 

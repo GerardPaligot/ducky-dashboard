@@ -20,14 +20,14 @@ type Never = Extract<LessonRequest, { type: "never" }>;
 const few = 5;
 
 // What the owner wrote to change the work of a bot, with "Never again" beside each one. In a
-// task, only those of its workflows.
+// task, only those of its launches.
 export function OwnCorrections({
   projectId,
-  runs,
+  works,
   stamp = "",
 }: {
   projectId: string;
-  runs?: string[];
+  works?: string[];
   // It changes when there can be new ones.
   stamp?: string;
 }) {
@@ -35,14 +35,17 @@ export function OwnCorrections({
   const client = useQueryClient();
   const key = ["corrections", projectId];
   const [all, setAll] = useState(false);
-  const { data, error } = useQuery({
-    queryKey: [...key, stamp],
+  const { data, error, refetch } = useQuery({
+    queryKey: [...key, works?.join(), stamp],
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       read(
         "/api/lessons/corrections?" +
-          new URLSearchParams({ project: projectId }),
+          new URLSearchParams({
+            project: projectId,
+            ...(works && { works: works.join() }),
+          }),
         z.array(ownCorrection),
         { signal, failure: "Ducky could not read your corrections." },
       ),
@@ -64,8 +67,10 @@ export function OwnCorrections({
     select: ({ state }) => state.variables as Never,
   });
   // A task without one needs no part, and no reason.
-  if (runs && !data?.some((c) => runs.includes(c.runId ?? ""))) return null;
-  const own = (data ?? []).filter((c) => !runs || runs.includes(c.runId ?? ""));
+  const own = (data ?? []).filter(
+    (c) => !works || works.includes(c.runId ?? ""),
+  );
+  if (works && !own.length) return null;
   const more = own.length - few;
   return (
     <section className="own-corrections" aria-label="Your corrections">
@@ -75,7 +80,10 @@ export function OwnCorrections({
       </span>
       {error && (
         <p role="alert" className="failed">
-          {error.message}
+          {error.message}{" "}
+          <button className="inline-action" onClick={() => void refetch()}>
+            Try again
+          </button>
         </p>
       )}
       {data && !own.length && (

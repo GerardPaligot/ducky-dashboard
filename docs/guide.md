@@ -215,7 +215,7 @@ What is different from a project on GitHub:
 - **A new worktree** starts from this default branch. If the folder has an origin that answers, it starts from the default branch there, unless yours already has all of it, or the two have no commit in common.
 - **There is no CI.** The bot that writes the code runs the checks of the project before it commits. The task says **No CI**, and never that CI passed.
 - **Ducky never merges**, and does not fix conflicts with the default branch.
-- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has the steps, the Chief of Staff and the costs, but not what counts merges and comments. The agent that [learns from the reviews](#learn-from-the-reviews) is not there either.
+- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has the steps, the Chief of Staff and the costs, but not what counts merges and comments. The agent that [learns from the reviews](#learn-from-the-reviews) and the [Gardener](#let-a-gardener-find-what-to-clean) are not there either.
 - **A worktree is safe to remove** only when the default branch contains its work. After a squash, Ducky cannot tell, so the worktree stays in **Needs a look**.
 
 GitHub Issues needs GitHub for the code. The tasks can be in Asana, or you [write the work yourself](#write-the-work-yourself). For a task in Asana, **Done** ends the work in Ducky, and you complete the task there.
@@ -272,6 +272,8 @@ To see the same items on the page of a project, open **Projects** and choose the
 The rules that an agent [proposes from the reviews](#learn-from-the-reviews) are in both places, until you decided about each one and applied them, and also when that agent stopped. So is a [main branch that is broken or was not tested](#repair-the-main-branch). Select the rules to open [the panel where you decide](#decide-about-each-rule).
 
 The [principles and goals](#principles-and-goals) of a project are in both places too: while proposals or questions wait for you, until you apply or close them, and when their agent stopped.
+
+So are the [cleanups](#decide-about-each-cleanup) that a Gardener found, until you decided about each one, and a look of it that stopped. Select the line to open the panel **Cleanups**.
 
 A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
 
@@ -430,7 +432,7 @@ For work on a pull request, use the buttons in its panel or on the task. The tas
 
 ### Create the bots of a project
 
-A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
+A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind except the Gardener, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
 
 1. Open a project and choose **Team**. Without a bot, Ducky suggests three: one that implements tasks, one that reviews pull requests, and an [Architect](#review-the-architecture). **Create all three** creates them. They do not turn the workflow on, and you choose there which ones review. If you have [a team](#set-up-your-team-once), **Follow My team** is above them.
 2. Choose **New bot** for another one. Two bots of a project cannot share a name, but they can have the same kind.
@@ -1057,7 +1059,7 @@ A workflow says once which bot continues when another one finishes. A task then 
    | **Final check**  | A Chief of Staff that [checks the work at the end](#end-with-a-final-check), and who fixes a failed CI. It is on **Nobody** at first.                                                                                                                                                  |
    | **Merge**        | [Who merges](#let-ducky-merge), and the files that always ask you.                                                                                                                                                                                                                     |
 
-   Four more lines are under **At any time**, because they are not steps:
+   Five more lines are under **At any time**, because they are not steps:
 
    | Line                       | What you choose there                                                                                                               |
    | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -1065,8 +1067,9 @@ A workflow says once which bot continues when another one finishes. A task then 
    | **Blocked agent**          | [Who answers an agent](#let-the-chief-of-staff-answer-a-blocked-agent) that failed or that stopped before its step is done.         |
    | **Rules from the reviews** | An agent that [learns from the reviews](#ask-an-agent-to-learn).                                                                    |
    | **Principles and goals**   | [How you choose, and what success is](#principles-and-goals). An agent proposes both when you ask.                                  |
+   | **Cleanups**               | A [Gardener](#let-a-gardener-find-what-to-clean) that reads the whole project, and when it looks.                                   |
 
-   A project without GitHub has no line **Pull request**, **Conflicts**, **Rules from the reviews** or **Principles and goals**.
+   A project without GitHub has no line **Pull request**, **Conflicts**, **Rules from the reviews**, **Principles and goals** or **Cleanups**.
 
    - A list has only the bots that fit the step. A reviewer can be a Reviewer, Tester, Designer, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Select a reviewer to add it, and select it again to take it away. Two bots can be of the same kind, because their instructions can differ. Under a selected **Tester**, **What does it do?** has **Test the change** and [**Check the tests**](#check-the-tests-of-a-pull-request). A bot that [reviews the architecture](#review-the-architecture) also reviews the simplicity and the documentation, unless a Simplifier or a Documenter is there for them. With both, it starts only for a task with a design, unless you choose otherwise when you start the task.
    - A change is saved at once. If Ducky refuses it, the line says why and shows the earlier choice again.
@@ -1322,7 +1325,7 @@ Where **Who merges?** is **Chief of Staff**, Ducky starts an agent of a workflow
 
 ### Choose how many agents run at the same time
 
-This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, the bot that builds it after the approval of the Chief of Staff, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). An agent that waits for your input counts, and so does one whose tool does not answer. One that waits inside its turn with a question that [its task handles](#when-an-agent-asks) does not count until its answer goes out, because it would hold back the one that answers. So you can see more open agents than the limit. An agent that you start with a click never waits and never counts. The agents of a test on known bugs do both, although a click starts the test.
+This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, the bot that builds it after the approval of the Chief of Staff, the look of a [Gardener](#ask-for-a-look) after merges, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). An agent that waits for your input counts, and so does one whose tool does not answer. One that waits inside its turn with a question that [its task handles](#when-an-agent-asks) does not count until its answer goes out, because it would hold back the one that answers. So you can see more open agents than the limit. An agent that you start with a click never waits and never counts. The agents of a test on known bugs do both, although a click starts the test.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
 - **For one project**, open the project, choose **Workflow**, then **Agents at the same time** beside the title. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
@@ -1335,7 +1338,7 @@ A task that waits says why, for example **2 of 2 agents are running in this proj
 
 ### Wait for an account that is almost used
 
-An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents, the steps of a plan, the work on a design that starts without a click, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). Any other agent that you start with a click never waits.
+An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents, the steps of a plan, the work on a design that starts without a click, the look of a [Gardener](#ask-for-a-look) after merges, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). Any other agent that you start with a click never waits.
 
 - **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. If the numbers are older than five minutes, the page says from when they are. If Paseo or Orca does not answer, the page says why.
 - **To change the limit**, choose **Wait once an account has used**, from 50% to 100%, or **Never**. It is 90% until you change it. A higher limit lets what waits go on at the next check, at most a minute later.
@@ -2096,12 +2099,12 @@ If the agent ends without an answer, or its tool does not show the project any m
 
 A correction is what you write to change the work of a bot: a change of a design, work that you send back, or a message to the final check. The agent that learns reads the latest ones. Two about the same mistake are worth a rule.
 
-**Your corrections** lists them in the line **Rules from the reviews**. The screen of a task shows those of its own work. Choose **Never again** beside one, and it is enough alone. A second click takes it back. When a rule has it, the list says **A rule has it**.
+**Your corrections** lists them in the line **Rules from the reviews**. The screen of a task shows those of its own work, also without a pull request. Choose **Never again** beside one, and it is enough alone. A second click takes it back. When a rule has it, the list says **A rule has it**.
 
-- An answer to a question, a new wish and a refused plan are no corrections. Ducky cannot always tell, so the agent leaves out those that are none.
+- A recommendation that you send as it is, an answer to a question, a new wish and a refused plan are no corrections. Ducky cannot always tell, so the agent leaves out those that are none.
 - What you write in Orca or Paseo does not count, because Ducky does not read it.
-- With corrections, you can choose **Learn from the reviews** before three pull requests were merged.
-- The agent must not copy your words. Ducky refuses a rule with six of your words in a row.
+- Before three pull requests were merged, you can choose **Learn from the reviews** with one correction that has **Never again**. Without it, you need two that no rule has, and one of them is newer than the last time that an agent learned.
+- The agent must not copy your words. Ducky refuses a rule with six of your words in a row, or with all the words of a shorter correction. One or two words are too common to count.
 - A correction that is aside for the [test of the principles](#test-the-principles) is not given to the agent, unless you choose **Never again**.
 
 ### The five ways to prevent a mistake
@@ -2140,7 +2143,7 @@ The line **Rules from the reviews** in the tab **Workflow** says how far it is. 
 
 ### What the agent can read and do
 
-- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project.
+- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, and [what you wrote to correct a bot](#your-corrections-become-rules).
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
@@ -2161,16 +2164,16 @@ Create a Gardener in the tab **Team**. In the tab **Workflow**, open the line **
 
 A new agent looks first at what changed since the last look. It looks for the same thing in several places, code that nobody uses, a workaround that spreads, a check that was turned off for one line, a file that became too long, and two ways to do one thing. It also looks for old comments, and for rules in `AGENTS.md` or `CLAUDE.md` that something enforces already. When there is nothing to clean, the page says so.
 
-Under **When does it look?**, choose **After 20 merges** or **After 50 merges** if Ducky must start it by itself. It is **When I ask** until you change it. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. It waits as well until you decided about the last cleanups and each accepted one has its pull request.
+Under **When does it look?**, choose **After 20 merges** if Ducky must start it by itself, then any number from 5 to 50. It is **When I ask** until you change it. Before the first look, Ducky also counts the merges from before, among the latest 100 pull requests. So a project with 20 merged ones starts at the next count. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. It waits as well until you decided about the last cleanups and each accepted one has its pull request, and while [fewer than 500 GitHub points are left](#when-few-github-requests-are-left). After a look that stopped, none starts by itself until you close that one.
 
-If the agent ends without an answer, **Needs you** says **The look stopped**, with the reason. Choose **Close the look**, then ask again.
+If the agent ends without an answer, **Needs you** says **The look stopped**, with the reason. Choose **Close**, then ask again.
 
 ### Decide about each cleanup
 
 **Needs you** has one line for each project, such as **2 cleanups to decide**. It opens the panel **Cleanups**. Each cleanup says what is wrong, what to do, what gets better, what can break, its rule and its places. If open work changes the same files, the panel names it. This stops nothing.
 
 - **Accept** opens the form of a start. Choose who does the cleanup, and read the prompt. Each cleanup has its own pull request. **Only you merge it**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge).
-- **Refuse** keeps it away. A second click takes it back, until a newer look starts. A refused cleanup comes back only when it has twice as many places.
+- **Refuse** keeps it away. A second click takes it back, and **Accept** does too, until a newer look starts. A refused cleanup comes back only when it has twice as many places, or 200.
 - Change **What to do** or the rule if you want other words, then choose **Save the text**. **Accept** waits until then. Ducky refuses a [text that must not be public](#decide-about-each-rule), as for a rule.
 - A cleanup can also remove a text that something enforces already. The panel names what does it, and what it said when the agent broke the rule in a temporary copy.
 
@@ -2178,7 +2181,7 @@ If the agent of an accepted cleanup stops before its pull request, the line **Cl
 
 ### What the Gardener can do
 
-It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer. **This is a prompt and not a sandbox**, as for [the agent that learns](#what-the-agent-can-read-and-do). So you read each cleanup before you accept it.
+It changes no file of the project, and it never pushes, comments or opens a pull request. To prove that something enforces a text, it breaks the rule in a temporary copy and runs the check or the test there. So it runs code of the project. Its prompt says to use test data only, a separate copy and a free port, and never your running copy. It can only send its proposals to Ducky, with a key for this one answer. **This is a prompt and not a sandbox**, as for [the agent that learns](#what-the-agent-can-read-and-do). So you read each cleanup before you accept it.
 
 ## Principles and goals
 
@@ -2251,7 +2254,7 @@ The bots write these names themselves, so the numbers show what they said and no
 
 ### Test the principles
 
-**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. No proposal has them, and the page says how many there are. A test needs five kept decisions, so about 15 of your answers to a final check, to a blocked agent, about a design or about the end of a task. Ducky keeps some only when it looks for proposals.
+**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. It never keeps one that the agent that learns has read, or one with [**Never again**](#your-corrections-become-rules), so a test can have fewer. No proposal has them, and the page says how many there are. A test needs five kept decisions, so about 15 of your answers to a final check, to a blocked agent, about a design or about the end of a task. Ducky keeps some only when it looks for proposals.
 
 Ducky copies your decisions, with the question and your words, into its database on your Mac. Nothing removes these copies, unlike the texts of the reports and the findings, which go after 90 days.
 

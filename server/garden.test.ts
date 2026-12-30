@@ -205,6 +205,70 @@ test("A look without a click waits for a place, an account and the switch", asyn
   assert.equal(state.kind, "working");
 });
 
+test("The merges that came while a look waited do not count for the next one", async (t) => {
+  const g = await gardener(t);
+  await g.starts(5);
+  g.merge(5);
+  await g.post("plans", { type: "pause", paused: true });
+  await observed(g);
+  g.merge(5);
+  await g.post("plans", { type: "pause", paused: false });
+  await observed(g);
+  assert.equal((await g.askGardener()).body.pullRequests.length, 10);
+  await g.askGardener({ cleanups: [] });
+  g.end(g.agent(g.gardeners()[0].requestId));
+  await observed(g, 61);
+  assert.equal(g.gardeners().length, 1);
+  g.merge(4);
+  await observed(g, 61);
+  assert.equal(g.gardeners().length, 1);
+  g.merge(1);
+  await observed(g, 61);
+  assert.equal(g.gardeners().length, 2);
+});
+
+for (const isLeft of [false, true])
+  test(`A look without a click waits until an accepted cleanup ${isLeft ? "is left" : "has its pull request"}`, async (t) => {
+    const g = await gardener(t);
+    const [{ id }] = await g.found([cleanup("Water once")]);
+    const request = {
+      ...(await g.accepting(id)),
+      workflow: undefined,
+    };
+    assert.equal((await g.post("launch", request)).status, 200);
+    await g.starts(5);
+    g.merge(5);
+    const { readOutcomes } = g.services;
+    const asked: unknown[] = [];
+    g.services.readOutcomes = (repository, wanted, late) => {
+      asked.push(late);
+      return readOutcomes(repository, wanted, late);
+    };
+    const note = async () => {
+      const { state } = await g.last();
+      return state.kind === "waiting" ? state.note : state.kind;
+    };
+    await observed(g);
+    await observed(g);
+    assert.match((await note()) ?? "", /still does an accepted cleanup/);
+    // It is asked each minute, so it never forces a new read.
+    assert.ok(asked.length && !asked.includes("fresh"));
+    if (!isLeft) {
+      g.write(request);
+      g.openPull(request);
+    }
+    g.end(g.agent(request.requestId));
+    await observed(g, 5);
+    if (isLeft) {
+      assert.match((await note()) ?? "", /Show it again or leave it/);
+      const left = await g.sendGarden({ type: "leave", id });
+      assert.equal(left.status, 200, JSON.stringify(left.body));
+      await observed(g);
+    }
+    assert.equal(await note(), "working");
+    assert.equal(g.gardeners().length, 2);
+  });
+
 test("A new choice counts the merges at once, and a look waits for the points", async (t) => {
   const g = await gardener(t);
   g.merge(4);

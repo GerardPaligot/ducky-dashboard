@@ -162,6 +162,9 @@ test("Six words in a row are a copy, whatever their signs", () => {
   const said = "Please, never show the HOUR of a plant!";
   assert.ok(copiesWords("We show the hour of a plant", said));
   assert.ok(!copiesWords("Never show the hour in winter", said));
+  // All of a short text, unless it is one or two words.
+  assert.ok(copiesWords("Always keep the clock here.", "Keep the clock!"));
+  assert.ok(!copiesWords("Keep one clock here.", "Keep the clock!"));
   assert.ok(!copiesWords("Too short", "Too short"));
 });
 

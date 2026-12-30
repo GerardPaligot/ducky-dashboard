@@ -18,14 +18,20 @@ export const lessons: Routes = ({ correctionEngine, lessonEngine }) => [
         : refuse(400, "Check the rule, then try again.");
     },
   },
-  // What the owner wrote to correct a bot. Only for the page.
+  // What the owner wrote to correct a bot, in the project or in some launches. Only for the
+  // page.
   {
     method: "GET",
     path: "/api/lessons/corrections",
     answer({ query }) {
-      const { data } = z.uuid().safeParse(query.get("project"));
+      const { data } = z
+        .object({ project: z.uuid(), works: z.array(z.uuid()).optional() })
+        .safeParse({
+          project: query.get("project"),
+          works: query.get("works")?.split(","),
+        });
       return data
-        ? ok(correctionEngine.shown(data))
+        ? ok(correctionEngine.shown(data.project, data.works))
         : refuse(400, "Choose a project.");
     },
   },

@@ -49,12 +49,12 @@ test("A rule never copies the words of the owner", async (t) => {
   const said = "Never show the hour of another country to a person";
   const ids = l.corrected(said, "The hour is wrong again in winter.");
   await l.learn();
-  for (const more of [
-    { text: "Never show the HOUR of another country." },
-    { how: "text", why: "Nobody can show the hour of another country well." },
-  ]) {
+  for (const [field, more] of [
+    ["text", { text: "Never show the HOUR of another country." }],
+    ["why", { how: "text", why: "We show the hour of another country." }],
+    ["replaces.text", { replaces: { file: "AGENTS.md", text: said } }],
+  ] as const) {
     const [problem] = await l.problems([taught(ids, more)]);
-    const field = "why" in more ? "why" : "text";
     assert.ok(problem.startsWith(`rules.0.${field}: It copies words`), problem);
     assert.doesNotMatch(problem, /country/);
   }

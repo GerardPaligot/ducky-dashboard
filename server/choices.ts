@@ -167,23 +167,29 @@ function ofApproval({ checks = [], end }: Design): Found[] {
     : [];
 }
 
-const ofCompletion = ({ events, id }: Completion): Found[] =>
-  events.flatMap((e, i): Found[] => {
+// What the owner sent about the end of a task, and whether it answers a question that the agent
+// asked itself.
+const repliesIn = ({ events, id }: Completion) =>
+  events.flatMap((e, i): { found: Found; toAgent: boolean }[] => {
     if (e.kind !== "sent" || e.by !== "you") return [];
     const before = events
       .slice(0, i)
       .findLast((b) => b.kind === "question" || b.kind === "judged");
-    const question = before?.question;
-    return question
-      ? [
-          {
-            ...{ id: `completion:${id}:${e.at}`, at: e.at, kind: "completion" },
-            ...{ asked: askedWith(question, before.recommend), said: e.text },
-            click: false,
-          },
-        ]
-      : [];
+    if (!before?.question) return [];
+    const { kind, question, recommend } = before;
+    const found: Found = {
+      ...{ id: `completion:${id}:${e.at}`, at: e.at, kind: "completion" },
+      ...{ asked: askedWith(question, recommend), said: e.text },
+      click:
+        typeof recommend === "string"
+          ? recommend === e.text
+          : isMessage(e.text, recommend),
+    };
+    return [{ found, toAgent: kind === "question" }];
   });
+
+const ofCompletion = (value: Completion) =>
+  repliesIn(value).map(({ found }) => found);
 
 // What the owner is asked about a design that they change.
 export function changeOf(
@@ -316,29 +322,44 @@ export function createChoices(
   const readable = (projectId: string) =>
     settled(projectId).filter(isGiven).slice(-mostGiven);
 
-  // What the owner wrote to correct a bot, also in work that goes on, the oldest first.
-  function corrections(projectId: string): Correction[] {
-    const stored = choices.of(projectId);
-    const uses = new Map(stored.map((c) => [c.id, c.use]));
+  // What the owner wrote to correct a bot, also in work that goes on, the oldest first. With
+  // `works`, it reads only the workflows and the results of these launches.
+  function corrections(projectId: string, works?: string[]): Correction[] {
+    const known = choices.of(projectId);
+    const uses = new Map(known.map((c) => [c.id, c.use]));
+    const stored = known.filter((c) => !works || works.includes(c.runId ?? ""));
+    const isOwn = (value: { projectId: string }) =>
+      value.projectId === projectId;
+    const runs = works
+      ? works.flatMap((id) => workflows.run(id) ?? []).filter(isOwn)
+      : runsOf(projectId);
+    const replies = (
+      works
+        ? works.flatMap((id) => completions.get(id) ?? [])
+        : completions.list()
+    )
+      .filter(isOwn)
+      .flatMap((c) => repliesIn(c).map((r) => ({ ...r, runId: c.id })));
+    // An answer to the question of an agent corrects nothing.
+    const answers = new Set(
+      replies.flatMap((r) => (r.toAgent ? [r.found.id] : [])),
+    );
     const live = [
-      ...runsOf(projectId).flatMap((run) =>
+      ...runs.flatMap((run) =>
         (run.checks ?? [])
           .flatMap(correctionsIn)
           .map((f) => ({ ...f, runId: run.id })),
       ),
-      ...completions
-        .list()
-        .filter((c) => c.projectId === projectId)
-        .flatMap(ofCompletion),
+      ...replies.map(({ found, runId }) => ({ ...found, runId })),
     ];
     // The live ones win. A design is only in the store, and so is work that is gone.
     const all = new Map(
       [...stored, ...live]
-        .filter((c) => correctionKinds.includes(c.kind) && !c.click)
+        .filter((c) => correctionKinds.includes(c.kind) && !answers.has(c.id))
         .map((c) => [c.id, c]),
     );
     return [...all.values()]
-      .filter((c) => uses.get(c.id) !== "void")
+      .filter((c) => !c.click && uses.get(c.id) !== "void")
       .map(({ id, at, kind, said, asked, ...c }) => ({
         ...{ id, at, kind, said, asked },
         runId: "runId" in c ? c.runId : undefined,

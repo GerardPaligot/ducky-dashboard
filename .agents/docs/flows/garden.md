@@ -26,7 +26,7 @@ A Gardener reads the whole project and proposes three cleanups at most, each wit
 1. `POST /api/garden` with `look` starts one agent with the settings of the Gardener. Its use is `cleanup-finder`. Without a click, a look starts after the number of merges in `gardenStarts`.
 2. Just before the start, `beginning` saves `commit` (the default branch now), `from` (the commit of the last look with an answer) and `pulls` (merged since then, 50 at most).
 3. No look starts while another one works, while a cleanup waits for the owner, or while an accepted one has no pull request. It would hide them, because the page shows only the cleanups of the last look with an answer (`latest`).
-4. Without a click, Ducky counts the merges since the last look **began**, whatever its end was. So a look that failed does not start again each hour.
+4. Without a click, Ducky counts the merges since the last look **began**, whatever its end was. So a look that failed does not start again each hour. What was merged while it waited is in its `pulls`, so it does not count again.
 5. The agent reads and answers with its key at `/api/garden/agent`, and nowhere else. It gets the commits, the refused cleanups, the titles of the accepted ones and the open work: numbers, branches and files, never a title.
 6. Only an answer sets `read`. It is the latest merge that the agent read, or the earlier `read` (`readAfter`), and never the time of now. A merge from before would be lost.
 
@@ -36,10 +36,10 @@ Ducky refuses the whole answer and says each problem, as for the lessons.
 
 - Each file of `places` is in `commit`, and each place is there once. Ducky counts the places itself.
 - No text and no path has what `leakIn` finds, also not `why`, `replaces` and `enforced`.
-- A title does not have the words of a refused or accepted cleanup. A refused one comes back only in `again`, with twice as many places. It keeps its ID and takes one of the three places.
+- A title does not have the words of a refused or accepted cleanup. A refused one comes back only in `again`, with twice as many places, or `mostPlaces`. It keeps its ID and takes one of the three places.
 - `enforced` is only for a text that something enforces already. It names what does it, and what it said when the agent broke the rule in a temporary copy. Ducky cannot check this proof, so the owner reads it.
 
-An overlap with open work is only shown. It refuses nothing. What Ducky could not read counts in `unread`: a worktree, and each pull request after the first 20.
+The open work has the pull requests and each worktree without one, also of an accepted cleanup, of accepted rules and of a repair. An overlap is only shown. It refuses nothing. What Ducky could not read counts in `unread`: a worktree, and each pull request after the first 20.
 
 ## From Accept to the merge
 

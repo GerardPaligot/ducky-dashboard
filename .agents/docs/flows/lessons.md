@@ -33,7 +33,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## The corrections of the owner
 
-`corrections` in `server/choices.ts` finds them: a change of a design, work sent back, a message to the final check. A click, a refused plan and the words of the Chief of Staff are none. They also come from work that is not finished, which the [principles](compass.md#the-decisions) never read.
+`corrections` in `server/choices.ts` finds them: a change of a design, work sent back, a message to the final check. A click, a recommendation that was sent as it is, an answer to a question of an agent, a refused plan and the words of the Chief of Staff are none. The `runId` of one about a [result](results.md) is the launch of its agent. They also come from work that is not finished, which the [principles](compass.md#the-decisions) never read.
 
 - `server/corrections.ts` is the only file that gives them to an agent: the latest 100, and each one with **Never again**. One that an accepted rule used does not come again, and one that a refused rule used comes only with **Never again**.
 - One that is `kept` for the test of the principles never comes. `setAside` never picks one that an agent read, or one with **Never again**. **Never again** on a kept one releases it first.

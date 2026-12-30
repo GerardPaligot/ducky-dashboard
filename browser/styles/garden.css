@@ -47,6 +47,12 @@
 .own-corrections .lesson-actions {
   margin-top: 6px;
 }
+.own-corrections .lesson-actions .muted {
+  margin: 0;
+}
+.own-corrections h4 {
+  font-weight: 560;
+}
 .own-corrections > .textbtn {
   justify-self: start;
   padding-left: 0;
