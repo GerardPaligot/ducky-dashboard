@@ -88,6 +88,11 @@ test("The Guardian starts without a question for CI and dependencies", () => {
     "requirements-dev.txt",
     "app/build.gradle.kts",
     "Dockerfile",
+    ".npmrc",
+    ".gitmodules",
+    "gradle/wrapper/gradle-wrapper.properties",
+    "bun.lockb",
+    "setup.py",
   ]) {
     assert.ok(needsGuardian([file(path)]), path);
     assert.ok(needsGuardian([file("docs/old.md", path)]), "from " + path);

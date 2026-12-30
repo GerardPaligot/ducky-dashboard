@@ -1,5 +1,6 @@
 import { ChevronRight, ListChecks, RotateCcw, SkipForward } from "lucide-react";
 import { type ReactNode } from "react";
+import { chiefOf } from "../../shared/blocked.ts";
 import {
   hasStarted,
   isOver,
@@ -36,12 +37,17 @@ export const Said = ({
 
 // Why a step is in the plan, and what its agent is told.
 export function StepReasons({
-  step: { direction, reason, rules, state, without },
+  plan: { projectId },
+  step: { chooses, direction, reason, rules, state, without },
 }: {
+  plan: ShownRoadmap;
   step: ShownStep;
 }) {
   const { data } = useDucky();
   const waits = !hasStarted(state) && !isOver(state);
+  const project = data.projects?.find((p) => p.id === projectId);
+  const byLead =
+    chooses === "lead" && project && chiefOf(data.bots, project.sourceId);
   return (
     <>
       <Said name="Why">{reason}</Said>
@@ -55,6 +61,12 @@ export function StepReasons({
             reviews only when {conditionOf(rule)}.
           </p>
         ))}
+      {waits && byLead && (
+        <p>
+          The Chief of Staff can leave out reviewers that the change does not
+          need.
+        </p>
+      )}
     </>
   );
 }
@@ -121,7 +133,7 @@ export function PlanStep({ subject }: { subject: Subject }) {
       <p>
         Step {number} of {plan.steps.length}
       </p>
-      <StepReasons step={step} />
+      <StepReasons plan={plan} step={step} />
       {state.kind === "waiting" && <p>{now.text}</p>}
       {now.why && <p className={now.tone}>{now.why}</p>}
       {next.length > 0 ? (

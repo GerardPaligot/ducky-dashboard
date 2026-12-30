@@ -50,12 +50,24 @@ export type ChoiceFailure = keyof typeof choiceFailures;
 export const whyAll = (failure: ChoiceFailure, later: boolean) =>
   `${choiceFailures[failure]} ${later ? "so those left out before start." : "so every reviewer that no rule skips starts."}`;
 
+export const byOwner =
+  "The review that you started takes the place of the reviewers.";
+
 type Chosen = Pick<Run, "choices" | "kept">;
 
-// The question that still waits for its answer.
-export function openChoice({ choices }: Chosen): ReviewerChoice | undefined {
+// The question that still waits for its answer. An answer changes nothing once the owner
+// started everybody that it is about.
+export function openChoice({
+  choices,
+  kept = [],
+}: Chosen): ReviewerChoice | undefined {
   const last = choices?.at(-1);
-  return last && !last.answer && !last.failed ? last : undefined;
+  return last &&
+    !last.answer &&
+    !last.failed &&
+    !last.about.every((id) => kept.includes(id))
+    ? last
+    : undefined;
 }
 
 // Who is left out now, by the request ID, and why.
@@ -146,8 +158,9 @@ export function leftIn(
 // What brings code of others into a project, or decides which version of it.
 const dependencies = [
   ...["package.json", "package-lock.json", "npm-shrinkwrap.json"],
-  ...["yarn.lock", "pnpm-lock.yaml", "bun.lock"],
+  ...[".npmrc", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"],
   ...["requirements*.txt", "pyproject.toml", "poetry.lock", "uv.lock"],
+  ...["setup.py", "gradle-wrapper.properties", ".gitmodules"],
   ...["Pipfile*", "Cargo.toml", "Cargo.lock", "go.mod", "go.sum"],
   ...["Gemfile*", "pom.xml", "*.gradle", "*.gradle.kts"],
   ...["libs.versions.toml", "composer.json", "composer.lock"],

@@ -494,6 +494,7 @@ There are two ways to fill it:
 | The workflow, and if it is on                                                | The files that Ducky always asks about. They belong to one repository.                     |
 | [The number of reviewers](#choose-how-many-bots-review-a-pull-request)       | **Agents at the same time**, and the default account                                       |
 | [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                    |
+| [Who chooses the reviewers](#let-the-chief-of-staff-choose-the-reviewers)    |                                                                                            |
 | [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                        |
 
 A project that has no bot when it starts to follow is an exception. Who merges goes back to **You**, also if you chose **Chief of Staff** before, and who answers a blocked agent goes back to **Same as My team**. The form says so. Otherwise, Ducky could merge there without a new choice from you. Who approves a design starts with its default again.
@@ -540,7 +541,7 @@ When you change a bot or a workflow that still follows My team, Ducky asks where
 - **In all projects** changes My team, so all the projects that follow change.
 - **Only here** makes this bot, or the whole workflow, the project's own. A change of My team does not change it any more. The rest of the project still follows.
 
-The number of reviewers, when each one reviews, where the bots review and [what the author corrects](#choose-what-the-author-corrects) are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
+The number of reviewers, when each one reviews, who chooses them, where the bots review and [what the author corrects](#choose-what-the-author-corrects) are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
 
 When you delete a bot, the second choice is **Leave it out here**. The other projects keep the bot.
 
@@ -1176,7 +1177,7 @@ An agent that you start outside a workflow sends no report.
 
 ### Talk to the Chief of Staff about a task
 
-A task with a final check has one conversation with the Chief of Staff, from its start to its merge. So does a task whose [design the Chief of Staff approves](#choose-who-approves-a-design). A [task that needs no pull request](#complete-a-task-that-needs-no-pull-request) gets it when its result is checked, and keeps it until the task is completed. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
+A task with a final check has one conversation with the Chief of Staff, from its start to its merge. So does a task whose [design the Chief of Staff approves](#choose-who-approves-a-design), or whose [reviewers it chooses](#let-the-chief-of-staff-choose-the-reviewers), also without a final check. A [task that needs no pull request](#complete-a-task-that-needs-no-pull-request) gets it when its result is checked, and keeps it until the task is completed. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
 It starts in the worktree of the task, after the agent that writes the code. When the Chief of Staff approves the design, it starts for that, in the worktree of the design and before any code. If the tool of the Chief of Staff does not know this worktree, it gets a new one. It reads the task, says in a few lines what it will check at the end, and waits. While it reads the task, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
 
@@ -1382,23 +1383,24 @@ A rule only looks at the paths of the files and at the number of lines. The Chie
 2. Open the project, choose **Workflow** and open the line **Review**.
 3. Under **Who chooses the reviewers?**, select **Chief of Staff**. It is **All of them** until you change it.
 
-Ducky asks once the code is ready, just before the first review. The question has the task, the files that changed with their lines, and what each reviewer does. It is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). A reviewer that is left out starts no agent and takes no place. Under **Steps**, the task says **Not needed** with the reason, and offers **Start it anyway**.
+Ducky asks once the code is ready, just before the first review. The question asks the Chief of Staff to read the task again, and names the approved design if there is one, the changed files with their lines, and what each reviewer does. It is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). A reviewer that is left out starts no agent and takes no place. Under **Steps**, the task says **Not needed** with the reason, and offers **Start it anyway**.
 
 The [rules](#skip-a-reviewer-that-the-change-does-not-need) come first. The Chief of Staff is not asked about a reviewer that a rule skips, and cannot bring it back.
 
 These reviewers start without a question, unless a rule skips them:
 
 - The one that always reviews, so that no work goes without a review.
-- The **Guardian**, when the change has a file of CI or of the dependencies.
+- The **Guardian**, when the change has a file of CI or of the dependencies. For any change of access, secrets, personal data, dependencies or CI, and whenever it is not sure, the Chief of Staff is told to keep the Guardian.
 - One that you turned on by hand in the form that starts the task. One that was already on, because it is in the workflow of the project, can be left out. To keep that one, select **Always for this task**. No rule skips it then.
 
 When in doubt, the reviewers start:
 
 - The Chief of Staff has 5 minutes to answer. The wait for a [free place](#choose-how-many-agents-run-at-the-same-time) does not count. Without an answer, all of them start, and the task says why.
 - A reviewer that the answer does not name starts.
+- If the project has no Chief of Staff any more, all the reviewers start.
 - If Ducky cannot read every file, or if more than 300 files changed, it asks nothing and all of them start. A rule can still skip one when the list of the files is complete.
 
-A later commit can need a reviewer that was left out. When a fix changes a file that was not in the change before, Ducky asks again before the [final check](#end-with-a-final-check), only about those that were left out. The final check also reads who was left out and why, and can [ask for a review](#end-with-a-final-check).
+A later commit can need a reviewer that was left out. When a later commit changes a file that was not in the change before, Ducky asks again before the [final check](#end-with-a-final-check), or before the task is ready without one, only about those that were left out. The final check also reads who was left out and why, and can [ask for a review](#end-with-a-final-check).
 
 A change of the setting applies to the next tasks, and to a planned agent that did not start. A step of an [approved plan](#read-change-and-approve-a-plan) keeps what its card showed. A project that follows [My team](#make-projects-follow-my-team) gets the setting too. Without a Chief of Staff of its own, it starts all its reviewers.
 
@@ -1730,7 +1732,7 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 ### What Ducky cannot prevent
 
-**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A final check and a look at a blocked agent each have another key, which reads the facts of this one task and gives one answer. So does the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), whose key also does what you ask there. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
+**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A final check and a look at a blocked agent each have another key, which reads the facts of this one task and gives one answer. So does the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), whose key also does what you ask there. The question about the [reviewers](#let-the-chief-of-staff-choose-the-reviewers) has another key, which only gives one answer. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
 
 ## Use Ducky from other devices
 

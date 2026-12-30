@@ -131,8 +131,9 @@ test("a step that the owner took over needs the owner, and the other way round",
 });
 
 test("the line of the reviews says when the Chief of Staff chooses them", () => {
-  const by = (saved: Workflow) =>
+  const by = (saved: Workflow, bots?: Bot[]) =>
     linesOf(saved, {
+      bots,
       workflows: {
         places: [
           { sourceId: "songs", in: "github", summary: true, chooses: "lead" },
@@ -140,6 +141,8 @@ test("the line of the reviews says when the Chief of Staff chooses them", () => 
       },
     }).line("review").only;
   assert.equal(by(full), "that the Chief of Staff chooses");
+  const others = bots.filter((b) => b.kind !== "chief");
+  assert.equal(by({ ...full, final: undefined }, others), undefined);
   // One alone always reviews.
   assert.equal(by({ ...full, review: ["reader"] }), undefined);
   assert.equal(linesOf(full).line("review").only, undefined);

@@ -1,6 +1,6 @@
 # The conversation of a task
 
-Each task with a [final check](workflows.md#the-final-check), or whose [design](designs.md#without-a-click) the Chief of Staff approves, has one conversation with it, from its start to its end. The [choice of the reviewers](workflows.md#who-chooses-the-reviewers), the checks, those of a [result without a pull request](completions.md), the [looks at a blocked agent](unblock.md) and the approvals of the design are messages in it. It is not a [conversation of the project](chat.md), and the two share no key and no rights.
+Each task with a [final check](workflows.md#the-final-check), or whose [design](designs.md#without-a-click) the Chief of Staff approves, or whose [reviewers](workflows.md#who-chooses-the-reviewers) it chooses, has one conversation with it, from its start to its end. The choice of the reviewers, the checks, those of a [result without a pull request](completions.md), the [looks at a blocked agent](unblock.md) and the approvals of the design are messages in it. It is not a [conversation of the project](chat.md), and the two share no key and no rights.
 
 `shared/talks.ts` has its texts, `shared/schema/talks.ts` its shapes, and `server/talks.ts` says which agent is the conversation of which task. `server/talking.ts` starts it and gives it messages, and `server/deeds.ts` has what it can read and do.
 

@@ -355,7 +355,10 @@ export function createPreparing(
       url: task?.url ?? known?.url ?? "",
       digest: task?.digest ?? known?.digest,
       rules: rulesFor(launch, ground),
-      ...{ corrects: ground.corrects, chooses: ground.chooses },
+      corrects: ground.corrects,
+      // One reviewer alone always reviews.
+      chooses:
+        (launch.workflow?.review?.length ?? 0) > 1 ? ground.chooses : "all",
       changes: [],
       state: { kind: "waiting" },
       since: new Date().toISOString(),

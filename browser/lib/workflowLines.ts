@@ -1,5 +1,5 @@
 import { codeName } from "../../services/index.ts";
-import { choiceOf } from "../../shared/blocked.ts";
+import { chiefOf, choiceOf } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
 import { taskWriters } from "../../shared/launch.ts";
@@ -98,7 +98,11 @@ export function setupOf(
     ...{ bots, inTeam, reviewers, saved, stays },
     inDucky: stays || place.in === "ducky",
     corrects: place.corrects ?? "all",
-    chooses: place.chooses ?? "all",
+    // Without a Chief of Staff, all of them start. Each project that follows My team has its own.
+    chooses:
+      inTeam || chiefOf(data.bots, sourceId, saved.final)
+        ? (place.chooses ?? "all")
+        : "all",
     most: limitsOf(data.limits, sourceId).reviewers,
     // A bot that was deleted or got another kind leaves its step.
     workflow: {

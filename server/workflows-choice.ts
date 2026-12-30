@@ -3,6 +3,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   answersWithin,
+  byOwner,
   choicePrompt,
   leftBy,
   leftOut,
@@ -296,6 +297,16 @@ export function createChoice(
     return next ? { next } : { left: leftBy(round.run), ruled };
   }
 
+  // Closes the question about the first reviewers when the owner started a review instead.
+  function dropChoice(round: Round) {
+    const { facts, run } = round;
+    const open = openChoice(run);
+    // With somebody left out before, the question still decides who comes back.
+    if (!open || leftOut(run).size || !facts.reviews.some(isStarted)) return;
+    workflows.failChoice(run.id, open.id, byOwner);
+    round.run = workflows.run(run.id)!;
+  }
+
   // Before the first reviewer starts, stores who does not. Undefined once they can start.
   async function chooseFirst(
     round: Round,
@@ -362,7 +373,7 @@ export function createChoice(
     return back.length ? { back } : undefined;
   }
 
-  return { chooseAgain, chooseFirst };
+  return { chooseAgain, chooseFirst, dropChoice };
 }
 
 export type Choices = ReturnType<typeof createChoice>;

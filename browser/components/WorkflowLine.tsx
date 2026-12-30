@@ -286,7 +286,10 @@ function Reviewers({
             more={(bot) => (
               <>
                 <SameModel project={project} bot={bot} />
-                <ReviewRule {...{ project, bot, reviewers }} />
+                <ReviewRule
+                  {...{ project, bot, reviewers }}
+                  byLead={setup.chooses === "lead"}
+                />
                 <ReviewChoice {...{ bot, save, setup }} />
               </>
             )}

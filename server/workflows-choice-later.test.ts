@@ -15,6 +15,7 @@ import {
   opened,
   pause,
   questions,
+  reply,
   rests,
   second,
   shown,
@@ -35,6 +36,7 @@ import {
 } from "./final.fixture.ts";
 import { found, local, setPlace } from "./local.fixture.ts";
 import {
+  byHand,
   guarded,
   lead,
   review,
@@ -415,6 +417,54 @@ test("“Start it anyway” after the reviews starts it once", async (t) => {
     [second, "never"],
     [third, "started"],
   ]);
+});
+
+test("Once the owner started everybody that a question is about, nobody waits for its answer", async (t) => {
+  const { w, request } = await fixed(t);
+  assert.deepEqual(askedAbout(w), ["Bot 5", "Bot 6"]);
+  assert.equal((await reviewer(1, w, request)).status, 200);
+  // The answer still decides about the other one.
+  assert.ok((await w.run()).choosing);
+  assert.equal((await reviewer(2, w, request)).status, 200);
+  assert.equal((await w.run()).choosing, undefined);
+  const late = await reply(w, { reviewers: [] });
+  assert.equal(late.status, 401);
+  await w.observe();
+  assert.deepEqual(started(w, request), [0, 1, 2]);
+  rests(w);
+  await ends(w, request, 1);
+  await ends(w, request, 2);
+  await w.observe();
+  assert.equal((await w.run()).choosing, undefined);
+  assert.equal(questions(w).length, 2);
+  assert.equal(checkers(w).length, 1);
+});
+
+test("A review of the owner closes the question about the first reviewers", async (t) => {
+  const w = await choosing(t);
+  // Ducky looks for reviews of the owner only after Resume.
+  const request = await w.launch();
+  const id = request.requestId;
+  w.end(w.agent(id), { status: "failed" });
+  await w.observe();
+  assert.equal((await w.post("workflows", { type: "resume", id })).status, 200);
+  w.set(w.agent(id), { status: "running" });
+  await asked(w, request);
+  w.pass(1);
+  const own = await byHand(w, "reviewer");
+  await w.observe();
+  assert.equal(await w.at(), "waiting review");
+  assert.deepEqual((await w.run()).choosing, {
+    failed: "The review that you started takes the place of the reviewers.",
+  });
+  rests(w);
+  w.end(w.agent(own.requestId));
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  assert.deepEqual(started(w, request), []);
+  assert.equal(questions(w).length, 1);
+  assert.equal(checkers(w).length, 1);
 });
 
 test("A reviewer that the Chief of Staff brings back waits for its account, unlike one of the owner", async (t) => {

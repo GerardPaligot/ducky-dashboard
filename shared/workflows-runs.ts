@@ -144,7 +144,7 @@ export function showRun(
         ...(early.end && { done: true as const }),
       },
     }),
-    ...((failed || openChoice({ choices })) && { choosing: { failed } }),
+    ...((failed || openChoice({ choices, kept })) && { choosing: { failed } }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
     chief: chiefOfSteps(next),
     ...(final?.byYou && { byYou: true as const }),

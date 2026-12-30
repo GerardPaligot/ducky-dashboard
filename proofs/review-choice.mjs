@@ -32,12 +32,19 @@ await proveDemo(async (demo) => {
   await review.open();
   await who.is("Chief of Staff");
   await views("setting", map, who.group);
+  // One reviewer always reviews, and the other one only when it is needed.
+  const needed = review.area.getByText(
+    "Only if the Chief of Staff says that it is needed.",
+  );
+  assert.equal(await needed.count(), 1);
+  await views("reviewers", map, needed);
   // With the keyboard, on a phone.
   await narrow();
   await who.value("All of them").focus();
   await page.keyboard.press("Enter");
   await saved();
   await who.is("All of them");
+  assert.equal(await needed.count(), 0);
   await who.value("Chief of Staff").click();
   await saved();
   await who.is("Chief of Staff");
@@ -102,6 +109,18 @@ await proveDemo(async (demo) => {
   await line.getByText("Working", { exact: true }).waitFor();
   await views("started-anyway", dialog, line);
   await later(line.getByText("Done", { exact: true }), { within: 12_000 });
+});
+
+// The step of a plan says it before its agent starts.
+await proveDemo(async (demo) => {
+  const { dialog, openLine } = demo;
+  await visitIn(demo)("projects/plants/tasks/example%2Fplants%2384");
+  await openLine("Plan");
+  const says = dialog.getByText(
+    "The Chief of Staff can leave out reviewers that the change does not need.",
+  );
+  await says.waitFor();
+  await areaViewsOf(demo)("plan-step", dialog, says);
 });
 
 // The form of one task. Only a click on a reviewer makes it a wish of the owner.

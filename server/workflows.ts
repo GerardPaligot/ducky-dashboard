@@ -124,9 +124,10 @@ export function createWorkflows(
     ...([services, stores, { branchesFor, openingByHand }, early] as const),
   );
   const { endHere, lookingHere, noteEnd } = onMac;
-  const { chooseAgain, chooseFirst } = createChoice(services, stores, {
-    ...{ address, launchFor, start, talking, turnOf },
-  });
+  const { chooseAgain, chooseFirst, dropChoice } = createChoice(
+    ...([services, stores] as const),
+    { address, launchFor, start, talking, turnOf },
+  );
   const reviewing = createReviews(services, stores, {
     ...{ chooseFirst, directory, startLocal, turnOf, wasStarted },
   });
@@ -347,6 +348,7 @@ export function createWorkflows(
       },
       ...{ facts, catalog, checkedAt, now, reviews, result, pull, change },
     };
+    dropChoice(round);
     // Before a commit that no reviewer reads is final, whom it needs after all.
     const last = lastCheck(run);
     const finishes =

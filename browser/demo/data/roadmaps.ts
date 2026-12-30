@@ -312,6 +312,7 @@ export const roadmaps: ShownRoadmap[] = [
     }),
     step("rain", rain, botanist, "It uses the reminders and the weather.", {
       direction: "Ask nothing when there is no network. Water as usual.",
+      chooses: "lead",
       after: [{ step: "weather", until: "merged" }],
     }),
     step("timeline", timeline, gardener, "It shows what the photos are for.", {
