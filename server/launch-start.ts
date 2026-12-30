@@ -9,6 +9,7 @@ import {
   launchName,
   worktreeReasons,
 } from "../shared/launch.ts";
+import { beginsWork, evaluatesIdea } from "../shared/evaluations.ts";
 import { markerOf } from "../shared/marker.ts";
 import { partsAsked } from "../shared/parts.ts";
 import { linksTask } from "../shared/links.ts";
@@ -67,7 +68,7 @@ class NotShared extends NotStarted {
 // Starts the agent, or sends the message to the one that exists.
 export async function startAgent(
   launching: Launching,
-  { broken, data, pr, title }: Subject,
+  { broken, data, pr, taskDigest, title }: Subject,
   checked: CheckedPrompt,
   rechecks: ReturnType<typeof createRechecks>,
   chosen: { orchestrator: Orchestrator; ref: SourceRef; account?: string },
@@ -99,6 +100,7 @@ export async function startAgent(
     prompt,
     repair,
     lessons,
+    cleanup,
     existingAgentId,
     worktreeId,
   } = request;
@@ -197,6 +199,7 @@ export async function startAgent(
         ? planning.fillReport?.(requestId, complete, profile, {
             repair,
             lessons,
+            cleanup,
           })
         : undefined) ??
       complete;
@@ -207,17 +210,28 @@ export async function startAgent(
       ? giveKinds(filled, request, { inDucky: !!(here ?? local), project, run })
       : filled;
     const ended = ends
-      ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, ruled)
+      ? planning.fillEnd!(
+          {
+            ...{ id: requestId, projectId, taskId, title },
+            digest: evaluatesIdea(profile) ? taskDigest : undefined,
+          },
+          ruled,
+        )
       : ruled;
     // Not in the prompt that the owner approved, which stays valid when a file changes.
     const names = readsCompass(request)
       ? await services.compassNames?.(project)
       : undefined;
+    const idea =
+      taskId && taskDigest && beginsWork(request)
+        ? services.ideaNote?.({ projectId, taskId }, taskDigest)
+        : undefined;
     const input = {
       ...request,
       prompt: [
         applied?.fill?.(ended) ?? ended,
         ...(names ? [compassNames(names, request)] : []),
+        ...(idea ? [idea] : []),
       ]
         .filter(Boolean)
         .join("\n"),
@@ -226,6 +240,8 @@ export async function startAgent(
         taskId: taskId ?? run?.taskId ?? linked?.id,
         repair: repair ?? run?.repair,
         lessons: lessons ?? run?.lessons,
+        // The launch of the work knows it for each later step.
+        cleanup: cleanup ?? (run && projects.assignment(run.id)?.cleanup),
         title: title || (run?.title ?? linked?.title),
         prNumber,
         // Also one that was deleted after a plan with it was approved.
@@ -410,6 +426,7 @@ export async function startAgent(
       revision,
       repair,
       lessons,
+      cleanup,
       existingAgentId,
       worktreeId: place,
       apart,
@@ -420,6 +437,7 @@ export async function startAgent(
       askedAt: planning.askedAt,
       status: "uncertain",
       planned: planning.workflow ? undefined : planning.planned,
+      plannedAt: planning.workflow ? undefined : planning.plannedAt,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
       // Only this review says on the page that it compared the change with it.
@@ -445,6 +463,7 @@ export async function startAgent(
     const forget = request.workflow
       ? workflows.add({
           ...{ id: requestId, projectId, taskId, repair, lessons, title },
+          cleanup,
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,

@@ -84,7 +84,17 @@ export function countsOf(
                     texts: [e.reason],
                   },
                 ]
-              : [],
+              : e.kind === "evaluated"
+                ? [
+                    {
+                      ...{ work: id, at: e.at, of: `evaluation:${id}:` },
+                      // One decision, which can name its principle in both.
+                      texts: [
+                        [e.reason, e.principles.note].findLast(principleIn),
+                      ],
+                    },
+                  ]
+                : [],
           )
         : [],
     ),

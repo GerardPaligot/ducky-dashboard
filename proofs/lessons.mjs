@@ -188,7 +188,7 @@ await proveDemo(async (demo) => {
     "Add a test",
     "tests/dates.test.ts",
     /It would have avoided \d+ comments in \d+ pull requests\./,
-    "You refused it before, and twice as many comments are about it now.",
+    "You refused it before, and there is more about it now.",
     "Remove this rule",
     "It contradicts",
     "Accept or refuse each rule first.",
@@ -341,6 +341,7 @@ await proveDemo(async (demo) => {
   await area("reading", map, learning);
   await later(learning.getByText("Nothing was worth a rule"));
   await area("nothing", map, learning);
+  await enter(learning.getByRole("button", { pressed: true }).last());
   await enter(learn);
   await learning
     .getByRole("alert")
@@ -437,8 +438,7 @@ await proveDemo(async (demo) => {
 await prove(async (demo) => {
   const { page, base, map, nav, dialog, button, shot } = demo;
   const { brought, learning, learn, card, rule, text, choose } = parts(demo);
-  const { line } = parts(demo);
-  const { inCard, tab, enter, focused } = parts(demo);
+  const { inCard, tab, enter, focused, line } = parts(demo);
   const { asked, opened, openCard, leaveCard, dropped } = parts(demo);
   const { board, needs } = parts(demo);
   const { projectId, synthetic } = await answerProject(page);

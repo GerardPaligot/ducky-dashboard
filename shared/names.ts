@@ -31,6 +31,9 @@ export const repairName = "Fix main";
 // The work of an agent that learns from the reviews, and of the one that writes the rules.
 export const lessonsName = "Project rules";
 
+// The work of the Gardener, and of an agent that does an accepted cleanup.
+export const cleanupsName = "Cleanups";
+
 // The work of the agents that test a reviewer. They can see it, so it does not say why.
 export const oldCommits = "Old commits";
 
@@ -39,6 +42,7 @@ export function agentName({
   taskId,
   repair,
   lessons,
+  cleanup,
   title = "",
   prNumber,
   bot,
@@ -49,6 +53,8 @@ export function agentName({
   repair?: string;
   // The proposals whose accepted rules it writes.
   lessons?: string;
+  // Whether that is an accepted cleanup.
+  cleanup?: true;
   // The title of the task. Only some services need it.
   title?: string;
   prNumber?: number;
@@ -60,11 +66,13 @@ export function agentName({
       (start(plain(title)) || tasksOf(taskId).words.untitled))
     : repair
       ? repairName
-      : lessons || profile === "lesson-finder"
-        ? lessonsName
-        : bugTestUses.includes(profile)
-          ? oldCommits
-          : prNumber && "PR #" + prNumber;
+      : cleanup || profile === "cleanup-finder"
+        ? cleanupsName
+        : lessons || profile === "lesson-finder"
+          ? lessonsName
+          : bugTestUses.includes(profile)
+            ? oldCommits
+            : prNumber && "PR #" + prNumber;
   return [work, plain(bot?.name ?? "") || profileOf(profile).use]
     .filter(Boolean)
     .join(" · ");

@@ -20,7 +20,7 @@ import { type Subject } from "./stage-subject.ts";
 
 // What matters first at each part.
 const order: Record<
-  Exclude<PartId, "ended" | "work" | "completed">,
+  Exclude<PartId, "ended" | "work" | "evaluation" | "completed">,
   LineId[]
 > = {
   code: [
@@ -129,10 +129,10 @@ export function linesOf(
     : // Before the merge, the owner still decides.
       at.id === "merged" || at.id === "ended"
       ? "final"
-      : at.id === "work" || at.id === "completed"
+      : ["work", "evaluation", "completed"].includes(at.id)
         ? // Its answer comes first.
           "final"
-        : at.id;
+        : (at.id as keyof typeof order);
   return order[place].flatMap((id) => (said[id] ? [{ id, ...said[id] }] : []));
 }
 

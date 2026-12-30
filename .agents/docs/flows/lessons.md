@@ -1,6 +1,6 @@
 # What the reviews teach
 
-One agent reads the comments that the reviewers wrote on the merged pull requests, and proposes rules for the project. The owner decides about each one, and another agent writes the accepted ones in one pull request. `shared/schema/lessons.ts` has the shapes, `shared/lessons.ts` the prompts and what a rule can hold, and `server/lessons.ts` the rest. The start, the end, **Apply**, **Close** and `reopen` are in `server/proposals.ts`, which the [principles and goals](compass.md) use too.
+One agent reads the comments that the reviewers wrote on the merged pull requests, and what the owner wrote to correct a bot. It proposes rules for the project. The owner decides about each one, and another agent writes the accepted ones in one pull request. `shared/schema/lessons.ts` has the shapes, `shared/lessons.ts` the prompts and what a rule can hold, and `server/lessons.ts` the rest. The start, the end and **Close** are in `server/proposals.ts`, and **Apply** and `reopen` in `server/proposals-writing.ts`. The [principles and goals](compass.md) and the [Gardener](garden.md) use them too.
 
 The numbers of the reviewers in the **Results** tab are not part of this. They come from the [results](results.md), with `broughtIn` in `shared/results.ts`. Never count them in another place.
 
@@ -9,7 +9,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 1. `POST /api/lessons` with `learn` starts one agent with the settings of the Assistant of the project, and not with its conversation. Its use is `lesson-finder`. `launch` accepts this use only with `learns` in its `planning`. The agent works in a worktree of its own.
 2. A lesson has the request ID of that launch. Only one of a project works or waits for the owner at a time. `turn` puts two requests about one project in a row.
 3. It reads the pull requests that were merged after `read` of the last lesson, 50 at most. Only an answer sets `read`, so an agent that stopped does not lose them.
-4. The agent asks `GET /api/lesson` with its key. It gets the IDs of the robot comments, what became of each one, the refused rules, and the command that reads the text. If GitHub does not give the comments of one pull request, the answer is 502, because the next lesson never reads that pull request again.
+4. The agent asks `GET /api/lesson` with its key. It gets the IDs of the robot comments, what became of each one, the [corrections of the owner](#the-corrections-of-the-owner), the refused rules, and the command that reads the text. If GitHub does not give the comments of one pull request, the answer is 502, because the next lesson never reads that pull request again.
 5. It sends its rules with `POST /api/lesson`. Ducky checks them again, and answers 400 with `problems` and `how` for what it does not take. The agent corrects them. If it ends without an answer that Ducky takes, the lesson stops, and the owner reads why. It also stops when its tool no longer shows the project. While the tool does not answer, the lesson goes on, and only then **Close** works on an agent at work.
 6. `decide` keeps the answer and the words of the owner in the lesson. The page sends only new words, so that an old page does not bring back an old text. Nothing else changes until **Apply** or **Close**. The owner decides in the dialog `lesson`, which **Needs you** opens. Its cross only closes the dialog, and the button **Close** drops the proposals.
 7. **Apply** opens the launch form. The request has `lessons`, the ID of the lesson, instead of a task, as a repair has `repair`. The prompt has only the accepted rules. `applying` gives the launch its `gate`, which refuses rules that changed since the form opened, and `keep`, which marks them as applied in the same moment as the launch is reserved. So two clicks are one pull request, and a start that fails gives the rules back.
@@ -24,20 +24,33 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## What Ducky checks
 
-- Each comment of a rule is in the list of these pull requests and was fixed (`fateOf` in `server/results-findings.ts`). They come from three pull requests or more. Ducky counts them and makes the links, so a number is never what the agent says.
+- A rule has comments from three pull requests, two corrections of the owner, or one with **Never again**.
+- Each comment of a rule is in the list of these pull requests and was fixed (`fateOf` in `server/results-findings.ts`). Ducky counts them and makes the links, so a number is never what the agent says.
 - The file is a path inside the repository.
+- A text says in `why` why no check or test can do it. `ruleOrder` in `shared/lessons.ts` tells the agent to take the first way that works: structure, type, check, test, text. When a stronger way takes the place of a text, `replaces` names that text, and it goes away in the same pull request.
+- No rule has six words in a row that the owner wrote (`copiesWords`). The problem never quotes them.
 - `leakIn` refuses a link, an ID or a title of a task in Asana, a title of work that the owner wrote in Ducky, a secret, a path of this computer and an email address. It also checks what the owner writes, because the pull request shows it. It knows only common shapes of secrets. A title counts from 12 characters or three words. The titles come from the workflows and from the open tasks, which `server/titles.ts` reads in Asana for each answer, so the title of a completed task without a workflow is not known. When the project has its tasks in Asana and Asana does not answer, Ducky takes no new words.
+
+## The corrections of the owner
+
+`corrections` in `server/choices.ts` finds them: a change of a design, work sent back, a message to the final check. A click, a recommendation that was sent as it is, an answer to a question of an agent, a refused plan and the words of the Chief of Staff are none. The `runId` of one about a [result](results.md) is the launch of its agent. They also come from work that is not finished, which the [principles](compass.md#the-decisions) never read.
+
+- `server/corrections.ts` is the only file that gives them to an agent: the latest 100, and each one with **Never again**. One that an accepted rule used does not come again, and one that a refused rule used comes only with **Never again**.
+- One that is `kept` for the test of the principles never comes. `setAside` never picks one that an agent read, or one with **Never again**. **Never again** on a kept one releases it first.
+- With fewer than three pull requests, **Learn from the reviews** still starts for one unused **Never again**, or for two unused corrections when one is newer than the start of the last answered lesson. It then saves `pulls: []`, so that the next lesson reads these pull requests. **Every week** still needs ten pull requests.
+- `read` is always the time of a merge (`readAfter`). Never compare a correction with it.
+- The tables keep only the marks. The text stays in the work, and a rule keeps only the ID and the time.
 
 ## A refused rule
 
-`refusedRules` keeps it with its comments, and with their count when the owner refused it. A new rule in the same words is refused. The agent sends the new comments about it in `again`, also when they are few, and Ducky adds them. With twice as many, the rule is proposed again with the same ID, if one of the five places is free. A refused removal has no comments, so it never comes back.
+`refusedRules` keeps it with its comments and corrections, and with their count when the owner refused it. A new rule in the same words is refused. The agent sends what is new about it in `again`, also when it is little, and Ducky adds it. With twice as many, or with a new **Never again**, the rule is proposed again with the same ID, if one of the five places is free. A refused removal has no comments, so it never comes back.
 
 ## Every week
 
-`tick` runs after the workflows, each minute. A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer. Below [500 points](github.md#what-waits), it is not asked, so the lesson waits.
+`tick` runs after the workflows, each minute. The start without a click is in [`server/proposals-queue.ts`](garden.md#the-two-parts-to-use-again). A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer. Below [500 points](github.md#what-waits), it is not asked, so the lesson waits.
 
 It starts without a click, so it waits like a [planned agent](plans.md): `held` in `server/slots.ts` holds it back for the switch, for its [account](quotas.md) and for a [place](workflows.md#the-limits). Its launch is `planned`, so it takes a place too. A click on **Learn from the reviews** takes the place of one that waits. That start counts in no limit, like every other click.
 
 ## An older release
 
-The use `lesson-finder` and the run of accepted rules raise the format of the database to 16. The tables do not, because an older release ignores them.
+The use `lesson-finder` and the run of accepted rules raise the format of the database to 16. A rule that is a structure or a type raises it to 32. The tables do not, because an older release ignores them.

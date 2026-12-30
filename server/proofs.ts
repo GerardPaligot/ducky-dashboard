@@ -38,7 +38,7 @@ export type KnownList = ProofList & {
 
 export function listOf(
   { local }: Pick<Stores, "local">,
-  run: Pick<Run, "id" | "lessons" | "repair">,
+  run: Pick<Run, "cleanup" | "id" | "lessons" | "repair">,
 ): KnownList {
   const fixed = fixedCriteria(run);
   const reports = local.reports(run.id);

@@ -75,8 +75,15 @@ export const kinds = [
     own: [],
   },
   {
+    // It looks at the whole project. The Simplifier looks at one change or one task.
+    ...{ id: "gardener", name: "Gardener", picture: "squirrel" },
+    task: [],
+    pull: [],
+    own: ["cleanup-finder"],
+  },
+  {
     ...{ id: "challenger", name: "Challenger", picture: "dog" },
-    task: ["challenger"],
+    task: ["challenger", "idea-evaluator"],
     pull: ["challenger"],
     own: [],
   },

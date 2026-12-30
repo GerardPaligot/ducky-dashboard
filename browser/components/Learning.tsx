@@ -20,6 +20,7 @@ import { GoesOn } from "./Quotas.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { Choose } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
+import { OwnCorrections } from "./OwnCorrections.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { Failed } from "./Lesson.tsx";
 import { useLessonChange, type LessonChange } from "./useLessons.ts";
@@ -95,6 +96,10 @@ export function Learning({ project }: { project: DuckyProject }) {
         }
       />
       {failed?.request.type === "weekly" && <Failed {...{ failed }} />}
+      <OwnCorrections
+        projectId={project.id}
+        stamp={lesson && lesson.id + lesson.state.kind}
+      />
     </div>
   );
 }
@@ -208,6 +213,7 @@ export function Applied({
   busy,
   close,
   name,
+  one,
   what: rules,
   writer: { kind, launch, pull, run, ...writer },
 }: {
@@ -217,6 +223,8 @@ export function Applied({
   close: ReactNode;
   // Such as "the rules".
   name: string;
+  // An agent does one thing, instead of writing several.
+  one?: true;
   // Such as "3 accepted rules".
   what: string;
   writer: NonNullable<ReturnType<typeof writerOf>>;
@@ -225,12 +233,12 @@ export function Applied({
   const agent = launch && data.agents.find((a) => a.id === agentIdOf(launch));
   const [tone, title] = {
     written: ["passed", `#${pull?.number} has the ${rules}`],
-    works: ["running", `An agent writes the ${rules}`],
+    works: ["running", `An agent ${one ? "does" : "writes"} the ${rules}`],
     ended: [
       "waiting",
       pull
         ? `#${pull.number} with the ${rules} is not open any more`
-        : `The agent that wrote the ${rules} ended`,
+        : `The agent that ${one ? "did" : "wrote"} the ${rules} ended`,
     ],
   }[kind];
   return (
@@ -238,9 +246,11 @@ export function Applied({
       <Status tone={tone}>{title}</Status>
       {kind === "ended" && (
         <p>
-          Ducky sees no open pull request with them. If it was merged, the
-          project has {name}. If not, show the proposals again to change or
-          apply them, or close them.
+          Ducky sees no open pull request with {one ? "it" : "them"}. If it was
+          merged, the project has {name}. If not,{" "}
+          {one
+            ? "show it again to change or accept it, or leave it."
+            : "show the proposals again to change or apply them, or close them."}
         </p>
       )}
       <div className="run-actions">
@@ -275,7 +285,7 @@ export function Applied({
         {kind === "ended" && (
           <button className="secondary" aria-disabled={busy} onClick={again}>
             <RotateCcw />
-            Show the proposals again
+            {one ? "Show it again" : "Show the proposals again"}
           </button>
         )}
         {kind === "ended" && close}

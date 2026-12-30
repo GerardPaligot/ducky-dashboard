@@ -39,9 +39,12 @@ export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
 function workOf({ id }: Agent, { assignments = [] }: Snapshot) {
   const own = assignments.filter((a) => a.agentId === id);
   if (own.some((a) => a.repair)) return "Repairs the default branch";
+  if (own.some((a) => a.cleanup)) return "Does a cleanup";
   if (own.some((a) => a.lessons)) return "Writes the rules of the project";
   if (own.some((a) => a.profile === "lesson-finder"))
     return "Learns from the reviews";
+  if (own.some((a) => a.profile === "cleanup-finder"))
+    return "Looks for what to clean";
   if (own.some((a) => a.profile.startsWith("compass-")))
     return "Works on the principles";
 }

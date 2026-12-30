@@ -12,8 +12,9 @@
 import { readFileSync } from "node:fs";
 import { describeProof } from "../server/proofs.ts";
 import { howToAnswer } from "../server/verdicts.ts";
-import { checkPath, fillCheck } from "../shared/final.ts";
+import { checkPath, fillCheck, fixedCriteria } from "../shared/final.ts";
 import { compassNames } from "../shared/launch-compass.ts";
+import { cleanupGoal } from "../shared/garden.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   linesFor,
@@ -111,22 +112,29 @@ function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
 // Plays the two requests of Ducky, with the real shape of an answer.
 async function play(made, one) {
   const { commit, url } = made;
-  const { asked, owner = [], title } = one;
+  const { asked, cleanup, owner = [], rules, title } = one;
+  const run = {
+    id: crypto.randomUUID(),
+    ...(cleanup && { lessons: crypto.randomUUID(), cleanup: true }),
+  };
+  const fixed = fixedCriteria(run);
   const kept = keptOf(made, one);
-  const list = proofRows({ reports: kept });
+  const list = proofRows({ reports: kept, fixed });
   const bots = [author, ...reviewers].map(({ bot, id }) => ({ id, name: bot }));
   const proof = describeProof(
     {
       bots: { list: () => bots },
       local: { reports: () => kept, proof: () => undefined },
     },
-    { id: crypto.randomUUID() },
+    run,
     commit,
   );
   const seen = { refused: [], lines: proof.lines };
   const state = {
     ...{ readAt: new Date().toISOString(), notRead: [] },
-    task: { id: repository + "#42", title },
+    ...(cleanup
+      ? { goal: cleanupGoal, cleanup, rules }
+      : { task: { id: repository + "#42", title } }),
     pullRequest: {
       ...{ number, url, repository, commit, base: "main", headNow: commit },
       ...{ ci: "passed", failedChecks: [], openComments: 0, conflicts: false },
@@ -159,7 +167,7 @@ async function play(made, one) {
             : []),
           ...(sent
             ? problemsOfList(sent, {
-                ...{ list, commit },
+                ...{ list, commit, fixed },
                 ci: [{ name: "Unit tests", status: "passed" }],
               })
             : []),
@@ -184,12 +192,15 @@ async function play(made, one) {
 
 function promptFor(
   { commit, start, url },
-  { files, owner = [], title },
+  { cleanup, files, owner = [], title },
   address,
 ) {
   const request = {
     ...{ requestId: crypto.randomUUID(), projectId: project.id },
-    ...{ taskId: repository + "#42", prNumber: number, revision: commit },
+    ...{ prNumber: number, revision: commit },
+    ...(cleanup
+      ? { lessons: crypto.randomUUID(), cleanup: true }
+      : { taskId: repository + "#42" }),
     ...{ profile: "final-checker", instructions: "", prompt: "" },
     ...{ orchestrator: "paseo", provider: "claude", account: "one" },
   };

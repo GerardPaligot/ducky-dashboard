@@ -42,6 +42,7 @@ import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
 import { PullImprovements } from "./Improvements.tsx";
 import { Findings } from "./Findings.tsx";
+import { GoalHistory } from "./Goal.tsx";
 import { Line } from "./Line.tsx";
 import { LocalFindings } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
@@ -168,6 +169,11 @@ function DecisionsLine({ drafts, see, stage, subject }: Props) {
           remove={(draft) => drafts.remove(asker, draft)}
         />
       ))}
+      <Unsent
+        about="You wrote it about a goal of the bot."
+        drafts={drafts.leftGoals(subject)}
+        remove={({ check }) => drafts.writeGoal(check, { text: "" })}
+      />
       {completion && (
         <>
           {[completion, ...earlier].map((ended) => (
@@ -429,6 +435,7 @@ function HistoryLine({ subject }: Props) {
   return (
     <>
       {design && <DesignHistory design={design} />}
+      <GoalHistory subject={subject} />
       {historyOf(subject).map(({ entry, label, at }) => (
         <button key={key(entry)} className="row" onClick={() => open(entry)}>
           <code>{age(at)}</code>

@@ -183,7 +183,7 @@ export function giveReport(
     profile: ProfileId;
     way?: ReportWay;
     // What the first agent works on, whose workflow has no record yet.
-    work?: Pick<Run, "lessons" | "repair">;
+    work?: Pick<Run, "cleanup" | "lessons" | "repair">;
   },
 ) {
   const run = stores.workflows.run(runId);

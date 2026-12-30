@@ -56,11 +56,11 @@ type Of<Kind extends Now["kind"]> = Extract<Now, { kind: Kind }>;
 // others.
 const cards: { [Kind in Now["kind"]]: ComponentType<Of<Kind> & Props> } = {
   design: DesignCard,
-  result: ({ completion, ending, subject, write, written }) => (
+  result: ({ completion, ending, source, subject, write, written }) => (
     <ResultCard
       // Another question starts with its own field.
       key={`${completion.id} ${completion.events.length}`}
-      {...{ completion, subject, write, written }}
+      {...{ completion, source, subject, write, written }}
       change={ending}
     />
   ),

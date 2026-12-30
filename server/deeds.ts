@@ -12,6 +12,7 @@ import {
 } from "../shared/blocked.ts";
 import { designLabel, needsReview } from "../shared/designs.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
+import { cleanupGoal } from "../shared/garden.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
 import { whyNoMerge, whyNoMergeNow } from "../shared/proofs.ts";
@@ -267,7 +268,13 @@ export async function describeTalk(
       notRead,
       ...(talk.taskId
         ? { task: { id: talk.taskId, title: talk.title } }
-        : { goal: run?.lessons ? lessonsGoal : repairGoal }),
+        : {
+            goal: !run?.lessons
+              ? repairGoal
+              : ducky.garden.cleanups.get(run.lessons)
+                ? cleanupGoal
+                : lessonsGoal,
+          }),
       project: {
         ...{ name: project.name, repository: homeOf(project.repository) },
         whoMerges:

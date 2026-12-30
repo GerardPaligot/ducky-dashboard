@@ -108,7 +108,11 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
   await map.getByText("Example project").click();
   synthetic.projects = scoped.projects = [project];
   await button("Refresh").click();
-  await map.getByText("Orca did not answer").waitFor({ state: "detached" });
+  // The reason is in the notice and below the button that it stops.
+  await map
+    .getByText("Orca did not answer")
+    .first()
+    .waitFor({ state: "detached" });
 
   // An answer that does not fit the link can be wrong, so the project stays at first.
   const wrong =

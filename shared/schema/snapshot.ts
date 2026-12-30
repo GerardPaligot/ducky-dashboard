@@ -11,9 +11,11 @@ import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
 import { chat } from "./chats.ts";
 import { shownCompletion } from "./completions.ts";
+import { shownGoal } from "./goals.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
+import { shownGarden } from "./garden.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
 import { assignment } from "./launch.ts";
@@ -88,6 +90,10 @@ export const snapshot = z.object({
   fixes: z.array(fix).optional(),
   // The checkouts that follow My team. Only the overview has them.
   follows: z.array(following).optional(),
+  // What the Gardener found. Only the overview has it.
+  garden: shownGarden.optional(),
+  // What the bots that write code understood of their tasks. Only the overview has them.
+  goals: z.array(shownGoal).optional(),
   // One for each repository of a linked project that the code service answered about.
   // Only the overview has them.
   health: z.array(health).optional(),

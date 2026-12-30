@@ -228,9 +228,11 @@ export const FinalChecks = ({
 
 // What the owner wrote for a question that is not on screen any more.
 export function Unsent({
+  about = "You wrote it for an earlier question.",
   drafts,
   remove,
 }: {
+  about?: string;
   drafts: Draft[];
   remove: (draft: Draft) => void;
 }) {
@@ -242,7 +244,7 @@ export function Unsent({
       aria-label="Text that was not sent"
     >
       <h4>Text that was not sent</h4>
-      <p>You wrote it for an earlier question.</p>
+      <p>{about}</p>
       <p className="words">{draft.text}</p>
       <div className="flex flex-wrap gap-2">
         <button className="secondary" onClick={() => copy(draft.text)}>

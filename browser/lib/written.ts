@@ -34,10 +34,14 @@ export function useWrittenDone() {
 
 export type NewWork = ReturnType<typeof useNewWork>;
 
-// A piece of work that the owner writes in the form of its agent, because its project has
-// no task list. The prompts show it as any other task, and Ducky gets it just before the
-// agent starts.
-export function useNewWork(project: DuckyProject | undefined) {
+// A piece of work that the owner writes in the form of its agent: an idea, or any work of a
+// project without a task list. The prompts show it as any other task, and Ducky gets it just
+// before the agent starts.
+export function useNewWork(
+  project: DuckyProject | undefined,
+  // It is an idea to evaluate, which can also be in a project with a list.
+  idea = false,
+) {
   // A retry in the same form is about the same work.
   const [id] = useState(() => workId(crypto.randomUUID()));
   const [title, setTitle] = useState("");
@@ -46,10 +50,19 @@ export function useNewWork(project: DuckyProject | undefined) {
     ...{ id, projectId: project?.id ?? "", text: text.trim() },
     // A paste can bring more than one line.
     title: title.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim(),
+    ...(idea && { idea }),
   };
   return {
     task: toTask({ ...request, sourceId: project?.sourceId ?? "" }),
-    ...{ title, setTitle, text, setText },
+    ...{ idea, title, setTitle, text, setText },
+    // What the start waits for.
+    missing: !request.title
+      ? "Write a title."
+      : !request.text
+        ? idea
+          ? "Write the idea."
+          : "Write what the agent does."
+        : undefined,
     save: () =>
       send(
         "/api/written",

@@ -1,3 +1,4 @@
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { designs } from "../../shared/designs.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
 import { usesAt, type KindId, type Place } from "../../shared/schema/kinds.ts";
@@ -8,14 +9,17 @@ import { refusesFork } from "../../shared/testing.ts";
 // What a bot of this kind can do here, the most useful first.
 export const usesHere = (
   kind: KindId,
-  place: Place,
+  // A run outside a project keeps no answer.
+  place: Place | "outside",
   // The pull request, once Ducky found it. What it refuses is not offered.
   pr?: PR,
 ) =>
-  usesAt(kind, place).filter(
+  usesAt(kind, place === "outside" ? "task" : place).filter(
     (use) =>
-      !pr ||
-      (!refusesFork(use, pr) && (!profileOf(use).edits || canFixFeedback(pr))),
+      !(place === "outside" && evaluatesIdea(use)) &&
+      (!pr ||
+        (!refusesFork(use, pr) &&
+          (!profileOf(use).edits || canFixFeedback(pr)))),
   );
 
 // On a task, the switch of the form starts a design.

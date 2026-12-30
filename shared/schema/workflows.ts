@@ -161,6 +161,8 @@ export const run = z.object({
   repair: commitId.optional(),
   // The proposals whose accepted rules it writes.
   lessons: z.uuid().optional(),
+  // Then `lessons` is the ID of an accepted cleanup.
+  cleanup: z.literal(true).optional(),
   title: text,
   // The bot that writes the code.
   botId: z.uuid().optional(),

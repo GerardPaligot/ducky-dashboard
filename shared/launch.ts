@@ -2,7 +2,7 @@ import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
 import { approveMethod } from "./approval.ts";
 import { askEarly } from "./asking.ts";
 import { lookMethod } from "./blocked.ts";
-import { endMethod, endsItself, judgeMethod } from "./completions.ts";
+import { endMethod, endsItself, judgeMethod, saysGoal } from "./completions.ts";
 import {
   buildMethod,
   buildsDesign,
@@ -12,10 +12,12 @@ import {
   designMethod,
   writesDesign,
 } from "./designs.ts";
+import { evaluatesIdea, ideaMethod } from "./evaluations.ts";
 import { startOf, startsAt, updatePrompt } from "./early.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
-import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
+import { cleanMethod, cleans } from "./garden.ts";
+import { acceptedIn, applies, applyMethod } from "./lessons.ts";
 import { interfaceMethod } from "./interface.ts";
 import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
@@ -614,7 +616,9 @@ export function launchPrompt(
               : repair
                 ? repairs
                 : learned
-                  ? applies
+                  ? learned.cleanup
+                    ? cleans
+                    : applies
                   : writing
                     ? writesDesign
                     : challenge
@@ -631,7 +635,12 @@ export function launchPrompt(
           inDucky,
         ),
     taskId &&
-      (writing || challenge || finishes || inTalk || alone
+      (writing ||
+      challenge ||
+      finishes ||
+      inTalk ||
+      alone ||
+      evaluatesIdea(request.profile)
         ? readTask(taskId, data.tasks)
         : taskInstruction(taskId, data.tasks)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -699,6 +708,7 @@ export function launchPrompt(
                 design.kind === "follow",
                 !!skills[request.profile],
               ),
+            evaluatesIdea(request.profile) && ideaMethod,
             performanceMethod(request.profile, code),
             documentationMethod(request.profile, code),
             securityMethod(request.profile, comments?.audience, code),
@@ -738,20 +748,25 @@ export function launchPrompt(
                   ),
                 )
               : learned
-                ? applyMethod(
-                    acceptedIn(learned),
-                    project?.repository,
-                    launchBranch(request.requestId),
-                  )
-                : request.profile === "lesson-finder"
-                  ? lessonMethod(project?.repository)
-                  : looks
-                    ? lookMethod()
-                    : approves
-                      ? approveMethod()
-                      : judges
-                        ? judgeMethod()
-                        : externalOf(code),
+                ? learned.cleanup
+                  ? cleanMethod(
+                      learned.cleanup,
+                      acceptedIn(learned),
+                      project?.repository,
+                      launchBranch(request.requestId),
+                    )
+                  : applyMethod(
+                      acceptedIn(learned),
+                      project?.repository,
+                      launchBranch(request.requestId),
+                    )
+                : looks
+                  ? lookMethod()
+                  : approves
+                    ? approveMethod()
+                    : judges
+                      ? judgeMethod()
+                      : externalOf(code),
           ]
             .filter(Boolean)
             .join("\n"),
@@ -763,7 +778,7 @@ export function launchPrompt(
             ? "your answer"
             : "the description of the pull request, or in your answer if you open none",
       ),
-    endsItself(request) && endMethod(request),
+    endsItself(request) && endMethod(request, saysGoal(request)),
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),

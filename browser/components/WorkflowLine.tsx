@@ -28,6 +28,7 @@ import { BotList } from "./BotList.tsx";
 import { Choose, InEach } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
 import { CompassEntry } from "./Compass.tsx";
+import { Garden } from "./Garden.tsx";
 import { Learning } from "./Learning.tsx";
 import { ReviewerLimit } from "./Limits.tsx";
 import { ReviewRule } from "./ReviewRules.tsx";
@@ -123,6 +124,12 @@ export function WorkflowLine({
         <InEach name="When does it learn?" />
       ) : (
         <Learning project={project} />
+      );
+    case "garden":
+      return inTeam ? (
+        <InEach name="When does it look?" />
+      ) : (
+        <Garden project={project} />
       );
     case "compass":
       return inTeam ? (

@@ -14,7 +14,7 @@ setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 const before: Record<string, string> = {
   architect: "59e962ffa8562c26",
   "architecture-reviewer": "272b3e52ad0bc87e",
-  auto: "0871d3ada85f1514",
+  auto: "d78c3f240ddd2f68",
   challenger: "ea82212a774594c9",
   "ci-fixer": "ec5f4d593a5e03e0",
   "conflict-fixer": "fdeb5413c05fce71",
@@ -26,7 +26,7 @@ const before: Record<string, string> = {
   opinion: "405c845dba278927",
   "perf-improver": "0521dddc13836e63",
   "perf-reviewer": "dd7d1d8c07c75063",
-  "project-chat": "bda268b6413c34e3",
+  "project-chat": "13c6810fc4dc5eb3",
   "project-lead": "9b5161ab5798f7d8",
   publish: "45829fce89a8f12b",
   "review-fixer": "2d340bb0a058b1cf",
@@ -60,7 +60,10 @@ const talking = {
 const approving = { "design-checker": "559bcd090b8fb12e" };
 
 // The use that learns from the reviews.
-const learning = { "lesson-finder": "05d6105a1be4bbb5" };
+const learning = { "lesson-finder": "a7ea8c79ff54c0e8" };
+
+// The use that looks for what to clean. Ducky adds its method at the start.
+const cleaning = { "cleanup-finder": "7fae74f4c4028e2f" };
 
 // The uses that came with the Guardian.
 const guarding = {
@@ -74,6 +77,9 @@ const looking = { "interface-reviewer": "8ca5d3441004c0b7" };
 
 // The second use of the Tester.
 const breaking = { "test-checker": "200f80fcab44cb2c" };
+
+// The second use of the Challenger on a task.
+const evaluating = { "idea-evaluator": "ad37c9492b160571" };
 
 // The uses for the principles and the goals of a project. Ducky adds their method at the start.
 const choosing = {
@@ -98,6 +104,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
+    ...{ ...evaluating, ...cleaning },
   });
 });
 
@@ -107,9 +114,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "a9b5c7951d709d0f",
-  "Asana project": "73cfba2f4220141f",
-  "Asana parent task": "f27968d360ec9e5a",
+  "GitHub Issues": "0433e7295d2f8e25",
+  "Asana project": "8225aa35fe1824a4",
+  "Asana parent task": "f93f1d02f26192d7",
 };
 
 test("Every message stays the same for each kind of task list", () => {

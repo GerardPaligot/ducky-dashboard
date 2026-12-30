@@ -176,6 +176,7 @@ export async function answerTask(page) {
     projects: server.projects ?? [project],
     unavailable: server.unavailable,
     workflows: server.workflows,
+    completions: server.completions,
     ...{ assignments: server.assignments, plans: server.plans },
     sources: server.sources ?? [
       {

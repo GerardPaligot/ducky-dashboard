@@ -3,6 +3,7 @@ import { codeServices, codeOf } from "../services/index.ts";
 // Ducky never merges by itself.
 import { askRules } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
+import { cleanupGoal } from "./garden.ts";
 import { lessonsGoal } from "./lessons.ts";
 import {
   historyLength,
@@ -129,27 +130,38 @@ export const goalRule = [
 
 // The success criteria of work without a task. Empty for a task, which has its own.
 export const fixedCriteria = ({
+  cleanup,
   lessons,
   repair,
 }: {
+  // Then `lessons` is the ID of a cleanup.
+  cleanup?: unknown;
   lessons?: unknown;
   repair?: unknown;
 }): string[] =>
-  lessons
+  cleanup
     ? [
-        "each rule in `rules` of the answer of Ducky is in the project",
-        "each new test or check finds the mistake that it is for",
+        "`cleanup` of the answer of Ducky is done at each place",
+        "the behaviour did not change",
+        "each rule in `rules` is in the project and finds the mistake that it is for",
         "no other test or check is weaker, skipped or gone",
         "nothing else changed",
       ]
-    : repair
+    : lessons
       ? [
-          "the description of the pull request names the cause",
-          "each check that failed on the default branch passes on this pull request",
-          "no test or check is weaker, skipped or gone",
+          "each rule in `rules` of the answer of Ducky is in the project",
+          "each new test or check finds the mistake that it is for",
+          "no other test or check is weaker, skipped or gone",
           "nothing else changed",
         ]
-      : [];
+      : repair
+        ? [
+            "the description of the pull request names the cause",
+            "each check that failed on the default branch passes on this pull request",
+            "no test or check is weaker, skipped or gone",
+            "nothing else changed",
+          ]
+        : [];
 
 const inWords = (criteria: string[]) =>
   `${criteria.slice(0, -1).join(", ")}, and ${criteria.at(-1)}`;
@@ -157,11 +169,15 @@ const inWords = (criteria: string[]) =>
 // What the agent of a check is told after its job and its task.
 export function checkMethod(
   {
+    cleanup,
     lessons,
     prNumber,
     revision,
     taskId,
-  }: Pick<LaunchRequest, "lessons" | "prNumber" | "revision" | "taskId">,
+  }: Pick<
+    LaunchRequest,
+    "cleanup" | "lessons" | "prNumber" | "revision" | "taskId"
+  >,
   repository: string | undefined,
   base = "its base branch",
   // Its bots reviewed in Ducky, before the pull request.
@@ -181,9 +197,11 @@ export function checkMethod(
       `   If it has \`screenshots\` of before and after the change, compare them with the ${goal}, as its \`how\` says.`,
     taskId
       ? "2. Read the task and list its success criteria. If it has none, take them from its text."
-      : lessons
-        ? `2. This work has no task. ${lessonsGoal} Its success criteria are: ${inWords(fixedCriteria({ lessons }))}.`
-        : `2. This work has no task. ${repairGoal} Its success criteria are: ${inWords(fixedCriteria({ repair: true }))}.`,
+      : cleanup
+        ? `2. This work has no task. ${cleanupGoal} Its success criteria are: ${inWords(fixedCriteria({ lessons, cleanup }))}. Without \`rules\`, only a text goes away, and what \`enforced\` names still enforces it.`
+        : lessons
+          ? `2. This work has no task. ${lessonsGoal} Its success criteria are: ${inWords(fixedCriteria({ lessons }))}.`
+          : `2. This work has no task. ${repairGoal} Its success criteria are: ${inWords(fixedCriteria({ repair: true }))}.`,
     none
       ? "3. Read the whole change from the commit where it starts, and the commits that came after the review. It has no pull request and no CI."
       : `3. Read the whole change against ${base}, the result of CI, and the commits that came after the review.`,
