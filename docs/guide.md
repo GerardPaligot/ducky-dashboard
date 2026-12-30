@@ -1871,7 +1871,7 @@ An agent answers Ducky with a key. Another account on your Mac can list the runn
 - **What the page shows.** A prompt on the page has a header with a blank for the key, where the agent gets the path of its file.
 - **What stays visible.** The rest of a prompt is still an argument of a command, so another account on your Mac can read it.
 - **A program that runs with your account** can read these files, as it can read your other files.
-- **After a return to the version before,** agents with a file can still finish. The files stay until the next update.
+- **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
 
 These files work only for agents on this Mac.
 

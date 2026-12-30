@@ -20,7 +20,7 @@ Each feature declares its routes in `server/routes/<feature>.ts`, with one line 
 
 Never return 503. The page reads it as "the Mac is offline".
 
-A new key of an agent comes from `newKey`, goes in the prompt as `Authorization: Bearer <key>`, and needs a line in `server/keys-end.ts`. `server/keys.ts` puts it in a file, and refuses it in any other form.
+A new key of an agent comes from `newKey`, goes in the prompt as `Authorization: Bearer <key>`, and needs a line in both `findersOf` and `countsAgain` of `server/keys-end.ts`, one in `hasAnswer` there if it is for one answer, and its prompt in `prompts` of `server/keys.test.ts`. `server/keys.ts` puts it in a file, and refuses it in any other form.
 
 ## Launch profile or prompt
 

@@ -17,35 +17,24 @@ const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const named = new RegExp(`^${uuid}\\.header$`);
 const header = /^Authorization: Bearer ([\w-]{43})\n$/;
 
-// How long the key of each kind can count.
-type Lasts = "conversation" | "work" | "answer";
-
-type Kind = { find: (key: string) => unknown; lasts: Lasts };
-
-// A new kind fails the types until somebody decides here.
-function kindsOf(ducky: Context): Record<KeyKind, Kind> {
-  const conversation = (find: Kind["find"]): Kind => ({
-    find,
-    lasts: "conversation",
-  });
-  const work = (find: Kind["find"]): Kind => ({ find, lasts: "work" });
-  const answer = (find: Kind["find"]): Kind => ({ find, lasts: "answer" });
+// What accepts the key of each kind. A new kind fails the types until somebody decides here.
+function findersOf(ducky: Context): Record<KeyKind, (key: string) => unknown> {
   return {
-    lead: conversation(ducky.findLead),
-    talk: conversation(ducky.findTalk),
-    name: work(ducky.findName),
-    end: work(ducky.findEnd),
-    judge: answer(ducky.findJudge),
-    check: answer(ducky.findCheck),
-    choice: answer(ducky.findChoice),
-    block: answer(ducky.findBlock),
-    design: answer(ducky.findDesignCheck),
-    review: answer(ducky.findReview),
-    compare: answer(ducky.findComparison),
-    fix: answer(ducky.findFix),
-    lesson: answer(ducky.findLesson),
-    garden: answer(ducky.findGarden),
-    compass: answer(ducky.findCompass),
+    lead: ducky.findLead,
+    talk: ducky.findTalk,
+    name: ducky.findName,
+    end: ducky.findEnd,
+    judge: ducky.findJudge,
+    check: ducky.findCheck,
+    choice: ducky.findChoice,
+    block: ducky.findBlock,
+    design: ducky.findDesignCheck,
+    review: ducky.findReview,
+    compare: ducky.findComparison,
+    fix: ducky.findFix,
+    lesson: ducky.findLesson,
+    garden: ducky.findGarden,
+    compass: ducky.findCompass,
   };
 }
 
@@ -59,7 +48,17 @@ function countsAgain(
     return value && lastEvent(value);
   };
   const never = () => false;
+  // Their lookup asks for the project, which the owner can remove and add again.
+  const working =
+    (store: { get: (id: string) => { state: { kind: string } } | undefined }) =>
+    (hash: string) => {
+      const id = ducky.checks.ownerOf(hash);
+      return id && store.get(id)?.state.kind === "working";
+    };
   return {
+    lesson: working(ducky.lessons),
+    garden: working(ducky.garden.looks),
+    compass: working(ducky.compass.proposals),
     end(hash) {
       const id = completions.ownerOf(hash);
       return id && completions.get(id) && last(id)?.kind !== "completed";
@@ -88,7 +87,6 @@ function countsAgain(
     // For one answer, a refusal is final.
     ...{ judge: never, check: never, choice: never, block: never },
     ...{ design: never, review: never, compare: never, fix: never },
-    ...{ lesson: never, garden: never, compass: never },
   };
 }
 
@@ -191,7 +189,7 @@ export function createKeyCleaner(): (
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
       throw error;
     }
-    const kinds = kindsOf(ducky);
+    const finders = findersOf(ducky);
     const again = countsAgain(ducky);
     const answered = hasAnswer(ducky);
     const waiting: Waiting[] = [];
@@ -214,7 +212,7 @@ export function createKeyCleaner(): (
       let kind: KeyKind | undefined;
       let found: unknown;
       try {
-        for (const [one, { find }] of Object.entries(kinds)) {
+        for (const [one, find] of Object.entries(finders)) {
           found = find(key);
           if (!found) continue;
           kind = one as KeyKind;
@@ -225,7 +223,8 @@ export function createKeyCleaner(): (
           remove();
           continue;
         }
-        if (age > longest && !(kind && kinds[kind].lasts === "conversation")) {
+        // A conversation with the Chief of Staff that is open has no end.
+        if (age > longest && kind !== "lead" && kind !== "talk") {
           remove();
           continue;
         }

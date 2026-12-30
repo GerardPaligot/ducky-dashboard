@@ -42,6 +42,7 @@ import { found, local } from "./local.fixture.ts";
 import { leadWorld } from "./roadmaps.fixture.ts";
 import { backUp } from "./storage/backups.ts";
 import { openStores } from "./storage/index.ts";
+import { inCompass, inGarden, inLesson } from "./outages.fixture.ts";
 import { answer as unblock, looks, planned } from "./unblock.fixture.ts";
 import { automatic, world, type World } from "./workflows.fixture.ts";
 
@@ -375,13 +376,14 @@ test("The key of an end stays while Ducky checks, and counts again after over", 
   assert.ok(!hasFile(w, key));
 });
 
-// A work whose completion is over, which a correction of its goal opens again.
-async function overWork(t: TestContext) {
+// A work whose completion is over, which a correction of its goal opens again. With
+// `workflow`, it keeps the one of the project.
+async function overWork(t: TestContext, workflow?: true) {
   const w = await world(t);
-  const { requestId: work } = await w.launch({
-    ...w.approved(),
-    workflow: undefined,
-  });
+  const approved = w.approved();
+  const { requestId: work } = await w.launch(
+    workflow ? approved : { ...approved, workflow: undefined },
+  );
   const stores = storesOf(t, w);
   if (!stores.completions.get(work))
     stores.completions.add({
@@ -622,27 +624,46 @@ test("A file stays while its start is still under way", async (t) => {
 });
 
 test("The key of a branch name goes once its workflow is dismissed", async (t) => {
-  const w = await world(t);
-  const { requestId } = await w.launch();
-  const stores = storesOf(t, w);
-  if (!stores.completions.get(requestId))
-    stores.completions.add({
-      ...{ id: requestId, projectId: w.project.id, taskId: "example/app#1" },
-      ...{ title: "Issue 1", createdAt: at(), events: [] },
-    });
-  assert.ok(
-    stores.completions.note(requestId, stores.completions.get(requestId)!, {
-      kind: "over",
-      at: at(),
-      reason: "Newer work.",
-    }),
-  );
+  const { w, work, stores, clean } = await overWork(t, true);
   const key = put(w);
-  stores.branches.saveKey(requestId, hashOf(key), false);
-  const clean = cleanerOf(t, w);
+  stores.branches.saveKey(work, hashOf(key), false);
   await clean();
   assert.ok(hasFile(w, key));
-  stores.workflows.change(requestId, { dismissed: true });
+  stores.workflows.change(work, { dismissed: true });
   await clean();
   assert.ok(!hasFile(w, key));
 });
+
+// Their lookup asks for the project, which the owner can remove and add again.
+for (const scene of [inLesson, inGarden, inCompass])
+  test(`The file of a key stays while its agent works: ${scene.name}`, async (t) => {
+    const scened = await scene(t);
+    // Each of these scenes is a whole world.
+    const w = scened.w as World;
+    const [, path, sent] = scened.asked.find(([, , headers]) => headers)!;
+    const key = sent!.authorization!.slice("Bearer ".length);
+    const agent = w.agent(w.state.started.at(-1)!.requestId);
+    const kept = async (why: string, minutes: number) => {
+      w.pass(minutes);
+      await w.observe();
+      assert.ok(hasFile(w, key), why);
+    };
+    await kept("gone while its agent works", 0);
+    const post = async (to: string, body: object) =>
+      assert.equal((await w.post(to, body)).status, 200);
+    await post("projects/remove", { sourceId: w.root });
+    // Right after the start. Later, Ducky stops the work without its project.
+    await kept("gone without its project", 0);
+    await post("projects", {
+      ...{ sourceId: w.root, workspaceId: w.root },
+      tasks: { tracker: "github" },
+    });
+    assert.equal((await ask(w, undefined, key, path)).status, 200);
+    await kept("gone while its agent still works", 11);
+    w.end(agent);
+    for (let i = 0; i < 3; i++) {
+      w.pass(11);
+      await w.observe();
+    }
+    assert.ok(!hasFile(w, key), "still there after its work stopped");
+  });
