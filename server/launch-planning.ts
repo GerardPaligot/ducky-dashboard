@@ -8,6 +8,7 @@ import { type Lesson } from "../shared/schema/lessons.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Chooser } from "../shared/schema/reviewer-choice.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -33,15 +34,21 @@ export type Planning = {
   approvedSteps?: true;
   // The reviewers that the owner wants for this task in any case.
   always?: string[];
+  // Those that the owner turned on by hand. A rule can still skip them.
+  byHand?: string[];
   // When its reviewers are needed, as the owner approved it. Without them, the rules of
   // the project count.
   rules?: ReviewRule[];
   // The same for what its workflow corrects.
   corrects?: Corrects;
+  // The same for who chooses its reviewers.
+  chooses?: Chooser;
   // Its new worktree starts from code that is not merged yet, in place of the default branch.
   early?: EarlyStart;
   // Ducky starts it without a click.
   planned?: true;
+  // A message about something else than a blocked agent, in the conversation of its task.
+  asks?: Assignment["asks"];
   // When the owner planned it alone.
   plannedAt?: string;
   // The workflow that starts it, and the branch of its pull request. No task has to
@@ -124,6 +131,8 @@ export type HowDesigned = Pick<
   | "approvedSteps"
   | "asApproved"
   | "askedAt"
+  | "byHand"
+  | "chooses"
   | "corrects"
   | "early"
   | "fillReview"

@@ -37,7 +37,7 @@ test("The key opens nothing but its blocked agent", async (t) => {
     });
     // They take a key too, but another one.
     const own =
-      /^\/api\/(check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review|talk)(\/|$)/.test(
+      /^\/api\/(check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review|review-choice|talk)(\/|$)/.test(
         path,
       );
     assert.equal(response.status, own ? 401 : 403, method + " " + path);

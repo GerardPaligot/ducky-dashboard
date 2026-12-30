@@ -241,6 +241,8 @@ export const assignment = z.object({
   // Only for a review that posts: whether its prompt asks for the mark of
   // `shared/marker.ts`. One that was approved before an update does not.
   marked: z.boolean().optional(),
+  // Only for a message to the Chief of Staff that is not about a blocked agent.
+  asks: z.literal("reviewers").optional(),
   // Whether its agent got the rules about the kind and the proof of a finding.
   kinds: z.literal(true).optional(),
   // The parts that its agent was asked to review, only for an Architect.

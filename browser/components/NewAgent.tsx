@@ -17,6 +17,7 @@ import { useExistingAgent } from "./ExistingAgent.tsx";
 import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
+import { type Choices } from "../lib/launch.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
@@ -83,8 +84,8 @@ import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 import { canFollow } from "../../shared/workflows-steps.ts";
 
-// A launch, and the reviewers that review this task in any case.
-export type Sent = { request: ApprovedLaunch; always?: string[] };
+// A launch, and what the owner chose about its reviewers.
+export type Sent = { request: ApprovedLaunch } & Choices;
 
 type AgentProps = {
   data: Snapshot;
@@ -482,7 +483,7 @@ export function NewAgent(props: AgentProps) {
           ...{ ...request, prompt, workflow: next.steps },
           undesigned: design.undesigned,
         },
-        always: next.steps && next.always.length ? next.always : undefined,
+        ...next.choices,
       };
       const designer = designing && { ...designing, prompt: designPrompt };
       // A plan holds both starts. Now, the first one opens its design.

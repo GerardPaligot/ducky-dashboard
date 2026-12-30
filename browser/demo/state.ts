@@ -153,7 +153,7 @@ let data = team.withFollowers({
       ...recipes.workflows.saved,
       ...[checked.workflow, team.workflow, songs.workflow, alone.workflow],
     ],
-    places: [songs.place],
+    places: [songs.place, checked.place],
     runs: [
       ...recipes.workflows.runs,
       drawn.run,

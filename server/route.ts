@@ -1,6 +1,7 @@
 import {
   type Access,
   type BlockKey,
+  type ChoiceKey,
   type CompareKey,
   type DesignKey,
   type CheckKey,
@@ -57,6 +58,8 @@ export interface Call {
   garden?: string;
   // The blocked agent that the caller looks at. Only for its own route.
   block?: BlockKey;
+  // The question about the reviewers that the caller answers. Only for its own route.
+  choice?: ChoiceKey;
   // The design that the caller reads. Only for its own route.
   design?: DesignKey;
   // The conversation of a task that asks. Only for its own routes.

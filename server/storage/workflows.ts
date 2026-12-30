@@ -2,9 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { lastCheck } from "../../shared/final.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
+import { openChoice } from "../../shared/reviewer-choice.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import { reviewPlace, type ReviewPlace } from "../../shared/schema/local.ts";
+import { type ReviewerChoice } from "../../shared/schema/reviewer-choice.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
@@ -72,6 +74,9 @@ const work = `coalesce(record ->> '$.taskId',
 // A task whose branch still has code of other ones that is not merged.
 const startedEarly =
   "record ->> '$.early' IS NOT NULL AND record ->> '$.early.end' IS NULL";
+
+const isWaiting = ({ dismissed, state }: Run) =>
+  !dismissed && state.kind === "waiting";
 
 const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
   taskId ??
@@ -148,6 +153,19 @@ export function openWorkflows(path: string) {
       .prepare("SELECT record FROM workflowRuns WHERE id=?")
       .get(id);
     return row && toRun(row);
+  };
+  // Changes the question about the reviewers that waits for an answer.
+  const changeChoice = (
+    id: string,
+    choiceId: string,
+    change: Pick<ReviewerChoice, "answer" | "failed" | "since">,
+  ) => {
+    const known = get(id);
+    const open = known && isWaiting(known) && openChoice(known);
+    if (!open || open.id !== choiceId) return false;
+    const choices = [...known.choices!.slice(0, -1), { ...open, ...change }];
+    replace({ ...known, choices });
+    return true;
   };
   const places = (): ReviewPlace[] =>
     db
@@ -425,6 +443,24 @@ export function openWorkflows(path: string) {
       });
       return true;
     },
+    // Adds a question about the reviewers, before anything is sent. Only one waits at a time.
+    addChoice(id: string, value: ReviewerChoice) {
+      const known = get(id);
+      if (!known || !isWaiting(known) || openChoice(known)) return;
+      replace({ ...known, choices: [...(known.choices ?? []), value] });
+    },
+    // The answer of the Chief of Staff, once. False when nothing waits for it any more.
+    answerChoice: (
+      id: string,
+      choiceId: string,
+      answer: NonNullable<ReviewerChoice["answer"]>,
+    ) => changeChoice(id, choiceId, { answer }),
+    // Why it did not choose.
+    failChoice: (id: string, choiceId: string, failed: string) =>
+      changeChoice(id, choiceId, { failed }),
+    // Since when the time for the answer runs. Without `since`, it does not run.
+    clockChoice: (id: string, choiceId: string, since?: string) =>
+      changeChoice(id, choiceId, { since }),
     // Adds a blocked agent, before anybody looks at it.
     addBlock(id: string, value: Block) {
       const known = get(id);

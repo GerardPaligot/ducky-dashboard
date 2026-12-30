@@ -46,6 +46,25 @@ export const waitingDesigns = (stores: Pick<Stores, "designs" | "projects">) =>
     ...{ id, taskId, builder: { requestId: build.requestId } },
   }));
 
+// A design for the page, without what only Ducky needs.
+export const shownPart = ({
+  build: _,
+  always: __,
+  bots: ___,
+  byHand: ____,
+  chooses: _____,
+  corrects: ______,
+  direction: _______,
+  early: ________,
+  end: _________,
+  hold: __________,
+  opinions: ___________,
+  restored: ____________,
+  rules: _____________,
+  waits: ______________,
+  ...rest
+}: Design) => rest;
+
 // Who approves the designs of a checkout now.
 export const approverIn = (
   { bots, checks, workflows }: Pick<Stores, "bots" | "checks" | "workflows">,

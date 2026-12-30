@@ -309,6 +309,7 @@ export const roadmaps: ShownRoadmap[] = [
       pull: { number: opened.number, url: opened.url },
     }),
     step("weather", weather, botanist, "The rain rule needs the weather.", {
+      chooses: "lead",
       after: [{ step: "water", until: "merged" }],
       state: { kind: "working" },
     }),
@@ -318,6 +319,7 @@ export const roadmaps: ShownRoadmap[] = [
     }),
     step("rain", rain, botanist, "It uses the reminders and the weather.", {
       direction: "Ask nothing when there is no network. Water as usual.",
+      chooses: "lead",
       after: [{ step: "weather", until: "merged" }],
     }),
     step("timeline", timeline, gardener, "It shows what the photos are for.", {

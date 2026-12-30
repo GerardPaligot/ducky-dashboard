@@ -37,6 +37,7 @@ import { WhatCorrected } from "./WhatCorrected.tsx";
 import { Summary, WhereReview } from "./WhereReview.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
 import { WhoApproves } from "./WhoApproves.tsx";
+import { WhoChooses } from "./WhoChooses.tsx";
 import { WhoMerges } from "./WhoMerges.tsx";
 
 export type WorkflowLineProps = {
@@ -254,7 +255,7 @@ function Reviewers({
   save,
   setup,
 }: WorkflowLineProps & Pick<LineState, "missing">) {
-  const { bots, most, reviewers, workflow } = setup;
+  const { bots, inTeam, most, reviewers, workflow } = setup;
   const full = reviewers.length >= most;
   const others = (bot: Bot) => reviewers.filter((b) => b.id !== bot.id);
   const fitting = bots.filter((b) => useAt("review", b.kind));
@@ -292,7 +293,10 @@ function Reviewers({
             more={(bot) => (
               <>
                 <SameModel project={project} bot={bot} />
-                <ReviewRule {...{ project, bot, reviewers }} />
+                <ReviewRule
+                  {...{ project, bot, reviewers }}
+                  byLead={setup.chooses === "lead"}
+                />
                 <ReviewChoice {...{ bot, save, setup }} />
               </>
             )}
@@ -300,6 +304,7 @@ function Reviewers({
           {reason && <small>{reason}</small>}
         </section>
       )}
+      <WhoChooses project={project} final={workflow.final} inTeam={inTeam} />
       {bots.length > 0 && (
         <ReviewerLimit
           sourceId={project.sourceId}

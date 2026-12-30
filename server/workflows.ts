@@ -1,7 +1,7 @@
 import { hasCode } from "../shared/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
-import { lastCheck } from "../shared/final.ts";
+import { checkState, lastCheck } from "../shared/final.ts";
 import { chiefOf, choiceOf, noChief } from "../shared/blocked.ts";
 import { fixOf, isImproving } from "../shared/improvements.ts";
 import { type WorkEdit } from "../shared/edits.ts";
@@ -42,18 +42,12 @@ import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import { toStart, type Slots } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import {
-  git as unreadGit,
-  isStarted,
-  noCode,
-  still,
-  stop,
-  wait,
-} from "./turns.ts";
+import { git as unreadGit, noCode, still, stop, wait } from "./turns.ts";
 import { createTalking } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
 import { createTurns } from "./workflows-agents.ts";
+import { createChoice } from "./workflows-choice.ts";
 import { createConflicts } from "./workflows-conflicts.ts";
 import { decide } from "./workflows-decide.ts";
 import { createFacts } from "./workflows-facts.ts";
@@ -130,11 +124,15 @@ export function createWorkflows(
     ...([services, stores, { branchesFor, openingByHand }, early] as const),
   );
   const { endHere, lookingHere, noteEnd } = onMac;
+  const { chooseAgain, chooseFirst, dropChoice } = createChoice(
+    ...([services, stores] as const),
+    { address, launchFor, start, talking, turnOf },
+  );
   const reviewing = createReviews(services, stores, {
-    ...{ directory, startLocal, turnOf, wasStarted },
+    ...{ chooseFirst, directory, startLocal, turnOf, wasStarted },
   });
   const {
-    findSkipped,
+    bringBack,
     followReviewers,
     goingOn,
     idleReviewers,
@@ -350,6 +348,25 @@ export function createWorkflows(
       },
       ...{ facts, catalog, checkedAt, now, reviews, result, pull, change },
     };
+    dropChoice(round);
+    // Before a commit that no reviewer reads is final, whom it needs after all.
+    const last = lastCheck(run);
+    const finishes =
+      decision.kind === "check"
+        ? !last || checkState(last).kind !== "checking"
+        : decision.kind === "ready" &&
+          !run.next.final &&
+          run.state.kind !== "ready";
+    const work =
+      decision.kind === "check"
+        ? decision.pull
+        : (here ?? (facts.pull !== "unread" ? facts.pull : undefined));
+    const again = finishes && work && (await chooseAgain(round, work));
+    if (again && "next" in again) return change(again.next);
+    if (again) {
+      bringBack(run, again.back);
+      return advance(workflows.run(run.id)!, catalog);
+    }
     switch (decision.kind) {
       case "over": {
         if (facts.here) {
@@ -382,25 +399,8 @@ export function createWorkflows(
           });
         if (decision.step === "review") {
           const { pull } = decision;
-          if (
-            Object.keys(run.rules ?? {}).length &&
-            !facts.reviews.some(isStarted) &&
-            run.skipped?.commit !== pull.head
-          ) {
-            const skipped = await findSkipped(run, pull);
-            if (!skipped)
-              return change(
-                wait(
-                  "review",
-                  services.limits.held()
-                    ? noCode
-                    : "The pull request changed. Ducky checks it again.",
-                ),
-              );
-            // Before the first start, so that a crash cannot change the answer.
-            workflows.change(run.id, { skipped });
-            run = workflows.run(run.id)!;
-          }
+          const held = await chooseFirst(round, pull);
+          if (held) return change(held);
           // The owner can also stop it between two starts.
           const { next, failed } = await startReviews(run, facts, (approved) =>
             startStep(

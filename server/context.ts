@@ -14,6 +14,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
+import { findChoice } from "./reviewer-choices.ts";
 import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
@@ -558,6 +559,7 @@ export function createContext(
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
+    findChoice: (key: string) => findChoice(stores, key),
     findDesignCheck: (key: string) => findDesignCheck(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
     findEnd: (key: string) => findEnd(stores, key),

@@ -4,6 +4,13 @@ import { test } from "node:test";
 import { endPath, judgePath } from "../shared/completions.ts";
 import { hasUse, usesOf } from "../shared/schema/kinds.ts";
 import { requestNames, requestsTo, talkJob } from "../shared/talks.ts";
+import {
+  answers,
+  asked,
+  choosing,
+  questions,
+  rests,
+} from "./choices.fixture.ts";
 import { finished, issueOf, judges } from "./completions.fixture.ts";
 import { approval, approving, plan } from "./designs.fixture.ts";
 import {
@@ -15,6 +22,7 @@ import {
   row,
 } from "./final.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
+import { review } from "./workflows.fixture.ts";
 import {
   answer as answerBlocked,
   looks,
@@ -145,4 +153,25 @@ test("Each request to the Chief of Staff about one work is a message in the same
     requestsTo(agentId, assignments),
     Object.values(requestNames).map((name) => ({ name, count: 1 })),
   );
+});
+
+test("The question about the reviewers and the final check are in the same conversation", async (t) => {
+  const w = await choosing(t);
+  const request = await asked(w);
+  await answers(w, "Bot 5", "Bot 6");
+  rests(w);
+  await w.observe();
+  w.end(review(request, 0));
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  const { assignments, talks } = await w.read();
+  const [{ agentId }] = talks!;
+  assert.equal(talks!.length, 1);
+  assert.deepEqual([questions(w)[0].id, checkers(w)[0].id], [agentId, agentId]);
+  assert.deepEqual(requestsTo(agentId!, assignments), [
+    { name: "reviewers", count: 1 },
+    { name: "final check", count: 1 },
+  ]);
 });

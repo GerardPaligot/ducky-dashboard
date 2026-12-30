@@ -52,7 +52,7 @@ test("The key opens only the state of its project and a proposal", async (t) => 
     // They take a key too, but only the one of a look, of a final check or of what
     // the reviews teach.
     if (
-      /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lesson|review|talk)(\/|$)/.test(
+      /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lesson|review|review-choice|talk)(\/|$)/.test(
         path,
       )
     ) {

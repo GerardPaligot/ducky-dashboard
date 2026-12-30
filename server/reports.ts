@@ -33,6 +33,7 @@ import {
   type Reporter,
   type ReportWay,
 } from "../shared/reports.ts";
+import { leftOut } from "../shared/reviewer-choice.ts";
 import { checksTests, testsProduct } from "../shared/testing.ts";
 import { opensItself } from "../shared/workflows-steps.ts";
 import { type ReviewKey } from "./access.ts";
@@ -263,22 +264,24 @@ export async function describeReports(
   );
 }
 
-// The reviewers that their rule left out of this work.
-export const describeSkipped = (
-  stores: Pick<Stores, "bots">,
-  { next, skipped }: Run,
-) =>
-  (next.review ?? []).flatMap(({ bot, profile, requestId }) => {
-    const why = skipped?.reasons[requestId];
+// The reviewers that this work goes without, who decided it and why.
+export const describeSkipped = (stores: Pick<Stores, "bots">, run: Run) => {
+  const left = leftOut(run);
+  return (run.next.review ?? []).flatMap(({ bot, profile, requestId }) => {
+    const why = left.get(requestId) ?? run.skipped?.reasons[requestId];
     return why
       ? [
           {
             ...{ bot: nameIn(stores, bot?.id), does: profileOf(profile).use },
             why,
+            by: left.has(requestId)
+              ? "the Chief of Staff"
+              : "a rule of the project",
           },
         ]
       : [];
   });
+};
 
 // Whom the final check can still ask for a proof. After a failed CI, the work goes back.
 export const describeAsks = (
@@ -288,9 +291,16 @@ export const describeAsks = (
 ): { left: number; reviewers: { id: string }[] } | undefined => {
   const left = reviewAsks - timesAsked(run);
   if (left <= 0 || ci === "failed") return;
+  const { checks, next } = run;
+  const out = leftOut(run);
+  // One that the Chief of Staff left out gives one proof at most.
+  const reviewers = next.review?.filter(
+    ({ requestId: id }) =>
+      !out.has(id) || !checks?.some((c) => c.answer?.reviewer === id),
+  );
   return {
     left,
-    reviewers: (run.next.review ?? []).map(({ bot, profile, requestId }) => ({
+    reviewers: (reviewers ?? []).map(({ bot, profile, requestId }) => ({
       ...{ id: requestId, bot: nameIn(stores, bot?.id) },
       does: profileOf(profile).use,
     })),
