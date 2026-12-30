@@ -1892,6 +1892,19 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 **The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A final check and a look at a blocked agent each have another key, which reads the facts of this one task and gives one answer. So does the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), whose key also does what you ask there. The question about the [reviewers](#let-the-chief-of-staff-choose-the-reviewers) has another key, which only gives one answer. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
 
+### The keys of the agents
+
+An agent answers Ducky with a key. Another account on your Mac can list the running commands, so no key is in one. Ducky puts each key in a file that only your account can open, and gives the agent the path of the file.
+
+- **Where.** In a folder beside the database, `~/.ducky/projects-keys`. These files are not in the copies of the database. If Ducky cannot write or protect one, nothing starts and nothing is sent, and Ducky says why.
+- **When they go.** Within a minute when the key is over for good, or at once if the tool refused the start. A file stays while Ducky refuses its key only for a time, such as during the check of a result. For one answer, such as a review, the file also goes 10 to 20 minutes after its agent finished, once Ducky has the answer. An agent that asked you something keeps it. An agent that failed can keep it until its task is over. After 30 days a file goes in any case, except for a conversation that is still open with the Chief of Staff.
+- **What the page shows.** A prompt on the page has a header with a blank for the key, where the agent gets the path of its file.
+- **What stays visible.** The rest of a prompt is still an argument of a command, so another account on your Mac can read it.
+- **A program that runs with your account** can read these files, as it can read your other files.
+- **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
+
+These files work only for agents on this Mac.
+
 ## What an agent can do on this Mac
 
 An agent works on your Mac with your rights. It can read your files, run commands and use the network, with the accounts that you are signed in to, such as the one of `gh`.

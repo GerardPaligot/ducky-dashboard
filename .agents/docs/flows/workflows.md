@@ -104,10 +104,11 @@ Each bot of a run sends one report: its commit, what it checked with the way and
 
 ### The key of a check
 
-- `launch` calls `fill` just before the start. It makes a random key and writes it only in the prompt that the agent gets. The table `checkKeys` has its hash. Neither the key nor the reason of a check is in the launch record or a log. Each try of a start makes a new key.
+- `launch` calls `fill` just before the start. It makes a random key with `newKey` and puts it in the prompt. `server/keys.ts` then writes it in a private file, and the agent gets the path of that file in the place of the key. The table `checkKeys` has its hash. Neither the key nor the reason of a check is in the launch record or a log. Each try of a start makes a new key.
 - It opens only `GET` and `POST /api/check`, and the [images](screenshots.md) of its own work, also before its pull request, at `GET /api/check/screenshots/:id`, on this Mac. `GET` gives the task, or the goal of a repair, the design, the pull request, CI, the open comments, if each finding is resolved and answered, the addresses of the images, the [reports](#the-reports), the [list of the criteria](proofs.md), the reviewers that were skipped, whom it can ask, the reviewed commit and the earlier answers. A source that Ducky cannot read has a sentence in `notRead`, and never looks empty. `POST` takes one answer about the commit of the check. The same answer again is a success, and another one is refused.
 - It ends with the answer, with the turn of the agent, with a newer check, and when the run stops. `server/verdicts.ts` decides it at each request. Only for an image, an agent that ended counts as working for a minute at most.
 - It cannot merge, start or stop anything. The answer "Merge" is only one of the conditions of a merge, and Ducky refuses it when [the list](proofs.md#what-ducky-refuses) says no.
+- **The file.** This is so for every key. `server/keys.ts` wraps each agent tool, so no prompt reaches one with a key, and `server/keys-end.ts` removes the files. A file that Ducky cannot protect stops the start or the message.
 - **Known limit.** As for the key of a lead, it is not a sandbox. The agent runs with the rights of the owner, and only its prompt forbids the rest.
 
 `history` in the snapshot has the last ten answers of each checkout, how many said "Merge" without the owner asking for it in the conversation, and how many of those the owner merged with that commit. What Ducky merged counts only in the first number.

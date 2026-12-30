@@ -43,6 +43,9 @@ export type Access =
   // way.
   | { only: "compare" };
 
+// The accesses that a key opens.
+export type KeyKind = Exclude<Access["only"], "mac" | "device" | "newcomer">;
+
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
 

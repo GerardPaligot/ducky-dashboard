@@ -3,7 +3,6 @@
 import { pullAt } from "../shared/links.ts";
 import { privateNames, tasksIn } from "../services/index.ts";
 import { hasCode } from "../shared/tasks.ts";
-import { randomBytes } from "node:crypto";
 import { lastCheck } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { isHeld } from "../shared/improvements.ts";
@@ -39,7 +38,7 @@ import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type FixKey, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
-import { hashOf, withoutAddresses } from "./leads.ts";
+import { hashOf, withoutAddresses, newKey } from "./leads.ts";
 import { ownChange, ownWork } from "./own-changes.ts";
 import { listOf } from "./proofs.ts";
 import { problemsIn, toReport, workOf } from "./reports.ts";
@@ -103,7 +102,7 @@ export function giveKey(
   prompt: string,
   runId: string,
 ) {
-  const key = randomBytes(32).toString("base64url");
+  const key = newKey();
   checks.saveKey(requestId, hashOf(key));
   const { pull } = workflows.run(runId) ?? {};
   return fillLocal(prompt, {

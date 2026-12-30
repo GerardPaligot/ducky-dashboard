@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { botProblem, botsOf } from "../shared/bots.ts";
 import {
   canCreateIssues,
@@ -33,7 +33,7 @@ import {
 } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch-accounts.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
@@ -509,7 +509,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     request.replaces,
   );
   // Only the agent gets the key. The page shows the prompt without it.
-  const key = leads ? randomBytes(32).toString("base64url") : undefined;
+  const key = leads ? newKey() : undefined;
   if (key) roadmaps.saveKey(id, hashOf(key));
   const name = chatName(teammate);
   const names = await services.compassNames?.(project);
