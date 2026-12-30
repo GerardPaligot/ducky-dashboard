@@ -7,6 +7,7 @@ import { designLine } from "./stage-line-design.ts";
 import { historyLine } from "./stage-line-history.ts";
 import { overlapsLine } from "./stage-line-overlaps.ts";
 import { planLine } from "./stage-line-plan.ts";
+import { proofLine } from "./stage-line-proof.ts";
 import { pullsLine } from "./stage-line-pulls.ts";
 import { reportsLine } from "./stage-line-reports.ts";
 import { screensLine } from "./stage-line-screens.ts";
@@ -25,6 +26,7 @@ const order: Record<
   code: [
     ...([
       "decisions",
+      "proof",
       "reports",
       "design",
       "agents",
@@ -38,6 +40,7 @@ const order: Record<
   pull: [
     ...([
       "decisions",
+      "proof",
       "reports",
       "pulls",
       "overlaps",
@@ -51,6 +54,7 @@ const order: Record<
     ...([
       "comments",
       "decisions",
+      "proof",
       "reports",
       "pulls",
       "steps",
@@ -62,6 +66,7 @@ const order: Record<
   final: [
     ...([
       "decisions",
+      "proof",
       "reports",
       "comments",
       "screens",
@@ -75,6 +80,7 @@ const order: Record<
     ...([
       "costs",
       "decisions",
+      "proof",
       "reports",
       "screens",
       "tasks",
@@ -99,6 +105,7 @@ export function linesOf(
   const said: Record<LineId, Said> = {
     design: designLine(subject),
     decisions: decisionsLine(subject, unsent),
+    proof: proofLine(subject),
     reports: reportsLine(subject),
     comments: commentsLine(subject),
     screens: screensLine(subject),

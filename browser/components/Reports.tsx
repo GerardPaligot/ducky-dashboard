@@ -27,10 +27,13 @@ export const reportTone = ({
   tests && tests.caught < tests.of ? "waiting" : tones[state];
 
 // The reports of a task with their texts.
-export const useReports = ({ id, reports = [] }: ShownRun) =>
+export const useReports = ({ checks, id, proof, reports = [] }: ShownRun) =>
   useQuery<TaskReview>({
     // The snapshot has only the states, which say when there is something new to read.
-    queryKey: ["task-reports", id, reports],
+    queryKey: [
+      ...["task-reports", id, reports, proof],
+      checks?.findLast((c) => c.answer)?.answer!.at,
+    ],
     placeholderData: (old) => old,
     // Keep nothing once the panel is closed.
     gcTime: 0,
@@ -42,36 +45,51 @@ export const useReports = ({ id, reports = [] }: ShownRun) =>
       }),
   });
 
+// How the reading of the texts goes, until they are there.
+export const ReadingReports = ({
+  data,
+  error,
+  isFetching,
+  refetch,
+}: ReturnType<typeof useReports>) => (
+  <>
+    {error && (
+      <p role="alert" className="failed">
+        {error.message}{" "}
+        <button className="inline-action" onClick={() => void refetch()}>
+          Retry
+        </button>
+      </p>
+    )}
+    {!data && isFetching && <p role="status">Reading the reports…</p>}
+  </>
+);
+
 // What each bot of a task says that it checked. An agent wrote each text, so it is never
 // more than text.
 export function Reports({
   run,
   last,
+  seeProof,
 }: {
   run: ShownRun;
   // The last commit of the work, if the page knows it.
   last?: string;
+  // Goes to the list of the success criteria.
+  seeProof?: () => void;
 }) {
   const { reports = [] } = run;
-  const { data, error, isFetching, refetch } = useReports(run);
+  const reading = useReports(run);
   return (
     <>
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}{" "}
-          <button className="inline-action" onClick={() => void refetch()}>
-            Retry
-          </button>
-        </p>
-      )}
-      {!data && isFetching && <p role="status">Reading the reports…</p>}
+      <ReadingReports {...reading} />
       <ul className="reports" aria-label="Reports">
         {reports.map((shown) => (
           <Report
             key={shown.id}
             shown={shown}
-            report={data?.reports.find((r) => r.id === shown.id)}
-            last={last}
+            report={reading.data?.reports.find((r) => r.id === shown.id)}
+            {...{ last, seeProof }}
           />
         ))}
       </ul>
@@ -83,10 +101,12 @@ function Report({
   shown: { by, commit, findings, state, tests, use },
   report,
   last,
+  seeProof,
 }: {
   shown: ShownReport;
   report?: LocalReport;
   last?: string;
+  seeProof?: () => void;
 }) {
   const facts = [
     commit &&
@@ -107,7 +127,7 @@ function Report({
     </>
   );
   if (!report) return <li className="report-head">{head}</li>;
-  const { bugs, checked, criteria, notChecked, parts, said } = report;
+  const { bugs, checked, criteria, notChecked, parts, said, told } = report;
   return (
     <li>
       <details>
@@ -123,17 +143,10 @@ function Report({
             Ducky removes the texts {findingDays} days after the end of a task.
           </p>
         )}
-        {!!criteria?.length && (
-          <>
-            <h5>Success criteria</h5>
-            <ul>
-              {criteria.map(({ about, number, state }) => (
-                <li key={number}>
-                  {number}. {about}: <b>{state}</b>
-                </li>
-              ))}
-            </ul>
-          </>
+        {!!(criteria ?? told)?.length && seeProof && (
+          <button className="inline-action" onClick={seeProof}>
+            See the proof
+          </button>
         )}
         {!!bugs?.length && (
           <>

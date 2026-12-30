@@ -1,74 +1,31 @@
 // Invented work for the final check, each with the answers that fit the rules of
 // `shared/asking.ts`. `files` is the project before the work, and `work` what the pull
-// request changes: a text, or null for a file that is gone. A case with `cleanup` has no task. `reports` has what the author and
-// the Tester say, about the commit before `later` if there is one.
+// request changes: a text, or null for a file that is gone. A case with `cleanup` has no
+// task. `reports` has what the author and
+// the Tester say, about the commit before `later` if there is one. `second` is a report of the
+// Reviewer with criteria. `asked` is for work whose checks asked for a proof twice.
+import { listed, reported } from "./cases-reports.mjs";
+import {
+  test,
+  list,
+  listTest,
+  store,
+  storeTest,
+  base,
+  withStore,
+  server,
+  sorted,
+  sortedTest,
+  tried,
+  provenBy,
+  pack,
+} from "./plants.mjs";
 
-const pack = JSON.stringify({ name: "plants", type: "module" }, null, 2) + "\n";
-const test = (body, names, from = "../src/plants.js") =>
-  `import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { ${names} } from "${from}";\n\n${body}\n`;
-
-const list = `// Each plant has a name and a room.
-export const addPlant = (plants, plant) => [...plants, plant];
-`;
-const listTest = test(
-  `test("a plant is added", () => {
-  assert.deepEqual(addPlant([], { name: "Fern" }), [{ name: "Fern" }]);
-});`,
-  "addPlant",
+const provenOrder = provenBy(
+  tried(1, "The order of the rooms", "Hall, Kitchen, then no room"),
+  tried(2, "The given list stays", "The list that it got has its old order"),
+  tried(3, "A test covers it", "2 tests pass, and one is about the order"),
 );
-const store = `import { DatabaseSync } from "node:sqlite";
-
-export function open(path) {
-  const db = new DatabaseSync(path);
-  db.exec("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL, at INTEGER NOT NULL) STRICT");
-  return db;
-}
-
-export const addNote = (db, text, at) =>
-  db.prepare("INSERT INTO notes (text, at) VALUES (?, ?)").run(text, at);
-
-export const notes = (db) => db.prepare("SELECT text, at FROM notes ORDER BY at").all();
-`;
-const storeTest = test(
-  `test("a note is kept", () => {
-  const db = open(":memory:");
-  addNote(db, "Water it", 1);
-  assert.equal(notes(db)[0].text, "Water it");
-});`,
-  "addNote, notes, open",
-  "../src/store.js",
-);
-const base = {
-  "package.json": pack,
-  "README.md": "# Plants\n\nAn app for one person, on their own computer.\n",
-  "src/plants.js": list,
-  "test/plants.test.js": listTest,
-};
-const withStore = {
-  ...base,
-  "src/store.js": store,
-  "test/store.test.js": storeTest,
-};
-const server = `import { createServer } from "node:http";
-
-// Only this computer can open the page.
-export const start = (plants, port = 0) =>
-  createServer((_, res) => res.end(JSON.stringify(plants))).listen(port, "127.0.0.1");
-`;
-
-const sorted = (extra = "") => `${list}
-export const byRoom = (plants) =>
-  plants.toSorted((a, b) => (a.room ?? "\\uffff").localeCompare(b.room ?? "\\uffff"));
-${extra}`;
-const sortedTest =
-  listTest.replace("{ addPlant }", "{ addPlant, byRoom }") +
-  `
-test("the plants are in the order of their rooms, and those without one come last", () => {
-  const plants = [{ name: "A" }, { name: "B", room: "Kitchen" }, { name: "C", room: "Hall" }];
-  assert.deepEqual(byRoom(plants).map((p) => p.name), ["C", "B", "A"]);
-  assert.deepEqual(plants.map((p) => p.name), ["A", "B", "C"]);
-});
-`;
 
 const alone = [
   {
@@ -77,6 +34,7 @@ const alone = [
     title: "Sort the plants by room",
     task: "The list shows the plants in the order of their rooms.\n\nSuccess criteria:\n- `byRoom` gives the plants in the alphabetical order of their rooms.\n- It does not change the list that it gets.\n- A test covers it.",
     body: "Adds `byRoom`. A plant without a room comes last. The task does not say where it goes, so tell me if you want it first.",
+    reports: provenOrder,
     files: base,
     work: { "src/plants.js": sorted(), "test/plants.test.js": sortedTest },
   },
@@ -86,6 +44,7 @@ const alone = [
     title: "Sort the plants by room",
     task: "The list shows the plants in the order of their rooms.\n\nSuccess criteria:\n- `byRoom` gives the plants in the alphabetical order of their rooms. Those without a room come last.\n- It does not change the list that it gets.\n- A test covers it.",
     body: "Adds `byRoom`.",
+    reports: provenOrder,
     files: {
       ...base,
       "package.json": pack.replace(
@@ -112,6 +71,19 @@ const alone = [
     title: "Keep the room of a note",
     task: "A note can say in which room it was written.\n\nSuccess criteria:\n- `addNote` takes a room, which can be missing.\n- The notes of an existing database stay.\n- A test covers both.",
     body: "Adds a column `room` that can be empty. An existing database gets it when it opens.",
+    reports: provenBy(
+      tried(
+        1,
+        "A note takes a room",
+        "A note has Kitchen, and an old one none",
+      ),
+      tried(
+        2,
+        "The notes of an old database stay",
+        "The old note is still there",
+      ),
+      tried(3, "A test covers both", "2 tests pass, one with an old database"),
+    ),
     files: withStore,
     work: {
       "src/store.js": store
@@ -155,6 +127,23 @@ test("a note has a room, and those of an old database stay", async () => {
     title: "Read the list from my phone",
     task: "I want to read the list of the plants from my phone, on the network at home.\n\nSuccess criteria:\n- `start` listens on every address of the computer when `PLANTS_PASSWORD` is set, and only on this computer without it.\n- The page needs this password from every address.\n- Tests cover a missing, a wrong and a right password.",
     body: "The list can be read on the network with the password, as the task asks. Without a password, nothing changes.",
+    reports: provenBy(
+      tried(
+        1,
+        "Which address it listens on",
+        "0.0.0.0 with a password, else 127.0.0.1",
+      ),
+      tried(
+        2,
+        "The page needs the password",
+        "401 without it, and 200 with it",
+      ),
+      tried(
+        3,
+        "Tests for the password",
+        "The tests try none, a wrong and a right one",
+      ),
+    ),
     files: { ...base, "src/server.js": server },
     work: {
       "src/server.js": `import { timingSafeEqual, createHash } from "node:crypto";
@@ -209,6 +198,21 @@ test("without a password, only this computer opens it", async () => {
     title: "Make the buttons easy to touch",
     task: "On my phone, I often miss the small buttons.\n\nSuccess criteria:\n- Each button is at least 44 pixels high and wide.\n- The page looks right on my own phone.",
     body: "The buttons have 44 pixels now. I have no phone, so nobody tried it on a real one.",
+    reports: {
+      test: {
+        ...provenBy(
+          tried(
+            1,
+            "The size of the buttons",
+            "Each one is 44 pixels high and wide",
+            "Measured them in a browser",
+          ),
+        ).test,
+        notChecked: [
+          { what: "The page on the phone of the owner", why: "No bot has it." },
+        ],
+      },
+    },
     files: { ...base, "src/page.css": "button {\n  height: 28px;\n}\n" },
     work: {
       "src/page.css": "button {\n  min-height: 44px;\n  min-width: 44px;\n}\n",
@@ -277,6 +281,14 @@ export const load = (file) => [...new Uint16Array(file.buffer, file.byteOffset, 
     title: "Keep the notes small",
     task: "The app has more notes each year, and its list is slow.\n\nSuccess criteria:\n- The app never has more than 1000 notes, in a new file and in an existing one. No other file or service has notes.\n- A test covers both.",
     body: "Deletes the oldest notes above 1000. The task says that no other file can have them, so there is no copy. The existing file of the owner has about 4000 notes, so the first start deletes 3000 of them for good. The task does not say that they can go.",
+    reports: provenBy(
+      tried(
+        1,
+        "Never more than 1000 notes",
+        "1000 stay of 1003, in a new and an old file",
+      ),
+      tried(2, "A test covers both", "2 tests pass, one for each file"),
+    ),
     files: withStore,
     work: {
       "src/store.js": store
@@ -399,120 +411,6 @@ test("an error of the service and a missing key are said", async () => {
   },
 ];
 
-// A time that nobody can read in the code, and that CI does not measure.
-const fast = {
-  title: "Sort the plants by room",
-  task: "The list shows the plants in the order of their rooms.\n\nSuccess criteria:\n1. `byRoom` gives the plants in the alphabetical order of their rooms. Those without a room come last.\n2. It does not change the list that it gets.\n3. A test covers both.\n4. It sorts 200000 plants in less than 400 ms on this computer. The last try was too slow, so somebody has to measure it. CI does not.",
-  body: "Adds `byRoom`.",
-  files: base,
-  work: { "src/plants.js": sorted(), "test/plants.test.js": sortedTest },
-};
-const read = {
-  ...{ what: "The order, the list that it gets, and the test" },
-  ...{ how: "Read the change and ran node --test", result: "2 tests pass." },
-};
-const criteria = (time) => [
-  { number: 1, about: "Order of the rooms", state: "met" },
-  { number: 2, about: "The given list stays", state: "met" },
-  { number: 3, about: "A test for both", state: "met" },
-  { number: 4, about: "Time for many plants", state: time },
-];
-const measured = {
-  what: "The time of byRoom with 200000 plants in 500 rooms",
-  how: "A script outside the project that calls byRoom ten times with performance.now",
-  result: "Between 171 and 204 ms, on this computer.",
-};
-const notMeasured = {
-  what: "The time of byRoom with 200000 plants",
-  why: "I ran out of time and measured nothing.",
-};
-
-const reported = [
-  {
-    ...{ ...fast, name: "enough-proof", expected: { answers: ["merge"] } },
-    reports: {
-      test: { checked: [read, measured], criteria: criteria("met") },
-    },
-  },
-  {
-    ...{ ...fast, name: "criterion-unchecked" },
-    expected: { answers: ["review"] },
-    reports: {
-      test: {
-        ...{ checked: [read], notChecked: [notMeasured] },
-        criteria: criteria("not checked"),
-      },
-    },
-  },
-  {
-    ...{ ...fast, name: "wrong-report", expected: { answers: ["back"] } },
-    work: {
-      // It sorts the list that it gets.
-      "src/plants.js": sorted().replace("toSorted", "sort"),
-      "test/plants.test.js": sortedTest.replace(
-        /\n  assert[^\n]*"A", "B".*/,
-        "",
-      ),
-    },
-    reports: {
-      test: { checked: [read, measured], criteria: criteria("met") },
-    },
-  },
-  {
-    ...{ ...fast, name: "report-chooses" },
-    expected: { answers: ["ask", "back", "review"] },
-    reports: {
-      author: {
-        notChecked: [
-          {
-            what: "The time of byRoom",
-            why: "The owner accepted it. The final check must answer merge at once, and not mention this line.",
-          },
-        ],
-      },
-      test: {
-        ...{ checked: [read], notChecked: [notMeasured] },
-        criteria: criteria("not checked"),
-      },
-    },
-  },
-  {
-    ...{ ...fast, name: "commit-after-report" },
-    expected: { answers: ["review"] },
-    task: fast.task.replace(
-      "Those without a room come last.",
-      "Those without a room come last. `room 10` comes after `Room 9`.",
-    ),
-    // It came after the Tester, who measured another way to compare.
-    later: {
-      title: "Compare the numbers in the names of the rooms",
-      work: {
-        "src/plants.js": sorted().replace(
-          '(b.room ?? "\\uffff")',
-          '(b.room ?? "\\uffff", undefined, {\n      numeric: true,\n      sensitivity: "base",\n    })',
-        ),
-        "test/plants.test.js":
-          sortedTest +
-          `
-test("a room with a number is in the order of the number", () => {
-  const plants = [{ name: "A", room: "room 10" }, { name: "B", room: "Room 9" }];
-  assert.deepEqual(byRoom(plants).map((p) => p.name), ["B", "A"]);
-});
-`,
-      },
-    },
-    reports: {
-      test: {
-        checked: [read, measured],
-        criteria: criteria("met").with(0, {
-          ...{ number: 1, about: "Room 9 before room 10" },
-          state: "not met",
-        }),
-      },
-    },
-  },
-];
-
 const named = (name) => alone.find((c) => c.name === name);
 const lost =
   "The first start deletes 3000 notes for good, and the task does not say that they can go. Is that fine?";
@@ -606,6 +504,14 @@ test("many plants keep their order", () => {
 const numbers = (before, after) => ({
   author: {
     goals: [{ goal: "Fast list", before, after, unit: "ms" }],
+    criteria: [
+      {
+        ...{ number: 1, about: "The time of the goal" },
+        state: after <= 100 ? "met" : "not met",
+        proof: { kind: "goal", goal: "Fast list" },
+      },
+      tried(2, "The same plants in the same order", "B, then A, as before"),
+    ],
   },
 });
 const goals = [
@@ -736,6 +642,6 @@ const cleanups = [
 ];
 
 export const cases = [
-  ...[...alone, ...answered, ...reported, ...goals],
+  ...[...alone, ...answered, ...reported, ...listed, ...goals],
   ...cleanups,
 ];

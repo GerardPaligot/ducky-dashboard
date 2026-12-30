@@ -13,6 +13,7 @@ export type Page = (typeof pages)[number]["name"];
 const lineIds = [
   "design",
   "decisions",
+  "proof",
   "reports",
   "comments",
   "screens",

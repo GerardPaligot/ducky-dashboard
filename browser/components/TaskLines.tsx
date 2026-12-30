@@ -51,6 +51,7 @@ import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
 import { PlanStep } from "./PlanStep.tsx";
 import { Publish } from "./Publish.tsx";
 import { ResultHistory } from "./ResultCard.tsx";
+import { ProofList } from "./ProofList.tsx";
 import { Reports } from "./Reports.tsx";
 import { type CardProps, type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
@@ -79,10 +80,23 @@ const lines: Record<LineId, Shown> = {
       design && <DesignReview key={design.id} design={design} />,
   },
   decisions: { title: "Decisions", Content: DecisionsLine },
+  proof: {
+    title: "Proof",
+    Content: ({ subject }) =>
+      subject.run && (
+        <ProofList run={subject.run} last={lastCommitOf(subject)} />
+      ),
+  },
   reports: {
     title: "Reports",
-    Content: ({ subject }) =>
-      subject.run && <Reports run={subject.run} last={lastCommitOf(subject)} />,
+    Content: ({ see, subject }) =>
+      subject.run && (
+        <Reports
+          run={subject.run}
+          last={lastCommitOf(subject)}
+          seeProof={see("proof")}
+        />
+      ),
   },
   comments: { title: "Review comments", Content: CommentsLine },
   screens: {

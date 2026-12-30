@@ -2,7 +2,7 @@ import { z } from "zod";
 import { commitId, oneLineOf, resourceId, text, visible } from "./basics.ts";
 import { findingKind } from "./finding-kinds.ts";
 import { part } from "./parts.ts";
-import { proof } from "./proofs.ts";
+import { checkProof, proof } from "./proofs.ts";
 import { localReport, sentReport } from "./reports.ts";
 
 // The review of a task in Ducky, before its pull request. Its findings stay on this Mac.
@@ -166,6 +166,8 @@ export const taskReview = z.object({
   // The oldest first.
   findings: z.array(localFinding),
   reports: z.array(localReport),
+  // The last list of a final check.
+  proof: checkProof.optional(),
 });
 
 export type TaskReview = z.infer<typeof taskReview>;

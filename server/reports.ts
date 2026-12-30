@@ -14,7 +14,13 @@ import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { reviewAsks, timesAsked } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { partsAsked, problemsOfParts } from "../shared/parts.ts";
-import { type Part } from "../shared/schema/parts.ts";
+import {
+  linesFor,
+  problemsOfProof,
+  textsOfProof,
+  toldOf,
+} from "../shared/proofs.ts";
+import { mostLines } from "../shared/schema/proofs.ts";
 import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
 import {
   countBugs,
@@ -33,6 +39,7 @@ import { opensItself } from "../shared/workflows-steps.ts";
 import { type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
+import { laterThan, listOf, nameIn, type KnownList } from "./proofs.ts";
 import {
   filesAt,
   giveKey,
@@ -169,16 +176,23 @@ export function giveReport(
     requestId,
     runId,
     way = "alone",
+    work,
   }: {
     // The launch or the message that the report is about.
     requestId: string;
     runId: string;
     profile: ProfileId;
     way?: ReportWay;
+    // What the first agent works on, whose workflow has no record yet.
+    work?: Pick<Run, "cleanup" | "lessons" | "repair">;
   },
 ) {
-  const parts = partsAsked(prompt, stores.workflows.run(runId), requestId);
-  const rules = reportRules(way, profile, parts);
+  const run = stores.workflows.run(runId);
+  const parts = partsAsked(prompt, run, requestId);
+  const rules = reportRules(
+    ...([way, profile, parts] as const),
+    listOf(stores, run ?? { ...work, id: runId }),
+  );
   // Its prompt has its key already.
   if (way !== "alone")
     return giveKey(stores, address, requestId, prompt, runId) + "\n" + rules;
@@ -197,10 +211,8 @@ export const rowsOf = (
 // How many commits after a report the final check gets, with their titles.
 const mostCommits = 20;
 
-const nameIn = ({ bots }: Pick<Stores, "bots">, id?: string) =>
-  bots.list().find((b) => b.id === id)?.name ?? "The agent without a bot";
-
-// What the bots of a workflow say that they checked, for the Chief of Staff. `head` is the
+// What the bots of a workflow say that they checked, for the Chief of Staff. `describeProof`
+// has their criteria. `head` is the
 // commit that it looks at.
 export async function describeReports(
   ducky: Pick<Context, "bots" | "local" | "projects" | "services">,
@@ -236,7 +248,7 @@ export async function describeReports(
       const found = reports.find((r) => r.id === id);
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
-      const { bugs, checked, commit, criteria, findings, goals } = found;
+      const { bugs, checked, commit, findings, goals } = found;
       const { notChecked, parts, principles, said } = found;
       const tests = found.tests && reportLabel(found);
       return {
@@ -244,7 +256,7 @@ export async function describeReports(
         report: {
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
-          ...{ checked, notChecked, criteria, findings, said, tests, bugs },
+          ...{ checked, notChecked, findings, said, tests, bugs },
           ...{ parts, principles, goals },
         },
       };
@@ -295,14 +307,17 @@ export const describeAsks = (
   };
 };
 
-export const howToReport = (profile: ProfileId, parts?: Part[]) => ({
+export const howToReport = (
+  stores: Pick<Stores, "local">,
+  { profile, record, run }: Work,
+) => ({
   send: `POST ${reviewPath} once, as JSON.`,
-  report: reportFormat("alone", profile, parts),
-  rules: reportLimits(profile, parts),
+  report: reportFormat("alone", profile, record.parts),
+  rules: reportLimits(profile, record.parts, listOf(stores, run)),
 });
 
 // The words of a text that can be the name of a file, without a line.
-const pathsIn = (texts: string[]) =>
+export const pathsIn = (texts: string[]) =>
   texts
     .flatMap((text) => text.split(/[\s`'"“”(),;]+/u))
     .map(withoutLine)
@@ -347,9 +362,16 @@ export async function problemsIn(
         ...{ at: `report.notChecked.${i}.${name}`, text },
       })),
     ),
-    ...criteria.map(({ about: text }, i) => ({
-      ...{ at: `report.criteria.${i}.about`, text },
-    })),
+    ...criteria.flatMap(({ about, proof }, i) =>
+      [
+        ["about", about],
+        ...(proof
+          ? textsOfProof(proof).map(([name, text]) => ["proof." + name, text])
+          : []),
+      ].map(([name, text]) => ({
+        ...{ at: `report.criteria.${i}.${name}`, text },
+      })),
+    ),
     ...(bugs?.tried ?? []).flatMap(({ about, caughtBy = "" }, i) =>
       Object.entries({ about, caughtBy }).map(([name, text]) => ({
         ...{ at: `report.bugs.tried.${i}.${name}`, text },
@@ -377,6 +399,7 @@ export async function problemsIn(
     ...([ducky, project, commit] as const),
     pathsIn(texts.map((t) => t.text)),
   );
+  const list = listOf(ducky, work.run);
   return [
     ...(reviews && commit !== record.revision
       ? [
@@ -431,6 +454,18 @@ export async function problemsIn(
           },
         ]
       : []),
+    ...problemsOfProof(report, list.fixed).map(({ at, problem }) => ({
+      at: "report." + at,
+      problem,
+    })),
+    ...(linesFor(criteria, list, list.fixed).some((line) => line > mostLines)
+      ? [
+          {
+            at: "report.criteria",
+            problem: `The list of this task has at most ${mostLines} criteria, and these are too many new ones. Copy the words of those that it has, and leave out the others.`,
+          },
+        ]
+      : []),
     ...(checksTests(profile) && step !== "final" && !bugs
       ? [
           {
@@ -459,11 +494,13 @@ export async function problemsIn(
   ];
 }
 
-// The report as Ducky keeps it. `found` is the number of findings that it got itself.
+// The report as Ducky keeps it. `list` has the criteria at this moment, so nothing can wait
+// between both. `found` is the number of findings that it got itself.
 export function toReport(
   id: string,
   work: Work,
   sent: SentReport,
+  list: KnownList,
   found?: number,
 ): LocalReport {
   const { botId, profile, run } = work;
@@ -471,8 +508,13 @@ export function toReport(
   const said = Array.isArray(findings) ? findings : undefined;
   const bugs = bugsOf(work, sent);
   return {
-    ...{ id, runId: run.id, botId, profile, at: new Date().toISOString() },
+    ...{ id, runId: run.id, botId, profile },
+    // A list of a final check has only what came before it.
+    at: laterThan(list.last?.at),
     ...{ ...report, criteria },
+    ...(criteria && {
+      told: toldOf(criteria, linesFor(criteria, list, list.fixed)),
+    }),
     state: reportState({ ...report, bugs, criteria }),
     ...(bugs && { tests: countBugs(bugs), bugs: bugs.tried }),
     ...(canPost(profile) && {
@@ -498,7 +540,7 @@ export async function describeReport(
     withoutAddresses({
       readAt: new Date().toISOString(),
       commit: canPost(profile) ? record.revision : undefined,
-      how: howToReport(profile, record.parts),
+      how: howToReport(ducky, work),
       only: `This key takes one report at ${reviewPath}, and opens nothing else.`,
     }),
   );
@@ -526,11 +568,14 @@ export async function receiveReport(
   if (problems.length)
     return incorrect(
       "Ducky did not take this report. Correct it and send it again.",
-      ...([problems, howToReport(work.profile, work.record.parts)] as const),
+      ...([problems, howToReport(ducky, work)] as const),
     );
   // Something can have happened while the tools answered.
   const meanwhile = known();
   if (meanwhile) return meanwhile;
-  ducky.local.addReport(toReport(requestId, work, value), digest);
+  ducky.local.addReport(
+    toReport(requestId, work, value, listOf(ducky, work.run)),
+    digest,
+  );
   return ok();
 }

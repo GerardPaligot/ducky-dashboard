@@ -41,6 +41,7 @@ import { type FixKey, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { ownChange, ownWork } from "./own-changes.ts";
+import { listOf } from "./proofs.ts";
 import { problemsIn, toReport, workOf } from "./reports.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
@@ -518,7 +519,11 @@ export async function receiveReview(
         run.corrects === "bugs" &&
         finding.kind === "improvement" && { toRead: true as const }),
     })),
-    work && toReport(requestId, work, report, value.findings.length),
+    work &&
+      toReport(
+        ...([requestId, work, report, listOf(ducky, work.run)] as const),
+        value.findings.length,
+      ),
   );
   return ok();
 }
@@ -658,7 +663,7 @@ export async function receiveFixes(
   if (!asked(ducky, key)) return over();
   ducky.local.answer(
     ...([key.send, digest, value] as const),
-    work && toReport(key.send, work, report),
+    work && toReport(key.send, work, report, listOf(ducky, work.run)),
   );
   return ok();
 }

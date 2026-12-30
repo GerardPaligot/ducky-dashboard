@@ -67,6 +67,7 @@ test("The agent of a check reads what Ducky knows", async (t) => {
         report: "No report",
       },
     ],
+    proof: { lines: [] },
     skippedReviewers: [],
   });
   assert.equal(earlierAnswers.length, 1);

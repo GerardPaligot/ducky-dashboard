@@ -197,7 +197,11 @@ export async function startAgent(
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
       (request.workflow && (repair || lessons)
-        ? planning.fillReport?.(requestId, complete, profile)
+        ? planning.fillReport?.(requestId, complete, profile, {
+            repair,
+            lessons,
+            cleanup,
+          })
         : undefined) ??
       complete;
     // Beside the approved prompt, which has no room for them.
@@ -464,6 +468,7 @@ export async function startAgent(
     const forget = request.workflow
       ? workflows.add({
           ...{ id: requestId, projectId, taskId, repair, lessons, title },
+          cleanup,
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,

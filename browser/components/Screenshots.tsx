@@ -5,8 +5,10 @@ import { repositoryOf } from "../../shared/links.ts";
 import {
   type Screenshots as Group,
   type ScreenshotPair,
+  type Video,
 } from "../../shared/schema/screenshots.ts";
-import { screenshotsOf } from "../../shared/screenshots.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { imagesKey, screenshotsOf, titleOf } from "../../shared/screenshots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pullLabel } from "../lib/work.ts";
 
@@ -58,9 +60,12 @@ function Picture({
   );
 }
 
-const Outdated = () => (
+const isPull = (url: string) => !url.startsWith("run:");
+
+const Outdated = ({ url }: { url: string }) => (
   <p className="waiting">
-    These images are from an earlier version of this pull request.
+    These images are from an earlier version of this{" "}
+    {isPull(url) ? "pull request" : "work"}.
   </p>
 );
 
@@ -69,7 +74,7 @@ type Place = { index: number; side: Side };
 // An image in full size and the way to the others, on top of the panel, which stays as it
 // is.
 function Viewer({
-  group: { commit, outdated, pairs },
+  group: { commit, outdated, pairs, url },
   place: { index, side },
   move,
 }: {
@@ -111,9 +116,9 @@ function Viewer({
             <Dialog.Description className="muted">
               <b>{sideNames[side]}</b> · {sizes[pair.size].label}
               {image && ` · ${image.width} × ${image.height}`} · Commit{" "}
-              <code>{commit.slice(0, 7)}</code>
+              <code>{(pair.commit ?? commit).slice(0, 7)}</code>
             </Dialog.Description>
-            {outdated && <Outdated />}
+            {outdated && <Outdated url={url} />}
           </div>
           {/* Another side keeps the place in the image, and another pair starts at its top. */}
           <div
@@ -165,26 +170,59 @@ function Viewer({
   );
 }
 
-// The pairs of a pull request, or only the one at `first`.
-function Pairs({ group, first }: { group: Group; first?: number }) {
+// A video of the product, which never starts by itself. `of` is the commit that its group
+// already names.
+function Film({ video, of }: { video: Video; of?: string }) {
+  const [failed, setFailed] = useState(false);
+  const { commit, seconds, src, title } = video;
+  return (
+    <div className="screenshot-video">
+      <p>
+        <b>{title}</b> · Video of {Math.max(1, Math.round(seconds))} s
+        {commit !== of && (
+          <>
+            {" "}
+            · Commit <code>{commit.slice(0, 7)}</code>
+          </>
+        )}
+      </p>
+      {failed ? (
+        <span className="no-image">This video did not load.</span>
+      ) : (
+        <video
+          key={src}
+          src={src}
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={`Video: ${title}`}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  );
+}
+
+// The pairs of a pull request, or only those at `some`.
+function Pairs({ group, some }: { group: Group; some?: number[] }) {
   const [asked, setPlace] = useState<Place>();
-  const { commit, note, outdated, pairs } = group;
+  const { commit, note, outdated, pairs, url } = group;
   // A new test can bring fewer pairs.
   const place = asked && pairs[asked.index] ? asked : undefined;
   const shown = pairs
     .map((pair, index) => ({ pair, index }))
-    .filter(({ index }) => first === undefined || first === index);
+    .filter(({ index }) => !some || some.includes(index));
   return (
     <>
-      {outdated && pairs.length > 0 && <Outdated />}
+      {outdated && pairs.length > 0 && <Outdated url={url} />}
       {shown.map(({ pair, index }) => (
         <div className="screenshot-pair" key={index}>
           <p>
             <b>{pair.title}</b> · {sizes[pair.size].label}
-            {first !== undefined && (
+            {(some || (pair.commit ?? commit) !== commit) && (
               <>
                 {" "}
-                · Commit <code>{commit.slice(0, 7)}</code>
+                · Commit <code>{(pair.commit ?? commit).slice(0, 7)}</code>
               </>
             )}
           </p>
@@ -212,16 +250,16 @@ function Pairs({ group, first }: { group: Group; first?: number }) {
           </div>
         </div>
       ))}
-      {first !== undefined && pairs.length > 1 && (
+      {some && pairs.length > some.length && (
         <button
           className="secondary"
-          onClick={() => setPlace({ index: first, side: "before" })}
+          onClick={() => setPlace({ index: some[0], side: "before" })}
         >
           <Images />
           See all {pairs.length} pairs
         </button>
       )}
-      {first === undefined && note && <p className="muted">{note}</p>}
+      {!some && note && <p className="muted">{note}</p>}
       {place && <Viewer group={group} place={place} move={setPlace} />}
     </>
   );
@@ -240,6 +278,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
         <div key={group.url}>
           <p className="muted">
             {groups.length > 1 &&
+              isPull(group.url) &&
               pullLabel(
                 Number(group.url.split("/").pop()),
                 repositoryOf(group.url),
@@ -248,6 +287,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
             Commit <code>{group.commit.slice(0, 7)}</code>
           </p>
           <Pairs group={group} />
+          {group.video && <Film video={group.video} of={group.commit} />}
         </div>
       ))}
     </section>
@@ -267,10 +307,57 @@ export function FirstScreenshots({
   const group = screenshotsOf(url, data);
   const first = group?.pairs.findIndex((p) => p.before || p.after) ?? -1;
   if (!group || first < 0) return null;
-  const outdated = head ? head !== group.commit : group.outdated;
+  const { commit = group.commit } = group.pairs[first];
+  const outdated = head ? head !== commit : group.outdated;
   return (
     <div className="screenshots first" role="group" aria-label={heading}>
-      <Pairs group={{ ...group, outdated }} first={first} />
+      <Pairs group={{ ...group, outdated }} some={[first]} />
+    </div>
+  );
+}
+
+// What the proof of one criterion shows: the images of its report with these titles, and its
+// video. A newer test can have replaced them.
+export function ProofImages({
+  from,
+  run,
+  titles,
+  video,
+}: {
+  run: ShownRun;
+  // The report.
+  from: string;
+  titles: string[];
+  video: boolean;
+}) {
+  const { data } = useDucky();
+  const group = screenshotsOf(imagesKey(run), data);
+  const names = [...new Set(titles.map(titleOf))];
+  const pairs = group?.pairs ?? [];
+  const some = pairs.flatMap((p, i) =>
+    p.from === from && names.includes(p.title) ? [i] : [],
+  );
+  const gone = names.filter(
+    (name) => !some.some((i) => pairs[i].title === name),
+  );
+  const film = group?.video?.from === from ? group.video : undefined;
+  const refused = group?.noVideo?.from === from ? group.noVideo.why : undefined;
+  return (
+    <div className="screenshots" role="group" aria-label="Images of this proof">
+      {group && some.length > 0 && (
+        <Pairs group={{ ...group, outdated: false }} some={some} />
+      )}
+      {gone.map((name) => (
+        <p key={name}>
+          <b>{name}</b> · Ducky does not have this image any more.
+        </p>
+      ))}
+      {video &&
+        (film ? (
+          <Film video={film} />
+        ) : (
+          <p>{refused ?? "Ducky does not have this video any more."}</p>
+        ))}
     </div>
   );
 }
