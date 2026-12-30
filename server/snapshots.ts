@@ -55,6 +55,7 @@ import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions-shown.ts";
+import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on an answer about
@@ -549,9 +550,15 @@ export function createSnapshots(
       );
     });
     talks.noteMerged(checked.pulls);
+    // Read once, for the results and for the goals.
+    const ended = stores.completions.shown();
     const completions = showCompletions(
-      ...([stores, catalog, visible, result.tasks] as const),
+      ...([stores, catalog, visible, result.tasks, ended] as const),
     );
+    const goals = showGoals(ended, visible, {
+      ...{ agents: catalog.agents, assignment },
+      runOf: (id) => runs.find((r) => r.id === id) ?? workflows.run(id),
+    });
     const agents = progress.apply(
       {
         ...result,
@@ -635,6 +642,7 @@ export function createSnapshots(
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),
       completions,
+      goals,
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible),
       screenshots,

@@ -289,6 +289,7 @@ test("Ducky refuses an answer that does not hold, and says how to write it", asy
       name,
     );
     assert.ok(body.how.evaluated && !body.how.finished, name);
+    assert.ok(!body.how.goal, name);
   }
   const guess = { proofs: [{ how: "guessed", what: "It feels slow." }] };
   assert.equal(
@@ -304,6 +305,13 @@ test("The agent of an idea sends its decision once, and no result", async (t) =>
   assert.equal(wrong.status, 400);
   assert.match(wrong.body.error, /send `evaluated`/);
   assert.ok(wrong.body.how.evaluated);
+  // It writes no code, so nobody asks for its goal.
+  const goal = {
+    goal: "A shorter list.",
+    excluded: "Colours.",
+    check: "Look.",
+  };
+  assert.equal((await e.say({ answer: "goal", ...goal })).status, 409);
   assert.equal((await e.say(evaluated())).status, 200);
   // A lost response is sent again, and another answer is not one.
   assert.equal((await e.say(evaluated())).status, 200);

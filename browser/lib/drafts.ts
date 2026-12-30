@@ -8,6 +8,7 @@ import { finalAnswer } from "../../shared/workflows-runs.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { stored } from "./connection.ts";
 import { type Now } from "./stage-now.ts";
+import { type Subject } from "./stage-subject.ts";
 
 // What the owner wrote for one question, until it is sent. `check` is the final check or
 // the blocked agent that asks, or the result, and `events` how many it had then. `part` is the
@@ -18,6 +19,10 @@ export type Draft = {
   part?: number;
   text: string;
 };
+
+// What the owner wrote with "Not what I meant". `at` is the goal that they read. Without it,
+// the field is closed.
+export type GoalDraft = { at?: string; text: string };
 
 type Question = Pick<Draft, "check" | "events">;
 
@@ -95,6 +100,10 @@ const nameOf = (id: string) => stored("answers." + id);
 // another question.
 export function useDrafts() {
   const [written, setWritten] = useState<Record<string, Draft[]>>({});
+  const [corrections, setCorrections] = useState<Record<string, GoalDraft>>({});
+  const ofGoal = (id: string): GoalDraft =>
+    corrections[id] ??
+    JSON.parse(sessionStorage.getItem(stored("goal." + id)) ?? '{"text":""}');
   const all = (asker: Asker): Draft[] =>
     written[idOf(asker)] ??
     JSON.parse(sessionStorage.getItem(nameOf(idOf(asker))) ?? "[]");
@@ -108,6 +117,24 @@ export function useDrafts() {
     );
   }
   return {
+    ofGoal,
+    writeGoal(id: string, draft: GoalDraft) {
+      setCorrections((old) => ({ ...old, [id]: draft }));
+      const name = stored("goal." + id);
+      if (draft.text.trim())
+        sessionStorage.setItem(name, JSON.stringify(draft));
+      else sessionStorage.removeItem(name);
+    },
+    // The texts about a goal that the screen does not show any more.
+    leftGoals: ({ goal, goals }: Pick<Subject, "goal" | "goals">) =>
+      goals.flatMap(({ corrections, id }) => {
+        const text = ofGoal(id).text.trim();
+        return id === goal?.id ||
+          !text ||
+          corrections.some((c) => c.text === text)
+          ? []
+          : [{ check: id, events: 0, text }];
+      }),
     // The text of each field, by its place. Undefined as long as it has what Ducky put
     // there.
     of(asker: Asker) {

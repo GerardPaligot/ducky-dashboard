@@ -1,20 +1,28 @@
-import { type z } from "zod";
+import { z } from "zod";
 import { endPath, judgePath } from "../../shared/completions.ts";
 import {
   completionRequest,
   ending,
   judgement,
 } from "../../shared/schema/completions.ts";
+import { goalAnswer } from "../../shared/schema/goals.ts";
 import { type Access } from "../access.ts";
+import { howToEnd, howToJudge } from "../completions-answers.ts";
 import {
   describeJudge,
   howFor,
-  howToJudge,
   receiveEnd,
   receiveJudge,
 } from "../completions.ts";
 import { readCompletion } from "../completions-shown.ts";
+import { howToGoal, receiveGoal } from "../goals.ts";
 import { refuse, type Answer, type Routes } from "../route.ts";
+
+// What the agent of a task sends: first its goal, and how the task ended.
+const endAnswer = z.discriminatedUnion("answer", [
+  goalAnswer,
+  ...ending.options,
+]);
 
 const ends: Access = { only: "end" };
 
@@ -40,10 +48,18 @@ export const completions: Routes = (ducky) => [
     path: endPath,
     access: ends,
     answer({ end, value }) {
-      const { data, error } = ending.safeParse(value);
-      return data
-        ? receiveEnd(ducky, end!, data)
-        : unreadable(error!, howFor(ducky, end!));
+      const { data, error } = endAnswer.safeParse(value);
+      if (!data) {
+        const how = howFor(ducky, end!);
+        // An agent that evaluates an idea writes no code, so it has no goal to say.
+        return unreadable(
+          error!,
+          how === howToEnd ? { ...how, ...howToGoal } : how,
+        );
+      }
+      return data.answer === "goal"
+        ? receiveGoal(ducky, end!, data)
+        : receiveEnd(ducky, end!, data);
     },
   },
   {

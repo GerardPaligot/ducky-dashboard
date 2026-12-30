@@ -4,6 +4,7 @@ import {
   commentOf,
   isOver,
   isWritten,
+  saysEnd,
   writesNoCode,
 } from "../shared/completions.ts";
 import {
@@ -33,9 +34,10 @@ export function showCompletions(
   { agents }: Pick<Catalog, "agents">,
   visible: Pick<DuckyProject, "id">[],
   tasks: Task[],
+  recent: Completion[],
 ): ShownCompletion[] {
   const ids = new Set(visible.map((p) => p.id));
-  const all = completions.shown().filter((c) => ids.has(c.projectId));
+  const all = recent.filter((c) => ids.has(c.projectId));
   // A design has its own page.
   const designed = new Set(designs.all().map((d) => d.id));
   const newest = new Map<string, Assignment>();
@@ -72,7 +74,7 @@ export function showCompletions(
     ...older,
     ...all
       // A task that somebody works on says so itself.
-      .filter((c) => c.events.length && launched.has(c.id))
+      .filter((c) => saysEnd(c) && launched.has(c.id))
       .map((c): ShownCompletion => {
         if (isOver(c)) return withoutTexts(c);
         const comment = commentOf(c);

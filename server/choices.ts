@@ -147,7 +147,7 @@ function ofApproval({ checks = [], end }: Design): Found[] {
 
 const ofCompletion = ({ events, id }: Completion): Found[] =>
   events.flatMap((e, i): Found[] => {
-    if (e.kind !== "sent" || e.by !== "you") return [];
+    if (e.kind !== "sent" || e.by !== "you" || e.about) return [];
     const before = events
       .slice(0, i)
       .findLast((b) => b.kind === "question" || b.kind === "judged");
