@@ -430,7 +430,7 @@ export function createWorkflows(
         return decision.step === "review"
           ? reviewHere(round)
           : decision.step === "update"
-            ? updates.send(round, decision)
+            ? updates.sendUpdate(round, decision)
             : fixHere(round, decision);
       case "updated": {
         if (!(await updates.finish(run, decision.end)))

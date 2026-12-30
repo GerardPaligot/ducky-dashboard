@@ -9,6 +9,8 @@ export type Rows = {
   requested?: object[];
   issues?: object[];
   issuesOff?: boolean;
+  // "PUBLIC" when a test does not say it.
+  visibility?: string | null;
   // The pull requests that were merged into each branch.
   mergedInto?: Record<string, number>;
   // What the owner is called.
@@ -126,6 +128,9 @@ const issueNode = (row: Row) => ({
   stateReason: null,
   parent: null,
   milestone: null,
+  lastEditedAt: null,
+  // Most tests are about the people of the project.
+  authorAssociation: "MEMBER",
   ...row,
   author: row.author ? { __typename: "User", ...row.author } : null,
   assignees: nodes(row.assignees),
@@ -166,7 +171,7 @@ const missing = (repository: object, fields: string[]) =>
 // Undefined for another question.
 export function githubAnswer(args: string[], rows: Rows): unknown {
   const query = queryOf(args);
-  const { me = "owner", mergedInto = {}, branch } = rows;
+  const { me = "owner", mergedInto = {}, branch, visibility = "PUBLIC" } = rows;
   const requested = (rows.requested ?? []) as Row[];
   const pulls = [
     ...((rows.pulls ?? []) as Row[]),
@@ -255,12 +260,26 @@ export function githubAnswer(args: string[], rows: Rows): unknown {
       });
       return { data: { repository: Object.fromEntries(answers) } };
     }
+    case "Origin": {
+      const number = numberIn(query, "issue\\(number");
+      const row = issues.find((r) => r.number === number);
+      if (!row) throw missing({ issue: null }, ["issue"]);
+      return {
+        data: {
+          repository: {
+            visibility,
+            issue: { body: "", ...issueNode(row) },
+          },
+        },
+      };
+    }
     case "Issues": {
       const [list] = query.match(/issues\(states: OPEN.*?\)/)!;
       return {
         data: {
           repository: {
             hasIssuesEnabled: !rows.issuesOff,
+            visibility,
             open: pageOf(
               inState("OPEN"),
               numberIn(list, "first"),

@@ -23,6 +23,7 @@ import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
 import { partsFor, removalRule } from "./parts.ts";
 import { performanceMethod } from "./performance.ts";
+import { commentRule } from "./outside.ts";
 import { afterPush } from "./publish.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -59,6 +60,7 @@ import { codeName, codeOf, tasksOf } from "../services/index.ts";
 import { isWritten, privateTasks, readTask, taskInstruction } from "./tasks.ts";
 import {
   gapOf,
+  readsFork,
   reviewsInterface,
   testingMethod,
   testsProduct,
@@ -123,12 +125,12 @@ function profilePrompt(
     .join(" ");
 }
 
-// The prompt of a builder as it was when a design took the place of the skill. A start that
-// was approved then still has it.
+// The prompt of a builder as it was when a design took the place of the skill, and before the
+// rule about comments. A start that was approved then still has it.
 export const withoutSkill = (prompt: string) =>
   [true, false].reduce(
     (text, none) => text.replace(designFirst(none) + "\n", ""),
-    prompt.replace(/^[/$]dstack:auto /, ""),
+    prompt.replace(/^[/$]dstack:auto /, "").replace("\n" + commentRule, ""),
   );
 
 // Whether this use only says to follow instructions, and nobody gave any. A builder has
@@ -221,6 +223,7 @@ export function globalPrompt(request: GlobalRequest): string {
     securityMethod(request.profile),
     request.profile === "code-simplifier" && simplifyCodeMethod,
     externalContent,
+    request.taskId && commentRule,
     request.bot?.instructions.trim(),
     request.instructions.trim(),
   ]
@@ -679,6 +682,8 @@ export function launchPrompt(
         code.pull.url(`${project?.repository}`, prNumber) +
         (revision ? " at " + revision : "") +
         ".",
+    // The branch of a fork is in no worktree of the project.
+    prNumber && !inTalk && !worktreeId && readsFork(request.profile, pr),
     rules
       ? rules
       : feedback
@@ -687,6 +692,7 @@ export function launchPrompt(
             "Check the PR is open, its head belongs to this repository, and the head branch is writable and distinct from the base and default branches. Verify the origin fetch and push URLs. Stop on any mismatch or uncertainty.",
             `Fetch the PR head. ${worktreeId ? "Work in this worktree." : "Use a new clean, isolated detached worktree at the exact revision above."} Never reset, stash, overwrite or include someone else's work. Stop if the head changed.`,
             "Evaluate each comment against current code. Implement only applicable fixes for outstanding feedback. Explain skipped items. Run relevant tests and project checks, review the diff and commit only your verified changes.",
+            commentRule,
             removalRule,
             `Only if verification succeeds and fixes were needed, recheck the open PR, head repository, branch and exact original SHA with ${tool} and the remote immediately before pushing. Stop on stale state, unexpected edits or commits, or failed checks. Push only your fast-forward commits to that PR head branch.`,
             afterPush(project?.repository),
@@ -767,6 +773,7 @@ export function launchPrompt(
                     : judges
                       ? judgeMethod()
                       : externalOf(code),
+            (taskId || prNumber) && !inTalk && !comments && commentRule,
           ]
             .filter(Boolean)
             .join("\n"),

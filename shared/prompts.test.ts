@@ -12,47 +12,47 @@ setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.
 const before: Record<string, string> = {
-  architect: "59e962ffa8562c26",
-  "architecture-reviewer": "272b3e52ad0bc87e",
-  auto: "d78c3f240ddd2f68",
-  challenger: "ea82212a774594c9",
-  "ci-fixer": "ec5f4d593a5e03e0",
+  architect: "bd7f5df780accba5",
+  "architecture-reviewer": "144630596464ae92",
+  auto: "778835505f915dbb",
+  challenger: "ff83ce46623a90fa",
+  "ci-fixer": "513436410502bb56",
   "conflict-fixer": "fdeb5413c05fce71",
-  custom: "613f724799a9ac7d",
+  custom: "9b0c84261799751e",
   "final-checker": "86b76d00427c13e0",
   "final-fixer": "b7f404e3e513c913",
   "findings-fixer": "5fa785746aa105b5",
-  investigator: "65a4f827b4e260f6",
+  investigator: "cadb77ad84cb3922",
   opinion: "405c845dba278927",
-  "perf-improver": "0521dddc13836e63",
-  "perf-reviewer": "dd7d1d8c07c75063",
-  "project-chat": "13c6810fc4dc5eb3",
-  "project-lead": "9b5161ab5798f7d8",
+  "perf-improver": "d6db8cdc5a7ddb55",
+  "perf-reviewer": "5a2b7ad456819e0f",
+  "project-chat": "3b1af1a0b0320314",
+  "project-lead": "453bf288fb2223b8",
   publish: "45829fce89a8f12b",
-  "review-fixer": "2d340bb0a058b1cf",
-  reviewer: "e2f357acbafe1c83",
-  simplifier: "fcb16aad8e711585",
-  tester: "e6b67bb6bc9778c8",
+  "review-fixer": "58478ca5f9de3465",
+  reviewer: "55ef547a4155d4db",
+  simplifier: "db16f562ad964943",
+  tester: "d0b13401ba370adc",
 };
 
 // The uses that came with the kinds.
 const added = {
-  "code-simplifier": "4d11286d2b336fdb",
-  "docs-reviewer": "3094f70338eb9d6c",
+  "code-simplifier": "37e713608725b69d",
+  "docs-reviewer": "0c1a5d03c49ceefd",
   "docs-updater": "a5f782c7da55c8fd",
-  "docs-writer": "2c1da660a45a55e2",
+  "docs-writer": "0e45fe1c42a6dbc6",
 };
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
   "block-checker": "d5e7bee0ce0b602b",
-  "block-fixer": "f2de0cb1179a11ee",
+  "block-fixer": "7c885ebfc927d377",
 };
 
 // The conversation of a task, where the final checks, the looks and the checks of a result
 // are messages.
 const talking = {
-  "task-lead": "ae8f079b3d8faf0b",
+  "task-lead": "a1b83c80addd7fc7",
   "result-checker": "b1f3c5faf996ac97",
 };
 
@@ -60,32 +60,32 @@ const talking = {
 const approving = { "design-checker": "559bcd090b8fb12e" };
 
 // The use that learns from the reviews.
-const learning = { "lesson-finder": "a7ea8c79ff54c0e8" };
+const learning = { "lesson-finder": "c9c56082c1f25ec1" };
 
 // The use that looks for what to clean. Ducky adds its method at the start.
-const cleaning = { "cleanup-finder": "7fae74f4c4028e2f" };
+const cleaning = { "cleanup-finder": "55aa74c3b38057cf" };
 
 // The uses that came with the Guardian.
 const guarding = {
-  "security-finder": "bd2f96c734802d8d",
-  "security-fixer": "80e9b1ebbe657809",
-  "security-reviewer": "27fd461c2d748995",
+  "security-finder": "a6a92d17fb6f0f4b",
+  "security-fixer": "191d0c57c94dfa2d",
+  "security-reviewer": "c5a8a3f02f3b2c78",
 };
 
 // The use that came with the Designer.
-const looking = { "interface-reviewer": "8ca5d3441004c0b7" };
+const looking = { "interface-reviewer": "6da8a2028b577975" };
 
 // The second use of the Tester.
-const breaking = { "test-checker": "200f80fcab44cb2c" };
+const breaking = { "test-checker": "bc7fea2ff05ba3fb" };
 
 // The second use of the Challenger on a task.
-const evaluating = { "idea-evaluator": "ad37c9492b160571" };
+const evaluating = { "idea-evaluator": "cc9102fdbc1e0bea" };
 
 // The uses for the principles and the goals of a project. Ducky adds their method at the start.
 const choosing = {
-  "compass-finder": "2127d9c1c462fa81",
-  "compass-tester": "ac0ee1a144789eac",
-  "compass-writer": "f35e22ec522f8c0a",
+  "compass-finder": "994652e6a0c1aaf9",
+  "compass-tester": "55cd294211ed6ce0",
+  "compass-writer": "c4ff6c1b1f47412a",
 };
 
 test("The prompt of each use stays as the owner knows it", () => {
@@ -114,9 +114,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "0433e7295d2f8e25",
-  "Asana project": "8225aa35fe1824a4",
-  "Asana parent task": "f93f1d02f26192d7",
+  "GitHub Issues": "0d6de98c93cfafa0",
+  "Asana project": "174cb5640a409daf",
+  "Asana parent task": "a6b2e396d939a182",
 };
 
 test("Every message stays the same for each kind of task list", () => {

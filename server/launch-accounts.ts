@@ -2,13 +2,13 @@ import { accountFor } from "../shared/launch.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
-import { type Orchestrator } from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
 import { type Projects } from "./services.ts";
 
 type Failure = { status: number; body: { error: string } };
 
 export async function readAccounts(
-  orchestrator: Orchestrator,
+  orchestrator: ToolReads,
   provider: GlobalRequest["provider"],
 ): Promise<AccountChoices["accounts"] | Failure> {
   const accounts = await orchestrator.accounts(provider).catch(() => null);
@@ -23,7 +23,7 @@ export async function readAccounts(
 }
 
 export async function chooseAccount(
-  orchestrator: Orchestrator,
+  orchestrator: ToolReads,
   projects: Projects,
   sourceId: string,
   request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
@@ -52,7 +52,7 @@ export async function chooseAccount(
 }
 
 export async function validateModel(
-  orchestrator: Orchestrator,
+  orchestrator: ToolReads,
   {
     provider,
     model,

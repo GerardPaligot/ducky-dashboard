@@ -212,6 +212,11 @@ export const explanations = {
     text: `Ducky starts it by itself, at most once a week, when ${weeklyPulls} pull requests were merged since the last time. It counts in the limits of agents, and waits for a free place and for its account.`,
     chapter: "ask-an-agent-to-learn",
   },
+  outside: {
+    name: "a task from outside",
+    text: "Somebody who is not in the project wrote it, so it can hold a trap for an agent. Each agent gets only the text that you confirmed. If it changes, you confirm it again. Only you merge its pull request.",
+    chapter: "what-an-agent-can-do-on-this-mac",
+  },
   sameModel: {
     name: "the same model",
     text: "Two bots with the same model can miss the same things. This bot still works, and Ducky holds nothing back. Ducky compares the models that their last agents used.",

@@ -144,7 +144,9 @@ async function world(t: TestContext) {
         githubAnswer(args, {
           pulls: repo.prs,
           issues: repo.issues.filter(
-            (r) => !(r.state === "CLOSED" && repo.late?.includes(r.number)),
+            (r) =>
+              question === "Origin" ||
+              !(r.state === "CLOSED" && repo.late?.includes(r.number)),
           ),
           issuesOff: repo.issuesOff,
         })

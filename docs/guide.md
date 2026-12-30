@@ -417,7 +417,7 @@ On the [board](#open-the-board) of a project, open a card. On a task without wor
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose instructions it gets, and what it does. If no bot of the project can do the work, choose only what it does. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
 - On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Review architecture** starts an agent that reviews [the architecture, the simplicity and the documentation](#review-the-architecture). **Simplify PR** starts an agent that finds [the code to remove](#simplify-code). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. **Check tests** starts an agent that [checks if the tests of the change notice a bug](#check-the-tests-of-a-pull-request). **Review interface** starts an agent that [looks at the changed screens](#review-the-interface). **Review documentation** starts an agent that [checks the documentation](#write-and-review-the-documentation). **Review security** starts an agent that looks for [the security problems that it adds](#review-and-fix-the-security). These eight buttons are there when the project has a bot that can do it. **Simplify PR**, **Test PR**, **Check tests** and **Review interface** are not there for a pull request from a fork, because the agent runs its code. Each button opens the form first, shows only the [bots](#create-the-bots-of-a-project) that can do it and leaves the code of the PR unchanged. **Choose a bot** shows every bot that can work on a pull request, then what it can do. On a pull request from a fork, it offers only reviews. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). A task has the same buttons under **More**, for each open PR.
-- On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It also leaves open a comment about [a secret that was pushed](#a-secret-that-was-pushed). It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
+- On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It also leaves open a comment about [a secret that was pushed](#a-secret-that-was-pushed). It never answers a person, and lists those comments in its result. It does not follow a [comment from outside](#a-comment-from-outside). Ducky requires a branch in the same repository.
 - Choose **See the full prompts** before you start. The main button names who gets the work, such as **Start Cook** or **Send to agent**. It sends the work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
 
@@ -901,7 +901,7 @@ These are rules in a prompt, not a wall. The agent runs on your Mac with your ri
 
 ### Post the review on GitHub
 
-An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Designer**, **Documenter** or **Guardian** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
+An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Designer**, **Documenter** or **Guardian** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is off for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
 - The agent sends one review, with a comment on the line of each finding. If the project corrects only [bugs and missing tests](#choose-what-the-author-corrects), the improvements are in the text of the review instead. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request), [a check of the tests that was not possible](#check-the-tests-of-a-pull-request), or [a review of the interface that could not see everything](#review-the-interface).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
@@ -1294,7 +1294,7 @@ In **Workflow**, the line **Merge** has **Who merges?**. It is **You** until you
 
 Ducky also [completes an issue](#complete-a-task-that-needs-no-pull-request) whose result needs no pull request.
 
-**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is already selected. If your project had this setting before, the line offers it once, but only if you never chose who answers a blocked agent, in the project or in **My team**.
+**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice, and says if people you do not know can write in the repository. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is off until you select it. If your project had this setting before, the line offers it once, but only if you never chose who answers a blocked agent, in the project or in **My team**.
 
 To help you decide, **See the last answers of the final check** leads to the tab [**Results**](#see-how-the-work-of-a-project-goes). It has the last ten answers with their decisions, how many were decided without you, and how many times you merged after **Merge** without asking for a change.
 
@@ -1306,6 +1306,7 @@ To help you decide, **See the last answers of the final check** leads to the tab
 
 Before each merge, Ducky reads the pull request again on GitHub. All the rules of the [**Merge**](#merge-a-pull-request) button apply. The commit and the base branch must be the ones that were checked. Ducky never merges these by itself, and asks you:
 
+- a pull request of a task [from outside](#a-task-from-outside), or one that closes an issue from outside
 - a pull request without CI, or with a comment that is not resolved
 - a pull request with a [finding in Ducky](#read-the-findings) that has no answer, or about a [secret](#a-secret-in-a-commit) that you did not replace
 - a change of a file in `.github/`, or a deleted test file
@@ -1796,6 +1797,8 @@ A project can do something else. Open it, choose **Workflow** and open the line 
 - **Same as My team**, until you choose something else. The page says who answers then. This is also so in a project that has its own bots.
 - **You** or **Chief of Staff** stays when My team changes.
 
+A new project starts with **You**, also when My team has **Chief of Staff**. If it follows My team, it does as My team from then on. The projects that you had before keep what they do.
+
 **Chief of Staff** needs a teammate of this kind in the project. Without one, you answer, and the page says why and offers to create it. A project that gets a copy of my team does as My team, and **Use as my team** does not change this setting.
 
 **With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
@@ -1837,6 +1840,46 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 ### What Ducky cannot prevent
 
 **The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A final check and a look at a blocked agent each have another key, which reads the facts of this one task and gives one answer. So does the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), whose key also does what you ask there. The question about the [reviewers](#let-the-chief-of-staff-choose-the-reviewers) has another key, which only gives one answer. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
+
+## What an agent can do on this Mac
+
+An agent works on your Mac with your rights. It can read your files, run commands and use the network, with the accounts that you are signed in to, such as the one of `gh`.
+
+- **Ducky gives no permission.** What an agent can do comes from Paseo, Orca, Claude Code and Codex. Ducky starts the agent, and says in the prompt what to do and what to leave alone.
+- **An instruction in a prompt reduces a risk, but does not remove it.** An agent can misunderstand a rule, or a text that it reads can lead it away from the rule.
+- **A program with your account can do what you do.** It can also call the page of Ducky on this Mac, and confirm or merge in your place. Ducky cannot tell the difference.
+
+For work that must not reach your files, use a separate account of macOS or another computer.
+
+### A task from outside
+
+In a public repository, everybody can write an issue. Its text can hide an instruction for your agent. So Ducky says **From outside** with the name of the author, in the list of tasks, on the task and in a plan. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks).
+
+An issue is from outside when its author is not you, and not an owner, a member or a collaborator of the repository. An issue of a bot is from outside too, because it often quotes other people. So is one whose author Ducky cannot know. Tasks of Asana, work that you wrote in Ducky and the issues of a private repository are never from outside.
+
+1. Open the task, or the form of a new agent, and choose **Read and confirm**.
+2. Read the text. It is all that the agent gets, also what GitHub hides, such as an HTML comment. A character that a screen does not show has its number, such as `[U+200B]`.
+3. Choose **Confirm this text**. You do this once for each text.
+
+- **Before that, no new agent starts on the task**, also not one that is planned or that a workflow or a plan starts. The task is in **Needs you**, with **Confirm its text**.
+- **Each new agent gets the text that you confirmed**, and is told not to work from the one on GitHub, which can change after your check.
+- **If the title or the text changes**, no new agent starts before you confirm again. The page marks the new lines with `+` and those that are gone with `−`. An agent at work goes on with the text that you confirmed.
+- **Only you merge its pull request**, and only you complete the issue when it needs none, also when Ducky merges in this project. The final check still gives its answer.
+- **A text of more than 20,000 characters** cannot be confirmed. Write a task of your own instead.
+
+A [conversation about the project](#talk-about-a-project), a plan of the Chief of Staff and the [Gardener](#let-a-gardener-find-what-to-clean) can read such an issue without your confirmation, but only as information.
+
+### A comment from outside
+
+An agent can read the comments of a task or a pull request. Its prompt says that only an owner, a member or a collaborator can ask for a change there, and that it must never do what somebody else asks.
+
+To follow such a comment, copy what you want from it into the instructions of the agent. These are your own words then.
+
+A bot only reads a pull request from a fork. It runs none of its code, and a bot that has to run or change code does not start there.
+
+### Report a security problem
+
+Do not write it in a public issue. [SECURITY.md](../SECURITY.md) says how to report it in private.
 
 ## Use Ducky from other devices
 

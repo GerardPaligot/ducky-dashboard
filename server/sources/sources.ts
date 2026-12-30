@@ -67,6 +67,7 @@ export function createSources(
   const {
     completing,
     forgetTasks,
+    readOrigin,
     readTaskDetail,
     readTaskPRs,
     readTaskState,
@@ -154,6 +155,7 @@ export function createSources(
     limits,
     pace,
     readOpenPRs,
+    readOrigin,
     readPRState: async (url: string) => codeAt(url)!.readPRState(url),
     // Absent for a service without a choice of places.
     readPlaces: (tracker: string) => readsIn({ tracker }).places?.list(),

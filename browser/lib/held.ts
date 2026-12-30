@@ -62,6 +62,7 @@ export function projectView(projectId: string, data: Snapshot): Snapshot {
       find(data.agents, (a) => a.id === id),
     ),
     assignments: data.assignments?.filter((a) => a.projectId === projectId),
+    outside: data.outside,
     tasks,
     prs: (own?.prs ?? [])
       .flatMap((url) =>

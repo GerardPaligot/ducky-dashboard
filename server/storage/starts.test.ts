@@ -650,11 +650,10 @@ for (const [name, change, after] of [
 
 test("After a restore, no project gets back the answers that the owner took away since the copy", async (t) => {
   const w = await checking(t);
+  await setAnswerer(w, "team");
   await setAnswerer(w, "lead", teamId);
-  const by = async () => {
-    const { answering } = (await w.read()).workflows!;
-    return answererOf(answering, w.root);
-  };
+  const by = async () =>
+    answererOf((await w.read()).workflows!.answering, w.root);
   assert.equal(await by(), "lead");
   backUp(w.dbPath, copy);
   // Only this project does something else than My team now.

@@ -1,0 +1,28 @@
+# A text from outside
+
+Somebody who is not in the project can write an issue or a comment in a public repository. `shared/outside.ts` says what "from outside" means, once for tasks and comments: the repository is not known as private, and the author is not the owner of this Mac, nor an owner, a member or a collaborator. A bot and an unknown author are outside.
+
+1. A list only gives the label (`task.outside`). Before each start, `readOrigin` reads one task alone, without a cache: its text, its author and the relation of the author to the repository. `services/github/origin.ts` does it. A service where no stranger can write answers `"inside"`.
+2. `createOutside` in `server/outside.ts` wraps each agent tool with `guard`. Only `server/context.ts` has the raw tools, so nothing else can start an agent without it. `launch`, `launchIn`, `send` and `reply` take an `About` as their last argument: the tasks that the agent works on, or `none` with the reason. A pull request counts for each task that it links.
+3. The guard refuses a text that the owner did not confirm, with `NotConfirmed`. Its answer has `confirm`, the ID of the task. It looks before the start and again in `ready`, just before the agent gets its prompt. A read that fails refuses too.
+4. The prompt gets the confirmed text at its end (`confirmedPrompt`), with each line quoted. The approved prompt in the record does not have it.
+5. A message to an agent that already works on the task passes after a change of the text. `worksOn` looks for its launch.
+6. The table `outsideTexts` has the last text that the owner confirmed for each task. The routes of `server/routes/outside.ts` read and confirm it. Only the page has access, never the key of an agent. A confirmation has the digest that the owner read, and is refused if the text is another one now.
+7. What waits is `asked` in the snapshot. It is only in memory, because planned work asks again each minute. A workflow waits too, and never stops for this reason. `outsideNeeds` in `browser/lib/outside.ts` puts it in [Needs you](needs.md).
+
+On the page, `useAskedText` opens the text after any refused start. The form of a new agent shows it in its own place, so that it keeps what the owner wrote.
+
+## A merge
+
+`merge` in `server/merge.ts` takes a `Decider`: the owner, who clicked, or Ducky, with the task. For Ducky, `whyClick` refuses a task from outside and each issue from outside that the merge closes, also after a confirmation. `server/completions.ts` asks the same before Ducky completes a task without a pull request.
+
+## A new start or a new merge
+
+- **A new start or message** uses the tool of the context and gives its `About`. `server/gate.test.ts` counts these calls in each file, so change its table and add a case to `server/outside-starts.test.ts`. A new use in `profiles` does not compile without a case.
+- **A method that sends nothing to an agent** gets another name than these four.
+- **A new use** says in `fork` what it does with a pull request from a fork: `refused` when it runs code, `writes` when it changes code, `reads` for the rest.
+- **A new prompt that reads a task or comments** has `commentRule`.
+
+## What it cannot do
+
+A prompt is no wall. The agent can still open GitHub and read the live issue. With the account of the owner, it can also call the page and confirm. The conversations of a project, a plan and the Gardener read tasks from outside as information, without a confirmation.

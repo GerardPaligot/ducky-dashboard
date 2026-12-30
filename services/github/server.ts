@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fromOutside } from "../../shared/outside.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -10,7 +11,6 @@ import {
 } from "../../server/sources/cache.ts";
 import { Paused, unlessPaused } from "../../server/sources/gate.ts";
 import {
-  NotThere,
   type Adapter,
   type CodeReads,
   type Linked,
@@ -30,6 +30,7 @@ import {
   findIssue,
   isMine,
   issueAnswer,
+  issueNotThere,
   listIssues,
   listProblem,
   openLimit,
@@ -40,6 +41,7 @@ import {
 import { readEnded, readMerged, readMergedTimes } from "./merged.ts";
 import { readPersonComments } from "./person-comments.ts";
 import { createMerges, whyRefused } from "./merges.ts";
+import { readOrigin } from "./origin.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { createGitHubLimits } from "./limits.ts";
 import { createPulls, openPull, type Marks } from "./pulls.ts";
@@ -229,6 +231,8 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     else beside.forget(id);
   }
 
+  const origin = (id: string) => readOrigin(readIssue, id, me);
+
   const tasks: TasksReads = {
     async list({ repository }, late) {
       const [{ rows, partial }, login] = await Promise.all([
@@ -282,16 +286,19 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       return {};
     },
     async detail(id) {
-      const [issue, login] = await Promise.all([
+      const [issue, login, found] = await Promise.all([
         findIssue(readIssue, id, true),
         me().catch(() => undefined),
+        // Only for the label, so the task is shown without it.
+        origin(id).catch(() => undefined),
       ]);
-      if (!issue)
-        throw new NotThere(
-          "This issue is not on GitHub, or your account cannot see it.",
-        );
+      if (!issue) throw issueNotThere();
       return {
         ...toTask(issue, homeOf(id), login),
+        outside:
+          found && found !== "inside" && fromOutside(found)
+            ? { ...(found.editedAt && { editedAt: found.editedAt }) }
+            : undefined,
         digest: issueDigest(issue.title, issue.body),
       };
     },
@@ -305,6 +312,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       );
     },
     wrote: writers.wroteIssue,
+    origin,
     settle,
     completes: createClosings(readIssue),
     kept: {

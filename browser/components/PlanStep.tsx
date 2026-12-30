@@ -18,6 +18,7 @@ import { type Subject } from "../lib/stage-subject.ts";
 import { nowOfStep } from "../lib/step-row.ts";
 import { namesOf, stepOfWork, waitingFor } from "../lib/steps.ts";
 import { offIn, roadmapEntry, taskEntry } from "../lib/work.ts";
+import { OutsideLabel } from "./Outside.tsx";
 import { Reason } from "./ui.tsx";
 
 // The parts of a step that the plan and the panel of its task share.
@@ -38,18 +39,24 @@ export const Said = ({
 // Why a step is in the plan, and what its agent is told.
 export function StepReasons({
   plan: { projectId },
-  step: { chooses, direction, reason, rules, state, without },
+  step: { chooses, direction, reason, rules, state, taskId, without },
 }: {
   plan: ShownRoadmap;
   step: ShownStep;
 }) {
-  const { data } = useDucky();
+  const { data, shown } = useDucky();
+  const task = [...shown.tasks, ...data.tasks].find((t) => t.id === taskId);
   const waits = !hasStarted(state) && !isOver(state);
   const project = data.projects?.find((p) => p.id === projectId);
   const byLead =
     chooses === "lead" && project && chiefOf(data.bots, project.sourceId);
   return (
     <>
+      {task?.outside && (
+        <p>
+          <OutsideLabel task={task} />
+        </p>
+      )}
       <Said name="Why">{reason}</Said>
       {direction && <Said name="Direction">{direction}</Said>}
       {without && <Said name="Without a design">{without}</Said>}

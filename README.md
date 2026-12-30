@@ -27,6 +27,8 @@ It checks what is needed, installs the latest version that passed its tests, and
 
 The [user guide](docs/guide.md#install-ducky) continues with the first project and the first agent. To try Ducky with sample data, open <http://127.0.0.1:4179/?demo>.
 
+An agent works with your rights. Read [what an agent can do on this Mac](docs/guide.md#what-an-agent-can-do-on-this-mac) before you use Ducky in a public repository. To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## Find your way
 
 ```

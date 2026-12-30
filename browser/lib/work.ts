@@ -28,7 +28,7 @@ import {
   repairOf,
 } from "../../shared/health.ts";
 import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
-import { lessonItem, needsDecision } from "../../shared/lessons.ts";
+import { lessonItem } from "../../shared/lessons.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -59,7 +59,8 @@ import { compassItem } from "../../shared/compass.ts";
 import { gardenItem } from "../../shared/garden.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
-import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
+import { lessonQueue } from "./lessonsWork.ts";
+import { outsideNeeds } from "./outside.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
   type DuckyProject,
@@ -272,7 +273,7 @@ const holdsReview = ({ dismissed, local, state }: ShownRun) =>
 
 // The workflows that need the owner: those that ended, those where a blocked agent needs
 // an answer, those that hold a review in Ducky, and those whose project is not found.
-const urgentRuns = (data: Snapshot) =>
+export const urgentRuns = (data: Snapshot) =>
   (data.workflows?.runs ?? []).filter(
     (run) =>
       (needsLook(run) ||
@@ -934,13 +935,8 @@ export function queue(page: Snapshot, overview = page) {
         reason: need.reason,
       });
   }
-  for (const lesson of (data.lessons?.list ?? []).filter(needsDecision))
-    items.push({
-      entry: lessonEntry(lesson),
-      tone: "waiting",
-      reason: lessonNeed(lesson)!.reason,
-    });
-  items.push(...compassQueue(data), ...gardenQueue(data));
+  items.push(...lessonQueue(data), ...compassQueue(data), ...gardenQueue(data));
+  items.push(...outsideNeeds(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   const ended = (data.completions ?? []).filter((c) => !hasEnded(c));

@@ -14,6 +14,29 @@ import { alone } from "./worktrees.ts";
 
 const nothing = " Nothing was merged.";
 
+// Who decided a merge: a click of the owner, or Ducky after a check of this task.
+export type Decider = { by: "owner" } | { by: "ducky"; taskId?: string };
+
+// Why only the owner can decide it, whatever the check said.
+async function whyOwner(services: Services, decider: Decider, facts: Facts) {
+  if (decider.by === "owner") return;
+  const { taskId } = decider;
+  return askWhyClick(services, [
+    ...(taskId ? [taskId] : []),
+    ...facts.closes.map((issue) => issue.id),
+  ]);
+}
+
+// Without somebody to ask, nobody knows who wrote these tasks.
+export function askWhyClick(services: Services, taskIds: string[]) {
+  if (!services.whyClick)
+    throw new NotYet(
+      502,
+      "Ducky could not read who wrote this task." + nothing,
+    );
+  return services.whyClick(taskIds);
+}
+
 // Waiting can end it, or Ducky decides again from what the code service has now.
 export class NotYet extends Refusal {}
 
@@ -109,6 +132,7 @@ export const merge = (
   services: Services,
   merges: Stores["merges"],
   { url, head, base, method }: Omit<MergeRequest, "projectId">,
+  decider: Decider,
   // More for a merge that nobody confirmed. First what it reads, at the same time as the
   // last read here. The rest runs just before the merge, with no wait in between, and can
   // refuse.
@@ -129,15 +153,18 @@ export const merge = (
       .catch(unreadable(url));
     if (isMerged(facts)) return;
     if (facts.head !== head || facts.base !== base) throw changed();
-    const [pr, own] = await Promise.all([
+    const [pr, own, outside] = await Promise.all([
       check(services, url, facts),
       reads?.(),
+      whyOwner(services, decider, facts),
     ]);
     if (!facts.methods.includes(method))
       throw new Refusal(
         409,
         "The repository no longer allows this way to merge." + nothing,
       );
+    // Before the rest, which records that the merge began.
+    if (outside) throw new Refusal(409, outside);
     own?.(pr, facts);
     merges.asked(repositoryOf(url)!);
     try {

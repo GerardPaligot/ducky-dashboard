@@ -480,6 +480,7 @@ test("When no question is for the owner, the agent gets all the answers at once"
 test("A change in My team counts at once where the project has no choice of its own", async (t) => {
   const l = await planned(t, { by: "you" });
   const { w } = l;
+  await setAnswerer(w, "team");
   l.stops();
   await l.look();
   assert.equal(looks(w).length, 0);
@@ -529,6 +530,7 @@ test("A project without a Chief of Staff stays with the owner, also when My team
 test("A choice of My team is not saved for a project that the page did not name", async (t) => {
   const l = await planned(t, { by: "you" });
   const { w } = l;
+  await setAnswerer(w, "team");
   const lead = { type: "answering", sourceId: teamId, by: "lead" };
   const save = (named?: string[]) => w.post("workflows", { ...lead, named });
   for (const named of [undefined, []])

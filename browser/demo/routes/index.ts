@@ -23,6 +23,7 @@ export { lessons } from "./lessons.ts";
 export { limits } from "./limits.ts";
 export { merge } from "./merge.ts";
 export { notifications } from "./notifications.ts";
+export { outside } from "./outside.ts";
 export { plans } from "./plans.ts";
 export { projects } from "./projects.ts";
 export { publish } from "./publish.ts";

@@ -12,7 +12,7 @@ import {
   type ReviewersEdit,
   type WorkEdit,
 } from "./edits.ts";
-import { answererOf, choiceOf } from "./blocked.ts";
+import { answererOf, choiceOf, withoutFirst } from "./blocked.ts";
 import { mergingOf } from "./final.ts";
 import { placeDifferences, reviewPlaceOf } from "./local.ts";
 import { limitsOf, reviewersName } from "./limits.ts";
@@ -325,7 +325,7 @@ function sync(
 ): Places {
   const { sourceId, ownWorkflow } = link;
   const team = teamAt(teamId, places);
-  let next = places;
+  let next = withoutFirst(places, sourceId);
   for (const { as, from, id } of link.bots) {
     if (team.bots.some((b) => b.id === from) || as) continue;
     const own = botsOf(next.bots, sourceId).find((b) => b.id === id);
@@ -674,7 +674,8 @@ function seenOf(before: Places, after: Places, sources: string[]) {
       teamAt(id, before),
       linkOf(before, id) ?? null,
       mergingOf(before.workflows?.merging, id).by,
-      choiceOf(before.workflows?.answering, id) ?? null,
+      // The form can be older than the project, and then it knows no first choice.
+      choiceOf(withoutFirst(before, id).workflows?.answering, id) ?? null,
       approverOf(id, before).by,
     ]),
     // The words of a reason can change.

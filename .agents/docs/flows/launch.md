@@ -6,7 +6,7 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `checkPrompt` in `server/launch-prompt.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs from outside a project: a task, and a pull request with **Run with dstack**.
-3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `services/orca/server.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
+3. The guard of the tool refuses a task [from outside](outside.md) until the owner confirmed its text. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `services/orca/server.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - A reviewer of a [workflow](workflows.md) that can share does not choose. The server looks for the worktree, and `fillWorktree` completes its prompt. If the worktree cannot be used, or is taken while the start waits, `NotShared` gives the reason and the same request starts in a new one.
    - `mates` are the agents of the other reviewers of the run that only read. They do not make the worktree busy for this reviewer. One that is not confirmed, that ended or that got a message is not a mate.

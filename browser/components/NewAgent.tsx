@@ -2,7 +2,7 @@ import { isWritten } from "../../shared/tasks.ts";
 import { AcceptedWork, acceptedOf, OnlyNow } from "./AcceptedWork.tsx";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
-import { codeName, codeOf } from "../../services/index.ts";
+import { codeName } from "../../services/index.ts";
 import { Clock, Rocket, Send } from "lucide-react";
 import { useId, useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
@@ -18,7 +18,10 @@ import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { type Choices } from "../lib/launch.ts";
+import { designerOf, initialInstructions } from "../lib/new-agent.ts";
+import { outsideOf } from "../lib/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
+import { OutsideNotice, ReadOutside } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
@@ -29,6 +32,7 @@ import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
 import { RelatedOption } from "./TaskState.tsx";
 import { Team } from "./Team.tsx";
 import { useDetour } from "./useDetour.ts";
+import { useReading } from "./useOutside.ts";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { repairProblem } from "../lib/health.ts";
@@ -116,21 +120,6 @@ type AgentProps = {
       submit: (value: Action) => void;
     }
 );
-
-function initialInstructions(entry?: Entry) {
-  if (entry?.kind === "PR") {
-    const { url, headRefOid } = entry.value;
-    return `Review ${url}${headRefOid ? " at " + headRefOid : ""} using ${codeOf(repositoryOf(url)).command}.`;
-  }
-  return "";
-}
-
-const designerOf = (
-  { design }: NonNullable<Draft["challenge"]>,
-  data: Snapshot,
-) =>
-  data.bots?.find((b) => b.id === design.designer.botId)?.name ??
-  "The designer";
 
 export function NewAgent(props: AgentProps) {
   const { data, busy, cancel, tools } = props;
@@ -407,6 +396,9 @@ export function NewAgent(props: AgentProps) {
         { name: chosen.name ?? "the bot", orchestrator },
       )
     : design.conflictWith(chosen.name ?? "the builder", choice);
+  const text = target && outsideOf(target, overview);
+  // An agent at work goes on with the text that the owner confirmed.
+  const unconfirmed = text === "unread" || (text === "changed" && !reuse);
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
@@ -426,6 +418,7 @@ export function NewAgent(props: AgentProps) {
     ],
     [unsafePR || lostPR, "The pull request changed or is unavailable."],
     [work?.missing, work?.missing],
+    [unconfirmed, "Read and confirm its text first."],
     [!alone && chosen.stale, "Check your teammate first."],
     [
       home && (!profile || (!picked && !optional)),
@@ -472,9 +465,10 @@ export function NewAgent(props: AgentProps) {
     (schedule.planning && !loading && schedule.problem) ||
     undefined;
   const { away, form, leaveTo, back } = useDetour<
-    "bot" | "designer" | "prompts"
+    "bot" | "designer" | "outside" | "prompts"
   >();
   const [tab, setTab] = useState("start");
+  const reading = useReading(() => leaveTo("outside"));
   function submit() {
     if ("project" in props) {
       if (!request) return;
@@ -550,6 +544,9 @@ export function NewAgent(props: AgentProps) {
         </div>
       )}
       <AcceptedWork draft={draft} />
+      {target && unconfirmed && (
+        <OutsideNotice task={target} read={() => reading.read(target.id)} />
+      )}
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
@@ -803,6 +800,16 @@ export function NewAgent(props: AgentProps) {
               back(".design-step input:checked:enabled");
             }}
             cancel={() => back()}
+          />
+        </>
+      )}
+      {away === "outside" && (
+        <>
+          <h2>Read a text from outside</h2>
+          <ReadOutside
+            taskId={reading.asked}
+            cancel={() => back()}
+            done={() => back(".launch-actions button:last-child:enabled")}
           />
         </>
       )}
