@@ -24,6 +24,7 @@ import { type Subject } from "../lib/stage-subject.ts";
 import { stageOf, type Stage } from "../lib/stage.ts";
 import { type Entry } from "../lib/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
+import { Goal } from "./Goal.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
@@ -36,6 +37,7 @@ const partNames: Record<PartId, string> = {
   merged: "Merged",
   ended: "Done",
   work: "Work",
+  evaluation: "Evaluation",
   completed: "Completed",
 };
 
@@ -98,9 +100,11 @@ export function TaskScreen({
 
   // Reads all the lists, so a key in the field of the card must not do it again.
   const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
-  const unsent = askersOf(sent.now, about).some(
-    (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
-  );
+  const unsent =
+    drafts.leftGoals(about).length > 0 ||
+    askersOf(sent.now, about).some(
+      (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
+    );
   const live = useMemo(
     () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
     [about, chosen, sent, unsent],
@@ -224,6 +228,13 @@ export function TaskScreen({
           }}
         />
       </div>
+      {live.subject.goal && (
+        <Goal
+          key={live.subject.goal.id}
+          goal={live.subject.goal}
+          drafts={drafts}
+        />
+      )}
       <div className="task-lines">
         {lineChange.error && (
           <p role="alert" className="failed">

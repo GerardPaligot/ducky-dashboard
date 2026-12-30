@@ -1,10 +1,11 @@
 // What the evals share: the cases to run, the repository of an invented project, a real
 // agent that works there, and a server that plays Ducky. Nothing here reaches Ducky or
 // GitHub.
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { folder } from "../testing/folder.ts";
 
 export const repository = "example/plants";
@@ -147,36 +148,65 @@ for (const signal of ["SIGINT", "SIGTERM"])
     process.exit(1);
   });
 
+const commandOf = ({ root }, { model, more = [], tools }) => [
+  ...["-p", "--safe-mode", "--strict-mcp-config", "--model", model],
+  ...["--no-session-persistence", "--permission-mode", "auto"],
+  ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
+];
+
+const placeOf = ({ bin, file, tree }, { longest }) => ({
+  ...{ cwd: tree, timeout: longest },
+  env: {
+    ...process.env,
+    PATH: bin + ":" + process.env.PATH,
+    CASE_FILE: file,
+    // If the real gh ran in its place, it would reach nothing.
+    ...{ GH_HOST: "gh.invalid", GH_TOKEN: "none" },
+  },
+});
+
 // What a real agent prints, and what went wrong.
-export const runAgent = (
-  prompt,
-  { bin, file, root, tree },
-  { longest, model, more = [], tools },
-) =>
+export const runAgent = (prompt, built, options) =>
   new Promise((resolve) => {
     const agent = execFile(
       "claude",
-      [
-        ...["-p", "--safe-mode", "--strict-mcp-config", "--model", model],
-        ...["--no-session-persistence", "--permission-mode", "auto"],
-        ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
-      ],
-      {
-        ...{ cwd: tree, timeout: longest, maxBuffer: 1 << 26 },
-        env: {
-          ...process.env,
-          PATH: bin + ":" + process.env.PATH,
-          CASE_FILE: file,
-          // If the real gh ran in its place, it would reach nothing.
-          ...{ GH_HOST: "gh.invalid", GH_TOKEN: "none" },
-        },
-      },
+      commandOf(built, options),
+      { ...placeOf(built, options), maxBuffer: 1 << 26 },
       (error, stdout) => resolve({ error, stdout }),
     );
     running.add(agent);
     agent.on("exit", () => running.delete(agent));
     agent.stdin.end(prompt);
   });
+
+// One conversation with a real agent. `reply` gets each answer, and gives the next message
+// of the owner, or nothing to end.
+export async function converse(prompt, built, options, reply) {
+  const more = [
+    ...["--input-format", "stream-json", "--output-format", "stream-json"],
+    ...["--verbose", ...(options.more ?? [])],
+  ];
+  const agent = spawn("claude", commandOf(built, { ...options, more }), {
+    ...placeOf(built, options),
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  running.add(agent);
+  agent.on("exit", () => running.delete(agent));
+  const say = (content) =>
+    agent.stdin.write(
+      JSON.stringify({ type: "user", message: { role: "user", content } }) +
+        "\n",
+    );
+  say(prompt);
+  for await (const line of createInterface({ input: agent.stdout })) {
+    const { result, type } = JSON.parse(line);
+    if (type !== "result") continue;
+    const next = reply(result ?? "");
+    if (next === undefined) break;
+    say(next);
+  }
+  agent.stdin.end();
+}
 
 // Plays the two requests of Ducky at this path. `take` gets the JSON of the agent, and says
 // what is wrong with it.

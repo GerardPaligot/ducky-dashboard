@@ -62,3 +62,12 @@ test("A pull request from a fork offers nothing that changes or runs its code", 
   assert.deepEqual(usesHere("simplifier", "pull", fork), []);
   assert.deepEqual(usesHere("reviewer", "pull", fork), ["reviewer"]);
 });
+
+test("A Challenger evaluates an idea only in a project", () => {
+  assert.deepEqual(usesHere("challenger", "task"), [
+    "challenger",
+    "idea-evaluator",
+  ]);
+  assert.deepEqual(usesHere("challenger", "outside"), ["challenger"]);
+  assert.deepEqual(usesHere("challenger", "pull", pull()), ["challenger"]);
+});

@@ -1,4 +1,8 @@
 import { toolNames, toolOf } from "../../services/index.ts";
+import { evaluationOf } from "../../shared/completions.ts";
+import { beginsWork, evaluatesIdea } from "../../shared/evaluations.ts";
+import { type LaunchRequest } from "../../shared/schema/launch.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";
 import { forkRefused } from "../../shared/testing.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -10,6 +14,7 @@ import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
 // What the owner must read before the start, so it is never in Details.
 export function LaunchNotes({
   profile,
+  request,
   agent,
   unchecked,
   problem,
@@ -20,6 +25,8 @@ export function LaunchNotes({
   later,
 }: {
   profile?: ProfileId;
+  // What starts in a project, once it is known.
+  request?: Omit<LaunchRequest, "workflow">;
   // The agent that exists and gets the work.
   agent?: Agent & { provider: Provider };
   // Reads the references of the task again, after Ducky could not.
@@ -37,6 +44,16 @@ export function LaunchNotes({
   // It is planned.
   later: boolean;
 }) {
+  const { data } = useDucky();
+  const evaluated =
+    request &&
+    beginsWork(request) &&
+    data.completions?.some(
+      (c) =>
+        c.taskId === request.taskId &&
+        c.projectId === request.projectId &&
+        evaluationOf(c),
+    );
   return (
     <>
       {unchecked && (
@@ -83,6 +100,15 @@ export function LaunchNotes({
           The agent changes only documentation. It can push to the PR branch
           only if verification passes. If nothing has to change, it says so.
         </p>
+      )}
+      {evaluatesIdea(profile) && (
+        <p>
+          It tests if the idea is worth it, for 30 minutes at most and only with
+          test data, and changes no code and no task.
+        </p>
+      )}
+      {evaluated && (
+        <p>Your teammate gets the answer of the evaluation of this idea.</p>
       )}
       {profile === "challenger" && (
         <p>

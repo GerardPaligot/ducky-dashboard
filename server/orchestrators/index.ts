@@ -75,6 +75,8 @@ export type InventoryAgent = Pick<
   reusable: boolean;
   // Only the work of another agent in its folder keeps it from being reusable.
   crowded?: true;
+  // Only for the conversation of a project: its tool can send it a message now.
+  hears?: boolean;
   // The title without a number that the tool may have cut in half.
   parsableTitle: string;
 };
@@ -643,7 +645,14 @@ export async function describeAgents(
   const known = checkouts.flatMap(({ refs }) => [...refs.keys()]);
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
   return rows.map((row, i) => {
-    const { sourceId: _, crowded: __, parsableTitle, reusable, ...agent } = row;
+    const {
+      sourceId: _,
+      crowded: __,
+      hears: ___,
+      parsableTitle,
+      reusable,
+      ...agent
+    } = row;
     const path = paths[i];
     // An agent can work outside its workspace, so only its folder counts.
     const checkout = checkouts.find((c) => c.refs.has(path));

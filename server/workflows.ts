@@ -582,7 +582,8 @@ export function createWorkflows(
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
             // Its agent found nothing to change, or waits for the owner.
-            if (run.dismissed || ending.holds(id) || isPaused(run)) return;
+            if (run.dismissed || ending.holds(id, catalog) || isPaused(run))
+              return;
             await talking
               .first(...([run, offAt("final"), catalog, Date.now()] as const))
               .catch(() => {});

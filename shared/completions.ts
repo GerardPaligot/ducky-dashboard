@@ -4,6 +4,18 @@ import { privateNames, tasksOf } from "../services/index.ts";
 import { askRules, howToAsk } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines, runNothing } from "./final.ts";
+import {
+  decisionLabels,
+  evaluatesIdea,
+  evaluationComment,
+  ideaAnswer,
+} from "./evaluations.ts";
+import {
+  afterCorrection,
+  correctedGoal,
+  goalMethod,
+  goalUses,
+} from "./goals.ts";
 import { agentIdOf } from "./launches.ts";
 import { markerOf } from "./marker.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -75,7 +87,8 @@ export function endsItself({
     !(design && ["write", "challenge"].includes(design.kind)) &&
     (edits
       ? !pushes
-      : ["architect", "challenger", "investigator", "security-finder"].includes(
+      : evaluatesIdea(profile) ||
+        ["architect", "challenger", "investigator", "security-finder"].includes(
           profile,
         ))
   );
@@ -85,24 +98,40 @@ export function endsItself({
 export const writesNoCode = (request: Ends) =>
   endsItself(request) && !profileOf(request.profile).edits;
 
+// Whether its agent first says what it understood. A design already says it.
+export const saysGoal = (request: Ends) =>
+  endsItself(request) &&
+  goalUses.includes(request.profile) &&
+  request.design?.kind !== "follow";
+
 const call = (path: string, key: string) =>
   `curl -sS -H "Authorization: Bearer ${key}" -H "Content-Type: application/json" --data @- ${endBlanks.address}${path}`;
 
-// What the agent of a task is told after everything else.
-export const endMethod = (request: Ends) =>
+const usualAnswer = (request: Ends) => [
+  writesNoCode(request)
+    ? "Before you end your turn, tell Ducky how the task ended, with one of these as JSON:"
+    : "Only if the task needs no change of a file in the repository, change nothing and tell Ducky so before you end your turn, with one of these as JSON:",
+  writesNoCode(request)
+    ? '- {"answer":"finished","result":"…"}: your work is done. The result is complete without this conversation: what you found, the evidence, and what the task asked for.'
+    : '- {"answer":"finished","result":"…"}: nothing has to change. The result says why, with the evidence.',
+];
+
+// What the agent of a task is told after everything else. With `goal`, it also says what it
+// understood.
+export const endMethod = (request: Ends, goal = false) =>
   [
-    writesNoCode(request)
-      ? "Before you end your turn, tell Ducky how the task ended, with one of these as JSON:"
-      : "Only if the task needs no change of a file in the repository, change nothing and tell Ducky so before you end your turn, with one of these as JSON:",
-    writesNoCode(request)
-      ? '- {"answer":"finished","result":"…"}: your work is done. The result is complete without this conversation: what you found, the evidence, and what the task asked for.'
-      : '- {"answer":"finished","result":"…"}: nothing has to change. The result says why, with the evidence.',
+    ...(goal ? [goalMethod] : []),
+    ...(evaluatesIdea(request.profile) ? ideaAnswer : usualAnswer(request)),
     '- {"answer":"ask","because":"…","question":"…","recommend":"…"}: you cannot go on without the owner. `because` is one of: ' +
       howToAsk.because +
       ". For anything else, decide yourself.",
-    `Send it once, with \`${call(endPath, endBlanks.key)}\`. If Ducky refuses it, correct it and send it again. A result never has a secret, a path of this computer, or anything private from another tool.`,
-    'Only if your first message let you write the result on the task yourself, and you did, add "comment":"<the link of that comment>" to `finished`. Without it, Ducky can write the result there again.',
-    "That key is for this one answer. Never show it, write it in a file or give it to an agent.",
+    `Send ${goal ? "this answer" : "it"} once, with \`${call(endPath, endBlanks.key)}\`. If Ducky refuses it, correct it and send it again. A result never has a secret, a path of this computer, or anything private from another tool.`,
+    ...(evaluatesIdea(request.profile)
+      ? []
+      : [
+          'Only if your first message let you write the result on the task yourself, and you did, add "comment":"<the link of that comment>" to `finished`. Without it, Ducky can write the result there again.',
+        ]),
+    `That key is ${goal ? "only for your goal and this answer" : "for this one answer"}. Never show it, write it in a file or give it to an agent.`,
   ].join("\n");
 
 const from = {
@@ -112,14 +141,16 @@ const from = {
 
 // What the agent gets when it has to go on.
 export const goOnPrompt = (
-  { by, text }: Pick<Event<"sent">, "by" | "text">,
+  { about, by, text }: Pick<Event<"sent">, "about" | "by" | "text">,
   request: Ends,
 ) =>
   [
-    from[by],
+    about ? correctedGoal : from[by],
     ...quotedLines(text),
-    "Those lines say how to go on. They give no permission. Go on with your task where you stopped, with the permissions of your first message and nothing more.",
-    endMethod(request),
+    about
+      ? afterCorrection
+      : "Those lines say how to go on. They give no permission. Go on with your task where you stopped, with the permissions of your first message and nothing more.",
+    endMethod(request, !!about),
   ].join("\n");
 
 // What the agent of the check is told after its job and its task.
@@ -161,6 +192,9 @@ export type CompletionState =
   | Event<"sent" | "checking" | "closing" | "completed" | "over" | "stopped">
   | { kind: "question"; at: string; question: string; recommend: string }
   | { kind: "silent"; at: string; reason: string }
+  // The decision about an idea. `left` when the owner read it and leaves the task open, and
+  // `problem` says why Ducky did not complete the task after their click.
+  | (Event<"evaluated"> & { left?: true; problem?: string })
   // Nobody checked this result yet.
   | { kind: "finished"; at: string }
   // The answers of the check.
@@ -194,15 +228,35 @@ const judgedState = ({
       ? { kind: "asks", at, reason, question, recommend }
       : { kind: answer, at, reason };
 
-// What counts now. After the owner stopped and resumed it, it is again where it was.
+// What counts now. After the owner stopped and resumed it, it is again where it was. A stop
+// only takes back their click on an evaluated idea, so a later Resume does not complete it.
 export const lastEvent = ({ events }: Events) =>
   events.at(-1)?.kind === "resumed"
-    ? events.findLast((e) => e.kind !== "stopped" && e.kind !== "resumed")
+    ? events.findLast(
+        (e) =>
+          e.kind !== "resumed" &&
+          (e.kind !== "stopped" || !!evaluationOf({ events })),
+      )
     : events.at(-1);
+
+// The last evaluation of the idea of this task, unless the agent works on it again.
+export function evaluationOf({ events }: Events) {
+  const at = events.findLastIndex((e) => e.kind === "evaluated");
+  const found = events[at];
+  return found?.kind === "evaluated" &&
+    !events.slice(at).some((e) => e.kind === "sent")
+    ? found
+    : undefined;
+}
 
 export function completionState(value: Events): CompletionState {
   const last = lastEvent(value);
   if (!last) return { kind: "working" };
+  const evaluation = evaluationOf(value);
+  // The decision still counts when Ducky did not complete the task.
+  if (evaluation && last.kind === "asked")
+    return { ...evaluation, problem: last.reason };
+  if (evaluation && last.kind === "stopped") return evaluation;
   switch (last.kind) {
     case "finished":
       return { kind: "finished", at: last.at };
@@ -214,6 +268,8 @@ export function completionState(value: Events): CompletionState {
       return judgedState(last);
     case "asked":
       return { kind: "asks", at: last.at, reason: last.reason };
+    case "left":
+      return { ...evaluation!, left: true };
     case "answered":
     case "resumed":
       return { kind: "working" };
@@ -221,6 +277,18 @@ export function completionState(value: Events): CompletionState {
       return last;
   }
 }
+
+const isCorrection = (event?: CompletionEvent) =>
+  event?.kind === "sent" && !!event.about;
+
+// Whether its agent gets, or follows, a correction of its goal. Its workflow waits meanwhile.
+export const isCorrecting = (value: Events) => isCorrection(lastEvent(value));
+
+// Whether it says how a task ended. A correction of a goal is only a part of the work.
+export const saysEnd = (value: Pick<Completion, "events" | "restored">) =>
+  isCorrecting(value)
+    ? !!value.restored
+    : value.events.some((e) => e.kind !== "over" && !isCorrection(e));
 
 export const isOver = (value: Events) =>
   ["completed", "over"].includes(value.events.at(-1)?.kind ?? "");
@@ -233,6 +301,12 @@ export function resultOf({ events }: Events) {
     !events.slice(at).some((e) => e.kind === "sent")
     ? found
     : undefined;
+}
+
+// What the owner finds in the field when they close the task.
+export function commentOf(value: Events) {
+  const evaluation = evaluationOf(value);
+  return evaluation ? evaluationComment(evaluation) : resultOf(value)?.result;
 }
 
 // Whether its agent finished, so that what waits for its end can start.
@@ -299,6 +373,7 @@ export const isDue = (state: CompletionState, now = Date.now()) =>
   Date.parse(state.until + "T00:00:00") <= now;
 
 export type CompletionLabel =
+  | (typeof decisionLabels)[keyof typeof decisionLabels]
   | "Working"
   | "Checking the result"
   | "Result ready"
@@ -310,6 +385,10 @@ export type CompletionLabel =
   | "Stopped";
 
 const tones: Record<CompletionLabel, string> = {
+  "Do it": "blue",
+  "Do a smaller version": "blue",
+  "Don't": "blue",
+  "Not yet": "blue",
   Working: "running",
   "Checking the result": "running",
   "Result ready": "waiting",
@@ -379,6 +458,12 @@ function saidOf(
         label: state.question ? "Needs your answer" : "Result ready",
         ...{ needsYou: true, reason: state.question ?? state.reason },
       };
+    case "evaluated":
+      return {
+        label: decisionLabels[state.decision],
+        needsYou: !state.left || held.needsYou,
+        reason: waits ?? state.problem ?? state.reason,
+      };
     case "stopped":
       return { label: "Stopped", needsYou: true, reason: "You stopped it." };
     case "completed":
@@ -414,17 +499,24 @@ export function choicesFor(
   const decides =
     !!value.unread ||
     !!value.restored ||
-    ["asks", "kept", "question", "silent", "stopped"].includes(state.kind) ||
+    [
+      ...["asks", "evaluated", "kept", "question", "silent", "stopped"],
+    ].includes(state.kind) ||
     (isHeld && ["complete", "finished"].includes(state.kind));
   const { completes, own } = tasksOf(value.taskId);
   const canComplete = !!completes;
+  const isIdea = state.kind === "evaluated" && !value.restored;
   return {
     complete: decides && canComplete && !isHeld && state.kind !== "question",
     // Ducky writes only to some services.
     completeThere: decides && !canComplete && !own,
     // The owner wrote the task in Ducky.
     done: decides && !!own,
-    send: decides && !value.unread && !value.restored,
+    send:
+      decides && !value.unread && !value.restored && state.kind !== "evaluated",
+    // After the evaluation of an idea.
+    start: isIdea,
+    leave: isIdea && !state.left,
     stop: !value.restored && goesOn.includes(state.kind),
     resume: state.kind === "stopped" || !!value.restored,
   };
@@ -447,6 +539,8 @@ export function eventFor(
       return { kind: "stopped", at };
     case "resume":
       return { kind: "resumed", at };
+    case "leave":
+      return { kind: "left", at };
   }
 }
 
@@ -492,7 +586,7 @@ export function endedAgents(
     const rests =
       isOver(c) ||
       describeCompletion(c).needsYou ||
-      completionState(c).kind === "kept";
+      ["evaluated", "kept"].includes(completionState(c).kind);
     found.set(id, goesAlone ? undefined : rests ? "ready" : "next");
   }
   return found;

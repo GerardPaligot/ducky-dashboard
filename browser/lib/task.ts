@@ -10,6 +10,8 @@ export const useTask = (
   project?: DuckyProject,
   taskId?: string,
   listed = true,
+  // Only one read, when no page needs the task again.
+  once = false,
 ) =>
   useQuery<TaskContext>({
     queryKey: ["task", project?.id, taskId],
@@ -18,7 +20,7 @@ export const useTask = (
     staleTime: 60000,
     // Without a list that has it, a task that is gone does not come back.
     refetchInterval: ({ state }) =>
-      !listed && isGone(state.error) ? false : 60000,
+      once || (!listed && isGone(state.error)) ? false : 60000,
     queryFn: ({ signal }) =>
       read(
         "/api/projects/" +

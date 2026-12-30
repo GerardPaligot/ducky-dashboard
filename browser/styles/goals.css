@@ -1,0 +1,70 @@
+/* What the bot of a task understood, between the card and the lines. */
+.task-goal {
+  margin-bottom: 14px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+.task-goal summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+}
+.task-goal summary:hover {
+  background: var(--hover);
+}
+.task-goal summary::-webkit-details-marker {
+  display: none;
+}
+.task-goal summary > svg {
+  flex: none;
+  width: 14px;
+  height: 20px;
+  color: var(--dim);
+}
+.task-goal details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.task-goal summary > .bot-tag {
+  align-self: flex-start;
+}
+.task-goal summary > span:last-child {
+  flex: 1 1 240px;
+}
+.task-goal small {
+  color: var(--dim);
+}
+.popup .task-goal summary small {
+  display: inline;
+}
+.popup .task-goal label {
+  margin-top: 10px;
+  font-weight: 500;
+}
+.task-goal .now-buttons {
+  margin-bottom: 4px;
+}
+:is(.task-goal, .design-history) dl {
+  margin-block: 6px;
+}
+:is(.task-goal, .design-history) dt {
+  color: var(--dim);
+  font-size: 12px;
+}
+:is(.task-goal, .design-history) dd {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.design-history dd {
+  color: var(--mid);
+}
+.task-goal textarea {
+  width: 100%;
+  min-height: 0;
+  margin-block: 6px 4px;
+}
+@media (max-width: 670px) {
+  .task-goal {
+    padding-inline: 12px;
+  }
+}

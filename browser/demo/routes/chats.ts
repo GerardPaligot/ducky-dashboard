@@ -3,20 +3,24 @@ import {
   canCreateIssues,
   chatJob,
   talkOf,
+  chatMessage,
   chatPrompt,
   leadJob,
 } from "../../../shared/chat.ts";
+import { notNow } from "../../../shared/ideas.ts";
 import { chatName, isNamed } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import {
   type Chat,
+  type ChatAsk,
   type ChatRequest,
   type ChatStart,
 } from "../../../shared/schema/chats.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../../shared/schema/projects.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { provider } from "../../../shared/schema/tools.ts";
 import { ago } from "../data/basics.ts";
 import { saved, type SavedChat } from "../data/chats.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -147,9 +151,54 @@ function link(
   return { id, projectId: project.id, botId, orchestrator, agentId };
 }
 
+// Its agent works on the message, as in a real tool.
+function ask(request: ChatAsk, project: DuckyProject): Assignment {
+  const { agents, assignments = [], bots } = read();
+  const { id, chat: chatId, prompt } = request;
+  const known = assignments.find((a) => a.requestId === id);
+  if (known) return known;
+  const chat = current.find(
+    (c) => c.id === chatId && c.projectId === project.id,
+  );
+  const agent = agents.find((a) => a.id === chat?.agentId);
+  const bot = bots?.find((b) => b.id === chat?.botId && !b.deleted);
+  if (!agent || !bot || talkOf(bot) !== chatJob)
+    throw new Refusal(
+      409,
+      "This conversation changed. Refresh the page, then try again.",
+    );
+  const busy = notNow(agent);
+  if (busy) throw new Refusal(409, busy);
+  const now = { bot, instructions: request.instructions };
+  if (chatMessage(project, now, canCreateIssues(project, bot)) !== prompt)
+    throw new Refusal(
+      409,
+      "The message changed. Check it, then send it again.",
+    );
+  const assignment: Assignment = {
+    ...{ requestId: id, projectId: project.id, botId: bot.id },
+    ...{ profile: chatJob, orchestrator: agent.orchestrator },
+    ...{ existingAgentId: agent.id, previousUpdate: agent.updatedAt },
+    provider: provider.parse(agent.provider.split("/")[0]),
+    ...{ createdAt: ago(0), status: "started" },
+  };
+  change((old) => ({
+    ...old,
+    agents: old.agents.map((a) =>
+      a.id === agent.id
+        ? { ...a, status: "running", stage: undefined, updatedAt: ago(0) }
+        : a,
+    ),
+    assignments: [assignment, ...(old.assignments ?? [])],
+  }));
+  return assignment;
+}
+
 // The conversation that a change replaces: the one of the same teammate, or the one
 // that gets a teammate.
-function replacedBy(value: Exclude<ChatRequest, { type: "unlink" | "name" }>) {
+function replacedBy(
+  value: Exclude<ChatRequest, { type: "unlink" | "name" | "ask" }>,
+) {
   const botId = value.type === "start" ? value.bot.id : value.botId;
   const here = current.filter((c) => c.projectId === value.projectId);
   const replaced =
@@ -202,6 +251,7 @@ export const chats: Route[] = [
       if (value.type === "unlink")
         current = current.filter((c) => c.id !== value.id);
       else if (value.type === "name") name(value);
+      else if (value.type === "ask") ask(value, project);
       else if (!current.some((c) => c.id === value.id)) {
         const replaced = replacedBy(value);
         const next =
@@ -209,7 +259,7 @@ export const chats: Route[] = [
         current = [...current.filter((c) => c !== replaced), next];
       }
       changed();
-      return value.type === "start"
+      return value.type === "start" || value.type === "ask"
         ? {
             assignment: read().assignments?.find(
               (a) => a.requestId === value.id,

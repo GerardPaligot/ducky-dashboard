@@ -2,6 +2,7 @@ import { chiefOfStaff } from "../../../shared/chat.ts";
 import { agentName, chatName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
+import { type ShownGoal } from "../../../shared/schema/goals.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
 import {
   type DuckyProject,
@@ -70,7 +71,12 @@ export const [, , chief] = leads;
 export const gardener = bot(source.id, "Gardener", { picture: "worm" });
 export const botanist = bot(source.id, "Botanist", { picture: "snail" });
 
-export const bots = [...leads, gardener, botanist];
+export const doubter = bot(source.id, "Doubter", {
+  picture: "panda",
+  kind: "challenger",
+});
+
+export const bots = [...leads, gardener, botanist, doubter];
 
 const talks = [
   ["browser", android],
@@ -402,6 +408,23 @@ export const agents: Agent[] = [
     ...{ provider: "claude", account: "claude", status: "idle" },
     updatedAt: ago([12, 200, 400][i]),
   })),
+];
+
+// What the bot of one task understood, before it wrote its code.
+export const goals: ShownGoal[] = [
+  {
+    ...{ id: stepOf("weather").launchId!, projectId: project.id },
+    ...{ taskId: weather.id, corrections: [], open: true },
+    goals: [
+      {
+        at: ago(38),
+        goal: "The page of the garden shows if it rains today in the town that the reader chose.",
+        excluded: "The reminders do not change. Rain moves none of them yet.",
+        check:
+          "I choose a town in the test, and the page shows the rain that the service gave for it.",
+      },
+    ],
+  },
 ];
 
 export const assignments = workers.map((w) => w.assignment);

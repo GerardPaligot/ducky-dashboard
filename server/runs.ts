@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { botProblem } from "../shared/bots.ts";
 import { chatJobs, onlyFromProject } from "../shared/chat.ts";
+import { evaluatesIdea } from "../shared/evaluations.ts";
 import { globalPrompt, lacksInstructions } from "../shared/launch.ts";
 import { agentName } from "../shared/names.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -81,6 +82,11 @@ export async function startRun(
   const { bots, projects, services } = ducky;
   if ([...chatJobs, talkJob].includes(run.profile))
     return refuse(400, onlyFromProject);
+  if (evaluatesIdea(run.profile))
+    return refuse(
+      400,
+      "Start the evaluation of an idea from its project, which keeps the answer.",
+    );
   const place = await placeRun(ducky, catalog, run.taskId, run.sourceId);
   if ("status" in place) return place;
   const { current, bound } = place;

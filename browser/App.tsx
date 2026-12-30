@@ -491,6 +491,11 @@ export function App() {
               <Dialog.Backdrop className="backdrop" />
               <Dialog.Popup
                 key={overlay?.kind ?? taskId}
+                // With `autoFocus`, the focus would not return to what opened the dialog.
+                initialFocus={() =>
+                  document.querySelector<HTMLElement>(".popup [data-first]") ??
+                  true
+                }
                 className={
                   "popup " +
                   ((typeof frame === "function"

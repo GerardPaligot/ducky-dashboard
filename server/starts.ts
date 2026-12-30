@@ -48,6 +48,10 @@ export const howReviewed = ({
   ...{ always, byHand, chooses, corrects, rules },
 });
 
+// When the owner planned it, for one that is alone.
+export const aloneAt = ({ condition, createdAt }: Start) =>
+  condition.type === "steps" ? undefined : createdAt;
+
 // The agents that the owner planned alone, and the steps of the running roadmaps that did
 // not start. The planner starts both in the same way.
 export function createStarts({

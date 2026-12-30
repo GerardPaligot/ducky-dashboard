@@ -86,6 +86,7 @@ let data = team.withFollowers({
   ],
   completions: ended.completions,
   errors: {},
+  goals: plants.goals,
   health,
   lessons: { list: learned.lessons, weekly: [] },
   limits: {
