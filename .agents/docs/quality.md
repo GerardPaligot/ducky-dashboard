@@ -69,6 +69,30 @@ After a change of `commentRule` or `confirmedPrompt` in `shared/outside.ts`, run
 
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
+### How to add a state
+
+`server/forever*.test.ts` try many stories of small workflows, plans, designs and results, with the engines that decide. In these stories, nothing waits or repeats forever in silence, and a crash between two actions repeats nothing. CI runs them each time, in a few seconds. Run them after a change in a decision, a limit, a wait or a state of these four:
+
+`npm test -- server/forever*.test.ts`
+
+A new state or step does not compile until the tests know it (`covers` in `shared/covers.ts`). Nor does a new field of a workflow or of a design, with its checks and its returns. A new field of a step of a plan or of a result, such as `unseenSince`, still compiles: look at `keyOf` by hand.
+
+1. Add its line to the table that the message names. For a workflow, the tables are in `server/forever-tables.fixture.ts`. For the others, they are in the fixture with their name.
+2. Add what can lead to it, or what an agent can answer there, to the events: `server/forever-events.fixture.ts` for a workflow, `-plans-events`, `-designs-events` or `-results` for the others.
+3. Decide if two situations that differ only in it can go on differently. If so, add it to `keyOf`. If you forget it, the test that compares two stories with the same key shows both.
+4. Give each new wait a limit in `server/overdue.ts`, or say in the table why it has none. Add it to the table of its flow, such as [the one of a workflow](flows/workflows.md#every-wait-and-repeat-with-its-limit).
+
+A failure gives the shortest story that leads to the problem, from the start of the task. `play` in `server/forever-explore.fixture.ts` plays a story in a test of its own.
+
+**What the search leaves out.** To try every story takes minutes. So a story has at most one thing that goes wrong and one action of the owner (`usual` in `server/forever-explore.fixture.ts`). A surprise goes wrong, and so does an agent that does not give what it was asked for. `mostOf`, and the lists of kinds in the tests of the plans and the designs, have other numbers for some kinds. The output of each kind says its numbers.
+
+- A problem that needs more of these in one story is not found. A situation where the search left something out counts as one with a way to the end.
+- What an agent does well has no limit, such as a final check that sends the work back. So a loop of these is found.
+- Two stories that reach the same situation are compared with one event, and not with all of them.
+- The counted limits, such as the final checks in a row, have a test of their own that plays one long story.
+
+**Keep them fast.** All of them together have to add only a few seconds to CI. The output of each kind says its time. A new kind that takes more than half a second needs smaller numbers.
+
 ### Where CI runs
 
 CI runs on an Ubuntu computer of the owner, with three runners that have the label `ducky-ci`. They use no minutes of GitHub. Each runner does one job at a time, so a second pull request waits for the first.

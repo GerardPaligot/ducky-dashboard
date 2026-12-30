@@ -338,7 +338,7 @@ export function createReviews(
   // The reviewers of a commit that the code service does not have.
   async function reviewHere(round: Round) {
     const { catalog, change, checkedAt, facts, now, reviews } = round;
-    change({ ...wait("review"), queue: queueAt(round.run, "review") });
+    round.mark({ ...wait("review"), queue: queueAt(round.run, "review") });
     const { commit = "" } = round.run.local ?? {};
     const held = await chooseFirst(round, { head: commit });
     if (held) return change(held);

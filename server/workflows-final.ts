@@ -426,8 +426,8 @@ export function createFinal(
   }
 
   // What a crash must not lose. The other starts would pass in front without the queue.
-  const atFinal = ({ change, run }: Round) =>
-    change({ ...wait("final"), queue: queueAt(run, "final") });
+  const atFinal = ({ mark, run }: Round) =>
+    mark({ ...wait("final"), queue: queueAt(run, "final") });
 
   async function check(round: Round, pull: Pull) {
     const { catalog, change, checkedAt, now, run } = round;

@@ -1,6 +1,7 @@
 import { designLabel, needsReview } from "../shared/designs.ts";
 import { firstOf } from "../shared/launch.ts";
 import { hasStarted, isOver, withoutLeft } from "../shared/roadmaps.ts";
+import { agentIdOf } from "../shared/launches.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import {
   type Roadmap,
@@ -9,19 +10,33 @@ import {
   type Until,
 } from "../shared/schema/roadmaps.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { pausedReason } from "../shared/services.ts";
+import { pausedReason, resumedAt } from "../shared/services.ts";
 import { codeOf } from "../services/index.ts";
-import { finalAnswer } from "../shared/workflows-runs.ts";
 import { endOf } from "./completions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";
 import { unanswered } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import {
+  asksForPull,
+  decideStep,
+  type StepFacts,
+  type StepPull,
+  isFollowed,
+  isUnseen,
+  whilePaused,
+} from "./roadmaps-decide.ts";
+import { agentHours, timeOf, whyOverdue, workOf } from "./overdue.ts";
 import { type Preparing } from "./roadmaps-prepare.ts";
 import { digest } from "./roadmaps-shape.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createWorkflows } from "./workflows.ts";
+
+// What became of a step. `unseen` while its agent or its pull request does not answer.
+type Followed = Pick<Step, "finished" | "pull" | "state"> & { unseen?: true };
+
+const unseen = `Ducky could not check it for ${agentHours} hours. Check its agent.`;
 
 // Follows an approved plan, and starts each step when its turn comes.
 export function createFollowing(
@@ -61,6 +76,23 @@ export function createFollowing(
     );
   }
 
+  const readPull = (
+    step: Step,
+    repository: string,
+    needsMerge: boolean,
+  ): Promise<StepPull> =>
+    // An older answer would start the next step one check later.
+    pullOf(step, repository, needsMerge ? "fresh" : undefined).then(
+      (found) => ({ kind: "read", found }),
+      () => {
+        const code = codeOf(repository);
+        const note = services.limits.held(code)
+          ? unanswered(services, code)
+          : undefined;
+        return { kind: "unread", note };
+      },
+    );
+
   // What a step does until its builder starts.
   async function designOf(
     { end, id }: Design,
@@ -94,7 +126,7 @@ export function createFollowing(
     { projectId, steps }: Roadmap,
     step: Step,
     catalog: Catalog,
-  ): Promise<Pick<Step, "finished" | "pull" | "state"> | undefined> {
+  ): Promise<Followed | undefined> {
     const { requestId } = step.launch;
     const record = projects.assignment(requestId);
     const held = (reason: string, told?: true): StepState => ({
@@ -131,147 +163,83 @@ export function createFollowing(
       };
     const run = workflows.run(requestId);
     const turn = await turnOf(record, catalog, step.finished);
-    // What its agent said itself. An agent that ended with a question did not finish.
-    const ending = endOf(stores, requestId);
-    const wasAsked = completions.wasAsked(requestId);
-    const ended =
-      step.finished ||
-      run?.done?.includes("code") ||
-      ending?.kind === "finished" ||
-      undefined;
-    let finished = ended || (!wasAsked && turn.kind === "done") || undefined;
-    // Without a code service, the owner merges the branch and the workflow sees it.
-    const here = run?.next.local?.stays && (run.local?.done ? "done" : "open");
     const isWaitedFor = (until: Until) =>
       withoutLeft(steps).some(
         (s) =>
           !hasStarted(s.state) &&
           s.after.some((a) => a.step === step.key && a.until === until),
       );
-    // A step that starts from its code, or that did, needs its merge later.
-    const isAwaited = (until: "finished" | "merged") =>
-      isWaitedFor(until) ||
-      (until === "merged" &&
-        (isWaitedFor("code") ||
-          steps.some(({ after, launch }) => {
-            // Reads the runs of only those that could.
-            if (!after.some((a) => a.step === step.key && a.until === "code"))
-              return false;
-            const { early } = workflows.run(launch.requestId) ?? {};
-            return !early?.end && early?.from.some((f) => f.id === requestId);
-          })));
-    const paused = pausedReason(access.project, "code");
-    if (paused)
-      return {
-        ...{ finished, pull: step.pull },
-        state:
-          step.state.kind === "working" || step.state.kind === "review"
-            ? { ...step.state, note: paused }
-            : step.state,
-      };
-    let outcome: Awaited<ReturnType<typeof pullOf>>;
-    if (
-      !here &&
-      (finished || step.pull || run?.pull || turn.kind !== "working")
-    )
-      try {
-        outcome = await pullOf(
-          step,
-          access.project.repository,
-          // An older answer would start the next step one check later.
-          isAwaited("merged") ? "fresh" : undefined,
-        );
-      } catch {
-        // The end of its agent is certain, also without the code service.
-        const { state } = step;
-        return {
-          ...{ finished, pull: step.pull },
-          state:
-            services.limits.held(codeOf(access.project.repository)) &&
-            (state.kind === "working" || state.kind === "review")
-              ? {
-                  ...state,
-                  note: unanswered(services, codeOf(access.project.repository)),
-                }
-              : state,
-        };
-      }
-    // Its pull request is an answer too.
-    if (outcome && turn.kind === "done" && ending?.kind !== "needsYou")
-      finished = true;
-    const pull = outcome
-      ? { number: outcome.number, url: outcome.url }
-      : step.pull;
-    const decide = (): StepState => {
-      if (outcome?.state === "MERGED" || here === "done")
-        return { kind: "done" };
-      if (outcome?.state === "CLOSED")
-        return held(`#${outcome.number} was closed without a merge.`);
-      if (ending?.kind === "needsYou") return held(ending.reason, true);
-      if (
-        ending?.kind === "finished" &&
-        (!isAwaited("merged") ||
-          // It changed nothing, so there is no code to start from.
-          (!run?.local?.commit && !isWaitedFor("merged")))
-      )
-        return { kind: "done" };
-      if (run && !run.dismissed) {
-        const { state } = run;
-        if (state.kind === "stopped") return held(state.reason, true);
-        if (state.kind === "waiting") {
-          const { note, step, you } = state;
-          if (you || state.project === "missing")
-            return held(note ?? "Its workflow waits for you.", true);
-          return {
-            kind: step === "code" || step === "open" ? "working" : "review",
-            note,
-          };
-        }
-        const answer = finalAnswer(run);
-        if (answer?.kind === "asks")
-          return held(answer.question ?? answer.reason, true);
-        if (here) return { kind: "ready", here: true };
-      }
-      // The check sent the work back, or its answer did not come yet.
-      if (ending?.kind === "open") return { kind: "working" };
-      if (turn.kind === "none") return { kind: "working" };
-      if (turn.kind === "working") return { kind: "working", note: turn.note };
-      if (turn.kind === "lost" && turn.hidden)
-        return { kind: "working", note: turn.reason };
-      // Its agent ended badly, so its end never comes for the step that waits for it.
-      if (outcome && (finished || !isAwaited("finished")))
-        return { kind: "ready" };
-      if (turn.kind === "lost") return held(turn.reason);
-      // The code service can show a new pull request late.
-      if (!turn.rested) return { kind: "working" };
-      if (turn.kind === "unsure") return held(turn.note);
-      if (here && !finished)
-        return held(
-          "Its workflow was stopped before the end of the work. Read the answer of its agent.",
-        );
-      if (isAwaited("merged"))
-        return held(
-          here
-            ? "Its workflow was stopped, and another step waits for the merge of its branch. Read the answer of its agent."
-            : "Its agent opened no pull request, and another step waits for its merge. Read its answer, then open the pull request.",
-        );
-      return finished
-        ? { kind: "done" }
-        : held(
-            "Its agent opened no pull request, and did not say that it finished. Read its answer.",
-          );
+    const waited = {
+      finished: isWaitedFor("finished"),
+      merged: isWaitedFor("merged"),
     };
+    const agentId = agentIdOf(record);
+    const work = workOf([
+      record,
+      ...(agentId ? projects.messagesTo(agentId) : []),
+    ]);
+    const facts: StepFacts = {
+      ...{ now: Date.now(), waitsForYou: work.waitsForYou },
+      startedAt: Math.max(
+        ...[work.since, resumedAt(access.project)],
+        // The owner can answer its question in the tool, which leaves no launch.
+        timeOf(completions.get(requestId)?.events.at(-1)?.at),
+      ),
+      ...{ step, turn, run, waited },
+      ending: endOf(stores, requestId),
+      wasAsked: completions.wasAsked(requestId),
+      // Without a code service, the owner merges the branch and the workflow sees it.
+      here: run?.next.local?.stays && (run.local?.done ? "done" : "open"),
+      // A step that starts from its code, or that did, needs its merge later.
+      needsMerge:
+        waited.merged ||
+        isWaitedFor("code") ||
+        steps.some(({ after, launch }) => {
+          // Reads the runs of only those that could.
+          if (!after.some((a) => a.step === step.key && a.until === "code"))
+            return false;
+          const { early } = workflows.run(launch.requestId) ?? {};
+          return !early?.end && early?.from.some((f) => f.id === requestId);
+        }),
+    };
+    const paused = pausedReason(access.project, "code");
+    if (paused) return whilePaused(facts, paused);
+    const pull: StepPull = asksForPull(facts)
+      ? await readPull(step, access.project.repository, facts.needsMerge)
+      : { kind: "not asked" };
+    const next = decideStep(facts, pull);
+    return isUnseen(facts, pull, next) ? { ...next, unseen: true } : next;
+  }
+
+  const without = ({ unseen: _, ...next }: Followed) => next;
+
+  // What a check changes about a step. One that Ducky cannot check needs the owner after
+  // some hours, and goes on by itself after that.
+  function changeOf(
+    { finished, pull, state, unseenSince }: Step,
+    found: Followed | undefined,
+    now: number,
+  ): Partial<Step> {
+    const next = found ? without(found) : { finished, pull, state };
+    // It keeps its time while it needs the owner for this.
+    if (found && !found.unseen) return { ...next, unseenSince: undefined };
+    if (!unseenSince && !isFollowed(next.state)) return next;
+    const since = unseenSince ?? new Date(now).toISOString();
     return {
-      // Nothing is left to wait for after its merge, however its agent ended.
-      finished:
-        finished || outcome?.state === "MERGED" || here === "done" || undefined,
-      ...{ pull, state: decide() },
+      ...next,
+      unseenSince: since,
+      ...(whyOverdue("agent", now, Date.parse(since)) && {
+        state: { kind: "held", reason: unseen },
+      }),
     };
   }
 
   // What a step that needs the owner is now, just before it starts again.
   async function catchUp(value: Roadmap, step: Step, catalog: Catalog) {
-    if (hasStarted(step.state)) return follow(value, step, catalog);
+    if (hasStarted(step.state)) {
+      const found = await follow(value, step, catalog);
+      return found && without(found);
+    }
     const project = accessTo(projects, catalog, value.projectId);
     if (project.kind !== "ready") return;
     const { state } = step;
@@ -356,10 +324,11 @@ export function createFollowing(
         const now = roadmaps
           .get(id)
           ?.steps.find((s) => s.launch.requestId === step.launch.requestId);
-        if (!next || !now || !hasStarted(now.state)) return;
-        const { finished, pull, state } = now;
-        if (digest(next) !== digest({ finished, pull, state }))
-          roadmaps.changeStep(id, step.launch.requestId, next);
+        if (!now || !hasStarted(now.state)) return;
+        const change = changeOf(now, next, Date.now());
+        const { finished, pull, state, unseenSince } = now;
+        if (digest(change) !== digest({ finished, pull, state, unseenSince }))
+          roadmaps.changeStep(id, step.launch.requestId, change);
       }),
     );
     const now = roadmaps.get(id);

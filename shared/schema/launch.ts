@@ -216,6 +216,13 @@ export const assignment = z.object({
   listed: z.boolean().optional(),
   // The code service showed no conflict after this fix, so a later conflict is a new one.
   done: z.boolean().optional(),
+  // Its agent waits inside its turn for an answer or a permission.
+  waitsForYou: z.literal(true).optional(),
+  // Its agent ended its turn, and nobody asked it more yet.
+  rests: z.literal(true).optional(),
+  // When the last of these two ended. The owner can write in the tool, which leaves no
+  // launch.
+  answeredAt: z.iso.datetime().optional(),
   // Set when Ducky started it from a plan, without a click.
   planned: z.boolean().optional(),
   // When the owner planned it, for one that is no step of a plan with several.

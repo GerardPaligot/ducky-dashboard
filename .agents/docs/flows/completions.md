@@ -50,6 +50,22 @@ An agent that starts with **Write the code** (`auto`), without an approved desig
 
 On the page, a result is a card and a path of its own in [the screen of a task](task-screen.md), and a kind of `queue`. `endedAs` makes it speak for its agent. `browser/components/ResultCard.tsx` has the card and the history in **Decisions**.
 
+**Every wait, with its limit**
+
+| What waits or repeats                                     | Its limit       | What comes after                      | Where                                  |
+| --------------------------------------------------------- | --------------- | ------------------------------------- | -------------------------------------- |
+| The check of the Chief of Staff                           | 4 hours of work | `asked`                               | `isLate` in `server/completions.ts`    |
+| The agent after a message, or after an answer in its tool | 4 hours of work | `silent`, and its result still counts | The same                               |
+| A check or a message without a free place                 | 24 hours        | `asked`                               | `hold`, there                          |
+| Anything else that holds one back, such as a service      | 4 hours         | `asked`                               | The same                               |
+| The correction of a goal, for the turn of its agent       | 14 days         | `over`, and the workflow stops        | `isLate` and `holdTurn`, there         |
+| The same without a free place                             | 24 hours        | The same                              | `hold`, there                          |
+| A completion that the service does not accept             | 1 hour          | `asked`                               | `triesFor`, there                      |
+| Results that the check sends back                         | 2               | `asked`                               | `backLimit` in `shared/completions.ts` |
+| Checks in a row, because the text of the task changes     | 6               | `asked`                               | `judgeLimit`, there                    |
+
+`hold.since` has no value while the owner has to act, for a pause, and while other work on the task that has limits of its own keeps it open. An agent without a workflow has none, so the result asks the owner after 4 hours of its work. A corrected agent goes on with its code, so it has the days of a first step, and it never leads to a result that offers to complete the task. The first turn of the agent has the 14 days of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit), or the 4 hours of [a step](roadmaps.md#the-run).
+
 **Known limits**
 
 - The key is not a sandbox. The agent runs with the rights of the owner, and only its prompt says that it must not close the issue itself.

@@ -55,6 +55,11 @@ import {
 import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
 
+// What a workflow does outside of Ducky. A test can put something else in its place.
+export const outside = { startAgent: launch, publish };
+
+export type Outside = typeof outside;
+
 // How a workflow starts an agent, or sends it a message.
 export function createStarts(
   services: Services,
@@ -63,11 +68,13 @@ export function createStarts(
   {
     address,
     directory,
+    does = outside,
     linkedAgents,
     projectSnapshot,
   }: {
     address: () => string;
     directory: Directory;
+    does?: Outside;
     linkedAgents: Agents["linkedAgents"];
     projectSnapshot: (
       project: DuckyProject,
@@ -241,7 +248,7 @@ export function createStarts(
     how: Omit<Planning, "planned" | "approvedBot">,
     byOwner?: true,
   ) =>
-    launch(
+    does.startAgent(
       services,
       projects,
       bots,
@@ -304,7 +311,7 @@ export function createStarts(
     const { orchestrator } = to?.launch ?? approved ?? code;
     const send = (gate: () => string | undefined) => {
       const agentId = code.agentId!;
-      return publish(
+      return does.publish(
         services,
         projects,
         () => catalogAndAgents(() => directory("every")),

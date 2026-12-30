@@ -60,6 +60,7 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-findings.ts`         | The fix of the findings                                                  |
 | `-conflicts.ts`        | The fix of the conflicts                                                 |
 | `-final.ts`            | The final check and its merge                                            |
+| `-waits.ts`            | The limits of the waits after the first steps                            |
 | `-questions.ts`        | The questions of the agents                                              |
 | `-watch.ts`            | The workflows that ended, or that are ready                              |
 
@@ -84,12 +85,14 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-prompts.ts`         | Every prompt that a step can send                                         |
 | `-prepare.ts`         | The launch of each step, before the approval and again before its start   |
 | `-follow.ts`          | An approved plan, step by step                                            |
+| `-decide.ts`          | What a step that started becomes                                          |
 | `-answers.ts`         | What the lead proposes, and what the owner answers                        |
 
 | `server/completions….ts` | What it has                                             |
 | ------------------------ | ------------------------------------------------------- |
 | `completions.ts`         | The end of a task without a pull request, and its check |
 | `-shown.ts`              | What the pages get of it                                |
+| `-yours.ts`              | Why the owner completes the task, and not Ducky         |
 
 `server/ideas.ts` has what only the [evaluation of an idea](flows/completions.md#the-evaluation-of-an-idea) adds to it.
 

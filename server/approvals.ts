@@ -22,13 +22,20 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { pausedReason } from "../shared/services.ts";
+import { pausedReason, resumedAt } from "../shared/services.ts";
 import { type Agents } from "./agents.ts";
 import { chiefFor } from "./blocks.ts";
-import { isGone } from "./cleanup-git.ts";
 import { approverIn, decisionOn } from "./decisions.ts";
-import { type DesignEngine } from "./designs.ts";
+import { type DesignEngine, outsideDesigns } from "./designs.ts";
 import { hashOf, newKey } from "./leads.ts";
+import {
+  agentHours,
+  heldSince,
+  timeOf,
+  whyHeldTooLong,
+  whyOverdue,
+  workOf,
+} from "./overdue.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { heardBy, toTalk, type Launcher } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
@@ -43,8 +50,13 @@ const triesFor = 60 * 60_000;
 const now = () => new Date().toISOString();
 
 // What a look at a design found: what it waits for, why the owner decides, or that there is
-// more to do at once.
-type Found = { hold?: DesignHold } | { you: string } | "again";
+// more to do at once. `yours` when only the owner can end what holds it back.
+type Held = { hold?: DesignHold; yours?: boolean };
+type Found = Held | { you: string } | "again";
+
+const unseen: Found = {
+  hold: { note: "Ducky cannot check this design.", unseen: true },
+};
 
 type Seen = Awaited<ReturnType<DesignEngine["find"]>>;
 
@@ -64,6 +76,7 @@ export function createApprovals(
   >,
   linkedAgents: Agents["linkedAgents"],
   address: () => string,
+  { isGone }: Pick<typeof outsideDesigns, "isGone"> = outsideDesigns,
 ) {
   const { checks, designs, projects, workflows } = stores;
   const started = (requestId: string) => !!projects.assignment(requestId);
@@ -106,7 +119,10 @@ export function createApprovals(
     if (you && note) return { you: note };
     if (!note || queue || project) {
       failing.delete(id);
-      return { hold: note || queue ? { note, queue } : undefined };
+      return {
+        hold: note || queue ? { note, queue } : undefined,
+        yours: project === "missing",
+      };
     }
     const since = failing.get(id) ?? Date.now();
     failing.set(id, since);
@@ -154,7 +170,11 @@ export function createApprovals(
       catalog,
       Date.now(),
     );
-    return heard(requestId, next);
+    const found = heard(requestId, next);
+    // It gets no message while it waits for the owner in its tool.
+    return found !== "again" && "hold" in found && agent?.status === "waiting"
+      ? { ...found, yours: true }
+      : found;
   }
 
   const tellDesigner = (
@@ -249,7 +269,7 @@ export function createApprovals(
 
   // The Chief of Staff has a text. Its answer comes through `design-checks.ts`.
   async function read(
-    { catalog, design }: Seen,
+    { catalog, design, project }: Seen,
     check: DesignCheck,
     version: string,
   ): Promise<Found> {
@@ -257,8 +277,18 @@ export function createApprovals(
     const turn = await turnOf(launch, catalog);
     // It can have answered while its tool did.
     if (designs.get(design.id)?.checks?.at(-1)?.answer) return "again";
-    if (isAtWork(turn))
-      return { hold: "note" in turn ? { note: turn.note } : undefined };
+    if (isAtWork(turn)) {
+      const { since, waitsForYou } = workOf(launch ? [launch] : []);
+      const times = [since, timeOf(check.at), resumedAt(project)];
+      if (!waitsForYou && whyOverdue("agent", Date.now(), ...times))
+        return {
+          you: `The Chief of Staff gave no answer after ${agentHours} hours.`,
+        };
+      return {
+        hold: "note" in turn ? { note: turn.note } : undefined,
+        yours: waitsForYou,
+      };
+    }
     const talk = stores.talks.last(design.build.requestId);
     // Another conversation gets it, once.
     const unread =
@@ -318,9 +348,13 @@ export function createApprovals(
         return read(seen, next.check, version);
       case "ask": {
         const blocked = await designEngine.whyBlocked(seen);
+        const opinion = design.opinions?.at(-1);
         if (!blocked) return ask(seen, version);
         return blocked.passes
-          ? { hold: { note: blocked.reason } }
+          ? {
+              hold: { note: blocked.reason },
+              yours: opinion && projects.assignment(opinion.id)?.waitsForYou,
+            }
           : { you: blocked.reason };
       }
       case "send": {
@@ -399,6 +433,7 @@ export function createApprovals(
         ...([builder, undefined, goOnMessage(design.path), catalog] as const),
       );
     }
+    if (seen.unseen) return unseen;
     // Its designer asked the owner something, and goes on after the answer.
     if (state.kind === "missing" && state.asks) return {};
     if (state.kind === "missing") return { you: state.reason };
@@ -412,11 +447,24 @@ export function createApprovals(
     return state.failed ? {} : decide(seen, state.version);
   }
 
+  // What holds it back, and since when.
+  const heldBy = (id: string, { hold, yours }: Held) =>
+    hold && heldSince(designs.get(id)?.hold, hold, Date.now(), yours);
+
+  // The owner decides once something holds it back for too long. What Ducky cannot check
+  // says so in the state of the design.
+  function limited(id: string, found: Found): Found {
+    if (found === "again" || "you" in found) return found;
+    const hold = heldBy(id, found);
+    const why = hold && !hold.unseen && whyHeldTooLong(hold, Date.now());
+    return why ? { you: why } : found;
+  }
+
   // One step of one design. The owner decides about a text, or answers the builder.
   async function follow(id: string, catalog: Catalog): Promise<Found> {
     // A project that does not answer now says nothing.
     const seen = await designEngine.find(id, catalog).catch(() => undefined);
-    if (!seen) return { hold: designs.get(id)?.hold };
+    if (!seen) return unseen;
     const { design, state } = seen;
     if (design.end?.kind === "stopped") return {};
     if (started(design.build.requestId)) {
@@ -439,7 +487,7 @@ export function createApprovals(
         });
         return found.failed ? {} : "again";
       }
-      const found = await bring(seen, back);
+      const found = limited(id, await bring(seen, back));
       if (found === "again" || !("you" in found)) return found;
       // Only the approval of a new version is a decision. Everything else needs the owner at
       // the builder.
@@ -448,8 +496,9 @@ export function createApprovals(
       else changeReturn(id, { ...back, failed: found.you });
       return {};
     }
+    if (seen.unseen) return unseen;
     if (state.kind !== "review" || state.failed) return {};
-    const found = await decide(seen, state.version);
+    const found = limited(id, await decide(seen, state.version));
     if (found === "again" || !("you" in found)) return found;
     askOwner(seen, state.version, found.you);
     return {};
@@ -475,7 +524,7 @@ export function createApprovals(
     for (let step = 0; step < mostSteps; step++) {
       const found = await follow(id, catalog);
       if (found === "again") continue;
-      const hold = "hold" in found ? found.hold : undefined;
+      const hold = "you" in found ? undefined : heldBy(id, found);
       if (!isDeepStrictEqual(designs.get(id)?.hold, hold))
         designs.change(id, { hold });
       return;

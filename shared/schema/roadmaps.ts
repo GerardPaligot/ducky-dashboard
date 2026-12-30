@@ -195,6 +195,8 @@ export const step = shownStep
     digest: text.optional(),
     // When it began to wait.
     since: z.iso.datetime(),
+    // Since when Ducky cannot check it.
+    unseenSince: z.iso.datetime().optional(),
     // The owner tried it again, so it keeps the approved prompt.
     again: z.literal(true).optional(),
   });

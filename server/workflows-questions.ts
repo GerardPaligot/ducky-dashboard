@@ -16,6 +16,7 @@ import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok } from "./route.ts";
+import { heldSince } from "./overdue.ts";
 import { type Stores } from "./storage/index.ts";
 import { isAtWork, wait } from "./turns.ts";
 import { createUnblock } from "./unblock.ts";
@@ -89,7 +90,12 @@ export function createQuestions(
     designs.setWaits(
       design.id,
       next?.kind === "waiting" && (next.note || next.queue)
-        ? { note: next.note, queue: next.queue }
+        ? heldSince(
+            design.waits,
+            { note: next.note, queue: next.queue },
+            checkedAt,
+            !!next.you,
+          )
         : undefined,
     );
     // Nothing more comes from Ducky now.

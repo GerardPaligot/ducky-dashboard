@@ -255,4 +255,6 @@ export type Round = {
   readonly result?: Result;
   readonly pull?: Run["pull"];
   change(next: Next, dismissed?: true): void;
+  // The same just before Ducky does something, so that a crash does not lose where it is.
+  mark(next: Waiting): void;
 };

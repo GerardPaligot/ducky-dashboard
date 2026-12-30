@@ -197,6 +197,16 @@ export const run = z.object({
   // Until when a step waited for an account that is almost used. That time does not count
   // as a wait that lasts too long.
   heldUntil: z.iso.datetime().optional(),
+  // When the owner last chose Resume. Each limit of time starts again then.
+  continuedAt: z.iso.datetime().optional(),
+  // What it waits for after its first steps, and since when. Absent while the owner has to
+  // act, during a pause of the owner, and while CI runs, which has a limit of its own.
+  waits: z
+    .object({
+      for: z.enum(["agent", "place", "service"]),
+      since: z.iso.datetime(),
+    })
+    .optional(),
   // How many fixes of conflicts are over. A launch after them still goes on.
   settled: z.number().optional(),
   // The steps whose agent ended well. It can be archived since.

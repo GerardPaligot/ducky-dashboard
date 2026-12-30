@@ -59,14 +59,16 @@ import { createHere } from "./workflows-here.ts";
 import { createPulls } from "./workflows-pulls.ts";
 import { createQuestions } from "./workflows-questions.ts";
 import { createReviews, reviewedAs } from "./workflows-reviews.ts";
-import { createStarts } from "./workflows-starts.ts";
+import { createStarts, type Outside } from "./workflows-starts.ts";
 import { changed, endTask, queueAt, withTime } from "./workflows-states.ts";
+import { limitWait, waitsAt } from "./workflows-waits.ts";
 import {
   type Decided,
   type Decision,
   type Next,
   type Pull,
   type Round,
+  type Waiting,
 } from "./workflows-types.ts";
 import { createWatch } from "./workflows-watch.ts";
 import { workAt } from "./works.ts";
@@ -91,6 +93,7 @@ export function createWorkflows(
   talks: Talks,
   lastSeen: Parameters<typeof createCompletions>[2]["lastSeen"],
   designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
+  does?: Outside,
 ) {
   const { bots, checks, designs, projects, workflows } = stores;
 
@@ -100,7 +103,7 @@ export function createWorkflows(
   const turns = createTurns(services, stores);
   const { turnOf } = turns;
   const starts = createStarts(services, stores, slots, {
-    ...{ address, directory, linkedAgents, projectSnapshot },
+    ...{ address, directory, does, linkedAgents, projectSnapshot },
   });
   const {
     catalogAndAgents,
@@ -199,7 +202,7 @@ export function createWorkflows(
       const { step } = run.state as Extract<RunState, { step: StepId }>;
       const state = wait(step, back.note);
       if (!isDeepStrictEqual(run.state, state))
-        workflows.change(run.id, { state: withTime(state) });
+        workflows.change(run.id, { state: withTime(state), waits: undefined });
       return;
     }
     const facts = await readFacts(run, catalog);
@@ -302,7 +305,11 @@ export function createWorkflows(
         : undefined;
     // Something else can hold back a start that waited for a place. It then holds back
     // no other one, and keeps its rank.
-    const ranked = (next: Next): Next => {
+    const ranked = (given: Next): Next => {
+      const next =
+        given.kind === "waiting" && given.note === noCode
+          ? { ...given, note: unchecked() }
+          : given;
       if (next.kind !== "waiting" || next.queue || next.you) return next;
       const queue = queueAt(run, next.step);
       const now = { ...run, state: next, ...(settled && { settled }) };
@@ -311,15 +318,10 @@ export function createWorkflows(
         : next;
     };
     const wasHeld = run.state.kind === "waiting" && isHeldBack(run.state.queue);
-    const change = (next: Next, dismissed?: true) =>
+    const save = (next: Next, waits: Run["waits"], dismissed?: true) =>
       workflows.change(run.id, {
-        state: withTime(
-          ranked(
-            next.kind === "waiting" && next.note === noCode
-              ? { ...next, note: unchecked() }
-              : next,
-          ),
-        ),
+        state: withTime(next),
+        waits,
         // Only once it goes on, because each change makes the pages read again.
         ...(wasHeld &&
           !(next.kind === "waiting" && isHeldBack(next.queue)) && {
@@ -344,6 +346,17 @@ export function createWorkflows(
         ...(result && { late: undefined }),
         ...(result && improvedOnce(run, facts)),
       });
+    const change = (given: Next, dismissed?: true) => {
+      const { next, waits } = limitWait(
+        ...([run, ranked(given), facts] as const),
+        () => projects.launchesOfRun(run),
+        { ended: !!result, merges: decision.kind === "merge" },
+      );
+      save(next, waits, dismissed);
+    };
+    // Where it is just before Ducky does something, which a crash must not lose. The time of
+    // a wait only counts once Ducky knows what came of it.
+    const mark = (next: Waiting) => save(ranked(next), waitsAt(run, next.step));
     if (blocked || decision.kind === "note") return blocked && change(blocked);
     const round: Round = {
       get run() {
@@ -352,7 +365,17 @@ export function createWorkflows(
       set run(now) {
         run = now;
       },
-      ...{ facts, catalog, checkedAt, now, reviews, result, pull, change },
+      ...{
+        facts,
+        catalog,
+        checkedAt,
+        now,
+        reviews,
+        result,
+        pull,
+        change,
+        mark,
+      },
     };
     dropChoice(round);
     // Before a commit that no reviewer reads is final, whom it needs after all.
@@ -398,7 +421,7 @@ export function createWorkflows(
       case "start":
         // A crash during the start must not lose what the steps ended with.
         if (decision.step === "conflicts" || decision.step === "review")
-          change({
+          mark({
             ...wait(decision.step),
             // The other starts would pass in front without it.
             queue: queueAt(run, decision.step),

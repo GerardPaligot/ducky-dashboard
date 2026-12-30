@@ -119,6 +119,36 @@ The check of a task that [started from code that was not merged yet](reviews.md#
 
 An agent that failed can start again once, and one that failed or ended its turn too early can get an answer of the Chief of Staff, with or without a plan. See [A blocked agent](unblock.md).
 
+## Every wait and repeat, with its limit
+
+No workflow waits or repeats forever in silence: it goes on, it ends, or it needs the owner and says why. `server/forever*.test.ts` try many stories of small workflows to prove it. [How to add a state](../quality.md#how-to-add-a-state) says what a change needs.
+
+| What waits or repeats                                                       | Its limit                                                                | What comes after                | Where                                                                   |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------- |
+| The first steps, until the review and its fixes are over                    | 14 days since the start, the last step that ended, a pause or **Resume** | It stops, with **Resume**       | `planDays`, in `server/workflows-decide.ts`                             |
+| An agent of a final check or of a fix of conflicts                          | 4 hours of work                                                          | The same                        | `agentHours`, in `limitWait` of `server/workflows-waits.ts`             |
+| An agent tool that does not answer while such an agent works                | 4 hours                                                                  | The same                        | The same                                                                |
+| After the first steps: a free place, or a code service that does not answer | 24 hours                                                                 | The same                        | `placeHours`, in the same function                                      |
+| The Chief of Staff, who chooses the reviewers                               | 5 minutes, without the wait for a place                                  | All of them start               | `answersWithin` in `shared/reviewer-choice.ts`                          |
+| CI, or the answer of the code service about the conflicts                   | A day                                                                    | The same                        | `waitsFor` in `server/final.ts`                                         |
+| A merge that Ducky tries                                                    | A day since the answer of the final check, and 3 requests                | It asks the owner               | `later` in `server/workflows-final.ts`, `attempts` in `server/final.ts` |
+| A merge while the [default branch is broken](health.md)                     | None. The repair is an item of its own for the owner                     | It merges by itself             | `holdsMerges` in `mergeNow`                                             |
+| A final check that sends the work back                                      | 2 times                                                                  | It asks the owner               | `sendBacks` in `shared/final.ts`                                        |
+| A final check that asks for a proof                                         | 2 times                                                                  | It has to answer something else | `reviewAsks`, there                                                     |
+| Final checks in a row                                                       | 6                                                                        | It asks the owner               | `checkLimit`, there                                                     |
+| Fixes of conflicts                                                          | 3 for one pull request                                                   | It stops                        | `next.conflicts.requestIds`                                             |
+| Answers of the Chief of Staff to a blocked step                             | 2                                                                        | It asks the owner               | `answerLimit` in `shared/blocked.ts`                                    |
+| Last words of an agent that its tool cannot read                            | 10 minutes                                                               | The step goes on without them   | `readsFor` in `server/unblock.ts` and `server/returns.ts`               |
+
+The rules of the 4 and the 24 hours, in `server/overdue.ts`:
+
+- `run.waits` has what the workflow waits for and since when. Another kind of wait, another step or **Resume** starts it again. `run.continuedAt` is the last **Resume**.
+- The time of the owner does not count. This is a question, a permission in the tool of the agent, a project that has to be repaired, a pause, the switch of the planned starts, an account that waits for its reset, and a [missing tool](launch.md#the-tool).
+- If the code service goes silent while an agent works, the workflow still waits for that agent and stops after 4 hours, also if the agent ended meanwhile. Nobody can see that end.
+- `limitWait` says in the reason what it waited for and what the owner can look at.
+- `noteWaits` sees at each check which agents wait for the owner or ended their turn. `answeredAt` of a launch is when its agent went on, because an answer in the tool leaves no launch. It keeps this in the launch record: `waitsForYou`, `rests` and `answeredAt`. So the record of each listed agent changes when its turn ends or waits, not only at a start. An agent that left its tool waits for nobody any more.
+- **Known limit.** The clock goes on while the Mac sleeps. An agent that worked before a long sleep can be late just after it.
+
 ## The limits
 
 `POST /api/limits` saves one value at a time: how many agents Ducky starts by itself at the same time on this Mac, the same for one checkout, how many bots review one pull request there, and from which percentage an [account](quotas.md) holds back the starts. `server/storage/limits.ts` keeps them in tables of their own, because an older release cannot read a workflow with another field. Without a row, `firstLimits` applies: 3 agents, 6 reviewers and 90%. Each check reads them again, so a new value needs no restart.
