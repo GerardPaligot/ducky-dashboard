@@ -494,6 +494,21 @@ const rows = prove(async (proof) => {
   await page.route("**/api/plans", (route) =>
     route.fulfill({ status: 409, json: { error: reason, confirm } }),
   );
+  // Its tool did not confirm the start, so nothing says that it started.
+  await page.route(
+    "**/api/plans",
+    (route) =>
+      route.fulfill({
+        json: { assignment: { status: "uncertain", orchestrator: "paseo" } },
+      }),
+    { times: 1 },
+  );
+  await page.goto(base + "/#overview");
+  await map.getByRole("button", { name: "Start now" }).click();
+  await noteIn(map).getByText("Not confirmed", { exact: true }).waitFor();
+  await noteIn(map).getByText("Launch uncertain. Check Paseo.").waitFor();
+  assert.equal(await page.locator(".toast").count(), 0);
+  await page.goto("about:blank");
   await page.goto(base + "/#overview");
   await map.getByRole("button", { name: "Start now" }).click();
   await noteIn(map).getByText(reason).waitFor();

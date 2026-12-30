@@ -127,11 +127,22 @@ const readForm = () => {
 const started = ({ assignments }: Snapshot, id: string) =>
   !!assignments?.some((a) => a.requestId === id && isStarted(a));
 
+// A plan with a designer starts that one first.
+const startedPlan = (data: Snapshot, id: string) =>
+  started(data, id) ||
+  !!data.designs?.some(
+    (d) => d.builder.requestId === id && started(data, d.id),
+  );
+
 function launchDoubt(body: unknown) {
   const launched = launchedOf(body);
   if (!launched) return "Launch unconfirmed.";
   return isStarted(launched) ? undefined : launchNotice(launched);
 }
+
+// The same for an action that does not always start an agent.
+const startDoubt = (body: unknown) =>
+  launchedOf(body) ? launchDoubt(body) : undefined;
 
 function chatDoubt(body: unknown, request: ChatRequest) {
   if (request.type !== "start" && request.type !== "ask") return;
@@ -201,7 +212,11 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     path: "/api/designs",
     missed: readForm,
     doubt: (body, { type }) =>
-      type === "start" || type === "challenge" ? launchDoubt(body) : undefined,
+      type === "start" || type === "challenge"
+        ? launchDoubt(body)
+        : type === "approve" || type === "skip"
+          ? startDoubt(body)
+          : undefined,
     happened: (data, request) =>
       (request.type === "start" || request.type === "challenge") &&
       started(data, request.request.requestId),
@@ -217,9 +232,12 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
             plans: { paused: request.paused, list: data.plans.list },
           }
         : data,
-    happened: ({ plans }, request) =>
-      request.type === "create" &&
-      !!plans?.list.some((p) => p.id === request.request.requestId),
+    doubt: (body, { type }) =>
+      type === "start" ? startDoubt(body) : undefined,
+    happened: (data, request) =>
+      request.type === "create"
+        ? !!data.plans?.list.some((p) => p.id === request.request.requestId)
+        : request.type === "start" && startedPlan(data, request.id),
   },
   workflow: {
     path: "/api/workflows",

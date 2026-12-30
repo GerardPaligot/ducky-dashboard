@@ -29,7 +29,18 @@ The page shows an action at the click and takes it back if it fails. A new actio
 
 ## The dialogs that stay open
 
-They have something left to show: a task, a design, an agent and a pull request, the proposals, the worktrees, Add project, Services, bots, My team, a text from outside, a missing tool and an update. Those with a request of their own use `holding` and `useGone`.
+They have something left to show after the click:
+
+- A task, a design, an agent and a pull request: the work itself, with its new state.
+- The proposals: the next proposal.
+- The worktrees: each step of a removal, and its result.
+- Add project and Services: what Ducky found.
+- Bots and My team: a question about the other projects.
+- A text from outside: the owner must read it, and it can change meanwhile.
+- A missing tool: the result of the check, and what waits for it.
+- An update: its progress.
+
+Those with a request of their own use `holding` and `useGone`.
 
 ## Tests
 

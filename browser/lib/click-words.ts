@@ -137,7 +137,8 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   garden: ({ type }) =>
     type === "look" ? starting : type === "starts" ? choice : saving,
   chat: ({ type }) => chats[type],
-  talk: () => talking,
+  // Its answer also comes when its tool did not confirm the start.
+  talk: () => ({ ...talking, done: "The conversation starts" }),
   // The bar of the page says its steps and its end.
   removal: () => ({
     ...{ doing: "Removing…", failed: "The worktrees were not removed" },

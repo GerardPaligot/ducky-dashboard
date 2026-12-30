@@ -15,6 +15,7 @@ import { busyTasks, key, prEntry, splitQueue, taskNote } from "./work.ts";
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
 const { onLaunch, pullOf } = await import("./clicking.ts");
 const { kinds } = await import("./click-kinds.ts");
+const { wordsFor } = await import("./click-words.ts");
 const { launchedOf, launchNotice, runNotice } = await import("./launch.ts");
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -131,4 +132,51 @@ test("A start that opened a terminal is over, and says where to look", () => {
   });
   assert.equal(happened!(after(), request), false);
   assert.equal(happened!(after(true), request), true);
+});
+
+const launched = (status: string, terminal?: true) => ({
+  assignment: { status, orchestrator: "paseo", terminal },
+});
+
+test("A start from a plan or a design is confirmed only when its agent started", () => {
+  const version = "a".repeat(64);
+  const { doubt: ofPlan } = kinds.plan;
+  const { doubt: ofDesign } = kinds.design;
+  const doubts = {
+    plan: (body: unknown) => ofPlan!(body, { type: "start", id }),
+    approve: (body: unknown) =>
+      ofDesign!(body, { type: "approve", id, version }),
+    skip: (body: unknown) => ofDesign!(body, { type: "skip", id }),
+  };
+  for (const [name, doubt] of Object.entries(doubts)) {
+    assert.match(doubt(launched("uncertain"))!, /^Launch uncertain/, name);
+    assert.equal(doubt(launched("started")), undefined, name);
+    assert.equal(doubt(launched("uncertain", true)), undefined, name);
+    // A new version of a design whose builder works already starts nothing.
+    assert.equal(doubt({ ok: true }), undefined, name);
+  }
+});
+
+test("A later state proves that a plan started, also when its designer is first", () => {
+  const designer = "00000000-0000-4000-8000-000000000002";
+  const happened = (requestId: string, status: string, designs: unknown[]) =>
+    kinds.plan.happened!(
+      {
+        ...page,
+        assignments: [{ requestId, status }] as Snapshot["assignments"],
+        designs: designs as Snapshot["designs"],
+      },
+      { type: "start", id },
+    );
+  const design = { id: designer, builder: { requestId: id } };
+  assert.equal(happened(id, "started", []), true);
+  assert.equal(happened(id, "uncertain", []), false);
+  assert.equal(happened(designer, "started", [design]), true);
+  assert.equal(happened(designer, "uncertain", [design]), false);
+  assert.equal(happened(designer, "started", []), false);
+});
+
+test("A conversation about a task never says that it started", () => {
+  const { done } = wordsFor("talk", {} as any);
+  assert.equal(done, "The conversation starts");
 });
