@@ -769,12 +769,12 @@ When a change is visible, the Tester takes screenshots before and after it. You 
 - Select an image to open it in full size. The arrow keys **←** and **→** show **Before** and **After** at the same place.
 - The card of a task that you can merge and the confirmation of a [merge](#merge-a-pull-request) show the first pair. A button such as **See all 2 pairs** opens the others.
 - Each group names its commit. After a new commit, it says that the images are from an earlier version, until the next test that takes images replaces them. A test that a final check asked for only replaces the images with the same title and size, and keeps the others.
-- If the project says how to record the screen, the Tester can also leave one video. It is below the images. It never starts by itself. A new video replaces it.
+- In a [workflow](#let-the-bots-continue-the-work-of-each-other), the Tester can also leave one video, if the project says how to record the screen. Elsewhere, the instructions of the bot must ask for it. It is below the images. It never starts by itself. A new video replaces it.
 - A [final check](#end-with-a-final-check) can look at the images too. It cannot see a video.
 
-The agent takes each changed screen on a wide screen and on a phone, with the same test data. Ducky keeps six pairs at most, the most important first. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
+The agent takes each changed screen on a wide screen and on a phone, with the same test data. Each test gives six pairs at most, the most important first, and Ducky keeps twelve at most with those that a final check asked for. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
 
-Ducky shows only its own copies, so they stay when you remove the worktree. It copies only real PNG and JPEG files of 5 MB at most, and one whole MP4 or WebM video of 30 seconds and 20 MB at most. It says why it left out a video, and nothing stops. It never puts them on GitHub. It deletes them 30 days after the pull request is merged or closed, or after the end of work without a pull request. If you remove the project from Ducky, it deletes them 30 days after the test. They are in `projects-screenshots.sqlite` next to the database, and the [daily copies](#restore-the-database) do not have them.
+Ducky shows only its own copies, so they stay when you remove the worktree. It copies only real PNG and JPEG files of 5 MB at most, and one whole MP4 or WebM video of 30 seconds and 20 MB at most. It says why it left out a video, also in the line **Proof**, and nothing stops. It never puts them on GitHub. It deletes them 30 days after the pull request is merged or closed. Without a pull request, they stay until the workflow is over and the test is 30 days old. If you remove the project from Ducky, it deletes them 30 days after the test. They are in `projects-screenshots.sqlite` next to the database, and the [daily copies](#restore-the-database) do not have them.
 
 The agent needs a way to take an image. If the project does not explain one, write it in the instructions of the bot, for example:
 
@@ -1168,7 +1168,7 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 
 ### See the proof of each success criterion
 
-Before a merge, the line **Proof** of the task says how many success criteria are proven, such as **7 of 8 proven · 1 not checked**. The card of the final check and the confirmation of a [merge](#merge-a-pull-request) say the same. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks) with **Sort the plants by room**.
+Before a merge, the line **Proof** of the task says how many success criteria are proven, such as **7 of 8 proven · 1 not checked**. The card of a task that is ready and the confirmation of a [merge](#merge-a-pull-request) say the same. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks) with **Sort the plants by room**.
 
 Open the line to read one row for each criterion, the problems first:
 
@@ -1190,7 +1190,7 @@ Each row names the bot or the check of CI, and the commit. It can also say **Abo
 
 - A state without a proof counts as **Not checked**, also in a report from before this list.
 - Each bot gets the list of the bots before it, and copies the words of the criterion that it proves. Ducky joins two proofs only by the same words. Bots that start together cannot see each other, so a criterion can have two rows until the final check removes one.
-- The [final check](#end-with-a-final-check) corrects the list, and can add a check of CI or what it read in the code. It cannot remove a criterion that does not work. Without a final check, the list stays as the bots wrote it.
+- The [final check](#end-with-a-final-check) corrects the list, and can add a check of CI or what it read in the code. It cannot remove a criterion that does not work, or call it something else, while a proof about the same commit says so. Only another proof of a bot about this commit changes that. Without a final check, the list stays as the bots wrote it.
 - The final check cannot answer **Merge** while a criterion does not work, is missing from the list, or is not checked without a reason. The same is true when a proof is about an older commit and nobody says why it still counts.
 - When a proof is missing, the final check can ask a reviewer for it twice. After that, a reason is enough. It never asks you only because a proof is missing.
 - In the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), the Chief of Staff has the same limits. Your own button **Merge** always works, whatever the list says.
@@ -1235,7 +1235,7 @@ You can also ask it to do something:
 
 - **Send a message** to the author when the final check waits for you, or to an agent that is blocked.
 - **Start a new final check**, with or without a text for it.
-- **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
+- **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky refuses it while the [list of the success criteria](#see-the-proof-of-each-success-criterion) has one that does not work, or one not checked without a reason. Then choose **Merge** yourself. Only a list that nobody gave a proof for does not hold it back. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
 - **Start again** a step that failed. Its agent gets a message to go on, also after it failed twice. **Resume** alone does not do that.
 - **Resume** the workflow, or **stop** it.
 
@@ -2421,7 +2421,7 @@ GitHub then refuses every request until the end of the hour, those of your agent
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, in **Needs you** and on the [board](#open-the-board) of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). Ducky merges after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`. The only other thing that Ducky itself does on GitHub is to [run checks again](#run-the-checks-again), when you ask for it.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
-2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many. When a test took [images](#see-what-a-pull-request-changes-on-screen), the first pair is there too. After a final check, **Success criteria** says how many [are proven](#see-the-proof-of-each-success-criterion).
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many. When a test took [images](#see-what-a-pull-request-changes-on-screen), the first pair is there too. Once a bot of the workflow ended, **Success criteria** says how many [are proven](#see-the-proof-of-each-success-criterion).
 3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
 4. Choose **Merge** to confirm, or **Cancel**.
 

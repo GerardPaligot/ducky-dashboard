@@ -7,7 +7,6 @@ export const screenshots: Routes = ({ images }) => [
     path: screenshotPath + ":id",
     answer: ({ params }) =>
       images.image(params.id) ??
-      images.video(params.id) ??
       refuse(404, "Ducky does not have this image any more."),
   },
 ];

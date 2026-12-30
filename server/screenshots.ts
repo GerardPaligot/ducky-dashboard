@@ -31,11 +31,7 @@ import { unsureTools } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { codeOf, readReal, type Wrong } from "./real-files.ts";
 import { type Services } from "./services.ts";
-import {
-  type Kept,
-  type KeptVideo,
-  type Stored,
-} from "./storage/screenshots.ts";
+import { type Kept, type Stored } from "./storage/screenshots.ts";
 import { type Stores } from "./storage/index.ts";
 import { videoIn } from "./videos.ts";
 import { alone } from "./worktrees.ts";
@@ -195,7 +191,7 @@ async function readVideo(
   worktree: string,
   names: string[],
   of: Pick<Video, "commit" | "from">,
-): Promise<{ video?: Video; kept?: KeptVideo; note?: string }> {
+): Promise<{ video?: Video; kept?: Kept; wrong?: string; note?: string }> {
   const [name] = names.toSorted(
     (a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b),
   );
@@ -211,8 +207,10 @@ async function readVideo(
   );
   const found =
     "wrong" in file ? wrongOf(file.wrong, videoLimit) : videoIn(file.bytes);
-  if (typeof found === "string" || "wrong" in file)
-    return { note: [`The video ${found}.`, more].filter(Boolean).join(" ") };
+  if (typeof found === "string" || "wrong" in file) {
+    const wrong = `The video ${found}.`;
+    return { wrong, note: [wrong, more].filter(Boolean).join(" ") };
+  }
   return {
     video: {
       ...{ ...found, ...of, src: screenshotPath + randomUUID() },
@@ -276,13 +274,18 @@ export function createScreenshots(
       : await readVideo(workspaceId!, found.names.filter(isVideo), of);
     const note = [rest.note, film.note].filter(Boolean).join(" ") || undefined;
     const before = known?.record;
+    const noVideo = film.wrong
+      ? { from: requestId, why: film.wrong }
+      : film.video
+        ? undefined
+        : before?.noVideo;
     if (
       !images.size &&
       !film.video &&
       (before?.video || before?.pairs.some(hasImage))
     ) {
       const why = `A later test left no image that Ducky can show. ${note ?? ""}`;
-      const record = { ...before, note: why.trim() };
+      const record = { ...before, noVideo, note: why.trim() };
       screenshots.update({ requestId, version, record });
       return true;
     }
@@ -310,24 +313,24 @@ export function createScreenshots(
           ? earlier
           : pairs,
       video: film.video ?? before?.video,
+      noVideo,
     };
-    const videos = new Map(
-      film.video && film.kept
-        ? [[film.video.src.split("/").at(-1)!, film.kept]]
-        : [],
-    );
-    screenshots.save({ requestId, version, record }, images, videos);
+    if (film.video && film.kept)
+      images.set(film.video.src.split("/").at(-1)!, film.kept);
+    screenshots.save({ requestId, version, record }, images);
     return true;
   }
 
   // Where the images of a test go. Undefined for a test of no known work.
-  function keyFor({ prNumber, projectId, workflow }: Assignment) {
-    const run = workflow ? workflows.run(workflow) : undefined;
-    if (run?.next.local) return imagesKey(run);
-    const project = projects.list().find((p) => p.id === projectId);
-    return project && prNumber
-      ? pullAt(project.repository, prNumber)
-      : undefined;
+  function keyFor(
+    { prNumber, projectId, workflow }: Assignment,
+    linked: LinkedProject[],
+    runs: Map<string, Run>,
+  ) {
+    const project = linked.find((p) => p.id === projectId);
+    if (prNumber) return project && pullAt(project.repository, prNumber);
+    const run = workflow ? runs.get(workflow) : undefined;
+    return run?.next.local ? imagesKey(run) : undefined;
   }
 
   // The images from before a pull request go with it once it is open.
@@ -358,10 +361,16 @@ export function createScreenshots(
           Date.now() - Date.parse(a.createdAt) < kept,
       );
       moveAll();
+      // One read for all of them, and only for a review in Ducky.
+      const runs = new Map(
+        recent.some((a) => a.workflow && !a.prNumber)
+          ? workflows.runs().map((run) => [run.id, run])
+          : [],
+      );
       const groups = Map.groupBy(
         recent
           .flatMap((launch) => {
-            const url = keyFor(launch);
+            const url = keyFor(launch, work.projects, runs);
             return url ? [{ launch, url }] : [];
           })
           // The latest first.
@@ -449,14 +458,9 @@ export function createScreenshots(
         return [{ ...record, outdated }];
       });
     },
-    // An image of a project that is in Ducky.
+    // An image or the video of a project that is in Ducky.
     image(id: string): Kept | undefined {
       const found = screenshots.image(id);
-      return found && hasProject(found.url) ? found : undefined;
-    },
-    // Its video. A final check cannot open one.
-    video(id: string): KeptVideo | undefined {
-      const found = screenshots.video(id);
       return found && hasProject(found.url) ? found : undefined;
     },
     // Deletes what is no longer needed. Only a sure answer of the code service counts.

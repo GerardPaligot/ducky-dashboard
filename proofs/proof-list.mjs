@@ -292,7 +292,19 @@ await prove(async (demo) => {
   await map.getByRole("button", { name: /^Merge .*#7$/ }).click();
   const fact = dialog.locator(".line").filter({ hasText: "Success criteria" });
   await fact.getByText("2 of 3 proven · 1 does not work").waitFor();
-  await fact.getByText(older).waitFor();
+  // A warning has the colour of the other ones.
+  const colorOf = (locator) =>
+    locator.evaluate((e) => getComputedStyle(e).color);
+  assert.equal(
+    await colorOf(fact.getByText(older)),
+    await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("p"));
+      probe.className = "waiting";
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    }),
+  );
   assert(await button("Merge").isEnabled());
   await shot("older-phone");
 
@@ -304,6 +316,48 @@ await prove(async (demo) => {
   for (const row of await rows.locator("summary").all()) await row.click();
   const noVideo = "Ducky does not have this video any more.";
   await proof.getByText(noVideo).first().waitFor();
+
+  // Ducky refused the video of this test, and the row says why.
+  const why = "The video is longer than 30 seconds.";
+  for (const data of [synthetic, scoped])
+    data.screenshots[0].noVideo = { from: tester, why };
+  await open();
+  await rows.first().waitFor();
+  for (const row of await rows.locator("summary").all()) await row.click();
+  await proof.getByText(why).first().waitFor();
+  assert.equal(await proof.getByText(noVideo).count(), 0);
+
+  // The card of a workflow without a final check has the count beside its button.
+  // The pull request has the first card here, once no agent is there.
+  for (const data of [synthetic, scoped]) data.agents = [];
+  await page.goto("about:blank");
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  const card = dialog.locator(".proof-result");
+  await card.getByText("2 of 3 proven · 1 does not work").waitFor();
+  await card.getByRole("button", { name: "See the proof" }).waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await shot("ready-phone");
+  // So does the one of its pull request.
+  await dialog.getByRole("button", { name: /Ready to merge/ }).click();
+  await dialog.getByText("Its workflow").waitFor();
+  await card.getByText("2 of 3 proven · 1 does not work").waitFor();
+  assert.equal(await card.count(), 1);
+
+  // The header of the images names their commit already.
+  await openLine("Screens");
+  const film = dialog.locator(".screenshots .screenshot-video").last();
+  await film.getByText("Video of 3 s").waitFor();
+  assert.equal(await film.getByText("Commit").count(), 0);
+
+  await openLine("Reports");
+  const link = dialog.locator(".reports details > .inline-action").first();
+  await dialog.locator(".reports details > summary").first().click();
+  await link.waitFor();
+  assert.equal(
+    await link.evaluate((e) => getComputedStyle(e).marginTop),
+    "8px",
+  );
+  await shot("reports-phone");
   const { checked: _, criteria: __, notChecked: ___, ...bare } = report;
   answer = { reports: [bare] };
   await open();

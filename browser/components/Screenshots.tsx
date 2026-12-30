@@ -170,15 +170,21 @@ function Viewer({
   );
 }
 
-// A video of the product, which never starts by itself.
-function Film({ video }: { video: Video }) {
+// A video of the product, which never starts by itself. `of` is the commit that its group
+// already names.
+function Film({ video, of }: { video: Video; of?: string }) {
   const [failed, setFailed] = useState(false);
   const { commit, seconds, src, title } = video;
   return (
     <div className="screenshot-video">
       <p>
-        <b>{title}</b> · Video of {Math.max(1, Math.round(seconds))} s · Commit{" "}
-        <code>{commit.slice(0, 7)}</code>
+        <b>{title}</b> · Video of {Math.max(1, Math.round(seconds))} s
+        {commit !== of && (
+          <>
+            {" "}
+            · Commit <code>{commit.slice(0, 7)}</code>
+          </>
+        )}
       </p>
       {failed ? (
         <span className="no-image">This video did not load.</span>
@@ -281,7 +287,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
             Commit <code>{group.commit.slice(0, 7)}</code>
           </p>
           <Pairs group={group} />
-          {group.video && <Film video={group.video} />}
+          {group.video && <Film video={group.video} of={group.commit} />}
         </div>
       ))}
     </section>
@@ -335,6 +341,7 @@ export function ProofImages({
     (name) => !some.some((i) => pairs[i].title === name),
   );
   const film = group?.video?.from === from ? group.video : undefined;
+  const refused = group?.noVideo?.from === from ? group.noVideo.why : undefined;
   return (
     <div className="screenshots" role="group" aria-label="Images of this proof">
       {group && some.length > 0 && (
@@ -349,7 +356,7 @@ export function ProofImages({
         (film ? (
           <Film video={film} />
         ) : (
-          <p>Ducky does not have this video any more.</p>
+          <p>{refused ?? "Ducky does not have this video any more."}</p>
         ))}
     </div>
   );

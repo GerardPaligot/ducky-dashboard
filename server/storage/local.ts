@@ -30,10 +30,10 @@ const fixedAs = (kind: FindingKind) =>
   `count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed'
                 AND record ->> '$.kind' = '${kind}')`;
 
-// The heads of the lists need no text, and a report from before the proofs has only its
-// criteria, none of them with a proof.
+// The heads of the lists need no text.
 const headOf = `json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs')`;
 
+// What a report from before the proofs said, none of it with a proof.
 const oldTold = `(SELECT json_group_array(json_object(
   'number', value -> '$.number', 'line', value -> '$.number',
   'state', value ->> '$.state', 'proven', json('false')))
@@ -41,7 +41,9 @@ const oldTold = `(SELECT json_group_array(json_object(
 
 // The rows of a list without a text.
 const bareRows = `(SELECT json_group_array(
-  json(json_remove(value, '$.about', '$.why', '$.proof')) ORDER BY key)
+  json(json_remove(
+    iif(value -> '$.proof' IS NULL, value, json_set(value, '$.proven', json('true'))),
+    '$.about', '$.why', '$.proof')) ORDER BY key)
   FROM json_each(record, '$.rows'))`;
 
 const toFinding = (row: Record<string, unknown>) =>
@@ -76,6 +78,9 @@ export function openLocal(path: string) {
     CREATE TABLE IF NOT EXISTS checkProofs (
       runId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- Once for each report from before the proofs, so that its numbers stay without its texts.
+    UPDATE localReports SET record=json_set(record, '$.told', json(${oldTold}))
+      WHERE record -> '$.told' IS NULL AND record -> '$.criteria' IS NOT NULL;
   `);
   const save = (value: LocalFinding) =>
     void db
@@ -114,11 +119,7 @@ export function openLocal(path: string) {
     // Those of every run at once, without reading the texts.
     reportHeads(): Map<string, ReportHead[]> {
       const heads = db
-        .prepare(
-          `SELECT iif(record -> '$.told' IS NULL AND record -> '$.criteria' IS NOT NULL,
-              json_set(${headOf}, '$.told', json(${oldTold})), ${headOf})
-            AS record FROM localReports ORDER BY rowid`,
-        )
+        .prepare(`SELECT ${headOf} AS record FROM localReports ORDER BY rowid`)
         .all()
         .map((row) => reportHead.parse(recordOf(row)));
       return Map.groupBy(heads, (r) => r.runId);

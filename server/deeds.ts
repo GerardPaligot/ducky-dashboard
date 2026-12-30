@@ -14,7 +14,7 @@ import { designLabel, needsReview } from "../shared/designs.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
-import { whyNoMerge } from "../shared/proofs.ts";
+import { whyNoMerge, whyNoMergeNow } from "../shared/proofs.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -498,24 +498,30 @@ async function perform(
       );
       if (!facts) return uncheckedTitles();
       const list = listOf(ducky, run);
-      const { proof = list.last?.rows } = answer;
-      const problems = [
-        ...(answer.proof ? problemsInList(answer.proof, list, facts) : []),
-        // A check from before the lists has none.
-        ...(answer.answer === "merge" && proof ? whyNoMerge(proof) : []),
-      ];
+      const { proof } = answer;
+      const merges = answer.answer === "merge";
+      const problems = proof
+        ? [
+            ...problemsInList(proof, list, facts),
+            ...(merges ? whyNoMerge(proof) : []),
+          ]
+        : merges
+          ? whyNoMergeNow(list, list.last)
+          : [];
       if (problems.length)
         return incorrect(
-          proof?.some((r) => "state" in r && r.state === "does not work")
+          (proof ?? list.rows).some(
+            (r) => "state" in r && r.state === "does not work",
+          )
             ? "A criterion does not work, so Ducky did not take this answer. The owner can merge it with the button of the task."
             : "Ducky did not take this answer. Correct it and send it again.",
           ...([problems, howToAct] as const),
         );
-      if (answer.proof)
+      if (proof)
         saveList(
           ducky,
           { runId: id, requestId: last!.requestId },
-          { commit: answer.commit, sent: answer.proof, list },
+          { commit: answer.commit, sent: proof, list },
         );
       const done = workflowEngine.replaceAnswer(id, last!.requestId, {
         ...wordsOf(answer),

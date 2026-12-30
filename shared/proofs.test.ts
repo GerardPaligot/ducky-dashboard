@@ -11,12 +11,14 @@ import {
   proofRows,
   toldOf,
   whyNoMerge,
+  whyNoMergeNow,
   type ListFacts,
   type ListInput,
 } from "./proofs.ts";
 import {
   checkProof,
   criterionProof,
+  mostLines,
   sentRows,
   type CriterionProof,
   type SentRow,
@@ -337,7 +339,7 @@ test("A list of a final check replaces the one before, and later reports go on",
     [5, "does not work"],
     [4, "not checked"],
     [2, "works"],
-    [10, "works"],
+    [6, "works"],
   ]);
   // The next list does not name it, and the line stays removed.
   w.answer(
@@ -421,8 +423,68 @@ test("The heads give the same counts as the whole reports", () => {
   });
   assert.deepEqual(countRows(heads.rows), countRows(w.list().rows));
   assert.deepEqual(countRows(heads.rows), {
-    ...{ proven: 0, failed: 2, unchecked: 1 },
+    ...{ proven: 0, failed: 1, unchecked: 2 },
   });
+});
+
+test("Without a proof, a bot takes the place only of what has none", () => {
+  const code = { kind: "code", how: "a.ts", result: "It is gone." } as const;
+  for (const [own, state, expected] of [
+    [undefined, "met", "not checked"],
+    [undefined, "not checked", "does not work"],
+    [code, "met", "does not work"],
+  ] as const) {
+    const w = work();
+    w.answer([
+      {
+        ...{ number: 1, about: "One", state: "does not work", why: "No." },
+        ...(own && { proof: own }),
+      },
+    ]);
+    w.report([bare(1, "One", state)], { commit: "c".repeat(40) });
+    assert.deepEqual(w.states(), [[1, expected]]);
+    if (!own) continue;
+    // The same once the texts are gone.
+    w.input.last!.rows = [{ number: 1, state: "does not work", proven: true }];
+    assert.deepEqual(w.states(), [[1, expected]]);
+  }
+});
+
+test("An answer can have a row for every line that a list can have", () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...{ number: i + 1, about: "One", state: "not checked" },
+    }));
+  assert.ok(sentRows.safeParse(rows(mostLines)).success);
+  assert.ok(!sentRows.safeParse(rows(mostLines + 1)).success);
+  const w = work();
+  for (const part of [0, 1])
+    w.report(Array.from({ length: 50 }, (_, i) => says(i + 1, `${part} ${i}`)));
+  assert.equal(w.list().rows.at(-1)!.number, mostLines);
+  // The words that it has need no new line.
+  assert.deepEqual(linesFor([says(7, "1 49")], w.list()), [mostLines]);
+  assert.deepEqual(linesFor([says(7, "New")], w.list()), [mostLines + 1]);
+});
+
+test("Without a list in the answer, the current one holds back a merge", () => {
+  const w = work();
+  const now = () => at(whyNoMergeNow(w.list(), w.input.last));
+  assert.deepEqual(now(), []);
+  w.report([bare(1, "One", "met"), bare(2, "Two", "not checked")]);
+  // No proof and no list yet.
+  assert.deepEqual(now(), []);
+  w.report([says(1, "One", "not met")]);
+  assert.deepEqual(now(), ["proof.0.state", "proof.1.why"]);
+  w.answer([
+    { number: 1, about: "One", state: "does not work", why: "It is gone." },
+    { number: 2, about: "Two", state: "not checked", why: "On a phone." },
+  ]);
+  assert.deepEqual(now(), ["proof.0.state"]);
+  w.report([says(1, "One")], { commit: old });
+  assert.deepEqual(now(), []);
+  // What a bot only says is no reason.
+  w.report([bare(3, "Three", "met")]);
+  assert.deepEqual(now(), ["proof.1.why"]);
 });
 
 test("A report and a list from before still parse", () => {
@@ -536,6 +598,29 @@ test("Ducky refuses a list that its reports contradict", () => {
   const whole = (rows: SentRow[]) => at(problemsOfList(rows, facts));
   assert.deepEqual(whole(right.slice(1)), ["proof"]);
   assert.deepEqual(whole([...right, right[0]]), ["proof.4.number"]);
+});
+
+test("A proof of this commit that fails stands until a bot proves the opposite", () => {
+  const { facts, from, problems } = known();
+  const two = { number: 2, about: "Two" } as const;
+  const code = { kind: "code", how: "a", result: "b" } as const;
+  const state = ["proof.1.state"];
+  const hidden: SentRow[] = [
+    { ...two, state: "not checked", why: "No time." },
+    { ...two, state: "works", proof: code },
+    { ...two, state: "works", proof: { kind: "ci", check: "Tests", how: "a" } },
+    // It works in an older commit.
+    { ...two, state: "works", from: uuid(101), of: 4, why: "The same." },
+    // The failing one itself.
+    { ...two, state: "works", from, of: 2 },
+  ];
+  for (const row of hidden)
+    assert.deepEqual(problems([row]), state, JSON.stringify(row));
+  assert.deepEqual(problems([{ ...two, state: "works", from, of: 1 }]), []);
+  const list = structuredClone(facts.list);
+  list.rows.find((r) => r.number === 2)!.proofs[0].commit = old;
+  assert.deepEqual(problems([hidden[0]], { list }), []);
+  assert.deepEqual(problems([hidden[1]], { list }), []);
 });
 
 test("A line that does not work is never removed", () => {

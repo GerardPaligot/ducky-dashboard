@@ -15,6 +15,7 @@ import {
 } from "./final.fixture.ts";
 import { leave, png, type Files } from "./images.fixture.ts";
 import { inReview } from "./local.fixture.ts";
+import { createScreenshots } from "./screenshots.ts";
 import { mp4, webm } from "./videos.fixture.ts";
 import {
   automatic,
@@ -49,7 +50,9 @@ const videosIn = (w: World) => {
     w.services.dbPath!.replace(/\.sqlite$/, "-screenshots.sqlite"),
     { readOnly: true },
   );
-  const { n } = db.prepare("SELECT count(*) AS n FROM videos").get()!;
+  const { n } = db
+    .prepare("SELECT count(*) AS n FROM images WHERE type LIKE 'video/%'")
+    .get()!;
   db.close();
   return n;
 };
@@ -190,14 +193,6 @@ test("A video is copied, given in parts, and goes with the images", async (t) =>
   const image = await load(w, pairs[0].after!.src, "bytes=0-1");
   assert.equal(image.status, 200);
   assert.equal(image.headers.get("accept-ranges"), null);
-  // Its record went away in an older release, which does not know the videos.
-  const store = w.services.dbPath!.replace(/\.sqlite$/, "-screenshots.sqlite");
-  await w.restart(() => {
-    const db = new DatabaseSync(store);
-    db.exec("DELETE FROM screenshots; DELETE FROM images");
-    db.close();
-  });
-  assert.equal((await load(w, video!.src)).status, 404);
 });
 
 test("A video that Ducky cannot take stops nothing, and the note says why", async (t) => {
@@ -213,8 +208,14 @@ test("A video that Ducky cannot take stops nothing, and the note says why", asyn
     const group = await w.tested({ ...pair(1), "2-list.mp4": film });
     assert.match(group.note!, why);
     assert.equal(group.video, undefined);
+    assert.match(group.noVideo!.why, why);
+    assert.equal(group.noVideo!.from, group.pairs[0].from);
     assert.deepEqual(titles(group), ["Home"]);
   }
+  // One that Ducky takes ends that.
+  const { noVideo, video } = await w.tested({ "1-list.mp4": mp4() });
+  assert.ok(video);
+  assert.equal(noVideo, undefined);
 });
 
 test("New images keep the video, and a new video keeps the images", async (t) => {
@@ -240,6 +241,7 @@ test("New images keep the video, and a new video keeps the images", async (t) =>
   const last = await w.tested({ "1-menu.mp4": "no video" });
   assert.deepEqual([last.video, last.pairs], [third.video, third.pairs]);
   assert.match(last.note!, /^A later test left no image .* The video is not/);
+  assert.notEqual(last.noVideo!.from, last.video!.from);
 });
 
 test("A final check knows that there is a video, and cannot open it", async (t) => {
@@ -262,4 +264,52 @@ test("A final check knows that there is a video, and cannot open it", async (t) 
   const path = "/api/check/screenshots/" + id;
   const opened = await ask(w, undefined, undefined, path);
   assert.equal(opened.status, 404);
+});
+
+test("A final check knows why the only video of a test is missing", async (t) => {
+  const review = [uuid(2)];
+  const w = await world(t, { ...automatic, review, final: lead });
+  await withTester(w);
+  const request = await w.reviewing(mergeable);
+  leaves(w, request.workflow!.review![0].requestId, { "1-list.mp4": mp4(45) });
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  const { body } = await ask(w);
+  assert.equal(
+    body.screenshots.noVideo,
+    "The video is longer than 30 seconds.",
+  );
+  assert.equal(body.screenshots.video, undefined);
+});
+
+test("Many tests need one read of the projects and of the workflows", async () => {
+  const reads = { projects: 0, runs: 0, run: 0 };
+  const launches = Array.from({ length: 50 }, (_, i) => ({
+    ...{ requestId: uuid(100 + i), workflow: uuid(200 + i), projectId: "p" },
+    ...{ profile: "tester", status: "started", workspaceId: "/none/" + i },
+    ...{ revision: "a".repeat(40), createdAt: new Date().toISOString() },
+  }));
+  const runs = launches.map(({ workflow }) => ({
+    ...{ id: workflow, next: { local: {} } },
+  }));
+  const asked: string[] = [];
+  const stores = {
+    projects: {
+      allAssignments: () => launches,
+      list: () => (reads.projects++, []),
+    },
+    workflows: { runs: () => (reads.runs++, runs), run: () => reads.run++ },
+    screenshots: { all: () => [], of: (key: string) => void asked.push(key) },
+  };
+  const images = createScreenshots(
+    {} as Parameters<typeof createScreenshots>[0],
+    stores as unknown as Parameters<typeof createScreenshots>[1],
+  );
+  const catalog = { agents: [], errors: [], older: [], unsure: [] };
+  await images.collect(
+    catalog as unknown as Parameters<typeof images.collect>[0],
+  );
+  assert.equal(asked.length, 50);
+  assert.deepEqual(reads, { projects: 1, runs: 1, run: 0 });
 });

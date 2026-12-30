@@ -11,7 +11,7 @@ import { type LocalReport, type SentReport } from "../shared/schema/reports.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
-import { fixedCriteria, reviewAsks, timesAsked } from "../shared/final.ts";
+import { reviewAsks, timesAsked } from "../shared/final.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { partsAsked, problemsOfParts } from "../shared/parts.ts";
 import {
@@ -20,7 +20,7 @@ import {
   textsOfProof,
   toldOf,
 } from "../shared/proofs.ts";
-import { type Part } from "../shared/schema/parts.ts";
+import { mostLines } from "../shared/schema/proofs.ts";
 import { leakOf, reviewPath, withoutLine } from "../shared/local.ts";
 import {
   countBugs,
@@ -297,10 +297,13 @@ export const describeAsks = (
   };
 };
 
-export const howToReport = (profile: ProfileId, parts?: Part[]) => ({
+export const howToReport = (
+  stores: Pick<Stores, "local">,
+  { profile, record, run }: Work,
+) => ({
   send: `POST ${reviewPath} once, as JSON.`,
-  report: reportFormat("alone", profile, parts),
-  rules: reportLimits(profile, parts),
+  report: reportFormat("alone", profile, record.parts),
+  rules: reportLimits(profile, record.parts, listOf(stores, run)),
 });
 
 // The words of a text that can be the name of a file, without a line.
@@ -386,6 +389,7 @@ export async function problemsIn(
     ...([ducky, project, commit] as const),
     pathsIn(texts.map((t) => t.text)),
   );
+  const list = listOf(ducky, work.run);
   return [
     ...(reviews && commit !== record.revision
       ? [
@@ -440,9 +444,18 @@ export async function problemsIn(
           },
         ]
       : []),
-    ...problemsOfProof(report, fixedCriteria(work.run)).map(
-      ({ at, problem }) => ({ at: "report." + at, problem }),
-    ),
+    ...problemsOfProof(report, list.fixed).map(({ at, problem }) => ({
+      at: "report." + at,
+      problem,
+    })),
+    ...(linesFor(criteria, list, list.fixed).some((line) => line > mostLines)
+      ? [
+          {
+            at: "report.criteria",
+            problem: `The list of this task has at most ${mostLines} criteria, and these are too many new ones. Copy the words of those that it has, and leave out the others.`,
+          },
+        ]
+      : []),
     ...(checksTests(profile) && step !== "final" && !bugs
       ? [
           {
@@ -517,7 +530,7 @@ export async function describeReport(
     withoutAddresses({
       readAt: new Date().toISOString(),
       commit: canPost(profile) ? record.revision : undefined,
-      how: howToReport(profile, record.parts),
+      how: howToReport(ducky, work),
       only: `This key takes one report at ${reviewPath}, and opens nothing else.`,
     }),
   );
@@ -545,7 +558,7 @@ export async function receiveReport(
   if (problems.length)
     return incorrect(
       "Ducky did not take this report. Correct it and send it again.",
-      ...([problems, howToReport(work.profile, work.record.parts)] as const),
+      ...([problems, howToReport(ducky, work)] as const),
     );
   // Something can have happened while the tools answered.
   const meanwhile = known();

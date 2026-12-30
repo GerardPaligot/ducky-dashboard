@@ -101,17 +101,20 @@
   color: var(--dim);
   font-size: 12px;
 }
-.proof dl {
+.proof dl,
+.proof-list dl {
   margin-block: 6px;
   padding-left: 10px;
   border-left: 2px solid var(--stroke);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.proof dt {
+.proof dt,
+.proof-list dt {
   color: var(--dim);
 }
-.proof dd {
+.proof dd,
+.proof-list dd {
   margin: 0 0 6px;
   color: var(--mid);
 }

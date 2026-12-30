@@ -106,8 +106,8 @@ test("No proof is left once the texts went away, and the kind stays", (t) => {
 });
 
 test("A report from before the proofs gives its criteria without a proof", (t) => {
-  const store = openLocal(join(folder("local"), "ducky.sqlite"));
-  t.after(() => store.close());
+  const path = join(folder("local"), "ducky.sqlite");
+  const earlier = openLocal(path);
   const report: LocalReport = {
     ...{ id: uuid(10), runId: uuid(1), profile: "tester", at, commit },
     ...{ state: "checked", checked: [], notChecked: [] },
@@ -116,14 +116,27 @@ test("A report from before the proofs gives its criteria without a proof", (t) =
       { number: 4, about: "The name", state: "not met" },
     ],
   };
-  store.addReport(report, "one");
-  store.addReport({ ...report, id: uuid(11), criteria: undefined }, "two");
-  const [old, none] = store.reportHeads().get(uuid(1))!;
-  assert.deepEqual(old.told, [
+  earlier.addReport(report, "one");
+  earlier.addReport({ ...report, id: uuid(11), criteria: undefined }, "two");
+  earlier.close();
+  // The next release opens it.
+  const store = openLocal(path);
+  t.after(() => store.close());
+  const told = [
     { number: 1, line: 1, state: "met", proven: false },
     { number: 4, line: 4, state: "not met", proven: false },
-  ]);
-  assert.equal(none.told, undefined);
+  ];
+  const check = () => {
+    const [old, none] = store.reportHeads().get(uuid(1))!;
+    assert.deepEqual(old.told, told);
+    assert.equal(none.told, undefined);
+  };
+  check();
+  assert.deepEqual(store.reports(uuid(1))[0].criteria, report.criteria);
+  // Its numbers stay without its texts.
+  store.forget(uuid(1));
+  assert.equal(store.reports(uuid(1))[0].criteria, undefined);
+  check();
 });
 
 test("The last list of a workflow keeps its numbers once its texts went away", (t) => {
@@ -149,7 +162,7 @@ test("The last list of a workflow keeps its numbers once its texts went away", (
     ...list,
     rows: [
       { number: 2, state: "works", from: uuid(3), of: 1 },
-      { number: 1, state: "works" },
+      { number: 1, state: "works", proven: true },
       { number: 3, sameAs: 2 },
     ],
   };

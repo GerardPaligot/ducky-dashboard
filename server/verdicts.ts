@@ -73,9 +73,10 @@ const proofRules = [
   "A row has the number and the words of its line, and its state. `works` needs a proof: `from` and `of` copy those of one of the `proofs`, or `proof` is your own, what you read in the code (`code`) or a check of CI that covers this criterion (`ci`). `code` is only for what nobody can see by using the product.",
   "Compare the words of each proof with its line: the same number in two reports can be two criteria. To use a proof of another line, give its `from` and `of`.",
   "To remove a line that only repeats another, send `{ number, sameAs }`, where `sameAs` is a line that stays. Never one that does not work, or that has a proof about this commit that says so. A line that is no criterion and repeats nothing stays, as `not checked` with this reason.",
-  "Correct a state that the change or CI contradicts. `does not work` needs a `why`, unless its proof says it. A proof that says that it does not work never proves that it works.",
+  "Correct a state that the change or CI contradicts. `does not work` needs a `why`, unless its proof says it. A proof that says that it does not work never proves that it works. While one about this commit stands, only another proof of a bot about this commit makes it work, with `from` and `of`.",
   "A proof about an older commit counts only if the later commits cannot change it: say why in `why`.",
   "A check of CI counts only if it passed. Work without CI has none.",
+  "`noVideo` in `screenshots` says why Ducky did not take the video of a test. A `screen` proof that has only this video shows nothing.",
   "`not checked` has no proof, and its `why` says why nobody could check it. What only the owner can try is `not checked` with this reason, and goes in `toTry`.",
   "Ducky refuses merge while a criterion does not work, or while one is not checked without a `why`. While `canAsk` is there, ask for a missing proof that can change your answer. After that, a reason is enough. A missing proof is never a reason to ask the owner.",
   "A criterion that nobody can see in the code, CI, a screenshot or another report needs more than the proof of the author, which has `alone`. Without a reviewer, and without CI or in work that stays on this Mac, that proof is enough, and `decisions` says that nobody else checked it.",
@@ -336,8 +337,9 @@ function describeImages(
   head: string,
 ) {
   const record = screenshots.of(imagesKey(run))?.record;
-  if (!record || !(record.pairs.length || record.video)) return;
-  const { commit, note, pairs, video } = record;
+  if (!record || !(record.pairs.length || record.video || record.noVideo))
+    return;
+  const { commit, note, noVideo, pairs, video } = record;
   const at = (image?: Screenshot) =>
     image && address() + imagesPath + image.src.split("/").at(-1);
   return {
@@ -346,6 +348,7 @@ function describeImages(
       ...{ title: video.title, seconds: video.seconds, commit: video.commit },
       note: "You cannot see it.",
     },
+    noVideo: noVideo?.why,
     pairs: pairs.map(({ before, after, ...pair }) => ({
       ...pair,
       ...{ before: at(before), after: at(after) },
@@ -362,7 +365,9 @@ export async function showImage(
   if (!waitingFor(ducky, key) || !(await wasAlive(ducky, key))) return over();
   const run = waitingFor(ducky, key)?.run;
   const image = ducky.screenshots.image(id);
-  return run && image?.url === imagesKey(run).toLowerCase()
+  return run &&
+    image?.url === imagesKey(run).toLowerCase() &&
+    !image.type.startsWith("video/")
     ? image
     : refuse(404, "This check has no such image.");
 }

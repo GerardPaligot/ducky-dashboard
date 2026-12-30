@@ -8,6 +8,9 @@
 .reports details > .inline-action {
   padding: 0;
 }
+.reports details > .inline-action {
+  margin-top: 8px;
+}
 .proof-about {
   flex: 1;
   min-width: 60%;
@@ -17,16 +20,6 @@
 }
 .proof-list dl {
   margin-block: 8px 0;
-  padding-left: 10px;
-  border-left: 2px solid var(--stroke);
-  font-size: 12px;
-}
-.proof-list dt {
-  color: var(--dim);
-}
-.proof-list dd {
-  margin: 0 0 6px;
-  color: var(--mid);
 }
 .screenshots video {
   display: block;

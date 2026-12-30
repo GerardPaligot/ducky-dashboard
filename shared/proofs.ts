@@ -3,6 +3,7 @@
 import { type PR } from "./schema/pulls.ts";
 import { canPost, type ProfileId } from "./schema/profiles.ts";
 import {
+  mostLines,
   type CheckProof,
   type CriterionProof,
   type CriterionState,
@@ -53,6 +54,8 @@ export type ProofRow = {
   state: CriterionState;
   why?: string;
   proof?: CriterionProof | OwnProof;
+  // Whether it has a proof, also once its texts are gone.
+  hasProof?: boolean;
   from?: string;
   of?: number;
   by?: Who;
@@ -133,12 +136,14 @@ export function proofRows({ fixed = [], last, reports }: ListInput): ProofList {
         if (isSame && alone && known.alone === false) continue;
         if (isSame && works && known.state === "does not work") continue;
         rows.set(number, {
-          ...{ ...row, ...given },
+          ...{ ...row, ...given, hasProof: true },
           state: works ? "works" : "does not work",
         });
       } else if (
         !known ||
         known.state === "not checked" ||
+        // One that did not check it says nothing about a failure.
+        (!known.hasProof && state !== "not checked") ||
         (state === "not met" && known.commit !== commit)
       )
         rows.set(number, {
@@ -155,13 +160,14 @@ export function proofRows({ fixed = [], last, reports }: ListInput): ProofList {
     rows = new Map(
       given
         .filter((row) => "state" in row)
-        .map(({ from, number, of, proof, state, why, about }) => {
+        .map(({ from, number, of, proof, proven, state, why, about }) => {
           const source = proofIn(from, of);
           const own = state === "not checked" ? {} : { commit, alone: false };
           return [
             number,
             {
               ...{ number, state, why, from, of, proofs: [] },
+              hasProof: !!(from || proof || proven),
               about: before.get(number)?.about ?? about,
               ...(source
                 ? {
@@ -223,9 +229,6 @@ export function proofLabel({ failed, proven, unchecked }: ProofCounts) {
 const wordsOf = (about = "") =>
   about.trim().toLowerCase().replace(/\s+/gu, " ");
 
-// The highest number that an answer can have.
-const mostLines = 100;
-
 // The line of each criterion of a new report. The same words are the same line, and never the
 // same number alone, because two bots can count the points of a task in different ways.
 export function linesFor(
@@ -240,7 +243,8 @@ export function linesFor(
     return same && lineNow(same.number, removed);
   });
   const taken = new Set(known.map((l) => l.number));
-  const numbers = new Set([...taken, ...criteria.map((c) => c.number)]);
+  const own = criteria.filter((_, i) => lines[i] === undefined);
+  const numbers = new Set([...taken, ...own.map((c) => c.number)]);
   return criteria.map(({ number }, i) => {
     const line = lines[i];
     if (line !== undefined) return line;
@@ -443,6 +447,23 @@ export function problemsOfList(
         ];
       }
       const { from, of, proof, state, why } = row;
+      const found = proofs.find((p) => p.from === from && p.of === of);
+      const fails = list.rows
+        .find((r) => r.number === number)
+        ?.proofs.some((p) => !p.works && p.commit === commit);
+      const isProvenNow = found?.works && found.commit === commit;
+      // A failing one that it names has its own problem below.
+      if (
+        fails &&
+        (state === "not checked" ||
+          (state === "works" && !isProvenNow && found?.works !== false))
+      )
+        problems.push(
+          at(
+            "state",
+            "A proof about this commit says that this criterion does not work, so its state is `does not work`. Only a proof about the same commit that says that it works can change that: take it with `from` and `of`.",
+          ),
+        );
       if (state === "not checked")
         return from || of || proof
           ? [
@@ -450,7 +471,6 @@ export function problemsOfList(
               at("state", "A criterion that is not checked has no proof."),
             ]
           : problems;
-      const found = proofs.find((p) => p.from === from && p.of === of);
       const checks = proof?.kind === "ci" ? ci : undefined;
       if (state === "works" && !from && !proof)
         problems.push(
@@ -520,4 +540,17 @@ export function whyNoMerge(rows?: readonly (SentRow | StoredRow)[]): Problem[] {
         ]
       : [];
   });
+}
+
+// The same for the list as it is now, when an answer sends none. What a bot says without a
+// proof explains no hole. Before the first proof or list there is nothing to hold it to.
+export function whyNoMergeNow({ rows }: ProofList, last?: CheckProof) {
+  if (!last && !rows.some((r) => r.proofs.length)) return [];
+  const claims: (string | undefined)[] = Object.values(unproven);
+  return whyNoMerge(
+    rows.map(({ number, state, why }) => ({
+      ...{ number, about: "", state },
+      why: claims.includes(why) ? undefined : why,
+    })),
+  );
 }

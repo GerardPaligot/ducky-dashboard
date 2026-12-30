@@ -64,7 +64,7 @@ export const ProofBeforeMerge = ({
       <span>
         <span className={tone}>{result}</span>
         {proof.commit && proof.commit !== head && (
-          <small className="waiting block">{older}</small>
+          <span className="waiting block text-xs">{older}</span>
         )}
       </span>
     </div>

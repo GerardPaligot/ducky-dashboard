@@ -46,6 +46,8 @@ export const screenshots = z.object({
   // The most important first. Empty when Ducky could take none.
   pairs: z.array(screenshotPair),
   video: video.optional(),
+  // Why Ducky did not take the last video that a test left, and which test.
+  noVideo: z.object({ from: text, why: text }).optional(),
   // What Ducky left out, and why.
   note: text.optional(),
 });

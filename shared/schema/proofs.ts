@@ -85,7 +85,11 @@ const ownProof = z.discriminatedUnion("kind", [
 
 export type OwnProof = z.infer<typeof ownProof>;
 
-const number = z.int().min(1).max(100);
+// The highest number of a line, and so the most lines of one list. An answer needs a row for
+// each one.
+export const mostLines = 100;
+
+const number = z.int().min(1).max(mostLines);
 
 const state = z.enum(["works", "does not work", "not checked"]);
 
@@ -105,7 +109,7 @@ const repeatedRow = z.strictObject({ number, sameAs: number });
 export const sentRows = z
   .array(z.union([criterionRow, repeatedRow]))
   .min(1)
-  .max(60);
+  .max(mostLines);
 
 export type SentRow = z.infer<typeof sentRows>[number];
 
@@ -123,6 +127,8 @@ export const checkProof = z.object({
       z.object({
         ...criterionRow.shape,
         ...{ number: z.number(), about: z.string().optional() },
+        // It had a proof of the final check, whose texts are gone.
+        proven: z.literal(true).optional(),
       }),
     ]),
   ),

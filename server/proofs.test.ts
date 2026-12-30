@@ -467,6 +467,48 @@ test("In the conversation, only the button merges what does not work", async (t)
   }
 });
 
+test("In the conversation, a merge is held to the list as it is now", async (t) => {
+  const w = await team(t);
+  await w.takes([says(1, "The order", "not met")]);
+  await w.checks();
+  // This check gave no list.
+  await answer(w, { ...question, proof: undefined });
+  await w.observe();
+  const bare = { ...verdictOf(w, merge), proof: undefined };
+  const refused = await changes(w, bare);
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /A criterion does not work/);
+  assert.match(refused.body.problems[0].problem, /^Criterion 1 does not work/);
+  // Its own list cannot hide the failure.
+  const hidden = { ...bare, proof: [row(1)] };
+  assert.deepEqual(at((await changes(w, hidden)).body), ["proof.0.state"]);
+});
+
+test("A list never has more lines than an answer can have", async (t) => {
+  const w = await team(t);
+  const many = (words: string, count = 50) =>
+    Array.from({ length: count }, (_, i) =>
+      says(i + 1, `${words} ${i}`, "not checked"),
+    );
+  await w.takes(many("First", 60));
+  const { body, status } = await w.report(many("Second"), w.reviewers[1]);
+  assert.equal(status, 400);
+  assert.deepEqual(at(body), ["report.criteria"]);
+  assert.match(body.problems[0].problem, /at most 100 criteria/);
+  // It gets the lines that it can copy.
+  assert.ok(body.how.rules.some((r: string) => r.includes("First 59")));
+  await w.takes(many("Second", 40), w.reviewers[1]);
+  await w.checks();
+  const lines = await w.lines();
+  assert.equal(lines.length, 100);
+  const { status: taken } = await w.merges(
+    lines.map(({ about, number }: SentRow & { about: string }) => ({
+      ...{ number, about, state: "not checked", why: "No time." },
+    })),
+  );
+  assert.equal(taken, 200);
+});
+
 test("In the conversation, sending the work back needs no list", async (t) => {
   const w = await team(t, { review: [uuid(5)], tests: false });
   await w.checks();
@@ -501,7 +543,7 @@ test("A bot of a review in Ducky gives its proofs beside its findings", async (t
 
 test("After 90 days, the numbers stay and the texts are gone", async (t) => {
   const w = await team(t);
-  await w.takes([says(1, "The order"), says(2, "The name", "not met")]);
+  await w.takes([says(1, "The order"), says(2, "The name", "met", undefined)]);
   await w.checks();
   const from = w.reviewers[0];
   await answer(w, {
@@ -519,7 +561,7 @@ test("After 90 days, the numbers stay and the texts are gone", async (t) => {
   const { body } = await w.get(`workflows/${w.request.requestId}/findings`);
   assert.deepEqual(body.proof.rows, [
     { number: 1, state: "works", from, of: 1 },
-    { number: 2, state: "works" },
+    { number: 2, state: "works", proven: true },
   ]);
   const report = body.reports.find((r: { id: string }) => r.id === from);
   assert.equal(report.criteria, undefined);
