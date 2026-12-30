@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { proveDemo } from "./lib/demo.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
+import { pullMerged } from "../shared/workflows-words.ts";
 import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
+import { answerProject } from "./lib/server.mjs";
 import { viewsOf } from "./lib/views.mjs";
 
 const address = (project, number) =>
@@ -109,7 +111,11 @@ await proveDemo(async (demo) => {
     await resize();
     await later(goal.getByText(/^The bot has your words/), { within: 20_000 });
     await later(goal.getByText(/rain of this week/), { within: 20_000 });
-    await goal.getByText(/Changed/).waitFor();
+    const changedAt = goal.getByText(/· Changed/);
+    await changedAt.waitFor();
+    // It stays in the sentence of the goal.
+    const flow = await changedAt.evaluate((el) => getComputedStyle(el).display);
+    assert.equal(flow, "inline");
     await button("Not what I meant").waitFor();
     // Its card still says where the code is, and nothing asks the owner.
     await now.getByText("Writing the code", { exact: true }).waitFor();
@@ -120,4 +126,57 @@ await proveDemo(async (demo) => {
     await said.getByText(/shows if it rains today/).waitFor();
     if (size === "computer") await views("history");
   }
+});
+
+// Outside the demo: the code is merged while the owner writes what they meant.
+await prove(async (tools) => {
+  const { page, base, dialog, button, openLine } = tools;
+  const { projectId, scoped, synthetic } = await answerProject(page);
+  const id = crypto.randomUUID();
+  const at = new Date().toISOString();
+  const launch = {
+    ...{ requestId: id, projectId, taskId: "123", workspaceId: "demo" },
+    ...{ profile: "auto", provider: "codex", orchestrator: "paseo" },
+    ...{ createdAt: at, status: "started" },
+  };
+  const said = { goal: "A reader keeps their place.", excluded: "The rest." };
+  const goals = [
+    {
+      ...{ id, projectId, taskId: "123", corrections: [], open: true },
+      goals: [{ at, ...said, check: "I read the position." }],
+    },
+  ];
+  Object.assign(synthetic, { goals, assignments: [launch] });
+  Object.assign(scoped, { assignments: [launch] });
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  const goal = dialog.getByRole("region", { name: "Goal", exact: true });
+  await button("Not what I meant").click();
+  await goal.getByRole("textbox", { name: "What you meant" }).fill(words);
+  const { url } = scoped.prs[0];
+  const workflows = {
+    saved: [],
+    runs: [
+      {
+        ...{ id, projectId, taskId: "123", title: "Example task" },
+        ...{ createdAt: at, botId: synthetic.bots[0].id },
+        pull: { number: 42, url },
+        state: { kind: "stopped", step: "code", reason: pullMerged, at },
+        steps: [{ id: "code", by: synthetic.bots[0].id, requestId: id }],
+      },
+    ],
+  };
+  Object.assign(synthetic, { workflows });
+  Object.assign(scoped, { workflows });
+  await later(goal, { within: 20_000, state: "detached" });
+  const texts = (await openLine("Decisions")).getByRole("region", {
+    name: "Text that was not sent",
+  });
+  await texts.getByText(words, { exact: true }).waitFor();
+  await texts.getByRole("button", { name: "Copy" }).waitFor();
+  await texts.getByRole("button", { name: "Remove" }).click();
+  await texts.waitFor({ state: "detached" });
+  const kept = await page.evaluate(() =>
+    Object.keys(sessionStorage).filter((k) => /goal/.test(k)),
+  );
+  assert.deepEqual(kept, []);
 });

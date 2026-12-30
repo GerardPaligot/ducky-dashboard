@@ -359,9 +359,9 @@ What needs you comes before what goes on. When several things need you, the card
 
 ### Read what the bot understood
 
-For a task without an approved design, the bot that writes the code first says what it understood, in its own words. The task shows it under the card as **Goal**, beside the name of the bot. Select it to read **Not included** and **How it will know**. The bot does not wait for you, and Ducky does not notify you. If the bot said nothing, the task shows nothing about it, and the work goes on. A goal is not a proof: the final check still compares the work with the task.
+For a task without an approved design, an agent that starts with **Write the code** first says what it understood, in its own words. The task shows it under the card as **Goal**, beside the name of the bot. Select it to read **Not included** and **How it will know**. The bot does not wait for you, and Ducky does not notify you. If the bot said nothing, the task shows nothing about it, and the work goes on. A goal is not a proof: the final check still compares the work with the task.
 
-If the bot understood something else, choose **Not what I meant**, write what you meant and choose **Send to the bot**. A bot that still works gets your words at the end of its turn, and the task says that they wait. The workflow stays at the code until then. The bot then says its goal again, and the task shows the last one with **Changed**. You can correct it only while the task is at its code. If the bot cannot get your words, the workflow stops and says why. After the merge, **History** still has each goal and what you answered.
+If the bot understood something else, choose **Not what I meant**, write what you meant and choose **Send to the bot**. A bot that still works gets your words at the end of its turn, and the task says that they wait. The workflow stays at the code until then. The bot then says its goal again, and the task shows the last one with **Changed**. If it keeps the same goal, the task shows **Said again**. You can correct it only while the task is at its code, and without a workflow only while the bot works. If the bot cannot get your words, the task says why, and its workflow stops. After the merge, **History** still has the last 20 goals of each bot and what you answered, until 90 days after the start of the bot.
 
 ### Open a line
 

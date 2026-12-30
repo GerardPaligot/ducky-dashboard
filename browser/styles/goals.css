@@ -10,6 +10,9 @@
   gap: 2px 8px;
   overflow-wrap: anywhere;
 }
+.task-goal summary:hover {
+  background: var(--hover);
+}
 .task-goal summary::-webkit-details-marker {
   display: none;
 }
@@ -31,6 +34,13 @@
 .task-goal small {
   color: var(--dim);
 }
+.popup .task-goal summary small {
+  display: inline;
+}
+.popup .task-goal label {
+  margin-top: 10px;
+  font-weight: 500;
+}
 .task-goal .now-buttons {
   margin-bottom: 4px;
 }
@@ -44,6 +54,9 @@
 :is(.task-goal, .design-history) dd {
   margin: 0 0 6px;
   overflow-wrap: anywhere;
+}
+.design-history dd {
+  color: var(--mid);
 }
 .task-goal textarea {
   width: 100%;

@@ -155,6 +155,11 @@ function DecisionsLine({ drafts, see, stage, subject }: Props) {
           remove={(draft) => drafts.remove(asker, draft)}
         />
       ))}
+      <Unsent
+        about="You wrote it about a goal of the bot."
+        drafts={drafts.leftGoals(subject)}
+        remove={({ check }) => drafts.writeGoal(check, { text: "" })}
+      />
       {completion && (
         <>
           {[completion, ...earlier].map((ended) => (

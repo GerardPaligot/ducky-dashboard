@@ -99,9 +99,11 @@ export function TaskScreen({
 
   // Reads all the lists, so a key in the field of the card must not do it again.
   const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
-  const unsent = askersOf(sent.now, about).some(
-    (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
-  );
+  const unsent =
+    drafts.leftGoals(about).length > 0 ||
+    askersOf(sent.now, about).some(
+      (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
+    );
   const live = useMemo(
     () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
     [about, chosen, sent, unsent],
@@ -226,7 +228,11 @@ export function TaskScreen({
         />
       </div>
       {live.subject.goal && (
-        <Goal key={live.subject.goal.id} goal={live.subject.goal} />
+        <Goal
+          key={live.subject.goal.id}
+          goal={live.subject.goal}
+          drafts={drafts}
+        />
       )}
       <div className="task-lines">
         {lineChange.error && (

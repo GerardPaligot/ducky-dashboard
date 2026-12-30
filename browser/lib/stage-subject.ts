@@ -110,7 +110,7 @@ export function subjectOf(
     ...{ busy: from.busy, project: from.project, talk },
     talker: talk && overview.agents.find((a) => a.id === talk.agentId),
     design,
-    goal: taskId && !isPast ? goalIn(taskId, overview) : undefined,
+    goal: taskId && !isPast ? goalOf(taskId, overview) : undefined,
     goals: (overview.goals ?? [])
       .filter((g) => g.taskId === taskId)
       .toReversed(),
@@ -131,19 +131,6 @@ export function subjectOf(
         !plans.some((p) => p.id === a.requestId),
     ),
   };
-}
-
-// Without a workflow, only its turn says that the bot still writes the code.
-function goalIn(taskId: string, overview: Snapshot) {
-  const goal = goalOf(taskId, overview);
-  if (!goal?.open) return goal;
-  const { agents, assignments, workflows } = overview;
-  const launch = assignments?.find((a) => a.requestId === goal.id);
-  const agent = agents.find((a) => a.id === launch?.agentId);
-  const open =
-    !!workflows?.runs?.some((r) => r.id === goal.id) ||
-    ["running", "waiting"].includes(agent?.status ?? "");
-  return { ...goal, open };
 }
 
 // Its pull request is merged, or its work stays on this Mac and is done.

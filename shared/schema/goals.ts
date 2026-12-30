@@ -40,6 +40,8 @@ const correction = z.object({
   text,
   // Why the bot does not have it yet.
   waits: text.optional(),
+  // When the bot got it.
+  given: z.iso.datetime().optional(),
   // Why the bot never got it.
   failed: text.optional(),
 });

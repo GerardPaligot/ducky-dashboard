@@ -1,11 +1,10 @@
 import { ChevronRight, Send } from "lucide-react";
-import { useState } from "react";
-import { lastGoal } from "../../shared/goals.ts";
+import { isAnswered, lastGoal, sameGoal } from "../../shared/goals.ts";
 import {
   type Goal as Said,
   type ShownGoal,
 } from "../../shared/schema/goals.ts";
-import { stored } from "../lib/connection.ts";
+import { type Drafts, type GoalDraft } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCorrection } from "../lib/goals.ts";
 import { goalEvents } from "../lib/stage-line-history.ts";
@@ -28,10 +27,7 @@ const Rest = ({ goal: { check, excluded } }: { goal: Said }) => (
 function Answered({ goal }: { goal: ShownGoal }) {
   const last = goal.corrections.at(-1);
   if (last?.failed) return <p className="failed">{last.failed}</p>;
-  // A goal that the bot says before it has the words does not answer them.
-  const isAnswered =
-    !last?.waits && last && Date.parse(last.at) < Date.parse(lastGoal(goal).at);
-  if (!last || isAnswered) return null;
+  if (!last || isAnswered(goal)) return null;
   return last.waits ? (
     <p className="waiting">
       The bot does not have your words yet. {last.waits}
@@ -41,26 +37,17 @@ function Answered({ goal }: { goal: ShownGoal }) {
   );
 }
 
-// This tab keeps the words with the goal that they answer.
-type Draft = { at?: string; text: string };
-
 // What the bot that writes the code understood. It never says that this is right.
-export function Goal({ goal }: { goal: ShownGoal }) {
+export function Goal({ drafts, goal }: { drafts: Drafts; goal: ShownGoal }) {
   const { data } = useDucky();
-  const kept = stored("goal." + goal.id);
-  // The goal that the owner answers, and the words. Without them, the field is closed.
-  const [{ at: answered, text: draft }, setDraft] = useState<Draft>(() =>
-    JSON.parse(sessionStorage.getItem(kept) ?? '{"text":""}'),
-  );
+  // The goal that the owner answers, and the words.
+  const { at: answered, text: draft } = drafts.ofGoal(goal.id);
   const area = useKeptFocus<HTMLElement>(answered ? "textarea" : ".goal-title");
-  const keep = (next: Draft) => {
-    setDraft(next);
-    if (next.text.trim()) sessionStorage.setItem(kept, JSON.stringify(next));
-    else sessionStorage.removeItem(kept);
-  };
+  const keep = (next: GoalDraft) => drafts.writeGoal(goal.id, next);
   const close = () => keep({ text: "" });
   const { busy, correct, error } = useCorrection({ done: close });
   const last = lastGoal(goal);
+  const before = goal.goals.at(-2);
   const launch = data.assignments?.find((a) => a.requestId === goal.id);
   const bot = data.bots?.find((b) => b.id === launch?.botId);
   const text = draft.trim();
@@ -78,8 +65,12 @@ export function Goal({ goal }: { goal: ShownGoal }) {
           {bot && <BotTag bot={bot} />}
           <span>
             <b>Goal:</b> {last.goal}
-            {goal.goals.length > 1 && (
-              <small> · Changed {since(last.at)}</small>
+            {before && (
+              <small>
+                {" "}
+                · {sameGoal(before, last) ? "Said again" : "Changed"}{" "}
+                {since(last.at)}
+              </small>
             )}
           </span>
         </summary>

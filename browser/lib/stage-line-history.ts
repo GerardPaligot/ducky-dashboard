@@ -1,3 +1,4 @@
+import { sameGoal } from "../../shared/goals.ts";
 import { designEvents } from "./designs.ts";
 import { type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
@@ -12,7 +13,11 @@ export const goalEvents = ({ goals }: Pick<Subject, "goals">) =>
     .flatMap(({ corrections, goals: said, id }) => [
       ...said.map((goal, i) => ({
         ...{ at: goal.at, key: id + " goal " + i, goal },
-        label: i ? "The bot changed its goal" : "The bot said its goal",
+        label: !i
+          ? "The bot said its goal"
+          : sameGoal(goal, said[i - 1])
+            ? "The bot said the same goal again"
+            : "The bot changed its goal",
       })),
       ...corrections.map(({ at, failed, text }, i) => ({
         ...{ at, key: id + " correction " + i, goal: undefined, text },

@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { endPath, judgePath } from "../shared/completions.ts";
+import { isAnswered } from "../shared/goals.ts";
 import { completion } from "../shared/schema/completions.ts";
 import { finished, investigating, judges } from "./completions.fixture.ts";
 import { studio } from "./designs.fixture.ts";
@@ -144,8 +145,8 @@ test("A correction waits for a busy bot, reaches it once, and gets a new goal", 
   shown = (await e.goal())!;
   assert.equal(shown.goals.at(-1)!.goal, other.goal);
   assert.deepEqual(
-    shown.corrections.map(({ at: _, ...c }) => c),
-    [{ text: meant }],
+    shown.corrections.map(({ at: _, given, ...c }) => [!!given, c]),
+    [[true, { text: meant }]],
   );
   await e.look();
   assert.equal(e.prompts().length, 1);
@@ -406,10 +407,12 @@ test("Without a workflow, a corrected bot still says how the task ended", async 
   await e.look();
   const key = keyOf(e.given());
   assert.equal(e.prompts().length, 1);
+  assert.equal((await e.goal())!.open, true);
   e.end(e.author);
   e.pass(5);
   await e.look();
   // It ended, so nothing says that it still writes the code.
+  assert.equal((await e.goal())!.open, false);
   assert.equal((await e.correct("Not this.")).status, 409);
   e.set(e.author, { status: "running" });
   assert.equal((await e.say(finished, key)).status, 200);
@@ -442,4 +445,47 @@ test("A goal that comes before the words of the owner does not answer them", asy
   const { corrections, goals, open } = (await e.goal())!;
   assert.deepEqual([goals.length, open], [2, false]);
   assert.ok(corrections[0].waits);
+  // Also once the bot has them, until it says its goal again.
+  e.pass(1);
+  e.end(e.author);
+  await e.look();
+  const later = (await e.goal())!;
+  assert.equal(isAnswered(later), false);
+  e.pass(1);
+  assert.equal((await e.say(other)).status, 200);
+  assert.equal(isAnswered((await e.goal())!), true);
+});
+
+const corrected = async (e: Coding) => {
+  await e.say(said);
+  e.pass(1);
+  assert.equal((await e.correct()).status, 200);
+  e.pass(1);
+  e.end(e.author);
+  await e.look();
+  assert.equal(e.prompts().length, 1);
+  e.pass(1);
+};
+
+test("The same goal after a correction is the answer of the bot, once", async (t) => {
+  const e = await coding(t);
+  await corrected(e);
+  assert.equal(isAnswered((await e.goal())!), false);
+  await e.say(said);
+  await e.say(said);
+  const shown = (await e.goal())!;
+  assert.equal(shown.goals.length, 2);
+  assert.equal(isAnswered(shown), true);
+});
+
+test("The same words about a newer goal are another correction", async (t) => {
+  const e = await coding(t);
+  await corrected(e);
+  await e.say(other);
+  e.pass(1);
+  assert.equal((await e.correct()).status, 200);
+  assert.equal((await e.goal())!.corrections.length, 2);
+  e.end(e.author);
+  await e.look();
+  assert.equal(e.prompts().length, 2);
 });

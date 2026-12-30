@@ -33,7 +33,17 @@ export const afterCorrection =
 export const sameGoal = (a: Omit<Goal, "at">, b: Omit<Goal, "at">) =>
   a.goal === b.goal && a.excluded === b.excluded && a.check === b.check;
 
+// A goal that the bot said before it had the words does not answer them.
+export const isAfter = ({ at }: Pick<Goal, "at">, given: string) =>
+  Date.parse(at) >= Date.parse(given);
+
 export const lastGoal = ({ goals }: Pick<ShownGoal, "goals">) => goals.at(-1)!;
+
+// Whether the bot said its goal again since it got the last words of the owner.
+export function isAnswered(goal: Pick<ShownGoal, "corrections" | "goals">) {
+  const given = goal.corrections.at(-1)?.given;
+  return !!given && isAfter(lastGoal(goal), given);
+}
 
 // The one of the last bot that writes the code of this task. An earlier one says nothing about
 // what the last one does.

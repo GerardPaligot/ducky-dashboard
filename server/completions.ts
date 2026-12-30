@@ -378,11 +378,10 @@ export function showCompletions(
   { agents }: Pick<Catalog, "agents">,
   visible: Pick<DuckyProject, "id">[],
   tasks: Task[],
+  recent: Completion[],
 ): ShownCompletion[] {
   const ids = new Set(visible.map((p) => p.id));
-  const all = completions
-    .since(new Date(Date.now() - keptFor).toISOString())
-    .filter((c) => ids.has(c.projectId));
+  const all = recent.filter((c) => ids.has(c.projectId));
   // A design has its own page.
   const designed = new Set(designs.all().map((d) => d.id));
   const newest = new Map<string, Assignment>();
@@ -1277,12 +1276,10 @@ export function createCompletions(
     holds(id: string, { agents }: Catalog) {
       const value = completions.get(id);
       if (!value?.events.length || isOver(value)) return false;
+      if (!isCorrecting(value)) return true;
       // An agent that asks inside its turn needs its answer before it can get a correction.
       const { agentId } = projects.assignment(id) ?? {};
-      return !(
-        isCorrecting(value) &&
-        agents.find((a) => a.id === agentId)?.status === "waiting"
-      );
+      return agents.find((a) => a.id === agentId)?.status !== "waiting";
     },
     advance: goOn,
     look,

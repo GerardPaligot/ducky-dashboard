@@ -32,7 +32,9 @@ export const goals: Route[] = [
       setTimeout(() => {
         update(value.id, (g) => ({
           ...g,
-          corrections: g.corrections.map(({ at, text }) => ({ at, text })),
+          corrections: g.corrections.map(({ at, given = ago(0), text }) => ({
+            ...{ at, given, text },
+          })),
         }));
         setTimeout(
           () =>
