@@ -27,6 +27,7 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { Goal } from "./Goal.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
+import { OwnCorrections } from "./OwnCorrections.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
 const partNames: Record<PartId, string> = {
@@ -57,6 +58,10 @@ const Path = ({ path }: { path: Part[] }) => (
     ))}
   </ol>
 );
+
+// How much was said in it, because each message can have new words of the owner.
+const saidIn = (parts: { events: unknown[] }[]) =>
+  parts.reduce((sum, { events }) => sum + events.length, 0);
 
 // The same screen for a task, a workflow and a design, wherever it opens: where the work
 // is, what to do now, and one line for each other part.
@@ -174,6 +179,21 @@ export function TaskScreen({
     };
   });
 
+  const runs = (live.subject.overview.workflows?.runs ?? []).filter((r) =>
+    about.taskId ? r.taskId === about.taskId : r.id === about.run?.id,
+  );
+  const { completion, design, earlier } = live.subject;
+  const results = [completion ?? [], earlier].flat();
+  // A design has its launch before its workflow, and a task without a pull request can have
+  // no workflow.
+  const works = [
+    ...new Set(
+      [
+        ...[...runs, ...results].map((x) => x.id),
+        design?.builder.requestId ?? [],
+      ].flat(),
+    ),
+  ];
   const parts = { project, source, planning, drafts };
   const isField = ({ target }: FocusEvent) =>
     target instanceof HTMLTextAreaElement;
@@ -257,6 +277,20 @@ export function TaskScreen({
           />
         ))}
       </div>
+      {project && works.length > 0 && (
+        <OwnCorrections
+          projectId={project.id}
+          works={works}
+          stamp={[
+            ...runs.map(({ blocks = [], checks = [] }) =>
+              saidIn([...blocks, ...checks]),
+            ),
+            saidIn(results),
+            design?.builder.requestId,
+            design?.state.kind,
+          ].join()}
+        />
+      )}
     </div>
   );
 }

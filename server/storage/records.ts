@@ -10,7 +10,12 @@ export const recordOf = (row: Row): unknown =>
 // parses them again, because an older release can have written them.
 export function recordsIn<T extends { id: string; projectId: string }>(
   db: DatabaseSync,
-  name: "lessons" | "compassProposals" | "compassTests",
+  name:
+    | "lessons"
+    | "compassProposals"
+    | "compassTests"
+    | "gardenLooks"
+    | "gardenCleanups",
   schema: z.ZodType<T>,
 ) {
   const parse = (row: Row) => schema.parse(recordOf(row));

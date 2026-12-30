@@ -20,6 +20,7 @@ import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
 import * as judged from "./data/results.ts";
 import * as learned from "./data/lessons.ts";
+import * as looked from "./data/garden.ts";
 import * as alone from "./data/alone.ts";
 import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
@@ -79,6 +80,7 @@ let data = team.withFollowers({
     ...largest.bots,
     ...judged.bots,
     ...learned.bots,
+    ...looked.bots,
     ...team.bots,
     ...songs.bots,
     ...parted.bots,
@@ -86,6 +88,7 @@ let data = team.withFollowers({
   ],
   completions: ended.completions,
   errors: {},
+  garden: { looks: [looked.look], cleanups: looked.cleanups, starts: [] },
   goals: plants.goals,
   health,
   lessons: { list: learned.lessons, weekly: [] },

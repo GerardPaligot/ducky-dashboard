@@ -21,6 +21,7 @@ import {
   works,
   type Work,
 } from "../data/costs.ts";
+import { works as looked } from "../data/garden.ts";
 import { works as learned } from "../data/lessons.ts";
 import { works as recorded } from "../data/results.ts";
 import { type Route } from "../route.ts";
@@ -73,7 +74,14 @@ function talks(): Work[] {
 
 function all(projectId: string) {
   const known = new Set<string>();
-  return [...launched(), ...works, ...recorded, ...learned, ...talks()]
+  return [
+    ...launched(),
+    ...works,
+    ...recorded,
+    ...learned,
+    ...looked,
+    ...talks(),
+  ]
     .filter((w) => w.projectId === projectId)
     .map((work) => {
       const isFirst = !known.has(work.agentId);

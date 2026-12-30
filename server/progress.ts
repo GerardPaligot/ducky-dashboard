@@ -242,10 +242,14 @@ export function createProgress(
   {
     bugTests,
     compass,
+    garden,
     lessons,
     progress,
     projects,
-  }: Pick<Stores, "bugTests" | "compass" | "lessons" | "progress" | "projects">,
+  }: Pick<
+    Stores,
+    "bugTests" | "compass" | "garden" | "lessons" | "progress" | "projects"
+  >,
 ) {
   // Whether Ducky needs nothing more of an agent of a test on known bugs.
   const hasTested = (id: string) =>
@@ -259,6 +263,8 @@ export function createProgress(
     switch (profile) {
       case "lesson-finder":
         return !!lessons.get(requestId)?.read;
+      case "cleanup-finder":
+        return !!garden.looks.get(requestId)?.read;
       case "compass-finder":
         return ["proposed", "empty", "applied", "closed"].includes(
           compass.proposals.get(requestId)?.state.kind ?? "",
