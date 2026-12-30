@@ -1,5 +1,5 @@
 import { type Provider } from "../../shared/schema/tools.ts";
-import { NotStarted } from "./index.ts";
+import { NotStarted } from "../refusal.ts";
 
 // A tool that an orchestrator can start now.
 export type FoundTool = {

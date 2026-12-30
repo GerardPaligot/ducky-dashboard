@@ -22,12 +22,14 @@ import { taskReferences } from "../../shared/tasks.ts";
 import { type Address } from "../../shared/unavailable.ts";
 import { expandHome } from "../config.ts";
 import { type Git, type Worktrees } from "../git.ts";
-import { Refusal } from "../refusal.ts";
+import { NotStarted } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
 import { explain, type FailureLog } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
 import { createMemory, remember, type Memory } from "./memory.ts";
 import { type FoundTool } from "./tools.ts";
+
+export { NotStarted };
 
 export const execute = promisify(execFile);
 
@@ -117,16 +119,6 @@ export type FoundRecord = (AgentRecord | { agentId: string; unread: true }) & {
   // The agent that started it in this tool.
   parentId?: string;
 };
-
-// Thrown while no agent has received anything, so the request may be sent again.
-// `temporary` when the same request can work later without a change.
-export class NotStarted extends Refusal {
-  readonly temporary: boolean;
-  constructor(message = "", temporary = false) {
-    super(409, message);
-    this.temporary = temporary;
-  }
-}
 
 // A question that an agent asked inside its turn, where it waits for the answer.
 export type Asking = {
