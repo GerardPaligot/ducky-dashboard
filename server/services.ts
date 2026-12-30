@@ -3,7 +3,7 @@ import { type CompassNames } from "../shared/launch-compass.ts";
 import { type BranchName } from "../shared/schema/branches.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Git } from "./git.ts";
-import { type Orchestrator } from "./orchestrators/index.ts";
+import { type GuardedTool } from "./orchestrators/guarded.ts";
 import { type Send } from "./push.ts";
 import { type Records } from "./records.ts";
 import { type FailureLog } from "./sources/problems.ts";
@@ -15,7 +15,7 @@ import { type Updates } from "./updates.ts";
 // What Ducky needs from outside. Tests replace a part of it.
 export interface Services extends Sources {
   git: Git;
-  orchestrators: Orchestrator[];
+  orchestrators: GuardedTool[];
   dbPath?: string;
   // The folder where the owner browses. Tests give a temporary one.
   home: string;
@@ -46,6 +46,8 @@ export interface Services extends Sources {
     task: { projectId: string; taskId: string },
     digest: string,
   ) => string | undefined;
+  // Why only a click of the owner merges the work of these tasks. The context adds it.
+  whyClick?: (taskIds: string[]) => Promise<string | undefined>;
 }
 
 export type Projects = ReturnType<typeof openProjects>;

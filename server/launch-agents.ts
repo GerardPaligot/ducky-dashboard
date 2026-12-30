@@ -12,11 +12,8 @@ import { providerOf } from "../shared/tool-names.ts";
 import { expandHome } from "./config.ts";
 import { hashOf } from "./leads.ts";
 import { uncheckedTools } from "./messages.ts";
-import {
-  describeAgents,
-  type Catalog,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
+import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { ownerOf } from "./publish.ts";
 import { type Projects, type Services } from "./services.ts";
 import { busy } from "./worktrees.ts";
@@ -24,7 +21,7 @@ import { busy } from "./worktrees.ts";
 // Before the start, in a tool that cannot name an agent with it. Ducky stores no title,
 // so it keeps only a hash of the name.
 export function expectName(
-  { namesAtStart }: Orchestrator,
+  { namesAtStart }: ToolReads,
   projects: Projects,
   requestId: string,
   name: string,
@@ -35,7 +32,7 @@ export function expectName(
 // Names an agent that just started, in the same tools. Nothing else depends on it, so
 // after a failure the page only says that the name was not set.
 export async function nameAgent(
-  { namesAtStart, rename }: Orchestrator,
+  { namesAtStart, rename }: ToolReads,
   projects: Projects,
   {
     requestId,

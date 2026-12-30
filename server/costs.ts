@@ -26,7 +26,7 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Found } from "./activity.ts";
-import { type Orchestrator } from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
 import { type ReadState, type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
@@ -327,7 +327,7 @@ export function createCosts(
     return spent;
   }
 
-  async function recordsOf(tool: Orchestrator, agentIds: string[]) {
+  async function recordsOf(tool: ToolReads, agentIds: string[]) {
     const name = orchestratorNames[tool.id];
     const start = Date.now();
     try {

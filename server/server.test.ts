@@ -1541,7 +1541,6 @@ test("A Guardian reviews a PR from a fork with comments, and does nothing else o
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
   const comments = await fakeServices.readCommenter("example/tools");
-  const detail = await f.get("projects/" + project.id);
   const launch = async (
     profile: LaunchRequest["profile"],
     change: Partial<LaunchRequest> = {},
@@ -1552,6 +1551,7 @@ test("A Guardian reviews a PR from a fork with comments, and does nothing else o
       ...{ profile, prNumber: 7, instructions: "" },
       ...{ revision: f.toolsPR.headRefOid, ...change },
     };
+    const detail = await f.get("projects/" + project.id);
     const prompt = launchPrompt(request, detail);
     const answer = await f.send("launch", { ...request, prompt });
     return { status: answer.status, body: await answer.json(), prompt };

@@ -26,6 +26,7 @@ import { NotStarted } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
 import { explain, type FailureLog } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
+import type { ToolReads } from "./guarded.ts";
 import { createMemory, remember, type Memory } from "./memory.ts";
 import { type FoundTool } from "./tools.ts";
 
@@ -290,9 +291,9 @@ const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
 // The same tools for a page. One that fails keeps its last agents on the screen, and
 // is a problem only when it fails again.
 export function keepInventories(
-  tools: Orchestrator[],
+  tools: ToolReads[],
   failures?: FailureLog,
-): Orchestrator[] {
+): ToolReads[] {
   return tools.map((tool) => {
     const name = orchestratorNames[tool.id];
     let good: { value: Inventory; start: number; readAt: number } | undefined;
@@ -332,7 +333,7 @@ export function keepInventories(
 // only for reading: an action needs a fresh answer.
 export async function discover(
   git: Git,
-  orchestrators: Orchestrator[],
+  orchestrators: ToolReads[],
   enabled: () => Set<string>,
   {
     adopt,

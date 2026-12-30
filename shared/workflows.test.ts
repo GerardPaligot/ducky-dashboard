@@ -101,6 +101,7 @@ test("Each step has the prompt of its launch, with only the unknown left blank",
     },
     ...{ branch: launchBranch(request.requestId), baseRefName: "develop" },
     ...{ headRefOid: "a".repeat(40), review: "unknown" as const },
+    isCrossRepository: false,
   };
   const data = {
     ...{ agents: [], errors: {}, projects: [project], tasks: [] },

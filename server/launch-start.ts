@@ -40,11 +40,15 @@ import { type Subject } from "./launch-subject.ts";
 import { hashOf } from "./leads.ts";
 import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
 import {
+  NotConfirmed,
+  type About,
+  type GuardedTool,
+} from "./orchestrators/guarded.ts";
+import {
   cleanCheckout,
   defaultBranch,
   noDefaultBranch,
   type Catalog,
-  type Orchestrator,
   type SourceRef,
 } from "./orchestrators/index.ts";
 import { OpenedTerminal } from "./orchestrators/tools.ts";
@@ -74,7 +78,7 @@ export async function startAgent(
   { broken, data, pr, taskDigest, title }: Subject,
   checked: CheckedPrompt,
   rechecks: ReturnType<typeof createRechecks>,
-  chosen: { orchestrator: Orchestrator; ref: SourceRef; account?: string },
+  chosen: { orchestrator: GuardedTool; ref: SourceRef; account?: string },
 ) {
   const {
     services,
@@ -195,6 +199,21 @@ export async function startAgent(
       !taskId && !run?.repair && !run?.lessons && pr
         ? data.tasks.find((t) => linksTask(pr, t))
         : undefined;
+    // Every task that the agent reads, also those that only its pull request links.
+    const [first, ...more] = new Set(
+      [
+        ...[taskId, run?.taskId, linked?.id],
+        ...(pr
+          ? [
+              ...[pr.taskId, ...(pr.taskIds ?? [])],
+              ...data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+            ]
+          : []),
+      ].filter((id) => id !== undefined),
+    );
+    const about: About = first
+      ? { taskIds: [first, ...more] }
+      : { none: "It has no task: " + profile };
     const reporting =
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
@@ -357,10 +376,16 @@ export async function startAgent(
       };
       const sendIt = async () => {
         if (!blocked?.reply)
-          return orchestrator.send({ ...target, account }, input.prompt, ready);
+          return orchestrator.send(
+            { ...target, account },
+            input.prompt,
+            ready,
+            about,
+          );
         await ready();
         await orchestrator.reply!(
           ...([target.id, blocked.reply.id, blocked.reply.answers] as const),
+          about,
         );
         return { account };
       };
@@ -390,7 +415,7 @@ export async function startAgent(
         restartClock();
       };
       start = async () => ({
-        ...(await orchestrator.launchIn(handle, input, ready)),
+        ...(await orchestrator.launchIn(handle, input, ready, about)),
         workspaceId: place,
       });
     } else {
@@ -409,6 +434,7 @@ export async function startAgent(
             pass();
             restartClock();
           },
+          about,
         );
     }
     // Its images must not look like work to keep. Without this rule, the test still works.
@@ -562,11 +588,14 @@ export async function startAgent(
         ? alone("repair " + project.repository.toLowerCase(), turn)
         : turn()
   ).catch((problem) => {
-    if (problem instanceof NotStarted)
-      return error(
-        planning.planned && problem.temporary ? 502 : 409,
-        explained(services.tools, request, problem).message,
-      );
-    throw problem;
+    if (!(problem instanceof NotStarted)) throw problem;
+    const { body, status } = error(
+      planning.planned && problem.temporary ? 502 : 409,
+      explained(services.tools, request, problem).message,
+    );
+    // The page opens the text of this task.
+    const confirm =
+      problem instanceof NotConfirmed ? problem.taskId : undefined;
+    return { status, body: { ...body, ...(confirm && { confirm }) } };
   });
 }

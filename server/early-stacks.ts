@@ -613,7 +613,7 @@ export function createStacks(
                   lower ? `The code of #${lower}` : undefined,
                 ),
               );
-            await updates.send(
+            await updates.sendUpdate(
               round,
               {
                 ...{ kind: "local", step, commit: head, next },

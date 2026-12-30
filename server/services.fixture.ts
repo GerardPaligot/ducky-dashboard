@@ -12,6 +12,8 @@ export const fakeServices: Services = {
   }),
   arrived: async () => false,
   forgetTasks: () => {},
+  // Most tests are about the tasks of the project.
+  readOrigin: async () => "inside",
   readPRState: async () => "OPEN",
   readMerge: async () => ({
     title: "",

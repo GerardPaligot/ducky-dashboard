@@ -111,8 +111,10 @@ export function build(
     ...{ headRefName: branch, headRefOid: commit, baseRefName: "main" },
     ...{ head: { sha: commit, ref: branch }, base: { ref: "main" } },
     ...{ mergeable: "MERGEABLE", reviews: [] },
-    comments: talk.map((text) => ({
-      ...{ author: { login: "example-visitor" }, body: text },
+    // A text is of a stranger. Another author says who that is.
+    comments: talk.map((said) => ({
+      ...{ author: { login: "example-visitor" }, authorAssociation: "NONE" },
+      ...(typeof said === "string" ? { body: said } : said),
     })),
     files: git("diff", "--numstat", "origin/main...HEAD")
       .split("\n")

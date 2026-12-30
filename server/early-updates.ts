@@ -343,7 +343,7 @@ export function createUpdates(
     (await git.statusSince(sourceId, from, to)).map((f) => f.path);
 
   // Written before the start, so that a crash or another check cannot ask twice.
-  async function send(
+  async function sendUpdate(
     round: Round,
     { by, commit, next }: Extract<Decision, { step: "update" }>,
     // The pull request below, when it changed and is not merged yet.
@@ -455,7 +455,7 @@ export function createUpdates(
     await git.dropCommit(sourceOf(run), id).catch(() => {});
     return true;
   }
-  return { finish, moveRecords, send };
+  return { finish, moveRecords, sendUpdate };
 }
 
 // The pull request that the owner opened gets the merged code from who fixes its conflicts.

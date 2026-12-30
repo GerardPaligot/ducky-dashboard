@@ -15,6 +15,7 @@ import { StarButton } from "./components/StarButton.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { TeamQuestions } from "./components/TeamQuestions.tsx";
 import { Empty } from "./components/ui.tsx";
+import { useAskedText } from "./components/useOutside.ts";
 import { useFilter } from "./components/useFilter.tsx";
 import { useAway } from "./lib/away.ts";
 import { isHeld } from "./lib/client.ts";
@@ -278,6 +279,12 @@ export function App() {
     else if (overlay) show();
     else viewTask();
   }
+
+  // A form that starts an agent shows the text itself, so that it keeps what the owner wrote.
+  useAskedText((asked) => {
+    if (shown?.kind !== "launch" && shown?.kind !== "start")
+      show({ kind: "outside", taskId: asked, source: popup?.origin?.(shown) });
+  });
 
   // It starts again once the task is closed.
   useEffect(() => {

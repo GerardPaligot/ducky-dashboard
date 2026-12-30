@@ -20,6 +20,7 @@ import { openLessons } from "./lessons.ts";
 import { openLimits } from "./limits.ts";
 import { openLocal } from "./local.ts";
 import { openMerges } from "./merges.ts";
+import { openOutside } from "./outside.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
@@ -64,6 +65,7 @@ export function openStores(dbPath?: string) {
     limits: openLimits(path),
     local: openLocal(path),
     merges: openMerges(path),
+    outside: openOutside(path),
     plans: openPlans(path),
     progress: openProgress(path),
     projects: openProjects(path),

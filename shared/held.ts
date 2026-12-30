@@ -12,7 +12,7 @@ export function heldBy(
   { agents, prs, tasks }: Pick<Snapshot, "agents" | "prs" | "tasks">,
   overview: Pick<
     Snapshot,
-    "completions" | "designs" | "prs" | "tasks" | "workflows"
+    "completions" | "designs" | "outside" | "prs" | "tasks" | "workflows"
   >,
 ): Held {
   const isWanted = (pr: PR) =>
@@ -26,6 +26,7 @@ export function heldBy(
     ...(overview.workflows?.runs ?? []).map((run) => run.taskId),
     ...(overview.designs ?? []).map((design) => design.taskId),
     ...(overview.completions ?? []).map((ended) => ended.taskId),
+    ...(overview.outside?.asked ?? []).map((asked) => asked.taskId),
   ]);
   const about = tasks.filter(
     (task) => named.has(task.id) || known.some((pr) => linksTask(pr, task)),

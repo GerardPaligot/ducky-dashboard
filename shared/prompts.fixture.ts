@@ -60,6 +60,7 @@ export function messages(
       {
         ...{ number: 13, title: "Title", url, branch: "topic", remote },
         ...{ baseRefName: "main", headRefOid: revision, review: "unknown" },
+        isCrossRepository: false,
       },
     ],
   };

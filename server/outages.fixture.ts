@@ -1,12 +1,16 @@
-// Three scenes of `outages.test.ts`: the agents that propose something for a project.
+// For `outages.test.ts`: three scenes, with the agents that propose something for a project,
+// and what the services answer.
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
 import { compassAgentPath } from "../shared/compass.ts";
 import { gardenPath } from "../shared/garden.ts";
 import { type Bot } from "../shared/schema/bots.ts";
+import { questionOf } from "../services/github/github.fixture.ts";
+import { hub } from "../services/github/hub.fixture.ts";
 import { garden, goalsText, many, principlesText } from "./compass.fixture.ts";
 import { keyOf } from "./final.fixture.ts";
 import { cleanup, gardener } from "./garden.fixture.ts";
+import { type Read } from "./sources/run.ts";
 import {
   thread,
   uuid,
@@ -107,5 +111,63 @@ export async function inGarden(t: TestContext): Promise<Scene> {
       ["/api/tools", "/api/tools?orchestrator=paseo"],
       everything,
     ],
+  };
+}
+
+type Commented = { pullRequest: { reviewThreads: { nodes: object[] } } };
+
+// What Asana and GitHub answer about a task at work.
+export function outside({ state }: Pick<Work, "state">): Read {
+  const github = hub();
+  github.add("example/app", 3, 6);
+  const stranger = { login: "visitor" };
+  Object.assign(github.repository("example/app").issues[5], {
+    ...{ author: stranger, authorAssociation: "NONE" },
+  });
+  if (state.pull) {
+    const { branch, headRefOid, number, url } = state.pull;
+    github.open("example/app", branch, headRefOid!);
+    const [pull] = github.repository("example/app").pulls;
+    Object.assign(pull, { number, url, body: "Closes #1" });
+  }
+  const workspace = { gid: "1", name: "example" };
+  const project = { gid: "70", name: "Tasks" };
+  const task = {
+    ...{ gid: "42", name: "Task", assignee: { gid: "9" } },
+    permalink_url: "https://app.asana.com/0/70/42",
+    projects: [project],
+  };
+  const at = new Date().toISOString();
+  return async (command, args, heard) => {
+    if (questionOf(args) === "Merged") {
+      const file = { path: "a.ts", changeType: "ADDED" };
+      const files = { nodes: [{ ...file, additions: 1, deletions: 0 }] };
+      const nodes = [{ number: 3, mergedAt: at, changedFiles: 1, files }];
+      return { data: { repository: { pullRequests: { nodes } } } };
+    }
+    if (questionOf(args) === "Ended") {
+      const times = { createdAt: at, mergedAt: at, closedAt: at };
+      const nodes = [{ number: 3, ...times, mergedBy: { login: "me" } }];
+      const repository = { pullRequests: { nodes } };
+      return { data: { viewer: { login: "me" }, repository } };
+    }
+    if (command === "gh") {
+      const answer = await github.run(command, args, heard);
+      if (questionOf(args) === "Findings") {
+        const { data } = answer as { data: { repository: Commented } };
+        const comment = { fullDatabaseId: 1, createdAt: at, body: "Look. 🤖" };
+        const nodes = [{ ...comment, viewerDidAuthor: true }];
+        data.repository.pullRequest.reviewThreads.nodes = [
+          { isResolved: false, comments: { totalCount: 1, nodes } },
+        ];
+      }
+      return answer;
+    }
+    const [what, how] = args;
+    if (what === "workspaces") return { data: [workspace] };
+    if (what === "users") return { data: { gid: "9" } };
+    if (what === "typeahead") return { data: [project] };
+    const one = what === "projects" ? project : task;
+    return { data: how === "get" ? { ...one, workspace } : [one] };
   };
 }

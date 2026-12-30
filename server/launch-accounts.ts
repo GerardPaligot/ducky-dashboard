@@ -3,7 +3,7 @@ import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
-import { type Orchestrator } from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
 import { type Projects, type Services } from "./services.ts";
 
 type Failure = { status: number; body: { error: string } };
@@ -11,7 +11,7 @@ type Failure = { status: number; body: { error: string } };
 // The reason when its tool cannot start there now.
 export async function readAccounts(
   tools: Services["tools"],
-  orchestrator: Orchestrator,
+  orchestrator: ToolReads,
   provider: GlobalRequest["provider"],
 ): Promise<AccountChoices["accounts"] | Failure> {
   const ref = { orchestrator: orchestrator.id, provider };
@@ -35,7 +35,7 @@ export async function readAccounts(
 
 export async function chooseAccount(
   tools: Services["tools"],
-  orchestrator: Orchestrator,
+  orchestrator: ToolReads,
   projects: Projects,
   sourceId: string,
   request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
@@ -65,7 +65,7 @@ export async function chooseAccount(
 }
 
 export async function validateModel(
-  orchestrator: Orchestrator,
+  orchestrator: ToolReads,
   {
     provider,
     model,
