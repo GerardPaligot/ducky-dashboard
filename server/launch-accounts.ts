@@ -14,15 +14,20 @@ export async function readAccounts(
   orchestrator: Orchestrator,
   provider: GlobalRequest["provider"],
 ): Promise<AccountChoices["accounts"] | Failure> {
-  await tools?.refresh(orchestrator.id);
-  const missing = tools?.missing({ orchestrator: orchestrator.id, provider });
+  const ref = { orchestrator: orchestrator.id, provider };
+  const read = () => orchestrator.accounts(provider).catch(() => null);
+  const refreshed = tools?.refresh(orchestrator.id);
+  // Both at once when the last list has this tool. Else the list can spare the accounts.
+  const early = tools?.offers(ref) ? read() : undefined;
+  await refreshed;
+  const missing = tools?.missing(ref);
   if (missing) return { status: 409, body: { error: missing } };
-  const accounts = await orchestrator.accounts(provider).catch(() => null);
+  const accounts = await (early ?? read());
   return (
     accounts ?? {
       status: 502,
       body: {
-        error: `Ducky could not read the ${toolName({ orchestrator: orchestrator.id, provider })} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
+        error: `Ducky could not read the ${toolName(ref)} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
       },
     }
   );
@@ -34,11 +39,12 @@ export async function chooseAccount(
   projects: Projects,
   sourceId: string,
   request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
-  // A planned start tries again when the tool could not check the account.
+  // A planned start tries again when the tool is gone or could not check the account.
   planned = false,
 ): Promise<string | Failure> {
   const accounts = await readAccounts(tools, orchestrator, request.provider);
-  if (!Array.isArray(accounts)) return accounts;
+  if (!Array.isArray(accounts))
+    return planned ? { ...accounts, status: 502 } : accounts;
   const wanted = accounts.find((a) => a.id === request.account);
   if (planned && wanted?.unread)
     return {

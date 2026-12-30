@@ -33,8 +33,8 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
 The code has no list of tools. `tools` of each adapter gives what its orchestrator can start, and `server/tools.ts` keeps the answer for a minute, as `server/quotas.ts` does. The table `toolList` has the names, which `shared/tool-names.ts` gives to the server and the page, and why a tool has no chat (`NoChat`).
 
 - `missing` says at once why a tool cannot start. It says nothing when the last read failed or could not name this tool, because a silent orchestrator is not a tool that is gone.
-- A click asks `readAccounts` first, which refuses with 409. A start without a click is held in `server/slots.ts`, before the account. Its state then has `queue.tool`, and `isHeldBack` in `shared/waiting.ts` is true for it as for an account: it takes no place, and its time does not count.
-- `WithoutChat` means that nothing started. Ducky learns the problem, and the next check holds the start. **Check again** forgets it and reads the list.
+- A click asks `readAccounts` first, which refuses with 409. A start without a click is held in `server/slots.ts`, before the account. The tool can go away just after that, so `chooseAccount` then answers 502, and the start waits too. Its state then has `queue.tool`, and `isHeldBack` in `shared/waiting.ts` is true for it as for an account: it takes no place, and its time does not count.
+- `WithoutChat` means that nothing started. Ducky learns the problem, and the next check holds the start. **Check again**, on the card of the tool and below **Provider** in a form, forgets it and reads the list.
 - `OpenedTerminal` means that an agent started where Ducky cannot read it. The record stays `uncertain` with `terminal`, so the start is never repeated, and its task says where to look. It takes no place.
 - A use that starts with a skill is refused for a tool without skills (`lacksSkill` in `shared/skills.ts`).
 - A tool that is not Claude or Codex, or a model with a longer name, raises the format of the database to 31, because an older release cannot read it.

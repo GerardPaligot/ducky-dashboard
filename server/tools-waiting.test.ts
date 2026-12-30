@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { approving, plan as drawing } from "./designs.fixture.ts";
 import { usualTools } from "./services.fixture.ts";
@@ -14,9 +15,11 @@ const day = 24 * 60;
 const reason =
   "Paseo does not have Codex now. Install it or turn it on there, or choose another tool.";
 
-// Paseo has the tool "codex", or not. An error is a Paseo that says nothing about it.
-const offer = (w: Pick<World, "services">, has: boolean | Error) => {
+// Paseo has the tool "codex", or not. An error is a Paseo that says nothing about it. `slow`
+// is how long the command takes, in milliseconds.
+const offer = (w: Pick<World, "services">, has: boolean | Error, slow = 0) => {
   w.services.orchestrators.find((o) => o.id === "paseo")!.tools = async () => {
+    if (slow) await sleep(slow);
     if (has instanceof Error) throw has;
     return (await usualTools()).filter(({ id }) => has || id !== "codex");
   };
@@ -101,6 +104,32 @@ test("A start whose tool is missing keeps nobody else back, and has its rank aga
   await look(w);
   assert.ok(isStarted(w, first));
   assert.ok(!isStarted(w, younger));
+});
+
+test("A start waits when its tool goes away while the list is still being read", async (t) => {
+  const w = await start(t);
+  const request = await w.launch();
+  w.write(request);
+  await look(w);
+  w.end(w.agent(request.requestId));
+  w.openPull(request);
+  const planned = await plan(w, "before");
+  w.end("before");
+  const started = w.state.started.length;
+  // The places are given with the list of before.
+  offer(w, false, 200);
+  await look(w);
+  for (const one of [request, planned])
+    assert.equal((await waitOf(w, one)).note, reason);
+  await look(w);
+  for (const one of [request, planned])
+    assert.equal((await waitOf(w, one)).queue!.tool!.provider, "codex");
+  assert.equal(w.state.started.length, started);
+  offer(w, true);
+  await look(w);
+  await look(w);
+  assert.ok(isStarted(w, planned));
+  assert.ok(isStarted(w, request.workflow!.review![0]));
 });
 
 test("A silent orchestrator makes no tool missing", async (t) => {

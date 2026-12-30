@@ -40,6 +40,10 @@ await proveDemo(async (demo) => {
   await field("Orchestrator").selectOption("orca");
   await dialog.getByText(terminal).waitFor();
   assert.deepEqual(await offered(), [...usual, ["Sample Terminal", true]]);
+  // The owner can change something there, and ask again from the form.
+  await button("Check again").click();
+  await button("Check again").waitFor();
+  await dialog.getByText(terminal).waitFor();
   await provider.selectOption("sample");
   await dialog
     .getByText(
@@ -81,6 +85,51 @@ await proveDemo(async (demo) => {
   await wide();
 });
 
+// The reason of the chosen tool is below Provider, once, and goes away after a check.
+await prove(async (live) => {
+  const { page, base, dialog, button, provider, narrow, fits, shot } = live;
+  await answerProject(page);
+  const old = "Codex is too old for a chat in Paseo. Update it.";
+  const [claude, codex] = toolList.tools;
+  let chosen = { ...codex, problem: old };
+  const sent = [];
+  await page.route("**/api/tools**", (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON());
+      chosen = codex;
+    }
+    return route.fulfill({ json: { tools: [claude, chosen] } });
+  });
+  let accounts = 0;
+  await page.route("**/api/accounts?**", (route) => {
+    accounts++;
+    return chosen.problem
+      ? route.fulfill({ status: 409, json: { error: old } })
+      : route.fallback();
+  });
+  await page.goto(base);
+  await live.attention("Example project");
+  await newBot(live);
+  const problem = dialog.getByText(old);
+  await problem.waitFor();
+  assert.equal(await problem.count(), 1);
+  const [above, field] = [problem, provider].map((l) => l.boundingBox());
+  const [{ y }, { y: top, height }] = await Promise.all([above, field]);
+  assert(y >= top + height && y < top + height + 40);
+  assert.equal(await button("Retry").count(), 0);
+  await problem.scrollIntoViewIfNeeded();
+  await shot("too-old");
+  await narrow();
+  assert(await fits(dialog));
+  await problem.scrollIntoViewIfNeeded();
+  await shot("too-old-phone");
+  const before = accounts;
+  await button("Check again").click();
+  await problem.waitFor({ state: "hidden" });
+  assert.deepEqual(sent, [{ orchestrator: "paseo", provider: "codex" }]);
+  assert(accounts > before);
+});
+
 // A list that Ducky could not read leaves the choice as it is, until the owner tries again.
 await prove(async (live) => {
   const { page, base, dialog, button, provider, narrow, fits, shot } = live;
@@ -107,4 +156,24 @@ await prove(async (live) => {
   await button("Try again").click();
   await problem.waitFor({ state: "hidden" });
   assert.equal(await provider.locator("option").count(), 2);
+});
+
+// A tool that Paseo could not name is not offered, and nothing says that it is gone.
+await prove(async (live) => {
+  const { page, base, dialog, provider } = live;
+  await answerProject(page);
+  const [claude, codex] = toolList.tools;
+  await page.route("**/api/tools?**", (route) =>
+    route.fulfill({
+      json: { tools: [claude, { ...codex, unread: true }] },
+    }),
+  );
+  await page.goto(base);
+  await live.attention("Example project");
+  await newBot(live);
+  await provider.locator("option", { hasText: "Claude" }).waitFor({
+    state: "attached",
+  });
+  assert.equal(await provider.inputValue(), "codex");
+  assert.equal(await dialog.getByText(/does not have Codex now/).count(), 0);
 });

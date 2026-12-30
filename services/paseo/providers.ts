@@ -16,15 +16,18 @@ const providerList = z.array(
 const isOn = ({ enabled, status }: z.infer<typeof providerList>[number]) =>
   enabled === "Enabled" && !["unavailable", "error"].includes(status);
 
+// Another text would make every number of the answer fail.
+const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
+
 // The report of a provider that Ducky does not know can have any shape.
 const usageList = z.array(z.unknown());
 
 const usageReport = z.object({
   id: z.string().min(1),
   sourceId: z.string(),
-  fetchedAt: z.string(),
+  fetchedAt: time,
   // When Paseo last got the numbers that it shows.
-  successfulAt: z.string().nullish(),
+  successfulAt: time.nullish(),
   report: z.object({
     windows: z
       .array(
@@ -32,7 +35,7 @@ const usageReport = z.object({
           id: z.string(),
           label: z.string().optional(),
           usedPct: z.number().nullish(),
-          resetsAt: z.string().nullish(),
+          resetsAt: time.nullish(),
         }),
       )
       .nullish(),
@@ -80,10 +83,12 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
   // The organization of the account of each provider. Only Claude Code says it.
   const organizations = new Map<string, string | undefined>();
 
+  let last: z.infer<typeof providerList> = [];
   const listed = async () =>
-    providerList.parse(await run(["provider", "ls", "--json"]));
+    (last = providerList.parse(await run(["provider", "ls", "--json"])));
 
-  // The last list, if the caller has it, spares a command.
+  // `rows` is the list that the caller just read. Without it, one more command tells about a
+  // label that the last list does not have.
   async function diagnose(
     id: string,
     label?: string,
@@ -97,9 +102,12 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
     // Paseo puts the label there when it could not run the diagnostic.
     if (!known && name === (label ?? name) && /^ *Error:/.test(detail))
       throw Error();
+    const labelled = (list: typeof last) =>
+      list.find((row) => row.label === name)?.provider;
     const base =
       known ??
-      (rows ?? (await listed())).find((row) => row.label === name)?.provider ??
+      labelled(rows ?? last) ??
+      (rows ? undefined : labelled(await listed())) ??
       id;
     bases.set(id, base);
     homes.set(id, /"configDirectory":\s*"([^"\\]+)"/.exec(diagnostic)?.[1]);
@@ -134,8 +142,8 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
       const answers = await Promise.all(
         rows.map(
           ({ provider, label }) =>
-            // Codex says nothing about its account.
-            provider === "codex" ||
+            // The other tools say nothing about their account.
+            (knownBase(provider) ?? "claude") !== "claude" ||
             diagnose(provider, label, all).then(
               () => true,
               () => false,

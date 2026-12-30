@@ -608,6 +608,34 @@ test("An unknown shape of the usage in Paseo is a failure, except for another pr
     await assert.rejects(withUsage(logins, reports).quotas());
 });
 
+test("A report of Paseo with a time that is no date says nothing about the others", async () => {
+  const logins = { codex: { base: "Codex" }, sample: { base: "sample" } };
+  const known = usage("codex:me");
+  for (const wrong of [
+    usage("sample:me", [{ resetsAt: "in 3 days" }]),
+    usage("sample:me", [{}], { fetchedAt: "just now" }),
+    usage("sample:me", [{}], { successfulAt: "just now" }),
+  ])
+    assert.deepEqual(await accountsOf(withUsage(logins, [wrong, known])), [
+      ["codex", "codex", 18],
+    ]);
+});
+
+test("Paseo is not asked again about the providers of other tools", async () => {
+  const logins = {
+    claude: { organization: "org-a" },
+    one: { base: "one" },
+    two: { base: "two" },
+  };
+  const p = withUsage(logins, [usage("claude:me.org-a")]);
+  const count = () => p.asked.filter((a) => a.includes("diagnostic")).length;
+  await p.quotas();
+  assert.equal(count(), 3);
+  p.state.reports = [usage("claude:me.org-a"), usage("claude:me.org-b")];
+  assert.equal((await p.quotas()).length, 1);
+  assert.equal(count(), 4);
+});
+
 test("Paseo is asked who is signed in only when its accounts change, and by each launch", async () => {
   const logins = {
     claude: { organization: "org-a" },

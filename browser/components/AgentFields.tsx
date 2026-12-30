@@ -120,6 +120,8 @@ export function useAgentChoice({
     accounts,
     // The tools that its orchestrator can start.
     offered,
+    // Why its tool cannot start.
+    missing,
     catalog,
     current,
     levels,
@@ -232,7 +234,10 @@ export function AgentFields({
           onChange={setTool}
         />
       )}
-      <AccountField key={accounts.scope} choice={accounts} />
+      {/* The accounts of a tool that cannot start only repeat why. */}
+      {!(showProvider && choice.missing) && (
+        <AccountField key={accounts.scope} choice={accounts} />
+      )}
       {use}
       <div className="grid grid-cols-2 gap-3">
         <label>

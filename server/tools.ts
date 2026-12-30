@@ -98,18 +98,21 @@ export function createToolReader(
 
   return {
     missing,
+    // The last list has it, and says what it is.
+    offers: ({ orchestrator, provider }: ToolRef) =>
+      !!reads
+        .get(orchestrator)
+        ?.tools?.some((t) => t.id === provider && !t.unread),
     refresh: (id: OrchestratorId) => refresh(id),
     async list(orchestrator: OrchestratorId): Promise<Tool[]> {
       // After a failure, the owner can try again at once.
       await refresh(orchestrator, !!reads.get(orchestrator)?.error);
       const { error, tools } = reads.get(orchestrator)!;
       if (!tools) throw error;
-      return tools
-        .filter((t) => !t.unread)
-        .map(({ id, name }) => ({
-          ...{ id, name },
-          problem: missing({ orchestrator, provider: id }),
-        }));
+      return tools.map(({ id, name, unread }) => ({
+        ...{ id, name, ...(unread && { unread }) },
+        problem: missing({ orchestrator, provider: id }),
+      }));
     },
     // Before the starts of a check, as in `quotas.ts`.
     async ready() {

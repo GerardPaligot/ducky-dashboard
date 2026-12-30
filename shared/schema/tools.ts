@@ -24,6 +24,8 @@ export const tool = z.object({
   name: text,
   // Why it cannot be chosen.
   problem: text.optional(),
+  // Its orchestrator could not say what it is, so no form offers it, but it is not gone.
+  unread: z.literal(true).optional(),
 });
 
 export type Tool = z.infer<typeof tool>;

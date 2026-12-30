@@ -10,6 +10,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { WithoutChat, type FoundTool } from "./orchestrators/tools.ts";
+import { readAccounts } from "./launch-accounts.ts";
 import { createDucky } from "./server.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { openToolList } from "./storage/tool-list.ts";
@@ -41,7 +42,7 @@ function reading(t: TestContext) {
     return createToolReader({ orchestrators: [orca] }, store);
   };
   const pass = (minutes: number) => t.mock.timers.tick(minutes * 60_000);
-  return { open, pass, reader: open(), state };
+  return { open, orca, pass, reader: open(), state };
 }
 
 test("The tools are read once a minute at most, and callers share a read", async (t) => {
@@ -77,7 +78,10 @@ test("A tool is missing only when its orchestrator says so", async (t) => {
   await assert.rejects(reader.list("orca"));
   const unread = { id: "sample", name: "Sample Tool", unread: true } as const;
   assert.equal(await next([unread]), undefined);
-  assert.deepEqual(await reader.list("orca"), []);
+  // The page says no more than the server, so it needs to know that nobody could tell.
+  assert.deepEqual(await reader.list("orca"), [
+    { ...unread, problem: undefined },
+  ]);
   // Nothing could store this one.
   assert.ok(await next([{ id: "a tool", name: "Tool" }]));
   assert.deepEqual(await reader.list("orca"), []);
@@ -119,6 +123,39 @@ test("A list that failed is read again at once, and only the first read delays t
   pass(1);
   await later.refresh("orca");
   assert.equal(later.missing(sample), undefined);
+});
+
+test("The accounts are read with the list of a known tool, and after it for another one", async (t) => {
+  const { orca, pass, reader, state } = reading(t);
+  let asked = 0;
+  const active = { id: "one", name: "One", usable: true };
+  orca.accounts = async () => {
+    asked++;
+    return [active];
+  };
+  const read = async (wanted: number) => {
+    const before = asked;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    state.slow = promise;
+    const answer = readAccounts(reader, orca, sample.provider);
+    await breathe();
+    assert.equal(asked - before, wanted);
+    resolve();
+    return answer;
+  };
+  // Nobody knows the tools yet.
+  assert.deepEqual(await read(0), [active]);
+  pass(1);
+  assert.deepEqual(await read(1), [active]);
+  state.tools = [];
+  pass(1);
+  const gone = await read(1);
+  assert.ok(!Array.isArray(gone));
+  assert.equal(gone.status, 409);
+  assert.match(gone.body.error, /does not have Sample Tool now/);
+  pass(1);
+  await read(0);
+  assert.equal(asked, 3);
 });
 
 test("A learned problem stays after a restart, until the owner checks again", async (t) => {
@@ -189,6 +226,7 @@ test("The page reads the tools of an orchestrator, and checks one again", async 
     assert.equal((await get(other)).status, 400);
   assert.equal((await post(sample, "")).status, 403);
   assert.equal((await post({ orchestrator: "orca" })).status, 400);
+  assert.equal((await post({ ...sample, other: true })).status, 400);
   assert.deepEqual(await (await post(sample)).json(), { tools });
   answer = () => Promise.reject(Error("me@example.com"));
   const refused = await post(sample);

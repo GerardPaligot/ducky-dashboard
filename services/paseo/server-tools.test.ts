@@ -20,9 +20,11 @@ function withRows(
   answers: Record<string, unknown> = {},
 ) {
   const asked: string[] = [];
+  const count = { lists: 0 };
   const tool = createPaseo(async (args) => {
     if (args[0] !== "provider") return answers[args[0]] ?? [];
     if (args[1] === "models") return answers.models;
+    if (args[1] === "ls") count.lists++;
     if (args[1] === "ls")
       return rows.map(
         ({ enabled = "Enabled", label, provider, status = "available" }) => ({
@@ -34,7 +36,7 @@ function withRows(
     if (base instanceof Error) throw base;
     return { provider: args[2], diagnostic: base + "\n  Fine" };
   });
-  return { asked, tool };
+  return { asked, count, tool };
 }
 
 const claude = { provider: "claude", label: "Claude", base: "Claude Code" };
@@ -69,6 +71,14 @@ test("Paseo's tools are what its providers are based on, each one once", async (
       ["silent", false],
     ],
   );
+});
+
+test("The first list of Paseo's tools is one command, whatever its providers are based on", async () => {
+  const other = { provider: "other", label: "Other", base: "Other" };
+  const { asked, count, tool } = withRows([claude, sample, other]);
+  assert.equal((await tool.tools()).length, 3);
+  assert.deepEqual(asked, ["sample", "other"]);
+  assert.equal(count.lists, 1);
 });
 
 test("A second account of a tool in Paseo is not a tool of its own", async () => {

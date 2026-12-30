@@ -35,7 +35,7 @@ export const tools: Routes = ({ services }) => {
       method: "POST",
       path: "/api/tools",
       async answer({ value }) {
-        const { data } = toolRef.safeParse(value);
+        const { data } = toolRef.strict().safeParse(value);
         if (!data || !isKnown(data.orchestrator))
           return refuse(400, "Choose a tool.");
         await services.tools!.again(data);
