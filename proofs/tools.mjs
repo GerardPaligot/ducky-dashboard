@@ -100,13 +100,11 @@ await prove(async (live) => {
     }
     return route.fulfill({ json: { tools: [claude, chosen] } });
   });
-  let accounts = 0;
-  await page.route("**/api/accounts?**", (route) => {
-    accounts++;
-    return chosen.problem
+  await page.route("**/api/accounts?**", (route) =>
+    chosen.problem
       ? route.fulfill({ status: 409, json: { error: old } })
-      : route.fallback();
-  });
+      : route.fallback(),
+  );
   await page.goto(base);
   await live.attention("Example project");
   await newBot(live);
@@ -123,11 +121,11 @@ await prove(async (live) => {
   assert(await fits(dialog));
   await problem.scrollIntoViewIfNeeded();
   await shot("too-old-phone");
-  const before = accounts;
+  const accounts = page.waitForRequest("**/api/accounts?**");
   await button("Check again").click();
   await problem.waitFor({ state: "hidden" });
   assert.deepEqual(sent, [{ orchestrator: "paseo", provider: "codex" }]);
-  assert(accounts > before);
+  await accounts;
 });
 
 // A list that Ducky could not read leaves the choice as it is, until the owner tries again.
@@ -155,6 +153,8 @@ await prove(async (live) => {
   fails = false;
   await button("Try again").click();
   await problem.waitFor({ state: "hidden" });
+  // The message goes away when the read starts, before its answer.
+  await provider.locator("option").nth(1).waitFor({ state: "attached" });
   assert.equal(await provider.locator("option").count(), 2);
 });
 
