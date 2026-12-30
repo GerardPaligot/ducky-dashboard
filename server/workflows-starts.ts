@@ -11,6 +11,7 @@ import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { fillBlanks, fillBranch } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
+import { giveNameKey } from "./branches.ts";
 import { type Planning } from "./launch-planning.ts";
 import { launch } from "./launch.ts";
 import { giveReport } from "./reports.ts";
@@ -106,6 +107,9 @@ export function createStarts(
         : "The workflow of this project is off. Turn it on, or choose Fix conflicts.";
 
   const offAt = (step: StepId) => (sourceId: string) => whyOff(sourceId, step);
+
+  const withBranch = (prompt: string, runId: string, branch: string) =>
+    fillBranch(prompt, runId, branch, stores.branches.of(runId)?.remote);
 
   // The prompt of an agent, and how it sends its report.
   const reporting = (
@@ -296,13 +300,18 @@ export function createStarts(
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
-          prompt: fillBranch(asks!.prompt, run.id, branch),
+          prompt: withBranch(asks!.prompt, run.id, branch),
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },
           ...{ branch, gate, stays, commits: step === "commit" },
         },
-        (prompt) => reporting(run.id, requestId, prompt, code.profile),
+        (prompt) =>
+          reporting(
+            ...([run.id, requestId] as const),
+            giveNameKey(stores, address(), run.id, prompt),
+            code.profile,
+          ),
       );
     };
     const starting: Starting = {
@@ -328,7 +337,7 @@ export function createStarts(
           ...approved!,
           ...(stays ? { revision: pull.head! } : known),
           ...(to ? toTalk(to) : message && { existingAgentId: code.agentId }),
-          prompt: fillBranch(
+          prompt: withBranch(
             stays
               ? fillLocal(prompt, { commit: pull.head! })
               : fillBlanks(prompt, { ...known, findings }),
@@ -385,7 +394,7 @@ export function createStarts(
           {
             ...{ ...approved, revision: commit },
             existingAgentId: message ? code.agentId : undefined,
-            prompt: fillBranch(
+            prompt: withBranch(
               fillLocal(prompt, { commit }),
               ...([run.id, branch] as const),
             ),

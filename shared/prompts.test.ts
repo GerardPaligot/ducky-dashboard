@@ -17,19 +17,19 @@ const before: Record<string, string> = {
   auto: "4fed1a13e281c92e",
   challenger: "0dc4eb0f2a2225cf",
   "ci-fixer": "513436410502bb56",
-  "conflict-fixer": "fdeb5413c05fce71",
+  "conflict-fixer": "2661f2cf1f34764f",
   custom: "ece999da9807b661",
   "final-checker": "86b76d00427c13e0",
-  "final-fixer": "b7f404e3e513c913",
-  "findings-fixer": "5fa785746aa105b5",
+  "final-fixer": "9d8484cf1f782cfc",
+  "findings-fixer": "0f23c738a6873be7",
   investigator: "43c5a74ef22df23a",
   opinion: "405c845dba278927",
   "perf-improver": "3490a1cda5cf5390",
   "perf-reviewer": "5a2b7ad456819e0f",
   "project-chat": "3b1af1a0b0320314",
   "project-lead": "453bf288fb2223b8",
-  publish: "45829fce89a8f12b",
-  "review-fixer": "58478ca5f9de3465",
+  publish: "e41e88cca9c250b5",
+  "review-fixer": "cde0e49989968871",
   reviewer: "55ef547a4155d4db",
   simplifier: "db16f562ad964943",
   tester: "d0b13401ba370adc",
@@ -39,7 +39,7 @@ const before: Record<string, string> = {
 const added = {
   "code-simplifier": "e1b8363632a70444",
   "docs-reviewer": "0c1a5d03c49ceefd",
-  "docs-updater": "a5f782c7da55c8fd",
+  "docs-updater": "dd8feb342eec1353",
   "docs-writer": "d8c0f446358d8210",
 };
 
@@ -114,9 +114,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "ca8bbda9bba92f2a",
-  "Asana project": "bf32b22eb9ed7be1",
-  "Asana parent task": "9ae4c2ebd50069df",
+  "GitHub Issues": "59ba4171adfa0451",
+  "Asana project": "e1c6fea04d0293cf",
+  "Asana parent task": "2d073bfd056bb347",
 };
 
 test("Every message stays the same for each kind of task list", () => {

@@ -32,7 +32,11 @@ export const publish: Routes = (ducky) => [
         },
         value,
         undefined,
-        (prompt) => fillReport(ducky, value, prompt),
+        (prompt, launch) =>
+          fillReport(
+            ...([ducky, value] as const),
+            launch ? ducky.fillName(launch, prompt) : prompt,
+          ),
       ),
   },
 ];

@@ -706,7 +706,7 @@ test("The prompt of a repair says what broke, and allows one pull request", () =
     /since the merge of \S+Example\/App\/pull\/3, commit b{40}/,
   );
   assert.match(text, /last commit that passed is a{40}/);
-  assert.match(text, /open one pull request against `trunk`/);
+  assert.match(text, /open one pull request from it against `trunk`/);
   assert.ok(text.includes(`ducky/${projectId}`));
   assert.match(text, /Never make a test weaker/);
   // The agent reads the title on GitHub, where it knows that it is data.
@@ -744,7 +744,7 @@ test("The longest instructions still fit in the prompt of a repair", () => {
     const { length } = repair(long, profile, {
       instructions: "x".repeat(instructionLimit.project),
     });
-    assert.ok(length <= promptLimit.project, `${profile}: ${length}`);
+    assert.ok(length <= promptLimit.opens, `${profile}: ${length}`);
   }
 });
 

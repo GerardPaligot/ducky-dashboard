@@ -29,6 +29,7 @@ import {
 import { stepNames } from "../../shared/workflows-words.ts";
 import { chiefOf } from "../../shared/blocked.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
+import { nameBlanks } from "../../shared/branches.ts";
 import { endBlanks } from "../../shared/completions.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { updateBlanks } from "../../shared/early.ts";
@@ -396,6 +397,8 @@ const filled: Record<string, string> = {
   [localBlanks.commit]: "the commit of the work",
   [localBlanks.pull]: "the number of the pull request, if there is one",
   [localBlanks.summary]: "the summary of the review",
+  [nameBlanks.key]: "the key for the name of the branch",
+  [nameBlanks.remote]: "the name of the branch on the code service",
   [updateBlanks.way]: "how to get the merged code",
   [updateBlanks.files]: "the files that changed on both sides",
   [worktreeBlank]: "whether the worktree of a reviewer is new or shared",

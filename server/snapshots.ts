@@ -30,6 +30,7 @@ import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { showRun } from "../shared/workflows-runs.ts";
 import { type Agents, type Starts } from "./agents.ts";
+import { shownNames } from "./branches.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
@@ -640,6 +641,7 @@ export function createSnapshots(
         history: historyOf(workflows.checked(), projects.list()),
       },
       ...learned,
+      names: shownNames(stores, visible),
       sameModel: findSameModel(stores, work.assignments),
       limits: limits.get(),
       points: services.limits.status(),
