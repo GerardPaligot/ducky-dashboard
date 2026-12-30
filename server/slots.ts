@@ -4,6 +4,7 @@ import { bugTestUses, jobsOf } from "../shared/bug-tests.ts";
 import { isOver } from "../shared/completions.ts";
 import { askOf, checkState, lastCheck } from "../shared/final.ts";
 import { fixOf } from "../shared/improvements.ts";
+import { gardenerOf } from "../shared/garden.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
@@ -256,6 +257,7 @@ export function createSlots({
   compass,
   completions,
   designs,
+  garden,
   lessons,
   limits,
   plans,
@@ -270,6 +272,7 @@ export function createSlots({
   | "compass"
   | "completions"
   | "designs"
+  | "garden"
   | "lessons"
   | "limits"
   | "plans"
@@ -302,6 +305,7 @@ export function createSlots({
       (!!workflow && isUndecided(workflow)) ||
       (!!workflow && isEnding(workflow)) ||
       lessons.get(requestId)?.state.kind === "working" ||
+      garden.looks.get(requestId)?.state.kind === "working" ||
       compass.proposals.get(requestId)?.state.kind === "working" ||
       compass.tests
         .list()
@@ -503,16 +507,17 @@ export function createSlots({
       );
       return [{ ...state.queue, id, createdAt, count, of: projectId }];
     });
-    const learning = lessons
-      .list()
-      .flatMap(({ createdAt, id, projectId, state }) => {
-        if (state.kind !== "waiting" || !state.queue || projects.assignment(id))
-          return [];
-        const sourceId = checkouts.get(projectId);
-        const bot = sourceId && learnerOf(bots.list(), sourceId);
-        const count = bot ? countOf(id, projectId, [bot.settings]) : 0;
-        return [{ ...state.queue, id, createdAt, count, of: projectId }];
-      });
+    const learning = [
+      ...lessons.list().map((l) => ({ ...l, botOf: learnerOf })),
+      ...garden.looks.list().map((l) => ({ ...l, botOf: gardenerOf })),
+    ].flatMap(({ botOf, createdAt, id, projectId, state }) => {
+      if (state.kind !== "waiting" || !state.queue || projects.assignment(id))
+        return [];
+      const sourceId = checkouts.get(projectId);
+      const bot = sourceId && botOf(bots.list(), sourceId);
+      const count = bot ? countOf(id, projectId, [bot.settings]) : 0;
+      return [{ ...state.queue, id, createdAt, count, of: projectId }];
+    });
     // Each one starts one message at a time.
     const ending = completions
       .list()

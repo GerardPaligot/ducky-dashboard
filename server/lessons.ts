@@ -6,25 +6,27 @@ import { randomUUID } from "node:crypto";
 import {
   acceptedIn,
   applyProblem,
-  fillLesson,
+  copiesWords,
   isLearning,
   leakIn,
   learnerOf,
+  lessonMethod,
   neededFor,
   noLearner,
   stillWritten,
   sameWords,
 } from "../shared/lessons.ts";
-import { type Bot } from "../shared/schema/bots.ts";
 import { commenter } from "../shared/schema/comments.ts";
 import {
   cameBack,
+  correctedTwice,
   mostPulls,
   mostRules,
   weeklyPulls,
   type Lesson,
   type LessonAnswer,
   type LessonComment,
+  type LessonCorrection,
   type LessonRequest,
   type LessonRule,
   type RefusedRule,
@@ -32,15 +34,19 @@ import {
 import { type LocalFinding } from "../shared/schema/local.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { pausedReason } from "../shared/services.ts";
 import { withoutAddresses } from "./leads.ts";
-import { findLinked } from "./linked.ts";
-import { type Catalog } from "./orchestrators/index.ts";
-import { createProposals, now, type Proposing } from "./proposals.ts";
+import { type CorrectionEngine } from "./corrections.ts";
+import {
+  createProposals,
+  now,
+  readAfter,
+  type Proposing,
+} from "./proposals.ts";
+import { createQueue } from "./proposals-queue.ts";
 import { Refusal } from "./refusal.ts";
 import { fateIn, fateOf } from "./results-findings.ts";
 import { ok, over, refuse, type Answer } from "./route.ts";
-import { type Held, type Slots } from "./slots.ts";
+import { type Slots } from "./slots.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
@@ -49,26 +55,34 @@ import { readTitles } from "./titles.ts";
 
 const week = 7 * 24 * 60 * 60_000;
 
-// How often Ducky counts the merged pull requests of a project that learns every week.
-const countedEvery = 60 * 60_000;
-
 const gone = "These proposals are not there any more. Refresh the page.";
 
 export const howToTeach = {
   send: 'JSON: {"rules":[…],"again":[…]}. `again` is optional.',
   add: {
     type: "add",
-    how: '"test", "check" or "text"',
+    how: '"structure", "type", "check", "test" or "text"',
     text: "The rule, in one or two short sentences.",
+    why: 'Only for "text", and always there: why no check or test can do it, in one sentence.',
     file: "The path where it goes, inside the repository.",
+    replaces: {
+      file: "Optional. The file of a text that goes away because of this rule.",
+      text: "That text.",
+    },
     comments: ["<id>"],
+    corrections: ["<id>"],
   },
   remove: { type: "remove", text: "…", file: "…", reason: "…" },
-  again: { id: "<id of a refused rule>", comments: ["<id>"] },
+  again: {
+    ...{ id: "<id of a refused rule>", comments: ["<id>"] },
+    corrections: ["<id>"],
+  },
   rules: [
     `There are ${mostRules} rules at most. Without any, send {"rules":[]}.`,
-    `The comments of a new rule are fixed, and from at least ${cameBack} pull requests.`,
-    "Ducky counts the comments and the pull requests, and makes the links.",
+    `A new rule has comments that are fixed, from at least ${cameBack} pull requests, or ${correctedTwice} corrections, or one correction with \`never\`.`,
+    "`corrections` is what the owner wrote to change the work of a bot. `asked` is what it answers, if Ducky still knows it. Leave out a question, an answer and a new wish.",
+    "No rule copies the words of the owner.",
+    "Ducky counts the comments, the corrections and the pull requests, and makes the links.",
   ],
 };
 
@@ -81,12 +95,23 @@ type Known = LessonComment & {
 
 type Problem = { at: string; problem: string };
 
-const merged = (...lists: LessonComment[][]) => [
+const merged = <T extends { id: string | number }>(...lists: T[][]) => [
   ...new Map(lists.flat().map((c) => [c.id, c])).values(),
 ];
 
 const commentsOf = (rule: LessonRule) =>
   rule.type === "add" ? rule.comments : [];
+
+const correctionsOf = (rule: LessonRule) =>
+  rule.type === "add" ? (rule.corrections ?? []) : [];
+
+// Whether the owner chose "Never again" for one of them since the refusal.
+const isNever = (before: RefusedRule, { corrections = [] }: RefusedRule) =>
+  corrections.some(
+    (c) =>
+      c.never &&
+      !before.corrections?.some((known) => known.id === c.id && known.never),
+  );
 
 // What the store keeps once the owner decided.
 function decisionsOf({ projectId, rules }: Lesson) {
@@ -95,8 +120,11 @@ function decisionsOf({ projectId, rules }: Lesson) {
       .filter((r) => r.answer === "refused")
       .map((rule): RefusedRule => {
         const comments = commentsOf(rule);
+        const corrections = correctionsOf(rule);
         return {
-          ...{ id: rule.id, projectId, comments, count: comments.length },
+          ...{ id: rule.id, projectId, comments },
+          ...(corrections.length && { corrections }),
+          count: comments.length + corrections.length,
           rule: { ...rule, answer: undefined },
         };
       }),
@@ -114,18 +142,23 @@ export function createLessons(
   deps: Proposing & { stores: Stores },
   slots: Slots,
   recent: () => Promise<Snapshot>,
+  corrections: CorrectionEngine,
 ) {
   const { directory, services, stores } = deps;
-  const { bots, lessons, local, projects, workflows } = stores;
-  // When the merged pull requests of each project were last counted.
-  const counted = new Map<string, number>();
+  const { lessons, local, projects, workflows } = stores;
 
   const engine = createProposals(deps, {
     name: "lessons",
     use: "lesson-finder",
     store: lessons,
     botOf: learnerOf,
-    fill: fillLesson,
+    fill: (prompt, address, key, { projectId }) => {
+      const { repository = "" } =
+        projects.list().find((p) => p.id === projectId) ?? {};
+      const { principles } = stores.compass.pathsOf(projectId);
+      const own = { address, key, principles, repository };
+      return prompt + "\n" + lessonMethod(own);
+    },
     decided: decisionsOf,
     undone,
     parts: ({ rules }) => rules,
@@ -142,9 +175,7 @@ export function createLessons(
       has: (pull) => `#${pull} has these rules already.`,
     },
   });
-  const { begin, follow, isStarting, prepare, requestOf, turn, unwritten } =
-    engine;
-  const { working } = engine;
+  const { begin, isStarting, prepare, turn, unwritten, working } = engine;
 
   // The pull requests that were merged since the last time that an agent answered, the
   // latest first.
@@ -162,25 +193,30 @@ export function createLessons(
       .slice(0, mostPulls);
   }
 
-  // Starts one of the week, unless it has to wait for its place or its account.
-  const startWeekly = (
-    value: Lesson,
-    project: DuckyProject,
-    catalog: Catalog,
-    bot: Bot,
-    pulls: Merged[],
-  ) =>
-    engine.start(...([value, project, catalog, bot, { pulls }] as const), {
-      gate: () =>
-        lessons.weekly().includes(project.id)
-          ? undefined
-          : "It was turned off.",
-      held: () =>
-        slots.held(catalog, {
-          launcher: requestOf(value.id, project.id, bot),
-          ...{ id: value.id, owner: value.id, sourceId: project.sourceId },
-        }),
-    });
+  const weekly = createQueue({ ...deps, slots }, engine, {
+    store: lessons,
+    isOn: (projectId) => lessons.weekly().includes(projectId),
+    isAuto: (value) => !!value.weekly,
+    botOf: learnerOf,
+    missing: noLearner,
+    mayStart: (_, last) =>
+      !last ||
+      (!isLearning(last) &&
+        last.state.kind !== "proposed" &&
+        Date.now() - Date.parse(last.createdAt) >= week),
+    isEnough: async (project, last) =>
+      (await mergedSince(project)).length >= weeklyPulls &&
+      !(last && (await unwritten(last, project, await directory()))),
+    create(projectId) {
+      const createdAt = now();
+      return {
+        ...{ id: randomUUID(), projectId, createdAt },
+        ...{ weekly: true as const, pulls: [], rules: [] },
+        state: { kind: "waiting", queue: { since: createdAt } },
+      };
+    },
+    begins: async (project) => ({ pulls: await mergedSince(project) }),
+  });
 
   async function learn(projectId: string): Promise<Answer> {
     const catalog = await directory();
@@ -202,10 +238,12 @@ export function createLessons(
           explain(codeName(project.repository), error),
       );
     });
-    if (pulls.length < cameBack)
+    const answered = lessons.of(projectId).find((l) => l.read);
+    const hasPulls = pulls.length >= cameBack;
+    if (!hasPulls && !corrections.areEnough(projectId, answered?.createdAt))
       return refuse(
         409,
-        `${pulls.length || "No"} pull request${pulls.length === 1 ? " was" : "s were"} merged since the last time. A problem has to come back in ${cameBack} of them, so there is nothing to learn yet.`,
+        `${pulls.length || "No"} pull request${pulls.length === 1 ? " was" : "s were"} merged since the last time. A problem has to come back in ${cameBack} of them, and Ducky has no new corrections of you, so there is nothing to learn yet.`,
       );
     // The click of the owner takes the place of the one of the week that waits.
     if (last?.state.kind === "waiting") lessons.remove(last.id);
@@ -213,117 +251,9 @@ export function createLessons(
       ...{ id: randomUUID(), projectId, createdAt: now() },
       ...{ pulls: [], rules: [], state: { kind: "waiting" } },
     };
-    return begin(value, project, catalog, bot, { pulls });
-  }
-
-  // Starts one of the week once it has a place.
-  async function advance(value: Lesson, catalog: Catalog) {
-    const { id, projectId, state, weekly } = value;
-    if (state.kind !== "waiting" || isStarting(id)) return;
-    const stop = (reason: string) =>
-      lessons.change(id, ["waiting"], {
-        state: { kind: "stopped", at: now(), reason },
-      });
-    if (!weekly) return stop("The start was interrupted.");
-    const since = state.queue?.since ?? now();
-    const wait = ({ note, ...queue }: Pick<Held, "note"> & Partial<Held>) =>
-      lessons.change(id, ["waiting"], {
-        state: { kind: "waiting", note, queue: { since, ...queue } },
-      });
-    const project = findLinked(projects, catalog, projectId);
-    if ("status" in project)
-      return project.status === 404
-        ? lessons.remove(id)
-        : wait({ note: project.body.error });
-    const paused = pausedReason(project, "code");
-    if (paused) return wait({ note: paused });
-    const bot = learnerOf(bots.list(), project.sourceId);
-    if (!bot) return stop(noLearner);
-    const held = slots.held(catalog, {
-      ...{ id, launcher: requestOf(id, projectId, bot), owner: id },
-      sourceId: project.sourceId,
-    });
-    if (held) return wait(held);
-    const release = services.updates ? services.updates.hold() : () => {};
-    if (!release) return wait({ note: "Ducky is restarting for an update." });
-    try {
-      const pulls = await mergedSince(project);
-      const answer = await startWeekly(value, project, catalog, bot, pulls);
-      // The owner turned it off during the start. An agent that works goes on.
-      if (!lessons.weekly().includes(projectId)) {
-        if (lessons.get(id)?.state.kind === "waiting") lessons.remove(id);
-      } else if ("note" in answer) wait(answer);
-      else if (answer.status !== 200) {
-        const { error } = answer.body as { error: string };
-        if (answer.status === 502) wait({ note: error });
-        else stop(error);
-      }
-    } catch {
-      wait({ note: "Ducky could not check everything that it needs." });
-    } finally {
-      release();
-    }
-  }
-
-  const isDue = (projectId: string) => {
-    const [last] = lessons.of(projectId);
-    return (
-      Date.now() - (counted.get(projectId) ?? 0) >= countedEvery &&
-      (!last ||
-        (!isLearning(last) &&
-          last.state.kind !== "proposed" &&
-          Date.now() - Date.parse(last.createdAt) >= week))
-    );
-  };
-
-  async function tick() {
-    const weekly = new Set(
-      // The last points of the hour are for work that somebody waits for.
-      services.limits.level() === "reserve" ? [] : lessons.weekly(),
-    );
-    const due = projects
-      .list()
-      .filter(
-        (p) => weekly.has(p.id) && isDue(p.id) && !pausedReason(p, "code"),
-      );
-    for (const project of due)
-      await turn(project.id, async () => {
-        if (!isDue(project.id)) return;
-        counted.set(project.id, Date.now());
-        const [last] = lessons.of(project.id);
-        try {
-          const found = await mergedSince(project);
-          if (found.length < weeklyPulls) return;
-          if (last && (await unwritten(last, project, await directory())))
-            return;
-        } catch {
-          // Nobody knows how many there are, so the next check asks again.
-          counted.delete(project.id);
-          return;
-        }
-        // The owner can have turned it off meanwhile.
-        if (!lessons.weekly().includes(project.id)) return;
-        const createdAt = now();
-        lessons.add({
-          ...{ id: randomUUID(), projectId: project.id, createdAt },
-          ...{ weekly: true, pulls: [], rules: [] },
-          state: { kind: "waiting", queue: { since: createdAt } },
-        });
-      });
-    const live = lessons.list().filter(isLearning);
-    if (!live.length) return;
-    const catalog = await directory();
-    // The one that waited the longest first.
-    for (const { id, projectId } of live)
-      // A click of the owner can take long, and must not hold up the other checks.
-      if (!isStarting(id))
-        await turn(projectId, async () => {
-          // It can have changed since the start of this check.
-          const value = lessons.get(id);
-          if (value?.state.kind === "working") await follow(value, catalog);
-          else if (value?.state.kind === "waiting")
-            await advance(value, catalog);
-        });
+    // Too few of them wait for the next lesson.
+    const own = { pulls: hasPulls ? pulls : [] };
+    return begin(value, project, catalog, bot, own);
   }
 
   // The robot comments of its pull requests. A thread where a person wrote is not here.
@@ -416,9 +346,10 @@ export function createLessons(
         withoutComments: value.pulls
           .map((p) => p.number)
           .filter((n) => !byPull.has(n)),
-        refusedRules: refused.map(({ comments, id, rule }) => ({
+        corrections: corrections.forPrompt(project.id),
+        refusedRules: refused.map(({ comments, corrections, id, rule }) => ({
           ...{ id, type: rule.type, text: rule.text, file: rule.file },
-          comments: comments.length,
+          ...{ comments: comments.length, corrections: corrections?.length },
         })),
         how: howToTeach,
       }),
@@ -444,7 +375,15 @@ export function createLessons(
     const known = new Map(comments.map((c) => [c.id, c]));
     const problems: Problem[] = [];
     const add = (at: string, problem: string) => problems.push({ at, problem });
-    const cite = (at: string, ids: LessonComment["id"][]) =>
+    const written = corrections.known(project.id);
+    const citeOwn = (at: string, ids: string[] = []) =>
+      [...new Set(ids)].flatMap((id): LessonCorrection[] => {
+        const found = written.get(id);
+        if (!found)
+          add(at, `The correction ${id} is not in the list of Ducky.`);
+        return found ? [found.cited] : [];
+      });
+    const cite = (at: string, ids: LessonComment["id"][] = []) =>
       [...new Set(ids)].flatMap((id): LessonComment[] => {
         const comment = known.get(id);
         if (comment?.result === "fixed") return [{ id, pull: comment.pull }];
@@ -460,11 +399,26 @@ export function createLessons(
     const proposed = answer.rules.map((rule, i): LessonRule => {
       const at = "rules." + i;
       const { file, text } = rule;
-      const reason = rule.type === "remove" ? rule.reason : "";
-      for (const [field, words] of Object.entries({ file, reason, text })) {
+      const { replaces, why = "" } = rule.type === "add" ? rule : {};
+      const fields = {
+        ...{ file, text, why },
+        reason: rule.type === "remove" ? rule.reason : "",
+        "replaces.file": replaces?.file ?? "",
+        "replaces.text": replaces?.text ?? "",
+      };
+      for (const [field, words] of Object.entries(fields)) {
         const leak = leakIn(words, hidden);
         if (leak) add(`${at}.${field}`, `It has ${leak}. Leave that out.`);
       }
+      // Never which words, because the agent has to find its own.
+      const { "replaces.text": replaced } = fields;
+      const shown = { text, why, "replaces.text": replaced };
+      for (const [field, words] of Object.entries(shown))
+        if ([...written.values()].some(({ said }) => copiesWords(words, said)))
+          add(
+            `${at}.${field}`,
+            "It copies words of the owner. Say it in your own words.",
+          );
       const same = (other: { type: string; text: string }) =>
         other.type === rule.type && sameWords(other.text, rule.text);
       if (answer.rules.slice(0, i).some(same))
@@ -473,26 +427,38 @@ export function createLessons(
       if (before)
         add(
           at,
-          `The owner refused this rule. Send its comments in \`again\` with the ID ${before.id}.`,
+          `The owner refused this rule. Send what is new about it in \`again\` with the ID ${before.id}.`,
         );
       if (rule.type === "remove") return { ...rule, id: randomUUID() };
       const cited = cite(at + ".comments", rule.comments);
+      const own = citeOwn(at + ".corrections", rule.corrections);
       const pulls = new Set(cited.map((c) => c.pull)).size;
-      if (pulls < cameBack)
+      const isCorrected =
+        own.length >= correctedTwice || own.some((c) => c.never);
+      if (pulls < cameBack && !isCorrected)
         add(
-          at + ".comments",
-          `The problem came back in ${pulls} pull request${pulls === 1 ? "" : "s"}, and ${cameBack} are needed.`,
+          at + (rule.comments ? ".comments" : ".corrections"),
+          `The problem came back in ${pulls} pull request${pulls === 1 ? "" : "s"}, and ${cameBack} are needed.${own.length ? ` Or ${correctedTwice} corrections of the owner, or one with \`never\`.` : ""}`,
         );
-      return { ...rule, comments: cited, id: randomUUID() };
+      return {
+        ...{ ...rule, comments: cited, id: randomUUID() },
+        corrections: own.length ? own : undefined,
+      };
     });
     const grown = (answer.again ?? []).flatMap((more, i): RefusedRule[] => {
       const at = "again." + i;
       const before = refused.find((r) => r.id === more.id);
       if (!before) add(at + ".id", "No refused rule has this ID.");
       const cited = cite(at + ".comments", more.comments);
-      return before
-        ? [{ ...before, comments: merged(before.comments, cited) }]
-        : [];
+      const own = citeOwn(at + ".corrections", more.corrections);
+      if (!before) return [];
+      const all = merged(before.corrections ?? [], own);
+      return [
+        {
+          ...{ ...before, comments: merged(before.comments, cited) },
+          corrections: all.length ? all : undefined,
+        },
+      ];
     });
     if (problems.length)
       return {
@@ -504,24 +470,35 @@ export function createLessons(
           how: howToTeach,
         },
       };
-    // Twice as many comments are about these now. One without a place comes the next time.
-    const back = refused
-      .map((r) => grown.find((g) => g.id === r.id) ?? r)
-      .flatMap(({ comments, count, id, rule }): LessonRule[] =>
-        rule.type === "add" && comments.length >= neededFor({ count })
-          ? [{ ...rule, id, comments, again: true }]
-          : [],
-      );
+    // Twice as much is about these now, or "Never again". One without a place comes the next
+    // time.
+    const back = refused.flatMap((before): LessonRule[] => {
+      const now = grown.find((g) => g.id === before.id) ?? before;
+      const { comments, corrections = [], count, id, rule } = now;
+      const isBack =
+        comments.length + corrections.length >= neededFor({ count }) ||
+        isNever(before, now);
+      return rule.type === "add" && isBack
+        ? [{ ...rule, id, comments, corrections, again: true }]
+        : [];
+    });
     const rules = [...proposed, ...back].slice(0, mostRules);
+    // The next agent has to name "Never again" once more for one without a place.
+    const kept = grown.map((now): RefusedRule => {
+      const before = refused.find((r) => r.id === now.id)!;
+      return isNever(before, now) && !rules.some((r) => r.id === now.id)
+        ? { ...now, corrections: before.corrections }
+        : now;
+    });
     const took = lessons.change(
       id,
       ["working"],
       {
         rules,
-        read: value.pulls[0]?.mergedAt,
+        read: readAfter(value.pulls, lessons.of(project.id)),
         state: { kind: rules.length ? "proposed" : "empty", at: now() },
       },
-      { refused: grown },
+      { refused: kept },
     );
     return took ? ok({ taken: true, rules: rules.length }) : over();
   }
@@ -570,7 +547,7 @@ export function createLessons(
         if (!projects.list().some((p) => p.id === projectId))
           return refuse(404, "This project is not in Ducky any more.");
         lessons.setWeekly(projectId, on);
-        counted.delete(projectId);
+        weekly.forget(projectId);
         const [last] = lessons.of(projectId);
         if (!on && last?.weekly && !isStarting(last.id))
           if (last.state.kind === "waiting") lessons.remove(last.id);
@@ -582,6 +559,10 @@ export function createLessons(
         return engine.reopen(request.id);
       case "close":
         return engine.close(request.id);
+      case "never":
+        return corrections.setNever(
+          ...([request.projectId, request.correction, request.on] as const),
+        );
     }
   }
 
@@ -590,7 +571,7 @@ export function createLessons(
     describe,
     handle,
     receive,
-    tick,
+    tick: weekly.tick,
     find: engine.find,
     shown(visible: Pick<DuckyProject, "id">[]): Snapshot["lessons"] {
       const linked = new Set(visible.map((p) => p.id));

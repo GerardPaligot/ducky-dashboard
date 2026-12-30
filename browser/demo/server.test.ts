@@ -10,6 +10,7 @@ import { compassAgentPath } from "../../shared/compass.ts";
 import { endPath, judgePath } from "../../shared/completions.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
+import { gardenPath } from "../../shared/garden.ts";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { lessonPath } from "../../shared/lessons.ts";
 import { choicePath } from "../../shared/reviewer-choice.ts";
@@ -45,7 +46,7 @@ test("the demo answers the same requests as the server", () => {
           fixesPath,
           judgePath,
         ],
-        ...[compassAgentPath, leadPath, lessonPath, reviewPath],
+        ...[compassAgentPath, gardenPath, leadPath, lessonPath, reviewPath],
       ].includes(r.path) &&
       !r.path.startsWith(checkPath) &&
       !/^\/api\/talk(\/|$)/.test(r.path) &&

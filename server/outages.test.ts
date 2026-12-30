@@ -7,6 +7,7 @@ import {
   bearer,
   everything,
   inCompass,
+  inGarden,
   inLesson,
   type Scene,
 } from "./outages.fixture.ts";
@@ -1034,7 +1035,7 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
 
 const scenes = {
   ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson, inCompass },
-  ...{ inBugTest, inLocalReview, inLocalFix, inResultCheck },
+  ...{ inBugTest, inLocalReview, inLocalFix, inResultCheck, inGarden },
 };
 
 test("An answer says why something is missing when a source, a tool or a store fails", async (t) => {

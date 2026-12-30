@@ -7,7 +7,11 @@ import { checkState, isAlone, lastCheck } from "../shared/final.ts";
 import { evaluationComment } from "../shared/evaluations.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
-import { type Choice, type ChoiceKind } from "../shared/schema/choices.ts";
+import {
+  correctionKinds,
+  type Choice,
+  type ChoiceKind,
+} from "../shared/schema/choices.ts";
 import { compassLimits } from "../shared/schema/compass.ts";
 import {
   type Completion,
@@ -21,6 +25,13 @@ import { type Stores } from "./storage/index.ts";
 export type Made = Omit<Choice, "use">;
 
 type Found = Pick<Made, "id" | "at" | "kind" | "asked" | "said" | "click">;
+
+// What the owner wrote to change the work of a bot. Without `asked`, nobody knows any more
+// what it was about.
+export type Correction = Pick<Made, "id" | "at" | "kind" | "said" | "runId"> & {
+  asked?: string;
+  kept: boolean;
+};
 
 // Another prompt can already have the others, such as the one of a teammate who builds an
 // evaluated idea, or the owner answered them for the proposals.
@@ -97,6 +108,25 @@ function ofCheck(check: Check, wasByYou: boolean): Found[] {
     : texts;
 }
 
+// What the owner sent back, also when the conversation changed the answer later. `ofCheck` then
+// gives nothing, because the question is in the words of the Chief of Staff.
+function correctionsIn(check: Check): (Omit<Found, "asked"> & {
+  asked?: string;
+})[] {
+  const known = new Map(ofCheck(check, false).map((f) => [f.id, f]));
+  return check.events.flatMap((e) => {
+    if ((e.kind !== "sent" && e.kind !== "again") || !e.text || e.talk)
+      return [];
+    const id = `check:${check.requestId}:${e.at}`;
+    return [
+      known.get(id) ?? {
+        ...{ id, at: e.at, kind: "check" as const },
+        ...{ said: e.text, click: false },
+      },
+    ];
+  });
+}
+
 function ofBlock(block: Block): Found[] {
   const replies = block.answer?.answers ?? [];
   const all = replies.map((r) => askedWith(r.question, r.message)).join("\n\n");
@@ -145,23 +175,29 @@ function ofApproval({ checks = [], end }: Design): Found[] {
     : [];
 }
 
-const ofCompletion = ({ events, id }: Completion): Found[] =>
-  events.flatMap((e, i): Found[] => {
+// What the owner sent about the end of a task, and whether it answers a question that the agent
+// asked itself.
+const repliesIn = ({ events, id }: Completion) =>
+  events.flatMap((e, i): { found: Found; toAgent: boolean }[] => {
     if (e.kind !== "sent" || e.by !== "you" || e.about) return [];
     const before = events
       .slice(0, i)
       .findLast((b) => b.kind === "question" || b.kind === "judged");
-    const question = before?.question;
-    return question
-      ? [
-          {
-            ...{ id: `completion:${id}:${e.at}`, at: e.at, kind: "completion" },
-            ...{ asked: askedWith(question, before.recommend), said: e.text },
-            click: false,
-          },
-        ]
-      : [];
+    if (!before?.question) return [];
+    const { kind, question, recommend } = before;
+    const found: Found = {
+      ...{ id: `completion:${id}:${e.at}`, at: e.at, kind: "completion" },
+      ...{ asked: askedWith(question, recommend), said: e.text },
+      click:
+        typeof recommend === "string"
+          ? recommend === e.text
+          : isMessage(e.text, recommend),
+    };
+    return [{ found, toAgent: kind === "question" }];
   });
+
+const ofCompletion = (value: Completion) =>
+  repliesIn(value).map(({ found }) => found);
 
 // What this event says that the owner decided about an idea.
 function decidedBy(event: CompletionEvent) {
@@ -227,7 +263,12 @@ const digest = (id: string) => createHash("sha256").update(id).digest("hex");
 export function createChoices(
   stores: Pick<
     Stores,
-    "choices" | "completions" | "designs" | "roadmaps" | "workflows"
+    | "choices"
+    | "completions"
+    | "corrections"
+    | "designs"
+    | "roadmaps"
+    | "workflows"
   >,
 ) {
   const { choices, completions, designs, roadmaps, workflows } = stores;
@@ -318,19 +359,72 @@ export function createChoices(
   const readable = (projectId: string) =>
     settled(projectId).filter(isGiven).slice(-mostGiven);
 
+  // What the owner wrote to correct a bot, also in work that goes on, the oldest first. With
+  // `works`, it reads only the workflows and the results of these launches.
+  function corrections(projectId: string, works?: string[]): Correction[] {
+    const known = choices.of(projectId);
+    const uses = new Map(known.map((c) => [c.id, c.use]));
+    const stored = known.filter((c) => !works || works.includes(c.runId ?? ""));
+    const isOwn = (value: { projectId: string }) =>
+      value.projectId === projectId;
+    const runs = works
+      ? works.flatMap((id) => workflows.run(id) ?? []).filter(isOwn)
+      : runsOf(projectId);
+    const replies = (
+      works
+        ? works.flatMap((id) => completions.get(id) ?? [])
+        : completions.list()
+    )
+      .filter(isOwn)
+      .flatMap((c) => repliesIn(c).map((r) => ({ ...r, runId: c.id })));
+    // An answer to the question of an agent corrects nothing.
+    const answers = new Set(
+      replies.flatMap((r) => (r.toAgent ? [r.found.id] : [])),
+    );
+    const live = [
+      ...runs.flatMap((run) =>
+        (run.checks ?? [])
+          .flatMap(correctionsIn)
+          .map((f) => ({ ...f, runId: run.id })),
+      ),
+      ...replies.map(({ found, runId }) => ({ ...found, runId })),
+    ];
+    // The live ones win. A design is only in the store, and so is work that is gone.
+    const all = new Map(
+      [...stored, ...live]
+        .filter((c) => correctionKinds.includes(c.kind) && !answers.has(c.id))
+        .map((c) => [c.id, c]),
+    );
+    return [...all.values()]
+      .filter((c) => !c.click && uses.get(c.id) !== "void")
+      .map(({ id, at, kind, said, asked, ...c }) => ({
+        ...{ id, at, kind, said, asked },
+        runId: "runId" in c ? c.runId : undefined,
+        kept: uses.get(id) === "kept",
+      }))
+      .sort((a, b) => (a.at + a.id < b.at + b.id ? -1 : 1));
+  }
+
   return {
     madeIn,
+    corrections,
     collect: (projectId: string, ended: Ended[]) =>
       choices.add(madeIn(projectId, ended)),
     record: (made: Made) => choices.add([made]),
     // Keeps some aside before an agent proposes. The answer is how many there are now.
     setAside(projectId: string) {
       const ready = new Set(settled(projectId).map((c) => c.id));
+      // The words that another agent read, or will always read, are no secret for a test.
+      const seen = stores.corrections.of(projectId);
+      const isSeen = (id: string) => {
+        const marks = seen.get(id);
+        return !!marks && (marks.read || marks.never);
+      };
       choices.pick(projectId, "kept", (all) => {
         const own = all.filter((c) => ready.has(c.id));
         const kept = all.filter((c) => c.use === "kept").length;
         const free = own.filter(
-          (c) => c.use === "new" && keepable.includes(c.kind),
+          (c) => c.use === "new" && keepable.includes(c.kind) && !isSeen(c.id),
         );
         const wanted = Math.min(
           compassLimits.kept,

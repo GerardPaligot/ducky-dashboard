@@ -102,7 +102,7 @@ export function build(
   const url = `https://github.com/${repository}/pull/${number}`;
   const pull = {
     ...{ number, url, title, state: "OPEN", isDraft: false },
-    body: body + "\n\nFixes #42",
+    body: task ? body + "\n\nFixes #42" : body,
     ...{ headRefName: branch, headRefOid: commit, baseRefName: "main" },
     ...{ head: { sha: commit, ref: branch }, base: { ref: "main" } },
     ...{ mergeable: "MERGEABLE", reviews: [] },

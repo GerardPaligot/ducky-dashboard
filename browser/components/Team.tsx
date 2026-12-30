@@ -157,8 +157,8 @@ export function Team({
           )}
           {onlyByYou && (
             <p>
-              Only you merge the {accepted}, because every later agent reads
-              them.
+              Only you merge the {accepted}, because every later agent reads{" "}
+              {accepted === "cleanup" ? "its rule" : "them"}.
             </p>
           )}
           {!team.review && (

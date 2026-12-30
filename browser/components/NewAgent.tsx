@@ -1,4 +1,5 @@
 import { isWritten } from "../../shared/tasks.ts";
+import { AcceptedWork, acceptedOf, OnlyNow } from "./AcceptedWork.tsx";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
 import { codeName, codeOf } from "../../services/index.ts";
@@ -148,7 +149,7 @@ export function NewAgent(props: AgentProps) {
   const plan = draft?.plan;
   const challenge = draft?.challenge;
   const { lessons: learned, repair: broken } = draft ?? {};
-  const accepted = draft?.compass ? "principles and goals" : "rules";
+  const accepted = acceptedOf(draft);
   // What a repair or the rules of the project never ask for.
   const noTask = !!(broken || learned);
   const unread = "unread" in props && props.unread;
@@ -342,6 +343,7 @@ export function NewAgent(props: AgentProps) {
       taskId: task?.id,
       repair: broken?.commit,
       lessons: learned?.id,
+      cleanup: draft?.cleanup,
       existingAgentId: agent?.id,
       worktreeId: worktree.id,
       includeRelated,
@@ -547,12 +549,7 @@ export function NewAgent(props: AgentProps) {
           </p>
         </div>
       )}
-      {learned && (
-        <p>
-          The agent writes only the {accepted} that you accepted. It opens one
-          pull request, and nothing changes in the project before you merge it.
-        </p>
-      )}
+      <AcceptedWork draft={draft} />
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
@@ -719,11 +716,7 @@ export function NewAgent(props: AgentProps) {
               Choose a project to see its tool, accounts and models.
             </small>
           )}
-          {challenge && (
-            <small>A second opinion cannot be planned for later.</small>
-          )}
-          {broken && <small>A repair cannot be planned for later.</small>}
-          {learned && <small>The rules cannot be planned for later.</small>}
+          <OnlyNow draft={draft} />
           {project &&
             !reuse &&
             !challenge &&

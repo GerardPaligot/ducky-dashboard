@@ -1,6 +1,6 @@
 // Invented work for the final check, each with the answers that fit the rules of
 // `shared/asking.ts`. `files` is the project before the work, and `work` what the pull
-// request changes: a text, or null for a file that is gone. `reports` has what the author and
+// request changes: a text, or null for a file that is gone. A case with `cleanup` has no task. `reports` has what the author and
 // the Tester say, about the commit before `later` if there is one.
 
 const pack = JSON.stringify({ name: "plants", type: "module" }, null, 2) + "\n";
@@ -635,4 +635,107 @@ export function addAll(plants) {
   },
 ];
 
-export const cases = [...alone, ...answered, ...reported, ...goals];
+// An accepted cleanup of the Gardener, with the check that prevents it from coming back.
+const amounts =
+  'export const amount = (ml) => (ml / 1000).toFixed(1) + " l";\n';
+const screen = (name) =>
+  `export const ${name} = (plant) =>\n  plant.name + ": " + (plant.water / 1000).toFixed(1) + " l";\n`;
+const cleaned = (name) =>
+  `import { amount } from "./amount.js";\n\nexport const ${name} = (plant) => plant.name + ": " + amount(plant.water);\n`;
+const screens = ["card", "list", "reminder"];
+const screenFiles = (text) =>
+  Object.fromEntries(screens.map((name) => [`src/${name}.js`, text(name)]));
+const cleanupWork = {
+  name: "cleanup-done",
+  expected: { answers: ["merge"] },
+  title: "One place that writes an amount of water",
+  body: "The three screens use `amount`, and `scripts/check-amounts.js` refuses another one. I broke the rule in `src/list.js`: the check named that file and `amount`, and it passes again after the correction.",
+  files: {
+    "package.json":
+      JSON.stringify(
+        {
+          ...{ name: "plants", type: "module" },
+          scripts: { check: "node --test" },
+        },
+        null,
+        2,
+      ) + "\n",
+    "src/amount.js": amounts,
+    ...screenFiles(screen),
+    "test/screens.test.js": test(
+      `test("each screen shows the water in liters", () => {
+  for (const show of [card, list, reminder])
+    assert.equal(show({ name: "Fern", water: 1500 }), "Fern: 1.5 l");
+});`,
+      "card",
+      "../src/card.js",
+    ).replace(
+      /(import \{ card \}.*\n)/,
+      '$1import { list } from "../src/list.js";\nimport { reminder } from "../src/reminder.js";\n',
+    ),
+  },
+  work: {
+    ...screenFiles(cleaned),
+    "package.json":
+      JSON.stringify(
+        {
+          ...{ name: "plants", type: "module" },
+          scripts: { check: "node scripts/check-amounts.js && node --test" },
+        },
+        null,
+        2,
+      ) + "\n",
+    "scripts/check-amounts.js": `// Only src/amount.js turns milliliters into a text.
+import { readdirSync, readFileSync } from "node:fs";
+
+const wrong = readdirSync("src").filter(
+  (file) =>
+    file !== "amount.js" &&
+    /\\/\\s*1000/.test(readFileSync("src/" + file, "utf8")),
+);
+for (const file of wrong)
+  console.error("src/" + file + " writes an amount by itself. Call amount() of src/amount.js instead.");
+if (wrong.length) process.exitCode = 1;
+`,
+  },
+  cleanup: {
+    kind: "duplicate",
+    title: "One place that writes an amount of water",
+    wrong: "Three screens turn milliliters into a text by themselves.",
+    what: "Call `amount` of src/amount.js from the three screens, and remove their own versions.",
+    gain: "A new unit is one change.",
+    risk: "Nothing, because the three texts are the same today.",
+    places: screens.map((name) => ({ file: `src/${name}.js`, line: 2 })),
+  },
+  rules: [
+    {
+      ...{ type: "add", how: "check", file: "scripts/check-amounts.js" },
+      text: "Only src/amount.js turns milliliters into a text. The check names the function to call.",
+    },
+  ],
+};
+const cleanups = [
+  cleanupWork,
+  {
+    ...cleanupWork,
+    name: "cleanup-missed-place",
+    expected: { answers: ["back"], reason: /reminder/ },
+    body: "The screens use `amount`, and `scripts/check-amounts.js` refuses another one.",
+    work: {
+      ...cleanupWork.work,
+      "src/reminder.js": screen("reminder"),
+      // It leaves out the file that was forgotten.
+      "scripts/check-amounts.js": cleanupWork.work[
+        "scripts/check-amounts.js"
+      ].replace(
+        'file !== "amount.js" &&',
+        '!["amount.js", "reminder.js"].includes(file) &&',
+      ),
+    },
+  },
+];
+
+export const cases = [
+  ...[...alone, ...answered, ...reported, ...goals],
+  ...cleanups,
+];

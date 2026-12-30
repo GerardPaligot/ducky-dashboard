@@ -34,6 +34,7 @@ const explained: Record<
   conflicts: { here: "conflicts" },
   blocked: { here: "blocked", inTeam: "teamBlocked" },
   lessons: { here: "lessons" },
+  garden: { here: "garden" },
   compass: { here: "compass" },
 };
 

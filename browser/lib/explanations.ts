@@ -1,7 +1,9 @@
 import { closedNames, codeName, codeServices } from "../../services/index.ts";
 import { changeLimit } from "../../shared/approval.ts";
+import { mostCleanups } from "../../shared/schema/garden.ts";
 import {
   cameBack,
+  correctedTwice,
   mostPulls,
   weeklyPulls,
 } from "../../shared/schema/lessons.ts";
@@ -172,8 +174,23 @@ export const explanations = {
   },
   lessons: {
     name: "the rules from the reviews",
-    text: `An agent reads the comments of the bots on the last merged pull requests, ${mostPulls} at most. It proposes rules for the mistakes that came back in ${cameBack} of them. You decide about each one.`,
+    text: `An agent reads the comments of the bots on the last ${mostPulls} merged pull requests, and your corrections. It proposes rules for mistakes in ${cameBack} pull requests or ${correctedTwice} corrections, or one with Never again. You decide about each one.`,
     chapter: "ask-an-agent-to-learn",
+  },
+  garden: {
+    name: "the cleanups",
+    text: `The Gardener reads the whole project and proposes ${mostCleanups} cleanups at most, each with a rule that prevents it from coming back. You decide about each one, and only you merge its pull request.`,
+    chapter: "let-a-gardener-find-what-to-clean",
+  },
+  gardenStarts: {
+    name: "when the Gardener looks",
+    text: "Ducky counts the pull requests that were merged since the last look began. It counts in the limits of agents, and waits for a free place, its account and your last decisions.",
+    chapter: "let-a-gardener-find-what-to-clean",
+  },
+  never: {
+    name: "your corrections",
+    text: "What you write to change the work of a bot. Two about the same mistake are worth a rule. With Never again, one is enough. A second click takes it back.",
+    chapter: "your-corrections-become-rules",
   },
   compass: {
     name: "the principles and the goals",

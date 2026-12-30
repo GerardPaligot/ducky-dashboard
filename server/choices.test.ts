@@ -9,6 +9,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { changeOf, createChoices, type Made } from "./choices.ts";
 import { type Ended } from "./sources/roles.ts";
 import { openChoices } from "./storage/choices.ts";
+import { openCorrections } from "./storage/corrections.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -60,6 +61,7 @@ function open({
   const choices = openChoices(":memory:");
   const engine = createChoices({
     choices,
+    corrections: openCorrections(":memory:"),
     workflows: { since: () => runs },
     designs: {
       all: () => designs,
@@ -263,6 +265,14 @@ test("The answers about a result and a refused plan count, without a title", () 
   });
   const isOpen = { ...completion, events: completion.events.slice(0, 2) };
   assert.deepEqual(made({ completions: [isOpen] }), []);
+  // The owner took the recommendation as it was.
+  const [asked, sent, , , over] = completion.events;
+  const same = { ...sent, text: "All of them." };
+  const taken = {
+    ...completion,
+    events: [asked, same, over],
+  } as unknown as Completion;
+  assert.equal(made({ completions: [taken] })[0].click, true);
   const found = made({
     completions: [completion],
     roadmaps: [

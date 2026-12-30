@@ -1,6 +1,11 @@
 import { canFixFeedback } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
-import { lessonsName, oldCommits, repairName } from "../shared/names.ts";
+import {
+  cleanupsName,
+  lessonsName,
+  oldCommits,
+  repairName,
+} from "../shared/names.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { startsOnPull } from "../shared/schema/kinds.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
@@ -70,7 +75,10 @@ export async function readSubject(launching: Launching) {
     title = repairName;
   } else if (learns || applied) {
     data = { tasks: [], prs: [], errors: {} };
-    title = lessonsName;
+    title =
+      request.cleanup || profile === "cleanup-finder"
+        ? cleanupsName
+        : lessonsName;
   } else if (tests) {
     data = { tasks: [], prs: [], errors: {} };
     title = oldCommits;

@@ -1,14 +1,12 @@
 // What an agent proposes to the owner about a project, from its start to the pull request
 // that has what the owner accepted. Each kind brings its own store, words and answers.
 import { randomBytes } from "node:crypto";
-import { codeName } from "../services/index.ts";
-import { launchBranch, launchPrompt } from "../shared/launch.ts";
+import { launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
-import { type Lesson } from "../shared/schema/lessons.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type ProposalState } from "../shared/schema/proposals.ts";
@@ -18,11 +16,10 @@ import { launch } from "./launch.ts";
 import { hashOf } from "./leads.ts";
 import { findLinked } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
-import { Refusal } from "./refusal.ts";
+import { createWriting, type Item, type Writing } from "./proposals-writing.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type Held } from "./slots.ts";
-import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createWorkflows } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
@@ -43,6 +40,19 @@ export type Proposing = {
   ) => Promise<Snapshot>;
   address: () => string;
 };
+
+// Until when an agent that answered read the merged pull requests. Never the time of now,
+// because the next one would then skip for ever those that this one did not read.
+export const readAfter = (
+  pulls: { mergedAt: string }[],
+  earlier: { read?: string }[],
+) =>
+  (pulls.length
+    ? pulls.map((p) => p.mergedAt)
+    : earlier.flatMap((e) => e.read ?? [])
+  )
+    .sort((a, b) => Date.parse(b) - Date.parse(a))
+    .at(0) ?? "1970-01-01T00:00:00Z";
 
 export const requestFor = (
   use: ProfileId,
@@ -103,66 +113,32 @@ export function whyOver(
     return "The agent ended without an answer that Ducky can read.";
 }
 
-type Item = {
-  id: string;
-  projectId: string;
-  createdAt: string;
-};
-
-type Kind<T extends Item, Refused extends { id: string }> = {
+type Kind<T extends Item, Refused extends { id: string }> = Writing<
+  T,
+  Refused
+> & {
   // The turn of a project. Two requests about one project wait for each other.
   name: string;
   use: ProfileId;
   store: {
-    get(id: string): T | undefined;
     // The latest first.
     of(projectId: string): T[];
     add(value: T): void;
     remove(id: string): void;
-    // Changes nothing when it is not in one of these states any more.
-    change(
-      id: string,
-      from: ProposalState["kind"][],
-      value: Partial<Omit<T, "id">>,
-      more?: { refused?: Refused[]; forget?: string[] },
-    ): boolean;
-    refusedOf(projectId: string): Refused[];
   };
   botOf: (bots: Bot[] | undefined, sourceId: string) => Bot | undefined;
   // Completes the prompt just before the start.
   fill: (prompt: string, address: string, key: string, value: T) => string;
-  // What the store keeps once the owner decided: the refusals, and those to forget.
-  decided: (value: T) => { refused: Refused[]; forget: string[] };
-  // The refusals that only Apply kept.
-  undone: (value: T) => string[];
-  // Everything that the owner decides about. Apply refuses it once it changed.
-  parts: (value: T) => { id: string }[];
-  // Why it cannot be applied yet.
-  problem: (value: T | undefined) => string | undefined;
-  // What the launch that writes it gets.
-  written: (value: T) => {
-    value: Lesson;
-    fill?: (prompt: string) => string;
-  };
-  texts: {
-    gone: string;
-    // Another one would hide what the owner accepted.
-    works: string;
-    left: string;
-    unchecked: string;
-    writing: string;
-    changed: string;
-    has: (pull: number) => string;
-  };
 };
 
 export function createProposals<
   T extends Item & { state: ProposalState<Refused> },
   Refused extends { id: string },
 >(deps: Proposing, kind: Kind<T, Refused>) {
-  const { directory, services, stores, turnOf } = deps;
-  const { bots, checks, projects, workflows } = stores;
+  const { directory, stores, turnOf } = deps;
+  const { bots, checks, projects } = stores;
   const { store, texts } = kind;
+  const writing = createWriting(deps, kind);
   // Those whose agent starts now.
   const starting = new Set<string>();
 
@@ -248,49 +224,6 @@ export function createProposals<
     return answer.status === 200 ? ok() : answer;
   }
 
-  // The pull request that has what the owner accepted, unless it was closed without a merge.
-  async function pullWith(launch: string, project: DuckyProject) {
-    const branch = launchBranch(launch);
-    const known = workflows.run(launch)?.pull;
-    try {
-      const items = known
-        ? [known.number]
-        : // The tool can add a number to the name.
-          [
-            branch,
-            ...(await services.git.branchesOf(project.sourceId, branch)),
-          ];
-      const found = await Promise.all(
-        services.readOutcomes(project.repository, items, "fresh").values(),
-      );
-      return found.flat().find((p) => p.state !== "CLOSED");
-    } catch (error) {
-      throw new Refusal(
-        502,
-        texts.unchecked + " " + explain(codeName(project.repository), error),
-      );
-    }
-  }
-
-  // Whether an agent goes on with what the owner accepted.
-  async function isWriting(launch: string, catalog: Catalog) {
-    const { kind } = await turnOf(projects.assignment(launch), catalog);
-    return (
-      kind === "working" || workflows.run(launch)?.state.kind === "waiting"
-    );
-  }
-
-  // Why another one would hide what no pull request has yet.
-  async function unwritten(
-    { state }: Pick<T, "state">,
-    project: DuckyProject,
-    catalog: Catalog,
-  ) {
-    if (state.kind !== "applied") return;
-    if (await pullWith(state.launch, project)) return;
-    return (await isWriting(state.launch, catalog)) ? texts.works : texts.left;
-  }
-
   // Follows the agent of one that works.
   async function follow({ id }: Pick<T, "id">, catalog: Catalog) {
     if (starting.has(id)) return;
@@ -331,86 +264,19 @@ export function createProposals<
     return store.change(
       value.id,
       [value.state.kind],
-      stateOf({ kind: "closed", at: now() }),
+      stateOf({
+        ...{ kind: "closed", at: now() },
+        launch: value.state.kind === "applied" ? value.state.launch : undefined,
+      }),
       value.state.kind === "proposed" ? { refused } : {},
     )
       ? ok()
       : refuse(409, texts.gone);
   }
 
-  // Shows the proposals again after the agent that wrote them stopped.
-  async function reopen(id: string): Promise<Answer> {
-    const value = store.get(id);
-    const project = projects.list().find((p) => p.id === value?.projectId);
-    if (value?.state.kind !== "applied" || !project)
-      return refuse(409, texts.gone);
-    const { at, launch, refused } = value.state;
-    if (await isWriting(launch, await directory()))
-      return refuse(409, texts.writing);
-    const pull = await pullWith(launch, project);
-    if (pull) return refuse(409, texts.has(pull.number));
-    const { state } = store.get(id) ?? {};
-    if (state?.kind !== "applied" || state.launch !== launch)
-      return refuse(409, texts.gone);
-    store.change(id, ["applied"], stateOf({ kind: "proposed", at }), {
-      refused,
-      forget: kind.undone(value),
-    });
-    // Nobody can resume it beside the next one.
-    workflows.dismiss(launch);
-    return ok();
-  }
-
-  // What the launch of the agent that writes what the owner accepted needs.
-  function applying(
-    id: string,
-    launchId: string,
-  ): Pick<Planning, "gate" | "lesson"> {
-    const value = store.get(id);
-    if (!value) return {};
-    const parts = JSON.stringify(kind.parts(value));
-    return {
-      gate() {
-        const known = store.get(id);
-        const state = known?.state;
-        // A tool can ask a second time.
-        if (state?.kind === "applied" && state.launch === launchId) return;
-        return (
-          kind.problem(known) ??
-          (JSON.stringify(kind.parts(known!)) === parts
-            ? undefined
-            : texts.changed)
-        );
-      },
-      lesson: {
-        ...kind.written(value),
-        keep() {
-          const own = new Set(kind.parts(value).map((part) => part.id));
-          const refused = store
-            .refusedOf(value.projectId)
-            .filter((r) => own.has(r.id));
-          store.change(
-            id,
-            ["proposed"],
-            stateOf({
-              ...{ kind: "applied", at: now(), launch: launchId },
-              refused,
-            }),
-            kind.decided(value),
-          );
-          return () =>
-            void store.change(id, ["applied"], stateOf(value.state), {
-              refused,
-              forget: kind.undone(value),
-            });
-        },
-      },
-    };
-  }
-
   return {
-    ...{ applying, begin, close, follow, isWriting, pullWith, reopen },
-    ...{ requestOf, start, turn, unwritten, working },
+    ...writing,
+    ...{ begin, close, follow, requestOf, start, turn, working },
     isStarting: (id: string) => starting.has(id),
     // The project, and who works for it, or why nothing can start.
     prepare(catalog: Catalog, projectId: string) {

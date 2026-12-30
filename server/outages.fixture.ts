@@ -1,10 +1,12 @@
-// Two scenes of `outages.test.ts`: the agents that learn how the owner works.
+// Three scenes of `outages.test.ts`: the agents that propose something for a project.
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
 import { compassAgentPath } from "../shared/compass.ts";
+import { gardenPath } from "../shared/garden.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { garden, goalsText, many, principlesText } from "./compass.fixture.ts";
 import { keyOf } from "./final.fixture.ts";
+import { cleanup, gardener } from "./garden.fixture.ts";
 import {
   thread,
   uuid,
@@ -23,6 +25,8 @@ export type Scene = {
 export const bearer = (key: string) => ({ authorization: "Bearer " + key });
 
 export const everything: Asked = ["/api/snapshot", "/api/snapshot"];
+
+const corrections = "/api/lessons/corrections";
 
 // An agent learns from the reviews.
 export async function inLesson(t: TestContext): Promise<Scene> {
@@ -47,7 +51,11 @@ export async function inLesson(t: TestContext): Promise<Scene> {
   const [, key] = /Bearer ([\w-]{43})"/.exec(w.state.started.at(-1)!.prompt)!;
   return {
     w,
-    asked: [["/api/lesson", "/api/lesson", bearer(key)], everything],
+    asked: [
+      ["/api/lesson", "/api/lesson", bearer(key)],
+      [corrections, `${corrections}?project=${w.project.id}`],
+      everything,
+    ],
   };
 }
 
@@ -67,6 +75,35 @@ export async function inCompass(t: TestContext): Promise<Scene> {
     asked: [
       ["/api/compass", "/api/compass?project=" + g.projectId],
       [compassAgentPath, compassAgentPath, key],
+      everything,
+    ],
+  };
+}
+
+// The Gardener looks at a project again, and somebody works there.
+export async function inGarden(t: TestContext): Promise<Scene> {
+  const g = await gardener(t);
+  const [{ id }] = await g.found([cleanup("Water once")]);
+  await g.sendGarden({ type: "refuse", id, refused: true });
+  g.state.openPulls = [
+    {
+      ...{ number: 9, title: "Change", branch: "sun", baseRefName: "main" },
+      url: "https://github.com/example/app/pull/9",
+      ...{ isCrossRepository: false, review: "unknown", draft: false },
+    },
+  ];
+  g.services.readChangedFiles = async () => [
+    { path: "src/sun.ts", status: "changed", lines: 1 },
+  ];
+  g.merge(1);
+  const { status, body } = await g.look();
+  assert.equal(status, 200, JSON.stringify(body));
+  const key = bearer(keyOf(g.gardeners().at(-1)!.prompt));
+  return {
+    w: g,
+    asked: [
+      ["/api/garden", "/api/garden?project=" + g.projectId],
+      [gardenPath, gardenPath, key],
       everything,
     ],
   };

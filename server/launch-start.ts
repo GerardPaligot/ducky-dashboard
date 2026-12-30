@@ -101,6 +101,7 @@ export async function startAgent(
     prompt,
     repair,
     lessons,
+    cleanup,
     existingAgentId,
     worktreeId,
   } = request;
@@ -236,6 +237,8 @@ export async function startAgent(
         taskId: taskId ?? run?.taskId ?? linked?.id,
         repair: repair ?? run?.repair,
         lessons: lessons ?? run?.lessons,
+        // The launch of the work knows it for each later step.
+        cleanup: cleanup ?? (run && projects.assignment(run.id)?.cleanup),
         title: title || (run?.title ?? linked?.title),
         prNumber,
         // Also one that was deleted after a plan with it was approved.
@@ -420,6 +423,7 @@ export async function startAgent(
       revision,
       repair,
       lessons,
+      cleanup,
       existingAgentId,
       worktreeId: place,
       apart,

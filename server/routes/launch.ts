@@ -18,6 +18,7 @@ export const launch: Routes = ({
   fillReview,
   fillEnd,
   fillReport,
+  gardenEngine,
   lessonEngine,
   projectSnapshot,
   projects,
@@ -54,6 +55,7 @@ export const launch: Routes = ({
       const { data: rules } = withLessons.safeParse(request);
       const ids = rules && ([rules.lessons, rules.requestId] as const);
       const lessons = ids && lessonEngine.applying(...ids);
+      const cleanup = ids && gardenEngine.applying(...ids);
       return start(
         services,
         projects,
@@ -66,10 +68,13 @@ export const launch: Routes = ({
         request,
         {
           ...{ askedAt, always, byHand, fillReview, fillEnd, fillReport },
-          // The accepted lines of a file about principles use the same form.
-          ...(ids && !lessons?.lesson
+          // An accepted cleanup, and the accepted lines of a file about principles, use the
+          // same form.
+          ...(ids && !lessons?.lesson && !cleanup?.lesson
             ? await compassEngine.applying(...ids)
-            : lessons),
+            : cleanup?.lesson
+              ? cleanup
+              : lessons),
         },
       );
     },

@@ -35,7 +35,7 @@ export function Who({
   // The branch that it repairs.
   repairs?: string;
   // What it writes of what the owner accepted.
-  writes?: "rules" | "principles and goals";
+  writes?: "rules" | "principles and goals" | "cleanup";
   // What it can do here. The form asks only when there are several.
   uses: readonly ProfileId[];
   use?: ProfileId;
@@ -69,7 +69,7 @@ export function Who({
                   : repairs
                     ? `Who repairs ${repairs}?`
                     : writes
-                      ? `Who writes the ${writes}?`
+                      ? `Who ${writes === "cleanup" ? "does" : "writes"} the ${writes}?`
                       : "Who takes this task?"
         }
         cards={only ? existing.cards : [...existing.cards, ...newAgents]}

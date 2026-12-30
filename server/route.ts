@@ -54,6 +54,8 @@ export interface Call {
   // The proposal about principles, or the launch of a test of them, whose agent asks. Only for
   // its own route.
   compass?: string;
+  // The look of the Gardener whose agent asks. Only for its own route.
+  garden?: string;
   // The blocked agent that the caller looks at. Only for its own route.
   block?: BlockKey;
   // The question about the reviewers that the caller answers. Only for its own route.

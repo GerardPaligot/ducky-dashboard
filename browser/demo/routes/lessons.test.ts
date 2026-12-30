@@ -104,6 +104,18 @@ test("the demo learns again from what was merged since the last answer", async (
   assert.equal((await ask({ type: "close", id })).status, 200);
   assert.equal(await shown(), undefined);
   assert.equal((await learnAnd(t)).state.kind, "empty");
+  // One correction with "Never again" is enough, and older ones without it are not.
+  const corrections = async () =>
+    (await answer("/api/lessons/corrections?project=" + projectId)).json();
+  const { id: correction } = (await corrections()).find(
+    (c: { never: boolean }) => c.never,
+  );
+  const never = (id: string, on: boolean) =>
+    ask({ type: "never", projectId, correction: id, on });
+  assert.equal((await never("missing", true)).status, 404);
+  assert.equal((await learnAnd(t)).state.kind, "empty");
+  assert.equal((await never(correction, false)).status, 200);
+  assert.ok((await corrections()).every((c: { never: boolean }) => !c.never));
   const none = await ask({ type: "learn", projectId });
   assert.equal(none.status, 409);
   assert.match(none.body.error, /^No pull requests were merged/);
