@@ -1,6 +1,7 @@
 import { designLabel, needsReview } from "../shared/designs.ts";
 import { firstOf } from "../shared/launch.ts";
 import { hasStarted, isOver, withoutLeft } from "../shared/roadmaps.ts";
+import { agentIdOf } from "../shared/launches.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import {
   type Roadmap,
@@ -25,13 +26,7 @@ import {
   isUnseen,
   whilePaused,
 } from "./roadmaps-decide.ts";
-import {
-  agentHours,
-  launchesOf,
-  timeOf,
-  whyOverdue,
-  workOf,
-} from "./overdue.ts";
+import { agentHours, timeOf, whyOverdue, workOf } from "./overdue.ts";
 import { type Preparing } from "./roadmaps-prepare.ts";
 import { digest } from "./roadmaps-shape.ts";
 import { type Services } from "./services.ts";
@@ -178,7 +173,11 @@ export function createFollowing(
       finished: isWaitedFor("finished"),
       merged: isWaitedFor("merged"),
     };
-    const work = workOf(launchesOf(projects.assignments(projectId), record));
+    const agentId = agentIdOf(record);
+    const work = workOf([
+      record,
+      ...(agentId ? projects.messagesTo(agentId) : []),
+    ]);
     const facts: StepFacts = {
       ...{ now: Date.now(), waitsForYou: work.waitsForYou },
       startedAt: Math.max(

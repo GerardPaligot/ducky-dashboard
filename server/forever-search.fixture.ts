@@ -26,10 +26,10 @@ import {
   load,
   now,
   pass,
-  type Kind,
   type Row,
   type World,
 } from "./forever.fixture.ts";
+import { type Kind } from "./forever-team.fixture.ts";
 import { eventsOf } from "./forever-events.fixture.ts";
 import { explore, type Limits } from "./forever-explore.fixture.ts";
 import { isOpen, isTold, isWorking, jobOf } from "./forever-jobs.fixture.ts";

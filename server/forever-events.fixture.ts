@@ -30,7 +30,7 @@ import {
   type World,
 } from "./forever.fixture.ts";
 import { isTold, jobOf, type Job } from "./forever-jobs.fixture.ts";
-import { type Event } from "./forever-explore.fixture.ts";
+import { shortOutages, type Event } from "./forever-explore.fixture.ts";
 import { grow } from "./forever-git.fixture.ts";
 import { wordsOf } from "./verdicts.ts";
 
@@ -360,14 +360,6 @@ function ofAgent(row: Row): Event[] {
   ];
 }
 
-// Something does not answer. It begins, Ducky checks twice, and it ends.
-const outages = {
-  code: "the code service does not answer for some minutes",
-  tool: "the agent tool does not answer for some minutes",
-  places: "there is no free place for some minutes",
-  switch: "Start planned agents is off for some minutes",
-};
-
 function ofService(): Event[] {
   const { kind, main, pull } = now();
   const event = (
@@ -375,7 +367,7 @@ function ofService(): Event[] {
     run: () => void,
     by: Event["by"] = "service",
   ): Event => ({ name, by, run });
-  const breaks = Object.entries(outages).map(([outage, name]): Event => ({
+  const breaks = Object.entries(shortOutages).map(([outage, name]): Event => ({
     ...{ name, by: "surprise" },
     async run() {
       set({ outage: outage as World["outage"] });

@@ -38,7 +38,7 @@ On the page, a result is a card and a path of its own in [the screen of a task](
 | Results that the check sends back                         | 2               | `asked`                               | `backLimit` in `shared/completions.ts` |
 | Checks in a row, because the text of the task changes     | 6               | `asked`                               | `judgeLimit`, there                    |
 
-`hold.since` has no value while the owner has to act, for a pause, and while other work on the task keeps it open. That work has limits of its own. The first turn of the agent has the 14 days of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit), or the 4 hours of [a step](roadmaps.md#the-run).
+`hold.since` has no value while the owner has to act, for a pause, and while other work on the task that has limits of its own keeps it open. An agent without a workflow has none, so the result asks the owner after 4 hours of its work. The first turn of the agent has the 14 days of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit), or the 4 hours of [a step](roadmaps.md#the-run).
 
 **Known limits**
 

@@ -43,7 +43,7 @@ function ofDesign(kind: Omit<designs.DesignKind, "name"> = {}) {
 }
 
 const lateDesigner =
-  "The designer did not end after 4 hours. Check it, or stop the design.";
+  "The designer did not end after 4 hours. Check it, or stop here.";
 
 test("An Architect that never ends needs the owner after 4 hours, and goes on once it ends", async () => {
   const wait = ofDesign();
@@ -269,4 +269,33 @@ test("An answer whose agent never ends needs the owner after 4 hours", async () 
   assert.equal(result().kind, "sent");
   await wait(0.7);
   assert.equal(result().kind, "silent");
+});
+
+test("A result waits 4 hours for an agent without a workflow, but not while it waits for the owner", async () => {
+  const wait = ofResult();
+  await play(results.rules);
+  const [own] = now().launches;
+  const requestId = "00000000-0000-4000-8000-000000000999";
+  const [agent] = now().agents;
+  const other = { id: "agent-other", launchId: requestId, job: requestId };
+  set({
+    launches: [
+      ...now().launches,
+      { ...own, requestId, agentId: other.id, createdAt: own.createdAt },
+    ],
+    agents: [...now().agents, { ...agent, ...other, status: "waiting" }],
+  });
+  await play(results.rules, "the agent gives its result");
+  await wait(20 * days);
+  assert.equal(result().kind, "finished");
+  setAgent(other.id, { status: "running" });
+  await wait(3.5);
+  assert.equal(result().kind, "finished");
+  await wait(0.7);
+  const state = result();
+  assert.ok(state.kind === "asks");
+  assert.equal(
+    state.reason,
+    "Another agent works on this task. 4 hours have passed.",
+  );
 });

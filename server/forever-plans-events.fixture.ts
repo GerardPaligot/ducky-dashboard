@@ -2,8 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { isOver, needsOwner } from "../shared/roadmaps.ts";
 import { type Roadmap, type Step } from "../shared/schema/roadmaps.ts";
-import { at, pass, uuid, type Row } from "./forever.fixture.ts";
-import { type Event } from "./forever-explore.fixture.ts";
+import { uuid } from "./forever-team.fixture.ts";
+import { at, pass, type Row } from "./forever.fixture.ts";
+import { shortOutages, type Event } from "./forever-explore.fixture.ts";
 import {
   agentOf,
   check,
@@ -297,13 +298,6 @@ async function approveVersion(change: (waiting: Step[]) => Step[]) {
   if (status !== 200) throw Error(JSON.stringify(body));
 }
 
-const outages = {
-  code: "the code service does not answer for some minutes",
-  tool: "the agent tool does not answer for some minutes",
-  places: "there is no free place for some minutes",
-  switch: "Start planned agents is off for some minutes",
-};
-
 export function eventsOf(): Event[] {
   const plan = planOf();
   if (plan.state.kind !== "running") return [];
@@ -354,7 +348,7 @@ export function eventsOf(): Event[] {
           },
         ]
       : []),
-    ...Object.entries(outages).map(([outage, name]): Event => ({
+    ...Object.entries(shortOutages).map(([outage, name]): Event => ({
       ...{ name, by: "surprise" },
       async run() {
         set({ outage: outage as PlanWorld["outage"] });

@@ -11,7 +11,9 @@ import {
   type WorkflowRequest,
 } from "../shared/schema/workflows.ts";
 import { checkState } from "../shared/final.ts";
-import { type Kind, type World } from "./forever.fixture.ts";
+import { type World } from "./forever.fixture.ts";
+import { type Kind } from "./forever-team.fixture.ts";
+import { type WaitsFor } from "./overdue.ts";
 import { type Decision, type Turn } from "./workflows-types.ts";
 
 const kind = <const K extends Record<string, Omit<Kind, "name">>>(kinds: K) =>
@@ -19,18 +21,26 @@ const kind = <const K extends Record<string, Omit<Kind, "name">>>(kinds: K) =>
 
 const one = { reviewers: 1, fix: "author" } as const;
 
-// Those of `forever.test.ts`, `forever-final.test.ts` and `forever-all.test.ts`.
+// Those of `forever.test.ts`.
 export const alone = kind({
   "no reviewer": {},
   "a pull request by hand": { opensByHand: true },
+  "conflicts for the author": { ...one, conflicts: "author" },
+  "conflicts for a bot": { conflicts: "bot" },
+  "answers to blocked agents": { answers: true },
+});
+
+// Those of `forever-reviews.test.ts`.
+export const reviewed = kind({
   "one reviewer": one,
   "two reviewers and a bot that fixes": { reviewers: 2, fix: "bot" },
   "nobody fixes": { reviewers: 1, fix: "nobody" },
   "a rule skips a reviewer": { reviewers: 2, fix: "author", rule: true },
   "improvements to read": { ...one, improves: true },
-  "conflicts for the author": { ...one, conflicts: "author" },
-  "conflicts for a bot": { conflicts: "bot" },
-  "answers to blocked agents": { answers: true },
+});
+
+// Those of `forever-local.test.ts`.
+export const local = kind({
   "reviewed in Ducky": { ...one, local: "opens" },
   "reviewed in Ducky, with answers": { ...one, local: "opens", answers: true },
   "stays on this Mac": { ...one, local: "stays" },
@@ -40,14 +50,20 @@ export const alone = kind({
   },
 });
 
+// Those of `forever-final.test.ts`.
 export const finals = kind({
   "merged by you": { final: "you" },
   "merged by you, with answers": { final: "you", answers: true },
+});
+
+// Those of `forever-merge.test.ts`.
+export const merged = kind({
   "merged by Ducky": { final: "lead" },
   "a merge that gets lost": { final: "lead", loses: true },
   "merged by Ducky, with answers": { final: "lead", answers: true },
 });
 
+// That of `forever-all.test.ts`.
 export const everything = kind({
   "everything on": {
     ...{ ...one, conflicts: "author", final: "lead", answers: true },
@@ -55,10 +71,19 @@ export const everything = kind({
 });
 
 export type KindName =
-  keyof typeof alone | keyof typeof finals | keyof typeof everything;
+  | keyof typeof alone
+  | keyof typeof reviewed
+  | keyof typeof local
+  | keyof typeof finals
+  | keyof typeof merged
+  | keyof typeof everything;
 
-// How many surprises and clicks of the owner a story has at most, where all of them are too
-// many to try. The other kinds have no limit.
+// What a story has at most, where all of them take too long to try in CI: how many surprises,
+// how often the owner acts (`acts`), and how often an agent does not give what it was asked for
+// (`troubles`). The other kinds have no limit. A situation with something left out counts as one
+// with a way to the end. The bigger kinds leave out more, because their parts are tried apart:
+// "everything on" only shows that these parts fit together. The test prints these numbers, and
+// "How to add a state" says what is left out.
 export const mostOf: Partial<
   Record<KindName, { surprises?: number; acts?: number; troubles?: number }>
 > = {
@@ -129,6 +154,9 @@ export const runStates = covers<RunState["kind"]>()({
   stopped: "resume",
 });
 
+// The event of the world, as a part of its name, and the kinds that offer it.
+type Told = { by: KindName[]; event: string };
+
 // Where a line is reached: these kinds, and what their world then has.
 type Line = { by: KindName[]; seen: (world: World) => boolean };
 
@@ -166,14 +194,32 @@ export const blockedSteps = covers<BlockedStep>()({
   final: { by: ["merged by Ducky"], seen: blocked("final") },
 } satisfies Record<BlockedStep, Line | { left: string }>);
 
-// The event of the world that leads to it, as a part of its name.
+// The event that leads to it.
 export const turns = covers<Turn["kind"]>()({
-  none: "the task starts",
-  working: "waits for a permission",
-  done: "ends with nothing",
-  unsure: "nobody can tell how",
-  lost: "fails",
-});
+  none: {
+    by: ["one reviewer"],
+    seen: ({ launches, run }) =>
+      !!run.next.review?.some(
+        (r) => !launches.some((l) => l.requestId === r.requestId),
+      ),
+  },
+  working: { by: ["no reviewer"], event: "waits for a permission" },
+  done: { by: ["no reviewer"], event: "ends with nothing" },
+  unsure: { by: ["no reviewer"], event: "nobody can tell how" },
+  lost: { by: ["no reviewer"], event: "fails" },
+} satisfies Record<Turn["kind"], Line | Told>);
+
+const waitsFor =
+  (what: WaitsFor) =>
+  ({ run }: World) =>
+    run.waits?.for === what;
+
+export const waits = covers<WaitsFor>()({
+  agent: { by: ["merged by you"], seen: waitsFor("agent") },
+  // A story goes on once the place is free again.
+  place: left("runs-overdue.test.ts reaches it"),
+  service: { by: ["merged by you"], seen: waitsFor("service") },
+} satisfies Record<WaitsFor, Line | { left: string }>);
 
 const state =
   (...kinds: RunState["kind"][]) =>
@@ -237,9 +283,6 @@ export const blockEvents = covers<BlockKind>()({
   over: { by: ["answers to blocked agents"], seen: answered("over") },
 } satisfies Record<BlockKind, Line>);
 
-// The event of the world, as a part of its name, and the kinds that offer it.
-type Told = { by: KindName[]; event: string };
-
 export const verdicts = covers<Verdict["answer"]>()({
   merge: { by: ["merged by you"], event: "says merge" },
   back: { by: ["merged by you"], event: "sends the work back" },
@@ -278,5 +321,5 @@ export const requests = covers<WorkflowRequest["type"]>()({
 // The lines that a kind has to reach, by the name of their table.
 export const lines = {
   ...{ steps, blockedSteps, decisions, checkEvents, blockEvents },
-  ...{ verdicts, requests },
+  ...{ requests, turns, verdicts, waits },
 } as Record<string, Record<string, Line | Told | { left: string }>>;

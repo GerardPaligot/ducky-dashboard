@@ -16,6 +16,10 @@ import { type Stores } from "./storage/index.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { noCode } from "./turns.ts";
 
+// `yours` when it has no limit: the owner has to act or paused it, or the other work has a limit
+// of its own.
+type Busy = { hold: { note: string; busy?: true }; yours: boolean };
+
 export function createBusy({
   recent,
   services,
@@ -51,9 +55,13 @@ export function createBusy({
     value: Completion,
     project: DuckyProject,
     catalog: Catalog,
-  ): Promise<{ note: string; busy?: true } | undefined> {
+  ): Promise<Busy | undefined> {
     const { id, taskId } = value;
-    const busy = (note: string) => ({ note, busy: true as const });
+    const paused = pausedReason(project, "code");
+    const busy = (note: string, yours = true): Busy => ({
+      hold: { note, busy: true },
+      yours: yours || !!paused,
+    });
     if (
       roadmaps
         .list()
@@ -88,15 +96,16 @@ export function createBusy({
       catalog.agents.find(
         (x) => x.id === a.agentId || x.launchId === a.requestId,
       );
-    if (
-      others(value).some((a) => {
-        const agent = agentOf(a);
-        return agent
-          ? ["running", "waiting"].includes(agent.status)
-          : justLaunched(a);
-      })
-    )
-      return busy("Another agent works on this task.");
+    const atWork = others(value).flatMap((a) => {
+      const status = agentOf(a)?.status ?? (justLaunched(a) && "running");
+      return status === "running" || status === "waiting" ? [status] : [];
+    });
+    // A workflow of its own was seen above, so this one has no limit.
+    if (atWork.length)
+      return busy(
+        "Another agent works on this task.",
+        atWork.includes("waiting"),
+      );
     if (
       others(value).some(
         (a) =>
@@ -105,17 +114,16 @@ export function createBusy({
           (silent(catalog, a.orchestrator) || hiddenIn(projects, catalog, a)),
       )
     )
-      return busy("Ducky cannot check another agent of this task.");
-    const paused = pausedReason(project, "code");
-    if (paused) return { note: paused };
+      return busy("Ducky cannot check another agent of this task.", false);
+    if (paused) return { hold: { note: paused }, yours: true };
     const data = await recent().catch(() => undefined);
     if (!data || pullsProblem(data.errors, project.repository))
-      return { note: noCode };
+      return { hold: { note: noCode }, yours: false };
     // The pages leave out the ones of other people.
     const open = await services
       .readOpenPRs(project.repository)
       .catch(() => undefined);
-    if (!open) return { note: noCode };
+    if (!open) return { hold: { note: noCode }, yours: false };
     const [pull] = taskPRs(taskId, {
       tasks: data.tasks,
       prs: [...data.prs, ...open],

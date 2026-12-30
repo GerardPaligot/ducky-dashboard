@@ -53,8 +53,6 @@ import { createTalks } from "./talks.ts";
 import { type Outside } from "./workflows-starts.ts";
 import { createWorkflows } from "./workflows.ts";
 
-export { clean, minute, projectId, root, tree, uuid, type Kind };
-
 // An agent as its tool knows it. `completed` is how its last turn ended, or null when nobody
 // can tell.
 export type Row = {
@@ -235,6 +233,10 @@ export const stores = strict<Stores>("stores", {
     assignment: (id: string) => byId(world.launches, id),
     assignments: () => world.launches,
     allAssignments: () => world.launches,
+    messagesTo: (id: string) =>
+      world.launches.filter((l) => l.existingAgentId === id),
+    launchesOfRun: ({ id }: Run) =>
+      world.launches.filter((l) => l.requestId === id || l.workflow === id),
     agentsOf: (ids: string[]) =>
       world.launches.filter((l) => ids.includes(l.requestId)),
     unattended: () => world.launches.filter((l) => l.planned || l.workflow),

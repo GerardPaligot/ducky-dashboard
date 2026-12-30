@@ -301,7 +301,11 @@ export function createWorkflows(
         : undefined;
     // Something else can hold back a start that waited for a place. It then holds back
     // no other one, and keeps its rank.
-    const ranked = (next: Next): Next => {
+    const ranked = (given: Next): Next => {
+      const next =
+        given.kind === "waiting" && given.note === noCode
+          ? { ...given, note: unchecked() }
+          : given;
       if (next.kind !== "waiting" || next.queue || next.you) return next;
       const queue = queueAt(run, next.step);
       const now = { ...run, state: next, ...(settled && { settled }) };
@@ -312,11 +316,7 @@ export function createWorkflows(
     const wasHeld = run.state.kind === "waiting" && !!run.state.queue?.account;
     const save = (next: Next, waits: Run["waits"], dismissed?: true) =>
       workflows.change(run.id, {
-        state: withTime(
-          next.kind === "waiting" && next.note === noCode
-            ? { ...next, note: unchecked() }
-            : next,
-        ),
+        state: withTime(next),
         waits,
         // Only once it goes on, because each change makes the pages read again.
         ...(wasHeld &&
@@ -345,7 +345,7 @@ export function createWorkflows(
     const change = (given: Next, dismissed?: true) => {
       const { next, waits } = limitWait(
         ...([run, ranked(given), facts] as const),
-        () => projects.assignments(run.projectId),
+        () => projects.launchesOfRun(run),
         { ended: !!result, merges: decision.kind === "merge" },
       );
       save(next, waits, dismissed);

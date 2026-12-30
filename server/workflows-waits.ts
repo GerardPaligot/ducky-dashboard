@@ -1,11 +1,15 @@
 // When a workflow waited too long after its first steps, which have a limit of their own.
+import { codeName } from "../services/index.ts";
 import { isLooked, openBlock } from "../shared/blocked.ts";
+import { agentIdOf } from "../shared/launches.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { undecided } from "./final.ts";
 import {
-  agentOf,
+  agentHours,
   isOwnPause,
+  noPlace,
+  placeHours,
   timeOf,
   whyOverdue,
   workOf,
@@ -32,6 +36,17 @@ const waitsFor = (
         ? "service"
         : "agent";
 
+// Why it stops, and what the owner can look at before Resume.
+function whyLate(what: WaitsFor, { note }: Waiting, facts: Facts) {
+  if (what === "place") return `${noPlace} Check the agents that run.`;
+  if (note === undecided)
+    return `${codeName()} did not decide in ${placeHours} hours if the pull request has conflicts. Check it there.`;
+  // The note says who does not answer.
+  if (cannotRead(facts))
+    return `${note ?? "Ducky cannot check it."} ${what === "agent" ? agentHours : placeHours} hours have passed. Check ${what === "agent" ? "its agent" : "the connection"}.`;
+  return `Its agent did not end after ${agentHours} hours. Check it.`;
+}
+
 // What it waits for since the last check, if it is still at this step.
 export const waitsAt = ({ state, waits }: Run, step: StepId) =>
   state.kind === "waiting" && state.step === step ? waits : undefined;
@@ -41,7 +56,7 @@ export function limitWait(
   run: Run,
   next: Next,
   facts: Facts,
-  // Of its project.
+  // Its own.
   launches: () => Assignment[],
   // `ended` once its first steps did. `merges` while Ducky tries to merge.
   { ended, merges }: { ended: boolean; merges: boolean },
@@ -59,21 +74,22 @@ export function limitWait(
     merges
   )
     return { next };
-  const own = launches().filter(
-    (a) => a.requestId === run.id || a.workflow === run.id,
-  );
+  const own = launches();
   // The Chief of Staff looks at the question of this one, so it does not wait for the owner.
   const looked = isLooked(run) ? openBlock(run)!.block.agentId : undefined;
-  if (own.some((a) => a.waitsForYou && agentOf(a) !== looked)) return { next };
+  if (own.some((a) => a.waitsForYou && agentIdOf(a) !== looked))
+    return { next };
   const before = waitsAt(run, next.step);
   const what = waitsFor(next, facts, before?.for);
   const waits =
     before?.for === what
       ? before
       : { for: what, since: new Date(now).toISOString() };
-  const reason = whyOverdue(
+  const isOver = whyOverdue(
     ...([what, now, timeOf(waits.since), workOf(own).since] as const),
     ...[timeOf(run.continuedAt), heldUntil(run, now), resumed],
   );
-  return reason ? { next: stop(next.step, reason) } : { next, waits };
+  return isOver
+    ? { next: stop(next.step, whyLate(what, next, facts)) }
+    : { next, waits };
 }

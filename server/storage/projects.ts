@@ -200,6 +200,29 @@ export function openProjects(path: string) {
           assignment.parse(JSON.parse(z.string().parse(row.record))),
         );
     },
+    // What an agent got after its launch. An index finds them, unlike a read of the project.
+    messagesTo(agentId: string): Assignment[] {
+      return db
+        .prepare(
+          "SELECT record FROM assignments WHERE json_extract(record, '$.existingAgentId')=?",
+        )
+        .all(agentId)
+        .map((row) =>
+          assignment.parse(JSON.parse(z.string().parse(row.record))),
+        );
+    },
+    // The launches of one workflow. It parses no other one.
+    launchesOfRun({ id, projectId }: { id: string; projectId: string }) {
+      return db
+        .prepare(
+          `SELECT record FROM assignments WHERE projectId=?
+            AND (requestId=? OR json_extract(record, '$.workflow')=?)`,
+        )
+        .all(projectId, id, id)
+        .map((row) =>
+          assignment.parse(JSON.parse(z.string().parse(row.record))),
+        );
+    },
     assignment(requestId: string) {
       const row = db
         .prepare("SELECT record FROM assignments WHERE requestId=?")

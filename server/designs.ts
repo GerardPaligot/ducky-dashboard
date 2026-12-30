@@ -963,7 +963,7 @@ export function createDesigns(
       const agent = catalog.agents.find((a) => a.id === launch.agentId);
       return {
         ...{ agent, place, state },
-        last: lastOf(launch, projects.allAssignments()),
+        last: lastOf(launch),
       };
     },
     isWritten: (id: string) => written.has(id),

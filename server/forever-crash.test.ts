@@ -8,6 +8,7 @@ import * as designs from "./forever-designs.fixture.ts";
 import * as designEvents from "./forever-designs-events.fixture.ts";
 import {
   explore,
+  settle,
   storyOf,
   type Limits,
   type Node,
@@ -16,35 +17,22 @@ import {
 import * as results from "./forever-results.fixture.ts";
 import { waitsForOwner } from "./forever-rules.fixture.ts";
 import { rules as workflowRules } from "./forever-search.fixture.ts";
-import { alone, everything, finals } from "./forever-tables.fixture.ts";
+import { everything, local, merged } from "./forever-tables.fixture.ts";
 import {
   begin,
   changesBefore,
   closeWorld,
   crashAfter,
   openWorld,
-  type Kind,
   type World,
 } from "./forever.fixture.ts";
+import { type Kind } from "./forever-team.fixture.ts";
 import { world } from "./workflows.fixture.ts";
 
 before(openWorld);
 after(closeWorld);
 
 type Known = Pick<World, "agents" | "broken" | "launches" | "merges" | "talks">;
-
-// Ducky checks until nothing changes any more, and gives where it ends.
-async function settle<W>({ check, keyOf, pass }: Rules<W>) {
-  let key = "";
-  for (let i = 0; i < 9; i++) {
-    await check();
-    const next = keyOf();
-    if (next === key) return key;
-    key = next;
-    pass(3);
-  }
-  assert.fail("It never settles.");
-}
 
 // What Ducky did between two situations, in a few words.
 const didOf = (from: Known, to: Known) =>
@@ -104,6 +92,7 @@ function proveCrashes<W extends Known>(
     };
     let crashes = 0;
     for (const { from, name } of picked) {
+      const story = () => `${storyOf(from)} → ${name}`;
       const begin = async () => {
         crashAfter();
         rules.load(from.world);
@@ -115,27 +104,27 @@ function proveCrashes<W extends Known>(
       await begin();
       const many = 1_000_000;
       crashAfter(many);
-      await settle(rules);
+      await settle(rules, story);
       const end = shows();
       const changes = many - changesBefore();
       for (let k = 0; k < changes; k++) {
         await begin();
         crashAfter(k);
-        await settle(rules).catch(() => {});
+        await settle(rules, story).catch(() => {});
         crashAfter();
         crashes++;
-        await settle(rules);
+        await settle(rules, story);
         // A start that nobody confirmed needs the owner some minutes later.
         for (let i = 0; i < 12 && shows() !== end && !asks(rules.now()); i++) {
           rules.pass(10);
-          await settle(rules);
+          await settle(rules, story);
         }
         const now = rules.now();
-        const story = `${storyOf(from)} → ${name} → a crash after ${k} of ${changes} changes`;
-        for (const what of now.broken) failures.add(`${story}: ${what}`);
+        const crash = `${story()} → a crash after ${k} of ${changes} changes`;
+        for (const what of now.broken) failures.add(`${crash}: ${what}`);
         if (shows() !== end && !asks(now))
           failures.add(
-            `${story}: it ends with ${shows()}, and not with ${end}`,
+            `${crash}: it ends with ${shows()}, and not with ${end}`,
           );
       }
     }
@@ -157,9 +146,9 @@ const ofWorkflow = (name: string, kind: Omit<Kind, "name">, limits: Limits) =>
 const few = { surprises: 0, acts: 0, troubles: 1 };
 
 ofWorkflow("everything on", everything["everything on"], few);
-ofWorkflow("merged by Ducky", finals["merged by Ducky"], few);
-ofWorkflow("an early start", alone["an early start"], few);
-ofWorkflow("reviewed in Ducky", alone["reviewed in Ducky"], few);
+ofWorkflow("merged by Ducky", merged["merged by Ducky"], few);
+ofWorkflow("an early start", local["an early start"], few);
+ofWorkflow("reviewed in Ducky", local["reviewed in Ducky"], few);
 
 proveCrashes("a design", {
   rules: designEvents.rules,

@@ -551,18 +551,15 @@ export function createCompletions(
   ) => note(seen, { kind: "asked", at: now(), reason, ...more });
 
   // Says what holds it back. The owner decides once that takes too long, but not when
-  // something of theirs, or other work on the task, holds it back.
+  // something of theirs holds it back.
   const hold = (seen: Completion, value: Completion["hold"], yours = false) => {
-    const isYours = yours || !!(value?.you || value?.busy || value?.rested);
+    const isYours = yours || !!(value?.you || value?.rested);
     const held = value && heldSince(seen.hold, value, Date.now(), isYours);
     const why = held && whyHeldTooLong(held, Date.now());
     if (why) ask(seen, why);
     else if (!isDeepStrictEqual(seen.hold, held))
       completions.hold(seen.id, seen, held);
   };
-
-  // What the owner paused can wait as long as they like.
-  const isPaused = (project: DuckyProject) => !!pausedReason(project, "code");
 
   // Whether its agent did not end in its time. Not while it waits for the owner in its tool.
   const isLate = (value: Completion, launch: Assignment) => {
@@ -1141,7 +1138,7 @@ export function createCompletions(
     if (clicked(value) && ["approved", "closing"].includes(state.kind)) {
       const busy = await whyBusy(value, project, catalog);
       return busy
-        ? hold(value, busy, isPaused(project))
+        ? hold(value, busy.hold, busy.yours)
         : close(value, project, checkedAt);
     }
     // The issue can be closed by a request whose answer was lost, which `close` finds.
@@ -1181,7 +1178,7 @@ export function createCompletions(
     if (!["finished", "complete", "closing"].includes(state.kind)) return;
     if (!(await leftNothing(value, catalog))) return;
     const busy = await whyBusy(value, project, catalog);
-    if (busy) return hold(value, busy, isPaused(project));
+    if (busy) return hold(value, busy.hold, busy.yours);
     if (state.kind === "finished") {
       const bot = checkerOf(project);
       if (typeof bot === "string") return void ask(value, bot);

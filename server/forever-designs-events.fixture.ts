@@ -23,7 +23,7 @@ import {
   stores,
   type DesignWorld,
 } from "./forever-designs.fixture.ts";
-import { type Event } from "./forever-explore.fixture.ts";
+import { shortOutages, type Event } from "./forever-explore.fixture.ts";
 
 const { pass, setAgent } = base;
 
@@ -267,13 +267,6 @@ function ofOwner(): Event[] {
   ];
 }
 
-const outages = {
-  code: "the code service does not answer for some minutes",
-  tool: "the agent tool does not answer for some minutes",
-  places: "there is no free place for some minutes",
-  switch: "Start planned agents is off for some minutes",
-};
-
 export const eventsOf = (): Event[] =>
   isOver(now())
     ? []
@@ -291,7 +284,7 @@ export const eventsOf = (): Event[] =>
               },
             ]
           : []),
-        ...Object.entries(outages).map(([outage, name]): Event => ({
+        ...Object.entries(shortOutages).map(([outage, name]): Event => ({
           ...{ name, by: "surprise" },
           async run() {
             set({ outage: outage as DesignWorld["outage"] });

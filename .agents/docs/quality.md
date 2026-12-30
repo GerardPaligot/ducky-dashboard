@@ -65,16 +65,22 @@ After a change of `architectureMethod` in `shared/architecture.ts`, or of `partR
 
 `server/forever*.test.ts` try every story of small workflows, plans, designs and results, with the engines that decide. They prove that nothing waits or repeats forever in silence, and that a crash between two actions repeats nothing. Run them after a change in a decision, a limit, a wait or a state of these four:
 
-`npm test -- server/forever.test.ts server/forever-final.test.ts server/forever-all.test.ts server/forever-plans.test.ts server/forever-designs.test.ts server/forever-crash.test.ts`
+`npm test -- server/forever*.test.ts`
 
-A new state, step or field does not compile until the tests know it (`covers` in `shared/covers.ts`):
+A new state or step does not compile until the tests know it (`covers` in `shared/covers.ts`). Nor does a new field of a workflow or of a design, with its checks and its returns. A new field of a step of a plan or of a result, such as `unseenSince`, still compiles: look at `keyOf` by hand.
 
 1. Add its line to the table that the message names. For a workflow, the tables are in `server/forever-tables.fixture.ts`. For the others, they are in the fixture with their name.
 2. Add what can lead to it, or what an agent can answer there, to the events: `server/forever-events.fixture.ts` for a workflow, `-plans-events`, `-designs-events` or `-results` for the others.
 3. Decide if two situations that differ only in it can go on differently. If so, add it to `keyOf`. If you forget it, the test that compares two stories with the same key shows both.
 4. Give each new wait a limit in `server/overdue.ts`, or say in the table why it has none. Add it to the table of its flow, such as [the one of a workflow](flows/workflows.md#every-wait-and-repeat-with-its-limit).
 
-A failure gives the shortest story that leads to the problem, from the start of the task. `play` in `server/forever-explore.fixture.ts` plays a story in a test of its own. A search stops at the limits of `mostOf`, for surprises, clicks of the owner and troubles of the agents, so it does not try every story of the largest kinds.
+A failure gives the shortest story that leads to the problem, from the start of the task. `play` in `server/forever-explore.fixture.ts` plays a story in a test of its own.
+
+**What the search leaves out.** Every story of the largest kinds takes too long for CI. So `mostOf`, and the lists of kinds in the tests of the plans and the designs, limit three things in one story: the surprises, the actions of the owner (`acts`), and the times that an agent does not give what it was asked for (`troubles`). The output of each kind says its limits. A kind without them tries everything.
+
+- A problem that needs more of these in one story than its kind allows is not found. A situation where the search left something out counts as one with a way to the end.
+- "Everything on" has no surprise, no action of the owner and one trouble. It only shows that the parts fit together. The smaller kinds try each part further.
+- The counted limits, such as the final checks in a row, have a test of their own that plays one long story.
 
 ### Where CI runs
 

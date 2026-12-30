@@ -17,7 +17,8 @@ import {
 import { receiveEnd, receiveJudge } from "./completions.ts";
 import { type Context } from "./context.ts";
 import * as base from "./forever.fixture.ts";
-import { type Event } from "./forever-explore.fixture.ts";
+import * as team from "./forever-team.fixture.ts";
+import { shortOutages, type Event } from "./forever-explore.fixture.ts";
 import { isWorking } from "./forever-jobs.fixture.ts";
 import { type Line } from "./forever-designs.fixture.ts";
 import { type Services } from "./services.ts";
@@ -53,7 +54,7 @@ export const result = (world = now()) => world.completions[0];
 
 const get = (of: string) => now().completions.find((c) => c.id === of);
 const change = (more: Partial<Completion>) =>
-  set({ completions: [base.clean({ ...result(), ...more })] });
+  set({ completions: [team.clean({ ...result(), ...more })] });
 const isLast = (seen: Pick<Completion, "events">) =>
   result().events.length === seen.events.length;
 
@@ -155,7 +156,7 @@ export function begin(kind: ResultKind) {
     ...{ issue: { open: true, text: 1 }, comments: [], writes: kind.writes },
     completions: [
       {
-        ...{ id, projectId: base.projectId, taskId: "example/app#1" },
+        ...{ id, projectId: team.projectId, taskId: "example/app#1" },
         ...{ title: "A task", createdAt: at(), events: [] },
       },
     ],
@@ -171,8 +172,7 @@ const goesOn = ({ completions, run }: ResultWorld) =>
 export const isOver = (world: ResultWorld) =>
   hasEnded(result(world)) || goesOn(world);
 
-// The page asks the owner, or its agent waits in its tool. Other work on the task has limits of
-// its own.
+// The page asks the owner, or its agent waits in its tool.
 export const waitsForOwner = (world = now()) => {
   const value = result(world);
   return (
@@ -180,7 +180,6 @@ export const waitsForOwner = (world = now()) => {
     !value.events.length ||
     isOver(world) ||
     !!value.hold?.you ||
-    !!value.hold?.busy ||
     ["asks", "kept", "question", "silent", "stopped"].includes(
       completionState(value).kind,
     ) ||
@@ -329,13 +328,6 @@ function ofOwner(): Event[] {
   ];
 }
 
-const outages = {
-  code: "the code service does not answer for some minutes",
-  tool: "the agent tool does not answer for some minutes",
-  places: "there is no free place for some minutes",
-  switch: "Start planned agents is off for some minutes",
-};
-
 const eventsOf = (): Event[] => {
   const surprise = (name: string, run: Event["run"]): Event => ({
     ...{ name, by: "surprise", run },
@@ -354,7 +346,7 @@ const eventsOf = (): Event[] => {
           ),
         ]
       : []),
-    ...Object.entries(outages).map(([outage, name]) =>
+    ...Object.entries(shortOutages).map(([outage, name]) =>
       surprise(name, async () => {
         set({ outage: outage as ResultWorld["outage"] });
         for (let i = 0; i < 2; i++) {

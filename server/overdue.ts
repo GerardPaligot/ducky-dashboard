@@ -1,4 +1,5 @@
 // How long Ducky waits for something else than the owner, and since when.
+import { agentIdOf } from "../shared/launches.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
@@ -14,12 +15,16 @@ export const placeHours = 24;
 
 export type WaitsFor = NonNullable<Run["waits"]>["for"];
 
-const hoursFor = (what: WaitsFor) =>
-  what === "agent" ? agentHours : placeHours;
+// A new kind of wait does not compile until it has its own.
+const hoursFor: Record<WaitsFor, number> = {
+  agent: agentHours,
+  place: placeHours,
+  service: placeHours,
+};
 
 // Why a wait is over. Undefined while it can go on. The latest of these moments counts.
 export function whyOverdue(what: WaitsFor, now: number, ...since: number[]) {
-  const hours = hoursFor(what);
+  const hours = hoursFor[what];
   return now - Math.max(...since) > hours * 3_600_000
     ? `${hours} hours have passed.`
     : undefined;
@@ -31,9 +36,6 @@ export const isOwnPause = (queue?: Queue) =>
 
 export const timeOf = (at?: string) => Date.parse(at ?? "") || 0;
 
-export const agentOf = ({ agentId, existingAgentId }: Assignment) =>
-  existingAgentId ?? agentId;
-
 // Since when the agents of these launches work without the owner, or 0. `waitsForYou` when
 // one of them waits for the owner in its tool.
 export const workOf = (launches: Assignment[]) => ({
@@ -44,14 +46,7 @@ export const workOf = (launches: Assignment[]) => ({
   waitsForYou: launches.some((a) => a.waitsForYou),
 });
 
-// The launch of an agent, and the messages that it got.
-export const launchesOf = (
-  all: Assignment[],
-  record: Assignment,
-): Assignment[] => {
-  const id = agentOf(record);
-  return id ? all.filter((a) => agentOf(a) === id) : [record];
-};
+export const noPlace = `It waited ${placeHours} hours for a free place.`;
 
 type Hold = { note?: string; queue?: Queue; since?: string; unseen?: true };
 
@@ -79,9 +74,7 @@ export function whyHeldTooLong({ note, queue, since }: Hold, now: number) {
   const what = queue ? "place" : "agent";
   const why = since && whyOverdue(what, now, Date.parse(since));
   if (!why) return;
-  return queue
-    ? `It waited ${placeHours} hours for a free place.`
-    : [note, why].filter(Boolean).join(" ");
+  return queue ? noPlace : [note, why].filter(Boolean).join(" ");
 }
 
 type Idle = Pick<Assignment, "rests" | "waitsForYou">;
@@ -107,18 +100,23 @@ export function noteWaits(
   const old = new Set([...catalog.errors, ...catalog.older]);
   const last = new Map<string, Assignment>();
   for (const a of launches) {
-    const id = agentOf(a);
+    const id = agentIdOf(a);
     const known = id && last.get(id);
     if (id && (!known || timeOf(a.createdAt) >= timeOf(known.createdAt)))
       last.set(id, a);
   }
   return launches.map((a) => {
-    const id = agentOf(a);
+    const id = agentIdOf(a);
     const isLast = !!id && last.get(id) === a;
     const found = id ? status.get(id) : undefined;
-    // Nobody knows anything about an agent whose tool does not list it.
-    if (!id || (isLast && !found) || old.has(a.orchestrator)) return a;
-    const { rests, waitsForYou } = isLast ? idleAt(found!) : {};
+    if (!id || old.has(a.orchestrator)) return a;
+    // Nobody can answer an agent that its tool does not list any more. If it comes back, it
+    // has its whole time.
+    const { rests, waitsForYou }: Idle = !isLast
+      ? {}
+      : found
+        ? idleAt(found)
+        : { rests: a.rests };
     if (rests === a.rests && waitsForYou === a.waitsForYou) return a;
     // A new message has a time of its own.
     const wentOn = isLast && !rests && !waitsForYou;

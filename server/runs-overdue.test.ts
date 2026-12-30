@@ -15,8 +15,8 @@ import {
   runId,
   set,
   setAgent,
-  type Kind,
 } from "./forever.fixture.ts";
+import { type Kind } from "./forever-team.fixture.ts";
 import { limitWait } from "./workflows-waits.ts";
 import { type Facts } from "./workflows-types.ts";
 
@@ -28,6 +28,8 @@ const reason = () => {
   const found = state();
   return found.kind === "stopped" ? found.reason : undefined;
 };
+
+const lateAgent = "Its agent did not end after 4 hours. Check it.";
 
 // Ducky checks every ten minutes.
 async function wait(hours: number, engine = createEngine()) {
@@ -67,12 +69,12 @@ for (const [name, start] of [
     await wait(3.5);
     assert.equal(state().kind, "waiting");
     await wait(0.7);
-    assert.equal(reason(), "4 hours have passed.");
+    assert.equal(reason(), lateAgent);
     await resume();
     await wait(3.8);
     assert.equal(state().kind, "waiting");
     await wait(0.5);
-    assert.equal(reason(), "4 hours have passed.");
+    assert.equal(reason(), lateAgent);
   });
 
 for (const [name, kind, words] of [
@@ -91,7 +93,10 @@ for (const [name, kind, words] of [
     await wait(18);
     assert.equal(state().kind, "waiting");
     await wait(1.5);
-    assert.equal(reason(), "24 hours have passed.");
+    assert.equal(
+      reason(),
+      "It waited 24 hours for a free place. Check the agents that run.",
+    );
     await resume();
     await wait(23);
     assert.equal(state().kind, "waiting");
@@ -102,7 +107,7 @@ for (const [name, kind, words] of [
     assert.equal(now().launches.length, length + 1);
     assert.equal(state().kind, "waiting");
     await wait(1);
-    assert.equal(reason(), "4 hours have passed.");
+    assert.equal(reason(), lateAgent);
   });
 
 test("The switch of the planned starts has no limit, and the check has its whole time after it", async () => {
@@ -117,7 +122,7 @@ test("The switch of the planned starts has no limit, and the check has its whole
   await wait(3.8);
   assert.equal(state().kind, "waiting");
   await wait(0.5);
-  assert.equal(reason(), "4 hours have passed.");
+  assert.equal(reason(), lateAgent);
 });
 
 test("The time that an agent waits for a permission does not count", async () => {
@@ -136,7 +141,7 @@ test("The time that an agent waits for a permission does not count", async () =>
     await wait(3);
     assert.equal(state().kind, "waiting");
     await wait(1.2);
-    assert.equal(reason(), "4 hours have passed.");
+    assert.equal(reason(), lateAgent);
   }
 });
 
@@ -208,7 +213,10 @@ test("A code service that does not answer has a day, and does not give an agent 
   await wait(20);
   assert.equal(state().kind, "waiting");
   await wait(5);
-  assert.equal(reason(), "24 hours have passed.");
+  assert.equal(
+    reason(),
+    "Ducky cannot check GitHub. 24 hours have passed. Check the connection.",
+  );
 
   await atFinal();
   for (let i = 0; i < 9; i++) {
@@ -217,7 +225,7 @@ test("A code service that does not answer has a day, and does not give an agent 
     set({ outage: undefined });
     await wait(0.3);
   }
-  assert.equal(reason(), "4 hours have passed.");
+  assert.equal(reason(), lateAgent);
 });
 
 test("Resume after the 14 days of the first steps gives 14 more", async () => {
@@ -253,3 +261,21 @@ test("A permission does not count for an agent that Ducky started again either",
   await wait(24 * 20);
   assert.equal(state().kind, "waiting");
 });
+
+// The author waited for a permission when it left its tool, so nobody can answer it.
+for (const [name, kind, words] of [
+  ["final check", { final: "you" }, ["CI passes"]],
+  ["fix of conflicts", { conflicts: "bot" }, ["it has conflicts"]],
+] as const)
+  test(`An agent that left its tool does not give a ${name} more time`, async () => {
+    begin({ name, ...kind });
+    if ("final" in kind) await play(rules, "the task, ends with nothing");
+    await play(rules, ...opened, ...words);
+    const author = "agent-" + runId;
+    setAgent(author, { status: "waiting" });
+    await wait(1);
+    assert.ok(now().launches.some((l) => l.waitsForYou));
+    set({ agents: now().agents.filter((a) => a.id !== author) });
+    await wait(4.5);
+    assert.equal(reason(), lateAgent);
+  });

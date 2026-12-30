@@ -45,14 +45,20 @@ export const ends = ({ nodes }: Search) =>
 
 export const limits = ({ nodes }: Search) => graph.limits(nodes);
 
-const outages = {
-  "with everything answering": undefined,
-  "with the code service down": "code",
-  "with the agent tool down": "tool",
-  "with no free place": "places",
-} as const;
-
 const silences = [...[3, 61, 61, minutes(25), minutes(25), days(15), 61, 61]];
+
+// Why it needs the owner, or undefined when it does not.
+const whyOwner = ({ run }: World) => {
+  const { state } = run;
+  if (state.kind === "stopped") return state.reason;
+  return state.kind === "waiting" && (state.you || lacksProject(run))
+    ? (askingBlock(run)?.asks.reason ?? state.note ?? "")
+    : undefined;
+};
+
+const isUnsaid = (world: World) => whyOwner(world)?.trim() === "";
+
+const unsaid = "it needs you and does not say why";
 
 // Nobody answers any more. One engine sees all of it, because it counts some minutes in its
 // memory.
@@ -60,7 +66,7 @@ export async function silence({ nodes }: Search, only?: number) {
   const failures: Failure[] = [];
   for (const node of nodes.slice(0, only)) {
     if (isOver(node.world) || waitsForOwner(node.world)) continue;
-    for (const [name, outage] of Object.entries(outages)) {
+    for (const [name, outage] of Object.entries(graph.outages)) {
       load({ ...node.world, outage });
       const engine = createEngine();
       for (const wait of silences) {
@@ -70,6 +76,8 @@ export async function silence({ nodes }: Search, only?: number) {
       }
       if (!waitsForOwner(now()))
         failures.push(failure(node, `15 days ${name}, and ${shows(now())}`));
+      else if (isUnsaid(now()))
+        failures.push(failure(node, `15 days ${name}, and ${unsaid}`));
     }
   }
   return failures;
@@ -77,23 +85,13 @@ export async function silence({ nodes }: Search, only?: number) {
 
 // Each wait for the owner and each stop says why.
 export const asks = ({ nodes }: Search) =>
-  nodes.flatMap((n) => {
-    const { run } = n.world;
-    const { state } = run;
-    const says =
-      state.kind === "stopped"
-        ? state.reason
-        : state.kind === "waiting" && (state.you || lacksProject(run))
-          ? askingBlock(run)?.asks.reason || state.note
-          : "ready";
-    return says?.trim()
-      ? []
-      : [failure(n, "it needs you and does not say why")];
-  });
+  nodes.flatMap((n) => (isUnsaid(n.world) ? [failure(n, unsaid)] : []));
 
 const isTime = (world: World) =>
   world.run.state.kind === "stopped" &&
-  /(days|hours) have passed|did not end after/.test(world.run.state.reason);
+  /(days|hours) have passed|did not end after|\d+ hours (for|if)/.test(
+    world.run.state.reason,
+  );
 
 // After what the owner can do about a stop, Resume goes on.
 export async function resume({ nodes }: Search, only?: number) {

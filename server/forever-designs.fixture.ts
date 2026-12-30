@@ -26,6 +26,7 @@ import { followedBy, stepsAfter } from "../shared/workflows-steps.ts";
 import { createApprovals } from "./approvals.ts";
 import { createDesigns } from "./designs.ts";
 import * as base from "./forever.fixture.ts";
+import * as team from "./forever-team.fixture.ts";
 import { isWorking } from "./forever-jobs.fixture.ts";
 import {
   botsOf,
@@ -71,7 +72,8 @@ export const now = () => base.now() as unknown as DesignWorld;
 export const load = (world: DesignWorld) =>
   base.load(world as unknown as base.World);
 export const set = (more: Partial<DesignWorld>) => load({ ...now(), ...more });
-const { at, strict, uuid } = base;
+const { at, strict } = base;
+const { uuid } = team;
 
 export const designId = uuid(230);
 export const opinionId = uuid(231);
@@ -80,7 +82,7 @@ const path = "specs/a-task.md";
 
 export const design = (world = now()) => world.designs[0];
 const change = (more: Partial<Design>) =>
-  set({ designs: [base.clean({ ...design(), ...more })] });
+  set({ designs: [team.clean({ ...design(), ...more })] });
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -124,7 +126,7 @@ export const stores = strict<Stores>("stores", {
     answering: known.checks.answering,
     approving: () =>
       now().kind.lead
-        ? [{ sourceId: base.root, by: "lead", since: at(), guarded: [] }]
+        ? [{ sourceId: team.root, by: "lead", since: at(), guarded: [] }]
         : [],
     saveKey: (id: string, hash: string) =>
       set({ keys: { ...now().keys, [hash]: id } }),
@@ -165,7 +167,7 @@ const start: Outside["launch"] = async (...all) => {
   if (workflow)
     set({
       run: {
-        ...{ id: requestId, projectId: base.projectId, title: "A task" },
+        ...{ id: requestId, projectId: team.projectId, title: "A task" },
         ...{ taskId: request.taskId, botId: uuid(1), createdAt: at() },
         ...{ corrects: "all", next: workflow },
         state: { kind: "waiting", step: "code" },
@@ -227,7 +229,7 @@ const launchOf = (
   bot: number,
 ) =>
   ({
-    ...{ requestId, orchestrator: "paseo", projectId: base.projectId },
+    ...{ requestId, orchestrator: "paseo", projectId: team.projectId },
     ...{ taskId: "example/app#1", profile, provider: "codex" },
     ...{ account: "codex", instructions: "", prompt: "Do it." },
     bot: { id: uuid(bot), instructions: "Be brief." },
@@ -240,11 +242,11 @@ export const challenge = (version: string) => ({
 });
 
 const recordOf = (requestId: string, profile: Assignment["profile"]) =>
-  base.clean({
-    ...{ requestId, projectId: base.projectId, taskId: "example/app#1" },
+  team.clean({
+    ...{ requestId, projectId: team.projectId, taskId: "example/app#1" },
     ...{ profile, orchestrator: "paseo", provider: "codex", account: "codex" },
     ...{ status: "started", createdAt: at(), agentId: "agent-" + requestId },
-    ...{ workspaceId: base.tree, botId: uuid(1) },
+    ...{ workspaceId: team.tree, botId: uuid(1) },
   }) as Assignment;
 
 // Its Architect just started.
@@ -275,8 +277,8 @@ export function begin(kind: DesignKind) {
       },
     ],
     designs: [
-      base.clean<Design>({
-        ...{ id: designId, projectId: base.projectId, title: "A task" },
+      team.clean<Design>({
+        ...{ id: designId, projectId: team.projectId, title: "A task" },
         ...{ taskId: "example/app#1", path, createdAt: at(), build },
         ...{ bots: [], checks: [] },
       } as unknown as Design),

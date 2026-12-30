@@ -125,7 +125,9 @@ The rules of the 4 and the 24 hours, in `server/overdue.ts`:
 
 - `run.waits` has what the workflow waits for and since when. Another kind of wait, another step or **Resume** starts it again. `run.continuedAt` is the last **Resume**.
 - The time of the owner does not count. This is a question, a permission in the tool of the agent, a project that has to be repaired, a pause, the switch of the planned starts, and an account that waits for its reset.
-- `noteWaits` sees at each check which agents wait for the owner or ended their turn. `answeredAt` of a launch is when its agent went on, because an answer in the tool leaves no launch.
+- If the code service goes silent while an agent works, the workflow still waits for that agent and stops after 4 hours, also if the agent ended meanwhile. Nobody can see that end.
+- `limitWait` says in the reason what it waited for and what the owner can look at.
+- `noteWaits` sees at each check which agents wait for the owner or ended their turn. `answeredAt` of a launch is when its agent went on, because an answer in the tool leaves no launch. It keeps this in the launch record: `waitsForYou`, `rests` and `answeredAt`. So the record of each listed agent changes when its turn ends or waits, not only at a start. An agent that left its tool waits for nobody any more.
 - **Known limit.** The clock goes on while the Mac sleeps. An agent that worked before a long sleep can be late just after it.
 
 ## The limits

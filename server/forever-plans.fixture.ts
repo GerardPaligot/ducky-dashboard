@@ -13,6 +13,7 @@ import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type Run, type RunState } from "../shared/schema/workflows.ts";
 import * as base from "./forever.fixture.ts";
+import * as team from "./forever-team.fixture.ts";
 import { type Directory } from "./orchestrators/index.ts";
 import { createStepCheck, wait } from "./plans-steps.ts";
 import { createAnswers } from "./roadmaps-answers.ts";
@@ -67,7 +68,8 @@ export const now = () => base.now() as unknown as PlanWorld;
 export const load = (world: PlanWorld) =>
   base.load(world as unknown as base.World);
 export const set = (more: Partial<PlanWorld>) => load({ ...now(), ...more });
-const { at, strict, uuid } = base;
+const { at, strict } = base;
+const { uuid } = team;
 
 const planId = uuid(400);
 const url = (number: number) => "https://github.com/example/app/pull/" + number;
@@ -119,7 +121,7 @@ const runOf = (id: string): Run | undefined => {
     answer: { kind: "ask", at: at(), reason: "Because.", question: "Which?" },
   };
   return {
-    ...{ id, projectId: base.projectId, title: "A task", createdAt: at() },
+    ...{ id, projectId: team.projectId, title: "A task", createdAt: at() },
     ...{
       state: runStateOf(life),
       done: commit || run === "over" ? ["code"] : [],
@@ -141,7 +143,7 @@ const completionOf = (id: string): Completion | undefined => {
   const time = { at: saidAt };
   const found = { kind: "finished", ...time, result: "Nothing." } as const;
   return {
-    ...{ id, projectId: base.projectId, taskId: "example/app#1" },
+    ...{ id, projectId: team.projectId, taskId: "example/app#1" },
     ...{ title: "A task", createdAt: at() },
     events:
       end === "asks"
@@ -186,8 +188,8 @@ const roadmaps = strict<Stores["roadmaps"]>("roadmaps", {
 
 const stores = strict<Stores>("stores", {
   projects: strict("projects", {
-    ...(({ list, all, enabled, assignment, assignments }) => ({
-      ...{ list, all, enabled, assignment, assignments },
+    ...(({ list, all, enabled, assignment, assignments, messagesTo }) => ({
+      ...{ list, all, enabled, assignment, assignments, messagesTo },
     }))(base.stores.projects),
     problemSince: () => now().gone,
   }),
@@ -202,7 +204,7 @@ const stores = strict<Stores>("stores", {
   designs: strict("designs", {
     ofWork: (id: string) =>
       lifeOf(id).design && {
-        ...{ id, taskId: "example/app#1", projectId: base.projectId },
+        ...{ id, taskId: "example/app#1", projectId: team.projectId },
         build: { requestId: id },
         end:
           lifeOf(id).design === "stopped"
@@ -254,7 +256,7 @@ const turnOf = async ({ requestId }: { requestId: string }): Promise<Turn> => {
     return { kind: "working", note: "The agent waits for a permission." };
   if (status === "failed")
     return { kind: "lost", reason: "The agent failed.", failed: true };
-  const rested = now().now - Date.parse(updatedAt) > 2 * base.minute;
+  const rested = now().now - Date.parse(updatedAt) > 2 * team.minute;
   return completed
     ? { kind: "done", rested }
     : { kind: "unsure", rested, note: "Nobody can tell how it ended." };
@@ -313,7 +315,7 @@ export const hire = (requestId: string) => {
     launches: [
       ...launches,
       {
-        ...{ requestId, projectId: base.projectId, taskId: "example/app#1" },
+        ...{ requestId, projectId: team.projectId, taskId: "example/app#1" },
         ...{ profile: "auto", orchestrator: "paseo", provider: "codex" },
         ...{
           status: "started",
@@ -345,7 +347,7 @@ async function startSteps() {
   for (const { condition, id, idleSince } of starts.list()) {
     const step = planOf().steps.find((s) => s.launch.requestId === id)!;
     if (step.state.kind !== "waiting" || outage === "switch") continue;
-    if (now().now - Date.parse(idleSince!) > 14 * 24 * 60 * base.minute) {
+    if (now().now - Date.parse(idleSince!) > 14 * 24 * 60 * team.minute) {
       starts.setState(id, { kind: "stopped", reason: "14 days have passed." });
       continue;
     }
@@ -378,7 +380,7 @@ const launchOf = (use: Use, n: number): ApprovedLaunch =>
   ({
     ...{ requestId: uuid(500 + n), orchestrator: "paseo" },
     ...{
-      projectId: base.projectId,
+      projectId: team.projectId,
       taskId: "example/app#" + n,
       profile: "auto",
     },
@@ -411,7 +413,7 @@ export function begin(kind: PlanKind) {
   set({
     roadmaps: [
       {
-        ...{ id: planId, projectId: base.projectId, createdAt: at() },
+        ...{ id: planId, projectId: team.projectId, createdAt: at() },
         ...{ version: "1", state: { kind: "running", at: at() }, steps },
       },
     ],

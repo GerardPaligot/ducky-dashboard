@@ -1,6 +1,22 @@
 // Tries every story of a small world, and proves that two situations with the same key go on in
 // the same way. The workflows, the plans and the designs each have a world of their own.
 
+// Something does not answer. It begins, Ducky checks twice, and it ends.
+export const shortOutages = {
+  code: "the code service does not answer for some minutes",
+  tool: "the agent tool does not answer for some minutes",
+  places: "there is no free place for some minutes",
+  switch: "Start planned agents is off for some minutes",
+};
+
+// What can be wrong all the time while nobody does anything.
+export const outages = {
+  "with everything answering": undefined,
+  "with the code service down": "code",
+  "with the agent tool down": "tool",
+  "with no free place": "places",
+} as const;
+
 export type Event = {
   name: string;
   // Who does it. Nobody asked for a surprise.
@@ -53,8 +69,8 @@ export const storyOf = <W>(node: Node<W>): string =>
 
 // Ducky checks until nothing changes any more. `key` is what it was before the event, so an
 // event that changed nothing needs one check.
-async function settle<W>(
-  { check, keyOf, pass }: Rules<W>,
+export async function settle<W>(
+  { check, keyOf, pass }: Pick<Rules<W>, "check" | "keyOf" | "pass">,
   story: () => string,
   key = "",
 ) {

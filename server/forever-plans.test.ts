@@ -9,6 +9,7 @@ import {
   explore,
   failure,
   limits,
+  outages,
   storiesOf,
   type Failure,
   type Limits,
@@ -222,12 +223,13 @@ const isTime = (state: StepState) =>
 type Failed = Failure<PlanWorld>;
 type Nodes = Node<PlanWorld>[];
 
-const outages = {
-  "with everything answering": undefined,
-  "with the code service down": "code",
-  "with the agent tool down": "tool",
-  "with no free place": "places",
-} as const;
+const isUnsaid = (world: PlanWorld) =>
+  planOf(world).steps.some(
+    ({ state }) =>
+      needsOwner(state) && !("reason" in state && state.reason?.trim()),
+  );
+
+const unsaid = "it needs you and does not say why";
 
 // Nobody answers any more, and the other engines gave up after 14 days.
 async function silence(nodes: Nodes) {
@@ -247,6 +249,8 @@ async function silence(nodes: Nodes) {
       }
       if (isSilent())
         failures.push(failure(node, `30 days ${name}, and ${shows(now())}`));
+      else if (isUnsaid(now()))
+        failures.push(failure(node, `30 days ${name}, and ${unsaid}`));
     }
   }
   return failures;
@@ -303,13 +307,7 @@ async function again(nodes: Nodes) {
 }
 
 const asks = (nodes: Nodes) =>
-  nodes.flatMap((node) =>
-    planOf(node.world).steps.flatMap(({ state }) =>
-      needsOwner(state) && !("reason" in state && state.reason?.trim())
-        ? [failure(node, "it needs you and does not say why")]
-        : [],
-    ),
-  );
+  nodes.flatMap((n) => (isUnsaid(n.world) ? [failure(n, unsaid)] : []));
 
 const once = (nodes: Nodes) =>
   nodes.flatMap((n) => n.world.broken.slice(0, 1).map((w) => failure(n, w)));
@@ -329,7 +327,7 @@ for (const [kind, most] of kinds)
           [...nodes.map((n) => n.world), ...overs].some(line)
         )
           seen.add(`${table}.${name}`);
-    report(t, kind.name, found, began, {
+    report(t, { name: kind.name, most }, found, began, {
       "key: two situations with the same key differ": differences,
       ends: storiesOf(ends(nodes, (w) => !isSilent(w))),
       silence: storiesOf(await silence(nodes)),

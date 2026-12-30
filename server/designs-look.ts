@@ -56,15 +56,13 @@ export function createLooking(
   const nameOf = (id: string | undefined, other: string) =>
     bots.list().find((b) => b.id === id)?.name ?? other;
 
+  const messagesTo = ({ agentId }: Assignment) =>
+    agentId ? projects.messagesTo(agentId) : [];
+
   // The last thing that an agent was asked. A message that Ducky sent to it is its work too.
-  const lastOf = (launch: Assignment, assignments: Assignment[]) =>
-    assignments
-      .filter(
-        (a) =>
-          launch.agentId &&
-          a.existingAgentId === launch.agentId &&
-          a.status !== "failed",
-      )
+  const lastOf = (launch: Assignment, messages = messagesTo(launch)) =>
+    messages
+      .filter((a) => a.status !== "failed")
       .reduce(
         (a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a),
         launch,
@@ -81,7 +79,7 @@ export function createLooking(
       return working(`Ducky cannot check ${tool}.`, true);
     const hidden = hiddenIn(projects, catalog, launch);
     if (hidden) return working(hidden.reason, true);
-    const assignments = projects.allAssignments();
+    const assignments = messagesTo(launch);
     const work = { agents: catalog.agents, assignments, errors };
     if (endOf(lastOf(launch, assignments), work) !== undefined) return;
     return working(
@@ -119,11 +117,11 @@ export function createLooking(
           }
         : state;
     }
-    const last = lastOf(launch, projects.allAssignments());
+    const last = lastOf(launch);
     return isLate(design, last)
       ? {
           kind: "missing",
-          reason: `${who} did not end after ${agentHours} hours. Check it, or stop the design.`,
+          reason: `${who} did not end after ${agentHours} hours. Check it, or stop here.`,
         }
       : state;
   }

@@ -14,6 +14,7 @@ import {
   explore,
   failure,
   limits,
+  outages,
   play,
   storiesOf,
   type Failure,
@@ -35,13 +36,6 @@ before(openWorld);
 after(closeWorld);
 
 const minutesOfDays = (days: number) => days * 24 * 60;
-
-const outages = {
-  "with everything answering": undefined,
-  "with the code service down": "code",
-  "with the agent tool down": "tool",
-  "with no free place": "places",
-} as const;
 
 // What the rules need to know of a world, next to what the search does.
 type Subject<W, E> = {
@@ -106,10 +100,12 @@ const ofResults: Subject<
   set: (outage) => results.load({ ...results.now(), outage }),
 };
 
+const unsaid = "it needs you and does not say why";
+
 // Nobody answers any more. One engine sees all of it, because it counts some minutes in its
 // memory.
 async function silence<W, E>(
-  { check, createEngine, rules, set, shows, ...of }: Subject<W, E>,
+  { check, createEngine, rules, set, shows, why, ...of }: Subject<W, E>,
   nodes: Node<W>[],
 ) {
   const failures: Failure<W>[] = [];
@@ -132,6 +128,8 @@ async function silence<W, E>(
         failures.push(
           failure(node, `30 days ${name}, and ${shows(rules.now())}`),
         );
+      else if (why(rules.now())?.trim() === "")
+        failures.push(failure(node, `30 days ${name}, and ${unsaid}`));
     }
   }
   return failures;
@@ -177,9 +175,7 @@ async function acted<W extends { agents: { status: string }[] }, E>(
 
 const asks = <W, E>({ why }: Subject<W, E>, nodes: Node<W>[]) =>
   nodes.flatMap((n) =>
-    why(n.world)?.trim() === ""
-      ? [failure(n, "it needs you and does not say why")]
-      : [],
+    why(n.world)?.trim() === "" ? [failure(n, unsaid)] : [],
   );
 
 const once = <W extends { broken: string[] }>(nodes: Node<W>[]) =>
@@ -212,7 +208,7 @@ function prove<W extends { agents: { status: string }[]; broken: string[] }, E>(
               [...names].some((name) => name.includes(line))
         )
           seen.add(`${table}.${state}`);
-    report(t, name, found, began, {
+    report(t, { name, most }, found, began, {
       "key: two situations with the same key differ": differences,
       ends: storiesOf(ends(nodes, (w) => isOver(w) || waitsForOwner(w))),
       silence: storiesOf(await silence(subject, nodes)),
