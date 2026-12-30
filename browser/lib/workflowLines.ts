@@ -6,6 +6,7 @@ import { taskWriters } from "../../shared/launch.ts";
 import { learnerOf } from "../../shared/lessons.ts";
 import { limitsOf } from "../../shared/limits.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
+import { chooserNames } from "../../shared/reviewer-choice.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -97,6 +98,7 @@ export function setupOf(
     ...{ bots, inTeam, reviewers, saved, stays },
     inDucky: stays || place.in === "ducky",
     corrects: place.corrects ?? "all",
+    chooses: place.chooses ?? "all",
     most: limitsOf(data.limits, sourceId).reviewers,
     // A bot that was deleted or got another kind leaves its step.
     workflow: {
@@ -250,7 +252,12 @@ export function workflowLines(
     design(),
     code(),
     ...(inDucky || stays ? [] : [pull]),
-    step("review"),
+    step("review", {
+      ...(setup.chooses === "lead" &&
+        reviewers.length > 1 && {
+          only: `that the ${chooserNames.lead} chooses`,
+        }),
+    }),
     fix(),
     ...(inDucky && !stays ? [pull] : []),
     step("final"),

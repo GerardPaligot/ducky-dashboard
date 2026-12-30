@@ -399,7 +399,10 @@ export function withWorkflow(
       if (request.type === "review") {
         const steps = run.steps.map((step) =>
           step.requestId === request.requestId
-            ? { ...step, review: "waiting" as const, reason: undefined }
+            ? {
+                ...{ ...step, review: "waiting" as const },
+                ...{ left: undefined, reason: undefined },
+              }
             : step,
         );
         // The others still work, or it starts after them.

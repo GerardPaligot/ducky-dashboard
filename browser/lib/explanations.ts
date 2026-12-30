@@ -111,6 +111,11 @@ export const explanations = {
     text: "When every reviewer has finished, this bot gets the findings in one message: all of them, or only the bugs and the missing tests. It fixes them, or says why not.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
+  chooses: {
+    name: "who chooses the reviewers",
+    text: "Once the code is ready, the Chief of Staff says which reviewers the change needs. The first one always starts, and so does everyone if no answer comes in 5 minutes. It applies to the next tasks.",
+    chapter: "let-the-chief-of-staff-choose-the-reviewers",
+  },
   corrects: {
     name: "what it corrects",
     text: "A finding is a bug with a proof, a missing test or an improvement. With the second choice, you read the improvements on the task and send the ones that you want. It applies to the next tasks.",

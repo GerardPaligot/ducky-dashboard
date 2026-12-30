@@ -119,10 +119,12 @@ export function Team({
             </p>
           )}
           {placeable && <PlaceChoice place={place} choose={setPlace} />}
-          {conditional.map(({ bot: { id, name }, rule }) => (
+          {conditional.map(({ bot: { id, name }, byLead, rule }) => (
             <div key={id} className="reviews-when">
               <p id={ruleId + id}>
-                {name} reviews only when {conditionOf(rule)}.
+                {rule && `${name} reviews only when ${conditionOf(rule)}. `}
+                {byLead &&
+                  `${name} reviews only if the Chief of Staff says that it is needed.`}
               </p>
               <label className="related-option">
                 <input

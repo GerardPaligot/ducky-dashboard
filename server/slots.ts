@@ -8,6 +8,7 @@ import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
 import { pausedNote } from "../shared/plans.ts";
+import { openChoice } from "../shared/reviewer-choice.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
 import {
   type Assignment,
@@ -96,13 +97,14 @@ export type Launcher =
     })
   | undefined;
 
-// With the mark of a reviewer that a rule skipped, and that the owner started anyway.
+// With the mark of a reviewer that was skipped, and that the owner started anyway. Not of one
+// that the Chief of Staff brought back.
 export const withOwner = <T extends NonNullable<Launcher>>(
-  { late, skipped }: Run,
+  { skipped }: Run,
   requestId: string,
   launcher: T,
 ): T =>
-  [late, skipped?.anyway].some((ids) => ids?.includes(requestId))
+  skipped?.anyway?.includes(requestId)
     ? { ...launcher, byOwner: true }
     : launcher;
 
@@ -161,6 +163,12 @@ export function toStart(
       ? [answeredBy(run, block, projects)]
       : [];
   }
+  // No reviewer starts before the answer about them.
+  const choice = openChoice(run);
+  if (choice)
+    return missing({ requestId: choice.id })
+      ? [chiefFor(stores, run)?.settings]
+      : [];
   const { local, open, fix, conflicts } = next;
   switch (state.step) {
     case "code":

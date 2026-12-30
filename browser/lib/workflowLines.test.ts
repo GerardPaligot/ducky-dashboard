@@ -130,6 +130,21 @@ test("a step that the owner took over needs the owner, and the other way round",
   assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
 });
 
+test("the line of the reviews says when the Chief of Staff chooses them", () => {
+  const by = (saved: Workflow) =>
+    linesOf(saved, {
+      workflows: {
+        places: [
+          { sourceId: "songs", in: "github", summary: true, chooses: "lead" },
+        ],
+      },
+    }).line("review").only;
+  assert.equal(by(full), "that the Chief of Staff chooses");
+  // One alone always reviews.
+  assert.equal(by({ ...full, review: ["reader"] }), undefined);
+  assert.equal(linesOf(full).line("review").only, undefined);
+});
+
 test("the merge needs a final check", () => {
   const { final: _, ...without } = full;
   const you = linesOf(without);

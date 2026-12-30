@@ -6,7 +6,7 @@ import { launch as start } from "../launch.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 // `launch` checks the rest.
-const withAlways = z.looseObject({ always });
+const withChoices = z.looseObject({ always, byHand: always });
 
 const withLessons = z.looseObject({ lessons: z.uuid(), requestId: z.uuid() });
 
@@ -47,10 +47,10 @@ export const launch: Routes = ({
     path: "/api/launch",
     async answer({ value }) {
       const askedAt = new Date().toISOString();
-      const parsed = withAlways.safeParse(value);
+      const parsed = withChoices.safeParse(value);
       if (!parsed.success)
         return refuse(400, "Check the launch options and instructions.");
-      const { always, ...request } = parsed.data;
+      const { always, byHand, ...request } = parsed.data;
       const { data: rules } = withLessons.safeParse(request);
       const ids = rules && ([rules.lessons, rules.requestId] as const);
       const lessons = ids && lessonEngine.applying(...ids);
@@ -65,7 +65,7 @@ export const launch: Routes = ({
         projectSnapshot,
         request,
         {
-          ...{ askedAt, always, fillReview, fillEnd, fillReport },
+          ...{ askedAt, always, byHand, fillReview, fillEnd, fillReport },
           // The accepted lines of a file about principles use the same form.
           ...(ids && !lessons?.lesson
             ? await compassEngine.applying(...ids)

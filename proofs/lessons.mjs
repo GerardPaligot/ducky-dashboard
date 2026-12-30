@@ -88,7 +88,7 @@ await proveDemo(async (demo) => {
       location.hash = value;
     }, address);
 
-  // What each reviewer brought, in columns that add up.
+  // What each reviewer brought, in columns that add up, before the three of who was left out.
   await goTo("projects/plants");
   await tab("Results");
   const table = brought.getByRole("region", {
@@ -111,7 +111,7 @@ await proveDemo(async (demo) => {
     "Unknown bot",
   ]);
   for (const [name, , ...counts] of cells) {
-    const [comments, ...fates] = counts.map(Number);
+    const [comments, ...fates] = counts.map(Number).slice(0, -3);
     assert(comments > 0 || name === "Squirrel", name);
     assert.equal(
       fates.reduce((sum, count) => sum + count, 0),

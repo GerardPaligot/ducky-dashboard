@@ -56,6 +56,7 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-pulls.ts`            | The steps of the code and of its pull request                            |
 | `-here.ts`             | The work that is only on this Mac                                        |
 | `-reviews.ts`          | The reviewers                                                            |
+| `-choice.ts`           | Which reviewers the rules and the Chief of Staff leave out               |
 | `-findings.ts`         | The fix of the findings                                                  |
 | `-conflicts.ts`        | The fix of the conflicts                                                 |
 | `-final.ts`            | The final check and its merge                                            |

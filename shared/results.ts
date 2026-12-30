@@ -85,7 +85,7 @@ const day = 86_400_000;
 
 type Span = { from: number; to: number };
 
-const spanOf = (days: ResultDays, now: number): Span => ({
+export const spanOf = (days: ResultDays, now: number): Span => ({
   from: days ? now - days * day : -Infinity,
   to: Infinity,
 });
@@ -107,7 +107,7 @@ export const coversLast = (
   now = Date.now(),
 ) => covers(results, spanOf(days, now));
 
-const isIn = ({ from, to }: Span, time?: string) =>
+export const isIn = ({ from, to }: Span, time?: string) =>
   !!time && Date.parse(time) >= from && Date.parse(time) < to;
 
 export function median(values: number[]): number | undefined {

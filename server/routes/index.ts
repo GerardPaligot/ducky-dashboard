@@ -33,6 +33,7 @@ export { pulls } from "./pulls.ts";
 export { quotas } from "./quotas.ts";
 export { results } from "./results.ts";
 export { review } from "./review.ts";
+export { reviewChoice } from "./review-choice.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
 export { screenshots } from "./screenshots.ts";

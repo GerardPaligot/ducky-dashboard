@@ -59,13 +59,13 @@ function Launch(draft: Draft) {
     mutationKey: holding("launch"),
     retry: false,
     // With `build`, the agent writes the design of that launch.
-    async mutationFn({ request, build, always }: Start) {
+    async mutationFn({ request, build, ...choices }: Start) {
       if (work) await work.save();
       return challenge
         ? challengeDesign(challenge.design.id, request)
         : build
-          ? startDesign(request, build, always)
-          : sendLaunch({ ...request, always });
+          ? startDesign(request, build, choices)
+          : sendLaunch({ ...request, ...choices });
     },
     onSuccess(launched, { request, build }) {
       finish();
@@ -139,8 +139,9 @@ function Launch(draft: Draft) {
             );
           else if (!isHeld("launch")) launching.mutate(sent);
         }}
-        submitDesign={(request, { request: build, always }) => {
-          if (!isHeld("launch")) launching.mutate({ request, build, always });
+        submitDesign={(request, { request: build, ...choices }) => {
+          if (!isHeld("launch"))
+            launching.mutate({ request, build, ...choices });
         }}
         cancel={close}
       />

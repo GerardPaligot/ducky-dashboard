@@ -36,12 +36,25 @@ This is the order on GitHub: code, pull request, review, fix. A project or a tas
 
 - An older release must open the database after a rollback, and refuses a workflow, a next step or a launch with another field. So the rules have a table of their own, `reviewRules`, in `server/storage/workflows.ts`. The format does not change. `rules`, `skipped` and `late` are on the run, and `always` is on the plan and the design, because an older release drops a field that it does not know there. It then starts every reviewer.
 - `alwaysReviews` says which reviewer is never skipped. `launch` calls it with the reviewers that the owner kept, when it creates the run, and copies the other rules to `run.rules`. So a later change of the project does not reach a run, and a planned agent takes the rules of its start. A step of a [plan of the Chief of Staff](roadmaps.md#the-proposal) takes those that the owner approved.
-- `findSkipped` reads the files, then the head and the number of files. Another head means wait. A failure, or a list that GitHub cut, means that nobody is skipped. A run without rules asks GitHub nothing.
+- `chooseFirst` in `server/workflows-choice.ts` reads the files, then the head and the number of files. Another head means wait. A failure, or a list that GitHub cut, means that nobody is skipped. A run without rules and without a [choice](#who-chooses-the-reviewers) asks GitHub nothing.
 - `skipped` is stored with its commit before the first start, so neither a crash nor a wait for a place changes it. Another commit before the first start decides again.
 - `reviewersOfRun` gives the reviewers that a run still has to start or to wait for. A skipped one is not in the facts, and takes no place.
 - **Start it anyway** waits for the check of that run that goes on, then removes the reason. While the others review, nothing else changes. After they ended, the reviewer goes to `late`, the `result` goes away and the last final check gets the event `again`, so its old answer cannot merge.
 - With `late`, the others count as ended, whatever their commit was. `beforeLate` first waits for each agent that can push. A fix from before is `fixAsked`: the approved one has one ID and starts once, so the result then says how many findings stay open. `late` goes away with the new `result`.
 - `GET /api/projects/:id/merged` reads the last 50 merged pull requests, only for the form. GraphQL gives neither the old path of a renamed file nor more than 100 files, so `services/github/merged.ts` reads these pull requests with REST. One that stays incomplete counts as reviewed.
+
+## Who chooses the reviewers
+
+With `chooses: "lead"` in the place of the reviews, the Chief of Staff can leave out a reviewer that no rule skipped. `shared/reviewer-choice.ts` says who can be left out and has the question. `server/workflows-choice.ts` asks and follows the answer, `server/reviewer-choices.ts` receives it at `POST /api/review-choice`, and `server/workflows-reviews.ts` starts the reviewers.
+
+- **`skipped.reasons` alone decides who does not start.** `choices` on the run is the history of the questions: their commit, their files, who they were about and the answer. No start reads it. So an older release, which drops `choices`, still leaves out the same reviewers.
+- The question is a message in the [conversation of the task](talks.md), of the use `block-checker` with `asks: "reviewers"` on its record, because an older release refuses a new use. Its ID is stored in `choices` before the message, so a crash asks nothing twice.
+- The rules decide first, on the same files. When a question ends without an answer, the files in it are used again, so what a rule skipped stays skipped.
+- `kept` has the reviewers that no question names: the one that always reviews, those with **Always for this task**, those that the owner turned on by hand, those of **Start it anyway**, and a Guardian that a later commit needs. `byHand` brings the first ones from the form, and is on the plan and the design too.
+- The 5 minutes begin when the message starts. The wait for a place does not count, but a conversation that stays busy does. Each doubt starts the reviewers: no answer, a turn that ended, a reviewer that the answer does not name, more than 300 files, a list that is not complete, or no Chief of Staff any more.
+- `chooseAgain` runs before the final check, or before the end without one. It asks only when the work has a file that no earlier question had, and only about those that an answer left out. `bringBack` then removes their reason and uses `late`, as **Start it anyway** does.
+- `chooses` is copied to the run at its start, as the rules are. It is also on the plan, the design and the step of an approved plan.
+- `leftOut` on a step of the results comes from `choices`, so it stays after the reviewer started.
 
 ## The final check
 

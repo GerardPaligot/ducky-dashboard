@@ -13,6 +13,7 @@ import { markerOf } from "../shared/marker.ts";
 import { partsAsked } from "../shared/parts.ts";
 import { linksTask } from "../shared/links.ts";
 import { agentName } from "../shared/names.ts";
+import { keptIn } from "../shared/reviewer-choice.ts";
 import { rulesOf } from "../shared/rules.ts";
 import {
   type ApprovedLaunch,
@@ -418,6 +419,7 @@ export async function startAgent(
       status: "uncertain",
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
+      asks: planning.asks,
       baseRevision: planning.baseRevision,
       // Only this review says on the page that it compared the change with it.
       approved: compares ? design?.approved : undefined,
@@ -439,6 +441,9 @@ export async function startAgent(
     if (!existingAgentId)
       expectName(orchestrator, projects, requestId, input.name);
     const reopen = applied?.keep();
+    const chooses =
+      planning.chooses ?? workflows.placeOf(project.sourceId).chooses ?? "all";
+    const { always = [], byHand = [] } = planning;
     const forget = request.workflow
       ? workflows.add({
           ...{ id: requestId, projectId, taskId, repair, lessons, title },
@@ -451,13 +456,18 @@ export async function startAgent(
             request.workflow.review ?? [],
             planning.rules ?? workflows.rules(),
             project.sourceId,
-            planning.always,
+            always,
           ),
           early,
           corrects:
             planning.corrects ??
             workflows.placeOf(project.sourceId).corrects ??
             "all",
+          chooses,
+          kept:
+            chooses === "lead"
+              ? keptIn(request.workflow.review ?? [], [...always, ...byHand])
+              : undefined,
           state: { kind: "waiting", step: "code" },
         })
       : planning.design?.keep?.();

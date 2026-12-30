@@ -336,6 +336,11 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   };
   return (
     <div className="run-steps">
+      {run.choosing && (
+        <p>
+          {run.choosing.failed ?? "The Chief of Staff chooses the reviewers."}
+        </p>
+      )}
       <ol>
         {design && <DesignSteps design={design} />}
         {run.undesigned && (
@@ -347,7 +352,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
           </StepRow>
         )}
         {run.steps.map((step) => {
-          const { id, by, reason, requestId, review, use } = step;
+          const { id, by, left, reason, requestId, review, use } = step;
           const nothing = id === "fix" ? uncorrected(run) : undefined;
           const look = asksYou(step)
             ? needsYou
@@ -366,7 +371,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
               </small>
               {review && <Place requestId={requestId} inDucky={!!local} />}
               {nothing && <small>{nothing.detail}</small>}
-              {reason && <small>Skipped: {reason}</small>}
+              {reason && <small>{left ? reason : `Skipped: ${reason}`}</small>}
               {reason && requestId && canReview(run) && (
                 <button
                   className="secondary"

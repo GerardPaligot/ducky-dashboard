@@ -9,6 +9,7 @@ import {
   type Merging,
 } from "../../../shared/schema/checks.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
+import { onPull, type ReviewPlace } from "../../../shared/schema/local.ts";
 import { type PR } from "../../../shared/schema/pulls.ts";
 import { type Task } from "../../../shared/schema/tasks.ts";
 import {
@@ -34,10 +35,10 @@ export const reviewer: Bot = {
   },
 };
 
-// It checks the tests of one task.
+// It checks the tests of one task. Its account has room, so it can start at once.
 const checker: Bot = {
   ...{ ...reviewer, id: crypto.randomUUID(), name: "Weevil" },
-  ...{ picture: "rat", kind: "tester" },
+  ...{ picture: "rat", kind: "tester", settings: gardener.settings },
 };
 
 export const bots = [reviewer, checker];
@@ -81,6 +82,8 @@ const stages: {
   checks: Check[];
   // The tests of its change were checked too.
   broken?: true;
+  // Why the Chief of Staff left out who checks the tests.
+  left?: string;
   more?: Partial<ShownRun>;
   // What its bots say that they checked.
   sent?: Parameters<typeof withReports>[1];
@@ -110,6 +113,7 @@ const stages: {
     task: task(87, "Remove a plant with its photos", "plants"),
     pull: 97,
     state: { kind: "ready", at: ago(38), ...result },
+    left: "The change only removes files, and its tests are about the texts.",
     checks: [
       answered(
         64,
@@ -435,7 +439,7 @@ export const prs: PR[] = stages
   }));
 
 export const runs = stages.map(
-  ({ broken, checks, more, pull, sent, state, task }, i): ShownRun => {
+  ({ broken, checks, left, more, pull, sent, state, task }, i): ShownRun => {
     const run: ShownRun = {
       id: "20000000-0000-4000-8000-00000000000" + (i + 1),
       ...{ projectId: project.id, taskId: task.id, title: task.title },
@@ -462,6 +466,16 @@ export const runs = stages.map(
               },
             ]
           : []),
+        ...(left
+          ? [
+              {
+                ...{ id: "review" as const, by: checker.id },
+                ...{ review: "skipped" as const, use: "test-checker" as const },
+                ...{ left: "lead" as const, reason: left },
+                requestId: crypto.randomUUID(),
+              },
+            ]
+          : []),
         { id: "fix", by: "author", requestId: crypto.randomUUID() },
         {
           ...{ id: "final", by: chief.id, use: "final-checker" },
@@ -478,6 +492,11 @@ export const workflow: Workflow = {
   ...{ sourceId: source.id, on: true, openPR: true },
   ...{ review: [reviewer.id, checker.id], fix: "author", final: chief.id },
   uses: { [checker.id]: "test-checker" },
+};
+
+// Its Chief of Staff chooses the reviewers.
+export const place: ReviewPlace = {
+  ...{ sourceId: source.id, in: onPull, summary: true, chooses: "lead" },
 };
 
 export const merging: Merging = {

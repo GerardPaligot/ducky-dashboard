@@ -1131,7 +1131,7 @@ It gives one answer, for one commit, with a reason and with [what it decided](#w
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
 - **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
-- **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule left out](#skip-a-reviewer-that-the-change-does-not-need). Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
+- **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule](#skip-a-reviewer-that-the-change-does-not-need) or [the Chief of Staff](#let-the-chief-of-staff-choose-the-reviewers) left out. Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
 
 Under each answer that waits for you, one text field has two buttons. The page names the bot that gets the text before you choose. After **Merge**, first open **Ask for a change, or for a new check**.
@@ -1367,12 +1367,42 @@ Each reviewer uses your subscription, and the task waits for it. A reviewer can 
 - A renamed file counts with its old and its new name. A deleted file counts too. The number is the added and the removed lines together.
 - Ducky decides just before the first review, and again if the pull request gets a new commit before it. If GitHub does not give every file, all the reviewers start.
 - A skipped reviewer starts no agent and takes no place. Under **Steps**, the task says **Skipped: only documentation changed**, and offers **Start it anyway**.
-- To have every review for one task, select **Always for this task** in the form that starts it. A planned agent and a design keep this choice.
+- To have every review for one task, select **Always for this task** in the form that starts it. No rule then skips a reviewer, and the Chief of Staff [leaves none out](#let-the-chief-of-staff-choose-the-reviewers). A planned agent and a design keep this choice.
 - A change of the setting applies to the next tasks, and to a planned agent that did not start. A step of an [approved plan](#read-change-and-approve-a-plan) keeps the conditions that its card showed. A review that you start yourself has no such condition.
 
 **Start it anyway** works while the others review, and after they ended, until the pull request is merged or the workflow stops. After they ended, Ducky first waits for the agents that work on the branch. The review then reads the latest commit. Its findings go to the author, unless a fix was already sent, because Ducky sends only one. The task then says how many findings stay open. A [final check](#end-with-a-final-check) comes after this review, also when an earlier one already said **Merge**. Try it with **Explain the units of a recipe** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks).
 
 If you go back to a release of Ducky without this setting, every reviewer starts again.
+
+### Let the Chief of Staff choose the reviewers
+
+A rule only looks at the paths of the files and at the number of lines. The Chief of Staff can also read what the task asks for. For example, it can leave out the Designer when the change shows nothing new.
+
+1. The project needs a [Chief of Staff](#create-the-bots-of-a-project) and at least two reviewers.
+2. Open the project, choose **Workflow** and open the line **Review**.
+3. Under **Who chooses the reviewers?**, select **Chief of Staff**. It is **All of them** until you change it.
+
+Ducky asks once the code is ready, just before the first review. The question has the task, the files that changed with their lines, and what each reviewer does. It is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). A reviewer that is left out starts no agent and takes no place. Under **Steps**, the task says **Not needed** with the reason, and offers **Start it anyway**.
+
+The [rules](#skip-a-reviewer-that-the-change-does-not-need) come first. The Chief of Staff is not asked about a reviewer that a rule skips, and cannot bring it back.
+
+These reviewers start without a question, unless a rule skips them:
+
+- The one that always reviews, so that no work goes without a review.
+- The **Guardian**, when the change has a file of CI or of the dependencies.
+- One that you turned on by hand in the form that starts the task. One that was already on, because it is in the workflow of the project, can be left out. To keep that one, select **Always for this task**. No rule skips it then.
+
+When in doubt, the reviewers start:
+
+- The Chief of Staff has 5 minutes to answer. The wait for a [free place](#choose-how-many-agents-run-at-the-same-time) does not count. Without an answer, all of them start, and the task says why.
+- A reviewer that the answer does not name starts.
+- If Ducky cannot read every file, or if more than 300 files changed, it asks nothing and all of them start. A rule can still skip one when the list of the files is complete.
+
+A later commit can need a reviewer that was left out. When a fix changes a file that was not in the change before, Ducky asks again before the [final check](#end-with-a-final-check), only about those that were left out. The final check also reads who was left out and why, and can [ask for a review](#end-with-a-final-check).
+
+A change of the setting applies to the next tasks, and to a planned agent that did not start. A step of an [approved plan](#read-change-and-approve-a-plan) keeps what its card showed. A project that follows [My team](#make-projects-follow-my-team) gets the setting too. Without a Chief of Staff of its own, it starts all its reviewers.
+
+To see if the choices are good, look at [**What the reviewers bring**](#what-the-reviewers-bring). Try it with **Remove a plant with its photos** in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
 ### Review in Ducky before the pull request
 
@@ -2076,6 +2106,7 @@ Open a project and choose **Results**. At the end, **What the reviewers bring** 
 - Select a number to see its comments, each with a link to GitHub.
 - An **Architect** also has a line for each [part](#review-the-architecture) with comments. **Without a part** has the comments that name none, such as those from before the parts. Its own line is always the sum.
 - An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
+- **Left out** counts how often the [Chief of Staff left out](#let-the-chief-of-staff-choose-the-reviewers) this reviewer. **Started later** says how many of these reviews started after all, by a click or after a later commit. A review that a final check asked for does not count. **Found a bug** says how many of those then found a bug, so the choice was wrong. These columns appear once the Chief of Staff left out a reviewer. What a rule skips does not count.
 - The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count as comments.
 - If Ducky counts for less than these days, the page says since when.
 

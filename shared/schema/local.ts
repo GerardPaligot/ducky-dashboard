@@ -22,6 +22,8 @@ export const reviewPlace = z.object({
   summary: z.boolean(),
   // Which findings the author gets by itself. Absent for all of them.
   corrects: z.literal("bugs").optional(),
+  // Who chooses the reviewers of a task. Absent for all of them.
+  chooses: z.literal("lead").optional(),
 });
 
 export type ReviewPlace = z.infer<typeof reviewPlace>;
