@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { nameBlanks } from "../shared/branches.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { folder } from "../testing/folder.ts";
 import {
@@ -13,7 +14,13 @@ import {
   opening,
   sendName,
 } from "./branches.fixture.ts";
-import { firstPush, withNames } from "./branches.ts";
+import {
+  findName,
+  firstPush,
+  giveNameKey,
+  keepRenamed,
+  withNames,
+} from "./branches.ts";
 import { type Git } from "./git.ts";
 import { memory } from "./repositories.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
@@ -410,6 +417,29 @@ test("The key ends with the work, and Open PR gives one that works after it", as
   assert.equal((await sendName(w, key, { name: chosen })).status, 200);
 });
 
+test("Each way in which work ends also ends its key", () => {
+  type Works = Parameters<typeof findName>[0];
+  const branches = openBranches(join(folder("keys"), "db.sqlite"));
+  const works = (run?: object, talk?: object, ending?: object) =>
+    ({
+      branches,
+      projects: { assignment: () => ({ status: "started" }) },
+      workflows: { run: () => run },
+      talks: { last: () => talk },
+      completions: { get: () => ending },
+    }) as unknown as Works;
+  const goesOn = works({ state: { kind: "stopped" } }, {}, { events: [] });
+  const key = giveNameKey(goesOn, "", uuid(1), nameBlanks.key);
+  assert.equal(findName(goesOn, key), uuid(1));
+  for (const over of [
+    works({ state: { kind: "ready" }, dismissed: true }),
+    works({ state: { kind: "stopped", closed: true } }),
+    works(undefined, { merged: true }),
+    works(undefined, undefined, { events: [{ kind: "over" }] }),
+  ])
+    assert.equal(findName(over, key), undefined);
+});
+
 // The reads alone, with a service that has these pull requests.
 const own = "a".repeat(40);
 const theirs = "b".repeat(40);
@@ -496,6 +526,39 @@ test("A new commit is a new question about a pull request", async () => {
   assert.equal((await services.readOpenPRs(repository))[0].branch, local);
 });
 
+test("A branch without any common commit is the one of somebody else", async () => {
+  const { git, services } = reads({
+    readOpenPRs: async () => [pr(8, { headRefOid: theirs })],
+  });
+  Object.assign(git, {
+    remoteBranches: async () => new Map([[chosen, theirs]]),
+    fetchBranch: async () => {},
+    mergeBase: () => Promise.reject(Error("private")),
+    beyondRef: () => Promise.reject(Error("private")),
+  });
+  assert.equal((await services.readOpenPRs(repository))[0].branch, chosen);
+});
+
+test("With its usual name back, a pull request has only this one", async () => {
+  const shown = pr(7, { branch: "ducky/" + uuid(1) });
+  const { branches, launch, services } = reads({
+    readOpenPR: async () => shown,
+  });
+  branches.bind(launch, 7);
+  assert.deepEqual(await services.readOpenPR(repository, 7), shown);
+  assert.equal(branches.of(launch)!.remote, undefined);
+});
+
+test("A followed pull request stays known, whatever its commit is", async () => {
+  const { branches, git, launch } = reads();
+  const shown = pr(7, { branch: "fix/alex/sum", headRefOid: theirs });
+  await keepRenamed(
+    ...([{ branches }, git as unknown as Git] as const),
+    ...([branches.of(launch)!, shown] as const),
+  );
+  assert.deepEqual(branches.of(launch)!.pulls, [7]);
+});
+
 test("Only a new name of its own branch is followed", async () => {
   let shown = pr(7);
   const { branches, followed, launch, services } = reads({
@@ -572,7 +635,7 @@ test("The other questions use the name of the service, and answer with the one o
   const seen: string[] = [];
   const known = { ...outcome(7), headRefOid: own };
   let number = 7;
-  const { local, services } = reads({
+  const { asked, local, services } = reads({
     readBranch: async (_, branch) => {
       seen.push(branch);
       return { pushed: true, prNumber: number };
@@ -588,7 +651,7 @@ test("The other questions use the name of the service, and answer with the one o
         branches: new Map(
           branches.map((name) => [
             name,
-            [known, { ...outcome(8), headRefOid: theirs }],
+            [known, { ...outcome(9), headRefOid: theirs }],
           ]),
         ),
       };
@@ -602,10 +665,12 @@ test("The other questions use the name of the service, and answer with the one o
   assert.deepEqual(await services.readBranch(repository, local, own), {
     ...{ pushed: true, prNumber: undefined },
   });
+  asked.length = 0;
   const { branches } = await services.readPublished(repository, {
     ...{ heads: [], pushes: [], branches: [local] },
   } as Parameters<Services["readPublished"]>[1]);
-  // Not the one of somebody else.
+  // Not the one of somebody else. The answer has its commit already.
+  assert.deepEqual(asked, []);
   assert.deepEqual([...branches], [[local, [known]]]);
   assert.deepEqual([...new Set(seen)], [chosen]);
 });

@@ -161,6 +161,8 @@ test("Each prompt about a pull request gives both names of its branch", () => {
       );
       for (const name of [pr.branch, chosen])
         assert.ok(prompt.includes("`" + name + "`"), `${profile}: ${name}`);
+      // Only once.
+      assert.equal(prompt.split("`" + pr.branch + "`").length, 2, profile);
     }
 });
 

@@ -80,6 +80,8 @@ test("Signs in a secret do not hide it, and long names of real words are fine", 
     "aB3xQ9_Lm2Zt7-Kp4Rv8Wn1_Yc6Hd5Jf0G",
     "Qw7-eR2_tY9-uI4_oP1-aS6_dF3-gH8_jK5-lZ0",
     "9f86d081-884c7d65_9a2feaa0-c55ad015a3bf",
+    // Its form is enough, without a digit.
+    "ghp_" + "abcdefgh".repeat(2),
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOi-IxMjM0NTY3ODkwIn0",
   ])
     for (const name of [secret, "fix/" + secret, `fix/${secret}/total`])
@@ -87,6 +89,8 @@ test("Signs in a secret do not hide it, and long names of real words are fine", 
   for (const name of [
     "feat/addSupportForKeyboardShortcutsInListsOnTheHomePage",
     "fix/oauth2-over-http2-with-sha256-on-ipv6-and-ipv4-for-ios18",
+    // A commit is no secret.
+    "revert-9f86d081884c7d659a2f",
     "fix/alex/2026-12-30-round-the-total-of-3-invoices-in-v2",
   ])
     assert.equal(why(name), undefined, name);

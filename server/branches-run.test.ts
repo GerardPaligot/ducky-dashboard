@@ -112,6 +112,7 @@ test("Work from before two names goes on when its branch is renamed on the servi
   answers();
   await w.observe();
   assert.equal((await memory.git.upstreams(w.root)).get(local), chosen);
+  assert.deepEqual(namesIn(w.dbPath)[0].pulls, [7]);
   w.state.threads = [thread(501)];
   w.end(review(request));
   w.pass(3);
