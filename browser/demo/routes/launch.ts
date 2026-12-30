@@ -20,7 +20,8 @@ import { checkRepair, finishRepair } from "./health.ts";
 import { apply, checkApply } from "./lessons.ts";
 import { pullOf } from "./pulls.ts";
 
-const models: Record<Provider, LaunchModel[]> = {
+// Another tool gives no list.
+const models: Partial<Record<Provider, LaunchModel[]>> = {
   codex: [
     {
       id: "demo-codex",
@@ -132,7 +133,7 @@ export const launch: Route[] = [
   {
     method: "GET",
     path: "/api/models",
-    answer: ({ query }) => models[query.get("provider") as Provider],
+    answer: ({ query }) => models[query.get("provider")!] ?? [],
   },
   {
     method: "POST",

@@ -35,7 +35,7 @@ function launched(): Work[] {
     ({ agentId, botId, createdAt, profile, projectId, ...more }): Work[] => {
       const { existingAgentId, provider, requestId, taskId } = more;
       if (!agentId || !taskId) return [];
-      const model = modelOf[provider];
+      const model: string | undefined = modelOf[provider];
       const size =
         (1 + (Number(taskId.match(/\d+$/)?.[0]) % 4)) *
         (profile === "auto" ? 1.5 : 0.5);
@@ -46,9 +46,15 @@ function launched(): Work[] {
       };
       const opened = workflows!.runs.some((r) => r.id === requestId && r.pull);
       return [
-        { ...work, step: profile, cost: used(model, size) },
+        { ...work, step: profile, cost: model ? used(model, size) : undefined },
         ...(opened
-          ? [{ ...work, step: "publish" as const, cost: used(model, 0.2) }]
+          ? [
+              {
+                ...work,
+                step: "publish" as const,
+                cost: model ? used(model, 0.2) : undefined,
+              },
+            ]
           : []),
       ];
     },

@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { later, nowOf, openLine, openTask } from "./lib/page.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
 const output = fileURLToPath(new URL("output/conflicts", import.meta.url));
@@ -290,6 +291,7 @@ async function live() {
     }
     if (url.pathname.endsWith("/worktree"))
       return route.fulfill({ json: { id: "/work/topic" } });
+    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/accounts")
       return route.fulfill({

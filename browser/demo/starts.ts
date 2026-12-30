@@ -8,8 +8,10 @@ import { type Queue } from "../../shared/schema/limits.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { goneTool } from "../../shared/tool-names.ts";
 import { ago } from "./data/basics.ts";
 import { quotas } from "./data/quotas.ts";
+import { tools } from "./data/tools.ts";
 import { startDesign } from "./routes/designs.ts";
 import { startAgent } from "./routes/launch.ts";
 import { withRun } from "./runs.ts";
@@ -45,6 +47,15 @@ const readyReviews = ({ bots, workflows }: Snapshot) =>
       : [],
   );
 
+// The missing tool that holds back a start, and why.
+function heldByTool({ orchestrator, provider }: Ready["uses"]) {
+  if (!orchestrator || !provider) return;
+  const ref = { orchestrator, provider };
+  const tool = tools[orchestrator].find((t) => t.id === provider);
+  const note = tool ? tool.problem : goneTool(ref);
+  return note ? { tool: ref, note } : undefined;
+}
+
 // The account that holds back a start, and why.
 function heldByAccount(
   { limits }: Snapshot,
@@ -70,10 +81,10 @@ function heldByAccount(
 function held(
   data: Snapshot,
   { id, projectId, queue, uses }: Ready,
-): (Pick<Queue, "by" | "account"> & { note: string }) | undefined {
+): (Pick<Queue, "by" | "account" | "tool"> & { note: string }) | undefined {
   if (data.plans!.paused) return { by: "switch", note: pausedNote };
-  const limited = heldByAccount(data, uses);
-  if (limited) return limited;
+  const waits = heldByTool(uses) ?? heldByAccount(data, uses);
+  if (waits) return waits;
   const sourceOf = (project: string) =>
     data.projects!.find((p) => p.id === project)?.sourceId;
   const taken = data.assignments!.filter(

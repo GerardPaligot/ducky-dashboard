@@ -5,13 +5,13 @@ import { prs } from "./pulls.ts";
 import { asanaTasks, githubTasks } from "./tasks.ts";
 
 const sessions: [number, string, Agent["status"], string, number][] = [
-  [2, "Codex", "running", "Running tests", 1],
-  [0, "Claude", "running", "Fixing lint", 4],
-  [4, "Codex", "running", "Verifying", 6],
-  [5, "Claude", "waiting", "Needs input", 10],
-  [6, "Codex", "running", "Implementing", 18],
-  [1, "Claude", "idle", "Idle", 21],
-  [3, "Codex", "done", "Done", 23],
+  [2, "codex", "running", "Running tests", 1],
+  [0, "claude", "running", "Fixing lint", 4],
+  [4, "codex", "running", "Verifying", 6],
+  [5, "claude", "waiting", "Needs input", 10],
+  [6, "codex", "running", "Implementing", 18],
+  [1, "claude", "idle", "Idle", 21],
+  [3, "codex", "done", "Done", 23],
 ];
 
 export const agents: Agent[] = [
@@ -47,12 +47,7 @@ export const agents: Agent[] = [
     branchPRs: i < 5 ? [prs[i].url] : undefined,
     provider,
     // Ducky did not start the session in Orca, so its account is unknown.
-    account:
-      i === 0
-        ? undefined
-        : i === 5
-          ? "claude-personal"
-          : provider.toLowerCase(),
+    account: i === 0 ? undefined : i === 5 ? "claude-personal" : provider,
     status,
     stage,
     updatedAt: ago(minutes),
@@ -73,8 +68,8 @@ export const agents: Agent[] = [
   // They share the worktree and the branch of the "Profile cold starts" session.
   ...(
     [
-      ["trace", "Claude", "running", "Trace the first frame", 9],
-      ["baseline", "Codex", "idle", "Record a startup baseline", 26],
+      ["trace", "claude", "running", "Trace the first frame", 9],
+      ["baseline", "codex", "idle", "Record a startup baseline", 26],
     ] as const
   ).map<Agent>(([id, provider, status, title, minutes]) => ({
     id: "demo-" + id,
@@ -88,7 +83,7 @@ export const agents: Agent[] = [
     prVia: "branch",
     branchPRs: [prs[2].url],
     provider,
-    account: provider.toLowerCase(),
+    account: provider,
     status,
     stage: status === "running" ? "Reading traces" : "Idle",
     updatedAt: ago(minutes),
@@ -103,7 +98,7 @@ export const agents: Agent[] = [
     unnamed: true,
     workspace: { id: "downloads-b", name: "Downloads B" },
     branch: "feat/latest-downloads",
-    provider: "Claude",
+    provider: "claude",
     account: "system",
     title: "Latest downloads shortcut",
     taskId: asanaTasks[4].id,

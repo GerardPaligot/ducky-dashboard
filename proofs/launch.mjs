@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { openMore } from "./lib/page.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // A form must never start work in a tool that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -83,6 +84,7 @@ try {
       }
       return route.fulfill({ status: 409, json: { error: "Proof" } });
     }
+    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/accounts")
       return route.fulfill({
