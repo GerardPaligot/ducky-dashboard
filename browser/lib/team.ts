@@ -2,7 +2,6 @@ import { repositoryList } from "../../shared/tasks.ts";
 import { useMutation } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   teamAnswer,
   teamId,
@@ -12,11 +11,12 @@ import {
 } from "../../shared/schema/team.ts";
 import { withServices } from "../../shared/services.ts";
 import { teamName } from "../../shared/team.ts";
-import { client, holding } from "./client.ts";
+import { holding } from "./client.ts";
 import { demoMode, Refused, send, Unreachable } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { questionOf, type Question } from "./effects.ts";
 import { useGone } from "./gone.ts";
+import { replaceSnapshot } from "./replace.ts";
 
 // My team, for the parts of the page that show the bots of a project. No agent starts
 // there, so it needs no repository.
@@ -52,15 +52,11 @@ export async function sendTeam(
   if ("confirm" in answer) return answer.confirm;
   const { workflows, ...saved } = answer.saved;
   // A refresh can take seconds, and the page shows the change at once.
-  client.setQueryData<Snapshot>(
-    ["snapshot"],
-    (old) =>
-      old && {
-        ...old,
-        ...saved,
-        workflows: { ...(old.workflows ?? { runs: [] }), ...workflows },
-      },
-  );
+  replaceSnapshot((old) => ({
+    ...old,
+    ...saved,
+    workflows: { ...(old.workflows ?? { runs: [] }), ...workflows },
+  }));
 }
 
 // Sends what the owner chose. `ask` gets what Ducky wants to be confirmed first.

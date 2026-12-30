@@ -110,6 +110,7 @@ export const worktrees: Routes = ({
   {
     method: "POST",
     path: "/api/worktrees/dismiss",
+    touches: "ducky",
     answer({ value }) {
       const { data } = dismissal.safeParse(value);
       if (!data) return refuse(400, "Refresh the page, then try again.");

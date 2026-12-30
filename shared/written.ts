@@ -16,4 +16,6 @@ export const toTask = (
   completed: !!work.doneAt,
   relations: { blockedBy: relation, blocking: relation },
   openSubtasks: 0,
+  // Ducky holds it, so it is always as it is now.
+  readAt: Date.now(),
 });

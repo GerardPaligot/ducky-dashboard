@@ -545,7 +545,7 @@ test("A review approved before the parts is taken without them", async (t) => {
   const { requestId } = l.reviewers[0];
   const { prompt } = l.state.started.find((s) => s.requestId === requestId)!;
   assert.doesNotMatch(prompt, /exactly one part|`parts`|"parts"/);
-  const record = (await l.read()).assignments!.find(
+  const record = (await l.history(requestId)).assignments.find(
     (a) => a.requestId === requestId,
   )!;
   assert.deepEqual([record.kinds, record.parts], [true, undefined]);

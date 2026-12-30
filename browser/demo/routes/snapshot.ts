@@ -8,6 +8,7 @@ import {
   taskIds,
 } from "../../../shared/links.ts";
 import { heldBy } from "../../../shared/held.ts";
+import { forOverview, historyFor } from "../../../shared/history.ts";
 import { historyOf } from "../../../shared/final.ts";
 import { withProgress } from "../../../shared/progress.ts";
 import { sameModels } from "../../../shared/same-model.ts";
@@ -175,5 +176,32 @@ function overview(): Snapshot {
 }
 
 export const snapshot: Route[] = [
-  { method: "GET", path: "/api/snapshot", answer: overview },
+  {
+    method: "GET",
+    path: "/api/snapshot",
+    answer: () => forOverview(overview()),
+  },
+  {
+    method: "GET",
+    path: "/api/history",
+    answer({ query }) {
+      const whole = overview();
+      const found = historyFor(query.get("of") ?? "", {
+        runs: whole.workflows?.runs ?? [],
+        designs: whole.designs ?? [],
+        assignments: whole.assignments ?? [],
+        projects: whole.projects ?? [],
+      });
+      // The demo has answers of earlier runs, which only its overview counts.
+      const own = whole.projects?.find((p) => p.id === query.get("of"));
+      return {
+        ...found,
+        ...(own && {
+          answers: whole.workflows?.history?.find(
+            (h) => h.sourceId === own.sourceId,
+          ),
+        }),
+      };
+    },
+  },
 ];

@@ -27,6 +27,15 @@ export class Unreachable extends Error {}
 // The page token. The server wants it with every change.
 let token = "";
 
+// The page on screen is from before the restart of Ducky.
+let checking = false;
+
+// These change nothing that the page could show wrong.
+const whileChecking = [
+  ...["/api/pair", "/api/devices/remove", "/api/notifications"],
+  "/api/update",
+];
+
 // Every request of the page passes here, so the demo needs no other switch.
 const ask = (path: string, init: RequestInit) =>
   demoMode ? answer(path, init) : fetch(path, init);
@@ -64,6 +73,7 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
     signal,
   });
   token = data.csrf ?? "";
+  checking = !!data.refresh?.checking;
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
   return data;
@@ -75,6 +85,11 @@ export async function send(
   value: unknown,
   failure = "Could not save your changes.",
 ) {
+  if (checking && !whileChecking.includes(path))
+    throw new Refused(
+      409,
+      "Ducky is still checking what changed. Try again in a moment.",
+    );
   const response = await ask(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Ducky-Token": token },

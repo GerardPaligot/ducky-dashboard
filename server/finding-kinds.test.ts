@@ -23,8 +23,8 @@ const times = (text: string, part: string) => text.split(part).length - 1;
 const startOf = (w: Pick<World, "state">, id: string) =>
   w.state.started.find((s) => s.requestId === id)!.prompt;
 
-const recordOf = async (w: Pick<World, "read">, id: string) =>
-  (await w.read()).assignments!.find((a) => a.requestId === id)!;
+const recordOf = async (w: Pick<World, "history">, id: string) =>
+  (await w.history(id)).assignments.find((a) => a.requestId === id)!;
 
 const onlyBugs = (w: World) => setPlace(w, { in: "github", corrects: "bugs" });
 

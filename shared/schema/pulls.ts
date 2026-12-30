@@ -45,6 +45,8 @@ export const pr = z.object({
       "unknown",
     ])
     .optional(),
+  // When the read that gave it started. Milliseconds, clock of the server.
+  readAt: z.number().optional(),
   // The owner hid "No activity", and nothing has changed since.
   quietHidden: z.boolean().optional(),
   // Review threads from anyone. Absent when Ducky could not read them.

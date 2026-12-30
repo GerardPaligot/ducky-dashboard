@@ -1,3 +1,4 @@
+import { forOverview } from "../../../shared/history.ts";
 import { repositoryOf, taskPRs } from "../../../shared/links.ts";
 import {
   type DuckyProject,
@@ -408,7 +409,7 @@ export const projects: Route[] = [
   {
     method: "GET",
     path: "/api/projects/:id",
-    answer: ({ params }) => view(projectOf(params.id)),
+    answer: ({ params }) => forOverview(view(projectOf(params.id))),
   },
   {
     method: "POST",

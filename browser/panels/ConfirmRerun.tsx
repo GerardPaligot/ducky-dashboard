@@ -2,13 +2,13 @@ import { codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { type Health, type RerunRequest } from "../../shared/schema/health.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { client, holding, isHeld } from "../lib/client.ts";
+import { holding, isHeld } from "../lib/client.ts";
 import { Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { canRerun, withRerun } from "../lib/health.ts";
 import { type Popup } from "../lib/popup.ts";
+import { replaceSnapshot } from "../lib/replace.ts";
 
 // The branch when the form opened.
 type Props = { health: Health; projectId: string };
@@ -29,10 +29,7 @@ function ConfirmRerun({ health, projectId }: Props) {
         throw error instanceof Refused ? error : new Error(unconfirmed);
       }
       // A refresh can take seconds, and the button must not be there meanwhile.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) => old && withRerun(old, commit),
-      );
+      replaceSnapshot((old) => withRerun(old, commit));
     },
     onSuccess() {
       if (!gone.current) finish();

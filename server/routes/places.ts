@@ -29,6 +29,7 @@ export const places: Routes = ({ services }) => {
     {
       method: "POST",
       path: "/api/task-places",
+      touches: "everything",
       async answer({ value }) {
         const { data } = choice.safeParse(value);
         const service = data && known(data.tracker);

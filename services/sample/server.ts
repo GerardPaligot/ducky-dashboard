@@ -27,6 +27,8 @@ const taskRow = z.object({
   text: z.string(),
   author: z.string(),
   open: z.boolean(),
+  // When the command that read it started. Ducky sets it.
+  readAt: z.number().optional(),
 });
 
 const change = z.object({
@@ -39,6 +41,8 @@ const change = z.object({
   head: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]),
   ci: z.enum(["pending", "passed", "failed"]),
+  // When the command that read it started. Ducky sets it.
+  readAt: z.number().optional(),
 });
 
 export type TaskRow = z.infer<typeof taskRow>;
@@ -66,19 +70,25 @@ function create({ gate, read, watched }: Tools) {
     // It has no links between tasks and no subtasks.
     relations: { blockedBy: none, blocking: none },
     openSubtasks: 0,
+    readAt: row.readAt,
   });
-  const taskLists = byKey(
-    watched("tasks", async (repository) =>
-      z.array(taskRow).parse(await readTask("sample", ["tasks", repository])),
-    ),
-    seconds,
-  );
+  // With when the command that read them started.
+  const readRows = async (repository: string) => {
+    const readAt = Date.now();
+    const rows = z
+      .array(taskRow)
+      .parse(await readTask("sample", ["tasks", repository]));
+    return rows.map((row): typeof row => ({ ...row, readAt }));
+  };
+  const taskLists = byKey(watched("tasks", readRows), seconds);
   // Undefined when it is not there. Rejects when nobody can tell.
   async function findTask(id: string) {
     const { number, repository } = partsOf(id);
-    return taskRow.parse(
+    const readAt = Date.now();
+    const row = taskRow.parse(
       await readTask("sample", ["task", repository, String(number)]),
     );
+    return { ...row, readAt };
   }
   const ifThere = <T>(answer: Promise<T>) =>
     answer.catch((error: unknown) => {
@@ -153,10 +163,13 @@ function create({ gate, read, watched }: Tools) {
   };
 
   // Every pull request, whatever its state.
-  const readChanges = async (repository: string) =>
-    z
+  const readChanges = async (repository: string) => {
+    const readAt = Date.now();
+    const rows = z
       .array(change)
       .parse(await readCode("sample", ["changes", repository.toLowerCase()]));
+    return rows.map((row): typeof row => ({ ...row, readAt }));
+  };
   const changeLists = byKey(watched("changes", readChanges), seconds);
   const findChange = async (repository: string, number: number) =>
     (await readChanges(repository)).find((c) => c.number === number);
@@ -177,6 +190,7 @@ function create({ gate, read, watched }: Tools) {
     ...{ ci: row.ci, review: "unknown", intoDefault: row.base === "main" },
     ...{ baseRefOid: "b".repeat(40), isCrossRepository: false },
     ...{ conflicts: false, unresolved: 0, mergeState: "allowed" },
+    readAt: row.readAt,
     mine: wrote(row.author, owner),
     taskIds: tasks!.references(row.text),
   });
@@ -322,8 +336,8 @@ function create({ gate, read, watched }: Tools) {
     },
     settleMerge(repository, url) {
       merged.add(url);
-      changeLists.forget(repository);
-      taskLists.forget(repository);
+      changeLists.renew(repository);
+      taskLists.renew(repository);
     },
     kept: { ...keeps(changeLists, z.array(change)), name: "sample changes" },
   };

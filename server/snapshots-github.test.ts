@@ -164,6 +164,8 @@ test("One hour with three projects and three workflows costs at most 1,000 point
   await b.minutes(60, b.projects[0].id);
   const points = b.github.points() - before;
   assert.ok(points <= 1000, `It cost ${points} points.`);
+  // As many as before the pages were made faster.
+  assert.ok(points <= 876, `It cost ${points} points.`);
   // Fewer would mean that the page did not read.
   assert.ok(points >= 200, `It cost only ${points} points.`);
   assert.deepEqual((await b.states()).map(short), states);
@@ -375,7 +377,8 @@ test("A restricted Asana task of a pull request keeps the titles of its list out
   assert.equal(status, 200);
   const shown = async () => {
     await useSources(w, read);
-    const data = await w.read();
+    // Not the page from before the restart.
+    const data: Snapshot = (await w.get("snapshot?now")).body;
     return [JSON.stringify(data), data.held![0]] as const;
   };
   const [before, all] = await shown();

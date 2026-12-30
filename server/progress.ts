@@ -25,7 +25,7 @@ import { unsureTools } from "./messages.ts";
 import { real, type Catalog, type Source } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
-import { inBatches, type LateIn } from "./sources/cache.ts";
+import { inBatches, quietly, type LateIn } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 
 // `state` changes when the work in the worktree does.
@@ -153,7 +153,8 @@ async function readWorktrees(
     const place = { path, head, origin };
     try {
       const [changes, ahead] = await Promise.all([
-        examiner.changes(place, rows),
+        // A page does not wait for Git again.
+        examiner.changes(place, rows, late && quietly),
         alone ? examiner.countHere(place, root) : examiner.ahead(place),
       ]);
       const files = changes ? changes.split("\n").length : 0;

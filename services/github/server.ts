@@ -109,9 +109,13 @@ function create({ gate, linked, pace, read, watched }: Tools) {
   }
   const openPulls = byKey(
     watched("pulls", async (repository: string) => {
+      const readAt = Date.now();
       const { pulls: found, marks: last } = await pulls.readOpen(repository);
       mark(repository, last);
-      return found;
+      return found.map((row): typeof row => ({
+        ...row,
+        pr: { ...row.pr, readAt },
+      }));
     }),
     60,
     // Another call reads the other pages, and whether a base branch is left over.
@@ -318,10 +322,12 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     number: number,
   ): Promise<PR | undefined> {
     if (!isRepository(repository)) return;
+    const readAt = Date.now();
     const found = await pulls.readOne(repository, number);
     if (!found) return;
     return {
       ...found.pr,
+      readAt,
       mine: wrote(
         found.author,
         found.author ? await me().catch(() => undefined) : undefined,
@@ -385,8 +391,8 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     // After a merge, the next read shows what it changed.
     settleMerge(repository: string, url: string) {
       merged.add(url.toLowerCase());
-      openPulls.forget(repository);
-      issueLists.forget(repository);
+      openPulls.renew(repository);
+      issueLists.renew(repository);
       readOutcomes.forget(repository);
       health.forgetHealth(repository);
       // One that is based on the merged branch gets another base.

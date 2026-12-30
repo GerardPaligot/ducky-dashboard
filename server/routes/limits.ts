@@ -9,6 +9,7 @@ export const limits: Routes = (ducky) => [
   {
     method: "POST",
     path: "/api/limits",
+    touches: "ducky",
     answer({ value }) {
       const { bots, limits, projects, workflows } = ducky;
       const parsed = limitRequest.safeParse(value);

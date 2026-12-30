@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { type z } from "zod";
 import { Refusal } from "../refusal.ts";
 import { Paused } from "./gate.ts";
@@ -8,6 +9,43 @@ const failureSeconds = 10;
 
 // For an answer that lacks something again.
 const lackingSeconds = 60;
+
+// How long a page waits for one source, before it shows what it knows without it.
+export const patience = 3000;
+
+// How a refresh waits. `unhurried` waits for every source, because without a list it
+// would replace what was saved. `touched` follows an action, and only waits for what the
+// action did not make wrong.
+export const waits = new AsyncLocalStorage<{
+  unhurried?: boolean;
+  touched?: boolean;
+}>();
+
+// A source did not answer in the time that a page waits. Its read goes on.
+export class StillReading extends Error {
+  constructor() {
+    super("Still reading");
+  }
+}
+
+// The answer of `read`, or `fallback` when a page waited long enough for it.
+export async function inTime<T, F>(
+  read: Promise<T>,
+  fallback: () => F,
+  ms = patience,
+): Promise<T | F> {
+  if (waits.getStore()?.unhurried) return read;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(resolve, ms, "late");
+  });
+  try {
+    const found = await Promise.race([read.then((value) => ({ value })), late]);
+    return found === "late" ? fallback() : found.value;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // Told why the last reads failed, when an older answer stands for them.
 export type Late = (error: unknown, readAt: number) => void;
@@ -41,10 +79,13 @@ export function cached<T>(
   let lacking = 0;
   // Something changed since `good` was read.
   let outdated = false;
+  // A read after such a change runs, and `good` stands for it meanwhile.
+  let renewed = false;
   const due = () => !last || Date.now() >= last.expires;
   const isEnough = () =>
     good &&
     !outdated &&
+    !renewed &&
     Date.now() < good.readAt + 1000 * rest(good.value, good.readAt);
   function read() {
     if (last && !due()) return last.value;
@@ -66,14 +107,14 @@ export function cached<T>(
                 ? failureSeconds
                 : lasts);
         // One failed part must not hide what the complete answer had.
-        if (lacking === 1 && good && !outdated) {
+        if (lacking === 1 && good && !outdated && !renewed) {
           failures++;
           problem = Error("Incomplete answer");
           return;
         }
         good = { value, readAt };
         failures = 0;
-        outdated = false;
+        outdated = renewed = false;
       },
       (error: unknown) => {
         if (last !== entry) return;
@@ -93,12 +134,22 @@ export function cached<T>(
   }
   async function get(late?: Late): Promise<T> {
     if (!late) return read();
-    if (good && !outdated) {
+    if (good && !outdated && !(renewed && !waits.getStore()?.touched)) {
       if (due() && !isEnough()) read().catch(() => {});
     } else {
+      // It failed and nothing stands for it, so the next try is not waited for.
+      if (!good && failures) {
+        read().catch(() => {});
+        throw problem;
+      }
       try {
         // Another call can forget it meanwhile, so `good` may not hold it.
-        return await read();
+        return await inTime(read(), () => {
+          const slow = new StillReading();
+          if (!good) throw slow;
+          late(slow, good.readAt);
+          return good.value;
+        });
       } catch (error) {
         if (!good) throw error;
       }
@@ -119,6 +170,12 @@ export function cached<T>(
     forget() {
       last = undefined;
       outdated = true;
+    },
+    // Something changed. A read that runs is from before, so a new one starts at once.
+    renew() {
+      last = undefined;
+      renewed = true;
+      read().catch(() => {});
     },
     // An answer from before Ducky started.
     restore(value: T, readAt: number) {
@@ -172,6 +229,10 @@ export function byKey<T>(
     forget(key: string) {
       for (const [known, get] of entries)
         if (known.toLowerCase() === key.toLowerCase()) get.forget();
+    },
+    renew(key: string) {
+      for (const [known, get] of entries)
+        if (known.toLowerCase() === key.toLowerCase()) get.renew();
     },
     forgetAll(matches: (key: string) => boolean) {
       for (const [known, get] of entries) if (matches(known)) get.forget();

@@ -1,6 +1,7 @@
 import { tasksIn } from "../../services/index.ts";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { createParsed } from "./parsed.ts";
 import { z } from "zod";
 import { type AccountDefault } from "../../shared/schema/accounts.ts";
 import { assignment, type Assignment } from "../../shared/schema/launch.ts";
@@ -64,6 +65,9 @@ const toPublication = (row: Record<string, unknown>) =>
   publication.parse(JSON.parse(z.string().parse(row.record)));
 
 export function openProjects(path: string) {
+  const parsedLaunch = createParsed(assignment);
+  const toLaunch = (row: Record<string, unknown>) =>
+    parsedLaunch(row.requestId, row.record);
   const db = new DatabaseSync(path);
   const raiseFor = (project: DuckyProject) => {
     if (!hasAgents(project) || !hasCode(project) || !hasList(project))
@@ -193,30 +197,26 @@ export function openProjects(path: string) {
     assignments(projectId: string) {
       return db
         .prepare(
-          "SELECT record FROM assignments WHERE projectId=? ORDER BY rowid DESC",
+          "SELECT requestId, record FROM assignments WHERE projectId=? ORDER BY rowid DESC",
         )
         .all(projectId)
-        .map((row) =>
-          assignment.parse(JSON.parse(z.string().parse(row.record))),
-        );
+        .map(toLaunch);
     },
     assignment(requestId: string) {
       const row = db
-        .prepare("SELECT record FROM assignments WHERE requestId=?")
+        .prepare("SELECT requestId, record FROM assignments WHERE requestId=?")
         .get(requestId);
-      return row && assignment.parse(JSON.parse(z.string().parse(row.record)));
+      return row && toLaunch(row);
     },
     // What Ducky started without a click, from a plan or a workflow. Those of removed
     // projects too, because their agents still run.
     unattended(): Assignment[] {
       return db
         .prepare(
-          "SELECT record FROM assignments WHERE json_extract(record, '$.planned') OR json_extract(record, '$.workflow') IS NOT NULL",
+          "SELECT requestId, record FROM assignments WHERE json_extract(record, '$.planned') OR json_extract(record, '$.workflow') IS NOT NULL",
         )
         .all()
-        .map((row) =>
-          assignment.parse(JSON.parse(z.string().parse(row.record))),
-        );
+        .map(toLaunch);
     },
     // Two projects can share a repository, and so its worktrees.
     allAssignments(): Assignment[] {

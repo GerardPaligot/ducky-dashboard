@@ -5,6 +5,7 @@ export const pulls: Routes = ({ pulls }) => [
   {
     method: "POST",
     path: "/api/quiet",
+    touches: "ducky",
     answer({ value }) {
       const parsed = quietRequest.safeParse(value);
       if (!parsed.success)

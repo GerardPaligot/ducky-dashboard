@@ -2,14 +2,16 @@ import { ArrowUpRight } from "lucide-react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { runItem } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { useHistory } from "../lib/history.ts";
+import { runEntry } from "../lib/work.ts";
 import { FinalCheck } from "./FinalChecks.tsx";
 
 // The last answers of the final check of a project, which help to decide who merges.
 export function LastAnswers({ project }: { project: DuckyProject }) {
   const { card, data, open } = useDucky();
-  const history = data.workflows?.history?.find(
-    (h) => h.sourceId === project.sourceId,
-  );
+  // The overview only counts them.
+  const found = useHistory(project.id, data.refresh?.startedAt).data;
+  const history = found?.answers;
   if (!history) return null;
   const { agreed, alone, last, merge } = history;
   return (
@@ -27,7 +29,8 @@ export function LastAnswers({ project }: { project: DuckyProject }) {
           : "No answer was Merge until now."}
       </p>
       {last.map(({ check, pull, runId, title }) => {
-        const entry = card(runItem(runId));
+        const run = found.runs.find((r) => r.id === runId);
+        const entry = card(runItem(runId)) ?? (run && runEntry(run));
         return (
           <FinalCheck key={check.requestId} check={check} title={title}>
             {entry ? (

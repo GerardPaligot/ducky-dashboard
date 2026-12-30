@@ -5,6 +5,7 @@ import { checkState, lastCheck } from "../../../shared/final.ts";
 import { type Check } from "../../../shared/schema/checks.ts";
 import { type WorkflowRequest } from "../../../shared/schema/workflows.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { type History } from "../../../shared/schema/history.ts";
 import { source } from "../data/roadmaps.ts";
 import { answer } from "../server.ts";
 import { read } from "../state.ts";
@@ -35,8 +36,12 @@ test("the demo shows one task for each end of a final check, with an answer for 
   const states = [96, 97, 98, 99].map((n) => checkState(last(n)).kind);
   assert.deepEqual(states, ["sent", "asks", "merged", "merge"]);
   const response = await answer("/api/snapshot", {});
-  const { workflows }: Snapshot = await response.json();
-  const [history] = workflows!.history!;
+  const { projects }: Snapshot = await response.json();
+  const own = projects!.find((p) => p.sourceId === sourceId)!;
+  const { answers }: History = await (
+    await answer("/api/history?of=" + own.id, {})
+  ).json();
+  const history = answers!;
   assert.equal(history.last.length, 10);
   assert.deepEqual([history.merge, history.agreed], [6, 3]);
   // The owner answered the question of an earlier check of the same commit.

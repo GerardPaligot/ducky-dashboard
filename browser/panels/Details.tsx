@@ -242,7 +242,7 @@ const isTask = (entry: Entry): entry is TaskEntry =>
 type Props = { entry: Entry; linked?: Linked };
 
 function Inspect({ entry: asked, linked }: Props) {
-  const { locate, project } = useDucky();
+  const { locate, project, reading } = useDucky();
   const { data, elsewhere, entry } = locate(asked);
   // Kept here, because a plan that started leaves the list before the refusal.
   const planning = usePlanning();
@@ -251,6 +251,9 @@ function Inspect({ entry: asked, linked }: Props) {
       {planning.error.message}
     </p>
   );
+  // The overview has only the short form of it.
+  if (reading && entry?.kind === "Workflow" && entry.value.dismissed)
+    return <Dialog.Title>Loading workflow…</Dialog.Title>;
   // These are on the page of their project.
   if (
     !entry ||

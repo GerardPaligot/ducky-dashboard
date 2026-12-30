@@ -3,7 +3,14 @@ import { useEffect, useState } from "react";
 const minute = 60_000;
 
 // Says how old the page is, once Ducky did not refresh for more than a minute.
-export function Age({ readAt }: { readAt: number }) {
+export function Age({
+  readAt,
+  checking,
+}: {
+  readAt: number;
+  // The page is from before the restart of Ducky.
+  checking?: boolean;
+}) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
@@ -11,6 +18,12 @@ export function Age({ readAt }: { readAt: number }) {
   }, []);
   // A new answer can come between two ticks.
   const age = Math.max(now, readAt) - readAt;
+  if (checking)
+    return (
+      <p className="muted" role="status">
+        Checking what changed
+      </p>
+    );
   if (age <= minute) return null;
   const minutes = Math.floor(age / minute);
   const [count, unit] =

@@ -11,12 +11,12 @@ import { assistant, chiefOfStaff } from "../../shared/chat.ts";
 import { type Bot, type BotRequest } from "../../shared/schema/bots.ts";
 import { pictures, type Picture } from "../../shared/schema/pictures.ts";
 import { kindOf, type KindId } from "../../shared/schema/kinds.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { client, holding } from "./client.ts";
+import { holding } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { withMore } from "./effects.ts";
 import { useEdit } from "./team.ts";
+import { replaceSnapshot } from "./replace.ts";
 
 function botsAfter(bots: Bot[], request: BotRequest) {
   switch (request.type) {
@@ -38,14 +38,10 @@ export function useBotChange(done: (request: BotRequest) => void) {
     async mutationFn(request: BotRequest) {
       await send("/api/bots", request, "The bot was not saved.");
       // A refresh can take seconds, and the form chooses the new bot at once.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) =>
-          old && {
-            ...old,
-            bots: botsAfter(old.bots ?? [], request),
-          },
-      );
+      replaceSnapshot((old) => ({
+        ...old,
+        bots: botsAfter(old.bots ?? [], request),
+      }));
     },
     onSuccess(_, request) {
       done(request);

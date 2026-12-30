@@ -24,9 +24,10 @@ import { expandHome } from "../config.ts";
 import { type Git, type Worktrees } from "../git.ts";
 import { Refusal } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
-import { explain, type FailureLog } from "../sources/problems.ts";
+import { explain } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
-import { createMemory, remember, type Memory } from "./memory.ts";
+import { notFound } from "./kept.ts";
+import { createMemory, recallIn, remember, type Memory } from "./memory.ts";
 
 export const execute = promisify(execFile);
 
@@ -291,48 +292,7 @@ export async function readOrigin(git: Git, root: string): Promise<Origin> {
 export const repositoryIn = (origin?: Origin) =>
   origin?.address.kind === "known" ? origin.address.repository : undefined;
 
-const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
-
-// The same tools for a page. One that fails keeps its last agents on the screen, and
-// is a problem only when it fails again.
-export function keepInventories(
-  tools: Orchestrator[],
-  failures?: FailureLog,
-): Orchestrator[] {
-  return tools.map((tool) => {
-    const name = orchestratorNames[tool.id];
-    let good: { value: Inventory; start: number; readAt: number } | undefined;
-    // Orders the starts and the failures. The overview and a project can read at the
-    // same time, which is one try.
-    let step = 0;
-    let failed: number | undefined;
-    return {
-      ...tool,
-      // Agents change at any time, so a page waits for the current ones.
-      async inventory(late) {
-        const start = ++step;
-        const readAt = Date.now();
-        try {
-          const inventory = await tool.inventory();
-          // An update of the app can remove the command for a moment.
-          if (!inventory && good) throw notFound();
-          failures?.worked(name, "inventory");
-          failed = undefined;
-          if (inventory && start > (good?.start ?? 0))
-            good = { value: inventory, start, readAt };
-          return inventory;
-        } catch (error) {
-          failures?.failed(name, "inventory", error, Date.now() - readAt);
-          const again = failed !== undefined && start > failed;
-          failed ??= ++step;
-          if (!good) throw error;
-          if (again) late?.(error, good.readAt);
-          return { ...good.value, older: true };
-        }
-      },
-    };
-  });
-}
+export { keepInventories } from "./kept.ts";
 
 // With `saved`, what Git did not answer is replaced with what it said last. That is
 // only for reading: an action needs a fresh answer.
@@ -344,6 +304,7 @@ export async function discover(
     adopt,
     memory = createMemory(),
     saved,
+    again,
     tools,
     without = { code: new Set(), agents: new Set() },
   }: {
@@ -354,6 +315,8 @@ export async function discover(
     memory?: Memory;
     // The repository that a project was linked with.
     saved?: (root: string) => string | undefined;
+    // Only the folders that Git is asked about again. The others keep its last answer.
+    again?: (root: string) => boolean;
     tools?: Pick<Tools, "use" | "used">;
     // The folders whose projects have no code service, and those that have a project
     // without an agent tool.
@@ -450,18 +413,19 @@ export async function discover(
     if (!workspaces.has(root))
       workspaces.set(root, { root, name: basename(root), handles: {} });
   }
-  // The last answer when `read` fails, if the caller accepts it.
-  const recall = async <K, T>(
-    known: Parameters<typeof remember<K, T>>[0],
+  // The last answer when `read` fails, if the caller accepts it. A page also takes it
+  // when Git is slow.
+  const recall = <K, T>(
+    known: Map<K, { value: T; at: number }>,
     key: K,
     read: () => Promise<T>,
+    root: string,
   ) =>
-    remember(known, key, read).then(
-      (value) => ({ value, failed: false }),
-      () => ({
-        value: saved ? known.get(key)?.value : undefined,
-        failed: true,
-      }),
+    recallIn(
+      { saved: !!saved, kept: again?.(root) === false },
+      known,
+      key,
+      read,
     );
   // A page shows one moment, so its refresh asks Git each question once. An action can
   // hold its catalog while it waits, so it always asks again.
@@ -474,10 +438,23 @@ export async function discover(
       return answer;
     };
   };
+  // Git is not asked about a folder that the change did not touch.
+  const unlessKept = <T>(
+    known: Map<string, { value: T; at: number }>,
+    read: (root: string) => Promise<T>,
+  ) =>
+    once(async (root: string) => {
+      const asked = () => remember(known, root, () => read(root));
+      if (again?.(root) !== false) return saved ? asked() : read(root);
+      const last = known.get(root);
+      return last ? last.value : asked();
+    });
   const reads = {
-    worktrees: once((root) => git.worktrees(root)),
-    defaultBranch: once((root) => defaultBranch(git, root)),
-    originState: once((root) =>
+    worktrees: unlessKept(memory.worktrees, (root) => git.worktrees(root)),
+    defaultBranch: unlessKept(memory.branches, (root) =>
+      defaultBranch(git, root),
+    ),
+    originState: unlessKept(memory.states, (root) =>
       without.code.has(root) ? stateHere(git, root) : originState(git, root),
     ),
   };
@@ -486,7 +463,7 @@ export async function discover(
       const enabled = active.has(id);
       const local = enabled && isGit && isAbsolute(id);
       const { value: origin, failed: unread } = local
-        ? await recall(memory.origins, id, () => readOrigin(git, id))
+        ? await recall(memory.origins, id, () => readOrigin(git, id), id)
         : { value: undefined, failed: false };
       const matches = [...workspaces].filter(([, w]) => w.root === id);
       const project: SourceProject = {
@@ -585,11 +562,18 @@ export async function discover(
     git: reads,
     // Its last answer replaces a missing one.
     worktrees: async (root: string) =>
-      (await recall(memory.worktrees, root, () => reads.worktrees(root))).value,
+      (await recall(memory.worktrees, root, () => reads.worktrees(root), root))
+        .value,
     // Null without a default branch, and undefined when Git did not answer.
     defaultBranch: async (root: string) =>
-      (await recall(memory.branches, root, () => reads.defaultBranch(root)))
-        .value,
+      (
+        await recall(
+          memory.branches,
+          root,
+          () => reads.defaultBranch(root),
+          root,
+        )
+      ).value,
   };
 }
 

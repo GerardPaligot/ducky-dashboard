@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { type Git } from "./git.ts";
 import { noteOfIdea } from "./ideas.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
@@ -62,6 +62,12 @@ import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
+import { waits } from "./sources/cache.ts";
+import { keepPages, pageText } from "./pages.ts";
+import { showRuns } from "./shown-runs.ts";
+import { createRefreshLog, timed } from "./refresh-log.ts";
+import { historyFor } from "../shared/history.ts";
+import { openPages } from "./storage/pages.ts";
 import { createRemover } from "./removals.ts";
 import { createResults } from "./results.ts";
 import { type Answer } from "./route.ts";
@@ -71,8 +77,29 @@ import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
+import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import {
+  touchNames,
+  touchOf,
+  touching,
+  type Records,
+  type Touch,
+} from "./touched.ts";
 import { createWorkflows } from "./workflows.ts";
+
+// The same object, whose calls count for the part "Git" of a refresh.
+const timedCalls = (git: Git): Git =>
+  new Proxy(git, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        const made: unknown = value.apply(target, args);
+        return made instanceof Promise ? timed("Git", () => made) : made;
+      };
+    },
+  });
 
 // An agent of a tool that its project does not use any more is still there until it ended
 // and the owner read what it said.
@@ -97,13 +124,21 @@ export function createContext(
       ?.services.code.base;
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
+  const latest = createLatest();
+  const ends = learnEnds(given, latest);
   const services: Services = Object.create(given, {
+    ...Object.fromEntries(
+      Object.entries(ends).map(([name, value]) => [
+        name,
+        { value, writable: true, enumerable: true },
+      ]),
+    ),
     git: {
       get: () => {
         const { git } = given;
-        const known = gits.get(git) ?? withLocalDefaults(git, isAlone, baseIn);
-        gits.set(git, known);
-        return known;
+        if (!gits.has(git))
+          gits.set(git, timedCalls(withLocalDefaults(git, isAlone, baseIn)));
+        return gits.get(git)!;
       },
     },
     compassNames: {
@@ -300,16 +335,21 @@ export function createContext(
   const read = async (
     orchestrators: Orchestrator[],
     saved?: (root: string) => string | undefined,
+    again?: (root: string) => boolean,
   ) => {
     const at = Date.now();
     const catalog = await discover(
       services.git,
-      orchestrators,
+      orchestrators.map((tool) => ({
+        ...tool,
+        inventory: (late) => timed("agent tools", () => tool.inventory(late)),
+      })),
       projects.enabled,
       {
         adopt: projects.adoptPaths,
         memory,
         saved,
+        again,
         tools,
         without: without(),
       },
@@ -333,12 +373,13 @@ export function createContext(
   const everyTool = () => directory("every");
   const kept = keepInventories(services.orchestrators, services.failures);
   // For what a page shows: the last known answer replaces a missing one.
-  const view = async () => {
+  const view = async (again?: (root: string) => boolean) => {
     const linked = projects.list();
     const catalog = await read(
       asked(kept),
       (root) =>
         linked.find((p) => p.sourceId === root && hasCode(p))?.repository,
+      again,
     );
     return withLinkedOrigins(projects, {
       ...catalog,
@@ -396,6 +437,7 @@ export function createContext(
     talks,
     csrf,
     (agent) => workflowEngine.asksInTask(agent),
+    latest,
   );
   const workflowEngine = createWorkflows(
     services,
@@ -456,18 +498,65 @@ export function createContext(
     projectSnapshot: (project, catalog) =>
       snapshots.projectSnapshot(project, catalog),
   });
+  const changes = createChanges();
+  // What the last catalog of the pages said.
+  let lastView: Awaited<ReturnType<typeof view>> | undefined;
+  const keptView = async (again?: (root: string) => boolean) =>
+    (lastView = await view(again));
+  // One catalog for the pages that are read at the same time. A full refresh of the
+  // overview starts a new one.
+  const catalogs = share(() => keptView(), changes, { kept: services.shared });
+  // The builds after one change share a catalog too.
+  let after: { count: number; catalog: ReturnType<typeof view> } | undefined;
+  // The agent tools and Git are asked again for the touched projects only.
+  function catalogAfter(touch: Touch) {
+    if (!lastView || touch.kind === "everything") return catalogs.next();
+    // Nothing outside Ducky changed.
+    if (touch.kind === "ducky") return Promise.resolve(lastView);
+    const count = changes.count();
+    if (after?.count !== count) {
+      const roots = new Set(
+        projects
+          .all()
+          .filter((p) => touch.ids.includes(p.id))
+          .map((p) => p.sourceId),
+      );
+      after = { count, catalog: keptView((root) => roots.has(root)) };
+    }
+    return after.catalog;
+  }
   // A linked project to read only, so an outage does not hide it.
-  async function viewProject(id: string) {
-    const catalog = await view();
+  async function viewProject(id: string, listed?: ReturnType<typeof view>) {
+    const catalog = await (listed ?? catalogs.recent());
     const project = findLinked(projects, catalog, id, "read");
     return "status" in project ? project : { catalog, project };
   }
-  const changes = createChanges();
+  // The first full refresh after a start waits for every source, so that what was
+  // saved is not replaced by a page without its lists.
+  let refreshed = false;
+  const waiting = <T>(touch: Touch | undefined, build: () => Promise<T>) =>
+    waits.run({ touched: !!touch, unhurried: !refreshed && !touch }, build);
+  const run = randomUUID();
+  const slowness = createRefreshLog((line) => services.failures?.note(line));
+  const pages = keepPages(openPages(given.dbPath), () => projects.list());
   const overview = share(
-    async () => snapshots.overview(await view()),
+    (touch) =>
+      waiting(touch, async () => {
+        const make = async () =>
+          snapshots.overview(
+            await (touch ? catalogAfter(touch) : catalogs.next()),
+          );
+        // Only a full refresh says how slow Ducky is.
+        const built = await (touch ? make() : slowness.refresh(make));
+        if (!touch) refreshed = true;
+        return built;
+      }),
     changes,
     {
       kept: services.shared,
+      text: pageText,
+      saved: () => pages.saved("overview"),
+      refreshed: (json) => pages.refreshed("overview", json),
     },
   );
   const views = new Map<string, ReturnType<typeof share<Snapshot | Answer>>>();
@@ -478,16 +567,21 @@ export function createContext(
       // Anyone can ask for an address that has no project.
       const known = projects.list().some((p) => p.id === id);
       view = share<Snapshot | Answer>(
-        async () => {
-          const found = await viewProject(id);
-          return "status" in found
-            ? found
-            : snapshots.projectSnapshot(found.project, found.catalog, true);
-        },
+        (touch) =>
+          waiting(touch, async () => {
+            const found = await viewProject(id, touch && catalogAfter(touch));
+            return "status" in found
+              ? found
+              : snapshots.projectSnapshot(found.project, found.catalog, true);
+          }),
         changes,
         {
           kept: services.shared && known,
           lasts: (value) => !("status" in value),
+          concerns: touching(id),
+          text: (value) => ("status" in value ? "" : pageText(value)),
+          saved: () => (known ? pages.saved(id) : undefined),
+          refreshed: (json) => pages.refreshed(id, json),
         },
       );
       if (known) views.set(id, view);
@@ -501,11 +595,32 @@ export function createContext(
   const worktreeCheck = createWorktreeCheck((sourceId) =>
     listWorktrees(cleanup, sourceId),
   );
+  const records: Records = {
+    projects: () => projects.list(),
+    projectOf: (id) =>
+      projects.assignment(id)?.projectId ??
+      [
+        workflows.runs(),
+        designs.latest(),
+        plans.list(),
+        roadmaps.list(),
+        stores.lessons.list(),
+        stores.compass.proposals.list(),
+        stores.compass.tests.list(),
+        stores.garden.looks.list(),
+        stores.garden.cleanups.list(),
+      ]
+        .flatMap((list): { id?: string; projectId?: string }[] => list)
+        .find((record) => record.id === id)?.projectId,
+  };
   const worktreeRemover = createRemover(
     stores.removals,
     worktreeCheck,
     (worktree) => removeWorktree(cleanup, worktree),
-    { changed: changes.add, updates: services.updates },
+    {
+      changed: (worktree) => changes.add(touchNames(worktree.project, records)),
+      updates: services.updates,
+    },
   );
   return {
     ...stores,
@@ -513,10 +628,30 @@ export function createContext(
     chatOwners: chats.owners,
     knownChats: chats.known,
     lastKnown: snapshots.lastKnown,
+    touchOf: (
+      route: Parameters<typeof touchOf>[0],
+      call: Parameters<typeof touchOf>[1],
+    ) => touchOf(route, call, records),
+    latest,
     projectSnapshot: snapshots.projectSnapshot,
     overview,
+    // It asks no tool, Git or service, so only the designs come from the last refresh.
+    async historyOf(of: string) {
+      const linked = projects.list();
+      const ids = new Set(linked.map((p) => p.id));
+      const assignments = projects.allAssignments();
+      const runs = workflows.runs().filter((r) => ids.has(r.projectId));
+      return historyFor(of, {
+        runs: await showRuns(stores, runs, assignments),
+        designs: overview.peek()?.designs ?? [],
+        assignments,
+        projects: linked,
+      });
+    },
     projectView,
-    // What the pages kept is wrong after this.
+    // A random ID of this run of the server. It is not the page token.
+    run,
+    // What the pages kept of what this touches is wrong after it.
     changed: changes.add,
     services,
     publicOrigin,
@@ -525,7 +660,7 @@ export function createContext(
     everyTool,
     followServices,
     // One list for the parts of a check, until something changes.
-    listedOnce: () => share(directory, changes, { kept: true }).recent,
+    listedOnce: () => share(() => directory(), changes, { kept: true }).recent,
     view,
     planner: createPlanner(
       services,
@@ -586,8 +721,11 @@ export function createContext(
     worktreeRemover,
     notify: (to: Subscription, message: Message) =>
       services.sendPush(to, message, devices.pushKeys(), publicOrigin!),
+    // Waits for the comparisons of pull requests that run.
+    compared: overlaps.idle,
     close() {
       for (const view of [overview, ...views.values()]) view.close();
+      pages.close();
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();

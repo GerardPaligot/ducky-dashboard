@@ -14,7 +14,7 @@ export const gid = z.string().regex(/^\d+$/);
 export const namedResource = z.object({ gid, name: z.string() });
 
 export const taskFields =
-  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid,dependencies.gid,dependents.gid,subtasks.name,subtasks.completed,subtasks.is_rendered_as_separator";
+  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid,dependencies.gid,dependents.gid,subtasks.name,subtasks.completed,subtasks.is_rendered_as_separator,modified_at";
 
 export const projects = z.array(namedResource).nullish();
 
@@ -52,6 +52,9 @@ export const taskSchema = z.object({
   dependencies: references,
   dependents: references,
   subtasks: z.array(subtask).nullish(),
+  modified_at: z.string().optional(),
+  // When the command that read it started. Ducky sets it.
+  readAt: z.number().optional(),
 });
 
 export function isMissing(error: unknown) {
@@ -179,6 +182,8 @@ export function toTask(
     prUrls: [...prUrls],
     completed: t.completed,
     due: t.due_on ?? undefined,
+    readAt: t.readAt,
+    changedAt: t.modified_at,
   };
 }
 
@@ -363,6 +368,7 @@ export async function readTree(
     const args = parentId
       ? ["show", "--task", parentId, "--subtasks"]
       : ["list", "--project", id];
+    const readAt = Date.now();
     const { data } = z
       .object({ data: z.array(taskSchema) })
       .parse(
@@ -386,7 +392,7 @@ export async function readTree(
         continue;
       }
       if (rows.has(row.gid)) continue;
-      rows.set(row.gid, row);
+      rows.set(row.gid, { ...row, readAt });
       if (row.num_subtasks) pending.push(row.gid);
     }
   }

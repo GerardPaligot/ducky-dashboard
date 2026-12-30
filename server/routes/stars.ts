@@ -6,6 +6,7 @@ export const stars: Routes = ({ projects, stars }) => [
   {
     method: "POST",
     path: "/api/stars",
+    touches: "ducky",
     answer(call) {
       const { data: request } = starRequest.safeParse(call.value);
       if (!request) return refuse(400, "Choose a project to star.");

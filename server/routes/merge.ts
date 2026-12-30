@@ -6,6 +6,7 @@ import { ok, refuse, type Routes } from "../route.ts";
 
 export const merge: Routes = ({
   changed,
+  touchOf,
   merges,
   projects,
   services,
@@ -34,7 +35,7 @@ export const merge: Routes = ({
           return ok(await offerMerge(services, merges, data));
         } catch (error) {
           // It can already be merged, which the page does not know yet.
-          changed();
+          changed(touchOf({ path: "/api/merge" }, { value: data }));
           throw error;
         }
       },

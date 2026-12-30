@@ -134,7 +134,18 @@ export const snapshot = z.object({
   // What the owner has left at each service that counts it. Only the overview has them.
   points: z.array(pointsLeft).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.
-  refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
+  refresh: z
+    .object({
+      age: z.number(),
+      running: z.boolean(),
+      // A random ID of this run of the server. Not the page token.
+      run: z.string().optional(),
+      // When the build of this answer started. It never goes back within one run.
+      startedAt: z.number().optional(),
+      // The answer is from before the restart.
+      checking: z.literal(true).optional(),
+    })
+    .optional(),
   // The last one of each task. Only the overview has them.
   talks: z.array(shownTalk).optional(),
   // The open tasks of the owner in each list of a linked project. One that this

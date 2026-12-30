@@ -41,6 +41,9 @@ const issue = z.object({
   blockedBy: related,
   blocking: related,
   subIssues: related,
+  updatedAt: z.string().optional(),
+  // When the command that read it started. Ducky sets it.
+  readAt: z.number().optional(),
 });
 
 const whole = issue.extend({ body: z.string().nullish() });
@@ -54,7 +57,9 @@ export const issueAnswer = z.object({
   partial: z.boolean(),
 });
 
-const fields = Object.keys(issue.shape).join(",");
+const fields = Object.keys(issue.shape)
+  .filter((key) => key !== "readAt")
+  .join(",");
 
 class IssueProblem extends Refusal {}
 
@@ -106,7 +111,7 @@ const listed = z.object({
 const others = (name: string) =>
   `${name}(first: 50) { nodes { title url state } totalCount }`;
 
-const listFields = `nodes { number title url state stateReason author { __typename login } assignees(first: 100) { nodes { login } }
+const listFields = `nodes { number title url state stateReason updatedAt author { __typename login } assignees(first: 100) { nodes { login } }
       parent { url } milestone { dueOn } closedByPullRequestsReferences(first: 100) { nodes { url } }
       ${others("blockedBy")} ${others("blocking")} ${others("subIssues")} }`;
 
@@ -118,6 +123,7 @@ export async function listIssues(
   expected = 100,
 ) {
   if (!isRepository(repository)) throw Error("Invalid repository");
+  const readAt = Date.now();
   const open: Issue[] = [];
   const closed: Issue[] = [];
   let after = "";
@@ -144,6 +150,7 @@ export async function listIssues(
     const rowsOf = (list?: z.infer<typeof issues>) =>
       (list?.nodes ?? []).map((row) => ({
         ...row,
+        readAt,
         // As gh writes it for one issue.
         author: row.author && {
           login:
@@ -200,6 +207,7 @@ export async function findIssue(
   withBody = false,
 ): Promise<Whole | undefined> {
   const [repository, number] = id.split("#");
+  const readAt = Date.now();
   const row = await read("gh", [
     "issue",
     "view",
@@ -214,7 +222,7 @@ export async function findIssue(
   if (row === undefined) return;
   // gh also finds a pull request by its number, with a different state.
   const { url } = z.object({ url: z.string() }).parse(row);
-  return isAt(url, id) ? whole.parse(row) : undefined;
+  return isAt(url, id) ? { ...whole.parse(row), readAt } : undefined;
 }
 
 export const readLogin = async (read: Read) =>
@@ -263,6 +271,8 @@ export function toTask(row: Issue, repository: string, me?: string): Task {
     abandoned:
       (row.state === "CLOSED" && row.stateReason !== "COMPLETED") || undefined,
     due: row.milestone?.dueOn?.slice(0, 10),
+    readAt: row.readAt,
+    changedAt: row.updatedAt,
     relations:
       row.blockedBy && row.blocking
         ? {

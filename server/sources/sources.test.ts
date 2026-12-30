@@ -12,7 +12,7 @@ import {
 import { withoutCommit } from "../../services/github/health.fixture.ts";
 import { withServices } from "../../shared/services.ts";
 import { Withheld } from "./roles.ts";
-import { sourcesOf } from "./sources.fixture.ts";
+import { again, sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
 import { UnknownAsanaSource } from "../../services/asana/api.ts";
 
@@ -1405,7 +1405,7 @@ test("a failed source is read again on a later refresh, not kept for the full ca
   await readSources();
   assert.equal(reads, 1);
   t.mock.timers.tick(15_000);
-  const data = await readSources();
+  const data = await again(readSources);
   assert.equal(data.errors.asana, undefined);
   assert.equal(data.tasks.length, 1);
   t.mock.timers.tick(15_000);
@@ -1626,7 +1626,7 @@ test("reads a blocking Asana task again soon after a failure", async (t) => {
   assert.deepEqual(await blockedBy(), { tasks: [], unchecked: 1 });
   down = false;
   t.mock.timers.tick(15_000);
-  const healthy = await blockedBy();
+  const healthy = await again(blockedBy);
   assert.equal(healthy?.unchecked, 0);
   assert.equal(healthy?.tasks[0]?.completed, true);
 });
@@ -1655,7 +1655,7 @@ test("linked Asana tasks share one read of what blocks them, and retry a failed 
   assert.equal(reads, 1);
   down = false;
   t.mock.timers.tick(15_000);
-  assert.deepEqual(await unchecked(), [0, 0]);
+  assert.deepEqual(await again(unchecked), [0, 0]);
   assert.equal(reads, 2);
 });
 
@@ -1703,7 +1703,7 @@ test("a linked Asana task that was withheld is read again soon", async (t) => {
   assert.equal(await linked(), undefined);
   name = "Open";
   t.mock.timers.tick(15_000);
-  assert.equal(await linked(), "Open");
+  assert.equal(await again(linked), "Open");
 });
 
 test("a related task that cannot be read does not reload the list or the other related tasks", async (t) => {

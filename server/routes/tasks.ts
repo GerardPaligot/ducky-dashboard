@@ -2,7 +2,7 @@ import { taskFromPath } from "../../shared/tasks.ts";
 import { context } from "../launch-context.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const tasks: Routes = ({ lastKnown, services, viewProject }) => [
+export const tasks: Routes = ({ lastKnown, latest, services, viewProject }) => [
   {
     method: "GET",
     path: "/api/projects/:id/tasks/:task",
@@ -18,7 +18,8 @@ export const tasks: Routes = ({ lastKnown, services, viewProject }) => [
       );
       if ("error" in result) return refuse(result.status, result.error);
       const { detail } = result;
-      return ok({ ...detail, prs: lastKnown(detail.prs) });
+      const [task] = latest.tasks([detail.task]);
+      return ok({ ...detail, task, prs: lastKnown(detail.prs) });
     },
   },
 ];

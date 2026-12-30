@@ -1,6 +1,7 @@
 // Three scenes of `outages.test.ts`: the agents that propose something for a project.
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
+import { questionOf } from "../services/github/github.fixture.ts";
 import { compassAgentPath } from "../shared/compass.ts";
 import { gardenPath } from "../shared/garden.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -25,6 +26,13 @@ export type Scene = {
 export const bearer = (key: string) => ({ authorization: "Bearer " + key });
 
 export const everything: Asked = ["/api/snapshot", "/api/snapshot"];
+
+// The name of a command, such as "gh Pulls" or "asana-agent tasks list".
+export const commandName = (command: string, args: string[]) =>
+  [
+    command.split("/").at(-1),
+    ...[questionOf(args) ?? args.slice(0, 2)].flat(),
+  ].join(" ");
 
 const corrections = "/api/lessons/corrections";
 

@@ -110,6 +110,7 @@ function createTasks({
   );
 
   async function fetchTask(id: string, workspaceId: string) {
+    const readAt = Date.now();
     const { data } = z
       .object({ data: taskSchema })
       .parse(
@@ -129,7 +130,7 @@ function createTasks({
       inMeta(data)
     )
       return undefined;
-    return data;
+    return { ...data, readAt };
   }
 
   // The key is the task and its workspace, so the overview and each project share one read. No

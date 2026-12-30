@@ -1,5 +1,5 @@
+import { type Latest } from "./latest.ts";
 import { codeOf } from "../services/index.ts";
-import { countFindings } from "../shared/local.ts";
 import { visibleActivity } from "../shared/attention.ts";
 import {
   findCleared,
@@ -21,6 +21,7 @@ import {
 import { type WorkflowEngine } from "./workflows.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import {
   type DuckyProject,
   type LinkedProject,
@@ -28,7 +29,9 @@ import {
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
-import { showRun } from "../shared/workflows-runs.ts";
+import { setImmediate } from "node:timers/promises";
+import { showRuns } from "./shown-runs.ts";
+import { timed } from "./refresh-log.ts";
 import { type Agents, type Starts } from "./agents.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
@@ -48,10 +51,8 @@ import { examinerOf, readWork } from "./publish.ts";
 import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
-import { countsOf } from "./proofs.ts";
-import { rowsOf } from "./reports.ts";
 import { type Services } from "./services.ts";
-import { inBatches, type LateIn } from "./sources/cache.ts";
+import { inBatches, quietly, type LateIn } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
@@ -122,6 +123,7 @@ export function createSnapshots(
   talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
+  latest: Latest,
 ) {
   const {
     activity,
@@ -137,7 +139,6 @@ export function createSnapshots(
     stars,
     team,
     workflows,
-    local,
   } = stores;
   const progress = createProgress(services, stores);
   // The work to send of each agent, until Git reads its project again.
@@ -146,7 +147,8 @@ export function createSnapshots(
   let overviewed = new Set<string>();
   // The other lists have their own caches, which can be older than the one of the
   // overview. So they only teach what the overview does not hold.
-  function lastKnown(prs: PR[]) {
+  function lastKnown(list: PR[]) {
+    const prs = latest.pulls(list);
     pulls.remember(prs.filter((p) => !overviewed.has(p.url.toLowerCase())));
     return pulls.complete(prs);
   }
@@ -188,14 +190,20 @@ export function createSnapshots(
   }
   // Clears the agents that ended before newer work. The page takes this from the
   // overview for a project too, so that every number agrees.
-  function clear(data: Snapshot, unchecked: Set<string>, sure: boolean) {
+  function clear(
+    data: Snapshot,
+    unchecked: Set<string>,
+    sure: boolean,
+    assignments: Assignment[],
+    runs: Run[],
+  ) {
     // What was cleared stays, but a missing agent could change what is next.
     if (sure) {
-      const assignments = projects.allAssignments();
       const opened = new Set(
-        workflows
-          .runs()
-          .flatMap(({ next }) => [next.open?.requestId, next.local?.requestId]),
+        runs.flatMap(({ next }) => [
+          next.open?.requestId,
+          next.local?.requestId,
+        ]),
       );
       cleared.clear(
         findCleared({ ...data, assignments }, [
@@ -232,7 +240,8 @@ export function createSnapshots(
       const path = agent.checkout ?? "";
       const tree = trees.get(path);
       if (!tree) return cleanCheckout(services.git, agent.cwd!);
-      return !(await examiner.changes({ path, head: tree.head, origin }, rows));
+      const place = { path, head: tree.head, origin };
+      return !(await examiner.changes(place, rows, quietly));
     };
   }
   // The agents of a project, and what they say about its tasks and its pull requests.
@@ -309,6 +318,7 @@ export function createSnapshots(
     );
     const result = {
       ...data,
+      tasks: latest.tasks(data.tasks),
       prs: lastKnown(data.prs),
       errors: {
         ...data.errors,
@@ -357,6 +367,10 @@ export function createSnapshots(
       waiting: waitingForCode(stores),
     });
     const requests = projects.publications();
+    // Nothing below needs what these read, so they wait with the rest.
+    const designsRead = designs.shown(catalog, visible);
+    // Its failure comes where it is awaited.
+    designsRead.catch(() => {});
     const references = [...refs.values()];
     const priority: string[] = [];
     const other: string[] = [];
@@ -401,6 +415,7 @@ export function createSnapshots(
         late,
       ),
     ]);
+    data.tasks = latest.tasks(data.tasks);
     const wanted = new Map(
       rows.flatMap((a) =>
         a.prNumber && a.prRepository
@@ -428,7 +443,10 @@ export function createSnapshots(
             }),
         ),
     );
-    const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
+    const current = latest.pulls([
+      ...fetched.filter((p): p is PR => !!p),
+      ...data.prs,
+    ]);
     pulls.remember(current);
     overviewed = new Set(current.map((p) => p.url.toLowerCase()));
     const prs = pulls.complete(current);
@@ -472,10 +490,20 @@ export function createSnapshots(
         settledFinish(pr, work),
       ])
         if (settled) projects.confirm(settled);
+    // They have a store of their own, and the page works without it.
+    let imageProblem = storedImages.problem;
+    const screenshotsRead = showScreenshots(catalog, current, visible).catch(
+      () => {
+        process.stderr.write("Ducky could not read the images of tests.\n");
+        imageProblem ??=
+          "Ducky could not read the images of tests, so a pull request can change more on screen than it shows.";
+        return [];
+      },
+    );
     let lateFindings: string | undefined;
     // The repositories where some comments could not be read.
     const unread = new Set<string>();
-    const findings = await readFindings(
+    const findingsRead = readFindings(
       services,
       current,
       work,
@@ -491,8 +519,10 @@ export function createSnapshots(
           explain(codeNameAt(pr.url), error);
       },
     );
+    const findings = await findingsRead;
     data.errors.findings ??= lateFindings;
     for (const [place, problem] of lateOutcomes) data.errors[place] ??= problem;
+    await setImmediate();
     const { data: result, unchecked } = await withUnlistedPRs({
       ...data,
       prs,
@@ -521,38 +551,19 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
+    await setImmediate();
+    const stored = workflows.runs();
     const kept = clear(
       result,
       unchecked,
       !catalog.errors.length && !catalog.older.length,
+      work.assignments,
+      stored,
     );
-    const counts = local.counts();
-    const reports = local.reportHeads();
-    const lists = local.proofHeads();
-    // Each workflow asks for its launches, also a finished one, so they are read once.
-    const launches = new Map(work.assignments.map((a) => [a.requestId, a]));
-    const assignment = (id: string) =>
-      launches.get(id) ?? projects.assignment(id);
-    // Only some workflows need it, and it reads every message.
-    let last: ReturnType<typeof projects.lastPublications> | undefined;
-    const known = {
-      projects: {
-        ...projects,
-        assignment,
-        lastPublications: () => (last ??= projects.lastPublications()),
-      },
-    };
-    const runs = workflows.runs().map((run) => {
-      const own = reports.get(run.id) ?? [];
-      const shown = run.dismissed && !own.length ? [] : rowsOf(known, run, own);
-      return showRun(
-        run,
-        (id) => !!assignment(id),
-        counts.get(run.id) ?? countFindings([]),
-        shown,
-        countsOf(run, own, lists.get(run.id), shown.length > 0),
-      );
-    });
+    await setImmediate();
+    const runs = await timed("workflows", () =>
+      showRuns(stores, stored, work.assignments),
+    );
     talks.noteMerged(checked.pulls);
     // Read once, for the results and for the goals.
     const ended = stores.completions.shown();
@@ -560,7 +571,8 @@ export function createSnapshots(
       ...([stores, catalog, visible, result.tasks, ended] as const),
     );
     const goals = showGoals(ended, visible, {
-      ...{ agents: catalog.agents, assignment },
+      agents: catalog.agents,
+      assignment: (id) => projects.assignment(id),
       runOf: (id) => runs.find((r) => r.id === id) ?? workflows.run(id),
     });
     const agents = progress.apply(
@@ -575,54 +587,50 @@ export function createSnapshots(
       checked,
       runs,
     );
-    const overlaps = await showOverlaps(
-      { ...result, agents },
-      catalog,
-      (agent) => isOver(checked, agent, result),
-    );
-    const shownDesigns = await designs.shown(catalog, visible);
+    await setImmediate();
     // From the lists that were just read. The page of a project has more than these.
     const starts = projects.starts();
-    const held = await Promise.all(
-      visible.map(async (project) => {
-        const { hints, rows, taskIds } = await agentsIn(
-          project,
-          catalog,
-          starts,
-        );
-        const listed = services.lastListed(
-          project.tasks,
-          project.repository,
-          data.tasks.filter((t) => taskIds.includes(t.id)),
-          hints,
-          data.withheld,
-        );
-        return {
-          ...heldBy(
-            project.id,
-            { ...listed, agents: rows, prs: lastKnown(listed.prs) },
-            {
-              ...{ completions, designs: shownDesigns, prs: result.prs },
-              ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
-            },
-          ),
-          ...((listed.unread ||
-            unread.has(project.repository.toLowerCase())) && {
-            unread: true as const,
-          }),
-        };
-      }),
+    const heldRead = designsRead.then((shownDesigns) =>
+      Promise.all(
+        visible.map(async (project) => {
+          const { hints, rows, taskIds } = await agentsIn(
+            project,
+            catalog,
+            starts,
+          );
+          const listed = services.lastListed(
+            project.tasks,
+            project.repository,
+            data.tasks.filter((t) => taskIds.includes(t.id)),
+            hints,
+            data.withheld,
+          );
+          return {
+            ...heldBy(
+              project.id,
+              { ...listed, agents: rows, prs: lastKnown(listed.prs) },
+              {
+                ...{ completions, designs: shownDesigns, prs: result.prs },
+                ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
+              },
+            ),
+            ...((listed.unread ||
+              unread.has(project.repository.toLowerCase())) && {
+              unread: true as const,
+            }),
+          };
+        }),
+      ),
     );
-    // They have a store of their own, and the page works without it.
-    let imageProblem = storedImages.problem;
-    const screenshots = await showScreenshots(catalog, current, visible).catch(
-      () => {
-        process.stderr.write("Ducky could not read the images of tests.\n");
-        imageProblem ??=
-          "Ducky could not read the images of tests, so a pull request can change more on screen than it shows.";
-        return [];
-      },
-    );
+    const [overlaps, shownDesigns, held, screenshots] = await Promise.all([
+      showOverlaps({ ...result, agents }, catalog, (agent) =>
+        isOver(checked, agent, result),
+      ),
+      designsRead,
+      heldRead,
+      screenshotsRead,
+    ]);
+    await setImmediate();
     return snapshot.parse({
       ...result,
       errors: { ...result.errors, screenshots: imageProblem },

@@ -32,6 +32,7 @@ export const results: Routes = ({ projects, resultEngine }) => {
     {
       method: "POST",
       path: "/api/results",
+      touches: "ducky",
       answer({ value }) {
         const { data } = resultsRequest.safeParse(value);
         if (!data) return refuse(400, "Refresh the page, then try again.");

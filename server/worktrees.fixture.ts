@@ -1,5 +1,5 @@
 import { folder } from "../testing/folder.ts";
-import { paseoProviders } from "./fixture.ts";
+import { asPage, paseoProviders } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
@@ -89,6 +89,8 @@ export function fixture(followed?: string, pushed = false) {
     ] as Task[],
     // Whether nobody can read one task alone.
     detailDown: false,
+    // What a read of one task alone says, beyond the list.
+    detail: {} as Partial<Task>,
     // The pull requests of the lists, beside the one of the worktree.
     otherPRs: [] as PR[],
     // The tasks that are completed, and the error of the pull request lists.
@@ -325,7 +327,10 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       readTaskDetail: async (id) => {
         if (f.state.detailDown) throw Error("secret");
         const known = f.state.tasks.find((task) => task.id === id);
-        return { id, title: known?.title ?? "Task", url: "" };
+        return {
+          ...{ id, title: known?.title ?? "Task", url: "" },
+          ...f.state.detail,
+        };
       },
       readTaskPRs: async () => ({
         prs: [structuredClone(f.pr)],
@@ -382,7 +387,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
   const read = (route: string) => fetch(origin + "/api/" + route);
-  const get = (route: string) => read(route).then((r) => r.json());
+  const get = (route: string) => read(route).then(asPage);
   const { csrf } = await get("snapshot");
   const post = async (route: string, body: unknown) => {
     const response = await fetch(origin + "/api/" + route, {
