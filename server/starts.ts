@@ -5,6 +5,7 @@ import {
   type PlanState,
 } from "../shared/schema/plans.ts";
 import { type Corrects } from "../shared/schema/finding-kinds.ts";
+import { type Chooser } from "../shared/schema/reviewer-choice.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Stores } from "./storage/index.ts";
 
@@ -17,6 +18,7 @@ export type Start = Pick<
   | "id"
   | "request"
   | "always"
+  | "byHand"
   | "createdAt"
   | "awaitedIn"
   | "afterOthers"
@@ -30,9 +32,25 @@ export type Start = Pick<
   // For a step: when its reviewers are needed, as the owner approved it.
   rules?: ReviewRule[];
   corrects?: Corrects;
+  chooses?: Chooser;
   // For a step: since when nothing of its plan ended. The 14 days count from here.
   idleSince?: string;
 };
+
+// What was approved about the reviewers, for the launch.
+export const howReviewed = ({
+  always,
+  byHand,
+  chooses,
+  corrects,
+  rules,
+}: Pick<Start, "always" | "byHand" | "chooses" | "corrects" | "rules">) => ({
+  ...{ always, byHand, chooses, corrects, rules },
+});
+
+// When the owner planned it, for one that is alone.
+export const aloneAt = ({ condition, createdAt }: Start) =>
+  condition.type === "steps" ? undefined : createdAt;
 
 // The agents that the owner planned alone, and the steps of the running roadmaps that did
 // not start. The planner starts both in the same way.
@@ -47,6 +65,7 @@ export function createStarts({
         : steps.flatMap(
             ({
               again,
+              chooses,
               corrects,
               key,
               launch,
@@ -64,7 +83,7 @@ export function createStarts({
                       state: state as PlanState,
                       condition: { type: "steps", roadmap, step: key },
                       asApproved: again,
-                      ...{ rules, corrects },
+                      ...{ rules, corrects, chooses },
                       idleSince: movedAt > since ? movedAt : since,
                     },
                   ],

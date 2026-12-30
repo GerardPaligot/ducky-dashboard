@@ -90,7 +90,8 @@ const ofResults: Subject<
       .join(", "),
   why: ({ completions: [value] }) => {
     const state = completionState(value);
-    return ["asks", "kept", "silent"].includes(state.kind) && "reason" in state
+    return ["asks", "evaluated", "kept", "silent"].includes(state.kind) &&
+      "reason" in state
       ? state.reason
       : state.kind === "question"
         ? state.question
@@ -256,6 +257,14 @@ const ofResult: [results.ResultKind, Limits?][] = [
   [
     { name: "an agent that found nothing to change", writes: true, lead: true },
     { surprises: 1, acts: 1, troubles: 2 },
+  ],
+  [
+    { name: "an idea to evaluate", idea: true },
+    { surprises: 1, acts: 2 },
+  ],
+  [
+    { name: "an agent whose goal you correct", writes: true, goal: true },
+    { surprises: 1, acts: 2, troubles: 2 },
   ],
 ];
 

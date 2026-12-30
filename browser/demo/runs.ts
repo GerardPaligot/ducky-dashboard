@@ -1,5 +1,5 @@
 import { lastCheck } from "../../shared/final.ts";
-import { lessonsName } from "../../shared/names.ts";
+import { cleanupsName, lessonsName } from "../../shared/names.ts";
 import { type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
@@ -62,7 +62,7 @@ export function afterRun(
 // of the earlier repairs of its project, or of the earlier ones with the same rules.
 export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
   const { requestId, projectId, taskId, repair, lessons, bot } = launch;
-  const { workflow: next } = launch;
+  const { cleanup, workflow: next } = launch;
   if (!next || !(taskId || repair || lessons)) return data;
   const { saved = [], runs = [], ...rest } = data.workflows ?? {};
   const replaced = runs
@@ -86,7 +86,9 @@ export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     title: repair
       ? `Fix ${data.health!.find((h) => h.commit === repair)!.branch}`
       : lessons
-        ? lessonsName
+        ? cleanup
+          ? cleanupsName
+          : lessonsName
         : ([...data.tasks, ...shortcuts].find((t) => t.id === taskId)?.title ??
           ""),
     botId: bot?.id,

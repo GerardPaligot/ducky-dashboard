@@ -1,6 +1,11 @@
 import { canFixFeedback } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
-import { lessonsName, oldCommits, repairName } from "../shared/names.ts";
+import {
+  cleanupsName,
+  lessonsName,
+  oldCommits,
+  repairName,
+} from "../shared/names.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { startsOnPull } from "../shared/schema/kinds.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
@@ -37,6 +42,7 @@ export async function readSubject(launching: Launching) {
   let pr: PR | undefined;
   let broken: Health | undefined;
   let title = "";
+  let taskDigest: string | undefined;
   if (solving) {
     // The pull request can stay open after its task is completed, and then no list
     // holds the task. The approved prompt needs nothing from it.
@@ -69,7 +75,10 @@ export async function readSubject(launching: Launching) {
     title = repairName;
   } else if (learns || applied) {
     data = { tasks: [], prs: [], errors: {} };
-    title = lessonsName;
+    title =
+      request.cleanup || profile === "cleanup-finder"
+        ? cleanupsName
+        : lessonsName;
   } else if (tests) {
     data = { tasks: [], prs: [], errors: {} };
     title = oldCommits;
@@ -83,6 +92,7 @@ export async function readSubject(launching: Launching) {
     if ("error" in result) return error(result.status, result.error);
     data = result.data;
     title = result.detail.task.title;
+    taskDigest = result.detail.task.digest;
     if (prNumber && !result.detail.prs.length && result.detail.partial)
       return error(502, unreadPull(project.repository, result.problem));
     pr = result.detail.prs.find((p) => p.number === prNumber);
@@ -184,7 +194,7 @@ export async function readSubject(launching: Launching) {
       "Ducky cannot read every related task, so it cannot plan with their IDs. " +
         partial,
     );
-  return { data, pr, broken, title };
+  return { data, pr, broken, taskDigest, title };
 }
 
 export type Subject = Exclude<

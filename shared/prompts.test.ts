@@ -14,22 +14,22 @@ setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 const before: Record<string, string> = {
   architect: "59e962ffa8562c26",
   "architecture-reviewer": "272b3e52ad0bc87e",
-  auto: "0871d3ada85f1514",
+  auto: "d78c3f240ddd2f68",
   challenger: "ea82212a774594c9",
   "ci-fixer": "ec5f4d593a5e03e0",
-  "conflict-fixer": "fdeb5413c05fce71",
+  "conflict-fixer": "2661f2cf1f34764f",
   custom: "613f724799a9ac7d",
-  "final-checker": "27ce2ed94eb4cb46",
-  "final-fixer": "b7f404e3e513c913",
-  "findings-fixer": "5fa785746aa105b5",
+  "final-checker": "86b76d00427c13e0",
+  "final-fixer": "9d8484cf1f782cfc",
+  "findings-fixer": "0f23c738a6873be7",
   investigator: "65a4f827b4e260f6",
   opinion: "405c845dba278927",
   "perf-improver": "0521dddc13836e63",
   "perf-reviewer": "dd7d1d8c07c75063",
-  "project-chat": "bda268b6413c34e3",
+  "project-chat": "13c6810fc4dc5eb3",
   "project-lead": "9b5161ab5798f7d8",
-  publish: "45829fce89a8f12b",
-  "review-fixer": "2d340bb0a058b1cf",
+  publish: "e41e88cca9c250b5",
+  "review-fixer": "a0d06fd9fb1beef4",
   reviewer: "e2f357acbafe1c83",
   simplifier: "fcb16aad8e711585",
   tester: "e6b67bb6bc9778c8",
@@ -39,7 +39,7 @@ const before: Record<string, string> = {
 const added = {
   "code-simplifier": "4d11286d2b336fdb",
   "docs-reviewer": "3094f70338eb9d6c",
-  "docs-updater": "a5f782c7da55c8fd",
+  "docs-updater": "dd8feb342eec1353",
   "docs-writer": "2c1da660a45a55e2",
 };
 
@@ -60,7 +60,10 @@ const talking = {
 const approving = { "design-checker": "559bcd090b8fb12e" };
 
 // The use that learns from the reviews.
-const learning = { "lesson-finder": "05d6105a1be4bbb5" };
+const learning = { "lesson-finder": "a7ea8c79ff54c0e8" };
+
+// The use that looks for what to clean. Ducky adds its method at the start.
+const cleaning = { "cleanup-finder": "7fae74f4c4028e2f" };
 
 // The uses that came with the Guardian.
 const guarding = {
@@ -74,6 +77,9 @@ const looking = { "interface-reviewer": "8ca5d3441004c0b7" };
 
 // The second use of the Tester.
 const breaking = { "test-checker": "200f80fcab44cb2c" };
+
+// The second use of the Challenger on a task.
+const evaluating = { "idea-evaluator": "ad37c9492b160571" };
 
 // The uses for the principles and the goals of a project. Ducky adds their method at the start.
 const choosing = {
@@ -98,6 +104,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
+    ...{ ...evaluating, ...cleaning },
   });
 });
 
@@ -107,9 +114,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "965478f987691105",
-  "Asana project": "b6545de0f70752af",
-  "Asana parent task": "57184fd48323c8fb",
+  "GitHub Issues": "97210dbfb794a270",
+  "Asana project": "379aad5da4ae4c15",
+  "Asana parent task": "37a63bc95151e62a",
 };
 
 test("Every message stays the same for each kind of task list", () => {

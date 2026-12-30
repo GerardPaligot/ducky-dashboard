@@ -24,6 +24,8 @@
 @import "./designs.css";
 @import "./devices.css";
 @import "./findings.css";
+@import "./garden.css";
+@import "./goals.css";
 @import "./health.css";
 @import "./launch.css";
 @import "./lessons.css";
@@ -35,6 +37,7 @@
 @import "./plans.css";
 @import "./progress.css";
 @import "./projects.css";
+@import "./proof-list.css";
 @import "./publish.css";
 @import "./pulls.css";
 @import "./quotas.css";

@@ -213,6 +213,10 @@ div.task-title {
 .task-pr > div {
   padding: 0 6px 12px 32px;
 }
+.task-pr .whole {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .task-pr .secondary {
   padding: 4px 8px;
   font-size: 12px;

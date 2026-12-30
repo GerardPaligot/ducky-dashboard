@@ -57,7 +57,13 @@ A test cannot say if a real agent follows the rules for a question. After a chan
 
 After a change of `askEarly` in `shared/asking.ts`, or of `lookMethod` in `shared/blocked.ts`, run `node evals/questions.mjs` too. It gives a real agent invented tasks with an unclear point, says which ones it asked about before it changed a file, and lets the Chief of Staff answer. It takes about a minute. It uses a subscription too, so CI does not run it.
 
+After a change of `shared/ideas.ts` or of `chatRules` in `shared/chat.ts`, run `node evals/ideas.mjs`, and give its questions and its tasks in the pull request. It gives a real Assistant invented ideas and answers as an owner who takes each recommendation. It takes a few minutes and uses a subscription, so CI does not run it. `askEarly` takes `howToList` from the same file, so a change of that sentence needs `node evals/questions.mjs` too. Its checks find only a part of the mistakes, so read the answers.
+
 After a change of `architectureMethod` in `shared/architecture.ts`, or of `partRules` in `shared/parts.ts`, run `node evals/review-parts.mjs`. It compares the review of the Architect with the three bots that it replaces: the Architect of before, the Simplifier and the Documenter. They read six small invented changes with known problems, so it starts 24 agents. It uses much of a subscription, so ask the owner first, and CI does not run it. Each finished agent leaves a file in `~/.cache/ducky-evals/review-parts/`. The same command goes on after a stop, and does not ask an agent again. Read each finding that fits no known problem, and say which ones are wrong.
+
+After a change of `nameRule` in `shared/branches.ts`, or of `receiveName` in `server/branches.ts`, run `node evals/branch-names.mjs`. A real agent opens a pull request in an invented project with a rule for its branches, without one, and after a refused name. The eval checks each branch that it pushed to a folder. It takes about a minute and uses a subscription, so CI does not run it.
+
+After a change of `ideaMethod` or `ideaAnswer` in `shared/evaluations.ts`, run `node evals/evaluations.mjs`. It gives a real agent invented ideas to evaluate, and compares its decisions with those that the invented project allows. It takes about a minute. It uses a subscription too, so CI does not run it.
 
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 

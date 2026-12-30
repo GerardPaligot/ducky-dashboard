@@ -5,6 +5,7 @@ import { reviewAsks, timesAsked, toTryOf } from "../shared/final.ts";
 import { askingBlock, openBlock } from "../shared/blocked.ts";
 import { countFindings, unansweredIn } from "../shared/local.ts";
 import { toReadIn, isImproving } from "../shared/improvements.ts";
+import { openChoice } from "../shared/reviewer-choice.ts";
 import { type Verdict } from "../shared/schema/checks.ts";
 import { type LocalFinding } from "../shared/schema/local.ts";
 import {
@@ -275,6 +276,21 @@ const results: Record<Job, (row: Row) => Record<string, () => void>> = {
     };
   },
   talk: () => ({}),
+  choose: (row) => {
+    const choose = (leaves: boolean) => () => {
+      const { run } = now();
+      const about = openChoice(run)?.about ?? [];
+      const left = about.map((id) => [id, "Not needed."]);
+      changes.answerChoice(run.id, row.job, {
+        ...{ at: at(), left: leaves ? Object.fromEntries(left) : {} },
+      });
+      over(row);
+    };
+    return {
+      "needs every reviewer": choose(false),
+      "leaves a reviewer out": choose(true),
+    };
+  },
 };
 
 const names: Record<Job, string> = {
@@ -290,6 +306,7 @@ const names: Record<Job, string> = {
   proof: "who looks for the proof",
   look: "the Chief of Staff, asked about the agent,",
   talk: "the Chief of Staff, reading the task,",
+  choose: "the Chief of Staff, choosing the reviewers,",
 };
 
 function ofAgent(row: Row): Event[] {
@@ -349,7 +366,8 @@ function ofAgent(row: Row): Event[] {
     trouble("waits for a permission", () =>
       setAgent(row.id, { status: "waiting" }),
     ),
-    ...(kind.answers && !["check", "look", "talk", "proof"].includes(job)
+    ...(kind.answers &&
+    !["check", "look", "talk", "proof", "choose"].includes(job)
       ? [
           trouble("asks inside its turn", () => {
             newId();
@@ -557,13 +575,14 @@ export function ofOwner(): Event[] {
       ? [click("has the work", { type: "done", id })]
       : []),
     ...(canReview(run) && !isImproving(run)
-      ? Object.keys(skipped?.reasons ?? {}).map((requestId) =>
-          click("starts the skipped reviewer", {
-            type: "review",
-            id,
-            requestId,
-          }),
-        )
+      ? Object.keys(skipped?.reasons ?? {}).map((requestId) => {
+          const place = next.review!.findIndex(
+            (r) => r.requestId === requestId,
+          );
+          return click(`starts the skipped reviewer ${place + 1}`, {
+            ...{ type: "review", id, requestId },
+          });
+        })
       : []),
     ...(left.length &&
     next.fix &&

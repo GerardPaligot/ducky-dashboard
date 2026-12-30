@@ -194,6 +194,15 @@ export function App() {
       place({ kind: "compass", projectId: home });
       return;
     }
+    if (asked.kind === "Garden") {
+      const { projectId: home, need } = asked.value;
+      // Only one that waits for the owner has something to decide.
+      const back = data.garden?.cleanups.some((c) => c.projectId === home);
+      if (!need && !back) return go("Projects", home, "workflow");
+      if (home !== projectId) go("Projects", home);
+      place({ kind: "garden", projectId: home });
+      return;
+    }
     if (asked.kind === "Roadmap") {
       go("Projects", asked.value.projectId, "tasks");
       setSpot(asked.value.id);
@@ -244,7 +253,7 @@ export function App() {
         : undefined;
     // What follows goes to this address too, so it adds no other entry.
     history.pushState(null, "", projectHash(id, { tab }));
-    if (["Roadmap", "Lesson", "Compass"].includes(asked?.kind ?? ""))
+    if (["Roadmap", "Lesson", "Compass", "Garden"].includes(asked?.kind ?? ""))
       return open(asked!);
     go("Projects", id, tab);
     if (!asked) return;
@@ -491,6 +500,11 @@ export function App() {
               <Dialog.Backdrop className="backdrop" />
               <Dialog.Popup
                 key={overlay?.kind ?? taskId}
+                // With `autoFocus`, the focus would not return to what opened the dialog.
+                initialFocus={() =>
+                  document.querySelector<HTMLElement>(".popup [data-first]") ??
+                  true
+                }
                 className={
                   "popup " +
                   ((typeof frame === "function"

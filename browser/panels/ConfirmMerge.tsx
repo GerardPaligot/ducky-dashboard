@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { IntoRed } from "../components/Merge.tsx";
 import { MergeOverlaps } from "../components/Overlaps.tsx";
+import { ProofBeforeMerge } from "../components/ProofList.tsx";
 import { FirstScreenshots } from "../components/Screenshots.tsx";
 import { StartsAfter } from "../components/TaskPlans.tsx";
 import { Status } from "../components/ui.tsx";
@@ -199,6 +200,10 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
   const stays = [pr.taskId, ...(pr.taskIds ?? [])].find(
     (id) => id && !tasksOf(id).closedByMerge,
   );
+  const { proof } =
+    data.workflows?.runs.find(
+      (r) => r.pull?.url.toLowerCase() === pr.url.toLowerCase(),
+    ) ?? {};
   return (
     <>
       <div className="line">
@@ -213,6 +218,7 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
         <span>Changed files</span>
         <span>{files}</span>
       </div>
+      {proof && <ProofBeforeMerge proof={proof} head={offer.head} />}
       {closes.map(({ id, title }) => (
         <div className="line" key={id}>
           <span>Closes</span>

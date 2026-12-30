@@ -279,3 +279,25 @@ for (const [name, kind, words] of [
     await wait(4.5);
     assert.equal(reason(), lateAgent);
   });
+
+test("A question about the reviewers that is over gives a reviewer no more time", async () => {
+  begin({ name: "chooses", reviewers: 2, fix: "author", chooses: true });
+  await play(
+    rules,
+    ...[...opened, "reading the task, ends with nothing"],
+    ...["leaves a reviewer out", "starts the skipped reviewer 1"],
+    ...["the reviewer finds a bug", "findings fixes the findings"],
+    // It lasts longer than the question, so the other reviewer starts too.
+    ...["Start planned agents is off", "choosing the reviewers, waits for"],
+  );
+  assert.ok(now().run.choices!.at(-1)!.failed);
+  const waits = now().agents.filter((a) => a.status === "waiting");
+  assert.deepEqual(
+    waits.map((a) => a.talk),
+    [true],
+  );
+  await wait(3);
+  assert.equal(reason(), undefined);
+  await wait(2);
+  assert.equal(reason(), lateAgent);
+});

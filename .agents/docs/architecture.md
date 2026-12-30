@@ -26,7 +26,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 | Proof                        | `proofs/<topic>.mjs`                                                                                                                             |                                                                  |
 | How it works, if not obvious | `flows/<feature>.md` in this folder                                                                                                              |                                                                  |
 
-- `server/access.ts` checks each request before its route runs. A route that says nothing about `access` gets the strict rules: this Mac or a paired device, and the page token for a change. The agent that [leads a project](flows/roadmaps.md), the one of a [final check](flows/workflows.md#the-final-check), the one that [looks at a blocked agent](flows/unblock.md), the one that [reads a design](flows/designs.md#without-a-click), the one that [learns from the reviews](flows/lessons.md), those of the [principles and goals](flows/compass.md), the [conversation of a task](flows/talks.md), the agent of a [task without a pull request](flows/completions.md), those of a [review in Ducky](flows/reviews.md), those of a [test on known bugs](flows/bug-tests.md) and each bot that sends a [report](flows/workflows.md#the-reports) have a key for their own routes. `server/access.test.ts` tries every route of the list.
+- `server/access.ts` checks each request before its route runs. A route that says nothing about `access` gets the strict rules: this Mac or a paired device, and the page token for a change. The agent that [leads a project](flows/roadmaps.md), the one of a [final check](flows/workflows.md#the-final-check), the one that [chooses the reviewers](flows/workflows.md#who-chooses-the-reviewers), the one that [looks at a blocked agent](flows/unblock.md), the one that [reads a design](flows/designs.md#without-a-click), the one that [learns from the reviews](flows/lessons.md), the [Gardener](flows/garden.md), those of the [principles and goals](flows/compass.md), the [conversation of a task](flows/talks.md), the agent of a [task without a pull request](flows/completions.md), those of a [review in Ducky](flows/reviews.md), those of a [test on known bugs](flows/bug-tests.md), the bot that [names its branch](flows/publish.md#the-name-of-the-branch) with `POST /api/branch` and each bot that sends a [report](flows/workflows.md#the-reports) have a key for their own routes. `server/access.test.ts` tries every route of the list.
 - `browser/lib/connection.ts` makes every request of the page: `read` for data, `send` for a change. In the demo, `browser/demo/server.ts` answers instead of the server, so a page or a dialog does not need to know.
 - `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs. The address alone holds the tab of a project, the task over it and the line to open there, and `projectRoute` in `browser/lib/navigation.ts` reads it. Do not keep a copy in a component.
 - Import from the file that defines something. No other file exports it again.
@@ -56,6 +56,7 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-pulls.ts`            | The steps of the code and of its pull request                            |
 | `-here.ts`             | The work that is only on this Mac                                        |
 | `-reviews.ts`          | The reviewers                                                            |
+| `-choice.ts`           | Which reviewers the rules and the Chief of Staff leave out               |
 | `-findings.ts`         | The fix of the findings                                                  |
 | `-conflicts.ts`        | The fix of the conflicts                                                 |
 | `-final.ts`            | The final check and its merge                                            |
@@ -86,6 +87,13 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-follow.ts`          | An approved plan, step by step                                            |
 | `-decide.ts`          | What a step that started becomes                                          |
 | `-answers.ts`         | What the lead proposes, and what the owner answers                        |
+
+| `server/completions….ts` | What it has                                             |
+| ------------------------ | ------------------------------------------------------- |
+| `completions.ts`         | The end of a task without a pull request, and its check |
+| `-shown.ts`              | What the pages get of it                                |
+
+`server/ideas.ts` has what only the [evaluation of an idea](flows/completions.md#the-evaluation-of-an-idea) adds to it.
 
 | `server/cleanup-…` | What it has                                |
 | ------------------ | ------------------------------------------ |
@@ -178,6 +186,7 @@ Every page, phone and minute check shares one refresh:
 - **One answer that does not fit a link proves nothing.** Git or a tool can be wrong for a moment. `trackProblems` stores since when in `projectProblems`, for the project and for each tool that its workflows use. For five minutes, the project is shown and blocked. Then it is unavailable, and its workflows need the owner.
 - **No project is special.** Work that belongs to no project starts in the one that the owner chooses in the form, from its default branch. `placeRun` in `server/runs.ts` refuses a run without a choice, and never guesses one.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
+- **A branch has two names.** `pr.branch` is the name on this Mac, and everything in Ducky compares this one. `pr.remote` is the name on the code service, only when it differs. Only `server/branches.ts` translates between them, in `withNames`, so no other code asks the service with a name of its own. For a text or a command about the service, use `remoteName(pr)`. The name alone never proves that a pull request is the one of a task: its commit has to be in the local branch, or its number has to be known.
 - **`server/git.ts` is the only way to Git.** It has one named function for each question and command, and `createDucky` receives it as `git`. Put a new question there. What combines several answers stays with its feature. [Git in the tests](quality.md#git-in-the-tests) says how to test it.
 - **What is personal is not in the project.** A domain, a server, an address or a workspace is in `~/.ducky/settings.json`, beside the database. Only `server/storage/settings.ts` reads and writes it. The page, `deploy/release.mjs`, `deploy/remote.mjs` and `deploy/setup-run.mjs` go through it, and the scripts work without the server, so it is not in SQLite. A key that a version does not know stays. A file that cannot be read is never replaced. [A check](quality.md#nothing-personal-in-the-project) looks for the rest.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it stores no credentials. One exception: a service of macOS does not get the variables of the shell, so `server/sources/variables.ts` asks the login shell for those of the public `asana-cli`. They stay in memory and go only to that command, never to an agent, a file, a log, an error or the page. See [How Asana is asked](flows/services.md#how-asana-is-asked).

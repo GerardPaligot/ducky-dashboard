@@ -3,6 +3,7 @@
 import { openBlock } from "../shared/blocked.ts";
 import { askOf, checkState, lastCheck } from "../shared/final.ts";
 import { fixOf } from "../shared/improvements.ts";
+import { openChoice } from "../shared/reviewer-choice.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { now, type Row } from "./forever.fixture.ts";
 
@@ -20,7 +21,9 @@ export type Job =
   | "proof"
   // The Chief of Staff, who looks at a blocked agent, or reads the task first.
   | "look"
-  | "talk";
+  | "talk"
+  // It chooses the reviewers.
+  | "choose";
 
 // What this launch or message asks for. Undefined for one that something else replaced.
 export function jobOf(run: Run, id: string): Job | undefined {
@@ -46,6 +49,7 @@ export function jobOf(run: Run, id: string): Job | undefined {
     if (events.some((e) => e.kind === "sent" && e.requestId === id))
       return step === "final" ? "fixing" : step === "design" ? "code" : step;
   }
+  if (run.choices?.some((c) => c.id === id)) return "choose";
   return now().talks.some((t) => t.id === id) ? "talk" : undefined;
 }
 
@@ -60,6 +64,7 @@ export function isOpen(run: Run, id: string) {
   const sent = lastCheck(run)?.events.findLast((e) => e.kind === "sent");
   if (block?.events.some((e) => "requestId" in e && e.requestId === id))
     return job !== "fixing" || (!!sent && sent.at <= block.at);
+  if (job === "choose") return openChoice(run)?.id === id;
   if (job === "look") return openBlock(run)?.block.id === id;
   if (job === "check") return lastCheck(run)?.requestId === id;
   if (job === "fixing" || job === "proof") return sent?.requestId === id;

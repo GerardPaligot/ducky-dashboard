@@ -234,6 +234,7 @@ export function createTalking(
     const design = designs.ofWork(work);
     return (
       !!run?.checks?.some((c) => c.requestId === requestId && c.answer) ||
+      !!run?.choices?.some((c) => c.id === requestId && c.answer) ||
       [run, design].some((of) =>
         of?.blocks?.some((b) => b.id === requestId && b.answer),
       ) ||

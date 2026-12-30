@@ -2,8 +2,10 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { z } from "zod";
 import { countFindings } from "../../shared/local.ts";
 import { type LocalFinding } from "../../shared/schema/local.ts";
+import { type CheckProof } from "../../shared/schema/proofs.ts";
 import { type LocalReport } from "../../shared/schema/reports.ts";
 import { folder } from "../../testing/folder.ts";
 import { openLocal } from "./local.ts";
@@ -63,6 +65,7 @@ test("The texts of a report go away, and its state and its commit stay", (t) => 
     checked: [{ what: "The order", how: "npm test", result: "It passes." }],
     notChecked: [{ what: "The page", why: "No browser." }],
     criteria: [{ number: 1, about: "The order", state: "met" }],
+    told: [{ number: 1, line: 2, state: "met", proven: false }],
     said: [{ number: 1, kind: "bug", about: "The list is empty.", proof }],
     tests: { caught: 0, of: 1, notTried: 0 },
     bugs: [{ about: "The order is reversed" }],
@@ -100,4 +103,103 @@ test("No proof is left once the texts went away, and the kind stays", (t) => {
   const [finding] = store.findings(uuid(1));
   assert.equal(finding.kind, "bug");
   assert.deepEqual([finding.text, finding.proof], [undefined, undefined]);
+});
+
+test("A report from before the proofs gives its criteria without a proof", (t) => {
+  const path = join(folder("local"), "ducky.sqlite");
+  const earlier = openLocal(path);
+  const report: LocalReport = {
+    ...{ id: uuid(10), runId: uuid(1), profile: "tester", at, commit },
+    ...{ state: "checked", checked: [], notChecked: [] },
+    criteria: [
+      { number: 1, about: "The order", state: "met" },
+      { number: 4, about: "The name", state: "not met" },
+    ],
+  };
+  earlier.addReport(report, "one");
+  earlier.addReport({ ...report, id: uuid(11), criteria: undefined }, "two");
+  earlier.close();
+  // The next release opens it.
+  const store = openLocal(path);
+  t.after(() => store.close());
+  const told = [
+    { number: 1, line: 1, state: "met", proven: false },
+    { number: 4, line: 4, state: "not met", proven: false },
+  ];
+  const check = () => {
+    const [old, none] = store.reportHeads().get(uuid(1))!;
+    assert.deepEqual(old.told, told);
+    assert.equal(none.told, undefined);
+  };
+  check();
+  assert.deepEqual(store.reports(uuid(1))[0].criteria, report.criteria);
+  // Its numbers stay without its texts.
+  store.forget(uuid(1));
+  assert.equal(store.reports(uuid(1))[0].criteria, undefined);
+  check();
+});
+
+test("The last list of a workflow keeps its numbers once its texts went away", (t) => {
+  const store = openLocal(join(folder("local"), "ducky.sqlite"));
+  t.after(() => store.close());
+  const code = { kind: "code", how: "a.ts", result: "It is there." } as const;
+  const list: CheckProof = {
+    ...{ runId: uuid(1), requestId: uuid(2), at, commit },
+    rows: [
+      {
+        ...{ number: 2, about: "The order", state: "works" },
+        ...{ from: uuid(3), of: 1, why: "Only a text changed." },
+      },
+      { number: 1, about: "The name", state: "works", proof: code },
+      { number: 3, about: "The order again", sameAs: 2 },
+    ],
+  };
+  store.saveProof({ ...list, rows: [] });
+  store.saveProof(list);
+  assert.deepEqual(store.proof(uuid(1)), list);
+  assert.equal(store.proof(uuid(9)), undefined);
+  const bare = {
+    ...list,
+    rows: [
+      { number: 2, state: "works", from: uuid(3), of: 1 },
+      { number: 1, state: "works", proven: true },
+      { number: 3, sameAs: 2 },
+    ],
+  };
+  assert.deepEqual(store.proofHeads(), new Map([[uuid(1), bare]]));
+  assert.deepEqual(store.withText(), [uuid(1)]);
+  store.forget(uuid(1));
+  assert.deepEqual(store.proof(uuid(1)), bare);
+  assert.deepEqual(store.withText(), []);
+});
+
+test("An older release reads a report with a proof", (t) => {
+  const store = openLocal(join(folder("local"), "ducky.sqlite"));
+  t.after(() => store.close());
+  const other = { kind: "other", ...proof } as const;
+  store.addReport(
+    {
+      ...{ id: uuid(10), runId: uuid(1), profile: "tester", at, commit },
+      ...{ state: "checked", checked: [], notChecked: [] },
+      criteria: [{ number: 1, about: "The order", state: "met", proof: other }],
+      told: [{ number: 1, line: 1, state: "met", proven: true }],
+    },
+    "one",
+  );
+  // What release 30 of the format reads of a criterion.
+  const before = z.object({
+    ...{ id: z.uuid(), runId: z.uuid(), commit: z.string() },
+    state: z.enum(["checked", "partly", "unchecked"]),
+    criteria: z.array(
+      z.object({
+        ...{ number: z.number(), about: z.string() },
+        state: z.enum(["met", "not met", "not checked"]),
+      }),
+    ),
+  });
+  const [report] = store.reports(uuid(1));
+  const read = before.parse(JSON.parse(JSON.stringify(report)));
+  assert.deepEqual(read.criteria, [
+    { number: 1, about: "The order", state: "met" },
+  ]);
 });

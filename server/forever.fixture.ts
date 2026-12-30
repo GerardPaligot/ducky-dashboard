@@ -27,6 +27,7 @@ import {
   firstCommits,
   gitOf,
   grow,
+  within,
   type Commits,
 } from "./forever-git.fixture.ts";
 import {
@@ -279,6 +280,15 @@ export const stores = strict<Stores>("stores", {
   roadmaps: strict("roadmaps", { list: nothing }),
   lessons: strict("lessons", { list: nothing, get: () => undefined }),
   bugTests: strict("bugTests", { running: nothing }),
+  // No bot asked for another name.
+  branches: strict("branches", {
+    list: nothing,
+    of: () => undefined,
+    saveKey: () => {},
+  }),
+  garden: strict("garden", {
+    looks: { list: nothing, get: () => undefined },
+  }),
   compass: strict("compass", {
     pathsOf: () => ({}),
     proposals: { get: () => undefined },
@@ -295,6 +305,8 @@ export const stores = strict<Stores>("stores", {
     reviews: () => world.reviews,
     reports: nothing,
     reportDigest: () => undefined,
+    // It only tells the final check more.
+    proof: () => undefined,
     ask: (ids: string[]) =>
       set({
         findings: world.findings.map((f) =>
@@ -400,13 +412,30 @@ const pullNow = () => {
   return { ...pr, headRefOid: world.head, baseRefOid: world.main };
 };
 
+// The first commit of the branch changes one file, and a later one another.
+export const changedFiles = () => {
+  const main = within(world.commits, world.main);
+  const own = [...within(world.commits, world.head)].filter(
+    (id) => !main.has(id),
+  );
+  const names = world.kind.chooses && own.length > 1 ? ["app", "new"] : ["app"];
+  return names.map((name) => ({
+    ...{ path: `src/${name}.ts`, status: "changed" as const, lines: 10 },
+  }));
+};
+
 const mergeFacts = async () => {
   codeDown();
   const { pull } = world;
   return {
     ...{ url, title: "Change", number: 7, state: pull!.state },
     ...{ head: world.head, base: "main", first: undefined, commits: 1 },
-    ...{ files: 1, closes: [], methods: ["squash"], deletesBranch: true },
+    ...{
+      files: changedFiles().length,
+      closes: [],
+      methods: ["squash"],
+      deletesBranch: true,
+    },
   };
 };
 
@@ -474,7 +503,7 @@ export const services = strict<Services>("services", {
   },
   readChangedFiles: async () => {
     codeDown();
-    return [{ path: "src/app.ts", status: "changed", lines: 10 }];
+    return changedFiles();
   },
   readHealth: async () => {
     codeDown();
@@ -701,6 +730,7 @@ export function begin(kind: Kind) {
     ...{ botId: uuid(1), createdAt, next, early },
     ...(kind.final && { talks: true as const }),
     ...(kind.rule && { rules: { [uuid(211)]: { lines: 100 } } }),
+    chooses: kind.chooses && "lead",
     corrects: kind.improves ? "bugs" : "all",
     state: { kind: "waiting", step: "code" },
   };

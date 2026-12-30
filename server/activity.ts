@@ -22,6 +22,7 @@ import { type Check } from "../shared/schema/checks.ts";
 import { type Health } from "../shared/schema/health.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { gardenItem } from "../shared/garden.ts";
 import { lessonItem } from "../shared/lessons.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -124,6 +125,7 @@ const detailOf = ({ answer }: Check) =>
 
 // The starts that wait for an account that is almost used, the longest first.
 function waitingForAccount({
+  garden,
   lessons,
   plans,
   roadmaps = [],
@@ -151,6 +153,9 @@ function waitingForAccount({
     ),
     ...(lessons?.list ?? []).flatMap(({ projectId, state }) =>
       waits(state, lessonItem(projectId), profileOf("lesson-finder").use),
+    ),
+    ...(garden?.looks ?? []).flatMap(({ projectId, state }) =>
+      waits(state, gardenItem(projectId), profileOf("cleanup-finder").use),
     ),
     ...roadmaps
       .filter((r) => r.state.kind === "running")

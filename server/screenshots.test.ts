@@ -6,7 +6,6 @@ import {
   chmodSync,
   existsSync,
   lutimesSync,
-  mkdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -18,7 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 import { folder } from "../testing/folder.ts";
 import { imageLimit, screenshotFolder } from "../shared/screenshots.ts";
 import { ask, checkers, checking, keyOf, pushes } from "./final.fixture.ts";
-import { jpeg, png } from "./images.fixture.ts";
+import { jpeg, leave, png, type Files } from "./images.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { byHand, world, type World } from "./workflows.fixture.ts";
 
@@ -39,19 +38,6 @@ async function open(t: TestContext) {
 function link(target: string, path: string) {
   symlinkSync(target, path);
   lutimesSync(path, new Date(), new Date());
-}
-
-type Files = Record<string, Buffer | string>;
-
-// The files that the agent of a test leaves in its worktree, at the time of the test.
-function leave(worktree: string, files: Files) {
-  const place = join(worktree, screenshotFolder);
-  mkdirSync(place, { recursive: true });
-  for (const [name, content] of Object.entries(files)) {
-    writeFileSync(join(place, name), content);
-    utimesSync(join(place, name), new Date(), new Date());
-  }
-  return place;
 }
 
 // Its agent works, and `finish` ends it.

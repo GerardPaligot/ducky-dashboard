@@ -160,6 +160,7 @@ export function createPreparing(
       ...{
         rules: workflows.rules(),
         corrects: place.corrects ?? ("all" as const),
+        chooses: place.chooses ?? ("all" as const),
       },
     };
   }
@@ -355,6 +356,9 @@ export function createPreparing(
       digest: task?.digest ?? known?.digest,
       rules: rulesFor(launch, ground),
       corrects: ground.corrects,
+      // One reviewer alone always reviews.
+      chooses:
+        (launch.workflow?.review?.length ?? 0) > 1 ? ground.chooses : "all",
       changes: [],
       state: { kind: "waiting" },
       since: new Date().toISOString(),
@@ -412,6 +416,9 @@ export function createPreparing(
       before.corrects &&
         before.corrects !== now.corrects &&
         "What is corrected after the review changed.",
+      before.chooses &&
+        before.chooses !== now.chooses &&
+        "Who chooses its reviewers changed.",
       !teammateChanged &&
         !designChanged &&
         !nextChanged &&

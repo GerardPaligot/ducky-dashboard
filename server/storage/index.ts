@@ -2,6 +2,7 @@ import { openActivity } from "./activity.ts";
 import { openAnswers } from "./answers.ts";
 import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
+import { openBranches } from "./branches.ts";
 import { openBugTests } from "./bug-tests.ts";
 import { openChats } from "./chats.ts";
 import { openChecks } from "./checks.ts";
@@ -9,9 +10,11 @@ import { openChoices } from "./choices.ts";
 import { openCleared } from "./cleared.ts";
 import { openCompass } from "./compass.ts";
 import { openCompletions } from "./completions.ts";
+import { openCorrections } from "./corrections.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
+import { openGarden } from "./garden.ts";
 import { openKept } from "./kept.ts";
 import { openLessons } from "./lessons.ts";
 import { openLimits } from "./limits.ts";
@@ -42,6 +45,7 @@ export function openStores(dbPath?: string) {
     answers: openAnswers(path),
     backups: openBackups(dbPath),
     bots: openBots(path),
+    branches: openBranches(path),
     bugTests: openBugTests(path),
     chats: openChats(path),
     checks: openChecks(path),
@@ -49,9 +53,11 @@ export function openStores(dbPath?: string) {
     cleared: openCleared(path),
     compass: openCompass(path),
     completions: openCompletions(path),
+    corrections: openCorrections(path),
     costs: openCosts(path),
     designs: openDesigns(path),
     devices: openDevices(path),
+    garden: openGarden(path),
     kept: openKept(path),
     lessons: openLessons(path),
     limits: openLimits(path),

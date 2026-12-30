@@ -119,10 +119,12 @@ export function Team({
             </p>
           )}
           {placeable && <PlaceChoice place={place} choose={setPlace} />}
-          {conditional.map(({ bot: { id, name }, rule }) => (
+          {conditional.map(({ bot: { id, name }, byLead, rule }) => (
             <div key={id} className="reviews-when">
               <p id={ruleId + id}>
-                {name} reviews only when {conditionOf(rule)}.
+                {rule && `${name} reviews only when ${conditionOf(rule)}. `}
+                {byLead &&
+                  `${name} reviews only if the Chief of Staff says that it is needed.`}
               </p>
               <label className="related-option">
                 <input
@@ -155,8 +157,8 @@ export function Team({
           )}
           {onlyByYou && (
             <p>
-              Only you merge the {accepted}, because every later agent reads
-              them.
+              Only you merge the {accepted}, because every later agent reads{" "}
+              {accepted === "cleanup" ? "its rule" : "them"}.
             </p>
           )}
           {!team.review && (

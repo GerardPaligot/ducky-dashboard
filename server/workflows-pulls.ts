@@ -1,8 +1,10 @@
 import { isLaunchBranch, isNumbered, launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { type PR } from "../shared/schema/pulls.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { resumedState } from "../shared/workflows-runs.ts";
 import { opensItself } from "../shared/workflows-steps.ts";
+import { keepRenamed } from "./branches.ts";
 import { type Catalog, countHere } from "./orchestrators/index.ts";
 import { ok } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -141,7 +143,7 @@ export function createPulls(
       known = last;
     }
     const { number, url } = known;
-    const pr = await services.readOpenPR(repository, number);
+    let pr = await services.readOpenPR(repository, number);
     if (!pr) {
       const state = await services.readPRState(url);
       if (state === "OPEN") throw Error("Incomplete answer");
@@ -152,6 +154,13 @@ export function createPulls(
           : undefined;
       return { number, url, state, head };
     }
+    // Its pull request was known already, so the owner gave its branch another name there.
+    if (
+      pull &&
+      pr.isCrossRepository === false &&
+      !isLaunchBranch(id, pr.branch)
+    )
+      pr = await keepName(run, repository, branch, pr);
     if (
       !isLaunchBranch(id, pr.branch) ||
       pr.isCrossRepository !== false ||
@@ -164,6 +173,21 @@ export function createPulls(
       ...{ base: pr.baseRefOid, into: pr.baseRefName, ci: pr.ci },
       intoDefault: pr.intoDefault,
     };
+  }
+
+  // For work from before Ducky kept two names, whose branch has no record.
+  function keepName(
+    { id, projectId }: Run,
+    repository: string,
+    local = launchBranch(id),
+    pr: PR,
+  ): Promise<PR> {
+    const { sourceId } = projects.all().find((p) => p.id === projectId)!;
+    const row = {
+      ...{ launch: id, sourceId, repository, local, refused: [], pulls: [] },
+      at: new Date().toISOString(),
+    };
+    return keepRenamed(stores, services.git, row, pr);
   }
 
   // The agents that left work, and when each one last did something.

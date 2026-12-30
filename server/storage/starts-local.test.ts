@@ -1,13 +1,21 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { findingDays, fixesPath, reviewPath } from "../../shared/local.ts";
-import { ask, reportOf } from "../final.fixture.ts";
+import {
+  ask,
+  checking,
+  merge,
+  reportOf,
+  row,
+  verdictOf,
+} from "../final.fixture.ts";
 import { found, inFix, inReview, local, type Local } from "../local.fixture.ts";
-import { reasonOf, uuid } from "../workflows.fixture.ts";
-import { backUp, restore } from "./backups.ts";
+import { reasonOf, uuid, type World } from "../workflows.fixture.ts";
+import { backupFolder, backUp, restore } from "./backups.ts";
 
 const copy = "copy.sqlite";
 
@@ -218,4 +226,40 @@ test("A restore takes the reports that came since the copy, and needs no new for
     reports.map((r) => [r.commit, r.checked]),
     [[commit, report.checked]],
   );
+});
+
+// The list of a final check that came after the copy, and what the page has of it after a
+// restore of that copy.
+async function listAfter(w: World, id: string, prepare = () => {}) {
+  backUp(w.dbPath, copy);
+  prepare();
+  const list = [row(1), row(2, { state: "not checked", why: "No phone." })];
+  const sent = { ...verdictOf(w, merge), proof: list };
+  assert.equal((await ask(w, sent)).status, 200);
+  const workflow = { ...(await w.read()).workflows!.saved[0], on: false };
+  await w.post("workflows", { type: "save", workflow });
+  await w.restart(() => restore(w.dbPath, copy, {}));
+  const { body, status } = await w.get(`workflows/${id}/findings`);
+  assert.equal(status, 200);
+  // Ducky could read the replaced database.
+  assert.equal((await w.read()).workflows!.saved[0].on, false);
+  return body.proof?.rows.map((r: { state: string }) => r.state);
+}
+
+test("A restore takes the list of the last final check", async (t) => {
+  const w = await checking(t);
+  assert.deepEqual(await listAfter(w, w.request.requestId), [
+    "works",
+    "not checked",
+  ]);
+});
+
+test("A restore works with a copy from before the lists", async (t) => {
+  const w = await checking(t);
+  const drop = () => {
+    const db = new DatabaseSync(join(backupFolder(w.dbPath), copy));
+    db.exec("DROP TABLE checkProofs");
+    db.close();
+  };
+  assert.equal(await listAfter(w, w.request.requestId, drop), undefined);
 });

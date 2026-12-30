@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { partNames } from "../../shared/parts.ts";
+import { leftOutIn, type LeftOut } from "../../shared/results-left-out.ts";
 import { byPart } from "../../shared/results-parts.ts";
 import {
   broughtIn,
   fatesOf,
   outcomes,
+  reviewersIn,
   type Outcome,
   type ProjectDays,
 } from "../../shared/results.ts";
@@ -26,6 +28,13 @@ const names: Record<Outcome, string> = {
   unasked: "Nobody asked for it",
 };
 
+// Only once the Chief of Staff left out a reviewer.
+const leftOutNames: Record<keyof LeftOut, string> = {
+  left: "Left out",
+  late: "Started later",
+  bugs: "Found a bug",
+};
+
 // Most projects have none of these.
 const rare: Outcome[] = ["closed", "unknown", "unasked"];
 
@@ -39,6 +48,8 @@ type Row = {
   pulls?: number;
   comments: ResultFinding[];
   fates: Record<Outcome, ResultFinding[]>;
+  // Only for a whole reviewer.
+  leftOut?: LeftOut;
 };
 
 type Found = ReturnType<typeof broughtIn>;
@@ -47,10 +58,12 @@ function Table({
   results,
   days,
   found: { reviewers, unknown },
+  leftOut,
 }: {
   results: Results;
   days: ProjectDays;
   found: Found;
+  leftOut: Map<string, LeftOut>;
 }) {
   // The row and the column whose comments are on screen.
   const [open, setOpen] = useState<{ row: string; column: string }>();
@@ -61,7 +74,10 @@ function Table({
     ...reviewers.flatMap(({ botId, comments, fates, pulls }): Row[] => {
       const name = <CostBot botId={botId} />;
       return [
-        { id: botId, name, comments, fates, pulls: pulls.length },
+        {
+          ...{ id: botId, name, comments, fates, pulls: pulls.length },
+          leftOut: leftOut.get(botId),
+        },
         ...byPart(comments).map(({ part, comments }) => ({
           ...{ id: `${botId} ${part ?? "none"}`, name, comments },
           part: part ? partNames[part] : "Without a part",
@@ -95,6 +111,9 @@ function Table({
         (row) => row.fates[id],
       ]),
   ];
+  const outs = rows.some((r) => r.leftOut?.left.length)
+    ? (["left", "late", "bugs"] as const)
+    : [];
   const row = rows.find((r) => r.id === open?.row);
   const column = columns.find(([name]) => name === open?.column);
   const shown = row && column && column[1](row);
@@ -115,6 +134,11 @@ function Table({
               {columns.map(([name]) => (
                 <th scope="col" key={name}>
                   {name}
+                </th>
+              ))}
+              {outs.map((id) => (
+                <th scope="col" key={id}>
+                  {leftOutNames[id]}
                 </th>
               ))}
             </tr>
@@ -144,6 +168,9 @@ function Table({
                       </td>
                     );
                   })}
+                  {outs.map((id) => (
+                    <td key={id}>{row.leftOut?.[id].length}</td>
+                  ))}
                 </tr>
               );
             })}
@@ -165,8 +192,12 @@ function Table({
         </div>
       )}
       <p className="muted">
-        “Comments” is the sum of the columns after it. A reviewer with few
-        comments is not always useless, because the code can be good. {since}
+        “Comments” is the sum of the columns after it
+        {!!outs.length && `, until “${leftOutNames.left}”`}. A reviewer with few
+        comments is not always useless, because the code can be good.{" "}
+        {!!outs.length &&
+          "The Chief of Staff left out a reviewer when it saw nothing for it in the change. A bug that this one found later shows that it was wrong. "}
+        {since}
       </p>
     </>
   );
@@ -185,7 +216,28 @@ export function Brought({
   days: ProjectDays;
   hasBots: boolean;
 }) {
-  const found = broughtIn(results, { days, projectId: project.id });
+  const about = { days, projectId: project.id };
+  const brought = broughtIn(results, about);
+  const leftOut = new Map(
+    reviewersIn(results, project.id).map((botId) => [
+      botId,
+      leftOutIn(results, { ...about, botId }),
+    ]),
+  );
+  const isListed = (id: string) =>
+    brought.reviewers.some((r) => r.botId === id);
+  const found = {
+    ...brought,
+    reviewers: [
+      ...brought.reviewers,
+      // One that only was left out has a row too.
+      ...[...leftOut].flatMap(([botId, { left }]) =>
+        left.length && !isListed(botId)
+          ? [{ botId, comments: [], fates: fatesOf([]), pulls: [] }]
+          : [],
+      ),
+    ],
+  };
   if (!hasBots && !found.reviewers.length && !found.unknown.comments.length)
     return null;
   return (
@@ -195,7 +247,7 @@ export function Brought({
         The last {days} days. A comment is fixed or refused when the answer in
         its thread says so.
       </p>
-      <Table results={results} days={days} found={found} />
+      <Table results={results} days={days} found={found} leftOut={leftOut} />
     </section>
   );
 }

@@ -14,8 +14,11 @@ import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
 import { followLaunch } from "../runs.ts";
 import { change, read } from "../state.ts";
+import { evaluatesIdea } from "../../../shared/evaluations.ts";
+import { finishIdea, replaced } from "./completions.ts";
 import { applyCompass, checkCompass, isCompass } from "./compass.ts";
 import { finishPush } from "./conflicts.ts";
+import { applyClean, checkClean } from "./garden.ts";
 import { checkRepair, finishRepair } from "./health.ts";
 import { apply, checkApply } from "./lessons.ts";
 import { pullOf } from "./pulls.ts";
@@ -49,6 +52,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     prNumber,
     repair,
     lessons,
+    cleanup,
     revision,
   } = launch;
   const previous = data.agents.find(
@@ -76,7 +80,8 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     title:
       previous?.title ??
       agentName({
-        ...{ profile, prNumber, repair, lessons, taskId: task?.id ?? taskId },
+        ...{ profile, prNumber, repair, lessons, cleanup },
+        taskId: task?.id ?? taskId,
         title: task?.title,
         bot: data.bots?.find((b) => b.id === launch.bot?.id),
       }),
@@ -96,6 +101,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
   };
   return {
     ...followLaunch(data, launch),
+    completions: replaced(data, launch),
     agents: [run, ...data.agents.filter((agent) => agent.id !== agentId)],
     assignments: [
       {
@@ -111,6 +117,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
         prNumber,
         repair,
         lessons,
+        cleanup,
         revision,
         worktreeId: launch.worktreeId,
         agentId,
@@ -141,12 +148,15 @@ export const launch: Route[] = [
       if (value.repair) checkRepair(value);
       // The accepted lines of the principles start as the rules of the reviews do.
       const ofCompass = !!value.lessons && isCompass(value.lessons);
-      if (ofCompass) checkCompass(value);
+      if (value.cleanup) checkClean(value);
+      else if (ofCompass) checkCompass(value);
       else if (value.lessons) checkApply(value);
       change((old) => startAgent(old, value));
       if (value.repair) setTimeout(finishRepair, 4000, value);
-      if (ofCompass) applyCompass(value);
+      if (value.cleanup) applyClean(value);
+      else if (ofCompass) applyCompass(value);
       else if (value.lessons) apply(value);
+      if (evaluatesIdea(value.profile)) setTimeout(finishIdea, 4000, value);
       setTimeout(finishHere, 4000, value.requestId);
       if (value.profile === "conflict-fixer")
         setTimeout(finishPush, 4000, value, { conflicts: false });

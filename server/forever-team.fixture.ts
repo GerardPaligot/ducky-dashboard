@@ -28,6 +28,8 @@ export type Kind = {
   answers?: true;
   // A rule skips the last reviewer.
   rule?: true;
+  // The Chief of Staff chooses the reviewers, and a fix changes another file.
+  chooses?: true;
   // The project corrects only the bugs, and a review can find improvements.
   improves?: true;
   // The bots review in Ducky. With "stays", the project has no code service.
@@ -63,8 +65,8 @@ const team = [
 ];
 export const chief = bot(30, "project-lead");
 
-export const botsOf = ({ answers, final }: Kind) =>
-  final || answers ? [...team, chief] : team;
+export const botsOf = ({ answers, chooses, final }: Kind) =>
+  final || answers || chooses ? [...team, chief] : team;
 
 export const workflowOf = (kind: Kind): Workflow => ({
   ...{ ...firstWorkflow(root), on: true, openPR: !kind.opensByHand },

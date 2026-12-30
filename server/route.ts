@@ -1,6 +1,7 @@
 import {
   type Access,
   type BlockKey,
+  type ChoiceKey,
   type CompareKey,
   type DesignKey,
   type CheckKey,
@@ -53,8 +54,12 @@ export interface Call {
   // The proposal about principles, or the launch of a test of them, whose agent asks. Only for
   // its own route.
   compass?: string;
+  // The look of the Gardener whose agent asks. Only for its own route.
+  garden?: string;
   // The blocked agent that the caller looks at. Only for its own route.
   block?: BlockKey;
+  // The question about the reviewers that the caller answers. Only for its own route.
+  choice?: ChoiceKey;
   // The design that the caller reads. Only for its own route.
   design?: DesignKey;
   // The conversation of a task that asks. Only for its own routes.
@@ -63,6 +68,8 @@ export interface Call {
   review?: ReviewKey;
   // The findings that the caller answers. Only for its own route.
   fix?: FixKey;
+  // The launch whose bot asks for the name of its branch. Only for its own route.
+  name?: string;
   // The launch of the agent that says how its task ended. Only for its own route.
   end?: string;
   // The check of a result whose agent asks. Only for its own route.

@@ -1,6 +1,10 @@
 import { hasCode } from "../../shared/tasks.ts";
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
-import { completionState, isDue } from "../../shared/completions.ts";
+import {
+  completionState,
+  evaluationOf,
+  isDue,
+} from "../../shared/completions.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { progressOf } from "../../shared/progress.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
@@ -12,12 +16,19 @@ import { finalAnswer } from "../../shared/workflows-runs.ts";
 import { stepState } from "../../shared/workflows-words.ts";
 import { isStep } from "./planned.ts";
 import { afterMerge, type Need, type Now } from "./stage-now.ts";
-import { isLanded, live, starting, type Subject } from "./stage-subject.ts";
+import {
+  isLanded,
+  live,
+  onlyEvaluate,
+  starting,
+  type Subject,
+} from "./stage-subject.ts";
 
 // Where a piece of work is, what it needs from the owner and what its screen says about it.
 // No component decides any of this.
 
-// A task that needs no pull request has "work", "final" and "completed". Work that stays on
+// A task that needs no pull request has "work", "final" and "completed", and an idea that a
+// bot evaluates has "evaluation" and "completed". Work that stays on
 // this Mac has "ended" in place of "merged", and no "pull".
 export type PartId =
   | "code"
@@ -27,6 +38,7 @@ export type PartId =
   | "merged"
   | "ended"
   | "work"
+  | "evaluation"
   | "completed";
 
 // "you" is where the owner has something to do.
@@ -120,6 +132,24 @@ function resultPath(completion: ShownCompletion): Part[] {
     state: i < at ? "done" : i === at && !rests ? "now" : "later",
   }));
 }
+
+// Nobody checks an evaluation, and only the owner completes its task.
+function ideaPath(completion?: ShownCompletion): Part[] {
+  const state = completion && completionState(completion);
+  const ended = state?.kind === "completed";
+  const closes = state?.kind === "approved" || state?.kind === "closing";
+  const read = state?.kind === "evaluated" && !!state.left;
+  return [
+    { id: "evaluation", state: ended || closes || read ? "done" : "now" },
+    { id: "completed", state: ended ? "done" : closes ? "now" : "later" },
+  ];
+}
+
+const endPath = (completion: ShownCompletion, subject: Subject) =>
+  evaluationOf(completion) ||
+  onlyEvaluate(subject, (a) => a.requestId === completion.id)
+    ? ideaPath(completion)
+    : resultPath(completion);
 
 // Without a workflow, only its agents and its pull requests say it.
 function plainPath(subject: Subject, now: Now): Part[] {
@@ -217,7 +247,7 @@ export function pathOf(
     now.kind === "completed" &&
     completion?.events.at(-1)?.kind === "completed"
   )
-    return resultPath(completion);
+    return endPath(completion, subject);
   if (!run && (subject.task?.completed || now.kind === "unread")) return;
   // Its pull request is not open any more, and nobody knows if it was merged.
   const { agents, prs } = subject;
@@ -232,10 +262,16 @@ export function pathOf(
     return;
   const parts =
     now.kind === "result"
-      ? resultPath(now.completion)
+      ? endPath(now.completion, subject)
       : run
         ? runPath(run)
-        : plainPath(subject, now);
+        : now.kind === "agents" &&
+            !prs.length &&
+            onlyEvaluate(subject, ({ agentId }) =>
+              now.agents.some((a) => a.id === agentId),
+            )
+          ? ideaPath()
+          : plainPath(subject, now);
   // What is left to try after a merge changes nothing about the merge.
   if (!need || (run && isLanded(run))) return parts;
   const at = parts.find((p) => p.state === "now")?.id;

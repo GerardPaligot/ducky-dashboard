@@ -75,6 +75,8 @@ export function withLesson(data: Snapshot, request: LessonRequest): Snapshot {
   });
   switch (request.type) {
     case "learn":
+    // The snapshot does not have the corrections.
+    case "never":
       return data;
     case "weekly": {
       const others = weekly.filter((id) => id !== request.projectId);

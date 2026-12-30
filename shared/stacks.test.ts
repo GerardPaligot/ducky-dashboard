@@ -95,3 +95,12 @@ test("Branches that form a circle list each PR once", () => {
     [[1, 2, 3], [4]],
   );
 });
+
+test("A stack also works on a branch with another name on the code service", () => {
+  const named = { ...one, remote: "fix/one" };
+  const next = pr(2, "two", "fix/one");
+  assert.equal(below(next, [named, next]), named);
+  assert.equal(below(two, [named, two]), undefined);
+  const main = pr(5, "one", "next", { remote: "main" });
+  assert.equal(below(pr(6, "six", "main"), [main]), undefined);
+});

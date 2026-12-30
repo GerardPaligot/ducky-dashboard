@@ -2,17 +2,20 @@ import { pullAt } from "../../shared/links.ts";
 import { codeOf } from "../../services/index.ts";
 import { Check, Rocket, Save, Undo2, X } from "lucide-react";
 import { useId, useState } from "react";
-import { acceptedIn, applyProblem, pullsOf } from "../../shared/lessons.ts";
 import {
-  ruleTextLimit,
-  type Lesson,
-  type LessonRule,
-} from "../../shared/schema/lessons.ts";
+  acceptedIn,
+  applyProblem,
+  howNames,
+  pullsOf,
+} from "../../shared/lessons.ts";
+import { type Lesson, type LessonRule } from "../../shared/schema/lessons.ts";
+import { ruleTextLimit, type RuleHow } from "../../shared/schema/rule-parts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { counted } from "../lib/results.ts";
 import { ago, projectProblem } from "../lib/work.ts";
 import { PullLink } from "./Results.tsx";
+import { Reasons } from "./RuleParts.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 import { useTexts, type LessonChange } from "./useLessons.ts";
@@ -147,9 +150,11 @@ function Proposals({
   return (
     <>
       <p className="lesson-part">
-        An agent read the comments of{" "}
-        {counted(pulls.length, "merged pull request")}. Nothing changes in the
-        project before you merge the pull request that{" "}
+        An agent read{" "}
+        {pulls.length
+          ? `the comments of ${counted(pulls.length, "merged pull request")}`
+          : "your corrections"}
+        . Nothing changes in the project before you merge the pull request that{" "}
         <b className="name">Apply</b> opens.
       </p>
       <ol>
@@ -202,9 +207,11 @@ function Proposals({
   );
 }
 
-const titles = {
-  test: "Add a test",
+const titles: Record<RuleHow, string> = {
+  structure: "Change the structure",
+  type: "Add a type",
   check: "Add an automatic check",
+  test: "Add a test",
   text: "Add a text",
 };
 
@@ -296,7 +303,22 @@ function Rule({
         <small>File</small> <code>{file}</code>
       </p>
       {rule.type === "add" ? (
-        <Avoided {...{ rule, repository }} />
+        <>
+          <p>
+            <small>Way</small> {howNames[rule.how]}
+          </p>
+          <Reasons rule={rule} />
+          {rule.comments.length > 0 && <Avoided {...{ rule, repository }} />}
+          {!!rule.corrections?.length && (
+            <p>
+              It comes from {counted(rule.corrections.length, "correction")} of
+              yours
+              {rule.corrections.some((c) => c.never) &&
+                ", with Never again on it"}
+              .
+            </p>
+          )}
+        </>
       ) : (
         <p>
           <small>Why</small> {rule.reason}
@@ -304,7 +326,7 @@ function Rule({
       )}
       {rule.type === "add" && rule.again && (
         <p className="waiting">
-          You refused it before, and twice as many comments are about it now.
+          You refused it before, and there is more about it now.
         </p>
       )}
       <div className="lesson-actions">

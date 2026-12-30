@@ -1,10 +1,11 @@
 // What the evals share: the cases to run, the repository of an invented project, a real
 // agent that works there, and a server that plays Ducky. Nothing here reaches Ducky or
 // GitHub.
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { folder } from "../testing/folder.ts";
 
 export const repository = "example/plants";
@@ -59,6 +60,17 @@ export function place(root) {
   };
 }
 
+// Null deletes the file.
+export function writeTo(tree, all) {
+  for (const [path, text] of Object.entries(all)) {
+    if (text === null) rmSync(join(tree, path));
+    else {
+      mkdirSync(dirname(join(tree, path)), { recursive: true });
+      writeFileSync(join(tree, path), text);
+    }
+  }
+}
+
 // The pull request of each case.
 export const number = 7;
 export const branch = "ducky/work";
@@ -69,13 +81,7 @@ export function build(
   { body, comments = [], files, later, talk = [], task, title, work },
 ) {
   const write = (all) => {
-    for (const [path, text] of Object.entries(all)) {
-      if (text === null) rmSync(join(tree, path));
-      else {
-        mkdirSync(dirname(join(tree, path)), { recursive: true });
-        writeFileSync(join(tree, path), text);
-      }
-    }
+    writeTo(tree, all);
     git("add", "-A");
   };
   write(files);
@@ -101,7 +107,7 @@ export function build(
   const url = `https://github.com/${repository}/pull/${number}`;
   const pull = {
     ...{ number, url, title, state: "OPEN", isDraft: false },
-    body: body + "\n\nFixes #42",
+    body: task ? body + "\n\nFixes #42" : body,
     ...{ headRefName: branch, headRefOid: commit, baseRefName: "main" },
     ...{ head: { sha: commit, ref: branch }, base: { ref: "main" } },
     ...{ mergeable: "MERGEABLE", reviews: [] },
@@ -147,30 +153,30 @@ for (const signal of ["SIGINT", "SIGTERM"])
     process.exit(1);
   });
 
+const commandOf = ({ root }, { model, more = [], tools }) => [
+  ...["-p", "--safe-mode", "--strict-mcp-config", "--model", model],
+  ...["--no-session-persistence", "--permission-mode", "auto"],
+  ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
+];
+
+const placeOf = ({ bin, file, tree }, { longest }) => ({
+  ...{ cwd: tree, timeout: longest },
+  env: {
+    ...process.env,
+    PATH: bin + ":" + process.env.PATH,
+    CASE_FILE: file,
+    // If the real gh ran in its place, it would reach nothing.
+    ...{ GH_HOST: "gh.invalid", GH_TOKEN: "none" },
+  },
+});
+
 // What a real agent prints, and what went wrong.
-export const runAgent = (
-  prompt,
-  { bin, file, root, tree },
-  { longest, model, more = [], tools },
-) =>
+export const runAgent = (prompt, built, options) =>
   new Promise((resolve) => {
     const agent = execFile(
       "claude",
-      [
-        ...["-p", "--safe-mode", "--strict-mcp-config", "--model", model],
-        ...["--no-session-persistence", "--permission-mode", "auto"],
-        ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
-      ],
-      {
-        ...{ cwd: tree, timeout: longest, maxBuffer: 1 << 26 },
-        env: {
-          ...process.env,
-          PATH: bin + ":" + process.env.PATH,
-          CASE_FILE: file,
-          // If the real gh ran in its place, it would reach nothing.
-          ...{ GH_HOST: "gh.invalid", GH_TOKEN: "none" },
-        },
-      },
+      commandOf(built, options),
+      { ...placeOf(built, options), maxBuffer: 1 << 26 },
       (error, stdout) => resolve({ error, stdout }),
     );
     running.add(agent);
@@ -178,8 +184,37 @@ export const runAgent = (
     agent.stdin.end(prompt);
   });
 
+// One conversation with a real agent. `reply` gets each answer, and gives the next message
+// of the owner, or nothing to end.
+export async function converse(prompt, built, options, reply) {
+  const more = [
+    ...["--input-format", "stream-json", "--output-format", "stream-json"],
+    ...["--verbose", ...(options.more ?? [])],
+  ];
+  const agent = spawn("claude", commandOf(built, { ...options, more }), {
+    ...placeOf(built, options),
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  running.add(agent);
+  agent.on("exit", () => running.delete(agent));
+  const say = (content) =>
+    agent.stdin.write(
+      JSON.stringify({ type: "user", message: { role: "user", content } }) +
+        "\n",
+    );
+  say(prompt);
+  for await (const line of createInterface({ input: agent.stdout })) {
+    const { result, type } = JSON.parse(line);
+    if (type !== "result") continue;
+    const next = reply(result ?? "");
+    if (next === undefined) break;
+    say(next);
+  }
+  agent.stdin.end();
+}
+
 // Plays the two requests of Ducky at this path. `take` gets the JSON of the agent, and says
-// what is wrong with it.
+// what is wrong with it, or gives a whole answer with its status.
 export async function playDucky(path, state, take) {
   const server = createServer(async (req, res) => {
     const send = (status, value) =>
@@ -197,6 +232,7 @@ export async function playDucky(path, state, take) {
       return send(400, { error: "This is not JSON.", how });
     }
     const problem = take(value);
+    if (problem?.status) return send(problem.status, problem.body);
     if (problem) return send(400, { ...problem, how });
     send(200, { ok: true });
   });

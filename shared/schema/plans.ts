@@ -52,6 +52,8 @@ export const plan = z.object({
   awaitedIn: orchestratorId.optional(),
   request: approvedLaunch,
   always,
+  // The reviewers that the owner turned on by hand. A rule can still skip them.
+  byHand: always,
   // The tasks of its pull request when it was planned, because one that closed is in
   // no list any more. Older plans do not have them.
   taskIds: z.array(taskId).optional(),
@@ -66,7 +68,7 @@ export type Plan = z.infer<typeof plan>;
 export const planRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("create"),
-    ...{ request: approvedLaunch, always },
+    ...{ request: approvedLaunch, always, byHand: always },
     condition,
     // The plan that this one takes the place of.
     replaces: z.uuid().optional(),

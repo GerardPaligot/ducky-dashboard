@@ -1,5 +1,6 @@
 import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
 import { Fragment, type ComponentType, type ReactNode } from "react";
+import { remoteName } from "../../shared/branches.ts";
 import {
   assignedTaskIds,
   codeNameAt,
@@ -42,6 +43,7 @@ import { DesignReview } from "./DesignReview.tsx";
 import { FinalChecks, Unsent } from "./FinalChecks.tsx";
 import { PullImprovements } from "./Improvements.tsx";
 import { Findings } from "./Findings.tsx";
+import { GoalHistory } from "./Goal.tsx";
 import { Line } from "./Line.tsx";
 import { LocalFindings } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
@@ -50,6 +52,7 @@ import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
 import { PlanStep } from "./PlanStep.tsx";
 import { Publish } from "./Publish.tsx";
 import { ResultHistory } from "./ResultCard.tsx";
+import { ProofList } from "./ProofList.tsx";
 import { Reports } from "./Reports.tsx";
 import { type CardProps, type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
@@ -78,10 +81,23 @@ const lines: Record<LineId, Shown> = {
       design && <DesignReview key={design.id} design={design} />,
   },
   decisions: { title: "Decisions", Content: DecisionsLine },
+  proof: {
+    title: "Proof",
+    Content: ({ subject }) =>
+      subject.run && (
+        <ProofList run={subject.run} last={lastCommitOf(subject)} />
+      ),
+  },
   reports: {
     title: "Reports",
-    Content: ({ subject }) =>
-      subject.run && <Reports run={subject.run} last={lastCommitOf(subject)} />,
+    Content: ({ see, subject }) =>
+      subject.run && (
+        <Reports
+          run={subject.run}
+          last={lastCommitOf(subject)}
+          seeProof={see("proof")}
+        />
+      ),
   },
   comments: { title: "Review comments", Content: CommentsLine },
   screens: {
@@ -154,6 +170,11 @@ function DecisionsLine({ drafts, see, stage, subject }: Props) {
           remove={(draft) => drafts.remove(asker, draft)}
         />
       ))}
+      <Unsent
+        about="You wrote it about a goal of the bot."
+        drafts={drafts.leftGoals(subject)}
+        remove={({ check }) => drafts.writeGoal(check, { text: "" })}
+      />
       {completion && (
         <>
           {[completion, ...earlier].map((ended) => (
@@ -350,8 +371,9 @@ function PullsLine(props: Props) {
 }
 
 function PullRow({ pr, ...props }: Props & { pr: PR }) {
-  const { open } = useDucky();
+  const { data, open } = useDucky();
   const { bound, problem, start } = usePullStart(pr, props);
+  const refused = data.names?.find((n) => n.local === pr.branch)?.refused;
   const action = (label: string, profile: "ci-fixer" | "review-fixer") => (
     <button
       className="secondary"
@@ -375,9 +397,15 @@ function PullRow({ pr, ...props }: Props & { pr: PR }) {
         <b>
           <span>#{pr.number}</span> {pr.title}
           <small>
-            {pr.branch} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
+            {remoteName(pr)} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
           </small>
           {unresolvedLabel(pr) && <small>{unresolvedLabel(pr)}</small>}
+          {refused && (
+            <small className="whole">
+              The branch keeps this name, because Ducky refused those of the
+              bot. {refused}
+            </small>
+          )}
         </b>
         {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
       </button>
@@ -415,6 +443,7 @@ function HistoryLine({ subject }: Props) {
   return (
     <>
       {design && <DesignHistory design={design} />}
+      <GoalHistory subject={subject} />
       {historyOf(subject).map(({ entry, label, at }) => (
         <button key={key(entry)} className="row" onClick={() => open(entry)}>
           <code>{age(at)}</code>

@@ -22,10 +22,11 @@ type Asked = Pick<Route, "method" | "path">;
 const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
 // They need a key instead of the page token. `leads.test.ts`, `verdicts.test.ts`,
-// `lessons.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts`,
-// `reviews.test.ts` and `bug-tests-blind.test.ts` test them.
+// `lessons.test.ts`, `garden.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts`,
+// `reviews.test.ts`, `reviewer-choices.test.ts`, `bug-tests-blind.test.ts` and
+// `branches.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(lead|check|compass\/agent|design-check|lesson|blocked|talk|review|fixes|end|judge|comparison)(\/|$)/.test(
+  /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|talk|review|review-choice|fixes|end|judge|comparison)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -294,6 +295,7 @@ test("Only these routes have rules of their own", async (t) => {
     {
       "GET /api/blocked": "block",
       "POST /api/blocked": "block",
+      "POST /api/branch": "name",
       "GET /api/check": "check",
       "POST /api/check": "check",
       "GET /api/check/screenshots/:id": "check",
@@ -313,10 +315,13 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/lead": "lead",
       "GET /api/compass/agent": "compass",
       "POST /api/compass/agent": "compass",
+      "GET /api/garden/agent": "garden",
+      "POST /api/garden/agent": "garden",
       "GET /api/lesson": "lesson",
       "POST /api/lesson": "lesson",
       "GET /api/review": "review",
       "POST /api/review": "review",
+      "POST /api/review-choice": "choice",
       "GET /api/talk": "talk",
       "GET /api/talk/answers/:agent": "talk",
       "POST /api/talk": "talk",
@@ -348,10 +353,13 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         csrf: "token",
         findDevice: (token) => (token === "paired" ? "phone" : undefined),
         findLead: () => undefined,
+        findName: () => undefined,
         findCheck: () => undefined,
         findLesson: () => undefined,
         findCompass: () => undefined,
+        findGarden: () => undefined,
         findBlock: () => undefined,
+        findChoice: () => undefined,
         findDesignCheck: () => undefined,
         findEnd: () => undefined,
         findJudge: () => undefined,

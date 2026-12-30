@@ -34,7 +34,7 @@ import {
 import { reachOfTeam } from "../../lib/blocked.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
-import { reports } from "../data/reports.ts";
+import { keepList, lists, reports } from "../data/reports.ts";
 import { link, pullFor, reviews } from "../data/reviews.ts";
 import { merged } from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -340,7 +340,7 @@ function answerMerge(id: string) {
   if (!checking(id)) return;
   change((old) =>
     withRun(old, id, (r) => ({
-      ...r,
+      ...keepList(r, lastCheck(r)!.head, ago(0)),
       checks: r.checks!.map((c, i, all) =>
         i < all.length - 1
           ? c
@@ -432,6 +432,7 @@ export const workflows: Route[] = [
       return {
         ...(reviews.get(id) ?? { reviews: [], findings: [] }),
         reports: reports.get(id) ?? [],
+        proof: lists.get(id),
       };
     },
   },

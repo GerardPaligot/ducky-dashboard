@@ -38,20 +38,23 @@ async function start(path: string, value: unknown): Promise<Launched> {
   return result;
 }
 
-// `always` are the bots that review this task whatever it changes.
-export const launch = (value: ApprovedLaunch & { always?: string[] }) =>
+// The bots that review this task whatever it changes, and those that the owner turned on by
+// hand, whom only a rule can still skip.
+export type Choices = { always?: string[]; byHand?: string[] };
+
+export const launch = (value: ApprovedLaunch & Choices) =>
   start("/api/launch", value);
 
 // Starts the designer. The builder waits until the owner approves the design.
 export const startDesign = (
   request: Omit<ApprovedLaunch, "workflow">,
   build: ApprovedLaunch,
-  always?: string[],
+  choices?: Choices,
 ) =>
   start("/api/designs", {
     type: "start",
     request,
-    ...{ build, always },
+    ...{ build, ...choices },
   } satisfies DesignRequest);
 
 // Starts the teammate who challenges a design.

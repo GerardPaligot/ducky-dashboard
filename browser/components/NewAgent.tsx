@@ -1,4 +1,5 @@
 import { isWritten } from "../../shared/tasks.ts";
+import { AcceptedWork, acceptedOf, OnlyNow } from "./AcceptedWork.tsx";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
 import { codeName, codeOf } from "../../services/index.ts";
@@ -16,6 +17,7 @@ import { useExistingAgent } from "./ExistingAgent.tsx";
 import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
+import { type Choices } from "../lib/launch.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
@@ -82,8 +84,8 @@ import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 import { canFollow } from "../../shared/workflows-steps.ts";
 
-// A launch, and the reviewers that review this task in any case.
-export type Sent = { request: ApprovedLaunch; always?: string[] };
+// A launch, and what the owner chose about its reviewers.
+export type Sent = { request: ApprovedLaunch } & Choices;
 
 type AgentProps = {
   data: Snapshot;
@@ -147,7 +149,7 @@ export function NewAgent(props: AgentProps) {
   const plan = draft?.plan;
   const challenge = draft?.challenge;
   const { lessons: learned, repair: broken } = draft ?? {};
-  const accepted = draft?.compass ? "principles and goals" : "rules";
+  const accepted = acceptedOf(draft);
   // What a repair or the rules of the project never ask for.
   const noTask = !!(broken || learned);
   const unread = "unread" in props && props.unread;
@@ -201,7 +203,8 @@ export function NewAgent(props: AgentProps) {
     if (broken) return repairUses.filter((use) => hasUse(kind, use));
     if (learned) return applyUses.filter((use) => hasUse(kind, use));
     if (wanted) return hasUse(kind, wanted) ? [wanted] : [];
-    const uses = usesHere(kind, project && number ? "pull" : "task", pr);
+    const place = !project ? "outside" : number ? "pull" : "task";
+    const uses = usesHere(kind, place, pr);
     return switched ? withoutDesign(uses) : uses;
   }
   const offered = botsOf(overview.bots, home?.sourceId).filter(
@@ -340,6 +343,7 @@ export function NewAgent(props: AgentProps) {
       taskId: task?.id,
       repair: broken?.commit,
       lessons: learned?.id,
+      cleanup: draft?.cleanup,
       existingAgentId: agent?.id,
       worktreeId: worktree.id,
       includeRelated,
@@ -363,7 +367,9 @@ export function NewAgent(props: AgentProps) {
   const designPrompt = promptOf(designing);
   const prompts = promptsOf(
     prompt,
-    project ? longestPrompt(target?.id) : promptLimit.global,
+    project
+      ? longestPrompt({ ...request, taskId: target?.id })
+      : promptLimit.global,
     next.steps,
     overview.bots,
     design.on ? designPrompt : undefined,
@@ -421,8 +427,7 @@ export function NewAgent(props: AgentProps) {
           : "This task is not in the project any more.",
     ],
     [unsafePR || lostPR, "The pull request changed or is unavailable."],
-    [work && !work.task.title, "Write a title."],
-    [work && !work.task.text, "Write what the agent does."],
+    [work?.missing, work?.missing],
     [!alone && chosen.stale, "Check your teammate first."],
     [
       home && (!profile || (!picked && !optional)),
@@ -480,7 +485,7 @@ export function NewAgent(props: AgentProps) {
           ...{ ...request, prompt, workflow: next.steps },
           undesigned: design.undesigned,
         },
-        always: next.steps && next.always.length ? next.always : undefined,
+        ...next.choices,
       };
       const designer = designing && { ...designing, prompt: designPrompt };
       // A plan holds both starts. Now, the first one opens its design.
@@ -546,12 +551,7 @@ export function NewAgent(props: AgentProps) {
           </p>
         </div>
       )}
-      {learned && (
-        <p>
-          The agent writes only the {accepted} that you accepted. It opens one
-          pull request, and nothing changes in the project before you merge it.
-        </p>
-      )}
+      <AcceptedWork draft={draft} />
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
@@ -633,6 +633,7 @@ export function NewAgent(props: AgentProps) {
         )}
         <LaunchNotes
           profile={profile}
+          request={request || undefined}
           agent={agent}
           unchecked={detail.isError ? () => void detail.refetch() : undefined}
           problem={(!unread && pullProblem) || undefined}
@@ -717,11 +718,7 @@ export function NewAgent(props: AgentProps) {
               Choose a project to see its tool, accounts and models.
             </small>
           )}
-          {challenge && (
-            <small>A second opinion cannot be planned for later.</small>
-          )}
-          {broken && <small>A repair cannot be planned for later.</small>}
-          {learned && <small>The rules cannot be planned for later.</small>}
+          <OnlyNow draft={draft} />
           {project &&
             !reuse &&
             !challenge &&

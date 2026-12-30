@@ -19,9 +19,16 @@ import {
   timesSent,
   toTryOf,
 } from "../shared/final.ts";
+import {
+  leftBy,
+  leftOut,
+  newFiles,
+  openChoice,
+} from "../shared/reviewer-choice.ts";
 import { within } from "./forever-git.fixture.ts";
 import {
   begin,
+  changedFiles,
   check,
   load,
   now,
@@ -29,7 +36,7 @@ import {
   type Row,
   type World,
 } from "./forever.fixture.ts";
-import { type Kind } from "./forever-team.fixture.ts";
+import { minute, type Kind } from "./forever-team.fixture.ts";
 import { eventsOf } from "./forever-events.fixture.ts";
 import { explore, type Limits } from "./forever-explore.fixture.ts";
 import { isOpen, isTold, isWorking, jobOf } from "./forever-jobs.fixture.ts";
@@ -40,6 +47,32 @@ const each = <T>(list: T[]) => [
 ];
 
 const cut = (count: number, limit: number) => Math.min(count, limit);
+
+// Only whether the last question knows every file and is about this commit says what follows.
+function choiceOf(
+  { head, launches, now, run }: World,
+  idOf: (id: string | undefined) => number | undefined,
+) {
+  const last = run.choices?.at(-1);
+  // The minutes count until the question is sent.
+  const since =
+    openChoice(run)?.since && !launches.some((l) => l.requestId === last!.id)
+      ? cut(Math.floor((now - Date.parse(last!.since!)) / minute), 5)
+      : undefined;
+  return {
+    since,
+    last: last && {
+      ...{ open: openChoice(run) && idOf(last.id), failed: !!last.failed },
+      about: last.about.map(idOf),
+      here: last.commit === head,
+    },
+    left: Object.keys(leftBy(run)).map(idOf).sort(),
+    out: [...leftOut(run)].map(([id, reason]) => [idOf(id), !!reason]),
+    kept: run.kept?.map(idOf),
+    fresh: newFiles(run, changedFiles()),
+    skipped: run.skipped?.commit === head,
+  };
+}
 
 // What tells this situation from another one.
 export function keyOf(world = now()) {
@@ -143,6 +176,7 @@ export function keyOf(world = now()) {
     lost:
       !!next.local &&
       agents.some((a) => a.id === ids[0] && a.status === "failed"),
+    choice: next.review && run.chooses && choiceOf(world, idOf),
     talks: launches.some((l) => l.profile === "task-lead"),
     counts: {
       checks: cut(checksInRow(run), checkLimit),
@@ -221,7 +255,15 @@ export function keyOf(world = now()) {
 }
 
 export const rules = {
-  ...{ now, load, pass, check, keyOf, eventsOf },
+  ...{ now, load, check, keyOf, eventsOf },
+  // The Chief of Staff has 5 minutes to read the task and to choose. While it works, hardly
+  // any time passes, so that it can answer in time. Each outage takes longer than that.
+  pass: (minutes: number) => {
+    const { agents, run } = now();
+    const chooses =
+      !!openChoice(run) && agents.some((a) => a.talk && isWorking(a));
+    pass(chooses ? 1 / 60 : minutes);
+  },
   startsOf: ({ launches, merges, publications }: World) =>
     launches.length + merges.length + publications.length,
   endOf: ({ pull, run }: World) =>

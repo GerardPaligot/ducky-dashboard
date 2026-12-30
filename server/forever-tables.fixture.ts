@@ -11,6 +11,7 @@ import {
   type WorkflowRequest,
 } from "../shared/schema/workflows.ts";
 import { checkState } from "../shared/final.ts";
+import { openChoice } from "../shared/reviewer-choice.ts";
 import { type World } from "./forever.fixture.ts";
 import { type Kind } from "./forever-team.fixture.ts";
 import { type WaitsFor } from "./overdue.ts";
@@ -37,6 +38,7 @@ export const reviewed = kind({
   "nobody fixes": { reviewers: 1, fix: "nobody" },
   "a rule skips a reviewer": { reviewers: 2, fix: "author", rule: true },
   "improvements to read": { ...one, improves: true },
+  "the Chief of Staff chooses": { reviewers: 2, fix: "author", chooses: true },
 });
 
 // Those of `forever-local.test.ts`.
@@ -89,6 +91,7 @@ export const mostOf: Partial<
 > = {
   "a rule skips a reviewer": { surprises: 1 },
   "two reviewers and a bot that fixes": { surprises: 1 },
+  "the Chief of Staff chooses": { surprises: 1, acts: 1, troubles: 2 },
   "conflicts for the author": { surprises: 1, acts: 1, troubles: 2 },
   "conflicts for a bot": { surprises: 1 },
   "answers to blocked agents": { surprises: 1 },
@@ -114,6 +117,7 @@ export const runFields = covers<keyof Run>()({
   taskId: "left out",
   repair: "left out",
   lessons: "left out",
+  cleanup: "left out",
   title: "left out",
   botId: "left out",
   createdAt: "left out",
@@ -138,6 +142,9 @@ export const runFields = covers<keyof Run>()({
   corrects: "left out",
   improved: "same",
   skipped: "same",
+  chooses: "left out",
+  kept: "same",
+  choices: "same",
   late: "same",
   dismissed: "same",
   resumed: "same",
@@ -290,6 +297,22 @@ export const verdicts = covers<Verdict["answer"]>()({
   review: { by: ["merged by you"], event: "asks for a proof" },
 } satisfies Record<Verdict["answer"], Told>);
 
+// How a question about the reviewers ends.
+export const choices = covers<"answer" | "failed" | "open">()({
+  answer: {
+    by: ["the Chief of Staff chooses"],
+    seen: ({ run }) => !!run.choices?.some((c) => c.answer),
+  },
+  failed: {
+    by: ["the Chief of Staff chooses"],
+    seen: ({ run }) => !!run.choices?.some((c) => c.failed),
+  },
+  open: {
+    by: ["the Chief of Staff chooses"],
+    seen: ({ run }) => !!openChoice(run),
+  },
+} satisfies Record<string, Line>);
+
 const setting = left("it only changes a setting");
 
 export const requests = covers<WorkflowRequest["type"]>()({
@@ -305,7 +328,7 @@ export const requests = covers<WorkflowRequest["type"]>()({
   dismiss: { by: ["no reviewer"], event: "dismisses it" },
   resume: { by: ["no reviewer"], event: "chooses Resume" },
   review: {
-    by: ["a rule skips a reviewer"],
+    by: ["a rule skips a reviewer", "the Chief of Staff chooses"],
     event: "starts the skipped reviewer",
   },
   reply: { by: ["merged by you"], event: "writes to the author" },
@@ -321,5 +344,5 @@ export const requests = covers<WorkflowRequest["type"]>()({
 // The lines that a kind has to reach, by the name of their table.
 export const lines = {
   ...{ steps, blockedSteps, decisions, checkEvents, blockEvents },
-  ...{ requests, turns, verdicts, waits },
+  ...{ choices, requests, turns, verdicts, waits },
 } as Record<string, Record<string, Line | Told | { left: string }>>;

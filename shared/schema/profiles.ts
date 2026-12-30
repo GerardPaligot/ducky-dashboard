@@ -58,6 +58,18 @@ export const profiles = [
     shares: false,
   },
   {
+    id: "idea-evaluator",
+    label: "Idea evaluator",
+    use: "Evaluate the idea",
+    description:
+      "Test if the idea is worth it before anybody builds it, and say do it, do a smaller version, don't or not yet.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     id: "reviewer",
     label: "PR reviewer",
     use: "Review the change",
@@ -450,6 +462,20 @@ export const profiles = [
     use: "Test the principles",
     description:
       "Choose an option in each situation, only from the principles that you get. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // Only the Workflow tab of a project starts it, or Ducky after a number of merges. It
+    // works in a worktree of its own, and can only send its proposals to Ducky.
+    id: "cleanup-finder",
+    label: "Look for what to clean",
+    use: "Look for what to clean",
+    description:
+      "Look at the whole project for the few things that are worth a cleanup, and propose them. Do not edit files.",
     requiresPR: false,
     edits: false,
     pushes: false,

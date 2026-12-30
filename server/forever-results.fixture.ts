@@ -4,6 +4,8 @@
 import {
   choicesFor,
   completionState,
+  evaluationOf as evaluationOfResult,
+  isCorrecting,
   isOver as hasEnded,
   seenAt,
 } from "../shared/completions.ts";
@@ -14,11 +16,13 @@ import {
   type Ending,
   type Judgement,
 } from "../shared/schema/completions.ts";
+import { ideaJob } from "../shared/evaluations.ts";
 import { receiveEnd, receiveJudge } from "./completions.ts";
 import { type Context } from "./context.ts";
 import * as base from "./forever.fixture.ts";
 import * as team from "./forever-team.fixture.ts";
 import { shortOutages, type Event } from "./forever-explore.fixture.ts";
+import { correctGoal } from "./goals.ts";
 import { isWorking } from "./forever-jobs.fixture.ts";
 import { type Line } from "./forever-designs.fixture.ts";
 import { type Services } from "./services.ts";
@@ -30,6 +34,10 @@ export type ResultKind = {
   writes?: true;
   // The Chief of Staff completes the task after its check. Else the owner does.
   lead?: true;
+  // Its agent evaluates an idea.
+  idea?: true;
+  // Its agent said its goal, and the owner can correct it.
+  goal?: true;
 };
 
 export type ResultWorld = Omit<base.World, "run"> & {
@@ -41,6 +49,7 @@ export type ResultWorld = Omit<base.World, "run"> & {
   busy?: true;
   // As its kind.
   writes?: true;
+  idea?: true;
 };
 
 export const now = () => base.now() as unknown as ResultWorld;
@@ -89,6 +98,7 @@ const stores = strict<Stores>("stores", {
   ...{ bots: known.bots, plans: known.plans, limits: known.limits },
   ...{ quotas: known.quotas, roadmaps: known.roadmaps },
   ...{ lessons: known.lessons, bugTests: known.bugTests },
+  ...{ garden: known.garden, branches: known.branches },
   ...{ compass: known.compass, merges: known.merges, local: known.local },
   ...{ talks: known.talks, written: known.written, designs: known.designs },
   ...{ checks: known.checks, completions },
@@ -151,13 +161,19 @@ export function begin(kind: ResultKind) {
   set({
     run: kind.writes ? run : undefined,
     launches: launches.map((l) =>
-      kind.writes ? l : { ...l, profile: "investigator" },
+      kind.writes ? l : { ...l, profile: kind.idea ? ideaJob : "investigator" },
     ),
-    ...{ issue: { open: true, text: 1 }, comments: [], writes: kind.writes },
+    ...{ issue: { open: true, text: 1 }, comments: [] },
+    ...{ writes: kind.writes, idea: kind.idea },
     completions: [
       {
         ...{ id, projectId: team.projectId, taskId: "example/app#1" },
         ...{ title: "A task", createdAt: at(), events: [] },
+        ...(kind.goal && {
+          goals: [
+            { at: at(), goal: "One.", excluded: "Two.", check: "Three." },
+          ],
+        }),
       },
     ],
   });
@@ -180,7 +196,7 @@ export const waitsForOwner = (world = now()) => {
     !value.events.length ||
     isOver(world) ||
     !!value.hold?.you ||
-    ["asks", "kept", "question", "silent", "stopped"].includes(
+    ["asks", "evaluated", "kept", "question", "silent", "stopped"].includes(
       completionState(value).kind,
     ) ||
     world.agents.some((a) => a.status === "waiting")
@@ -210,6 +226,16 @@ async function judges(row: base.Row, value: Judgement) {
   over(row);
 }
 
+const evaluationOf = (decision: "do" | "dont"): Ending => {
+  const line = { state: "none", note: "Nothing." } as const;
+  return {
+    ...{ answer: "evaluated", decision, reason: "Because." },
+    ...{ principles: line, goal: line, details: "The numbers." },
+    test: { state: decision === "do" ? "yes" : "no", note: "10 of 10." },
+    proofs: [{ how: "measured", what: "A test." }],
+  };
+};
+
 type Deeds = Record<string, () => void | Promise<void>>;
 
 function jobOf(row: base.Row): [who: string, does: Deeds] {
@@ -219,8 +245,15 @@ function jobOf(row: base.Row): [who: string, does: Deeds] {
     return [
       "the agent",
       {
-        "gives its result": () =>
-          tells(row, { answer: "finished", result: "Nothing to do." }),
+        ...(now().idea
+          ? {
+              "says to do it": () => tells(row, evaluationOf("do")),
+              "says not to do it": () => tells(row, evaluationOf("dont")),
+            }
+          : {
+              "gives its result": () =>
+                tells(row, { answer: "finished", result: "Nothing to do." }),
+            }),
         "asks the owner": () =>
           tells(row, { answer: "ask", ...ask, recommend: "This one." }),
         ...(now().writes && {
@@ -301,9 +334,38 @@ const click = (
   },
 });
 
+// The page offers it while its agent is at the code.
+function ofGoal(): Event[] {
+  const { completions: known, launches, run } = now();
+  const [value] = known;
+  const { goals } = value;
+  const last = value.events.at(-1);
+  const isGiven =
+    last?.kind === "sent" &&
+    !!last.about &&
+    launches.some((l) => l.requestId === last.requestId);
+  if (
+    !goals ||
+    !(run?.state.kind === "waiting" && run.state.step === "code") ||
+    (last && last.kind !== "answered" && !isGiven)
+  )
+    return [];
+  return [
+    {
+      ...{ name: "the owner corrects the goal", by: "owner" },
+      async run() {
+        const { body, status } = await correctGoal(context(), {
+          ...{ id, at: goals.at(-1)!.at, text: `Not this ${at()}.` },
+        });
+        if (status !== 200) throw Error(JSON.stringify(body));
+      },
+    },
+  ];
+}
+
 function ofOwner(): Event[] {
   const value = result();
-  if (!value.events.length) return [];
+  if (!value.events.length) return ofGoal();
   const can = choicesFor(value);
   const seen = { id, at: seenAt(value) };
   return [
@@ -320,6 +382,10 @@ function ofOwner(): Event[] {
             ...{ type: "send", ...seen, text: "This one." },
           })),
         ]
+      : []),
+    ...ofGoal(),
+    ...(can.leave
+      ? [click("leaves the task open", () => ({ type: "leave", ...seen }))]
       : []),
     ...(can.stop ? [click("stops it", () => ({ type: "stop", ...seen }))] : []),
     ...(can.resume
@@ -388,6 +454,10 @@ function keyOf(world = now()) {
             : "other";
   return JSON.stringify({
     ...{ state: completionState(value).kind, last: last?.kind },
+    corrects: isCorrecting(value),
+    decided: evaluationOfResult(value)?.decision,
+    problem: "problem" in completionState(value),
+    left: "left" in completionState(value),
     answer: last?.kind === "judged" && last.answer,
     sent: [isStarted(sent?.requestId), isStarted(asked?.requestId)],
     back: Math.min(
@@ -433,6 +503,8 @@ const happened = (kind: CompletionEvent["kind"]) => (world: ResultWorld) =>
 
 export const resultEvents = covers<CompletionEvent["kind"]>()({
   finished: happened("finished"),
+  evaluated: happened("evaluated"),
+  left: happened("left"),
   question: happened("question"),
   silent: happened("silent"),
   sent: happened("sent"),
@@ -455,7 +527,18 @@ export const judgements = covers<Judgement["answer"]>()({
   ask: "checking the result, asks the owner",
 } satisfies Record<Judgement["answer"], Reached>);
 
-export const lines = { resultEvents, judgements } as Record<
+// Its agent got the correction of its goal. `goals-overdue.test.ts` has the other ends.
+const corrections = {
+  given: ({ completions: [{ events }], launches }) =>
+    events.some(
+      (e) =>
+        e.kind === "sent" &&
+        !!e.about &&
+        launches.some((l) => l.requestId === e.requestId),
+    ),
+} satisfies Record<string, Reached>;
+
+export const lines = { resultEvents, judgements, corrections } as Record<
   string,
   Record<string, Reached>
 >;

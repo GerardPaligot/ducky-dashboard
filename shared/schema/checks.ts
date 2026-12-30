@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
+import { sentRows } from "./proofs.ts";
 
 // The final check of a pull request, at the end of a workflow.
 
@@ -59,6 +60,9 @@ export type Target = z.infer<typeof target>;
 // that a list with an error never holds back a merge.
 const findings = z.unknown().optional();
 
+// The list of the success criteria, complete. Ducky keeps it apart from the check.
+const proof = sentRows.optional();
+
 // What the agent of a check sends to Ducky, once.
 export const verdict = z.discriminatedUnion("answer", [
   z.strictObject({
@@ -69,6 +73,7 @@ export const verdict = z.discriminatedUnion("answer", [
     // What only the owner can check, after the merge.
     toTry: words.optional(),
     findings,
+    proof,
   }),
   z.strictObject({
     answer: z.literal("back"),
@@ -80,6 +85,7 @@ export const verdict = z.discriminatedUnion("answer", [
     // still matters.
     question: words.optional(),
     findings,
+    proof,
   }),
   z.strictObject({
     answer: z.literal("ask"),
@@ -91,6 +97,7 @@ export const verdict = z.discriminatedUnion("answer", [
     decisions,
     toTry: words.optional(),
     findings,
+    proof,
   }),
   // A proof is missing. The work comes back to another check after it.
   z.strictObject({
@@ -103,6 +110,7 @@ export const verdict = z.discriminatedUnion("answer", [
     reason: words,
     decisions,
     findings,
+    proof,
   }),
 ]);
 

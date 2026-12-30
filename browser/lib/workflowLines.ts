@@ -1,11 +1,12 @@
 import { codeName } from "../../services/index.ts";
-import { choiceOf } from "../../shared/blocked.ts";
+import { chiefOf, choiceOf } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import { learnerOf } from "../../shared/lessons.ts";
 import { limitsOf } from "../../shared/limits.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
+import { chooserNames } from "../../shared/reviewer-choice.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -33,6 +34,7 @@ import {
 import { authorName } from "../../shared/workflows-words.ts";
 import { answererIn, answererNames } from "./blocked.ts";
 import { compassLineOf, compassTitle } from "./compass.ts";
+import { gardenLineOf, gardenTitle } from "./garden.ts";
 import { writerOf } from "./lessons.ts";
 import { counted } from "./results.ts";
 
@@ -51,6 +53,7 @@ export type WorkflowLineId =
   | "conflicts"
   | "blocked"
   | "lessons"
+  | "garden"
   | "compass";
 
 export type WorkflowLine = {
@@ -97,6 +100,11 @@ export function setupOf(
     ...{ bots, inTeam, reviewers, saved, stays },
     inDucky: stays || place.in === "ducky",
     corrects: place.corrects ?? "all",
+    // Without a Chief of Staff, all of them start. Each project that follows My team has its own.
+    chooses:
+      inTeam || chiefOf(data.bots, sourceId, saved.final)
+        ? (place.chooses ?? "all")
+        : "all",
     most: limitsOf(data.limits, sourceId).reviewers,
     // A bot that was deleted or got another kind leaves its step.
     workflow: {
@@ -250,7 +258,12 @@ export function workflowLines(
     design(),
     code(),
     ...(inDucky || stays ? [] : [pull]),
-    step("review"),
+    step("review", {
+      ...(setup.chooses === "lead" &&
+        reviewers.length > 1 && {
+          only: `that the ${chooserNames.lead} chooses`,
+        }),
+    }),
     fix(),
     ...(inDucky && !stays ? [pull] : []),
     step("final"),
@@ -263,9 +276,23 @@ export function workflowLines(
     anyTime: [
       ...(workflow.on ? anyTime : anyTime.map(off)),
       // The switch of the workflow does not stop it.
-      ...(stays ? [] : [lessons(project, data), compass(project, data)]),
+      ...(stays
+        ? []
+        : [
+            lessons(project, data),
+            garden(project, data),
+            compass(project, data),
+          ]),
     ],
   };
+}
+
+// How far the cleanups of the Gardener are.
+function garden(project: DuckyProject, data: Snapshot): WorkflowLine {
+  const line = { id: "garden", title: gardenTitle } as const;
+  return project.sourceId === teamId
+    ? { ...line, mark: "on", says: inEach }
+    : { ...line, ...gardenLineOf(project, data) };
 }
 
 // How far the principles and the goals are.

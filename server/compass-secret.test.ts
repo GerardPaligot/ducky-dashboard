@@ -61,6 +61,8 @@ test("What Ducky keeps aside is in no prompt, message or answer before a test", 
   );
   const kept = all.filter((c) => c.use === "kept");
   assert.ok(kept.length >= 5);
+  // Those are also corrections for the one that learns.
+  assert.ok(kept.some((c) => !c.click));
   const secrets = kept.flatMap(({ asked, click, said }) => [
     /\w+(?= fine)/.exec(asked)![0],
     ...(click ? [] : [/(vermilion\d+|turquoise)/.exec(said)![0]]),
@@ -94,6 +96,7 @@ test("What Ducky keeps aside is in no prompt, message or answer before a test", 
   const learner = g.state.started.at(-1)!.prompt;
   assert.ok(learner.includes(lessonPath));
   await read(keyOf(learner), lessonPath);
+  assert.match(seen.at(-1)!, /"corrections":\[\{[^\]]*Never vermilion/);
   // Another task, with its conversation and its final check.
   Object.assign(g.state, { pull: undefined, pullState: "OPEN" });
   const second = await g.launch(g.approved({ taskId: "example/app#2" }));

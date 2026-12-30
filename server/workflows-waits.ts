@@ -77,7 +77,14 @@ export function limitWait(
   const own = launches();
   // The Chief of Staff looks at the question of this one, so it does not wait for the owner.
   const looked = isLooked(run) ? openBlock(run)!.block.agentId : undefined;
-  if (own.some((a) => a.waitsForYou && agentIdOf(a) !== looked))
+  // Nobody waits for its answer about the reviewers for more than 5 minutes.
+  const choices = new Set(run.choices?.map((c) => c.id));
+  if (
+    own.some(
+      (a) =>
+        a.waitsForYou && agentIdOf(a) !== looked && !choices.has(a.requestId),
+    )
+  )
     return { next };
   const before = waitsAt(run, next.step);
   const what = waitsFor(next, facts, before?.for);

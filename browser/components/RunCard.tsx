@@ -26,6 +26,7 @@ import { AgentAnswer } from "./BlockedAgents.tsx";
 import { BotTag, useBotOf } from "./BotTag.tsx";
 import { FinalAnswer, ToTry } from "./FinalChecks.tsx";
 import { MergeButton, MergeNote } from "./Merge.tsx";
+import { ProofResult } from "./ProofList.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
@@ -89,6 +90,7 @@ function Asked(props: Props) {
         {...{ run, source, change, changed, write }}
         draft={written[0]}
         seeFinding={see("comments")}
+        seeProof={see("proof")}
       />
     );
   if (state.kind === "stopped") return <Stopped {...props} />;
@@ -165,10 +167,12 @@ function Ready({ change, run, source, see, subject }: Props) {
   const comments = see("comments");
   const found = state.kind === "ready" && !!state.open;
   const unsent = pr ? undefined : agents.find(canPublish);
+  const proof = <ProofResult proof={run.proof} see={see("proof")} />;
   if (run.local?.stays)
     return (
       <>
         <FinishedWork run={run} />
+        {proof}
         <div className="now-buttons">
           <DoneButton run={run} change={change} main />
           <TakeWork run={run} />
@@ -183,6 +187,7 @@ function Ready({ change, run, source, see, subject }: Props) {
   return (
     <>
       {pr && <MergeNote pr={pr} />}
+      {proof}
       <div className="now-buttons">
         {unsent && <Publish agent={unsent} data={view} source={source} main />}
         {pr && <MergeButton pr={pr} source={source} main />}
