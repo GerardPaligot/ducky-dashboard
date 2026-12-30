@@ -113,14 +113,43 @@ await proveDemo(async (demo) => {
 
 // The step of a plan says it before its agent starts.
 await proveDemo(async (demo) => {
-  const { dialog, openLine } = demo;
-  await visitIn(demo)("projects/plants/tasks/example%2Fplants%2384");
-  await openLine("Plan");
+  const { page, map, tabs, dialog, button, openLine } = demo;
+  const visit = visitIn(demo);
+  const planOf = async (number) => {
+    await visit("projects/plants/tasks/example%2Fplants%23" + number);
+    await openLine("Plan");
+    await dialog.getByText(/^Step \d+ of \d+$/).waitFor();
+  };
+  await planOf(84);
   const says = dialog.getByText(
     "The Chief of Staff can leave out reviewers that the change does not need.",
   );
   await says.waitFor();
   await areaViewsOf(demo)("plan-step", dialog, says);
+  // This one was approved with all of them, and the other one already works.
+  for (const number of [78, 83]) {
+    await planOf(number);
+    assert.equal(await says.count(), 0, String(number));
+  }
+  // Once the Chief of Staff is deleted, neither the card nor the closed line names it.
+  await visit("projects/plants/workflow");
+  const review = workflowIn(page).line("Review");
+  const only = review.summary.getByText("that the Chief of Staff chooses");
+  await only.waitFor();
+  await tabs.getByText("Team").click();
+  await map.locator(".row.bot").filter({ hasText: "Chief of Staff" }).click();
+  await button("Delete").click();
+  await button("Delete bot").click();
+  await dialog.waitFor({ state: "detached" });
+  await tabs.getByText("Workflow").click();
+  await review.summary.waitFor();
+  assert.equal(await only.count(), 0);
+  await page.evaluate(() => {
+    location.hash = "projects/plants/tasks/example%2Fplants%2384";
+  });
+  await openLine("Plan");
+  await dialog.getByText(/^Step \d+ of \d+$/).waitFor();
+  assert.equal(await says.count(), 0);
 });
 
 // The form of one task. Only a click on a reviewer makes it a wish of the owner.

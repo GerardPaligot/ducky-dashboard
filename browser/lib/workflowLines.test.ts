@@ -297,6 +297,16 @@ test("My team leaves some choices to each project", () => {
     },
   );
   assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
+  // Without a Chief of Staff here, a project that follows can still have its own.
+  const place = { in: "github", summary: true, chooses: "lead" } as const;
+  const review = linesOf(
+    { ...full, sourceId: teamId, final: undefined },
+    {
+      ...{ bots: own.filter((b) => b.kind !== "chief"), of: myTeam },
+      workflows: { places: [{ sourceId: teamId, ...place }] },
+    },
+  ).line("review");
+  assert.equal(review.only, "that the Chief of Staff chooses");
 });
 
 test("the rules from the reviews say how far they are", () => {

@@ -303,6 +303,7 @@ export const roadmaps: ShownRoadmap[] = [
       pull: { number: opened.number, url: opened.url },
     }),
     step("weather", weather, botanist, "The rain rule needs the weather.", {
+      chooses: "lead",
       after: [{ step: "water", until: "merged" }],
       state: { kind: "working" },
     }),
