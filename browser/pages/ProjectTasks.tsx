@@ -5,6 +5,7 @@ import {
   Lightbulb,
 } from "lucide-react";
 import { useState } from "react";
+import { OutsideLabel } from "../components/Outside.tsx";
 import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskColumns, TaskPulls, TaskRow } from "../components/TaskRow.tsx";
 import { TaskState } from "../components/TaskState.tsx";
@@ -153,7 +154,11 @@ export function ProjectTasks({
               <TaskState task={task} data={data} />
               {under && <small>Under {parent.title}</small>}
               {!task.completed && task.due && <small>Due {task.due}</small>}
-              {task.author && <small>Opened by {task.author}</small>}
+              {task.author && (
+                <small>
+                  <OutsideLabel task={task} row />
+                </small>
+              )}
               {spent && <small>{mergedText(spent.cost)}</small>}
             </TaskRow>
           );

@@ -435,7 +435,7 @@ export function createWorkflows(
         return decision.step === "review"
           ? reviewHere(round)
           : decision.step === "update"
-            ? updates.send(round, decision)
+            ? updates.sendUpdate(round, decision)
             : fixHere(round, decision);
       case "stack": {
         const next = await stacks.act(round, decision);

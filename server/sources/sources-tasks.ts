@@ -122,6 +122,8 @@ export function createTaskReads(reads: Reads) {
     // Where to look for a task that the list of its project does not hold.
     tasks?: TaskSource,
   ) => readsFor(id).detail(id, { repository, tasks });
+  // Who wrote it, and its text as it is now.
+  const readOrigin = async (id: string) => readsFor(id).origin(id);
   // `fresh` is for a decision that must not rest on an old answer.
   function readTaskState(id: string, fresh = false) {
     if (fresh) taskStates.forget(id);
@@ -216,6 +218,7 @@ export function createTaskReads(reads: Reads) {
   return {
     completing,
     forgetTasks,
+    readOrigin,
     readTaskDetail,
     readTaskPRs,
     readTaskState,

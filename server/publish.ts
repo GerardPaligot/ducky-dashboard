@@ -489,6 +489,7 @@ export async function publish(
           await check();
           pass();
         },
+        { none: "it only sends work that is done" },
       );
       const confirmed: Publication = { ...record, status: "started" };
       projects.savePublication(confirmed);

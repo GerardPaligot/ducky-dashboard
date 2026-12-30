@@ -413,3 +413,23 @@ test("What an agent left on a pull request is said once, also when its project l
   assert.deepEqual(titles(groups.flatMap((g) => g.items)), ["Change 1"]);
   assert.deepEqual(titles(outside), ["Task free", "Change 2"]);
 });
+
+test("a task of somebody else that waits for the confirmation is in its project", () => {
+  const task = { ...{ id: "example/app#7", title: "Add a clock", url: "" } };
+  const { id: taskId, title } = task;
+  const data = world(
+    { app: { tasks: [{ ...task, author: "eve", outside: {} }] } },
+    {
+      outside: {
+        confirmed: [],
+        asked: [{ taskId, title, author: "eve", at }],
+      },
+    },
+  );
+  const { count, groups } = needs(data);
+  assert.equal(count, 1);
+  assert.deepEqual(
+    groups.flatMap((g) => g.items.map((i) => i.reason)),
+    ["Confirm its text"],
+  );
+});

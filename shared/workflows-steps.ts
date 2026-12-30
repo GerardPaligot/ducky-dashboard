@@ -165,6 +165,8 @@ function promptWithBlanks(
         ...{ number: unknown.prNumber, title: "", url, branch },
         remote: hasCode(project) ? nameBlanks.remote : undefined,
         ...{ baseRefName: base, headRefOid: unknown.revision },
+        // A workflow only goes on with a pull request of the same repository.
+        isCrossRepository: false,
         review: "unknown" as const,
       },
     ],

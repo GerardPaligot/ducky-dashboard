@@ -150,6 +150,7 @@ function Launch(draft: Draft) {
             launching.mutate({ request, build, ...choices });
         }}
         cancel={close}
+        confirmed={launching.reset}
       />
       {error && (
         <p role="alert" className="failed">

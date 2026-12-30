@@ -122,7 +122,7 @@ function overview(): Snapshot {
     held: projects.map((p) =>
       heldBy(p.id, view(p), {
         ...{ completions: data.completions, designs, prs, tasks },
-        workflows: data.workflows,
+        ...{ outside: data.outside, workflows: data.workflows },
       }),
     ),
     workflows: {

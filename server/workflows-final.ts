@@ -371,7 +371,7 @@ export function createFinal(
         run.pull!.url,
         check,
         {
-          ...{ mergedAt, stopped },
+          ...{ taskId: run.taskId, mergedAt, stopped },
           onlyYou: () => whyOnlyYou(run, check, repository),
           guarded: () => [
             ...checks.mergingOf(sourceId).guarded,

@@ -1,0 +1,35 @@
+.outside-label b {
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.outside-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+}
+.outside-notice p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.popup .outside-text pre {
+  max-height: 50vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.outside-text .added {
+  color: var(--green);
+}
+.outside-text .removed {
+  color: var(--red);
+}
