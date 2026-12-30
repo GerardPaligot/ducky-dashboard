@@ -46,6 +46,8 @@ test("Each start of an agent and each message to one is known here", () => {
     // of a tool gets another name, never a line in this table.
     {
       "server/chats.ts": { launchIn: 1, send: 1 },
+      // Between the check and the raw tool: it hands over each key as a file.
+      "server/keys.ts": one,
       "server/launch-start.ts": one,
       // On the raw tool, after the check.
       "server/outside.ts": one,
