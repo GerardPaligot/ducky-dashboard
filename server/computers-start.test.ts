@@ -1,7 +1,10 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { reviewPath } from "../shared/local.ts";
 import { farWorld } from "./computers/world.fixture.ts";
+import { ask, keyOf } from "./final.fixture.ts";
 
 // A start on another computer.
 
@@ -28,6 +31,29 @@ for (const tool of ["paseo", "orca"] as const)
     assert.equal(review.requestId, request.workflow!.review![0].requestId);
     assert.deepEqual([f.w.state.started, f.w.state.sent], [[], []]);
   });
+
+test("A reviewer there reads that the work stays on its own computer", async (t) => {
+  const f = await farWorld(t);
+  f.w.state.inDucky = inDucky;
+  const request = await f.start(f.onIt());
+  f.write(request);
+  await f.w.observe();
+  f.w.pass(1);
+  f.write(request);
+  await f.w.observe();
+  await f.w.observe();
+  // As in a project without a code service.
+  f.w.sql(
+    "UPDATE workflowRuns SET record = json_set(record, '$.next.local.stays', json('true')) WHERE id = ?",
+    request.requestId,
+  );
+  // Its key is only in a file there.
+  const [, file] = /-H "@([^"]+)"/.exec(f.state.started[1].prompt)!;
+  const key = keyOf(readFileSync(f.there.path(file), "utf8").trim() + '"');
+  const { body, status } = await ask(f.w, undefined, key, reviewPath);
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.pullRequest, "None. This work stays on this computer.");
+});
 
 test("A start goes to the computer that its form says, also when the project runs on another one", async (t) => {
   const f = await farWorld(t);
