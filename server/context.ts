@@ -31,6 +31,8 @@ import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
+import { createKeyCleaner } from "./keys-end.ts";
+import { openKeyFiles } from "./keys.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -101,8 +103,10 @@ export function createContext(
       ?.services.code.base;
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
-  // The same for each tool. Everything here gets the guarded one, so nothing starts an agent
-  // on a text from outside that the owner did not confirm.
+  // Two guards are around each tool. The outer one lets nothing start an agent on a text from
+  // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
+  // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
+  const keyFiles = openKeyFiles(given.dbPath);
   const guardedTools = new WeakMap<object, GuardedTool>();
   const services: Services = Object.create(given, {
     git: {
@@ -117,7 +121,8 @@ export function createContext(
       get: () =>
         given.orchestrators.map((tool) => {
           const known =
-            guardedTools.get(tool) ?? outside.guard(tool as Orchestrator);
+            guardedTools.get(tool) ??
+            outside.guard(keyFiles.guard(tool as Orchestrator));
           guardedTools.set(tool, known);
           return known;
         }),
@@ -546,6 +551,8 @@ export function createContext(
     services,
     publicOrigin,
     csrf,
+    keyFiles,
+    removeEndedKeys: createKeyCleaner(),
     directory,
     everyTool,
     followServices,
@@ -619,6 +626,7 @@ export function createContext(
       costEngine.close();
       resultEngine.close();
       void overlaps.close();
+      keyFiles.close();
       stores.close();
     },
   };

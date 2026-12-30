@@ -36,6 +36,7 @@ import {
 } from "./orchestrators/index.ts";
 import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
+import { reading } from "./keys.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { type createGitHubLimits } from "../services/github/limits.ts";
@@ -429,7 +430,7 @@ export async function world(
   const services: Services = {
     ...fakeServices,
     dbPath: join(folder("db"), "ducky.sqlite"),
-    orchestrators: [create("paseo"), create("orca")],
+    orchestrators: [create("paseo"), create("orca")].map(reading),
     readOutcomes: (_, wanted) =>
       new Map(
         wanted.map((item) => {

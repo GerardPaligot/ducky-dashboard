@@ -6,6 +6,9 @@ import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";
 import { known, record } from "./reuse.mjs";
 import { mark, say } from "./say.mjs";
+import { endWithStarter } from "./starter.mjs";
+
+endWithStarter();
 
 // One name on each line, so that two branches can each add one.
 // prettier-ignore
@@ -64,6 +67,8 @@ if (everything) {
 }
 
 const failed = [];
+// The tests reached the time limit of a full run, which says nothing of the files.
+let late = false;
 // From the end of the output of the tests, where Node repeats each failure.
 const failure = /test at (.+):\d+:\d+\n✖ (.+) \([\d.]+ms\)/gm;
 const failedTests = [];
@@ -83,16 +88,28 @@ await Promise.all(
         const more = name === "test" ? [...options, ...tests] : [];
         const args = ["run", "--silent", name];
         if (more.length) args.push("--", ...more);
-        const check = execFile("npm", args, (error, stdout, stderr) => {
-          console.log((error ? "FAIL " : "ok   ") + name);
-          if (error) {
-            failed.push(name);
-            console.log((stdout + stderr).trim().slice(-6000));
-            for (const [, file, test] of stdout.matchAll(failure))
-              failedTests.push(`Failed test: ${file} · ${test}`);
-          }
-          resolve();
-        });
+        // It ends when this process was killed.
+        const env = { ...process.env, DUCKY_CHECK: process.pid };
+        const check = execFile(
+          "npm",
+          args,
+          { env },
+          (error, stdout, stderr) => {
+            if (name === "test" && error?.code === 124) {
+              late = true;
+              console.log("STOP test");
+              return resolve();
+            }
+            console.log((error ? "FAIL " : "ok   ") + name);
+            if (error) {
+              failed.push(name);
+              console.log((stdout + stderr).trim().slice(-6000));
+              for (const [, file, test] of stdout.matchAll(failure))
+                failedTests.push(`Failed test: ${file} · ${test}`);
+            }
+            resolve();
+          },
+        );
         running.push(check);
         createInterface({ input: check.stdout }).on("line", (line) => {
           if (line.startsWith(mark)) console.log(line);
@@ -100,7 +117,12 @@ await Promise.all(
       }),
   ),
 );
-remember?.(stopped ? "stopped" : failed.length ? "failed" : "passed");
+const result = failed.length ? "failed" : late ? "stopped" : "passed";
+remember?.(stopped ? "stopped" : result);
+if (late) {
+  process.exitCode = 124;
+  console.log("Stopped: test");
+}
 if (failed.length) {
   process.exitCode = 1;
   // The output above can miss some. A release keeps these lines.

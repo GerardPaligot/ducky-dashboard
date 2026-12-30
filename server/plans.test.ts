@@ -1325,5 +1325,5 @@ test("Only an agent without a bot can still just follow instructions", async (t)
   assert.match(empty.body.error, /Enter instructions/);
   assert.equal(w.state.started.length, 0);
   assert.equal((await launch({ instructions: "Count." })).status, 200);
-  assert.match(w.state.started[0].prompt, /Count\.$/);
+  assert.match(unfilled(w.state.started[0].prompt), /Count\.$/);
 });
