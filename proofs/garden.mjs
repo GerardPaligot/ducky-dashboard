@@ -172,10 +172,11 @@ await proveDemo(async (demo) => {
   await area("corrections", map, corrections);
 });
 
-// The same on a phone, up to the form.
+// The same on a phone, up to the form, and with the keyboard too.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, fits, narrow, shot } = demo;
-  const { asked, card, corrections, inCard, openCard } = parts(demo);
+  const { asked, card, corrections, enter } = parts(demo);
+  const { focused, inCard, openCard } = parts(demo);
   await narrow();
   await page.evaluate(() => {
     location.hash = "projects/plants";
@@ -185,7 +186,7 @@ await proveDemo(async (demo) => {
   await openCard();
   assert(await fits(card));
   await shot("phone-card");
-  await inCard("Accept cleanup 2").click();
+  await enter(inCard("Accept cleanup 2"));
   await dialog
     .getByRole("heading", { name: "Do an accepted cleanup" })
     .waitFor();
@@ -206,6 +207,14 @@ await proveDemo(async (demo) => {
   await corrections.scrollIntoViewIfNeeded();
   assert(await fits(dialog));
   await shot("phone-task");
+  const never = corrections.getByRole("button", { name: "Never again" });
+  for (const pressed of [true, false]) {
+    await enter(never);
+    await never.and(page.locator(`[aria-pressed=${pressed}]`)).waitFor();
+    await focused(never);
+    for (const part of [dialog, corrections, never]) assert(await fits(part));
+    await shot("phone-never-" + (pressed ? "on" : "off"));
+  }
 });
 
 // What Ducky cannot read says so where the owner decides, and one click reads it again.
