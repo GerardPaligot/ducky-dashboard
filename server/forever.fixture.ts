@@ -513,6 +513,11 @@ export const services = strict<Services>("services", {
     return { pushed: true };
   },
   settleMerge: () => {},
+  // Everybody who writes a task here is in the project.
+  whyClick: async () => {
+    codeDown();
+    return undefined;
+  },
   whyRefused: () => undefined,
   mergePull: async () => {
     codeDown();

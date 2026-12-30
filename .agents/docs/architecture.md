@@ -92,6 +92,7 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | ------------------------ | ------------------------------------------------------- |
 | `completions.ts`         | The end of a task without a pull request, and its check |
 | `-shown.ts`              | What the pages get of it                                |
+| `-yours.ts`              | Why the owner completes the task, and not Ducky         |
 
 `server/ideas.ts` has what only the [evaluation of an idea](flows/completions.md#the-evaluation-of-an-idea) adds to it.
 

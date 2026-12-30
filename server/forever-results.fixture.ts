@@ -137,6 +137,8 @@ const services = strict<Services>("services", {
       set({ comments: [...now().comments, body] });
       return link(now().comments.length - 1);
     }),
+  // Somebody in the project wrote it.
+  whyClick: async () => answers(() => undefined),
   closeTask: async () =>
     answers(() => set({ issue: { ...now().issue, open: false } })),
   settleClosing: () => {},

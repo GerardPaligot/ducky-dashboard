@@ -69,7 +69,6 @@ import {
 import { type Planning } from "./launch-planning.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
-import { askWhyClick } from "./merge.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -78,6 +77,7 @@ import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { readTitles } from "./titles.ts";
 import { createBusy } from "./completions-busy.ts";
+import { callsSomebody, createYours } from "./completions-yours.ts";
 import {
   agentHours,
   heldSince,
@@ -120,9 +120,6 @@ const askedEvery = 5 * 60_000;
 
 // How long Ducky tries to complete an issue when the code service does not answer.
 const triesFor = 60 * 60_000;
-
-const callsSomebody =
-  "The result has a mention or a command, which can call somebody or start a bot.";
 
 // Whether only the owner, or newer work, can move it.
 const rests = (value: Completion) =>
@@ -484,6 +481,7 @@ export function createCompletions(
   }
 
   const { others, whyBusy } = createBusy({ recent, services, stores });
+  const whyYours = createYours({ mergesFor, recent, services, stores });
 
   // The click that decided the end, and not the check.
   const clicked = ({ events }: Completion) => {
@@ -746,55 +744,6 @@ export function createCompletions(
         },
         dismissed: true,
       });
-  }
-
-  // Why Ducky does not complete it by itself. Undefined when it can.
-  async function whyYours(
-    value: Completion,
-    judged: Event<"judged">,
-    project: DuckyProject,
-  ): Promise<{ asks: string } | { wait: string } | undefined> {
-    const { repository, sourceId } = project;
-    const found = (why: string) => ({
-      asks: `The check says that the result is complete: ${judged.reason} ${why}`,
-    });
-    const { completes, name, own } = tasksOf(value.taskId);
-    if (own) return found("Read it, then choose Done.");
-    if (!completes)
-      return found(
-        `Ducky never writes in ${name}, so complete the task there.`,
-      );
-    if (!mergesFor(sourceId, judged.at))
-      return found("You complete the tasks of this project.");
-    try {
-      if (await askWhyClick(services, [value.taskId]))
-        return found(
-          "Somebody who is not in the project wrote this task, so you complete it yourself.",
-        );
-    } catch {
-      return { wait: "Ducky could not read who wrote this task." };
-    }
-    const { result } = resultOf(value)!;
-    let titles: string[];
-    try {
-      titles = await readTitles(services, stores, recent, project);
-    } catch {
-      return { wait: `Ducky cannot check ${tasksIn(project.tasks).name}.` };
-    }
-    const leak = leakOf(result, [], titles);
-    if (leak)
-      return {
-        asks: `The result has ${leak}, so Ducky does not publish it. Change the comment, then complete the task.`,
-      };
-    // A text of somebody else can be in it, and it would come from the account of the owner.
-    if (!isWritten(value) && callsOut(result))
-      return found(`${callsSomebody} Read the comment first.`);
-    const commenter = await services
-      .readCommenter(repository)
-      .catch(() => undefined);
-    if (!commenter) return { wait: noCode };
-    if (commenter.audience === "public")
-      return found("This repository is public, so you read the comment first.");
   }
 
   // Reads the issue again, then writes the comment and closes it. Each write is looked for
