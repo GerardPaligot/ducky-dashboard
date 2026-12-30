@@ -29,8 +29,6 @@ import { type Tools } from "../storage/tools.ts";
 import { createMemory, remember, type Memory } from "./memory.ts";
 import { type FoundTool } from "./tools.ts";
 
-export { NotStarted };
-
 export const execute = promisify(execFile);
 
 export const options = {

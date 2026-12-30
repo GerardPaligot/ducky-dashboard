@@ -15,7 +15,7 @@ import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { createDucky } from "../../server/server.ts";
 import { createPaseo } from "../paseo/server.ts";
-import { NotStarted } from "../../server/orchestrators/index.ts";
+import { NotStarted } from "../../server/refusal.ts";
 import { fixture, type Fixture } from "./server.fixture.ts";
 import { createOrca, orca } from "./server.ts";
 

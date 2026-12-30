@@ -12,10 +12,9 @@ import {
 import { toolName } from "../../shared/tool-names.ts";
 import { removeTimeout } from "../../server/git.ts";
 import { hasFormat } from "../../server/records.ts";
-import { Refusal } from "../../server/refusal.ts";
+import { NotStarted, Refusal } from "../../server/refusal.ts";
 import { type Adapter } from "../../server/sources/roles.ts";
 import {
-  NotStarted,
   createTimeout,
   execute,
   notInstalled,

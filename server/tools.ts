@@ -6,13 +6,13 @@ import {
   type ToolRef,
 } from "../shared/schema/tools.ts";
 import { goneTool, setToolNames, toolName } from "../shared/tool-names.ts";
-import { NotStarted } from "./orchestrators/index.ts";
 import {
   OpenedTerminal,
   WithoutChat,
   type FoundTool,
   type NoChat,
 } from "./orchestrators/tools.ts";
+import { NotStarted } from "./refusal.ts";
 import { type Services } from "./services.ts";
 import { type ToolList } from "./storage/tool-list.ts";
 

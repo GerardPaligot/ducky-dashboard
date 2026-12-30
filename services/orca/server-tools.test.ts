@@ -1,14 +1,12 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  NotStarted,
-  type LaunchInput,
-} from "../../server/orchestrators/index.ts";
+import { type LaunchInput } from "../../server/orchestrators/index.ts";
 import {
   OpenedTerminal,
   WithoutChat,
 } from "../../server/orchestrators/tools.ts";
+import { NotStarted } from "../../server/refusal.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { fixture } from "./server.fixture.ts";
 import { createOrca } from "./server.ts";

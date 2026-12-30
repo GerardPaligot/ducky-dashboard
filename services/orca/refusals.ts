@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NotStarted } from "../../server/orchestrators/index.ts";
+import { NotStarted } from "../../server/refusal.ts";
 import { WithoutChat, type NoChat } from "../../server/orchestrators/tools.ts";
 
 const failed = z.object({

@@ -38,7 +38,6 @@ import { type Subject } from "./launch-subject.ts";
 import { hashOf } from "./leads.ts";
 import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
 import {
-  NotStarted,
   cleanCheckout,
   defaultBranch,
   noDefaultBranch,
@@ -47,6 +46,7 @@ import {
   type SourceRef,
 } from "./orchestrators/index.ts";
 import { OpenedTerminal } from "./orchestrators/tools.ts";
+import { NotStarted } from "./refusal.ts";
 import { whyRepaired } from "./repairs.ts";
 import { silent } from "./slots.ts";
 import { hideFolder } from "./specs.ts";

@@ -7,7 +7,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import { taskServices, tasksOf } from "../index.ts";
 import { removeTimeout } from "../../server/git.ts";
-import { Refusal } from "../../server/refusal.ts";
+import { NotStarted, Refusal } from "../../server/refusal.ts";
 import { type Adapter } from "../../server/sources/roles.ts";
 import { createProviders } from "./providers.ts";
 import {
@@ -18,7 +18,6 @@ import {
   turnCompleted,
 } from "./timeline.ts";
 import {
-  NotStarted,
   createTimeout,
   execute,
   notInstalled,
