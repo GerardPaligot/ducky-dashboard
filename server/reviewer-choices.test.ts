@@ -21,7 +21,7 @@ test("The key opens nothing but its question", async (t) => {
   const key = keyOf(questions(w)[0].prompt);
   const { routes } = createDucky(w.services);
   const own =
-    /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review|talk)(\/|$)/;
+    /^\/api\/(blocked|branch|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review|talk)(\/|$)/;
   for (const { method, path } of routes) {
     if (path === choicePath) continue;
     const { status } = await ask(

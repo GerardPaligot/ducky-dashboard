@@ -10,6 +10,7 @@ import {
   merge,
   setMerger,
 } from "../../server/final.fixture.ts";
+import { chosen, naming } from "../../server/branches.fixture.ts";
 import { memory } from "../../server/repositories.fixture.ts";
 import {
   automatic,
@@ -135,4 +136,37 @@ test("A service that does not answer is a notice, and never an empty list", asyn
   const seen = await w.read();
   assert.equal(seen.tasks.length, 3);
   assert.match(seen.errors.sampleTasks!, /Sample/);
+});
+
+test("A bot names its branch in a service that Ducky does not know", async (t) => {
+  const hub = sampleHub();
+  const w = await world(t, automatic, "paseo", {
+    remote: "git@sample.test:example/app.git",
+    tasks: () => ({ tracker: "sample" }),
+    idOf: (number) => `${repository}/${number}`,
+    reads: createSources(hub.run),
+  });
+  const request = await w.launch(w.approved());
+  w.write(request);
+  await w.observe();
+  const { ask, key, local, prompt, push, record } = naming(
+    ...([w, request, w.state.sent.at(-1)!.prompt] as const),
+  );
+  assert.ok(key);
+  assert.match(prompt, /--from <branch>/);
+  assert.equal((await ask()).body.push, chosen);
+  push();
+  const head = memory.id(w.root, local);
+  hub.state.changes.push({
+    ...{ number: 7, title: "Change", author: owner, branch: chosen, head },
+    ...{ base: "main", state: "OPEN", ci: "passed" },
+    text: "Ends https://sample.test/example/app/tasks/1",
+  });
+  w.end(w.agent(request.requestId));
+  w.pass(1);
+  await w.observe();
+  assert.equal(await w.at(), "waiting review");
+  assert.deepEqual(record()!.pulls, [7]);
+  const [pr] = (await w.read()).prs;
+  assert.deepEqual([pr.branch, pr.remote], [local, chosen]);
 });

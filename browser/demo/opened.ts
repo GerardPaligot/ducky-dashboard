@@ -31,7 +31,7 @@ export const openPull = (
     const { number } = more;
     const pr: PR = {
       ...prs[0],
-      ...{ ...more, branch, updatedAt, taskId: undefined },
+      ...{ ...more, branch, remote: undefined, updatedAt, taskId: undefined },
       url: `https://github.com/${repository}/pull/${number}`,
       ...{ conflicts: false, mergeState: "allowed", unresolved: 0 },
     };

@@ -110,6 +110,7 @@ export const sample: Service = {
     guarded: ".sample/",
     commands: {
       account: "sample me",
+      openFrom: (branch) => `add \`--from ${branch}\` to \`sample open\``,
       defaultBranch: (repository) => `sample branch ${nameOf(repository)}`,
       conflicts: { command: "sample change NUMBER", unknown: "unknown" },
       review: (repository = "", number, commit, body) =>

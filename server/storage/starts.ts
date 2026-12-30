@@ -40,6 +40,7 @@ import {
   talks,
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
+import { takeBranches } from "./starts-branches.ts";
 import { takeLocal, takeLocalIds } from "./starts-local.ts";
 import { has, insert, liveRuns, recordOf, type Row } from "./starts-rows.ts";
 
@@ -553,6 +554,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     takeTalks(db, theirs),
     takeCompletions(db, theirs),
   ].flat();
+  takeBranches(db, theirs);
   // Of the other launches, an older release may not know the use or the project.
   const known = ownUses.filter((use) => knowsUse(format, use));
   const projects = projectsOf(db);

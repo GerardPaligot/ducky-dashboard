@@ -52,10 +52,11 @@ const launchFields = {
 export const instructionLimit = { project: 4096, global: 8192 };
 
 // One with a task that only Ducky has holds its text too, with a quote before each line. A
-// text of only empty lines is three times as long there.
+// text of only empty lines is three times as long there. `opens` is for an agent that opens its
+// pull request itself, and also gets the rules for the name of its branch.
 // `chat` has room for the longest instructions and the longest question.
 export const promptLimit = {
-  ...{ project: 9216, global: 10_240 },
+  ...{ project: 9216, opens: 11_264, global: 10_240 },
   ...{ chat: 18_432, written: 22_016 },
 };
 

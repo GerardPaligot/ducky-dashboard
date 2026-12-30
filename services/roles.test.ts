@@ -231,6 +231,8 @@ for (const words of codeServices()) {
     assert.deepEqual(words.pull.references(`Look at ${url}.`), [url]);
     assert.ok(words.pull.isIn(`Look at ${url}.`));
     assert.ok(!words.pull.isIn("Look at nothing."));
+    // Its pull request comes from the branch that was pushed, whatever its name is here.
+    assert.ok(words.commands.openFrom("fix/total").includes(" fix/total"));
   });
 
   test(`${name} gives the pull requests of a repository`, async () => {

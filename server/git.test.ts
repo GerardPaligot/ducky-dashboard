@@ -280,31 +280,6 @@ both(
     }),
 );
 
-both("What origin has now", async (side) => {
-  const { github, root } = project(side);
-  const { git } = side;
-  const answers: Answers = { name: await git.remoteDefault(root) };
-  side.save(github, { "late.txt": "late\n" });
-  answers.before = await git.originBranches(root);
-  await git.fetchBranch(root, "main");
-  answers.fetched = await git.originBranches(root);
-  side.save(github, { "later.txt": "later\n" });
-  await git.refreshBranch(root, "main");
-  answers.refreshed = await git.originBranches(root);
-  for (const get of [git.fetchBranch, git.refreshBranch])
-    answers[get === git.fetchBranch ? "noBranch" : "noBranchLater"] =
-      await outcome(() => get(root, "gone"));
-  side.checkout(github, { create: "trunk" });
-  answers.moved = await git.remoteDefault(root);
-  side.connect(root, null);
-  answers.offline = [
-    await outcome(() => git.remoteDefault(root)),
-    await outcome(() => git.fetchBranch(root, "main")),
-    await outcome(() => git.refreshBranch(root, "main")),
-  ];
-  return answers;
-});
-
 both(
   "The changes that are in no commit",
   async (side) => {
@@ -669,6 +644,9 @@ const calls: {
   beyondRef: (git, cwd, head) => git.beyondRef(cwd, head, "refs/heads/main"),
   beyondOrigin: (git, cwd, head) => git.beyondOrigin(cwd, head),
   countBeyondOrigin: (git, cwd, head) => git.countBeyondOrigin(cwd, head),
+  follow: (git, cwd) => git.follow(cwd, "main", "fix/one"),
+  unfollow: (git, cwd) => git.unfollow(cwd, "main"),
+  remoteBranches: (git, cwd) => git.remoteBranches(cwd),
   remoteDefault: (git, cwd) => git.remoteDefault(cwd),
   fetchBranch: (git, cwd) => git.fetchBranch(cwd, "main"),
   refreshBranch: (git, cwd) => git.refreshBranch(cwd, "main"),

@@ -9,6 +9,7 @@ import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
+import { shownName } from "./branches.ts";
 import { chat } from "./chats.ts";
 import { shownCompletion } from "./completions.ts";
 import { shownGoal } from "./goals.ts";
@@ -115,6 +116,8 @@ export const snapshot = z.object({
       list: z.array(plan),
     })
     .optional(),
+  // The branches with another name on the code service, or whose names were refused.
+  names: z.array(shownName).optional(),
   projects: z.array(linkedProject).optional(),
   prs: z.array(pr),
   // When the pull requests of a project were read. Only when this is long ago, because

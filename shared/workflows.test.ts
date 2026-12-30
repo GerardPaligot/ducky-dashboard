@@ -40,6 +40,7 @@ import {
   canFollow,
   canShare,
   fillBlanks,
+  fillBranch,
   stepsAfter,
 } from "./workflows-steps.ts";
 import { runLabel, stepState } from "./workflows-words.ts";
@@ -87,6 +88,10 @@ const steps = (workflow: Workflow, bots = [reviewer, fixer, solver]) =>
     comments: { account: "robot", audience: "public" },
   });
 
+// Both names are the same without a rule of the project.
+const named = (prompt: string) =>
+  fillBranch(prompt, request.requestId, launchBranch(request.requestId));
+
 test("Each step has the prompt of its launch, with only the unknown left blank", () => {
   const pr = {
     ...{
@@ -113,7 +118,7 @@ test("Each step has the prompt of its launch, with only the unknown left blank",
     for (const { prompt, ...step } of [next.review![0], next.fix!]) {
       assert.doesNotMatch(prompt, /90000000000\d|0{40}/);
       assert.equal(
-        fillBlanks(prompt, { ...known, findings: [5, 6] }),
+        named(fillBlanks(prompt, { ...known, findings: [5, 6] })),
         launchPrompt({ ...step, ...known }, data, step.profile === "reviewer"),
       );
     }
@@ -176,7 +181,7 @@ test("A fix of conflicts has one prompt for each time that it can start", () => 
     ).conflicts!;
     assert.deepEqual(requestIds, ids.conflicts);
     assert.equal(
-      fillBlanks(prompt, known),
+      named(fillBlanks(prompt, known)),
       launchPrompt(
         {
           ...{ ...step, ...known, requestId: requestIds[0] },

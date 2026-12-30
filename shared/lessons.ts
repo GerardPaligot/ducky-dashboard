@@ -2,6 +2,7 @@ import { codeOf, privateNames, taskServices } from "../services/index.ts";
 // What an agent learns from the comments of the reviewers: what it is told, what a
 // proposal can hold, and what follows from the answer of the owner.
 import { botsOf } from "./bots.ts";
+import { nameRule } from "./branches.ts";
 import { afterPush } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
 import { hasUse } from "./schema/kinds.ts";
@@ -79,6 +80,10 @@ const plainOf = (value: string) =>
 
 export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
+// How the tokens of some services begin.
+const tokenStart =
+  /\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|AIza)[\w-]{12,}/;
+
 const copied = 6;
 
 // One or two words, such as "Use tabs", are also normal ones in a rule.
@@ -100,14 +105,19 @@ export function copiesWords(value: string, said: string) {
 }
 
 const secrets = [
-  /\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|AIza)[\w-]{12,}/,
+  tokenStart,
   /\bhooks\.slack(?:-gov)?\.com\/[a-z]+\/[\w/]{12,}/i,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\beyJ[\w-]{10,}\.[\w-]{10,}/,
   /\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'`]?[^\s"'`]{8,}/i,
-  // A long random word. A name in the code rarely has digits all over it.
-  /(?=[\w+/=-]*\d[\w+/=-]*\d[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+=-]{32,}/i,
 ];
+
+// A long random word. A name in the code rarely has digits all over it.
+const randomWord =
+  /(?=[\w+/=-]*\d[\w+/=-]*\d[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+=-]{32,}/i;
+
+// A secret that its form gives away.
+export const hasSecret = (value: string) => secrets.some((s) => s.test(value));
 
 // What a rule can never hold, because its pull request shows it to everybody who can read
 // the repository. `titles` are those of private tasks.
@@ -118,7 +128,7 @@ export function leakIn(value: string, titles: string[] = []) {
   // A commit is a whole word, and has letters too.
   const words = value.replace(/\b(?=\d*[a-f])[\da-f]{7,40}\b/gi, "");
   if (hidden.some((s) => s.private!.id.test(words))) return "the ID of a task";
-  if (secrets.some((secret) => secret.test(value)))
+  if (hasSecret(value) || randomWord.test(value))
     return "something that looks like a secret";
   if (
     /(?:^|[^\w~])~\/|(?:^|[^\w.*)\]}])\/(?:Users|home|root|private|var|tmp|opt|etc|Volumes)\/|(?:^|[^\w])[A-Za-z]:\\/.test(
@@ -244,8 +254,9 @@ export const publishing = (
   lists: string,
   reports: string,
 ) => [
-  `This is explicit permission for one thing on ${codeOf(repository).name}: push the branch of this worktree to origin and open one pull request against the default branch, ready for review. Never push to another branch, never force push, and never merge. It replaces every other instruction not to publish.`,
-  `Before the push, check that this branch is \`${branch}\`, or that name with a number that your tool added, that origin fetches from and pushes to ${repository}, and that no open pull request has that branch. Run the checks of the project. If one fails or cannot run, push nothing and report it.`,
+  `This is explicit permission for one thing on ${codeOf(repository).name}: push the branch of this worktree to origin, under the one name that the rules below give, and open one pull request from it against the default branch, ready for review. Never push to another branch, never force push, and never merge. It replaces every other instruction not to publish.`,
+  `Before the push, check that this branch is \`${branch}\`, or that name with a number that your tool added, that origin fetches from and pushes to ${repository}, and that no open pull request has the branch that you push to. Run the checks of the project. If one fails or cannot run, push nothing and report it.`,
+  nameRule(repository),
   `The description of the pull request ${lists}, without a secret, a path of this computer, or anything from a task in ${privateNames()}.`,
   afterPush(repository),
   `Do not comment, request a reviewer or change another service. Report ${reports}, the pushed commit and the link of the pull request, or what stopped you.`,

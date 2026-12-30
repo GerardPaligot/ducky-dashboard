@@ -4,7 +4,12 @@ import { id, resourceId, text } from "./basics.ts";
 // The work of an agent that the code service does not have.
 export const unsent = z.object({
   repository: text,
+  // On this Mac.
   branch: text,
+  // On the code service, only when it differs.
+  remote: text.optional(),
+  // Its bot can still choose that name, so its prompt says how.
+  asks: z.literal(true).optional(),
   // The default branch.
   base: text,
   files: z.number(),

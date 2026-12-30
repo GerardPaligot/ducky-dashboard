@@ -115,6 +115,10 @@ function Details({
   const facts: [name: string, value: ReactNode][] = [
     ["Path", id],
     ["Branch", branch ?? "None"],
+    [
+      "On " + codeName(),
+      branch && data.names?.find((n) => n.local === branch)?.remote,
+    ],
     ["Commit", head.slice(0, 7)],
     ["Not committed", files !== undefined && plural(files, "file")],
     [
