@@ -157,11 +157,29 @@ test("The reviewers of a workflow wait for their tool, and the owner hears once 
   assert.notEqual((await told(w))[0].id, news.id);
 });
 
-// A run with two reviewers. The tool of the one with this number is missing.
-async function reviewed(w: World, gone: 0 | 1) {
+test("The missing tool of one reviewer is the reason, also after another one whose orchestrator is silent", async (t) => {
+  const w = await start(t);
+  const [first] = await w.hire(2);
+  Object.assign(first, {
+    settings: { ...first.settings, orchestrator: "orca" },
+  });
+  await w.post("bots", { type: "save", bots: [first] });
+  const request = await w.launch(w.approved());
+  w.write(request);
+  w.openPull(request);
+  w.state.down = ["orca"];
+  offer(w, false);
+  await look(w);
+  await look(w);
+  const { note, queue } = await waitOf(w, request);
+  assert.deepEqual([note, queue!.tool?.provider], [reason, "codex"]);
+});
+
+test("A reviewer whose tool is back goes before a younger start that waits for a place", async (t) => {
+  const w = await start(t);
+  await w.limit({ type: "mac", running: 1 });
   w.state.otherAccounts = ["claude"];
-  const hired = await w.hire(2);
-  const here = hired[1 - gone];
+  const [, here] = await w.hire(2);
   Object.assign(here, {
     settings: { ...here.settings, provider: "claude", account: "claude" },
   });
@@ -170,29 +188,6 @@ async function reviewed(w: World, gone: 0 | 1) {
   w.write(request);
   w.openPull(request);
   offer(w, false);
-  return request;
-}
-
-for (const gone of [0, 1] as const)
-  test(`The reason of reviewer ${gone + 1}, whose tool is missing, is shown while the other works`, async (t) => {
-    const w = await start(t);
-    await w.limit({ type: "mac", running: "none" });
-    const request = await reviewed(w, gone);
-    await look(w);
-    await look(w);
-    const reviewers = request.workflow!.review!;
-    assert.deepEqual(
-      reviewers.map((r) => isStarted(w, r)),
-      [gone === 1, gone === 0],
-    );
-    const { note, queue } = await waitOf(w, request);
-    assert.deepEqual([note, queue!.tool?.provider], [reason, "codex"]);
-  });
-
-test("A reviewer whose tool is back goes before a younger start that waits for a place", async (t) => {
-  const w = await start(t);
-  await w.limit({ type: "mac", running: 1 });
-  const request = await reviewed(w, 0);
   await look(w);
   await look(w);
   const [one, two] = request.workflow!.review!;

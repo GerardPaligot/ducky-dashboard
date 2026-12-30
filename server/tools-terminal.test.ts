@@ -87,11 +87,24 @@ test("A planned start that opened a terminal is not made again, and takes no pla
     ...{ id: "found", tool: "orca", provider: "codex", account: "codex" },
     ...{ title: "Work", parsableTitle: "", launchId: first.requestId },
     ...{ status: "running", updatedAt: new Date().toISOString() },
-    ...{ cwd: "/ducky-test/new", path: "/ducky-test/new" },
+    ...{ cwd: w.project.sourceId, path: w.project.sourceId },
     ...{ reusable: false, unread: false },
   });
   await look(w);
+  const { assignments } = await w.read();
+  const found = assignments!.find((a) => a.agentId === "found");
+  assert.deepEqual([found?.status, found?.terminal], ["started", true]);
   assert.deepEqual((await planOf(first.requestId)).state, state);
+  // And when Ducky stopped before it saved the state of the plan.
+  await w.restart(() =>
+    w.sql(
+      "UPDATE plans SET record=json_set(record,'$.state',json(?))",
+      JSON.stringify({ kind: "waiting" }),
+    ),
+  );
+  await look(w);
+  assert.deepEqual((await planOf(first.requestId)).state, state);
+  assert.equal(count.starts, 1);
   // Orca did not say why, so the next one can have a chat.
   assert.equal(await learned(w), undefined);
   await plan("later");
