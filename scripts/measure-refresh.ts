@@ -6,6 +6,7 @@ import { homedir, loadavg } from "node:os";
 import { join, sep } from "node:path";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { setTimeout as wait } from "node:timers/promises";
+import { afterAnswer } from "../server/checks.ts";
 import { createContext } from "../server/context.ts";
 import { realGit } from "../server/git.ts";
 import { historyReads, historyWorld } from "../server/history.fixture.ts";
@@ -247,6 +248,41 @@ for (let i = 0; i < 3; i++) {
 }
 console.log(
   `answer after an action: ${Math.round(median(acted))} ms (${acted.map((n) => Math.round(n)).join(", ")})`,
+);
+
+// The next answer after a merge, as the route of a merge leaves Ducky. It is asked as a
+// page asks it, so it does not wait for the full refresh.
+const merges: Awaited<ReturnType<typeof round>>[] = [];
+let stillShown = 0;
+for (let i = 0; i < 3; i++) {
+  // All that the last change asked for is read.
+  await ducky.overview.next();
+  const { value } = await ducky.overview.show(true);
+  const pr = value.prs.find((p) => p.url.includes(`/app${i}/`))!;
+  ducky.services.settleMerge(
+    pr.url,
+    pr.taskId ? [{ id: pr.taskId, open: true }] : [],
+  );
+  ducky.changed(
+    ducky.touchOf({ path: "/api/merge" }, { value: { url: pr.url } }),
+  );
+  ducky.worktreeCheck.changed(afterAnswer);
+  const after = await round(() => ducky.overview.show());
+  merges.push(after);
+  const { prs } = after.value as typeof value;
+  if (prs.some((p) => p.url === pr.url)) stillShown++;
+  await wait(2000);
+}
+const mergeTimes = merges.map((m) => m.times.total);
+console.log(
+  `answer after a merge: ${Math.round(median(mergeTimes))} ms (${mergeTimes.map((n) => Math.round(n)).join(", ")}), merged pull request still shown: ${stillShown}`,
+);
+console.log(
+  "  commands of the last one:",
+  merges
+    .at(-1)!
+    .counts.map(([name, count]) => `${count}× ${name}`)
+    .join(", "),
 );
 
 // An answer that is ready, asked while a refresh runs.

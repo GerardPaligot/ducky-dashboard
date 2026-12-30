@@ -2,7 +2,9 @@ import "../testing/setup.ts";
 import { checkout } from "./fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
 import { createMerges } from "../services/github/merges.ts";
+import { waits } from "./sources/cache.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import {
   followed,
@@ -424,6 +426,29 @@ test("An agent's pull request that no list holds is read again after a merge", a
   assert.equal(await base(), "below");
   settleMerge("https://github.com/Example/Android/pull/6", []);
   assert.equal(await base(), "main");
+});
+
+test("The page that follows a merge does not wait for what GitHub reads again", async () => {
+  const g = github();
+  let silent = false;
+  const { readAssignedPR, settleMerge } = sourcesOf(async (command, args) => {
+    if (silent) return new Promise(() => {});
+    if (!args.at(-1)!.includes("p0: pullRequest(number: 7)"))
+      return g.read(command, args);
+    const pull = { number: 7, title: "Topic", url, state: "OPEN" };
+    const p0 = { ...pull, isCrossRepository: false };
+    return { data: { repository: { p0 } } };
+  });
+  const base = async () =>
+    (await readAssignedPR("Example/Android", 7, () => {}))?.baseRefName;
+  g.row.baseRefName = "below";
+  assert.equal(await base(), "below");
+  silent = true;
+  settleMerge("https://github.com/Example/Android/pull/6", []);
+  // Without this, it would give up only after the 3 seconds of a slow source.
+  const late = setTimeout(1000, "waited", { ref: false });
+  const page = waits.run({ touched: true }, base);
+  assert.equal(await Promise.race([page, late]), "below");
 });
 
 test("An issue that is only a linked task is read again until GitHub closes it", async (t) => {

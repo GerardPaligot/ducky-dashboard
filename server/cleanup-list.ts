@@ -41,6 +41,7 @@ import { busy } from "./worktrees.ts";
 // What a cleanup needs from the context.
 export type Ducky = Pick<
   Context,
+  | "branches"
   | "designs"
   | "directory"
   | "kept"
@@ -391,11 +392,18 @@ export async function check(
       .filter((r) => r.rows.length)
       .map((r) => checkRepository(context, r)),
   );
+  const names = ducky.branches.list();
   return {
     // Read last, because the owner can choose while the code service answers.
     worktrees: found
       .flatMap((r) => r.rows)
-      .map((w) => ({ ...w, kept: kept.has(w.id) })),
+      .map((w) => ({
+        ...w,
+        kept: kept.has(w.id),
+        remote: names.find(
+          (n) => n.local === w.branch && w.sourceIds.includes(n.sourceId),
+        )?.remote,
+      })),
     errors,
     partial: found.flatMap((r) => r.partial),
     // A tool that is down can hide any project.

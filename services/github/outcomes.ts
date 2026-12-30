@@ -132,7 +132,7 @@ export function createOutcomes(
       }),
     );
   return Object.assign(readOutcomes, {
-    forget: (repository: string) =>
-      known.forgetAll((key) => key.startsWith(repository.toLowerCase() + " ")),
+    outdate: (repository: string) =>
+      known.outdate((key) => key.startsWith(repository.toLowerCase() + " ")),
   });
 }

@@ -391,18 +391,19 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       readOutcomes(...wanted),
     rerunChecks: health.rerunChecks,
     wrotePull: writers.wrotePull,
-    // After a merge, the next read shows what it changed.
+    // After a merge, the next decision reads what it changed. The answer to the page
+    // does not wait for that.
     settleMerge(repository: string, url: string) {
       merged.add(url.toLowerCase());
       openPulls.renew(repository);
       issueLists.renew(repository);
-      readOutcomes.forget(repository);
-      health.forgetHealth(repository);
+      readOutcomes.outdate(repository);
+      health.outdateHealth(repository);
       // One that is based on the merged branch gets another base.
-      assignedPRs.forgetAll((key) =>
+      assignedPRs.outdate((key) =>
         key.startsWith(repository.toLowerCase() + "#"),
       );
-      branches.forgetBranches(repository);
+      branches.outdateBranches(repository);
     },
     kept: { ...keeps(openPulls, z.array(openPull)), name: "pulls" },
   };

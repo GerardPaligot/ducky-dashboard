@@ -80,7 +80,8 @@ export function cached<T>(
   let lacking = 0;
   // Something changed since `good` was read.
   let outdated = false;
-  // A read after such a change runs, and `good` stands for it meanwhile.
+  // After such a change, `good` stands for a page that follows an action, until a new
+  // read ends.
   let renewed = false;
   const due = () => !last || Date.now() >= last.expires;
   const isEnough = () =>
@@ -158,7 +159,15 @@ export function cached<T>(
     if (failures > 1) late(problem, good.readAt);
     return good.value;
   }
+  // Something changed. A read that runs is from before.
+  function outdate() {
+    last = undefined;
+    renewed = true;
+  }
   return Object.assign(get, {
+    // The next call starts a new read. A page that follows an action does not wait for
+    // it, and others do.
+    outdate,
     // Whether a call starts a read.
     due: (late = false) => due() && !(late && isEnough()),
     // Whether the last read failed.
@@ -172,10 +181,9 @@ export function cached<T>(
       last = undefined;
       outdated = true;
     },
-    // Something changed. A read that runs is from before, so a new one starts at once.
+    // The same, and the new read starts at once.
     renew() {
-      last = undefined;
-      renewed = true;
+      outdate();
       read().catch(() => {});
     },
     // An answer from before Ducky started.
@@ -237,6 +245,9 @@ export function byKey<T>(
     },
     forgetAll(matches: (key: string) => boolean) {
       for (const [known, get] of entries) if (matches(known)) get.forget();
+    },
+    outdate(matches: (key: string) => boolean) {
+      for (const [known, get] of entries) if (matches(known)) get.outdate();
     },
   });
 }

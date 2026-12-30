@@ -4,12 +4,17 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { folder } from "../testing/folder.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Services } from "./services.ts";
 import { createContext } from "./context.ts";
 import { openStores } from "./storage/index.ts";
 import { fakeServices } from "./services.fixture.ts";
 
-function ducky(t: TestContext, dbPath: string) {
-  const context = createContext({ ...fakeServices, dbPath, shared: true });
+function ducky(t: TestContext, dbPath: string, more: Partial<Services> = {}) {
+  const context = createContext({
+    ...{ ...fakeServices, ...more },
+    ...{ dbPath, shared: true },
+  });
   let open = true;
   const close = () => {
     if (open) context.close();
@@ -43,6 +48,31 @@ test("The first page after a restart is the last one, marked", async (t) => {
   // A decision waits for what is read now.
   assert.notEqual((await again.overview.recentShown()).value, saved.value);
   assert.equal((await again.overview.show()).checking, undefined);
+});
+
+test("A failed source does not empty the saved page", async (t) => {
+  const dbPath = join(folder("pages"), "db.sqlite");
+  const pull: PR = {
+    ...{ number: 4, title: "Change", branch: "topic", baseRefName: "main" },
+    ...{ url: "https://github.com/example/app/pull/4" },
+    ...{ isCrossRepository: false, review: "unknown", draft: false },
+  };
+  // One refresh of a Ducky that started just now, and what it left on disk.
+  const after = async (prs: PR[], errors: Record<string, string> = {}) => {
+    const readSources = async () => ({ tasks: [], prs, errors });
+    const started = ducky(t, dbPath, { readSources });
+    await started.overview.next();
+    started.stop();
+    const next = ducky(t, dbPath);
+    const saved = await next.overview.show();
+    assert.equal(saved.checking, true);
+    next.stop();
+    return saved.value.prs.length;
+  };
+  assert.equal(await after([pull]), 1);
+  assert.equal(await after([], { github: "GitHub failed." }), 1);
+  // What the source says without a failure is right, also when it is nothing.
+  assert.equal(await after([]), 0);
 });
 
 test("A saved page that no longer fits counts as none", async (t) => {

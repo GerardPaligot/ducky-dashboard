@@ -80,14 +80,14 @@ export function createBranches(
   }
   return {
     // After a merge, which can also delete the branch.
-    forgetBranches(repository: string) {
+    outdateBranches(repository: string) {
       const name = repository.toLowerCase();
       const matches = (key: string) =>
         [name + " ", name + ":"].some((start) =>
           key.toLowerCase().startsWith(start),
         );
-      branches.forgetAll(matches);
-      branchLists.forgetAll(matches);
+      branches.outdate(matches);
+      branchLists.outdate(matches);
     },
     readBranchPRs,
     readBranch,

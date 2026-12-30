@@ -585,7 +585,10 @@ export function createHealth(
     return known(repository);
   }
   return {
-    forgetHealth: known.forget,
+    outdateHealth: (repository: string) => {
+      const name = repository.toLowerCase();
+      known.outdate((key) => key.toLowerCase() === name);
+    },
     // For what the default branch shows, when GitHub says that it changed.
     refreshHealth: (repository: string) => {
       if (known.readAt(repository)) known(repository, quietly).catch(() => {});
