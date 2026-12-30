@@ -116,6 +116,33 @@ test("A second account of a tool in Paseo is not a tool of its own", async () =>
   assert.equal(providerOf(shown), undefined);
 });
 
+test("A tool without a list of models starts in Paseo with its own default model", async () => {
+  const asked: string[][] = [];
+  const state = { models: [] as unknown[] | Error };
+  const tool = createPaseo(async (args) => {
+    asked.push(args);
+    if (args[0] === "run") return { agentId: "agent", status: "running" };
+    if (state.models instanceof Error) throw state.models;
+    return state.models;
+  });
+  assert.deepEqual(await tool.models("sample", "sample"), []);
+  assert.deepEqual(asked, [["provider", "models", "sample", "--json"]]);
+  asked.length = 0;
+  const input = { requestId: "one", name: "Name", prompt: "Look at it." };
+  await tool.launchIn(
+    "ws",
+    { ...input, provider: "sample", account: "sample" },
+    async () => {},
+  );
+  const [[command, ...options]] = asked;
+  assert.equal(command, "run");
+  assert.equal(options[options.indexOf("--provider") + 1], "sample");
+  assert.ok(!options.some((o) => ["--model", "--thinking"].includes(o)));
+  // A failure is not an empty list.
+  state.models = Error("private");
+  await assert.rejects(tool.models("sample", "sample"));
+});
+
 test("A model of Paseo can have a name with a path", async () => {
   const id = "sample-ai/large:free";
   const { tool } = withRows([sample], {

@@ -6,6 +6,7 @@ import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { approving, plan as drawing } from "./designs.fixture.ts";
 import { usualTools } from "./services.fixture.ts";
 import { all, bot, followed, saving, send } from "./team.fixture.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { waitingForTool } from "../shared/waiting.ts";
 import { automatic, review, world, type World } from "./workflows.fixture.ts";
@@ -131,6 +132,99 @@ test("A start waits when its tool goes away while the list is still being read",
   assert.ok(isStarted(w, planned));
   assert.ok(isStarted(w, request.workflow!.review![0]));
 });
+
+for (const tool of ["paseo", "orca"] as const)
+  test(`A tool that Ducky never heard of works in ${orchestratorNames[tool]}, and what needs it waits while it is gone`, async (t) => {
+    const w = await world(t, automatic, tool);
+    const sample = {
+      orchestrator: tool,
+      provider: "sample",
+      account: "sample",
+    };
+    w.state.otherAccounts = ["sample"];
+    // The other orchestrator keeps it, and Ducky never goes there instead.
+    const list = (has: boolean) => {
+      for (const o of w.services.orchestrators)
+        o.tools = async () => [
+          ...(await usualTools()),
+          ...(has || o.id !== tool ? [{ id: "sample", name: "Sample" }] : []),
+        ];
+    };
+    list(true);
+    await look(w);
+    const planned = (after: string) => {
+      const job = { profile: "custom", instructions: "Look at it." } as const;
+      const request = { ...sample, ...job, bot: undefined };
+      return w.plan(after, {
+        ...w.approved({ ...request, taskId: w.addTask() }),
+        workflow: undefined,
+      });
+    };
+    const began = ({ requestId }: { requestId: string }) => {
+      const input = w.state.started.find((s) => s.requestId === requestId);
+      const agent = w.state.agents.find((a) => a.id === w.agent(requestId));
+      return [input?.provider, input?.account, agent?.tool];
+    };
+    const itself = ["sample", "sample", tool];
+
+    const first = await planned("one");
+    w.end("one");
+    await look(w);
+    assert.deepEqual(began(first), itself);
+    w.end(w.agent(first.requestId));
+
+    await w.hire(2, { settings: sample });
+    await w.limit({ type: "mac", running: 1 });
+    const run = await w.launch(w.approved());
+    const [done, next] = run.workflow!.review!;
+    w.write(run);
+    w.openPull(run);
+    await look(w);
+    await look(w);
+    assert.deepEqual(began(done), itself);
+    assert.ok(!isStarted(w, next));
+
+    const second = await planned("two");
+    w.end("two");
+    list(false);
+    w.end(w.agent(done.requestId));
+    await w.limit({ type: "mac", running: 3 });
+    const started = w.state.started.length;
+    await look(w);
+    await look(w);
+    const gone = `${orchestratorNames[tool]} does not have Sample now. Install it or turn it on there, or choose another tool.`;
+    const waits = async () => {
+      for (const one of [run, second]) {
+        const { note, queue } = await waitOf(w, one);
+        assert.equal(note, gone);
+        assert.deepEqual(queue!.tool, {
+          ...{ orchestrator: tool, provider: "sample" },
+        });
+      }
+      assert.equal(w.state.started.length, started);
+      assert.deepEqual(w.state.sent, []);
+      assert.deepEqual(
+        (await told(w)).map((a) => [a.title, a.detail]),
+        [["Sample", gone]],
+      );
+    };
+    await waits();
+    await w.restart();
+    await look(w, day);
+    await waits();
+
+    list(true);
+    await look(w);
+    await look(w);
+    assert.deepEqual([began(next), began(second)], [itself, itself]);
+    assert.equal(w.state.started.length, started + 2);
+    assert.equal((await told(w)).length, 1);
+    w.end(w.agent(next.requestId));
+    await look(w);
+    // Its comments can come a little later.
+    await look(w, 3);
+    assert.equal(await w.at(), "ready");
+  });
 
 test("A silent orchestrator makes no tool missing", async (t) => {
   const w = await start(t);
