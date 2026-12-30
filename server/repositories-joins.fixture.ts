@@ -1,5 +1,5 @@
 import { dirname } from "node:path";
-import { startRef } from "./git-joins.ts";
+import { mergeInside, pushRef, startRef } from "./git-joins.ts";
 import { type Git } from "./git.ts";
 import {
   byName,
@@ -32,7 +32,7 @@ export function createJoins<F extends Found>({
   treeOf,
 }: {
   // Moves the branch of a worktree to this commit, with its files.
-  advance(cwd: string, id: string): void;
+  advance(cwd: string, id: string, keep?: true): void;
   ask<T>(name: string, cwd: string, answer: () => T): Promise<T>;
   commitOf(objects: Objects, id: string): Commit;
   countLines(
@@ -101,6 +101,41 @@ export function createJoins<F extends Found>({
       if (paths.length) unknown("a merge whose common commits conflict");
       return keep(repo, { tree, parents: [one, two], at: 1 });
     });
+  }
+
+  const hasMerges = (found: F, from: string, to: string) =>
+    between(found, from, to).some(
+      (id) => commitOf(found.repo, id).parents.length > 1,
+    );
+
+  // Without a commit whose changes are there already. One that is there already keeps its ID,
+  // except with `anew`, as in a rebase of the code service.
+  function replayed(
+    found: F,
+    {
+      anew,
+      head,
+      onto,
+      start,
+    }: { start: string; head: string; onto: string; anew?: true },
+  ):
+    | { commit: string; conflicts?: undefined }
+    | { conflicts: string[]; commit?: undefined } {
+    const { repo } = found;
+    let at = idOf(found, onto);
+    for (const id of inLine(found, start, head).reverse()) {
+      const { parents, ...commit } = commitOf(repo, id);
+      if (!anew && parents[0] === at) {
+        at = id;
+        continue;
+      }
+      const { paths, tree } = joined(repo, parents[0], at, id);
+      if (paths.length) return { conflicts: paths };
+      const isEmpty = commit.tree === commitOf(repo, parents[0]).tree;
+      if (tree !== commitOf(repo, at).tree || isEmpty)
+        at = keep(repo, { ...commit, tree, parents: [at] });
+    }
+    return { commit: at };
   }
 
   // Every author has the same address there.
@@ -172,12 +207,29 @@ export function createJoins<F extends Found>({
       ask("dropCommit", cwd, () => {
         find(cwd).repo.refs.delete(startRef(id));
       }),
-    hasMerges: (cwd, from, to) =>
-      ask("hasMerges", cwd, () => {
+    keepPush: (cwd, id, commit) =>
+      ask("keepPush", cwd, () => {
         const found = find(cwd);
-        return between(found, from, to).some(
-          (id) => commitOf(found.repo, id).parents.length > 1,
-        );
+        found.repo.refs.set(pushRef(id), idOf(found, commit));
+      }),
+    dropPush: (cwd, id) =>
+      ask("dropPush", cwd, () => {
+        find(cwd).repo.refs.delete(pushRef(id));
+      }),
+    hasMerges: (cwd, from, to) =>
+      ask("hasMerges", cwd, () => hasMerges(find(cwd), from, to)),
+    replayOnto: (cwd, { head, onto, start }) =>
+      ask("replayOnto", cwd, () => {
+        const found = find(cwd);
+        if (hasMerges(found, start, head)) throw Error(mergeInside);
+        return replayed(found, { head, onto, start });
+      }),
+    moveTo: (cwd, commit) =>
+      ask("moveTo", cwd, () => advance(cwd, idOf(find(cwd), commit), true)),
+    treeOf: (cwd, commit) =>
+      ask("treeOf", cwd, () => {
+        const found = find(cwd);
+        return commitOf(found.repo, idOf(found, commit)).tree;
       }),
     marksOf: (cwd, from, to) =>
       ask("marksOf", cwd, () => {
@@ -207,15 +259,10 @@ export function createJoins<F extends Found>({
     },
     replay(cwd: string, onto: string, start: string) {
       const found = find(cwd);
-      const { repo } = found;
-      let at = idOf(found, onto);
-      for (const id of inLine(found, start, "HEAD").reverse()) {
-        const { parents, ...commit } = commitOf(repo, id);
-        const tree = clean(joined(repo, parents[0], at, id));
-        at = keep(repo, { ...commit, tree, parents: [at] });
-      }
-      advance(cwd, at);
-      return at;
+      const now = replayed(found, { anew: true, head: "HEAD", onto, start });
+      if (!now.commit) throw Error("conflict in " + now.conflicts!.join(", "));
+      advance(cwd, now.commit);
+      return now.commit;
     },
   };
   return { answers, author };

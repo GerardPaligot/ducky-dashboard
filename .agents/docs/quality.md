@@ -15,7 +15,7 @@
 - Fix a bug by first writing a test that fails because of it.
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
 - Show a failure as a failure. An empty list means "nothing found", so never return one after an error.
-- Error messages say what the user can do. They never contain command output. The only exception is the sentence that GitHub gives for a merge that it refused.
+- Error messages say what the user can do. They never contain command output. There are two exceptions: the sentence that GitHub gives for a merge that it refused, and the short reason that Git gives for a refused push of an early task (`reasonOf` in `server/early-stacks.ts`).
 - When you change a behaviour, or rename or remove a file or a function, search for its old name and its old rule in `docs/guide.md`, `.agents/docs/` and `.agents/skills/`. In the same pull request, correct every sentence that is no longer true.
 - Prefer deleting code to adding options. Add an abstraction when a second caller exists.
 - Comment only a reason that the code cannot show. Keep it short.

@@ -10,6 +10,7 @@ import { type ReviewerChoice } from "../../shared/schema/reviewer-choice.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
+  stacking,
   stepId,
   workflow,
   type Run,
@@ -22,6 +23,7 @@ import {
   raiseFormat,
   raiseForSteps,
   repairs,
+  stacked,
 } from "./format.ts";
 import { moveEarly } from "./early.ts";
 import { createParsed } from "./parsed.ts";
@@ -122,6 +124,8 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS reviewPlaces (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- The checkouts where the pull request of an early task opens on the one before it.
+    CREATE TABLE IF NOT EXISTS stacking (sourceId TEXT PRIMARY KEY) STRICT;
     -- What each run waited for, for the results of the bots. A row for each change.
     CREATE TABLE IF NOT EXISTS runMoves (
       seq INTEGER PRIMARY KEY, runId TEXT NOT NULL, at TEXT NOT NULL,
@@ -144,6 +148,7 @@ export function openWorkflows(path: string) {
   const replace = (value: Run) => {
     // Each write can give an older answer its new form.
     value.blocks?.forEach((b) => raiseFormat(db, blockSince(b)));
+    if (value.early?.opens) raiseFormat(db, stacked);
     db.prepare("UPDATE workflowRuns SET record=? WHERE id=?").run(
       JSON.stringify(value),
       value.id,
@@ -178,6 +183,22 @@ export function openWorkflows(path: string) {
     places,
     placeOf: (sourceId: string) => reviewPlaceOf(places(), sourceId),
     savePlace: (value: ReviewPlace) => savePlace(db, value),
+    // Whether the pull request of an early task opens on the branch of the one before it.
+    stacks: (sourceId: string) =>
+      !!db.prepare("SELECT 1 FROM stacking WHERE sourceId=?").get(sourceId),
+    setStacking(sourceId: string, on: boolean) {
+      db.prepare(
+        on
+          ? "INSERT OR IGNORE INTO stacking VALUES (?)"
+          : "DELETE FROM stacking WHERE sourceId=?",
+      ).run(sourceId);
+    },
+    stacking: () =>
+      z
+        .array(stacking)
+        .parse(
+          db.prepare("SELECT sourceId FROM stacking ORDER BY rowid").all(),
+        ),
     list: (): Workflow[] =>
       db
         .prepare("SELECT record FROM workflows ORDER BY rowid")
@@ -351,6 +372,7 @@ export function openWorkflows(path: string) {
             dismissed: true,
           });
         raiseForSteps(db, value.next);
+        if (value.early?.opens) raiseFormat(db, stacked);
         if (!value.taskId) raiseFormat(db, value.lessons ? lessons : repairs);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,

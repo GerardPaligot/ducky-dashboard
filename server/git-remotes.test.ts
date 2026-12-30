@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Answers, both, outcome, project } from "./git-both.fixture.ts";
 import { realGit } from "./git.ts";
@@ -154,4 +155,92 @@ test("A failure of Git is no success, except when there is nothing to undo", asy
     () => realGit.unfollow(nowhere, "ducky/1"),
   ])
     assert.ok("failed" in (await outcome(ask)));
+});
+
+both(
+  "Which update of a branch goes over the last one",
+  async (side) => {
+    const { git } = side;
+    const { root } = project(side);
+    const head = side.id(root);
+    const to = (branch: string, from = head) =>
+      outcome(() => git.pushOver(root, { branch, from, to: head, onto: head }));
+    side.connect(root, null);
+    const main = await to("main");
+    side.setDefault(root, "trunk");
+    return {
+      main,
+      otherDefault: await to("trunk"),
+      longLived: await to("develop"),
+      nothing: await to("topic", ""),
+      offline: "failed" in (await to("topic")),
+    };
+  },
+  (found) => {
+    for (const { failed } of [found.main, found.longLived, found.nothing])
+      assert.deepEqual(failed, {});
+    assert.ok(found.offline);
+  },
+);
+
+test("An update replaces only the commit that Ducky knows", async () => {
+  const { branches, first, one, remote, root } = pushing();
+  const branch = name;
+  push(one, firstPush(branch));
+  const from = realAuthor.id(one);
+  const onto = realAuthor.commitOn(root, "origin/main", "Below");
+  const moved = await realGit.replayOnto(root, {
+    ...{ start: first, head: from, onto },
+  });
+  const to = "commit" in moved ? moved.commit : assert.fail();
+  const ask = (more: object = {}) =>
+    realGit.pushOver(root, { ...{ branch, from, onto, to }, ...more });
+  // Its hook would run for every push.
+  writeFileSync(join(root, ".git/hooks/pre-push"), "#!/bin/sh\nexit 1\n", {
+    mode: 0o755,
+  });
+  run(root, "tag", "-a", "-m", "One", "one", to);
+  run(root, "config", "push.followTags", "true");
+  const theirs = realAuthor.commitOn(one, "HEAD", "Theirs");
+  run(one, "push", "--no-verify", "origin", `${theirs}:refs/heads/${branch}`);
+  await assert.rejects(ask(), /stale info/);
+  assert.deepEqual(await branches(), { main: first, [branch]: theirs });
+  run(remote, "update-ref", "refs/heads/" + branch, from);
+  for (const wrong of ["main", "develop"])
+    await assert.rejects(ask({ branch: wrong }), /only the branch of a task/);
+  await assert.rejects(ask({ from: "" }), /only the branch of a task/);
+  assert.deepEqual(await branches(), { main: first, [branch]: from });
+  await ask();
+  assert.deepEqual(await branches(), { main: first, [branch]: to });
+  // The same again, as after a crash.
+  await ask();
+  assert.deepEqual(await branches(), { main: first, [branch]: to });
+  assert.equal(run(remote, "tag"), "");
+  // The worktree of the task did not move.
+  assert.equal(realAuthor.id(one), from);
+});
+
+test("A merge commit with the solution of a conflict is never pushed over", async () => {
+  const { branches, first, one, root } = pushing();
+  const write = (text: string) => writeFileSync(join(one, "line"), text);
+  const save = (text: string, title: string) => {
+    write(text);
+    realAuthor.add(one);
+    return realAuthor.commit(one, title);
+  };
+  push(one, firstPush(name));
+  const from = realAuthor.id(one);
+  realAuthor.checkout(one, { detach: first });
+  const theirs = save("theirs\n", "Theirs");
+  realAuthor.checkout(one, "ducky/1");
+  save("ours\n", "Ours");
+  assert.throws(() => run(one, "merge", theirs));
+  const to = save("both\n", "Solve it");
+  await assert.rejects(
+    realGit.pushOver(root, { branch: name, from, to, onto: first }),
+    /merge commit/,
+  );
+  assert.deepEqual(await branches(), { main: first, [name]: from });
+  assert.equal(realAuthor.id(one), to);
+  assert.equal(readFileSync(join(one, "line"), "utf8"), "both\n");
 });

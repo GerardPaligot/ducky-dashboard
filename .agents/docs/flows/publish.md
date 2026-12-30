@@ -14,10 +14,11 @@ The bot that opens a pull request can choose the name of its branch on the code 
 2. Without a rule in the project, the bot asks nothing and pushes with the usual name. No name is stored.
 3. With a rule, it sends a name to `POST /api/branch`. `receiveName` handles one request at a time for each repository. `whyNotName` says why a name is refused. The first refusal is a 409, and the second one leaves the usual name with its reason. A refused name is never stored.
 4. For an accepted name, Git first follows it with `git.follow`, then the table `branchNames` keeps it, then the bot gets the answer. So a `git push` without a name goes there, and a name is always known before its first push. When a name is taken back, `git.unfollow` comes before the save.
-5. The first push has `--force-with-lease` with an empty value. Git then refuses it if the branch exists. A usual push could move the branch of somebody else forward.
+5. The first push has `--force-with-lease` with an empty value. Git then refuses it if the branch exists. A usual push could move the branch of somebody else forward. This is no force push over existing work. The only one is `pushOver`, for a pull request [on top of another one](reviews.md#a-pull-request-on-top-of-the-one-below).
 6. The same request sent again gets the same name, also when a robot pushed on top of the work there. If somebody else made that branch meanwhile, the bot has to choose another one.
 7. A question that failed is a 502. It counts no refusal and saves nothing.
-8. A task that [started early](roadmaps.md#a-start-from-code-that-is-not-merged-yet) gets no name before the merges that it waits for.
+8. A task that [started early](roadmaps.md#a-start-from-code-that-is-not-merged-yet) gets no name before the merges that it waits for, or before `early.stack` says on which pull request it opens.
+9. With `early.stack`, `fillStack` changes the approved prompt just before it is sent: the pull request opens against the branch below, and its description says `Merge #N first.` The sentences against a push to the default branch keep its real name.
 
 `withNames` translates each read of the service. It proves a pull request by its number, or by its head in the local branch. A head from elsewhere also counts while the branch of origin is at it, if it is on top of a commit of the local branch that the default branch does not have. If the service or Git does not answer, the read fails, and nobody says that there is no pull request. Only the list of the page goes on without this proof.
 

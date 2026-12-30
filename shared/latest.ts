@@ -77,7 +77,7 @@ function mergePull(winner: PR, older: PR, place: PR) {
       ...(["mine", "reviewRequestedFromMe", "quietHidden"] as const),
       ...(["taskId", "taskIds", "intoDefault"] as const),
     ],
-    ["unresolved", "mergeState"],
+    ["unresolved", "mergeState", "approved"],
   );
   // As `complete` in `server/storage/pulls.ts` says what the service did not.
   if (merged.conflicts === undefined && older.conflicts !== undefined) {

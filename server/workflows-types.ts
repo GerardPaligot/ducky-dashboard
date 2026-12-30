@@ -67,7 +67,20 @@ export type Pull = {
   ci?: PR["ci"];
   // Absent when Ducky could not read it.
   intoDefault?: boolean;
+  // The owner opened it, and somebody approved it.
+  mine?: boolean;
+  approved?: boolean;
 };
+
+// What Ducky does with a pull request that opens on the branch below. A commit is the one that
+// this check saw.
+export type StackAction =
+  | { do: "push" | "forget" | "link" }
+  | { do: "found"; pull: { number: number; url: string; branch: string } }
+  | { do: "seen"; commit: string }
+  | { do: "adopt"; commit: string; head: string }
+  | { do: "replay" | "solved"; onto: string; commit: string }
+  | { do: "base"; to: string };
 
 // A fix of conflicts that Ducky started, and the two commits that did not merge.
 export type Fix = { head?: string; base?: string };
@@ -183,6 +196,7 @@ export type Decision =
       commit: string;
       next: Pick<EarlySend, "onto" | "way" | "conflicts">;
     }
+  | ({ kind: "stack" } & StackAction)
   // The branch has that code.
   | { kind: "updated"; end: Omit<NonNullable<Early["end"]>, "at"> }
   // What the final check needs next.

@@ -181,6 +181,24 @@ test("a step that started early says which merge it waits for", () => {
   // Its agent gets the merged code.
   assert.equal(now(own, data("update")).why, "Getting the merged code.");
   assert.equal(now(own, data("open", { note })).why, undefined);
+  // On top of the one before, nothing is merged yet.
+  const top = (more = {}, stack = {}) =>
+    says(
+      own,
+      withRun({
+        pull: { number: 72, url: "https://github.com/o/r/pull/72" },
+        stack: { number: 71, url: "https://github.com/o/r/pull/71", ...stack },
+        state: { kind: "waiting", step: "update", ...more },
+      }),
+    )[0];
+  assert.deepEqual(
+    [top({ note }), top(), top({ note }, { merged: true })],
+    [
+      "Waiting for the merge of #71",
+      "Getting the code of #71",
+      "Getting the merged code",
+    ],
+  );
 });
 
 test("a step in a design or in a workflow has the words of the list", () => {

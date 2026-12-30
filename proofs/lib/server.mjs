@@ -207,6 +207,8 @@ export async function answerTask(page) {
       });
     }
     if (pathname === "/api/models") return route.fulfill({ json: [] });
+    if (pathname === "/api/stacks")
+      return route.fulfill({ json: { can: true } });
     if (pathname === "/api/accounts")
       return route.fulfill({
         json: {

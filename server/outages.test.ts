@@ -968,19 +968,19 @@ async function inLocalReview(t: TestContext): Promise<Scene> {
 // The author fixes what a reviewer found there.
 async function inLocalFix(t: TestContext): Promise<Scene> {
   const l = await inFix(t);
-  const key = bearer(l.fixKey());
-  return { w: l, asked: [["/api/fixes", "/api/fixes", key], everything] };
+  const fixes = ["/api/fixes", "/api/fixes", bearer(l.fixKey())] as const;
+  const stacks = ["/api/stacks", "/api/stacks?sourceId=" + l.root] as const;
+  return { w: l, asked: [[...fixes], [...stacks], everything] };
 }
 
 // An agent compares what a reviewer found with the known bugs.
 async function inBugTest(t: TestContext): Promise<Scene> {
   const { b, path } = await comparing(t);
-  const key = bearer(b.key());
   return {
     w: b.w,
     asked: [
       ["/api/bug-tests", path],
-      ["/api/comparison", "/api/comparison", key],
+      ["/api/comparison", "/api/comparison", bearer(b.key())],
     ],
   };
 }

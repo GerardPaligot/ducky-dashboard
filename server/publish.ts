@@ -295,8 +295,18 @@ export async function readWork(
     const agent =
       agents.find((a) => a.id === here?.author) ?? ownerOf(agents, assignments);
     if (!agent) return;
+    // Only its own files, when it opens on the branch of another one.
+    const { below } = here ?? {};
     const files = await examiner
-      .files(place, rows, { branch: there ?? branch, base }, late && quietly)
+      .files(
+        place,
+        rows,
+        {
+          branch: there ?? branch,
+          base: below ? "origin/" + below.branch : base,
+        },
+        late && quietly,
+      )
       .catch(() => undefined);
     if (files === undefined) return;
     const seen = seenAt(projects, catalog, sourceId);
@@ -306,6 +316,7 @@ export async function readWork(
       remote: there,
       asks: writer && !remote?.prNumber ? true : undefined,
       base: branchOf(base),
+      ...(below && { below: { number: below.number, branch: below.branch } }),
       files,
       prNumber: remote?.prNumber,
       taskId: workTaskOf(agent),
