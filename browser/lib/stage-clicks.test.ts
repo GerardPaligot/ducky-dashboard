@@ -14,6 +14,8 @@ import { busyTasks, key, prEntry, splitQueue, taskNote } from "./work.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
 const { onLaunch, pullOf } = await import("./clicking.ts");
+const { kinds } = await import("./click-kinds.ts");
+const { launchedOf, launchNotice, runNotice } = await import("./launch.ts");
 
 const id = "00000000-0000-4000-8000-000000000001";
 const at = "2026-01-02T12:00:00.000Z";
@@ -107,4 +109,26 @@ test("a start on a pull request names the one of its own repository", () => {
   assert.equal(pullOf(...at)?.title, "example/tools");
   assert.deepEqual(onLaunch(...at), [key(prEntry(pullOf(...at)!))]);
   assert.equal(pullOf({ prNumber: 7 }, "example/third", view), undefined);
+});
+
+test("A start that opened a terminal is over, and says where to look", () => {
+  const request = { requestId: id } as any;
+  const answer = (terminal?: true) => ({
+    assignment: { status: "uncertain", orchestrator: "orca", terminal },
+  });
+  const { doubt, happened } = kinds.launch;
+  assert.match(doubt!(answer(), request)!, /^Launch uncertain/);
+  assert.equal(doubt!(answer(true), request), undefined);
+  const said = launchNotice(launchedOf(answer(true)), "Design started");
+  assert.match(said, /^Orca opened a terminal/);
+  assert.equal(runNotice({ terminal: true }, "orca"), said);
+  assert.equal(runNotice({}, "orca"), "Run started");
+  const after = (terminal?: true) => ({
+    ...page,
+    assignments: [
+      { requestId: id, status: "uncertain", terminal },
+    ] as Snapshot["assignments"],
+  });
+  assert.equal(happened!(after(), request), false);
+  assert.equal(happened!(after(true), request), true);
 });

@@ -106,6 +106,14 @@ test("a form whose action happened before a reload is empty", async () => {
   for (const [name, known] of [
     ["launch", (id: string) => recorded(id, "started")],
     [
+      "terminal",
+      (id: string) => {
+        const known = recorded(id, "uncertain");
+        Object.assign(known.assignments![0], { terminal: true });
+        return known;
+      },
+    ],
+    [
       "plan",
       (id: string) =>
         ({ ...nothing, plans: { paused: false, list: [{ id }] } }) as never,

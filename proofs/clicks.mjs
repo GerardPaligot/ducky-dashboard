@@ -490,8 +490,9 @@ const rows = prove(async (proof) => {
   for (const data of [synthetic, scoped])
     Object.assign(data, { errors: {}, plans: { paused: false, list: [plan] } });
   const reason = "This agent already started.";
+  let confirm;
   await page.route("**/api/plans", (route) =>
-    route.fulfill({ status: 409, json: { error: reason } }),
+    route.fulfill({ status: 409, json: { error: reason, confirm } }),
   );
   await page.goto(base + "/#overview");
   await map.getByRole("button", { name: "Start now" }).click();
@@ -519,6 +520,26 @@ const rows = prove(async (proof) => {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   await map.getByRole("button", { name: /^Close: / }).click();
+  await noteIn(map).waitFor({ state: "detached" });
+
+  // A task from outside waits for the owner, so its text opens in place of the panel. The
+  // confirmation ends the refusal.
+  confirm = "456";
+  const text = { taskId: "456", title: "Second task", body: "Show the map." };
+  await page.route("**/api/outside*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ ...text, author: "sample-visitor", digest: "now" },
+        ...{ tooLong: false, state: "unread" },
+      },
+    }),
+  );
+  await goTo(page, "overview");
+  await map.getByRole("button", { name: "Start now" }).click();
+  await map.getByRole("button", { name: /^Read and confirm: / }).click();
+  await dialog.getByRole("heading", { name: /^Read a text from/ }).waitFor();
+  await dialog.getByText(text.body).waitFor();
+  await dialog.getByRole("button", { name: "Confirm this text" }).click();
   await noteIn(map).waitFor({ state: "detached" });
 });
 

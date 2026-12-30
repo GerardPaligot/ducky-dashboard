@@ -12,9 +12,15 @@ const uuid = (n: number) =>
 class Answer extends Error {
   status: number;
   changed?: { run: string; at: number };
-  constructor(status: number, message = "", changed?: Answer["changed"]) {
+  confirm?: string;
+  constructor(
+    status: number,
+    message = "",
+    changed?: Answer["changed"],
+    confirm?: string,
+  ) {
     super(message);
-    Object.assign(this, { status, changed });
+    Object.assign(this, { status, changed, confirm });
     this.status = status;
   }
 }
@@ -25,6 +31,7 @@ const failureOf = (error: unknown) =>
         refused: error.status < 500,
         reason: error.message || undefined,
         changed: error.changed,
+        confirm: error.confirm,
       }
     : { refused: false };
 
@@ -531,6 +538,26 @@ test("Without an answer, no tab sends it again before it knows the real state", 
   assert.deepEqual(two.phases(), []);
   assert.equal(one.requests.length + two.requests.length, 1);
   assert.equal(await two.merge(), true);
+});
+
+test("A refusal that waits for a text is over once the owner confirmed it", async () => {
+  const p = page();
+  await p.merge();
+  p.requests[0].refuse(new Answer(409, "Confirm it.", undefined, "42"));
+  await p.merge({ on: ["b#2"] });
+  p.requests[1].refuse(new Answer(409, "No."));
+  await setImmediate();
+  assert.deepEqual(
+    p.clicks.list().map((c) => c.confirm),
+    ["42", undefined],
+  );
+  p.clicks.confirmed("7");
+  assert.deepEqual(p.phases(), ["failed", "failed"]);
+  p.clicks.confirmed("42");
+  assert.deepEqual(
+    p.clicks.list().map((c) => c.on),
+    [["b#2"]],
+  );
 });
 
 test("Another tab has no note about a failure", async () => {
