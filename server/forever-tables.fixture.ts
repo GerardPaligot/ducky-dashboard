@@ -225,7 +225,9 @@ export const decisions = covers<Decision["kind"]>()({
       checkState(run.checks!.at(-1)!).kind === "merge",
   },
   over: { by: ["no reviewer"], seen: (w) => w.pull?.state === "MERGED" },
-} satisfies Record<Decision["kind"], Line>);
+  // Spread, because the types do not have it before the pull requests on top of each other.
+  ...{ stack: left("early-stacks.test.ts tries it, with a real Git") },
+} satisfies Record<Decision["kind"], Line | { left: string }>);
 
 export const checkEvents = covers<CheckEvent["kind"]>()({
   asked: { by: ["merged by Ducky"], seen: event("asked") },
@@ -285,6 +287,7 @@ export const requests = covers<WorkflowRequest["type"]>()({
   guard: setting,
   place: setting,
   rule: setting,
+  ...{ stacking: setting },
   stop: { by: ["no reviewer"], event: "stops the task" },
   done: { by: ["stays on this Mac"], event: "has the work" },
   dismiss: { by: ["no reviewer"], event: "dismisses it" },
