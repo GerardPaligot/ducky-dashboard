@@ -6,11 +6,10 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { root, shared } from "./git.mjs";
+import { duration, longest } from "./guarded.mjs";
 import { say } from "./say.mjs";
 
 const day = 86_400_000;
-// The limit of a full run. Only one of the scripts of before works longer.
-const long = 30 * 60_000;
 const time = (ms) => new Date(ms).toLocaleTimeString("en-GB");
 
 // When these processes started. Undefined if `ps` cannot say, as in some sandboxes.
@@ -133,12 +132,12 @@ function step(db, ids, now) {
       db.prepare(
         `update ${file}.runs set ended = ?, result = 'killed' where id = ? and ended is null`,
       ).run(Date.now(), id);
-    // A new run is in both files, and one of an old script only in the second.
+    // A new run is in both files, and keeps its row of the first one here. One of an old
+    // script is only in the second.
     const before = new Map(
-      others("and (started is not null or id < :id)").map((row) => [
-        row.pid,
-        row,
-      ]),
+      others("and (started is not null or id < :id)")
+        .reverse()
+        .map((row) => [row.pid, row]),
     );
     if (!before.size || now)
       files.forEach((file, at) =>
@@ -214,12 +213,15 @@ export async function takeTurn(kind, { now = false, every = 1000 } = {}) {
         say(notWaiting(first));
         return turn;
       }
-      const state = [first.pid, before.length].join();
+      // Its process changes: first the runner, then the guard.
+      const state = [first.file, first.id, before.length].join();
       if (told !== state) say(waiting(before));
       told = state;
-      if (!warned && first.started && Date.now() - first.started > long) {
+      // The guard of a new run stops it in time, and does not count when a Mac sleeps.
+      const old = first.file === "repository" && first.started;
+      if (!warned && old && Date.now() - old > longest * 1000) {
         say(
-          `${nameOf(first)} work for more than 30 minutes. If they hang, their owner can stop them. --now does not wait.`,
+          `${nameOf(first)} work for more than ${duration(longest)}. If they hang, their owner can stop them. --now does not wait.`,
         );
         warned = true;
       }

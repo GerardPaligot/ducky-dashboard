@@ -68,7 +68,7 @@ test("The fixture of a part runs every test, because nothing says who uses it", 
   const f = repository({ changed: ["server/plans-old.fixture.ts"] });
   assert.match(
     f.run("check.mjs", []).stdout,
-    /^Every test runs, because server\/plans-old\.fixture\.ts changed/,
+    /^Every test runs, because server\/plans-old\.fixture\.ts changed, and nothing says who uses it\.$/m,
   );
 });
 
@@ -106,7 +106,7 @@ test("A fixture that imports a changed one counts as changed", () => {
   f.write("server/services.fixture.ts", 'import "./tasks.fixture.ts";');
   assert.match(
     f.run("check.mjs", []).stdout,
-    /^Every test runs, because server\/services\.fixture\.ts imports a changed/,
+    /^Every test runs, because server\/services\.fixture\.ts imports a changed one, and nothing says who uses it\.$/m,
   );
 });
 

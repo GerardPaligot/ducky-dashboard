@@ -8,12 +8,13 @@ import { root } from "./git.mjs";
 import { say } from "./say.mjs";
 
 // The time that a full run can work, in seconds. Only a test makes it shorter.
+export const longest = 1800;
 export const limit = Math.min(
-  Number(process.env.DUCKY_RUN_SECONDS) || 1800,
-  1800,
+  Number(process.env.DUCKY_RUN_SECONDS) || longest,
+  longest,
 );
 
-const time = (seconds) =>
+export const duration = (seconds) =>
   seconds < 60 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
 
 // `hold` gets the number of the process that has the place in the queue: the guard before
@@ -65,7 +66,7 @@ export async function guarded({ command, args, env, seconds, hold }) {
     return give("lost", 1);
   }
   if (late) {
-    say(`stopped after ${time(seconds)}, with everything that it started.`);
+    say(`stopped after ${duration(seconds)}, with everything that it started.`);
     return give("late", 124);
   }
   return give("ended", code ?? 128 + constants.signals[signal]);

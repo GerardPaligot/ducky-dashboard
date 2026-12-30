@@ -95,7 +95,7 @@ export function choose(files, all, read) {
         const near = beside(one.replace(/\.?fixture\.\w+$/, ""), tests);
         const what = one === file ? "changed" : "imports a changed one";
         if (!near.length && !usersIn(one).some(isTest))
-          return { why: `${one} ${what}, and many tests use it` };
+          return { why: `${one} ${what}, and nothing says who uses it` };
         add(near);
       }
       const count = users.filter(isTest).length;

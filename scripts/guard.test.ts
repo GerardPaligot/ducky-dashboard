@@ -164,29 +164,33 @@ describe("The guard of a run", { concurrency: 4 }, () => {
     await f.gone();
   });
 
-  test("The tests end after their npm was killed, and go on after another starter", async () => {
-    for (const npm of [true, false]) {
-      const f = repository();
-      f.write("server/ignores.test.ts", f.text(ignores));
-      f.write(
-        "scripts/npm.mjs",
-        `import { spawn } from "node:child_process";
-       spawn(process.execPath, ["scripts/test.mjs", "server/ignores.test.ts"], { stdio: "ignore", env: { ...process.env, ${npm ? 'npm_lifecycle_event: "test"' : ""} } });`,
-      );
-      const run = f.start("npm.mjs");
-      await f.noted(1, "file");
-      run.child.kill("SIGKILL");
-      if (npm) await f.gone();
-      else {
-        await sleep(3000);
-        const [guard] = parents(f.pids("root"));
-        const [runner] = parents([guard]);
-        assert.ok(f.pids().every(alive));
-        process.kill(runner, "SIGKILL");
-        await f.gone();
+  for (const [kind, name, file] of [
+    ["test", "server/ignores.test.ts", "server/ignores.test.ts"],
+    ["proof", "ignores", "proofs/ignores.mjs"],
+  ])
+    test(`The ${kind}s end after their npm was killed, and go on after another starter`, async () => {
+      for (const npm of [true, false]) {
+        const f = repository();
+        f.write(file, f.text(ignores));
+        f.write(
+          "scripts/npm.mjs",
+          `import { spawn } from "node:child_process";
+       spawn(process.execPath, ["scripts/${kind}.mjs", "${name}"], { stdio: "ignore", env: { ...process.env, ${npm ? `npm_lifecycle_event: "${kind}"` : ""} } });`,
+        );
+        const run = f.start("npm.mjs");
+        await f.noted(1, "file");
+        run.child.kill("SIGKILL");
+        if (npm) await f.gone();
+        else {
+          await sleep(3000);
+          const [guard] = parents(f.pids("root"));
+          const [runner] = parents([guard]);
+          assert.ok(f.pids().every(alive));
+          process.kill(runner, "SIGKILL");
+          await f.gone();
+        }
       }
-    }
-  });
+    });
 
   test("A killed run stops nothing of another run, nor of anybody else", async () => {
     const [one, two] = [repository(), repository()];

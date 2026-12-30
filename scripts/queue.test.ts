@@ -244,22 +244,29 @@ test("Full runs of two clones do not work at the same time", async () => {
   );
 });
 
-test("A run that works too long is stopped, and the next one starts", async () => {
-  const f = worktrees("one", "two");
-  const [one, two] = f.places;
-  const first = one.start("test.mjs", [], { DUCKY_RUN_SECONDS: "2" });
-  await f.started(first);
-  two.go();
-  const second = two.start("test.mjs");
-  assert.equal(await first.ended, 124);
-  assert.match(
-    first.output(),
-    /^Full run: stopped after 2 seconds, with everything that it started\.$/m,
-  );
-  assert.equal(await second.ended, 0);
-  assert.deepEqual(f.results(), ["one tests stopped", "two tests passed"]);
-  assert.equal(f.order(), "start one\nstart two\nend two\n");
-});
+for (const [script, kind] of [
+  ["test.mjs", "tests"],
+  ["proof.mjs", "proofs"],
+])
+  test(`A full run of the ${kind} that works too long is stopped, and the next one starts`, async () => {
+    const f = worktrees("one", "two");
+    const [one, two] = f.places;
+    const first = one.start(script, [], { DUCKY_RUN_SECONDS: "2" });
+    await f.started(first);
+    two.go();
+    const second = two.start(script);
+    assert.equal(await first.ended, 124);
+    assert.match(
+      first.output(),
+      /^Full run: stopped after 2 seconds, with everything that it started\.$/m,
+    );
+    assert.equal(await second.ended, 0);
+    assert.deepEqual(f.results(), [
+      `one ${kind} stopped`,
+      `two ${kind} passed`,
+    ]);
+    assert.equal(f.order(), "start one\nstart two\nend two\n");
+  });
 
 // The scripts of before know only the file of the repository.
 function oldRun(
@@ -337,6 +344,45 @@ test("A run that waits for a very long one says once what to do", async () => {
   assert.equal(next.output().split(text).length, 2);
   old.kill();
   assert.equal(await next.ended, 0);
+});
+
+test("The same run is named once, also when its guard gets its place", async () => {
+  const f = worktrees("one", "two");
+  const [one, two] = f.places;
+  const first = one.start("test.mjs");
+  await f.started(first);
+  // The time of a Mac that slept does not count, so nobody has to stop this run.
+  for (const name of ["queue.sqlite", "*/queue-1.sqlite"]) {
+    const [file] = globSync(join(f.top, "home/.cache/ducky-checks", name));
+    new DatabaseSync(file, { timeout: 5000 })
+      .prepare("update runs set started = ?")
+      .run(Date.now() - 31 * 60_000);
+  }
+  two.write("scripts/patient.mjs", patient);
+  const next = two.start("patient.mjs");
+  await next.until("Full run: waits");
+  one.go();
+  assert.equal(await first.ended, 0);
+  assert.equal(await next.ended, 0);
+  assert.match(next.output(), /^Full run: waits .*\nStarted\n$/);
+});
+
+test("A change of the process of a run is not said again", async () => {
+  const f = worktrees("one");
+  const [one] = f.places;
+  const old = oldRun(f, { started: Date.now() });
+  const other = spawn("sleep", ["30"], { stdio: "ignore" });
+  one.write("scripts/patient.mjs", patient);
+  const next = one.start("patient.mjs");
+  await next.until("Full run: waits");
+  f.database()
+    .prepare("update runs set pid = ? where pid = ?")
+    .run(other.pid!, old.pid!);
+  await sleep(500);
+  old.kill();
+  other.kill();
+  assert.equal(await next.ended, 0);
+  assert.match(next.output(), /^Full run: waits .*\nStarted\n$/);
 });
 
 test("An old run sees that a new one works, and its guard has the place", async () => {
