@@ -461,9 +461,9 @@ export function createRepositories() {
   const joins = createJoins({
     ...{ ask, commitOf, countLines, find, history, idOf },
     ...{ keepTree, treeOf },
-    advance(cwd, id) {
+    advance(cwd, id, keep) {
       const { repo, place } = withFiles(cwd);
-      show(cwd, id, true);
+      show(cwd, id, !keep);
       moveHead(repo, place, id);
     },
   });
@@ -588,7 +588,9 @@ export function createRepositories() {
         countBeyond(cwd, head, "--remotes=origin"),
       ),
 
-    ...createRemotes({ ask, fetchBranch, find, remoteOf }),
+    ...createRemotes({
+      ...{ ask, commitOf, copyObjects, fetchBranch, find, history, remoteOf },
+    }),
 
     uncommitted: (cwd) =>
       ask("uncommitted", cwd, () => {

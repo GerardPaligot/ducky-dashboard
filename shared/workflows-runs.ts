@@ -21,6 +21,7 @@ import {
 } from "./schema/local.ts";
 import { type ProofCounts } from "./schema/proofs.ts";
 import { type ShownReport } from "./schema/reports.ts";
+import { type Stack } from "./schema/early.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
   author,
@@ -98,6 +99,17 @@ export const shownBlocks = (
     said: tailOf(b.said, longestShown),
   }));
 
+const showStack = ({
+  approvalLost,
+  behind,
+  link,
+  number,
+  url,
+}: Stack): ShownRun["stack"] => ({
+  ...{ number, url, behind, unlinked: link?.failed },
+  ...(approvalLost && { approvalLost: true as const }),
+});
+
 export function showRun(
   {
     next,
@@ -147,6 +159,7 @@ export function showRun(
         ...(early.end && { done: true as const }),
       },
     }),
+    ...(early?.stack && { stack: showStack(early.stack) }),
     ...((failed || openChoice({ choices, kept })) && { choosing: { failed } }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
     chief: chiefOfSteps(next),

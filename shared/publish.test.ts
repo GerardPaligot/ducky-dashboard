@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import { nameRule } from "./branches.ts";
 import { fixRules } from "./local.ts";
 import { messages, rareMessages, work } from "./prompts.fixture.ts";
-import { afterPush, publishLabel, publishPrompt } from "./publish.ts";
+import {
+  afterPush,
+  fillStack,
+  publishLabel,
+  publishPrompt,
+} from "./publish.ts";
 import { type Unsent } from "./schema/publish.ts";
 import { taskReferences } from "./tasks.ts";
 
@@ -74,6 +79,28 @@ const permitsPush = (text: string) =>
         /\bpush\b/i.test(sentence) &&
         !/\b(not|never|without|stop)\b|^If you push,/i.test(sentence),
     );
+
+test("A pull request on top of another one opens against its branch", () => {
+  const below = { number: 12, branch: "lower" };
+  const asked = publishPrompt({ ...work, below }, false);
+  const filled = fillStack(publishPrompt(work, false), { ...work, below });
+  for (const text of [asked, filled]) {
+    assert.match(text, /open the pull request against `lower`/);
+    assert.match(text, /alone: `Merge #12 first\.`$/);
+    // The default branch keeps its name, and nobody may push to it.
+    assert.match(text, /push to the default branch `develop`/);
+    assert.doesNotMatch(text, /against `develop`|default branch `lower`/);
+  }
+  const push = publishPrompt({ ...work, below, prNumber: 13 }, false);
+  assert.doesNotMatch(push, /lower|Merge #12/);
+});
+
+test("A message that does not say once what it opens against is not sent", () => {
+  const below = { number: 12, branch: "lower" };
+  const once = publishPrompt(work, false);
+  for (const text of ["Open the pull request.", once + once])
+    assert.throws(() => fillStack(text, { ...work, below }), /say once/);
+});
 
 test("Every message that permits a push says not to wait for CI with conflicts", () => {
   const all = messages();

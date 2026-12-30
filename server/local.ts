@@ -11,7 +11,14 @@ import {
 import { type Early } from "../shared/schema/early.ts";
 import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
-import { type Below, commandOf, endOf, type Update } from "./early-updates.ts";
+import { followStack, isOpening, type StackFacts } from "./early-stacks.ts";
+import {
+  type Below,
+  byHand,
+  endOf,
+  listed,
+  type Update,
+} from "./early-updates.ts";
 import { authorWorks } from "./final.ts";
 import { type Git } from "./git.ts";
 import {
@@ -65,7 +72,12 @@ export type LocalFacts = {
   stays?: true;
   // Only for a task that started from code that was not merged yet, until its branch has
   // the merged code, and only while none of its agents works.
-  early?: { below: Below | "unread"; update?: Update | "unread" };
+  early?: {
+    below: Below | "unread";
+    update?: Update | "unread";
+    // Only for a pull request on the branch below.
+    stack?: StackFacts | "unread";
+  };
 };
 
 const openPull = ({ pull }: Facts) =>
@@ -231,20 +243,25 @@ function toUpdate(run: Run, facts: Facts): Decision | undefined {
   const { early, next } = run;
   if (!early || early.end) return;
   const step = "update";
-  const { below, update } = facts.local!.early ?? {};
+  const { below, stack, update } = facts.local!.early ?? {};
   const { code, update: last } = facts.turns;
   if (last && isAtWork(last)) {
     // The owner reads its question, because no approved message can answer it.
     const { blocked: _, ...held } = pending(run, step, last) as Waiting;
     return held;
   }
+  if (early.stack && isOpening(facts)) return;
   if (!below)
     return code.kind === "working"
       ? wait(step, authorWorks(code))
       : still(run, step);
   if (below === "unread") return still(run, step, noCode);
-  if (below.kind !== "merged") return wait(step, below.note);
   const pull = openPull(facts);
+  if (below.kind === "open" || (below.kind === "merged" && early.stack))
+    return !stack || stack === "unread"
+      ? still(run, step, noCode)
+      : followStack(run, facts, below, pull, stack);
+  if (below.kind !== "merged") return wait(step, below.note);
   if (pull)
     return { kind: "updated", end: endOf(early, below, undefined, pull) };
   if (!update || update === "unread") return still(run, step, unreadGit);
@@ -264,10 +281,7 @@ function toUpdate(run: Run, facts: Facts): Decision | undefined {
         .join(" "),
     );
   if (conflicts.length && !update.lastBy && !next.conflicts)
-    return stop(
-      step,
-      `The merged code conflicts with this work in ${listed(conflicts)}, and nobody fixes conflicts in this project. Run \`${commandOf(early, update.next)}\` in its worktree and solve them, then choose Resume.`,
-    );
+    return stop(step, byHand(early, update.next));
   return {
     ...{ kind: "local", step, commit: update.head, next: update.next },
     by:
@@ -395,14 +409,6 @@ export function heard(review: Review, sent: Set<string>): Review {
     silent: turn.kind as "done" | "unsure",
   };
 }
-
-const listed = (files: string[]) => {
-  const more = files.length - 3;
-  const names = files.slice(0, 3).join(", ");
-  return more > 0
-    ? `${names} and ${more} other ${more === 1 ? "file" : "files"}`
-    : names;
-};
 
 type Place = {
   git: Git;

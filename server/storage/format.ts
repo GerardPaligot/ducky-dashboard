@@ -97,6 +97,9 @@ export const garden = 32;
 // Until this format, a branch had the same name on this Mac and on the code service.
 export const branchNames = 33;
 
+// Until this format, the pull request of an early task always opened after the merge below.
+export const stacked = 34;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ answer, asked, events, step }: Block) =>

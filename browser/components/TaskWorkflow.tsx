@@ -289,6 +289,33 @@ export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
   );
 }
 
+// The pull request to merge before its own, and what went wrong between the two.
+function StackNotes({ run: { pull, stack, updates } }: { run: ShownRun }) {
+  const { pulls } = useDucky();
+  if (!stack) return null;
+  const url = pull?.url.toLowerCase();
+  const pr = pulls.find((p) => p.url.toLowerCase() === url);
+  return (
+    <>
+      {!updates?.done && (
+        <p>
+          Its pull request {pull ? "is" : "opens"} on top of{" "}
+          <a href={stack.url} target="_blank" rel="noreferrer">
+            #{stack.number}
+          </a>
+          {stack.behind && ", and does not have its last commits yet"}.
+        </p>
+      )}
+      {!updates?.done && stack.unlinked && (
+        <p className="waiting">{stack.unlinked}</p>
+      )}
+      {stack.approvalLost && pr?.approved === false && (
+        <p className="waiting">An update removed its approval.</p>
+      )}
+    </>
+  );
+}
+
 // Why a workflow that goes on is held back now.
 export function RunNotes({ run }: { run: ShownRun }) {
   const { data } = useDucky();
@@ -300,6 +327,7 @@ export function RunNotes({ run }: { run: ShownRun }) {
   const queue = state.kind === "waiting" ? state.queue : undefined;
   return (
     <>
+      <StackNotes run={run} />
       {paused && (
         <p className="waiting">
           Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>,

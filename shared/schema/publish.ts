@@ -12,6 +12,8 @@ export const unsent = z.object({
   asks: z.literal(true).optional(),
   // The default branch.
   base: text,
+  // The pull request that this one opens on top of, and its branch on the code service.
+  below: z.object({ number: z.number(), branch: text }).optional(),
   files: z.number(),
   // The open pull request of the branch, if there is one.
   prNumber: z.number().optional(),

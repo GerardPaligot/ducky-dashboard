@@ -1,12 +1,19 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { both, outcome, project, type Side } from "./git-both.fixture.ts";
+import {
+  both,
+  outcome,
+  plain,
+  project,
+  type Side,
+} from "./git-both.fixture.ts";
 import { realGit } from "./git.ts";
 import { realAuthor, run } from "./real-git.fixture.ts";
-import { folder } from "../testing/folder.ts";
-import { writeFileSync } from "node:fs";
+import { folder, temporary } from "../testing/folder.ts";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 both(
   "The commits between two others, the latest first",
@@ -252,3 +259,129 @@ both(
     );
   },
 );
+
+both(
+  "Only the own commits of a task move, in a folder of their own",
+  async (side) => {
+    const { git } = side;
+    const { root, main, at } = tasks(side);
+    const [below, task, rival] = ["below", "task", "rival"].map(at);
+    const start = side.save(below, { "one.txt": "1\n" });
+    side.reset(task, start);
+    side.save(task, { new: "n\n" });
+    const head = side.save(task, { more: "m\n" });
+    const onto = side.save(below, { "deep/two.txt": "two\n" });
+    const other = side.save(rival, { new: "other\n" });
+    const trees = await git.worktrees(root);
+    const moved = await git.replayOnto(root, { start, head, onto });
+    assert.ok("commit" in moved && moved.commit);
+    const { commit } = moved;
+    await git.keepPush(root, "run", commit);
+    const kept = await git.commitAt(root, "refs/ducky/push/run");
+    await git.dropPush(root, "run");
+    side.write(task, { "left.txt": "left\n" });
+    const found = {
+      files: await git.statusSince(root, onto, commit),
+      // The marks have the time, which is not the same on both sides.
+      marks: isDeepStrictEqual(
+        (await git.marksOf(root, onto, commit)).map((m) => m.mark),
+        (await git.marksOf(root, start, head)).map((m) => m.mark),
+      ),
+      conflict: await git.replayOnto(root, { start, head, onto: other }),
+      same: await git.replayOnto(root, { start, head, onto: start }),
+      stays: [side.id(task) === head, side.branchOf(task)],
+      trees: plain(await git.worktrees(root)),
+      kept: kept === commit,
+      gone: await outcome(() => git.commitAt(root, "refs/ducky/push/run")),
+      equal: [
+        (await git.treeOf(root, head)) === (await git.treeOf(root, commit)),
+        (await git.treeOf(root, head)) ===
+          (await git.treeOf(root, side.commitOn(root, head))),
+      ],
+    };
+    assert.deepEqual(found.trees, plain(trees));
+    await git.moveTo(task, commit);
+    const after = {
+      moved: [side.id(task) === commit, side.branchOf(task)],
+      left: await git.uncommittedFiles(task),
+    };
+    // It would lose this change.
+    side.write(task, { more: "changed\n" });
+    return {
+      ...{ ...found, ...after, main: side.id(root) === main },
+      lost: await outcome(() => git.moveTo(task, start)),
+      still: side.id(task) === commit,
+      changed: await git.uncommittedFiles(task),
+    };
+  },
+  (found) => {
+    assert.deepEqual(
+      found.files.map((f: { path: string }) => f.path),
+      ["more", "new"],
+    );
+    assert.ok(found.marks);
+    assert.deepEqual(found.conflict, { conflicts: ["new"] });
+    assert.deepEqual(found.stays, [true, "task"]);
+    assert.deepEqual(found.equal, [false, true]);
+    assert.deepEqual(found.moved, [true, "task"]);
+    assert.ok("failed" in found.lost && "failed" in found.gone);
+    assert.ok(found.still && found.kept);
+  },
+);
+
+both(
+  "A branch with a merge commit never moves",
+  async (side) => {
+    const { git } = side;
+    const { root, main, at } = tasks(side);
+    const [task, other] = ["task", "other"].map(at);
+    side.save(task, { new: "n\n" });
+    side.join(task, side.save(other, { "one.txt": "1\n" }));
+    const head = side.id(task);
+    const onto = side.save(other, { more: "m\n" });
+    return {
+      refused: await outcome(() =>
+        git.replayOnto(root, { start: main, head, onto }),
+      ),
+      stays: side.id(task) === head,
+    };
+  },
+  (found) => assert.ok("failed" in found.refused && found.stays),
+);
+
+// The solution of a conflict is only in the merge commit.
+test("A replay would lose the solution of a merge commit, so Ducky refuses it", async () => {
+  const work = landed("merge", "review\n");
+  const { onto, root, start } = work;
+  assert.throws(() => update(work, "merge"));
+  writeFileSync(join(root, "line"), "both\n");
+  realAuthor.add(root);
+  const head = realAuthor.commit(root, "Solve it");
+  const trees = await realGit.worktrees(root);
+  const later = realAuthor.commitOn(root, onto, "Later");
+  await assert.rejects(realGit.replayOnto(root, { start, head, onto: later }));
+  assert.equal(realAuthor.id(root), head);
+  assert.equal(readFileSync(join(root, "line"), "utf8"), "both\n");
+  assert.deepEqual(await realGit.worktrees(root), trees);
+});
+
+test("A replay runs no hook and leaves no folder, also after a conflict", async () => {
+  const { head, onto, root, start } = landed("squash", "review\n");
+  for (const hook of ["post-checkout", "pre-rebase", "post-rewrite"])
+    writeFileSync(
+      join(root, ".git/hooks", hook),
+      `#!/bin/sh\ntouch "${root}/hooked"\nexit 1\n`,
+      { mode: 0o755 },
+    );
+  const left = () =>
+    readdirSync(temporary).filter((name) => name.startsWith("ducky-replay-"));
+  const before = left();
+  assert.deepEqual(await realGit.replayOnto(root, { start, head, onto }), {
+    conflicts: ["line"],
+  });
+  const kept = await realGit.replayOnto(root, { start, head, onto: start });
+  assert.deepEqual(kept, { commit: head });
+  assert.deepEqual(left(), before);
+  assert.ok(!readdirSync(root).includes("hooked"));
+  assert.equal((await realGit.worktrees(root)).size, 1);
+});

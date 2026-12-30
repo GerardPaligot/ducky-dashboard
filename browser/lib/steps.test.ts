@@ -20,6 +20,7 @@ import {
   leadName,
   mainPlan,
   mergeNote,
+  opensLate,
   namesOf,
   overNote,
   phaseOf,
@@ -151,6 +152,24 @@ test("the merges that a plan waits for are in the order of the steps", () => {
     step("d", { after: [merged("a")], state: { kind: "working" } }),
   ];
   assert.equal(mergeNote(later, namesOf(later)), undefined);
+});
+
+test("a pull request on top of others waits until only one of them is left", () => {
+  const code = (key: string) => ({ step: key, until: "code" as const });
+  const steps = [step("a"), step("b"), step("c")];
+  const both = [code("a"), code("b")];
+  assert.equal(opensLate(both, steps, true), true);
+  // With the first choice, each one waits for every merge.
+  assert.equal(opensLate(both, steps, false), false);
+  assert.equal(opensLate([code("a")], steps, true), false);
+  assert.equal(opensLate([code("a"), merged("b")], steps, true), false);
+  const over = [{ ...steps[0], state: { kind: "done" as const } }, steps[1]];
+  assert.equal(opensLate(both, over, true), false);
+  const one = [step("a"), step("b", { after: [code("a")] })];
+  assert.equal(
+    mergeNote(one, namesOf(one), false, true),
+    "Step 2 can start before the merge of the work of step 1, and its pull request opens on top of it. Only you can merge.",
+  );
 });
 
 test("a step that starts early still names the merge before its pull request", () => {

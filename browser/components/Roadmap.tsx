@@ -40,6 +40,7 @@ import {
   namesOf,
   overNote,
   planTitle,
+  stacksIn,
   revisedBy,
   roadmapsOf,
   type Names,
@@ -183,7 +184,12 @@ function Intro({
   const home = data.projects?.find((p) => p.id === projectId);
   const merges =
     state.kind === "proposed" &&
-    mergeNote(steps, names, !!home && mergesItself(home.sourceId, data));
+    mergeNote(
+      steps,
+      names,
+      !!home && mergesItself(home.sourceId, data),
+      stacksIn(home?.sourceId, data),
+    );
   const lead = leadName(projectId, data);
   const paused = data.plans?.paused && (
     <p className="waiting">
