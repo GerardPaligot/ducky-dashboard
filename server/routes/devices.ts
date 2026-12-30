@@ -26,6 +26,7 @@ export const devices: Routes = ({ devices, publicOrigin }) => [
   {
     method: "POST",
     path: "/api/devices/remove",
+    touches: "ducky",
     access,
     answer({ value }) {
       const parsed = z.object({ id: z.uuid() }).safeParse(value);
@@ -37,6 +38,7 @@ export const devices: Routes = ({ devices, publicOrigin }) => [
   {
     method: "POST",
     path: "/api/pair",
+    touches: "ducky",
     access: { only: "newcomer" },
     answer({ value, userAgent, remember }) {
       const parsed = z.object({ key: z.string().max(64) }).safeParse(value);

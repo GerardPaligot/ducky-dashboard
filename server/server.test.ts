@@ -1,6 +1,6 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
-import { checkout as path, paseoProviders } from "./fixture.ts";
+import { asPage, checkout as path, paseoProviders } from "./fixture.ts";
 import { enable } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -784,7 +784,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     { taskId: "456", via: "agent" },
   ]);
   assert.equal(global.tasks[0].linkedOnly, true);
-  const restored = await (await again.get(link)).json();
+  const restored = await asPage(await again.get(link));
   assert.equal(restored.agents[1].unread, true);
   assert.equal(restored.tasks[0].id, restored.agents[1].taskId);
   assert.equal(restored.tasks[0].linkedOnly, true);
@@ -881,8 +881,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
-  const get = (route: string) =>
-    fetch(origin + "/api/" + route).then((r) => r.json());
+  const get = (route: string) => fetch(origin + "/api/" + route).then(asPage);
   const { csrf } = await get("snapshot");
   const post = (route: string, body: unknown) =>
     fetch(origin + "/api/" + route, {
@@ -1155,7 +1154,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const base = "http://127.0.0.1:" + address.port;
-  const get = (p: string) => fetch(base + "/api/" + p).then((r) => r.json());
+  const get = (p: string) => fetch(base + "/api/" + p).then(asPage);
   const { csrf } = await get("snapshot");
   const send = (p: string, value: unknown) =>
     fetch(base + "/api/" + p, {

@@ -56,15 +56,15 @@ export const projects: Routes = (ducky) => {
         const known = projects.list().find((p) => p.id === params.id);
         if (known) services.pace.opened(known.repository);
         if (isNow(query)) services.pace.clicked();
-        const { value, ...state } = await projectView(params.id).show(
-          isNow(query),
-        );
-        return "status" in value ? value : shown({ value, ...state });
+        const found = await projectView(params.id).show(isNow(query));
+        const { value } = found;
+        return "status" in value ? value : shown(ducky.run, ducky.csrf, found);
       },
     },
     {
       method: "POST",
       path: "/api/projects",
+      touches: "everything",
       answer: exclusive(async (call) => {
         const parsed = projectRequest.safeParse(call.value);
         if (!parsed.success)
@@ -90,6 +90,7 @@ export const projects: Routes = (ducky) => {
     {
       method: "POST",
       path: "/api/projects/pause",
+      touches: "everything",
       answer: exclusive(async ({ value }) => {
         const { data } = pauseRequest.safeParse(value);
         return data
@@ -100,6 +101,7 @@ export const projects: Routes = (ducky) => {
     {
       method: "POST",
       path: "/api/projects/remove",
+      touches: "everything",
       answer: exclusive(async ({ value }) => {
         const parsed = projectRemoval.safeParse(value);
         if (!parsed.success) return refuse(400, "Choose a project.");
@@ -115,6 +117,7 @@ export const projects: Routes = (ducky) => {
     {
       method: "POST",
       path: "/api/projects/services",
+      touches: "everything",
       answer: exclusive(async (call) => {
         const { data } = servicesRequest.safeParse(call.value);
         if (!data) return refuse(400, "Choose the agent tools and the tasks.");

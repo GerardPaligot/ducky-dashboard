@@ -5,6 +5,7 @@ import { client } from "../lib/client.ts";
 import { Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
+import { replaceSnapshot } from "../lib/replace.ts";
 
 const silent =
   "Ducky gave no answer. Look at what the page shows before you try again.";
@@ -42,10 +43,7 @@ export function useChange<Request>(
     async mutationFn({ request }: Change) {
       await send("/api/" + path, request, "Nothing was changed.");
       // A refresh can take seconds, and the page must not show the old state meanwhile.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) => old && apply(old, request),
-      );
+      replaceSnapshot((old) => apply(old, request));
       if (starts(request)) await refresh();
     },
     onSuccess(_, { request, saved }) {

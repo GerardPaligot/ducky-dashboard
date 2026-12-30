@@ -4,12 +4,15 @@ import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { gardenItem } from "../../shared/garden.ts";
 import { healthOf } from "../../shared/health.ts";
+import { withPaths } from "../../shared/history.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
-import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
+import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
+import { Unreachable } from "./connection.ts";
 import { designerOf } from "./designs.ts";
 import { overviewOf, projectView } from "./held.ts";
+import { useHistory, withHistory } from "./history.ts";
 import { useStarred } from "./stars.ts";
 import { isGone, useTask } from "./task.ts";
 import {
@@ -30,6 +33,7 @@ import { compassEntry, compassNeed } from "./compass.ts";
 import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
 import { lessonEntry } from "./lessonsWork.ts";
 import { toolEntries } from "./missingTools.ts";
+import { learn, receive, withLatest } from "./replace.ts";
 
 const empty: Snapshot = {
   agents: [],
@@ -111,7 +115,12 @@ function whyMissing(noProject: boolean, error: Error | null) {
 export type Snapshots = ReturnType<typeof useSnapshots>;
 
 // Reads the overview, and the project and the task on screen.
-export function useSnapshots(projectId?: string, taskId?: string) {
+export function useSnapshots(
+  projectId?: string,
+  taskId?: string,
+  // What the open panel is about, when it is not the task of the address.
+  opened = taskId,
+) {
   const live = useQuery<Snapshot>({
     queryKey: ["snapshot"],
     retry: false,
@@ -125,25 +134,46 @@ export function useSnapshots(projectId?: string, taskId?: string) {
           : 15000,
     // Report a lost network instead of pausing on old data.
     networkMode: "always",
-    queryFn: ({ signal }) => readSnapshot(signal, now),
+    async queryFn({ signal }) {
+      const answer = withPaths(await readSnapshot(signal, now));
+      const kept = receive(client.getQueryData<Snapshot>(["snapshot"]), answer);
+      learn(kept);
+      return kept;
+    },
   });
   const starred = useStarred(live.data?.starred);
-  const data: Snapshot = { ...(live.data ?? empty), starred };
+  const older = useHistory(opened, live.data?.refresh?.startedAt);
+  const data = withHistory(
+    withLatest({ ...(live.data ?? empty), starred }),
+    older.data,
+  );
+  // A finished workflow is short until its history is here.
+  const reading = !!opened && older.isPending;
   const project = data.projects?.find((p) => p.id === projectId);
   const detail = useQuery<Snapshot>({
     queryKey: ["project", projectId],
     enabled: !!project,
     retry: false,
     refetchInterval: ({ state }) => (state.data ? nextRead(state.data) : 15000),
-    queryFn: ({ signal }) =>
-      read(
-        "/api/projects/" +
-          encodeURIComponent(project!.id) +
-          (now ? "?now" : ""),
-        snapshot,
-        { signal },
-      ),
+    async queryFn({ signal }) {
+      const answer = withPaths(
+        await read(
+          "/api/projects/" +
+            encodeURIComponent(project!.id) +
+            (now ? "?now" : ""),
+          snapshot,
+          { signal },
+        ),
+      );
+      const key = ["project", projectId];
+      const kept = receive(client.getQueryData<Snapshot>(key), answer);
+      learn(kept);
+      return kept;
+    },
   });
+  // The page of a project can be from before the restart when the overview is not.
+  const checkingProject = !!project && !!detail.data?.refresh?.checking;
+  useEffect(() => setChecking("project", checkingProject), [checkingProject]);
   // Both show the start and the end of an outage together.
   const outage = project?.outage?.reason;
   const shownOutage = detail.data?.projects?.[0]?.outage?.reason;
@@ -151,7 +181,10 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     if (detail.data && outage !== shownOutage) void detail.refetch();
   }, [live.dataUpdatedAt]);
   const listed = projectId
-    ? (project && !detail.isError && detail.data) || empty
+    ? withHistory(
+        withLatest((project && !detail.isError && detail.data) || empty),
+        older.data,
+      )
     : data;
   const own = listed.tasks.find((t) => t.id === taskId && !t.linkedOnly);
   const info = useTask(project, taskId, !!own);
@@ -160,7 +193,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
   const alone =
     own || isGone(info.error) || !detail.isSuccess
       ? undefined
-      : info.data?.task;
+      : info.data && withLatest({ ...empty, tasks: [info.data.task] }).tasks[0];
   const task = own ?? alone;
   const health = healthOf(project?.repository, data);
   // Only the overview knows every agent of a worktree or a pull request.
@@ -179,6 +212,17 @@ export function useSnapshots(projectId?: string, taskId?: string) {
         ]
       : listed.tasks,
     ...overviewOf(data, listed.tasks, projectId),
+    // Its workflows come from the overview, so their launches do too.
+    ...(projectId && {
+      assignments: [
+        ...(listed.assignments ?? []),
+        ...(data.assignments ?? []).filter(
+          (a) =>
+            a.projectId === projectId &&
+            !listed.assignments?.some((b) => b.requestId === a.requestId),
+        ),
+      ],
+    }),
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
@@ -212,7 +256,8 @@ export function useSnapshots(projectId?: string, taskId?: string) {
           },
         }
       : known;
-  const linked = task && info.data?.prs;
+  const linked =
+    task && info.data && withLatest({ ...empty, prs: info.data.prs }).prs;
   const onPage: Snapshot = !linked
     ? checked
     : {
@@ -222,13 +267,10 @@ export function useSnapshots(projectId?: string, taskId?: string) {
             ? { ...t, prUrls: linked.map((p) => p.url.toLowerCase()) }
             : t,
         ),
+        // Those of the open task that no list has. The lists have the newest states.
         prs: [
-          ...checked.prs.map(
-            (p) => linked.find((x) => x.number === p.number) ?? p,
-          ),
-          ...linked.filter(
-            (p) => !checked.prs.some((x) => x.number === p.number),
-          ),
+          ...checked.prs,
+          ...linked.filter((p) => !checked.prs.some((x) => x.url === p.url)),
         ],
       };
   // Not a copy of the overview, because `queue` takes another snapshot as the one of a
@@ -261,9 +303,22 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       ...shown.prs,
       ...data.prs.filter((p) => !shown.prs.some((x) => x.url === p.url)),
     ],
+    // Whether the history of what is open is still read.
+    reading,
+    // Why it could not be read, when nothing of it is here.
+    historyFailed:
+      opened && older.isError && !older.data
+        ? { error: older.error, retry: () => void older.refetch() }
+        : undefined,
+    // What is on screen is from before the restart of Ducky.
+    checking: !!live.data?.refresh?.checking || checkingProject,
     // What the page shows is not known yet.
     loading:
       live.isPending ||
+      (reading &&
+        !!data.workflows?.runs.some(
+          (r) => r.dismissed && r.taskId === opened,
+        )) ||
       (!!project &&
         (detail.isPending ||
           (!!taskId && !task && !detail.isError && info.isPending))),
@@ -284,7 +339,11 @@ export function useSnapshots(projectId?: string, taskId?: string) {
         old.kind === "Design" ||
         old.kind === "Result"
       )
-        return { entry: everywhere, data, elsewhere: false };
+        return {
+          // It stays open while its history is read.
+          entry: everywhere ?? (reading ? old : undefined),
+          ...{ data, elsewhere: false },
+        };
       // A stack can lead from a project to a pull request that only the
       // overview has.
       const elsewhere = !!projectId && !here && !!everywhere;

@@ -12,6 +12,7 @@ import {
 import { client } from "../lib/client.ts";
 import { demoMode, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { CostState } from "../components/TaskCosts.tsx";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentBot, useBotOf } from "../components/BotTag.tsx";
@@ -245,7 +246,7 @@ const isTask = (entry: Entry): entry is TaskEntry =>
 type Props = { entry: Entry; linked?: Linked };
 
 function Inspect({ entry: asked, linked }: Props) {
-  const { locate, project } = useDucky();
+  const { locate, project, reading, historyFailed } = useDucky();
   const { data, elsewhere, entry } = locate(asked);
   // Kept here, because a plan that started leaves the list before the refusal.
   const planning = usePlanning();
@@ -254,6 +255,22 @@ function Inspect({ entry: asked, linked }: Props) {
       {planning.error.message}
     </p>
   );
+  // The overview has only the short form of it.
+  if (reading && entry?.kind === "Workflow" && entry.value.dismissed)
+    return <Dialog.Title>Loading workflow…</Dialog.Title>;
+  // Its short form would look like the whole workflow.
+  const isShort =
+    entry?.kind === "Workflow" &&
+    entry.value.dismissed &&
+    !data.tasks.some((t) => t.id === entry.value.taskId && !t.completed);
+  if (historyFailed && (!entry || isShort))
+    return (
+      <>
+        <Dialog.Title>Could not read its history</Dialog.Title>
+        <CostState {...historyFailed} />
+        {refusal}
+      </>
+    );
   // These are on the page of their project.
   if (
     !entry ||

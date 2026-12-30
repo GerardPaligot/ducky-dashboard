@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { services } from "../../services/index.ts";
 import { Refusal } from "../refusal.ts";
+import { StillReading } from "./cache.ts";
 
 // The name of a service.
 export type Service = string;
@@ -137,6 +138,8 @@ export function explain(
 ) {
   if (error instanceof Refusal) return error.message;
   const older = readAt ? ` This data was read ${ago(readAt)}.` : "";
+  if (error instanceof StillReading)
+    return `${service} has not answered yet.` + older;
   return sentence(service, error, what) + older;
 }
 
@@ -160,7 +163,8 @@ export function createFailureLog(
     note: (text: string) => write(`${new Date().toISOString()} ${text}\n`),
     // `key` names the read, to know when the same one works again.
     failed(service: Service, key: string, error: unknown, ms: number) {
-      if (error instanceof Refusal) return;
+      // Its read goes on, and says itself when it fails.
+      if (error instanceof Refusal || error instanceof StillReading) return;
       if (typeof error === "object" && error) {
         if (written.has(error)) return;
         written.add(error);

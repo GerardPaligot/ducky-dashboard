@@ -138,10 +138,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };
       let answer: Answer | Picture;
+      // Before the answer, because it can remove the record that the request names.
+      const touched =
+        route.method === "POST" ? ducky.touchOf(route, call) : undefined;
       try {
         answer = await route.answer(call);
       } finally {
-        if (route.method === "POST") ducky.changed();
+        if (route.method === "POST") ducky.changed(touched);
       }
       if ("content" in answer) await give(answer);
       else await json(answer);

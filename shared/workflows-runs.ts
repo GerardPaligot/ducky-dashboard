@@ -326,7 +326,44 @@ export function startsNext(run: ShownRun): StepId | undefined {
   return next && next.by !== "you" ? next.id : undefined;
 }
 
-// The agents that did a step of a workflow.
+// Made once for each array, because every agent is compared with every workflow. So
+// nobody may add to an array after it was given here.
+type Launched = Map<string, { agent: string; place: number }>;
+const launched = new WeakMap<Assignment[], Launched>();
+const worked = new WeakMap<
+  ShownRun[],
+  { assignments: Assignment[]; runs: Map<string, ShownRun[]> }
+>();
+const none: Assignment[] = [];
+
+function agentOfLaunch(assignments: Assignment[]) {
+  let index = launched.get(assignments);
+  if (index) return index;
+  index = new Map();
+  for (const [place, a] of assignments.entries()) {
+    const agent = a.agentId ?? a.existingAgentId;
+    if (agent) index.set(a.requestId, { agent, place });
+  }
+  launched.set(assignments, index);
+  return index;
+}
+
+// The workflows of each agent, in the order of `runs`.
+function runsOfAgent(runs: ShownRun[], assignments: Assignment[]) {
+  const known = worked.get(runs);
+  if (known?.assignments === assignments) return known.runs;
+  const index = new Map<string, ShownRun[]>();
+  for (const run of runs)
+    for (const agent of agentsOf(run, assignments)) {
+      const own = index.get(agent);
+      if (own) own.push(run);
+      else index.set(agent, [run]);
+    }
+  worked.set(runs, { assignments, runs: index });
+  return index;
+}
+
+// The agents that did a step of a workflow, in the order of their launches.
 export function agentsOf(
   {
     steps,
@@ -341,7 +378,7 @@ export function agentsOf(
       Partial<ShownRun>,
       "conflicts" | "checks" | "blocks" | "improved" | "local" | "updates"
     >,
-  assignments: Assignment[] = [],
+  assignments: Assignment[] = none,
 ) {
   const ids = [
     ...steps.map((s) => s.requestId),
@@ -352,10 +389,12 @@ export function agentsOf(
     ...checkLaunches({ checks }),
     ...blockLaunches({ blocks }),
   ];
+  const index = agentOfLaunch(assignments);
   return new Set(
-    assignments
-      .filter((a) => ids.includes(a.requestId))
-      .flatMap((a) => a.agentId ?? a.existingAgentId ?? []),
+    ids
+      .flatMap((id) => (id && index.get(id)) || [])
+      .sort((a, b) => a.place - b.place)
+      .map((found) => found.agent),
   );
 }
 
@@ -433,9 +472,9 @@ export const waitsHere = (run: ShownRun) =>
 export function followedAs(
   agent: Pick<Agent, "id" | "updatedAt">,
   runs: ShownRun[] = [],
-  assignments: Assignment[] = [],
+  assignments: Assignment[] = none,
 ): "next" | "ready" | undefined {
-  const mine = runs.filter((r) => agentsOf(r, assignments).has(agent.id));
+  const mine = runsOfAgent(runs, assignments).get(agent.id) ?? [];
   // The question is about the agent that is blocked, and about who looked at it.
   if (mine.some((r) => askingBlock(r) || waitsHere(r))) return "ready";
   // The notification about the project speaks for the agent too.

@@ -30,7 +30,14 @@ import {
 } from "./orchestrators/index.ts";
 import { NotStarted } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
-import { byKey, inBatches, type LateIn } from "./sources/cache.ts";
+import {
+  atMost,
+  byKey,
+  inBatches,
+  quietly,
+  type Late,
+  type LateIn,
+} from "./sources/cache.ts";
 import { type ReviewedIn } from "./reviews.ts";
 import { alone, busy } from "./worktrees.ts";
 
@@ -132,12 +139,17 @@ function openExaminer(git: Git) {
     seconds: number,
     limit: number,
   ) => byKey((key) => load(...key.split("\0")), seconds, undefined, limit);
-  const changes = kept((path) => git.uncommitted(path), examinedSeconds, 1024);
+  // Each one reads the files of a checkout, so only a few run together.
+  const uncommitted = atMost(8, (path: string) => git.uncommitted(path));
+  const differ = atMost(8, (path: string, branch: string, base: string) =>
+    countChanges(git, path, "origin/" + branch).catch(() =>
+      countChanges(git, path, base),
+    ),
+  );
+  const changes = kept(uncommitted, examinedSeconds, 1024);
   const files = kept(
     (path, _head, _origin, _activity, branch, base) =>
-      countChanges(git, path, "origin/" + branch).catch(() =>
-        countChanges(git, path, base),
-      ),
+      differ(path, branch, base),
     examinedSeconds,
     1024,
   );
@@ -151,12 +163,16 @@ function openExaminer(git: Git) {
     1024,
   );
   return {
-    // The uncommitted changes of a worktree.
-    changes: (place: Place, rows: Agent[]) =>
-      changes(keyOf(place, activityIn(place.path, rows))),
+    // The uncommitted changes of a worktree. A page passes `late`, and then does not
+    // wait for Git again.
+    changes: (place: Place, rows: Agent[], late?: Late) =>
+      changes(keyOf(place, activityIn(place.path, rows)), late),
     // How many files differ from the branch.
-    files: (place: Place, rows: Agent[], { branch, base }: Files) =>
-      files(keyOf(place, activityIn(place.path, rows), branch, base)),
+    files: (place: Place, rows: Agent[], between: Files, late?: Late) => {
+      const activity = activityIn(place.path, rows);
+      const { branch, base } = between;
+      return files(keyOf(place, activity, branch, base), late);
+    },
     // A commit that no branch of origin has, or nothing.
     ahead: (place: Place) => ahead(keyOf(place)),
     countAhead: (place: Place) => count(keyOf(place)),
@@ -244,7 +260,9 @@ export async function readWork(
     const place = { path, head, origin };
     const agents = places.get(path)!;
     const local = await Promise.all([
-      sending ? git.uncommitted(path) : examiner.changes(place, rows),
+      sending
+        ? git.uncommitted(path)
+        : examiner.changes(place, rows, late && quietly),
       stays
         ? sending && countHere(git, sourceId, head)
         : sending
@@ -280,10 +298,15 @@ export async function readWork(
     // Only its own files, when it opens on the branch of another one.
     const { below } = here ?? {};
     const files = await examiner
-      .files(place, rows, {
-        branch: there ?? branch,
-        base: below ? "origin/" + below.branch : base,
-      })
+      .files(
+        place,
+        rows,
+        {
+          branch: there ?? branch,
+          base: below ? "origin/" + below.branch : base,
+        },
+        late && quietly,
+      )
       .catch(() => undefined);
     if (files === undefined) return;
     const seen = seenAt(projects, catalog, sourceId);

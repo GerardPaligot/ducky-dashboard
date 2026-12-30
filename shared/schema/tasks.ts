@@ -44,6 +44,10 @@ export const task = z.object({
   digest: text.optional(),
   // One that was closed for another reason, such as "not planned".
   abandoned: z.boolean().optional(),
+  // When the read that gave it started. Milliseconds, clock of the server.
+  readAt: z.number().optional(),
+  // When the service says that it changed last.
+  changedAt: text.optional(),
 });
 
 export const taskContext = z.object({

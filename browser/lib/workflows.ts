@@ -1,16 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { teamName } from "../../shared/team.ts";
-import { client, holding, isHeld } from "./client.ts";
+import { holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { useEdit } from "./team.ts";
 import { withDesigner, withWorkflow } from "./work.ts";
+import { replaceSnapshot } from "./replace.ts";
 
 const notices: Record<
   Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
@@ -79,15 +79,11 @@ export function useWorkflowChange({
     async mutationFn(request: WorkflowRequest) {
       await send("/api/workflows", request, "The workflow was not changed.");
       // A refresh can take seconds, and the next change starts from this one.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) =>
-          old && {
-            ...old,
-            designs: withDesigner(old.designs, request),
-            workflows: withWorkflow(old.workflows, request),
-          },
-      );
+      replaceSnapshot((old) => ({
+        ...old,
+        designs: withDesigner(old.designs, request),
+        workflows: withWorkflow(old.workflows, request),
+      }));
     },
     onSuccess: (_, request) => finished(request),
     onError(error) {

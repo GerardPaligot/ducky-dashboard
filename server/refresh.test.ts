@@ -69,11 +69,15 @@ test("A page gets the last result at once while a new refresh runs", async (t) =
   await setImmediate();
   t.mock.timers.tick(20_000);
   assert.equal(ends.length, 2);
-  assert.deepEqual(await shared.show(), {
-    value: "first",
-    age: 20_000,
-    running: true,
-  });
+  const { value, age, running } = await shared.show();
+  assert.deepEqual(
+    { value, age, running },
+    {
+      value: "first",
+      age: 20_000,
+      running: true,
+    },
+  );
   ends[1]("second");
   await setImmediate();
   assert.equal((await shared.show()).value, "second");
@@ -352,18 +356,38 @@ test("An address without a project starts one refresh", async (t) => {
   const before = s.listings();
   const answer = await s.get("projects/" + crypto.randomUUID());
   assert.ok("error" in answer);
+  // It takes the agents that the pages have.
+  assert.equal(s.listings() - before, 0);
+});
+
+test("A refresh without news asks each tool once, and Git little", async (t) => {
+  const s = await world(t, 4, { shared: true });
+  await s.get("snapshot?now");
+  await s.arrived();
+  await s.get("snapshot?now");
+  s.commands.length = 0;
+  memory.asked();
+  const before = s.listings();
+  await s.get("snapshot?now");
   assert.equal(s.listings() - before, 1);
+  assert.deepEqual(s.commands, []);
+  const asked = memory.asked().map(({ name }) => name);
+  assert.deepEqual(
+    asked.filter((name) => /uncommitted|statusOf/.test(name)),
+    [],
+  );
+  assert.ok(asked.length <= 6, asked.join(" "));
 });
 
 test("Three requests at once and the check of each minute start the commands once", async (t) => {
   const s = await world(t, 2, { shared: true });
   await s.get();
   await s.arrived();
-  await s.post("projects", { sourceId: s.f.root });
   const before = s.listings();
+  await s.post("projects", { sourceId: s.f.root });
   const answers = await Promise.all([s.get(), s.get(), s.get(), s.observe()]);
-  // The answer to the change lists the agents too.
-  assert.equal(s.listings() - before, 1);
+  // The change, and one refresh that it starts at once for the open page.
+  assert.equal(s.listings() - before, 2);
   assert.deepEqual(answers[0]?.agents, answers[1]?.agents);
   assert.equal(answers[0]?.refresh?.running, false);
 });

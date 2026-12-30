@@ -5,6 +5,7 @@ export const cleared: Routes = ({ cleared }) => [
   {
     method: "POST",
     path: "/api/show-again",
+    touches: "ducky",
     answer({ value }) {
       const { data } = showRequest.safeParse(value);
       if (!data)

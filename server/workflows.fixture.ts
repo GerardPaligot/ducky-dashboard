@@ -23,6 +23,7 @@ import { type Quota } from "../shared/schema/quotas.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type TaskSource } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { historyOf, pageOf, wholeRun } from "./workflows-reads.fixture.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
 import { firstWorkflow } from "../shared/workflows-bots.ts";
@@ -542,8 +543,7 @@ export async function world(
     const address = local.address();
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
-    const read = async (): Promise<Snapshot> =>
-      (await fetch(origin + "/api/snapshot")).json();
+    const read = (): Promise<Snapshot> => pageOf(origin);
     const { csrf } = await read();
     return {
       origin,
@@ -814,10 +814,9 @@ export async function world(
     pull(change: Partial<PR>) {
       Object.assign(state.pull!, change);
     },
-    async run(id?: string) {
-      const { runs } = (await ducky.read()).workflows!;
-      return id ? runs.find((r) => r.id === id)! : runs[0];
-    },
+    run: (id?: string) => wholeRun(ducky, id),
+    history: (of: string) => historyOf(ducky, of),
+    answers: async () => (await historyOf(ducky, project.id)).answers!,
     async at() {
       const { state } = await this.run();
       return state.kind === "ready"

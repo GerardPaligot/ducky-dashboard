@@ -1,3 +1,4 @@
+import { timed } from "../refresh-log.ts";
 import { codeOf, services, tasksIn, tasksOf } from "../../services/index.ts";
 import { none } from "../../services/none/index.ts";
 import { repositoryOf } from "../../shared/links.ts";
@@ -64,6 +65,12 @@ export type Reading = { errors: Snapshot["errors"]; states: States };
 export const listOf = ({ repository, tasks }: Home) =>
   isRepositoryList(tasks) ? repository : undefined;
 
+// The reads that are about pull requests. The others are about tasks.
+const ofPulls = [
+  ...["pulls", "assigned pull", "findings", "health", "merged", "changes"],
+  "login",
+];
+
 export function createReads(
   read: Read,
   log: FailureLog | undefined,
@@ -84,7 +91,8 @@ export function createReads(
     (...args: Args) => {
       const start = Date.now();
       const key = [name, ...args].join(" ");
-      const value = load(...args);
+      const part = ofPulls.includes(name) ? "pull requests" : "tasks";
+      const value = timed(part, () => load(...args));
       reading.add(value);
       value.then(
         () => {

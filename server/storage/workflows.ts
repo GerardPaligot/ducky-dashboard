@@ -21,6 +21,7 @@ import {
   stacked,
 } from "./format.ts";
 import { moveEarly } from "./early.ts";
+import { createParsed } from "./parsed.ts";
 import { transaction } from "./transaction.ts";
 import { runChanges } from "./workflows-changes.ts";
 
@@ -98,6 +99,7 @@ export const savePlace = (db: DatabaseSync, value: ReviewPlace) =>
 
 // What continues the work in each project, and the workflow of each task.
 export function openWorkflows(path: string) {
+  const parsedRun = createParsed(run);
   const db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS workflows (
@@ -227,7 +229,7 @@ export function openWorkflows(path: string) {
     runs: (): Run[] =>
       db
         .prepare(
-          `SELECT record FROM workflowRuns
+          `SELECT id, record FROM workflowRuns
           WHERE json_extract(record, '$.dismissed') IS NULL
             OR (record ->> '$.checks[#-1].answer.toTry' IS NOT NULL
               AND record ->> '$.checks[#-1].tried' IS NULL
@@ -237,7 +239,7 @@ export function openWorkflows(path: string) {
           ORDER BY rowid DESC`,
         )
         .all()
-        .map(toRun),
+        .map((row) => parsedRun(row.id, row.record)),
     run: get,
     // Every one since this time, also those that `runs` leaves out, the oldest first.
     since: (at: string): Run[] =>

@@ -456,7 +456,7 @@ async function readAnswers(
 async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
   const { directory, limits, overview, roadmapEngine, slots } = ducky;
   const { projectId } = lead;
-  const { value, age } = await overview.show();
+  const { value, age } = await overview.recentShown();
   const project = value.projects?.find((p) => p.id === projectId);
   if (!project) return refuse(404, "This project is not available now.");
   const catalog = await directory().catch(() => undefined);

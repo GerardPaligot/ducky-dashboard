@@ -91,6 +91,8 @@ export interface Route {
   access?: Access;
   // Ducky refuses the other changes while it waits to restart for an update.
   duringUpdate?: boolean;
+  // What a change makes wrong, when what it names does not tell. See `touched.ts`.
+  touches?: "ducky" | "everything";
   answer(call: Call): Answer | Picture | Promise<Answer | Picture>;
 }
 

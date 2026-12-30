@@ -1,11 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { withCorrection } from "../../shared/goals.ts";
 import { type GoalRequest } from "../../shared/schema/goals.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { client, holding, isHeld } from "./client.ts";
+import { holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
+import { replaceSnapshot } from "./replace.ts";
 
 // Tells a bot that its goal is not what the owner meant.
 export function useCorrection({ done }: { done: () => void }) {
@@ -16,14 +16,10 @@ export function useCorrection({ done }: { done: () => void }) {
     async mutationFn(request: GoalRequest) {
       await send("/api/goals", request, "Your words were not sent.");
       // A refresh can take seconds, and the field must not come back meanwhile.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) =>
-          old && {
-            ...old,
-            goals: withCorrection(old.goals, request, new Date().toISOString()),
-          },
-      );
+      replaceSnapshot((old) => ({
+        ...old,
+        goals: withCorrection(old.goals, request, new Date().toISOString()),
+      }));
     },
     onSuccess() {
       done();

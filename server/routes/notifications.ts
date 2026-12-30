@@ -26,6 +26,7 @@ export const notifications: Routes = ({ devices, notify }) => {
     {
       method: "POST",
       path: "/api/notifications",
+      touches: "ducky",
       access,
       async answer({ device, value }) {
         const { id } = device!;

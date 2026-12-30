@@ -5,6 +5,7 @@ import { judges, judging } from "./completions.fixture.ts";
 import { fakeServices, usualTools } from "./services.fixture.ts";
 import {
   bearer,
+  commandName,
   everything,
   inCompass,
   inGarden,
@@ -41,7 +42,6 @@ import { openRecords } from "./records.ts";
 import { type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
-import { questionOf } from "../services/github/github.fixture.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { withServices } from "../shared/services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
@@ -162,7 +162,7 @@ async function world(
   const lines: string[] = [];
   const services: Services = {
     ...fakeServices,
-    failures: createFailureLog((line) => lines.push(line)),
+    failures: createFailureLog((l) => l.includes("A refresh") || lines.push(l)),
     dbPath: join(folder("outages"), "projects.sqlite"),
     orchestrators: [tool("orca"), tool("paseo")],
     readSources: async () => ({ ...sources }),
@@ -743,13 +743,6 @@ describe("Outages", { concurrency: 5 }, () => {
   });
 });
 
-// The name of a command, such as "gh Pulls" or "asana-agent tasks list".
-const commandName = (command: string, args: string[]) =>
-  [
-    command.split("/").at(-1),
-    ...[questionOf(args) ?? args.slice(0, 2)].flat(),
-  ].join(" ");
-
 // A task in its final check, in a repository that also has tasks in Asana.
 async function inFinalCheck(t: TestContext): Promise<Scene> {
   const w = await checking(t);
@@ -830,6 +823,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/folder", "/api/folder?path=" + root],
       ["/api/folder/commenter", "/api/folder/commenter?path=" + root],
       ["/api/folders", "/api/folders"],
+      ["/api/history", `/api/history?of=${task}`],
       ["/api/merge", "/api/merge?url=" + encodeURIComponent(url)],
       ["/api/models", "/api/models?" + tool],
       [

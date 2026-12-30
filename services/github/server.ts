@@ -111,9 +111,13 @@ function create({ gate, linked, pace, read, watched }: Tools) {
   }
   const openPulls = byKey(
     watched("pulls", async (repository: string) => {
+      const readAt = Date.now();
       const { pulls: found, marks: last } = await pulls.readOpen(repository);
       mark(repository, last);
-      return found;
+      return found.map((row): typeof row => ({
+        ...row,
+        pr: { ...row.pr, readAt },
+      }));
     }),
     60,
     // Another call reads the other pages, and whether a base branch is left over.
@@ -321,10 +325,12 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     number: number,
   ): Promise<PR | undefined> {
     if (!isRepository(repository)) return;
+    const readAt = Date.now();
     const found = await pulls.readOne(repository, number);
     if (!found) return;
     return {
       ...found.pr,
+      readAt,
       mine: wrote(
         found.author,
         found.author ? await me().catch(() => undefined) : undefined,
@@ -386,18 +392,19 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       readOutcomes(...wanted),
     rerunChecks: health.rerunChecks,
     wrotePull: writers.wrotePull,
-    // After a merge, the next read shows what it changed.
+    // After a merge, the next decision reads what it changed. The answer to the page
+    // does not wait for that.
     settleMerge(repository: string, url: string) {
       merged.add(url.toLowerCase());
-      openPulls.forget(repository);
-      issueLists.forget(repository);
-      readOutcomes.forget(repository);
-      health.forgetHealth(repository);
+      openPulls.renew(repository);
+      issueLists.renew(repository);
+      readOutcomes.outdate(repository);
+      health.outdateHealth(repository);
       // One that is based on the merged branch gets another base.
-      assignedPRs.forgetAll((key) =>
+      assignedPRs.outdate((key) =>
         key.startsWith(repository.toLowerCase() + "#"),
       );
-      branches.forgetBranches(repository);
+      branches.outdateBranches(repository);
     },
     kept: { ...keeps(openPulls, z.array(openPull)), name: "pulls" },
   };

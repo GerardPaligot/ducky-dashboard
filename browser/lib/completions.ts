@@ -1,11 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { withClick } from "../../shared/completions.ts";
 import { type CompletionRequest } from "../../shared/schema/completions.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { client, holding, isHeld } from "./client.ts";
+import { holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
+import { replaceSnapshot } from "./replace.ts";
 
 const notices: Record<CompletionRequest["type"], string> = {
   complete: "Ducky completes the task soon",
@@ -24,20 +24,12 @@ export function useResultChange({ done }: { done?: () => void } = {}) {
     async mutationFn(request: CompletionRequest) {
       await send("/api/completions", request, "The task was not changed.");
       // A refresh can take seconds, and the field must not come back meanwhile.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) =>
-          old && {
-            ...old,
-            completions: withClick(
-              ...([
-                old.completions,
-                request,
-                new Date().toISOString(),
-              ] as const),
-            ),
-          },
-      );
+      replaceSnapshot((old) => ({
+        ...old,
+        completions: withClick(
+          ...([old.completions, request, new Date().toISOString()] as const),
+        ),
+      }));
     },
     onSuccess(_, { type }) {
       if (!gone.current) done?.();

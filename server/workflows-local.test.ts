@@ -398,6 +398,8 @@ test("The owner can open the pull request while the reviewers read", async (t) =
   for (const act of [l.change, l.commit]) {
     act();
     l.pass(1);
+    // A page does not wait for `git status` again. The next one has the answer.
+    await blocked();
     assert.match((await blocked())!, /Another agent is working|cannot send/);
   }
   memory.reset(l.path, (await l.task()).local!.commit!);

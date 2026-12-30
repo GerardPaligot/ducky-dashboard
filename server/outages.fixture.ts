@@ -2,10 +2,10 @@
 // and what the services answer.
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
+import { questionOf } from "../services/github/github.fixture.ts";
 import { compassAgentPath } from "../shared/compass.ts";
 import { gardenPath } from "../shared/garden.ts";
 import { type Bot } from "../shared/schema/bots.ts";
-import { questionOf } from "../services/github/github.fixture.ts";
 import { hub } from "../services/github/hub.fixture.ts";
 import { garden, goalsText, many, principlesText } from "./compass.fixture.ts";
 import { keyOf } from "./final.fixture.ts";
@@ -29,6 +29,13 @@ export type Scene = {
 export const bearer = (key: string) => ({ authorization: "Bearer " + key });
 
 export const everything: Asked = ["/api/snapshot", "/api/snapshot"];
+
+// The name of a command, such as "gh Pulls" or "asana-agent tasks list".
+export const commandName = (command: string, args: string[]) =>
+  [
+    command.split("/").at(-1),
+    ...[questionOf(args) ?? args.slice(0, 2)].flat(),
+  ].join(" ");
 
 const corrections = "/api/lessons/corrections";
 

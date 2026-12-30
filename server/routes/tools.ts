@@ -34,6 +34,8 @@ export const tools: Routes = ({ services }) => {
       // The owner changed something there.
       method: "POST",
       path: "/api/tools",
+      // It reads the list of that tool itself, and nothing else changes outside Ducky.
+      touches: "ducky",
       async answer({ value }) {
         const { data } = toolRef.strict().safeParse(value);
         if (!data || !isKnown(data.orchestrator))

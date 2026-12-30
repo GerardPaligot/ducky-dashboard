@@ -39,7 +39,13 @@ export function createRemover(
   check: Pick<WorktreeChecks, "changed" | "forget" | "sizeOf">,
   remove: (worktree: WorktreeRemoval) => Promise<Removed>,
   // `changed` hears of each removal, because the agents there are gone.
-  { changed, updates }: { changed(): void; updates?: Pick<Updates, "hold"> },
+  {
+    changed,
+    updates,
+  }: {
+    changed(worktree: WorktreeRemoval): void;
+    updates?: Pick<Updates, "hold">;
+  },
 ) {
   let run = store.last();
   const save = (next: WorktreeRun) => {
@@ -71,7 +77,7 @@ export function createRemover(
         set(index, isGone ? { ...answer, freed } : answer);
       } finally {
         release();
-        changed();
+        changed(worktree);
       }
     }
     check.changed();

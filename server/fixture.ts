@@ -1,5 +1,12 @@
 import { folder } from "../testing/folder.ts";
 import { memory } from "./repositories.fixture.ts";
+import { withPaths } from "../shared/history.ts";
+
+// An answer as the page reads it, which gets back the paths that are sent once.
+export async function asPage(response: Response) {
+  const body = await response.json();
+  return body.agents ? withPaths(body) : body;
+}
 
 // A checkout for tests.
 export const checkout = folder("checkout");

@@ -10,18 +10,35 @@ export function openPulls(path: string) {
       url TEXT PRIMARY KEY, conflicts INTEGER, quietHidden TEXT
     ) STRICT;
   `);
-  const read = db.prepare("SELECT * FROM pulls WHERE url=?");
-  const stored = (pr: PR) => read.get(pr.url.toLowerCase());
+  // Read once, because each refresh asks for every pull request.
+  const rows = new Map(
+    db
+      .prepare("SELECT * FROM pulls")
+      .all()
+      .map((row) => [
+        String(row.url),
+        { conflicts: row.conflicts, quietHidden: row.quietHidden },
+      ]),
+  );
+  const stored = (pr: PR) => rows.get(pr.url.toLowerCase());
+  const keep = (
+    url: string,
+    column: "conflicts" | "quietHidden",
+    value: number | string,
+  ) => {
+    const key = url.toLowerCase();
+    const row = rows.get(key) ?? { conflicts: null, quietHidden: null };
+    if (row[column] === value) return;
+    db.prepare(
+      `INSERT INTO pulls (url,${column}) VALUES (?,?) ON CONFLICT(url) DO UPDATE SET ${column}=excluded.${column}`,
+    ).run(key, value);
+    rows.set(key, { ...row, [column]: value });
+  };
   return {
     remember(prs: PR[]) {
-      for (const pr of prs) {
-        if (pr.conflicts === undefined) continue;
-        const conflicts = Number(pr.conflicts);
-        if (stored(pr)?.conflicts === conflicts) continue;
-        db.prepare(
-          "INSERT INTO pulls (url,conflicts) VALUES (?,?) ON CONFLICT(url) DO UPDATE SET conflicts=excluded.conflicts",
-        ).run(pr.url.toLowerCase(), conflicts);
-      }
+      for (const pr of prs)
+        if (pr.conflicts !== undefined)
+          keep(pr.url, "conflicts", Number(pr.conflicts));
     },
     // Returns copies, because the caches own the originals.
     complete: (prs: PR[]): PR[] =>
@@ -35,14 +52,12 @@ export function openPulls(path: string) {
           conflictsUnsure:
             pr.conflicts === undefined && typeof row?.conflicts === "number"
               ? true
-              : undefined,
+              : pr.conflictsUnsure,
           quietHidden: !!pr.updatedAt && row?.quietHidden === pr.updatedAt,
         };
       }),
     hide(url: string, updatedAt: string) {
-      db.prepare(
-        "INSERT INTO pulls (url,quietHidden) VALUES (?,?) ON CONFLICT(url) DO UPDATE SET quietHidden=excluded.quietHidden",
-      ).run(url.toLowerCase(), updatedAt);
+      keep(url, "quietHidden", updatedAt);
     },
     close: () => db.close(),
   };

@@ -486,6 +486,8 @@ test("Without an answer, the page keeps the last one and says that it is late", 
   assert.equal(first.errors.github, undefined);
   g.down = false;
   pass(1);
+  // A page does not wait for a source that failed. The next one has the answer.
+  await page();
   const second = await page();
   const [known] = second.health;
   assert.equal(known.state.kind, "broken");

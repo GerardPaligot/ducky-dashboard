@@ -1,11 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type StarRequest } from "../../shared/schema/stars.ts";
 import { withStar } from "../../shared/stars.ts";
-import { client } from "./client.ts";
 import { Refused, send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
+import { replaceSnapshot } from "./replace.ts";
 
 const failure = "The star was not saved.";
 
@@ -34,10 +33,10 @@ export function useStar() {
     async mutationFn(request: StarRequest) {
       await send("/api/stars", request, failure);
       // A refresh can take seconds, and the page must not show the old star meanwhile.
-      client.setQueryData<Snapshot>(
-        ["snapshot"],
-        (old) => old && { ...old, starred: withStar(old.starred, request) },
-      );
+      replaceSnapshot((old) => ({
+        ...old,
+        starred: withStar(old.starred, request),
+      }));
     },
     onError: (error) =>
       notify(error instanceof Refused ? error.message : failure, true),

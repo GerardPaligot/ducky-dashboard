@@ -848,7 +848,7 @@ test("The owner says that it can be merged, and Ducky merges after its own check
   // Nobody checked the same commit again.
   assert.equal(checkers(w).length, 1);
   // The owner decided this one, so it says nothing about how often they agree.
-  const [{ alone, last, merge: merged }] = (await w.read()).workflows!.history!;
+  const { alone, last, merge: merged } = await w.answers();
   assert.deepEqual([last.length, alone, merged], [2, 0, 0]);
 });
 

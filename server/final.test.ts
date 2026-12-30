@@ -92,7 +92,7 @@ test("Without this permission, the owner merges after the answer Merge", async (
       (await w.run()).checks![0].events.map((e) => e.kind),
       ["merged"],
     );
-    const [history] = (await w.read()).workflows!.history!;
+    const history = (await w.history(w.project.id)).answers!;
     assert.deepEqual([history.merge, history.agreed], [1, 1]);
     assert.equal(history.last[0].check.events[0].kind, "merged");
     t.mock.timers.reset();
@@ -828,7 +828,7 @@ test("The owner can send back work that is ready to merge", async (t) => {
   assert.equal(status, 200);
   await w.observe();
   assert.equal(w.state.sent.length, 1);
-  const [history] = (await w.read()).workflows!.history!;
+  const history = (await w.history(w.project.id)).answers!;
   assert.deepEqual([history.merge, history.agreed], [1, 0]);
 });
 

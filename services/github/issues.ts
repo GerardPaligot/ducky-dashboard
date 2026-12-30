@@ -49,6 +49,9 @@ const issue = z.object({
   blockedBy: related,
   blocking: related,
   subIssues: related,
+  updatedAt: z.string().optional(),
+  // When the command that read it started. Ducky sets it.
+  readAt: z.number().optional(),
 });
 
 type Issue = z.infer<typeof issue>;
@@ -151,7 +154,7 @@ const listed = z.object({
 const others = (name: string) =>
   `${name}(first: 50) { nodes { title url state } totalCount }`;
 
-const nodeFields = `number title url state stateReason lastEditedAt authorAssociation author { __typename login } assignees(first: 100) { nodes { login } }
+const nodeFields = `number title url state stateReason updatedAt lastEditedAt authorAssociation author { __typename login } assignees(first: 100) { nodes { login } }
       parent { url } milestone { dueOn } closedByPullRequestsReferences(first: 100) { nodes { url } }
       ${others("blockedBy")} ${others("blocking")} ${others("subIssues")}`;
 
@@ -165,6 +168,7 @@ export async function listIssues(
   expected = 100,
 ) {
   if (!isRepository(repository)) throw Error("Invalid repository");
+  const readAt = Date.now();
   const open: Row[] = [];
   const closed: Row[] = [];
   let after = "";
@@ -189,7 +193,10 @@ export async function listIssues(
     ).data.repository;
     if (!found.hasIssuesEnabled) throw new IssuesOff(repository);
     const rowsOf = (list?: z.infer<typeof issues>) =>
-      (list?.nodes ?? []).map((row) => rowOf(row, found.visibility));
+      (list?.nodes ?? []).map((row) => ({
+        ...rowOf(row, found.visibility),
+        readAt,
+      }));
     open.push(...rowsOf(found.open));
     closed.push(...rowsOf(found.closed));
     const { hasNextPage, endCursor } = found.open.pageInfo;
@@ -249,6 +256,7 @@ export async function findIssue(
   const [repository, number] = id.split("#");
   if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
     throw Error("Invalid issue");
+  const readAt = Date.now();
   const answer = await graphql(
     read,
     repository,
@@ -262,7 +270,7 @@ export async function findIssue(
   if (!found.issue || !found.hasIssuesEnabled || !isAt(found.issue.url, id))
     return;
   const { body, ...row } = found.issue;
-  return { ...rowOf(row, found.visibility), body };
+  return { ...rowOf(row, found.visibility), body, readAt };
 }
 
 export const readLogin = async (read: Read) =>
@@ -328,6 +336,8 @@ export function toTask(row: Row, repository: string, me?: string): Task {
     abandoned:
       (row.state === "CLOSED" && row.stateReason !== "COMPLETED") || undefined,
     due: row.milestone?.dueOn?.slice(0, 10),
+    readAt: row.readAt,
+    changedAt: row.updatedAt,
     relations:
       row.blockedBy && row.blocking
         ? {

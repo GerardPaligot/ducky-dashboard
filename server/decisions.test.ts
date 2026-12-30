@@ -20,7 +20,7 @@ import {
 } from "./final.fixture.ts";
 import { type World } from "./workflows.fixture.ts";
 
-const historyOf = async (w: World) => (await w.read()).workflows!.history![0];
+const historyOf = async (w: World) => (await w.history(w.project.id)).answers!;
 
 const reasons: Record<AskReason, string> = {
   scope: "The task wants a list, and only a table can show this.",

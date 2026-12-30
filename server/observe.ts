@@ -43,19 +43,27 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not delete old images of tests.\n"),
     );
+  // Each record of what Ducky started, with the project that it belongs to.
   const started = () =>
-    JSON.stringify([
-      bugTests.running(),
-      compass.proposals.list(),
-      compass.tests.list(),
-      designs.latest(),
-      garden.looks.list(),
-      lessons.list(),
-      plans.list(),
-      projects.unattended(),
-      roadmaps.list(),
-      workflows.runs(),
-    ]);
+    new Map(
+      [
+        bugTests.running(),
+        compass.proposals.list(),
+        compass.tests.list(),
+        designs.latest(),
+        garden.looks.list(),
+        lessons.list(),
+        plans.list(),
+        projects.unattended(),
+        roadmaps.list(),
+        workflows.runs(),
+      ]
+        .flatMap((list): object[] => list)
+        .map((record) => [
+          JSON.stringify(record),
+          (record as { projectId?: string }).projectId,
+        ]),
+    );
   const listed = ducky.listedOnce();
   const known = started();
   // Before any start, which can depend on it.
@@ -118,7 +126,12 @@ export async function observe(ducky: Context) {
       process.stderr.write("Ducky could not check the principles.\n"),
     );
   // They can wait for days, and pages keep their result meanwhile.
-  if (started() !== known) ducky.changed();
+  const now = started();
+  const changed = [...now, ...known].filter(
+    ([record]) => !(now.has(record) && known.has(record)),
+  );
+  for (const [, projectId] of changed)
+    ducky.changed(ducky.touchOf({ path: "" }, { value: { projectId } }));
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived()) data = await overview.next();

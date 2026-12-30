@@ -8,6 +8,7 @@ export const bots: Routes = (ducky) => [
   {
     method: "POST",
     path: "/api/bots",
+    touches: "ducky",
     // The form checked the account and the model, and each launch checks again.
     async answer({ value }) {
       const { bots, projects, workflows } = ducky;

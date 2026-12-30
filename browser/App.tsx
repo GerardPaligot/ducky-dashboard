@@ -1,3 +1,5 @@
+import { readHistory } from "./lib/history.ts";
+import { type History } from "../shared/schema/history.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +47,14 @@ import { noticesFor } from "./lib/services.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
-import { projectFor, queue, taskEntry, type Entry } from "./lib/work.ts";
+import {
+  designEntry,
+  projectFor,
+  queue,
+  runEntry,
+  taskEntry,
+  type Entry,
+} from "./lib/work.ts";
 import { useWorktrees } from "./lib/worktrees.ts";
 import { pages } from "./pages/index.ts";
 import { Offline, PairDevice } from "./pages/Pairing.tsx";
@@ -66,6 +75,18 @@ const taskOf = ({ kind, value }: Entry) =>
       : // One that waits needs nobody, and its panel has all its settings.
         kind === "Plan" && value.state.kind !== "waiting"
         ? value.request.taskId
+        : undefined;
+
+// What `GET /api/history` is asked for, for the item of a panel.
+const historyKey = (entry: Entry) =>
+  entry.kind === "Agent"
+    ? entry.value.launchId
+    : entry.kind === "Task" ||
+        entry.kind === "Workflow" ||
+        entry.kind === "Design"
+      ? entry.value.id
+      : entry.kind === "Result"
+        ? entry.value.taskId
         : undefined;
 
 export function App() {
@@ -93,7 +114,10 @@ export function App() {
   const filter = useFilter();
   const notice = useNotice();
   const away = useAway(demoMode);
-  const { live, ...snapshots } = useSnapshots(projectId, taskId);
+  // What the history is read for.
+  const opened =
+    (overlay?.kind === "inspect" && historyKey(overlay.entry)) || taskId;
+  const { live, ...snapshots } = useSnapshots(projectId, taskId, opened);
   const { data, detail, project, refresh, tasks } = snapshots;
   const needs = useMemo(() => needsIn(data), [live.data, data.starred]);
   const worktrees = useWorktrees(page, notice);
@@ -280,6 +304,22 @@ export function App() {
     else viewTask();
   }
 
+  // A finished workflow or design left the overview, so its history is read once.
+  async function openFinished(item: string) {
+    const [, kind, id] = item.match(/^(Workflow|Design):(.+)$/) ?? [];
+    let found: History | undefined;
+    try {
+      if (id) found = await readHistory(id);
+    } catch (error) {
+      return notice.notify((error as Error).message, true);
+    }
+    const run = found?.runs.find((r) => r.id === id);
+    const design = found?.designs.find((d) => d.id === id);
+    if (kind === "Workflow" && run) open(runEntry(run));
+    else if (kind === "Design" && design) open(designEntry(design));
+    else notice.notify("This item is no longer open");
+  }
+
   // A form that starts an agent shows the text itself, so that it keeps what the owner wrote.
   useAskedText((asked) => {
     if (shown?.kind !== "launch" && shown?.kind !== "start")
@@ -304,7 +344,7 @@ export function App() {
     setWanted(undefined);
     history.replaceState(null, "", location.pathname + location.search);
     if (entry) open(entry);
-    else notice.notify("This item is no longer open");
+    else openFinished(wanted.item);
   }, [wanted, live.dataUpdatedAt]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
@@ -443,7 +483,9 @@ export function App() {
               </div>
             )}
             {live.data && <PointsNotice all={data.points} />}
-            {live.data && <Age readAt={snapshots.oldest} />}
+            {live.data && (
+              <Age readAt={snapshots.oldest} checking={snapshots.checking} />
+            )}
             {errors.length > 0 && (
               <details className="warning">
                 <summary>

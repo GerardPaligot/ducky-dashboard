@@ -29,6 +29,7 @@ import { openQuotas } from "./quotas.ts";
 import { openRemovals } from "./removals.ts";
 import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
+import { openPages } from "./pages.ts";
 import { openScreenshots } from "./screenshots.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
@@ -75,6 +76,7 @@ export function openStores(dbPath?: string) {
     results: openResults(path),
     roadmaps: openRoadmaps(path),
     screenshots: openScreenshots(dbPath),
+    pages: openPages(dbPath),
     stars: openStars(path),
     talks: openTalks(path),
     team: openTeam(path),

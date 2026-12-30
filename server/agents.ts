@@ -152,7 +152,7 @@ export function createAgents(
           a.agentId === agent.id &&
           (!a.workspaceId || agent.workspace?.id === a.workspaceId),
       );
-      const record = assignments.find(
+      let record = assignments.find(
         (a) => given.includes(a) || started.get(a) === agent.id,
       );
       if (!record)
@@ -166,10 +166,15 @@ export function createAgents(
         !record.workspaceId ||
         (record.worktreeId && !record.listed)
       ) {
-        record.agentId = agent.id;
-        record.workspaceId = agent.workspace?.id;
-        record.status = "started";
-        if (record.worktreeId) record.listed = true;
+        // The stored record is shared, so its change is a copy. The caller sees it too.
+        const at = assignments.indexOf(record);
+        record = assignments[at] = {
+          ...record,
+          agentId: agent.id,
+          workspaceId: agent.workspace?.id,
+          status: "started",
+          ...(record.worktreeId && { listed: true }),
+        };
         if (!isOld(agent.id)) projects.confirm(record);
       }
       return [

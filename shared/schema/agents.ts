@@ -37,6 +37,8 @@ export const agent = z.object({
   asksInTask: z.literal(true).optional(),
   taskId: text.optional(),
   branch: text.optional(),
+  // The name of `branch` on the code service, only on the wire. See `withPaths`.
+  remote: text.optional(),
   // The repository of `branch`. Absent when Ducky does not know it, and
   // on the default branch, which links nothing.
   branchRepository: text.optional(),
