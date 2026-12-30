@@ -282,8 +282,9 @@ export function createReviews(
     }
   }
 
-  // Which reason of a reviewer the task shows. The page can link to a limit or an account. A tool that is missing counts as an account.
-  // A limit comes first, because it keeps the rank of the reviewers that wait for a place.
+  // Which reason of a reviewer the task shows. The page can link to a limit or an account.
+  // A missing tool counts as an account. A limit comes first, because it keeps the rank of
+  // the reviewers that wait for a place.
   const weightOf = (next: Next) =>
     next.kind !== "waiting" || !next.queue
       ? 0

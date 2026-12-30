@@ -472,8 +472,8 @@ export function createSlots(
   }
 
   // The plans, the steps of the roadmaps, the designs, the agents of the week, the tests on
-  // known bugs and the runs that waited for a place, the longest first. `count` leaves out the starts that
-  // still wait for their account or their tool.
+  // known bugs and the runs that waited for a place, the longest first. `count` leaves out
+  // the starts that still wait for their account or their tool.
   function waiting(
     runs: Run[],
     catalog: Catalog,

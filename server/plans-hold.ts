@@ -37,8 +37,8 @@ export const heldOf = ({ state }: Start) => ({
   heldUntil: state.kind === "waiting" ? state.heldUntil : undefined,
 });
 
-// Keeps until when its account or its tool held it back, whatever holds it back now. A plan that asks
-// can wait again.
+// Keeps until when its account or its tool held it back, whatever holds it back now. A plan
+// that asks can wait again.
 export function withHold(plan: Start, next: PlanState): PlanState {
   if (
     next.kind === "unconfirmed" ||
