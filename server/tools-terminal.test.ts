@@ -82,6 +82,16 @@ test("A planned start that opened a terminal is not made again, and takes no pla
   const { state } = await planOf(first.requestId);
   assert.deepEqual(state, { kind: "unconfirmed", reason: opened });
   assert.equal(count.starts, 1);
+  // Also when Orca lists its agent later, because the terminal stays one.
+  w.state.agents.push({
+    ...{ id: "found", tool: "orca", provider: "codex", account: "codex" },
+    ...{ title: "Work", parsableTitle: "", launchId: first.requestId },
+    ...{ status: "running", updatedAt: new Date().toISOString() },
+    ...{ cwd: "/ducky-test/new", path: "/ducky-test/new" },
+    ...{ reusable: false, unread: false },
+  });
+  await look(w);
+  assert.deepEqual((await planOf(first.requestId)).state, state);
   // Orca did not say why, so the next one can have a chat.
   assert.equal(await learned(w), undefined);
   await plan("later");

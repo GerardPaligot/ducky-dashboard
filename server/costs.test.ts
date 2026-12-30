@@ -162,6 +162,16 @@ test("The cost of an agent of another tool is unknown, never 0, and nothing wait
   }
 });
 
+test("An agent that changed to a tool without a known record is not complete", async (t) => {
+  const { w, c } = await start(t);
+  const agent = w.agent((await alone(w)).requestId);
+  c.spend(agent, 2);
+  c.state.known.set(agent, { also: "sample" });
+  const { agents, total } = await c.task();
+  assert.deepEqual([total.amount, total.partial], [2, true]);
+  assert.equal(agents[0].compactions, undefined);
+});
+
 test("A tool that does not answer leaves what was known, which is not complete", async (t) => {
   const { w, c } = await start(t);
   const agent = w.agent((await alone(w)).requestId);

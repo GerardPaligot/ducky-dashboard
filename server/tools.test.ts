@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { join } from "node:path";
+import { setImmediate as breathe } from "node:timers/promises";
 import { type AddressInfo } from "node:net";
 import { folder } from "../testing/folder.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
@@ -21,12 +22,15 @@ function reading(t: TestContext) {
   const path = join(folder("tools"), "ducky.sqlite");
   const state = {
     reads: 0,
+    // Orca answers after this.
+    slow: undefined as Promise<void> | undefined,
     tools: [{ id: "sample", name: "Sample Tool" }] as FoundTool[] | Error,
   };
   const orca = {
     id: "orca" as OrchestratorId,
     async tools() {
       state.reads++;
+      await state.slow;
       if (state.tools instanceof Error) throw state.tools;
       return state.tools;
     },
@@ -77,6 +81,44 @@ test("A tool is missing only when its orchestrator says so", async (t) => {
   // Nothing could store this one.
   assert.ok(await next([{ id: "a tool", name: "Tool" }]));
   assert.deepEqual(await reader.list("orca"), []);
+});
+
+test("A list that failed is read again at once, and only the first read delays the starts", async (t) => {
+  const { open, pass, reader, state } = reading(t);
+  state.tools = Error("private");
+  await assert.rejects(reader.list("orca"));
+  state.tools = [];
+  assert.deepEqual(await reader.list("orca"), []);
+  assert.equal(state.reads, 2);
+  // Nobody knows anything yet, so the first check waits for the answer.
+  const later = open();
+  const answers = () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    state.slow = promise;
+    return resolve;
+  };
+  const first = answers();
+  let isReady = false;
+  const ready = later.ready().then(() => (isReady = true));
+  await breathe();
+  assert.ok(!isReady);
+  first();
+  await ready;
+  assert.ok(later.missing(sample));
+  state.tools = [{ id: "sample", name: "Sample Tool" }];
+  pass(1);
+  const second = answers();
+  await later.ready();
+  assert.ok(later.missing(sample));
+  second();
+  await later.refresh("orca");
+  assert.equal(later.missing(sample), undefined);
+  // What Ducky learned does not count while nobody can say what this tool is.
+  later.learnFrom(sample, new WithoutChat("old"));
+  state.tools = [{ id: "sample", name: "Sample Tool", unread: true }];
+  pass(1);
+  await later.refresh("orca");
+  assert.equal(later.missing(sample), undefined);
 });
 
 test("A learned problem stays after a restart, until the owner checks again", async (t) => {

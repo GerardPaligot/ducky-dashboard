@@ -2,8 +2,12 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
+import { approving, plan as drawing } from "./designs.fixture.ts";
 import { usualTools } from "./services.fixture.ts";
-import { automatic, world, type World } from "./workflows.fixture.ts";
+import { all, bot, followed, saving, send } from "./team.fixture.ts";
+import { teamId } from "../shared/schema/team.ts";
+import { waitingForTool } from "../shared/waiting.ts";
+import { automatic, review, world, type World } from "./workflows.fixture.ts";
 
 const day = 24 * 60;
 
@@ -11,7 +15,7 @@ const reason =
   "Paseo does not have Codex now. Install it or turn it on there, or choose another tool.";
 
 // Paseo has the tool "codex", or not. An error is a Paseo that says nothing about it.
-const offer = (w: World, has: boolean | Error) => {
+const offer = (w: Pick<World, "services">, has: boolean | Error) => {
   w.services.orchestrators.find((o) => o.id === "paseo")!.tools = async () => {
     if (has instanceof Error) throw has;
     return (await usualTools()).filter(({ id }) => has || id !== "codex");
@@ -41,6 +45,9 @@ async function stateOf(w: World, { requestId }: ApprovedLaunch) {
 async function waitOf(w: World, request: ApprovedLaunch) {
   const state = await stateOf(w, request);
   assert.ok(state.kind === "waiting", JSON.stringify(state));
+  // Each minute would change it, and every page would read again.
+  if (state.queue?.tool)
+    assert.equal((state as { heldUntil?: string }).heldUntil, undefined);
   return { step: undefined, ...state };
 }
 
@@ -132,9 +139,12 @@ test("The reviewers of a workflow wait for their tool, and the owner hears once 
   await w.restart();
   await look(w, 60);
   assert.equal((await told(w)).length, 1);
+  await look(w, 20 * day);
   offer(w, true);
   await look(w);
   await look(w);
+  // The time that it waited is no reason to stop.
+  await waitOf(w, request);
   assert.ok(isStarted(w, other));
   assert.ok(w.state.started.length > started);
   // Gone again, so this is news.
@@ -144,7 +154,90 @@ test("The reviewers of a workflow wait for their tool, and the owner hears once 
   await look(w);
   await look(w);
   await waitOf(w, third);
-  assert.equal((await told(w)).length, 2);
+  assert.notEqual((await told(w))[0].id, news.id);
+});
+
+// A run with two reviewers. The tool of the one with this number is missing.
+async function reviewed(w: World, gone: 0 | 1) {
+  w.state.otherAccounts = ["claude"];
+  const hired = await w.hire(2);
+  const here = hired[1 - gone];
+  Object.assign(here, {
+    settings: { ...here.settings, provider: "claude", account: "claude" },
+  });
+  await w.post("bots", { type: "save", bots: [here] });
+  const request = await w.launch(w.approved());
+  w.write(request);
+  w.openPull(request);
+  offer(w, false);
+  return request;
+}
+
+for (const gone of [0, 1] as const)
+  test(`The reason of reviewer ${gone + 1}, whose tool is missing, is shown while the other works`, async (t) => {
+    const w = await start(t);
+    await w.limit({ type: "mac", running: "none" });
+    const request = await reviewed(w, gone);
+    await look(w);
+    await look(w);
+    const reviewers = request.workflow!.review!;
+    assert.deepEqual(
+      reviewers.map((r) => isStarted(w, r)),
+      [gone === 1, gone === 0],
+    );
+    const { note, queue } = await waitOf(w, request);
+    assert.deepEqual([note, queue!.tool?.provider], [reason, "codex"]);
+  });
+
+test("A reviewer whose tool is back goes before a younger start that waits for a place", async (t) => {
+  const w = await start(t);
+  await w.limit({ type: "mac", running: 1 });
+  const request = await reviewed(w, 0);
+  await look(w);
+  await look(w);
+  const [one, two] = request.workflow!.review!;
+  assert.ok(isStarted(w, two) && !isStarted(w, one));
+  const younger = await plan(w, "last", "claude");
+  w.end("last");
+  await look(w);
+  assert.equal((await waitOf(w, younger)).queue!.by, "mac");
+  w.end(review(request, 1));
+  offer(w, true);
+  await look(w);
+  assert.ok(isStarted(w, one) && !isStarted(w, younger));
+});
+
+test("A design whose builder has no tool is in the list of what waits", async (t) => {
+  const s = await approving(t);
+  await s.start();
+  s.write(drawing());
+  s.rest();
+  offer(s, false);
+  await s.look();
+  const data = await s.read();
+  assert.equal(data.designs![0].note, reason);
+  assert.deepEqual(
+    waitingForTool(data).map(({ item, tool }) => [item, tool.provider]),
+    [["Design:" + data.designs![0].id, "codex"]],
+  );
+});
+
+test("My team names a tool that is missing, and changes the other projects", async (t) => {
+  const { w } = await followed(t);
+  offer(w, false);
+  w.pass(1);
+  const theirs = await bot(w, teamId, "Bot 1");
+  const { body, status } = await send(
+    w,
+    all(
+      saving({
+        ...theirs,
+        settings: { ...theirs.settings, model: "other-model" },
+      }),
+    ),
+  );
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.match(JSON.stringify(body), /Bot 1: Paseo does not have Codex now/);
 });
 
 test("A click gets the reason, and nothing starts", async (t) => {
