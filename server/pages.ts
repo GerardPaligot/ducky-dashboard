@@ -52,9 +52,9 @@ export function keepPages(
       if (Date.now() - (written.get(key)?.at ?? -Infinity) >= writeEvery)
         write(key);
     },
-    close() {
+    // Before the store closes.
+    flush() {
       for (const key of [...waiting.keys()]) write(key);
-      store.close();
     },
   };
 }

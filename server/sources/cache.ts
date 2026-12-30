@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { type z } from "zod";
 import { Refusal } from "../refusal.ts";
 import { Paused } from "./gate.ts";
+import { joined } from "../refresh-log.ts";
 
 // Long enough to share one failure between callers, short enough for the next
 // refresh to try again.
@@ -133,7 +134,7 @@ export function cached<T>(
     return entry.value;
   }
   async function get(late?: Late): Promise<T> {
-    if (!late) return read();
+    if (!late) return joined(read());
     if (good && !outdated && !(renewed && !waits.getStore()?.touched)) {
       if (due() && !isEnough()) read().catch(() => {});
     } else {
@@ -144,7 +145,7 @@ export function cached<T>(
       }
       try {
         // Another call can forget it meanwhile, so `good` may not hold it.
-        return await inTime(read(), () => {
+        return await inTime(joined(read()), () => {
           const slow = new StillReading();
           if (!good) throw slow;
           late(slow, good.readAt);

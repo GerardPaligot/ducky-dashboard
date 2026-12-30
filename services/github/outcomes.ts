@@ -1,3 +1,4 @@
+import { timed } from "../../server/refresh-log.ts";
 import { z } from "zod";
 import {
   byKey,
@@ -103,7 +104,7 @@ export function createOutcomes(
     (key) => {
       const [repository] = key.split(" ", 1);
       const item: Item = JSON.parse(key.slice(repository.length + 1));
-      return readItem(repository, item);
+      return timed("pull requests", () => readItem(repository, item));
     },
     (found) =>
       found.length && found.every((p) => p.state !== "OPEN")

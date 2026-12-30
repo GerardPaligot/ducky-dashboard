@@ -27,8 +27,12 @@ export class Unreachable extends Error {}
 // The page token. The server wants it with every change.
 let token = "";
 
-// The page on screen is from before the restart of Ducky.
-let checking = false;
+// Whether each part on screen is from before the restart of Ducky.
+const checking = { overview: false, project: false };
+
+export function setChecking(part: keyof typeof checking, value?: boolean) {
+  checking[part] = !!value;
+}
 
 // These change nothing that the page could show wrong.
 const whileChecking = [
@@ -73,7 +77,7 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
     signal,
   });
   token = data.csrf ?? "";
-  checking = !!data.refresh?.checking;
+  setChecking("overview", data.refresh?.checking);
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
   return data;
@@ -85,7 +89,7 @@ export async function send(
   value: unknown,
   failure = "Could not save your changes.",
 ) {
-  if (checking && !whileChecking.includes(path))
+  if ((checking.overview || checking.project) && !whileChecking.includes(path))
     throw new Refused(
       409,
       "Ducky is still checking what changed. Try again in a moment.",

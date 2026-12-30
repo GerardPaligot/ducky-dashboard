@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { folder } from "../testing/folder.ts";
 import { createContext } from "./context.ts";
+import { openStores } from "./storage/index.ts";
 import { fakeServices } from "./services.fixture.ts";
 
 function ducky(t: TestContext, dbPath: string) {
@@ -53,4 +54,10 @@ test("A saved page that no longer fits counts as none", async (t) => {
   file.exec("UPDATE pages SET text='{}'");
   file.close();
   assert.equal((await ducky(t, dbPath).overview.show()).checking, undefined);
+});
+
+test("The stores close the file of the pages", (t) => {
+  const stores = openStores(join(folder("pages"), "db.sqlite"));
+  stores.close();
+  assert.throws(() => stores.pages.get("overview"), /not open/);
 });

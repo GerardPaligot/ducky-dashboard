@@ -1,4 +1,5 @@
 import { readHistory } from "./lib/history.ts";
+import { type History } from "../shared/schema/history.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -302,7 +303,12 @@ export function App() {
   // A finished workflow or design left the overview, so its history is read once.
   async function openFinished(item: string) {
     const [, kind, id] = item.match(/^(Workflow|Design):(.+)$/) ?? [];
-    const found = id ? await readHistory(id).catch(() => undefined) : undefined;
+    let found: History | undefined;
+    try {
+      if (id) found = await readHistory(id);
+    } catch (error) {
+      return notice.notify((error as Error).message, true);
+    }
     const run = found?.runs.find((r) => r.id === id);
     const design = found?.designs.find((d) => d.id === id);
     if (kind === "Workflow" && run) open(runEntry(run));
@@ -468,10 +474,7 @@ export function App() {
             )}
             {live.data && <PointsNotice all={data.points} />}
             {live.data && (
-              <Age
-                readAt={snapshots.oldest}
-                checking={live.data.refresh?.checking}
-              />
+              <Age readAt={snapshots.oldest} checking={snapshots.checking} />
             )}
             {errors.length > 0 && (
               <details className="warning">

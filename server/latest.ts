@@ -1,11 +1,11 @@
 // The newest state that Ducky knows of each task and pull request, so that an older
 // answer never takes its place.
 import {
-  isNewer,
-  knownPull,
-  knownTask,
+  learnedPull,
+  learnedTask,
   newerPull,
   newerTask,
+  remembered,
   type Known,
 } from "../shared/latest.ts";
 import { pullAt } from "../shared/links.ts";
@@ -13,22 +13,8 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { type Services } from "./services.ts";
 
-// Of each kind. The one that was learned longest ago goes first.
+// Of each kind.
 const most = 2000;
-
-function remembered<T>() {
-  const known = new Map<string, Known<T>>();
-  return {
-    get: (key: string) => known.get(key),
-    learn(key: string, next: Known<T>) {
-      const last = known.get(key);
-      if (last && !isNewer(next, last)) return;
-      known.delete(key);
-      known.set(key, next);
-      if (known.size > most) known.delete(known.keys().next().value!);
-    },
-  };
-}
 
 // A time that is later than now would win for ever.
 function notLater<T>(known: Known<T>): Known<T> {
@@ -42,24 +28,20 @@ function notLater<T>(known: Known<T>): Known<T> {
 }
 
 export function createLatest() {
-  const pulls = remembered<PR>();
-  const tasks = remembered<Task>();
+  const pulls = remembered<PR>(most);
+  const tasks = remembered<Task>(most);
   const keyOf = (url: string) => url.toLowerCase();
   return {
     pulls(list: PR[]): PR[] {
       return list.flatMap((pr) => {
         const key = keyOf(pr.url);
-        const before = pulls.get(key);
-        // With what it did not read, which the older state has.
-        const whole = newerPull(pr, before) ?? pr;
-        pulls.learn(key, notLater({ ...knownPull(pr), value: whole }));
+        pulls.learn(key, notLater(learnedPull(pr, pulls.get(key))));
         return newerPull(pr, pulls.get(key)) ?? [];
       });
     },
     tasks(list: Task[]): Task[] {
       return list.map((task) => {
-        const whole = newerTask(task, tasks.get(task.id));
-        tasks.learn(task.id, notLater({ ...knownTask(task), value: whole }));
+        tasks.learn(task.id, notLater(learnedTask(task, tasks.get(task.id))));
         return newerTask(task, tasks.get(task.id));
       });
     },

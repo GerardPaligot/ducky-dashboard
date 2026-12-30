@@ -17,7 +17,7 @@ import { findBlock } from "./blocks.ts";
 import { findChoice } from "./reviewer-choices.ts";
 import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
-import { createWorktreeCheck } from "./checks.ts";
+import { afterAnswer, createWorktreeCheck } from "./checks.ts";
 import { listWorktrees } from "./cleanup-list.ts";
 import { removeWorktree } from "./cleanup-remove.ts";
 import { findEnd, findJudge, giveEnd } from "./completions.ts";
@@ -67,7 +67,6 @@ import { keepPages, pageText } from "./pages.ts";
 import { showRuns } from "./shown-runs.ts";
 import { createRefreshLog, timed } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
-import { openPages } from "./storage/pages.ts";
 import { createRemover } from "./removals.ts";
 import { createResults } from "./results.ts";
 import { type Answer } from "./route.ts";
@@ -449,7 +448,7 @@ export function createContext(
     () => overview.recent(),
     address,
     // In the background, because it takes long.
-    () => worktreeCheck.changed(),
+    () => worktreeCheck.changed(afterAnswer),
     talks,
     (id) => {
       for (const { agents, at } of lastSeen.values()) {
@@ -538,7 +537,7 @@ export function createContext(
     waits.run({ touched: !!touch, unhurried: !refreshed && !touch }, build);
   const run = randomUUID();
   const slowness = createRefreshLog((line) => services.failures?.note(line));
-  const pages = keepPages(openPages(given.dbPath), () => projects.list());
+  const pages = keepPages(stores.pages, () => projects.list());
   const overview = share(
     (touch) =>
       waiting(touch, async () => {
@@ -636,14 +635,21 @@ export function createContext(
     projectSnapshot: snapshots.projectSnapshot,
     overview,
     // It asks no tool, Git or service, so only the designs come from the last refresh.
+    // Before the first one after a start, a design waits for it.
     async historyOf(of: string) {
       const linked = projects.list();
       const ids = new Set(linked.map((p) => p.id));
       const assignments = projects.allAssignments();
       const runs = workflows.runs().filter((r) => ids.has(r.projectId));
+      const hasDesign = () =>
+        designs
+          .latest()
+          .some((d) => [d.id, d.taskId, d.build.requestId].includes(of));
+      const whole =
+        overview.peek() ?? (hasDesign() ? await overview.recent() : undefined);
       return historyFor(of, {
         runs: await showRuns(stores, runs, assignments),
-        designs: overview.peek()?.designs ?? [],
+        designs: whole?.designs ?? [],
         assignments,
         projects: linked,
       });
@@ -725,7 +731,7 @@ export function createContext(
     compared: overlaps.idle,
     close() {
       for (const view of [overview, ...views.values()]) view.close();
-      pages.close();
+      pages.flush();
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();

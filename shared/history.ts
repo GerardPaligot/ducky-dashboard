@@ -249,7 +249,6 @@ export function forOverview(data: Snapshot): Snapshot {
   // Without the run of its builder, a design would offer the steps to the code again.
   for (const design of keptDesigns ?? []) staying.add(design.builder.requestId);
   const whole: ShownRun[] = [];
-  const short: ShownRun[] = [];
   const shownRuns = runs.flatMap((run) => {
     if (!staying.has(run.id)) return [];
     if (!run.dismissed || found.openTasks.has(run.taskId ?? "")) {
@@ -257,9 +256,7 @@ export function forOverview(data: Snapshot): Snapshot {
       whole.push(open);
       return [open];
     }
-    const form = shortForm(run, found);
-    short.push(form);
-    return [form];
+    return [shortForm(run, found)];
   });
   // Their texts are only shown in the results of a project.
   const history = workflows?.history?.map((h) => ({ ...h, last: [] }));

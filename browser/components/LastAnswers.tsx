@@ -5,13 +5,32 @@ import { useDucky } from "../lib/ducky.ts";
 import { useHistory } from "../lib/history.ts";
 import { runEntry } from "../lib/work.ts";
 import { FinalCheck } from "./FinalChecks.tsx";
+import { CostState } from "./TaskCosts.tsx";
 
 // The last answers of the final check of a project, which help to decide who merges.
 export function LastAnswers({ project }: { project: DuckyProject }) {
   const { card, data, open } = useDucky();
   // The overview only counts them.
-  const found = useHistory(project.id, data.refresh?.startedAt).data;
+  const counted = !!data.workflows?.history?.some(
+    (h) => h.sourceId === project.sourceId,
+  );
+  const {
+    data: found,
+    error,
+    refetch,
+  } = useHistory(counted ? project.id : undefined, data.refresh?.startedAt);
   const history = found?.answers;
+  if (counted && !found)
+    return (
+      <section className="panel check-history" aria-label="Last answers">
+        <h3>Last answers</h3>
+        <CostState
+          error={error}
+          retry={() => void refetch()}
+          what="last answers"
+        />
+      </section>
+    );
   if (!history) return null;
   const { agreed, alone, last, merge } = history;
   return (

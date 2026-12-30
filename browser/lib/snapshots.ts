@@ -8,7 +8,8 @@ import { withPaths } from "../../shared/history.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
-import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
+import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
+import { Unreachable } from "./connection.ts";
 import { designerOf } from "./designs.ts";
 import { overviewOf, projectView } from "./held.ts";
 import { useHistory, withHistory } from "./history.ts";
@@ -168,6 +169,9 @@ export function useSnapshots(
       return kept;
     },
   });
+  // The page of a project can be from before the restart when the overview is not.
+  const checkingProject = !!project && !!detail.data?.refresh?.checking;
+  useEffect(() => setChecking("project", checkingProject), [checkingProject]);
   // Both show the start and the end of an outage together.
   const outage = project?.outage?.reason;
   const shownOutage = detail.data?.projects?.[0]?.outage?.reason;
@@ -299,6 +303,13 @@ export function useSnapshots(
     ],
     // Whether the history of what is open is still read.
     reading,
+    // Why it could not be read, when nothing of it is here.
+    historyFailed:
+      opened && older.isError && !older.data
+        ? { error: older.error, retry: () => void older.refetch() }
+        : undefined,
+    // What is on screen is from before the restart of Ducky.
+    checking: !!live.data?.refresh?.checking || checkingProject,
     // What the page shows is not known yet.
     loading:
       live.isPending ||

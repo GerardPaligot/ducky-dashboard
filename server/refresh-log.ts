@@ -23,8 +23,23 @@ function begin(parts: Map<Part, Running>, name: Part) {
   };
 }
 
+// The part of each call that was counted.
+const partOf = new WeakMap<Promise<unknown>, Part>();
+
 // Counts a call for the refresh that it is made in.
-export async function timed<T>(name: Part, run: () => Promise<T>) {
+export function timed<T>(name: Part, run: () => Promise<T>) {
+  const made = count(name, run);
+  partOf.set(made, name);
+  return made;
+}
+
+// Counts the wait for a read that something else can have started.
+export function joined<T>(read: Promise<T>) {
+  const name = partOf.get(read);
+  return name ? timed(name, () => read) : read;
+}
+
+async function count<T>(name: Part, run: () => Promise<T>) {
   const parts = current.getStore();
   if (!parts) return run();
   const end = begin(parts, name);

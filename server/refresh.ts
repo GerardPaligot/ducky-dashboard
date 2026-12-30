@@ -241,9 +241,10 @@ export function share<T>(
     return { ...answer(result), running: result.touched };
   }
 
-  // Starts what a change needs before a page asks, while one is open.
+  // Starts what a change needs before a page asks, while one is open. No other starts
+  // while one runs, so that many changes do not start as many builds.
   function react() {
-    if (!pageIsOpen() || !done || isCurrent(done)) return;
+    if (partly || !pageIsOpen() || !done || isCurrent(done)) return;
     touched(done);
   }
 
