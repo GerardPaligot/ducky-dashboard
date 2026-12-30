@@ -6,6 +6,7 @@ import { withServices } from "../../shared/services.ts";
 import {
   agentProblem,
   folderQuery,
+  formProblem,
   nameOf,
   placesOf,
   runsOnOf,
@@ -77,6 +78,31 @@ test("The tools of a start are those of its computer, never those of this Mac", 
   assert.deepEqual(toolsAt(data, project, undefined), ["orca"]);
   assert.deepEqual(toolsAt(data, project, away), []);
   assert.deepEqual(toolsAt(data, project, off), []);
+});
+
+test("A form opens while the usual computer is silent, if another one can do the work", () => {
+  const project = withServices({
+    ...{ id: "plants", sourceId: "/work/plants", name: "plants" },
+    ...{ workspaceId: "main", workspaceName: "Main" },
+    ...{ tasks: { tracker: "github" }, repository: "example/plants" },
+  });
+  const outage = { reason: "Shed does not answer.", blocked: true };
+  const without = (state: string, more = {}) =>
+    ({
+      ...data,
+      projects: [{ ...project, outage }],
+      computers: [{ id: ready, name: "Shed", state, tools: ["paseo"] }],
+      ...more,
+    }) as unknown as Snapshot;
+  assert.equal(formProblem(project, without("away")), undefined);
+  // This Mac has no tool that answers, or its folder is not there.
+  const errors = { paseo: "Sample.", orca: "Sample." };
+  assert.equal(
+    formProblem(project, without("away", { errors })),
+    outage.reason,
+  );
+  // The computer answers, and something else is wrong.
+  assert.equal(formProblem(project, without("ready")), outage.reason);
 });
 
 test("A tool that is silent on this Mac says nothing about an agent elsewhere", () => {

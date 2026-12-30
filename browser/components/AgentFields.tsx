@@ -8,7 +8,7 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { whereName } from "../lib/computers.ts";
+import { toolProblem as silence, whereName } from "../lib/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
@@ -155,7 +155,8 @@ export function useAgentChoice({
     value: { ...settings, orchestrator, account: account?.id } as Setup,
     // The short reason why it cannot start, also while Ducky still reads.
     blocked: !tools.includes(orchestrator)
-      ? "Its tool is not available."
+      ? ((computer && silence(orchestrator, data, computer)) ??
+        "Its tool is not available.")
       : missing
         ? missing
         : accounts.query.isPending

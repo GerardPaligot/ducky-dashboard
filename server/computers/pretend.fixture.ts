@@ -149,7 +149,6 @@ export function pretend(saved = linux) {
   const agents = `${home}/.ducky-agents/${computer}`;
   const there = {
     ...{ home, platform: "linux", path: "/usr/bin" },
-    commands: ["git", "curl", "claude", "codex", "gh", "paseo"],
     ...{ socket: agents + "/ducky.sock", keys: agents + "/keys" },
   };
   mkdirSync(real(there.keys), { recursive: true, mode: 0o700 });
@@ -216,7 +215,7 @@ export type Pretend = ReturnType<typeof pretend>;
 export const computersWith = (there: Pretend) => {
   const computers = openComputers(
     openSettings(),
-    (_, __, events) => there.open(events),
+    (_, events) => there.open(events),
     () => there.git,
   );
   computers.change(() => [there.saved]);

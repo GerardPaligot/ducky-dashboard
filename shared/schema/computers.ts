@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { computerId } from "../places.ts";
 import { id, resourceId, text } from "./basics.ts";
+import { agentServices, toolOf } from "../../services/index.ts";
 import { orchestratorId, type OrchestratorId } from "./tools.ts";
 
 // The name of a host in the SSH settings of the owner, or an account on one. It begins with
@@ -29,21 +30,24 @@ export type SavedComputer = z.infer<typeof savedComputer>;
 
 export type UsedTools = Pick<SavedComputer, "orca" | "paseo">;
 
-// Only the choices of the tools, from a computer that has more.
-export const usedTools = ({ orca, paseo }: UsedTools): UsedTools => ({
-  orca,
-  paseo,
-});
+const usesOf = (computer: UsedTools) =>
+  Object.entries(computer).flatMap(([key, use]) => {
+    const tool = use && agentServices().find((s) => s.id === key);
+    return tool ? [{ tool, use }] : [];
+  });
 
-// The agent tools that Ducky uses there, by their IDs. The only other place that names them
-// is `services/`.
-export const toolsOn = ({ orca, paseo }: UsedTools) => [
-  ...(paseo ? ["paseo"] : []),
-  ...(orca ? ["orca"] : []),
-];
+// Only the choices of the tools, from a computer that has more.
+export const usedTools = (computer: UsedTools): UsedTools =>
+  Object.fromEntries(usesOf(computer).map(({ tool, use }) => [tool.id, use]));
+
+// The agent tools that Ducky uses there, by their IDs.
+export const toolsOn = (computer: UsedTools): OrchestratorId[] => {
+  const used = usesOf(computer).map(({ tool }) => tool.id);
+  return orchestratorId.options.filter((id) => used.includes(id));
+};
 
 // Whether a tool needs a pairing there, which its app on this Mac makes.
-export const isPaired = (tool: OrchestratorId) => tool === "orca";
+export const isPaired = (tool: OrchestratorId) => !!toolOf(tool).paired;
 
 // The same computer with another choice for one of its tools: `true`, or its pairing.
 export const withTool = <C extends UsedTools>(
@@ -53,12 +57,13 @@ export const withTool = <C extends UsedTools>(
 ): C => ({ ...computer, [tool]: use });
 
 // How a tool of this Mac reaches it, for one that needs that.
-export const pairingOf = ({ orca }: UsedTools) => orca;
+export const pairingOf = (computer: UsedTools): string | undefined =>
+  usesOf(computer)
+    .filter(({ tool }) => tool.paired)
+    .map(({ use }) => String(use))[0];
 
 // `missing` when it answers but cannot run what Ducky needs there.
 export const computerState = z.enum(["ready", "away", "missing"]);
-
-export type ComputerState = z.infer<typeof computerState>;
 
 // A computer that is on, as every page needs it.
 export const shownComputer = z.object({
@@ -111,7 +116,7 @@ export const computerRequest = z
     orca: id.optional(),
     paseo: z.literal(true).optional(),
   })
-  .refine(({ on, orca, paseo }) => !on || !!orca || !!paseo);
+  .refine((computer) => !computer.on || toolsOn(computer).length > 0);
 
 export type ComputerRequest = z.infer<typeof computerRequest>;
 

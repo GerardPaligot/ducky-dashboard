@@ -51,12 +51,18 @@ export const computers: Routes = ({
         const saved = computers?.saved() ?? [];
         const [all, found] = await Promise.all([
           Promise.all(
-            saved.map(async ({ ssh, ...rest }) => ({
-              ...rest,
-              ...(!device && { ssh }),
-              ...stateOf(computers!, { ...rest, ssh }),
-              items: await checks?.last(rest.id),
-            })),
+            saved.map(async (computer) => {
+              const { ssh, ...rest } = computer;
+              const now = stateOf(computers!, computer);
+              const lacks =
+                now.state === "ready" && (await checks?.lacks(computer));
+              return {
+                ...rest,
+                ...(!device && { ssh }),
+                ...(lacks ? { state: "missing" as const } : now),
+                items: await checks?.last(rest.id),
+              };
+            }),
           ),
           device ? undefined : checks?.pairings(),
         ]);

@@ -28,7 +28,6 @@ export async function linked(t: TestContext, events = {}) {
   const link = createLink(
     computer,
     "linux",
-    ["git", "not-there"],
     { changed() {}, connected() {}, ...events },
     () => startHere(home),
   );

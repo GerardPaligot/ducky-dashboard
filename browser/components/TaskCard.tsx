@@ -28,11 +28,11 @@ import {
   fixOf,
   prEntry,
   projectFor,
-  projectProblem,
   sourceProblem,
   taskCheckout,
   taskEntry,
 } from "../lib/work.ts";
+import { formProblem } from "../lib/computers.ts";
 import { reuseProblem, ReviewButtons } from "./AgentActions.tsx";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";
@@ -295,7 +295,7 @@ export function usePullStart(pr: PR, { project, source, subject }: PartProps) {
   const from = source ?? (subject.task && taskEntry(subject.task));
   return {
     bound,
-    problem: projectProblem(bound, data),
+    problem: formProblem(bound, data),
     // The form offers the author of a pull request only when it is about that pull
     // request, and starts an agent of the task only when it is about the task.
     start: (profile?: ProfileId) =>
@@ -382,7 +382,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps): {
   if (project)
     return {
       start: () => show({ kind: "launch", reuse: false, task, from: source }),
-      reason: projectProblem(project, data),
+      reason: formProblem(project, data),
     };
   if (projectId)
     return { reason: "Open the task in its project to start an agent." };

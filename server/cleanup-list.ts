@@ -25,6 +25,7 @@ import {
   titleOf,
   unreadable,
 } from "./cleanup-groups.ts";
+import { isAway } from "./computers/away.ts";
 import { type Disk, isGone } from "./computers/disk.ts";
 import { notSetUp } from "./elsewhere.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
@@ -102,8 +103,15 @@ export async function openPlaces(
       const end = decisionOn(design, projects);
       const place = projects.assignment(design.id)?.workspaceId;
       if (end?.kind !== "approved" || !place) return;
-      const now = await readSpec(disk, place, design.path);
-      if ("version" in now && now.version !== end.version)
+      const now = await readSpec(disk, place, design.path).catch((error) => {
+        if (!isAway(error)) throw error;
+      });
+      if (!now)
+        places.set(
+          place,
+          "Its computer does not answer, so Ducky cannot tell if its design changed.",
+        );
+      else if ("version" in now && now.version !== end.version)
         places.set(
           place,
           `${design.path} changed after you approved it. Approve the new version, or delete this file, first.`,

@@ -15,7 +15,8 @@ import { type Link } from "../computers/link.ts";
 import { Refusal } from "../refusal.ts";
 import { patience, waits } from "../sources/cache.ts";
 import { explain } from "../sources/problems.ts";
-import { type Inventory, type Orchestrator, type SourceRef } from "./index.ts";
+import { type Orchestrator, type SourceRef } from "./index.ts";
+import { type Inventory } from "./inventory.ts";
 import { OpenedTerminal } from "./tools.ts";
 
 // One tool on this Mac and on the other computers, as one tool. Each computer has its own
@@ -208,7 +209,11 @@ export function together(
   // Orders the reads of each computer, because a slow one can end after a later one.
   let step = 0;
   const read = new Map<ComputerId, number>();
+  const isReady = (computer: ComputerId) =>
+    computers.link(computer)?.state().kind === "ready";
   async function inventoryOf(computer: ComputerId, there: Orchestrator) {
+    // A tool that is asked in another way than SSH can take long to say it.
+    if (!isReady(computer)) throw new ComputerAway(computer);
     const start = ++step;
     const at = new Date().toISOString();
     const found = await there.inventory();
@@ -251,14 +256,16 @@ export function together(
     const others = only ? [] : all();
     const [mac, ...answers] = await Promise.all([
       here.inventory(),
-      ...others.map(async ({ computer, tool }) => {
+      ...others.map(async ({ computer, tool: there }) => {
         try {
-          return await inTime(inventoryOf(computer, tool), computer);
+          return await inTime(inventoryOf(computer, there), computer);
         } catch (error) {
-          const reason = isAway(error)
-            ? `${computers!.nameOf(computer)} does not answer.`
-            : // The help is written for the tool of this Mac.
-              `${computers!.nameOf(computer)}: ${explain(name, error).replace("Check the local ", "Check the ")}`;
+          const reason =
+            isAway(error) || !isReady(computer)
+              ? `${computers!.nameOf(computer)} does not answer.`
+              : // The help is written for the tool of this Mac.
+                `${computers!.nameOf(computer)}: ${explain(name, error).replace("Check the local ", "Check the ")}`;
+          computers!.failed(tool, computer, reason);
           return { computer, reason };
         }
       }),

@@ -61,11 +61,11 @@
 .runs-on label {
   white-space: nowrap;
 }
-.clone-form label:has(select) {
+:is(.clone-form, .computer-field) label:has(select) {
   display: block;
   margin-top: 12px;
 }
-.clone-form select {
+:is(.clone-form, .computer-field) select {
   margin-top: 4px;
 }
 .clone-form fieldset {

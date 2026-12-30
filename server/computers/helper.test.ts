@@ -42,7 +42,6 @@ test("The helper says what the computer has", async (t) => {
   const { home, link } = await linked(t);
   const there = link.there()!;
   assert.equal(there.home, home);
-  assert.deepEqual(there.commands, ["git"]);
   assert.ok(there.path.includes("/bin"));
 });
 
@@ -271,7 +270,7 @@ test("The helper refuses a folder that others can open", async (t) => {
   mkdirSync(join(home, ".ducky-agents"));
   chmodSync(join(home, ".ducky-agents"), 0o755);
   const link = createLink(
-    ...([computer, "linux", []] as const),
+    ...([computer, "linux"] as const),
     { changed() {}, connected() {} },
     () => startHere(home),
   );

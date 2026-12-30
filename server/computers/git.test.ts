@@ -12,7 +12,7 @@ import { realAuthor, run } from "../real-git.fixture.ts";
 import { openTrials } from "../trials.ts";
 import { isAway } from "./away.ts";
 import { diskHere } from "./disk.ts";
-import { diskOf } from "./disk-there.ts";
+import { diskOf, diskOver } from "./disk-there.ts";
 import { gitOf } from "./git.ts";
 import { computer, linked } from "./helper.fixture.ts";
 
@@ -99,6 +99,22 @@ test("A question is about one computer, and one that is off does not answer", as
   assert.throws(() => git.openStore("/a", place, signal), /one computer/);
   const off = gitOf(realGit, () => undefined);
   await assert.rejects(off.head(place), isAway);
+});
+
+test("What another computer says never leads to a file of this Mac", async (t) => {
+  const { link, home } = await linked(t);
+  const disk = diskOf(diskHere, () => link.disk);
+  const at = placeOn(computer, home);
+  // `join` takes the name of the computer away with it.
+  const out = join(at, "../".repeat(30), "secret");
+  assert.ok(!isFolder(out));
+  for (const ask of [
+    ...[() => disk.read(out), () => disk.infos([at, out])],
+    ...[() => disk.write(out, "no"), () => disk.list(out)],
+  ])
+    await assert.rejects(ask, { code: "EINVAL" });
+  const lying = diskOver(async () => [{ name: "../../x", kind: "file" }]);
+  await assert.rejects(lying.list(home));
 });
 
 test("Two tasks are compared on their own computer", async (t) => {

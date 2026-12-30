@@ -43,8 +43,6 @@ export const options = {
 
 export const createTimeout = 120_000;
 
-export { type Away, type Inventory, type InventoryAgent } from "./inventory.ts";
-
 export interface SourceRef {
   root: string;
   name: string;

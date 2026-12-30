@@ -6,7 +6,8 @@ import { openComputers } from "../computers/index.ts";
 import { linux, pretend } from "../computers/pretend.fixture.ts";
 import { waits } from "../sources/cache.ts";
 import { openSettings } from "../storage/settings.ts";
-import { type Inventory, type Orchestrator } from "./index.ts";
+import { type Orchestrator } from "./index.ts";
+import { type Inventory } from "./inventory.ts";
 import { keepInventories } from "./kept.ts";
 import { together } from "./together.ts";
 
@@ -26,12 +27,10 @@ const shows = (id: string): Inventory => ({
 });
 
 // Paseo on this Mac and on another computer, whose answers a test chooses.
-function world(t: TestContext) {
+function world(t: TestContext, overSsh = true) {
   const there = pretend();
   const settings = openSettings();
-  const computers = openComputers(settings, (_, __, events) =>
-    there.open(events),
-  );
+  const computers = openComputers(settings, (_, events) => there.open(events));
   t.after(() => computers.close());
   const asked: string[] = [];
   const answers = {
@@ -60,7 +59,7 @@ function world(t: TestContext) {
       ...raw,
       async inventory() {
         // Its answer comes over the connection.
-        await there.link.disk.infos([]);
+        if (overSsh) await there.link.disk.infos([]);
         return raw.inventory();
       },
     };
@@ -164,10 +163,36 @@ test("A slow computer does not hold back this Mac, and an older answer never rep
   assert.deepEqual(ids(last), [there.computer + "_newer"]);
 });
 
+test("A tool that is not asked over SSH is not asked while its computer is away", async (t) => {
+  const { answers, both, computers, there } = world(t, false);
+  let count = 0;
+  // It never returns.
+  answers.far = () => (count++, new Promise(() => {}));
+  there.become("away");
+  const found = (await both.inventory())!;
+  assert.equal(count, 0);
+  assert.deepEqual(ids(found), ["one"]);
+  assert.match(found.away![0].reason, /does not answer/);
+  // The connection breaks while the tool fails in its own words.
+  there.become("ready");
+  answers.far = async () => {
+    there.become("away");
+    throw Error("Its command failed.");
+  };
+  const { away } = (await both.inventory())!;
+  assert.equal(away![0].reason, "The Linux computer does not answer.");
+  assert.ok(computers.shown()[0].awaySince);
+});
+
 test("One path that Ducky refuses does not hide the other ones", async (t) => {
   const { answers, both, there } = world(t);
   const far = shows("one");
   far.workspaces.push({ ...far.workspaces[0], path: "/srv/a\nb", handle: "x" });
+  far.workspaces.push({
+    ...far.workspaces[0],
+    path: "/srv/../..",
+    handle: "y",
+  });
   far.agents.push({ ...far.agents[0], id: "two", cwd: "relative" });
   answers.far = async () => far;
   const found = (await both.inventory())!;

@@ -1,6 +1,5 @@
 import { type Duplex } from "node:stream";
 import { z } from "zod";
-import { services } from "../../services/index.ts";
 import { type ComputerId } from "../../shared/places.ts";
 import {
   toolsOn,
@@ -8,8 +7,8 @@ import {
   type ShownComputer,
 } from "../../shared/schema/computers.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import { createGit, program, type Git } from "../git.ts";
-import { type Inventory } from "../orchestrators/index.ts";
+import { createGit, type Git } from "../git.ts";
+import { type Inventory } from "../orchestrators/inventory.ts";
 import { type ComputerStates } from "../storage/computer-states.ts";
 import { type OpenSettings } from "../storage/settings.ts";
 import { ComputerAway } from "./away.ts";
@@ -20,20 +19,9 @@ import { type Run } from "./run.ts";
 // The other computers of the owner that are on, each with its connection. Nothing here asks a
 // computer that is off.
 
-// The commands whose absence the checks explain.
-const commands = [
-  ...[program, "curl", "claude", "codex"],
-  ...services.filter((s) => s.agents || s.code).map((s) => s.command),
-];
+export type Open = (computer: SavedComputer, events: Events) => Link;
 
-export type Open = (
-  computer: SavedComputer,
-  commands: readonly string[],
-  events: Events,
-) => Link;
-
-const openLink: Open = ({ id, ssh }, commands, events) =>
-  createLink(id, ssh, commands, events);
+const openLink: Open = ({ id, ssh }, events) => createLink(id, ssh, events);
 
 // What a tool said last about each computer. A page shows it while the computer is away.
 export type Last = { at: string; inventory: Inventory };
@@ -71,7 +59,7 @@ export function openComputers(
   let isClosed = false;
 
   function start(saved: SavedComputer) {
-    const link = open(saved, commands, {
+    const link = open(saved, {
       changed() {
         const one = all.get(saved.id);
         if (one?.link !== link) return;
@@ -115,6 +103,11 @@ export function openComputers(
 
   const link = (id: ComputerId) => all.get(id)?.link;
   const last = new Map<ComputerId, Partial<Record<OrchestratorId, Last>>>();
+  // The tools that do not answer, on a computer that perhaps does.
+  const silent = new Map<
+    ComputerId,
+    Map<OrchestratorId, { reason: string; since: string }>
+  >();
   let states: ComputerStates | undefined;
   function lastOf(id: ComputerId) {
     if (!last.has(id)) {
@@ -155,14 +148,20 @@ export function openComputers(
           .reverse();
         // Ducky was perhaps started again while the computer was already away.
         const awaySince = readAt && readAt < since ? readAt : since;
+        // What needs one of its tools waits too while that one is silent.
+        const [first] = tools
+          .flatMap((tool) => silent.get(saved.id)?.get(tool) ?? [])
+          .sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
         return {
           ...{ id: saved.id, name: saved.name, tools, readAt },
           // The first answer takes a moment, and until then nothing can work there.
           state: kind === "connecting" ? "away" : kind,
-          ...(kind !== "ready" && {
-            ...{ reason: reasonText(saved.name, reason) },
-            ...(kind !== "connecting" && { awaySince }),
-          }),
+          ...(kind === "ready"
+            ? first && { reason: first.reason, awaySince: first.since }
+            : {
+                ...{ reason: reasonText(saved.name, reason) },
+                ...(kind !== "connecting" && { awaySince }),
+              }),
         };
       });
     },
@@ -170,6 +169,13 @@ export function openComputers(
     nameOf: (id: ComputerId) =>
       saved().find((c) => c.id === id)?.name ?? "a computer that was removed",
     lastOf: (tool: OrchestratorId, id: ComputerId) => lastOf(id)[tool],
+    // It did not answer, since it last did.
+    failed(tool: OrchestratorId, id: ComputerId, reason: string) {
+      const tools = silent.get(id) ?? new Map();
+      const { since = lastOf(id)[tool]?.at ?? new Date().toISOString() } =
+        tools.get(tool) ?? {};
+      silent.set(id, tools.set(tool, { reason, since }));
+    },
     saveLast(
       tool: OrchestratorId,
       id: ComputerId,
@@ -180,6 +186,7 @@ export function openComputers(
       const isSame =
         JSON.stringify(known[tool]?.inventory) === JSON.stringify(inventory);
       known[tool] = { at, inventory };
+      silent.get(id)?.delete(tool);
       // A refresh of a page asks often, and the time alone is not worth a write each time.
       const saved = Date.parse(states?.get(id)?.at ?? "") || 0;
       if (!isSame || Date.now() - saved > 60_000) states?.save(id, at, known);

@@ -166,6 +166,16 @@ export function createChecks(
       const last = noted.get(id);
       return items && [...plain(await items), ...(last ? [last] : [])];
     },
+    // Whether the last answer about this connection found something missing.
+    async lacks(saved: SavedComputer) {
+      const link = computers.link(saved.id);
+      const last = known.get(saved.id);
+      return (
+        !!link &&
+        last?.key === keyOf(saved, link) &&
+        (noted.has(saved.id) || (await last.items).some((i) => !i.ok))
+      );
+    },
     // Why nothing can start there now. It asks once for each connection, and again after a
     // failure. One that is away has its own words everywhere.
     async problem(

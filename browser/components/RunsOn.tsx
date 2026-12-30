@@ -4,6 +4,7 @@ import { onClone, placesOf, runsOnOf } from "../lib/computers.ts";
 import { remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { ClickNote } from "./ClickNotes.tsx";
+import { Explain } from "./Explain.tsx";
 import { ComputerField } from "./WhichComputer.tsx";
 
 // Where the new work of a project goes. Nothing while there is only this Mac.
@@ -30,6 +31,7 @@ export function RunsOn({ project }: { project: DuckyProject }) {
           })
         }
       />
+      <Explain of="computers" />
       {isNew && !remote && (
         <button
           className="secondary"

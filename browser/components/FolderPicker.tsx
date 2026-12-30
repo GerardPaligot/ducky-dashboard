@@ -63,14 +63,16 @@ export function FolderPicker({
         {nameOf(data, computer) ?? "your Mac"}.
       </p>
       {!!data.computers?.length && (
-        <ComputerField
-          places={[undefined, ...data.computers.map((c) => c.id)]}
-          value={computer}
-          choose={(id) => {
-            setText("");
-            leaveTo(id);
-          }}
-        />
+        <div className="computer-field">
+          <ComputerField
+            places={[undefined, ...data.computers.map((c) => c.id)]}
+            value={computer}
+            choose={(id) => {
+              setText("");
+              leaveTo(id);
+            }}
+          />
+        </div>
       )}
       {list.isError && !list.isFetching && (
         <p role="alert" className="failed">

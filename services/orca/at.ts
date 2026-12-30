@@ -16,12 +16,12 @@ import { NotStarted, Refusal } from "../../server/refusal.ts";
 import {
   notInstalled,
   real,
-  type Inventory,
   type LaunchInput,
   type Orchestrator,
   type SourceRef,
   type FoundRecord,
 } from "../../server/orchestrators/index.ts";
+import { type Inventory } from "../../server/orchestrators/inventory.ts";
 import {
   type FoundSkill,
   OpenedTerminal,

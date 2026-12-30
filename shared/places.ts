@@ -15,6 +15,11 @@ const agent = RegExp(`^(${form})_(.+)$`, "s");
 
 const control = /\p{Cc}/u;
 
+// `.` or `..` in a path. Node takes them away with `join`, also with the name of the computer
+// in front of it, and what stays is a path of this Mac.
+export const hasSteps = (path: string) =>
+  path.split("/").some((part) => part === "." || part === "..");
+
 const sure = (computer: ComputerId) => {
   if (!computerId.safeParse(computer).success)
     throw Error("This is not the ID of a computer.");
@@ -25,7 +30,7 @@ const sure = (computer: ComputerId) => {
 // start from.
 export function placeOn(computer: ComputerId | undefined, path: string) {
   if (!computer) return path;
-  if (!path.startsWith("/") || control.test(path))
+  if (!path.startsWith("/") || control.test(path) || hasSteps(path))
     throw Error("This is not a path of a computer.");
   return `${sure(computer)}:${path}`;
 }

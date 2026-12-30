@@ -36,8 +36,14 @@ await proveDemo(async (demo) => {
   await later(card("Studio").getByText(/still has work of Ducky/));
   assert(await isOn("Studio").isChecked());
 
+  // Without the form, the focus is where it came from.
+  const opens = button("Add a computer");
+  await opens.click();
+  await area.getByRole("button", { name: "Cancel" }).click();
+  assert(await opens.evaluate((it) => it === document.activeElement));
+
   // A new one is off, and says what turning it on means.
-  await button("Add a computer").click();
+  await opens.click();
   const add = area.getByRole("button", { name: "Add computer", exact: true });
   assert(await add.isDisabled());
   await area.getByLabel("Orca").last().selectOption("Garage");
@@ -72,6 +78,7 @@ await proveDemo(async (demo) => {
   const runs = map.getByLabel("Runs on");
   assert.equal(await runs.locator("option:checked").textContent(), "Studio");
   await views("runs-on", map.locator(".workflow-head"));
+  await map.locator(".runs-on").getByRole("button").first().waitFor();
   await runs.selectOption("This Mac");
   await map.getByText("Same as the Mac").waitFor({ state: "attached" });
   assert.equal(await runs.locator("option:checked").textContent(), "This Mac");
@@ -132,13 +139,21 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("heading", { name: "Old laptop" }).waitFor();
   await dialog.getByText("Sound the horn in the fog").waitFor();
   await viewsOf(demo)("away");
+  await dialog.getByRole("button", { name: "Check again" }).click();
+  await dialog.getByRole("button", { name: "Check again" }).waitFor();
+  await dialog.getByText(/Old laptop cannot be reached/).waitFor();
 });
 
 // A project gets its folder there.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button } = demo;
   await at(page, "projects/recipes/workflow");
-  await button("Bring to another computer").click();
+  const bring = button("Bring to another computer");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert((await bring.boundingBox()).height >= 42);
+  await page.setViewportSize(size);
+  await bring.click();
   const views = viewsOf(demo);
   await dialog
     .getByRole("radio", { name: /^Clone example\/recipes/ })

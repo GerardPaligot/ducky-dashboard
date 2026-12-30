@@ -3,12 +3,11 @@ import { type TestContext } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
+import { type LaunchInput, type Orchestrator } from "../orchestrators/index.ts";
 import {
   type Inventory,
   type InventoryAgent,
-  type LaunchInput,
-  type Orchestrator,
-} from "../orchestrators/index.ts";
+} from "../orchestrators/inventory.ts";
 import { type FoundSkill, type SkillsAsked } from "../orchestrators/tools.ts";
 import { together } from "../orchestrators/together.ts";
 import { folder } from "../../testing/folder.ts";

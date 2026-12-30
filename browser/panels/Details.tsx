@@ -11,7 +11,12 @@ import {
   Zap,
 } from "lucide-react";
 import { client } from "../lib/client.ts";
-import { agentProblem, nameOf, whereName } from "../lib/computers.ts";
+import {
+  agentProblem,
+  formProblem,
+  nameOf,
+  whereName,
+} from "../lib/computers.ts";
 import { demoMode, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { CostState } from "../components/TaskCosts.tsx";
@@ -54,7 +59,6 @@ import {
   linked,
   prEntry,
   projectFor,
-  projectProblem,
   type Entry,
 } from "../lib/work.ts";
 import { subjectOf as talkSubject } from "../lib/talks.ts";
@@ -480,7 +484,7 @@ function Details({
           <ReviewButtons
             project={bound}
             pr={entry.value}
-            disabled={!!projectProblem(bound, overview)}
+            disabled={!!formProblem(bound, overview)}
             start={(profile) =>
               show({ kind: "launch", profile, source: entry })
             }

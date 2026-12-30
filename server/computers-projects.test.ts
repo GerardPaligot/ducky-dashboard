@@ -175,6 +175,22 @@ test("a computer without work can be turned off, and nothing asks it then", asyn
   assert.match(body.error, /The Linux computer is turned off in Settings/);
 });
 
+test("a computer whose check failed is not ready", async (t) => {
+  const f = await farWorld(t);
+  const state = async () =>
+    ((await f.w.get("computers")).body as ComputerList).computers[0].state;
+  const check = () => f.w.post("computers/check", { id: f.computer });
+  await check();
+  assert.equal(await state(), "ready");
+  const { claude } = f.there.programs;
+  delete f.there.programs.claude;
+  await check();
+  assert.equal(await state(), "missing");
+  f.there.programs.claude = claude;
+  await check();
+  assert.equal(await state(), "ready");
+});
+
 test("a new computer is off, has its own name, and is there once", async (t) => {
   const f = await farWorld(t);
   const add = (more: object) =>

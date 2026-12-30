@@ -33,10 +33,8 @@ import { approving, readers, studio } from "./designs.fixture.ts";
 import { checkers, checking, keyOf } from "./final.fixture.ts";
 import { found, inFix, inReview } from "./local.fixture.ts";
 import { png } from "./images.fixture.ts";
-import {
-  type InventoryAgent,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
+import { type Orchestrator } from "./orchestrators/index.ts";
+import { type InventoryAgent } from "./orchestrators/inventory.ts";
 import { type Message } from "./push.ts";
 import { claudeLine, recordHome } from "./records.fixture.ts";
 import { openRecords } from "./records.ts";

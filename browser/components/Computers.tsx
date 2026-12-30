@@ -35,7 +35,7 @@ const states: Record<Computer["state"], { tone: string; label: string }> = {
   connecting: { tone: "running", label: "Connecting…" },
   ready: { tone: "passed", label: "Ready" },
   away: { tone: "waiting", label: "Does not answer" },
-  missing: { tone: "failed", label: "Not ready" },
+  missing: { tone: "failed", label: "Something is missing" },
 };
 
 const onComputer = (id: string) => ["Computer:" + id];
@@ -94,6 +94,8 @@ function ToolFields({
         {orchestratorNames[tool]}
         <input
           type="checkbox"
+          role="switch"
+          className="switch"
           checked={used.includes(tool)}
           onChange={(e) => change(tool, e.target.checked || undefined)}
         />
@@ -290,7 +292,7 @@ function AddComputer({
 // The other computers where the agents of a project can work.
 export function Computers() {
   const { data, error, refetch } = useComputers();
-  const [adds, setAdds] = useState(false);
+  const [adds, setAdds] = useState<boolean>();
   const { computers = [], pairings = [], problem } = data ?? {};
   return (
     <section>
@@ -331,7 +333,12 @@ export function Computers() {
           ) : (
             !adds && (
               <div className="flex justify-end mt-4">
-                <button className="secondary" onClick={() => setAdds(true)}>
+                <button
+                  className="secondary"
+                  // The form had the focus.
+                  autoFocus={adds === false}
+                  onClick={() => setAdds(true)}
+                >
                   <Plus />
                   Add a computer
                 </button>

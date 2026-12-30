@@ -29,6 +29,7 @@ import {
   type SentReview,
 } from "../shared/schema/local.ts";
 import { findingKind } from "../shared/schema/finding-kinds.ts";
+import { hereIn } from "../shared/places.ts";
 import { type Part } from "../shared/schema/parts.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { proofWay } from "../shared/schema/proofs.ts";
@@ -371,7 +372,7 @@ export async function describeReview(
     pullRequest:
       run.pull ??
       (run.next.local?.stays
-        ? "None. This work stays on this Mac."
+        ? `None. This work stays on ${hereIn(found.launch.computer)}.`
         : "None yet."),
     earlierFindings: ducky.local.findings(run.id).map(describeFinding),
     parts: found.launch.parts,

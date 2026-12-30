@@ -25,7 +25,6 @@ const hello = z.object({
   home: z.string().startsWith("/"),
   platform: z.string(),
   path: z.string(),
-  commands: z.array(z.string()),
 });
 
 const listening = z.object({ socket: z.string(), keys: z.string() });
@@ -116,8 +115,6 @@ const ran = z.object({
 export function createLink(
   computer: ComputerId,
   ssh: string,
-  // Those that Ducky asks about, to say what is missing there.
-  commands: readonly string[],
   events: Events,
   start: (ssh: string) => Child = startSsh,
   times = defaults,
@@ -301,7 +298,7 @@ export function createLink(
     send = (message) => void (isLost || child.stdin.write(lineOf(message)));
     child.stdin.write(lineOf(helper()));
     void (async () => {
-      const said = hello.parse(await question("hello", { commands }));
+      const said = hello.parse(await question("hello", {}));
       const where = listening.parse(await question("listen", { computer }));
       if (isLost) return;
       clearTimeout(slow);

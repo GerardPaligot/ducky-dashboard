@@ -15,7 +15,14 @@ import {
 const there = "computer-1a2b3c4d";
 
 test("a place and an agent give back what they were made of", () => {
-  for (const path of ["/", "/work/a/b", "/a:b/c_d", "/$(x) 'y'"]) {
+  for (const path of [
+    "/",
+    "/work/a/b",
+    "/a/..b/c..",
+    "/a/...",
+    "/a:b/c_d",
+    "/$(x) 'y'",
+  ]) {
     const place = placeOn(there, path);
     assert.equal(place, `${there}:${path}`);
     assert.equal(computerOf(place), there);
@@ -65,7 +72,17 @@ test("a wrong ID or path is refused", () => {
     assert.throws(() => agentOn(id, "a"));
     assert.equal(computerOf(id + ":/a"), undefined);
   }
-  for (const path of ["", "a", "~/a", "/a\nb", "/a\0", "/a\u007f"])
+  for (const path of [
+    "",
+    "a",
+    "~/a",
+    "/a\nb",
+    "/a\0",
+    "/a\u007f",
+    "/..",
+    "/a/../b",
+    "/a/./b",
+  ])
     assert.throws(() => placeOn(there, path));
   assert.throws(() => agentOn(there, ""));
   assert.equal(computerOf(there + ":a"), undefined);

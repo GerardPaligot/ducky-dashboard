@@ -25,12 +25,12 @@ import {
 import {
   notInstalled,
   real,
-  type Inventory,
   type LaunchInput,
   type Orchestrator,
   type SourceRef,
   type FoundRecord,
 } from "../../server/orchestrators/index.ts";
+import { type Inventory } from "../../server/orchestrators/inventory.ts";
 
 // Paseo on one computer, with the paths and the IDs as that computer has them.
 

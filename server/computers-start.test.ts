@@ -96,8 +96,7 @@ for (const tool of ["paseo", "orca"] as const)
     );
     assert.equal(f.state.started.length, 0);
     f.state.skills = undefined;
-    // What Ducky read counts for some minutes.
-    f.w.pass(6);
+    // It is asked again at once, because the owner can have installed it.
     await f.start(f.onIt());
     assert.equal(f.state.started.length, 1);
   });

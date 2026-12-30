@@ -92,11 +92,6 @@ def hello(args, _):
         "home": os.path.realpath(os.path.expanduser("~")),
         "platform": sys.platform,
         "path": path,
-        "commands": [
-            name
-            for name in args.get("commands", [])
-            if shutil.which(name, path=path)
-        ],
     }
 
 

@@ -43,7 +43,7 @@ Without this file, Ducky uses its defaults. For Asana, that is the public comman
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
-- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky only reads and drives the local Orca, not paired environments or SSH hosts.
+- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and those of the pairings that you choose in [Computers](#run-agents-on-another-computer). It uses no other pairing and no SSH host of Orca.
 - **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. Some uses of a bot start with a dstack skill, which only Claude and Codex can have, so install these skills there.
 - **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
 - **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
@@ -1038,7 +1038,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
 - 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, and the 14 days start again after it. The time that it waits for [a place](#choose-how-many-agents-run-at-the-same-time) counts.
 
-**Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
+**Start now** then sends the prompt that you approved, even if a new one would be different. If a start on your Mac is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**. On [another computer](#when-a-computer-does-not-answer), Ducky looks there first, and starts it again only when nothing of it is there.
 
 To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other), every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan) and every [design](#choose-who-approves-a-design) that Ducky continues without a click. Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
@@ -2037,9 +2037,9 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 
 ### When a computer does not answer
 
-- The page keeps what Ducky read last, and says since when. The projects of your Mac go on.
+- The page keeps what Ducky read last, and says since when. The projects of your Mac go on. If the project also has a folder on your Mac, you can still start a task there: choose **This Mac** in the form.
 - Its workflows and planned agents wait, and go on by themselves once it is back. The time does not count for their limits.
-- If work waits for more than 24 hours, **Needs you** has one card for the computer.
+- If work waits for more than 24 hours, **Needs you** has one card for the computer, also when only Paseo or Orca there is silent. Open it to see what waits, and select **Check again**.
 - Its new costs are unknown until then, and Ducky removes no worktree there.
 - If the connection breaks during a start, Ducky first looks there for the agent. It starts another one only when it is sure that nothing is there.
 

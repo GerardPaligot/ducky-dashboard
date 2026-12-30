@@ -33,7 +33,6 @@ class Far extends EventEmitter {
         if (greets && message.op === "hello")
           this.say(message.id, {
             ...{ home: "/home", platform: "linux", path: "/bin" },
-            commands: [],
           });
         else if (greets && message.op === "listen")
           this.say(message.id, { socket: "/s", keys: "/k" });
@@ -59,7 +58,7 @@ function link(t: TestContext, times = {}, greets = () => true) {
   const fars: Far[] = [];
   const states: LinkState[] = [];
   const it = createLink(
-    ...([computer, "linux", []] as const),
+    ...([computer, "linux"] as const),
     { changed: () => states.push(it.state()), connected() {} },
     () => {
       fars.push(new Far(greets()));

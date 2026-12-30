@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { computerOf, pathOf, placeOn } from "../../shared/places.ts";
+import {
+  computerOf,
+  hasSteps,
+  isFolder,
+  pathOf,
+  placeOn,
+} from "../../shared/places.ts";
 import { ComputerAway } from "./away.ts";
 import { type Disk, failure, type Info, msOf } from "./disk.ts";
 import { type Ask } from "./link.ts";
@@ -59,9 +65,10 @@ export function diskOver(ask: Ask): Disk {
       }
       return { bytes: Buffer.concat(parts), size, mtimeMs: msOf(mtime) };
     },
+    // No real folder has such a name, and it would lead out of this one.
     list: async (path, { recursive } = {}) =>
       z
-        .array(z.object({ name: z.string(), kind }))
+        .array(z.object({ name: z.string().refine((n) => !hasSteps(n)), kind }))
         .parse(await ask("list", { path, recursive })),
     real: async (path) => z.string().parse(await ask("real", { path })),
     write: (path, content, mode) =>
@@ -84,6 +91,8 @@ export function diskOf(
 ): Disk {
   const at = (place: string) => {
     const computer = computerOf(place);
+    // What another computer says can lead out of its own paths.
+    if (!isFolder(place)) throw failure("EINVAL");
     if (!computer) return { disk: here, path: place, computer };
     const disk = diskAt(computer);
     if (!disk) throw new ComputerAway(computer);
@@ -92,6 +101,7 @@ export function diskOf(
   return {
     async infos(places, how) {
       const found = new Array<Info | { code: string }>(places.length);
+      places.forEach(at);
       const groups = Map.groupBy(places.keys(), (i) => computerOf(places[i]));
       await Promise.all(
         [...groups.values()].map(async (group) => {

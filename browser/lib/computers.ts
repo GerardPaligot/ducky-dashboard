@@ -8,7 +8,7 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { usesTool } from "../../shared/services.ts";
-import { toolsOf } from "./work.ts";
+import { projectProblem, toolsOf } from "./work.ts";
 
 type Known = Pick<Snapshot, "checkouts" | "computers">;
 
@@ -82,6 +82,26 @@ export function toolsAt(
       ? there.tools
       : [];
   return tools.filter((id) => usesTool(project, id));
+}
+
+// Why no form can start an agent of the project. While the computer where it runs does not
+// answer, the form opens for another one that has the project.
+export function formProblem(
+  project: Pick<DuckyProject, "id" | "services" | "sourceId"> | undefined,
+  data: Snapshot,
+) {
+  const problem = projectProblem(project, data);
+  if (!problem || !project) return problem;
+  const usual = runsOnOf(data, project.sourceId);
+  const { state } = data.computers?.find((c) => c.id === usual) ?? {};
+  return state &&
+    state !== "ready" &&
+    placesOf(data, project.sourceId).some(
+      (computer) =>
+        computer !== usual && toolsAt(data, project, computer).length,
+    )
+    ? undefined
+    : problem;
 }
 
 // What a click names while a project gets its folder on another computer.

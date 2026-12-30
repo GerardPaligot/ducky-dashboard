@@ -17,8 +17,9 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 2. `Disk` is the only way to the files of a project, and `Run` the only way to start a program. Both have one version for the Mac and one that goes through the helper. `server/computers/disk.test.ts` refuses `node:fs` in `server/`, except in the files about Ducky's own data.
 3. `server/computers/git.ts` sends each question to the Git of its computer. Its table has a line for each question, so a new one does not compile without it.
 4. `createOrcaAt` and `createPaseoAt` are the adapters for one computer. `server/orchestrators/together.ts` makes one tool of them.
-5. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does.
-6. After a lost connection, a question is refused and never asked again by itself.
+5. What another computer says can be a trap. `placeOn` and the list of a folder refuse `.` and `..`, and `diskOf` refuses a path without a computer that is not absolute, because `join` can take the name away.
+6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does.
+7. After a lost connection, a question is refused and never asked again by itself.
 
 The log has the state and the number of the computer in the list, never a name, an address or a path.
 
@@ -30,6 +31,7 @@ The log has the state and the number of the computer in the list, never a name, 
 
 - `slots.held` looks at the computer first. When it is away, the queue has `computer`, and it holds back nobody else. A full one has `by: "mac"` and `full`.
 - The time that a computer is away does not count for a limit. Each new wait goes in the [tables of the tests](../quality.md#how-to-add-a-state).
+- `awaySince` in the snapshot says since when the computer, or one of its tools, does not answer. **Needs you** and the waits read the same thing. A computer that SSH cannot reach is not asked in another way either.
 - A start that lost its answer is `uncertain`. `server/unclear.ts` waits 5 minutes, then reads the agents, the worktrees and the branches there. Only when nothing of it is there does it release the ID, and the next check starts it once. On the Mac, the owner looks. A message is never sent again.
 - The accounts of the Mac do not count there. `usualThere` in `server/launch-accounts.ts` chooses the usual one when a bot has an account that is only on the Mac.
 

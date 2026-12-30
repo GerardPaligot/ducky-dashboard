@@ -150,7 +150,8 @@ export function createToolReader(
     const key = skillKey(ref, where);
     const known = skills.get(key);
     if (!names.length) return;
-    if (known && Date.now() - known.at < tooOld) return known.reason;
+    // The owner perhaps installed it since, so only a good answer is not asked again.
+    if (known && !known.reason && Date.now() - known.at < tooOld) return;
     const { account, orchestrator, provider } = ref;
     const found = await find(orchestrator).skills!(
       { provider, account, root, names },

@@ -75,9 +75,6 @@ export const whereIs = (
   id: string | undefined,
 ): Where => (id && projects.assignment(id)) || runsOn(projects, project);
 
-export const computerOfWork = (projects: Works, id: string) =>
-  projects.assignment(id)?.computer;
-
 // The same for a design whose builder did not start, which works where its designer did.
 export const whereOfWork = (
   {

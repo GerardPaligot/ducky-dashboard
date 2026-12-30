@@ -108,9 +108,15 @@ export async function isGone(disk: Disk, place: string) {
   throw failure(found.code);
 }
 
-// The text of a file that can also be a link.
-export const readText = async (disk: Disk, place: string) =>
-  (await disk.read(await disk.real(place))).bytes.toString("utf8");
+// The text of a file that can also be a link. Few are one, so only that one costs a question
+// more.
+export async function readText(disk: Disk, place: string) {
+  const { bytes } = await disk.read(place).catch(async (error) => {
+    if (codeOf(error) !== "ELOOP") throw error;
+    return disk.read(await disk.real(place));
+  });
+  return bytes.toString("utf8");
+}
 
 const kindOf = (
   of: Record<"isFile" | "isDirectory" | "isSymbolicLink", () => boolean>,

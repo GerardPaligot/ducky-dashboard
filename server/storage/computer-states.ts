@@ -29,9 +29,6 @@ export function openComputerStates(path: string) {
         JSON.stringify(inventory),
       );
     },
-    remove(computer: ComputerId) {
-      db.prepare("DELETE FROM computerStates WHERE computer=?").run(computer);
-    },
     close: () => db.close(),
   };
 }

@@ -288,7 +288,7 @@ test("The commands of an agent reach Ducky through the helper", async (t) => {
   ({ link } = await linked(t, {
     connected: (stream: never) => events.connected!(stream),
   }));
-  const computers = openComputers(settings, (_, __, given) => {
+  const computers = openComputers(settings, (_, given) => {
     events.connected = given.connected;
     return link!;
   });
