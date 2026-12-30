@@ -12,6 +12,7 @@ import {
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { askOf, lastCheck, toTryOf } from "../../shared/final.ts";
 import { reportLabel } from "../../shared/reports.ts";
+import { imagesKey } from "../../shared/screenshots.ts";
 import { type ShownReport } from "../../shared/schema/reports.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
@@ -27,6 +28,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { ago, type Entry, offIn } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { MergeButton, MergeNote } from "./Merge.tsx";
+import { ProofResult } from "./ProofList.tsx";
 import { reportTone } from "./Reports.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { StepBot } from "./Steps.tsx";
@@ -226,9 +228,11 @@ export const FinalChecks = ({
 
 // What the owner wrote for a question that is not on screen any more.
 export function Unsent({
+  about = "You wrote it for an earlier question.",
   drafts,
   remove,
 }: {
+  about?: string;
   drafts: Draft[];
   remove: (draft: Draft) => void;
 }) {
@@ -240,7 +244,7 @@ export function Unsent({
       aria-label="Text that was not sent"
     >
       <h4>Text that was not sent</h4>
-      <p>You wrote it for an earlier question.</p>
+      <p>{about}</p>
       <p className="words">{draft.text}</p>
       <div className="flex flex-wrap gap-2">
         <button className="secondary" onClick={() => copy(draft.text)}>
@@ -312,6 +316,7 @@ export function FinalAnswer({
   draft,
   write,
   seeFinding,
+  seeProof,
   changed,
 }: {
   run: ShownRun;
@@ -322,6 +327,7 @@ export function FinalAnswer({
   write: (draft?: string) => void;
   // Absent when no finding is on screen.
   seeFinding?: () => void;
+  seeProof?: () => void;
   // It is not the last answer any more, and a merge would take the new commit.
   changed: boolean;
 }) {
@@ -432,16 +438,18 @@ export function FinalAnswer({
       <Reason projectId={run.projectId}>{off}</Reason>
     </>
   );
+  const proof = <ProofResult proof={run.proof} see={seeProof} />;
   if (!asks)
     return (
       <>
         {pr && <MergeNote pr={pr} />}
         {stays && <FinishedWork run={run} />}
+        {proof}
         <div className="now-buttons">
           {buttons.merge}
           {stays && <TakeWork run={run} />}
         </div>
-        {pull && <FirstScreenshots url={pull.url} />}
+        <FirstScreenshots url={imagesKey(run)} />
         <details className="more" open={open}>
           <summary>Ask for a change, or for a new check</summary>
           {field}
@@ -483,6 +491,7 @@ export function FinalAnswer({
       {field}
       {pr && <MergeNote pr={pr} />}
       {stays && <FinishedWork run={run} />}
+      {proof}
       <div className="now-buttons">
         {secret && (
           <button className="primary" onClick={secret}>

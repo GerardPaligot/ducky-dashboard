@@ -8,15 +8,9 @@ import { checkLaunches } from "../../shared/final.ts";
 import { completion } from "../../shared/schema/completions.ts";
 import { firstOf } from "../../shared/launch.ts";
 import { design, type Design } from "../../shared/schema/designs.ts";
-import { early, type Early } from "../../shared/schema/early.ts";
+import { type Early } from "../../shared/schema/early.ts";
 import { type ApprovedLaunch, assignment } from "../../shared/schema/launch.ts";
-import {
-  localFinding,
-  localReview,
-  localWork,
-  type LocalWork,
-} from "../../shared/schema/local.ts";
-import { localReport } from "../../shared/schema/reports.ts";
+import { type LocalWork } from "../../shared/schema/local.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
 import {
@@ -47,7 +41,8 @@ import {
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
 import { takeBranches } from "./starts-branches.ts";
-import { has, insert, recordOf, type Row } from "./starts-rows.ts";
+import { takeLocal, takeLocalIds } from "./starts-local.ts";
+import { has, insert, liveRuns, recordOf, type Row } from "./starts-rows.ts";
 
 // The launches and the messages. They are the only proof that a step started.
 const proofs = { assignments: assignment, publications: publication };
@@ -63,20 +58,11 @@ const ownUses: ProfileId[] = [
 const proofOf = (db: DatabaseSync, table: Proofs, id: string) =>
   db.prepare(`SELECT * FROM ${table} WHERE requestId=?`).get(id);
 
-// The workflows that can still start something, also when the owner resumes them.
-const liveRuns = (db: DatabaseSync): Run[] =>
-  !has(db, "workflowRuns")
-    ? []
-    : db
-        .prepare(
-          "SELECT record FROM workflowRuns WHERE json_extract(record, '$.dismissed') IS NULL",
-        )
-        .all()
-        .map((row) => run.parse(recordOf(row)))
-        .filter(
-          ({ next, state }) =>
-            state.kind !== "ready" || !!next.conflicts || !!next.final,
-        );
+const projectsOf = (db: DatabaseSync) =>
+  db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map((p) => p.id);
 
 const plansOf = (db: DatabaseSync): Plan[] =>
   !has(db, "plans")
@@ -147,10 +133,7 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
   const rows = theirs
     .prepare("SELECT id, record FROM roadmaps ORDER BY rowid")
     .all();
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM roadmaps");
   const add = db.prepare("INSERT INTO roadmaps VALUES (?,?)");
   const format = formatOf(db);
@@ -183,10 +166,7 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
 function takeTalks(db: DatabaseSync, theirs: DatabaseSync) {
   // An older release never made this table, and does not get them.
   if (!has(db, "talks") || !has(theirs, "talks")) return [];
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM talks; DELETE FROM talkKeys");
   const taken: string[] = [];
   for (const row of theirs
@@ -220,10 +200,7 @@ const designsOf = (db: DatabaseSync): Design[] =>
 function takeDesigns(db: DatabaseSync, theirs: DatabaseSync) {
   if (!has(db, "designs") || !has(theirs, "designs")) return;
   const format = formatOf(db);
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM designs");
   for (const row of theirs
     .prepare("SELECT * FROM designs ORDER BY rowid")
@@ -264,17 +241,19 @@ const idsOfDesign = (
 // the same result could be checked or published twice.
 function takeCompletions(db: DatabaseSync, theirs: DatabaseSync) {
   if (!has(db, "completions") || !has(theirs, "completions")) return [];
-  const linked = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map((p) => p.id);
+  const linked = projectsOf(db);
   db.exec("DELETE FROM completions; DELETE FROM endKeys");
+  const format = formatOf(db);
   const launches: string[] = [];
   for (const row of theirs
     .prepare("SELECT * FROM completions ORDER BY rowid")
     .all()) {
     const value = completion.parse(recordOf(row));
     if (!linked.includes(value.projectId)) continue;
+    const launch = proofOf(theirs, "assignments", value.id);
+    // An older release cannot read what this use answers.
+    if (launch && !knowsUse(format, assignment.parse(recordOf(launch)).profile))
+      continue;
     insert(db, "completions", row);
     launches.push(...completionLaunches(value));
     if (value.events.some((e) => e.kind === "checking"))
@@ -507,55 +486,6 @@ const idsOf = (
   ].filter((step) => step !== undefined);
 };
 
-const locals = [
-  "localReviews",
-  "localFindings",
-  "localFixes",
-  "localReports",
-] as const;
-
-const localIds = z.object({
-  next: z.object({ review: z.array(z.object({ requestId: z.uuid() })) }),
-});
-
-// The messages about the findings and the merged code, and the reviewers that started again,
-// got their IDs since the copy. Without them, nothing tells that they started.
-function takeLocalIds(db: DatabaseSync, theirs: DatabaseSync) {
-  for (const { id, next } of liveRuns(db)) {
-    if (!next.local) continue;
-    const row = theirs
-      .prepare("SELECT record FROM workflowRuns WHERE id=?")
-      .get(id);
-    if (!row) continue;
-    const since = z
-      .object({ local: localWork.optional(), early: early.optional() })
-      .parse(recordOf(row));
-    const ids = localIds.safeParse(recordOf(row)).data?.next.review ?? [];
-    const review = next.review?.map((step, i) => ({ ...step, ...ids[i] }));
-    db.prepare(
-      "UPDATE workflowRuns SET record=json_patch(record, ?) WHERE id=?",
-    ).run(JSON.stringify({ ...since, next: { review } }), id);
-  }
-}
-
-// What the bots found and answered since the copy. Without its run, nothing shows it.
-function takeLocal(db: DatabaseSync, theirs: DatabaseSync) {
-  for (const table of locals) {
-    if (!has(db, table) || !has(theirs, table)) continue;
-    for (const row of theirs.prepare(`SELECT * FROM ${table}`).all()) {
-      if (
-        "runId" in row &&
-        !db.prepare("SELECT 1 FROM workflowRuns WHERE id=?").get(row.runId)
-      )
-        continue;
-      if (table === "localReviews") localReview.parse(recordOf(row));
-      if (table === "localFindings") localFinding.parse(recordOf(row));
-      if (table === "localReports") localReport.parse(recordOf(row));
-      insert(db, table, row, "OR REPLACE");
-    }
-  }
-}
-
 // When a run ended, and what it waited for. The record alone does not say it.
 function takeMoves(db: DatabaseSync, theirs: DatabaseSync, id: string) {
   if (!has(db, "runMoves") || !has(theirs, "runMoves")) return;
@@ -627,10 +557,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   takeBranches(db, theirs);
   // Of the other launches, an older release may not know the use or the project.
   const known = ownUses.filter((use) => knowsUse(format, use));
-  const projects = db
-    .prepare("SELECT id FROM projects")
-    .all()
-    .map(({ id }) => id);
+  const projects = projectsOf(db);
   const wanted: Record<Proofs, () => Row[]> = {
     assignments: () =>
       theirs

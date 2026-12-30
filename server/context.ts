@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Git } from "./git.ts";
+import { noteOfIdea } from "./ideas.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
@@ -9,10 +10,12 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
 import { findName, giveNameKey, withNames } from "./branches.ts";
+import { findChoice } from "./reviewer-choices.ts";
 import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
@@ -26,6 +29,8 @@ import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
+import { createCorrections } from "./corrections.ts";
+import { createGarden } from "./garden.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -105,6 +110,10 @@ export function createContext(
     ...withNames(given, stores, () => services.git),
     compassNames: {
       value: (project: DuckyProject) => namesOf({ services, stores }, project),
+    },
+    ideaNote: {
+      value: (...asked: Parameters<NonNullable<Services["ideaNote"]>>) =>
+        noteOfIdea(stores, ...asked),
     },
   }) as Services;
   const without = () => {
@@ -197,6 +206,10 @@ export function createContext(
       .list()
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
+    const gardeners = stores.garden.looks
+      .list()
+      .filter((l) => l.projectId === projectId && l.state.kind === "working")
+      .map((l) => projects.assignment(l.id));
     const guides = [
       ...stores.compass.proposals.list(),
       ...stores.compass.tests.list(),
@@ -233,6 +246,7 @@ export function createContext(
         ...designers,
         ...enders,
         ...learners,
+        ...gardeners,
         ...guides,
         ...testers,
       ].flatMap((step) => step?.orchestrator ?? []),
@@ -305,7 +319,12 @@ export function createContext(
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
     trackProblems(projects, catalog, toolsOf, services.failures);
-    return withoutTalks({ ...catalog, agents: mark(catalog.agents, catalog) });
+    // A mark takes `reusable` away, which also says if a tool can send a message.
+    const agents = mark(catalog.agents, catalog).map((agent, i) => {
+      const { crowded, reusable } = catalog.agents[i];
+      return agent.chat ? { ...agent, hears: reusable || !!crowded } : agent;
+    });
+    return withoutTalks({ ...catalog, agents });
   };
   const asked = (tools: Orchestrator[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
@@ -339,11 +358,16 @@ export function createContext(
     giveEnd(stores, address(), task, prompt);
   const fillName = (requestId: string, prompt: string) =>
     giveNameKey(stores, address(), requestId, prompt);
-  const fillReport = (requestId: string, prompt: string, profile: ProfileId) =>
+  const fillReport = (
+    requestId: string,
+    prompt: string,
+    profile: ProfileId,
+    work: Pick<Run, "cleanup" | "lessons" | "repair">,
+  ) =>
     giveReport(
       ...([stores, address(), prompt] as const),
       // The launch and its workflow have the same ID.
-      ...([{ requestId, runId: requestId, profile }] as const),
+      ...([{ requestId, runId: requestId, profile, work }] as const),
     );
   const agents = createAgents(projects, services.orchestrators, mark, () =>
     reviewedIn(stores),
@@ -371,6 +395,7 @@ export function createContext(
     (visible) => ({
       lessons: lessonEngine.shown(visible),
       compass: compassEngine.shown(visible),
+      garden: gardenEngine.shown(visible),
     }),
     talks,
     csrf,
@@ -417,8 +442,15 @@ export function createContext(
     projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
       snapshots.projectSnapshot(project, catalog),
   };
-  const lessonEngine = createLessons(proposing, slots, () => overview.recent());
   const choiceEngine = createChoices(stores);
+  const correctionEngine = createCorrections(choiceEngine, stores);
+  const lessonEngine = createLessons(
+    proposing,
+    slots,
+    () => overview.recent(),
+    correctionEngine,
+  );
+  const gardenEngine = createGarden(proposing, slots, () => overview.recent());
   const compassEngine = createCompass(proposing, choiceEngine, () =>
     overview.recent(),
   );
@@ -527,10 +559,12 @@ export function createContext(
     resultEngine,
     roadmapEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
+    ...{ correctionEngine, gardenEngine },
     quotaReader,
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
+    findChoice: (key: string) => findChoice(stores, key),
     findDesignCheck: (key: string) => findDesignCheck(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
     findEnd: (key: string) => findEnd(stores, key),
@@ -543,6 +577,7 @@ export function createContext(
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     findCompass: compassEngine.find,
+    findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {

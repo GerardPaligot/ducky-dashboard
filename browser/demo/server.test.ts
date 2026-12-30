@@ -11,8 +11,10 @@ import { compassAgentPath } from "../../shared/compass.ts";
 import { endPath, judgePath } from "../../shared/completions.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
+import { gardenPath } from "../../shared/garden.ts";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { lessonPath } from "../../shared/lessons.ts";
+import { choicePath } from "../../shared/reviewer-choice.ts";
 import { screenshotPath } from "../../shared/screenshots.ts";
 import { withSubtasks } from "./routes/projects.ts";
 import { answer, routes } from "./server.ts";
@@ -40,12 +42,13 @@ test("the demo answers the same requests as the server", () => {
           approvePath,
           blockPath,
           branchPath,
+          choicePath,
           comparisonPath,
           endPath,
           fixesPath,
           judgePath,
         ],
-        ...[compassAgentPath, leadPath, lessonPath, reviewPath],
+        ...[compassAgentPath, gardenPath, leadPath, lessonPath, reviewPath],
       ].includes(r.path) &&
       !r.path.startsWith(checkPath) &&
       !/^\/api\/talk(\/|$)/.test(r.path) &&

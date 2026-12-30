@@ -52,7 +52,7 @@ export const howToPropose = {
 function itemOf(choice: string, runId?: string) {
   if (runId) return runItem(runId);
   const [kind, id] = choice.split(":");
-  return kind === "completion"
+  return kind === "completion" || kind === "evaluation"
     ? resultItem(id)
     : kind === "plan"
       ? roadmapItem(id)

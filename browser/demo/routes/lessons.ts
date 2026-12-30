@@ -7,6 +7,7 @@ import {
 import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import {
   cameBack,
+  correctedTwice,
   type Lesson,
   type LessonRequest,
   type LessonState,
@@ -15,6 +16,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { tasksOf } from "../../../services/index.ts";
 import { unwritten, withLesson } from "../../lib/lessons.ts";
 import { ago, commitId } from "../data/basics.ts";
+import { corrections } from "../data/garden.ts";
 import { mergedSince } from "../data/lessons.ts";
 import { openPull } from "../opened.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -78,7 +80,7 @@ const answer = (id: string) =>
       next,
       id,
       { kind: "empty", at: ago(0) },
-      { read: pulls[0].mergedAt },
+      { read: pulls[0]?.mergedAt ?? ago(0) },
     );
   });
 
@@ -97,14 +99,21 @@ function learn(projectId: string) {
     (l) => l.projectId === projectId && l.read,
   );
   const pulls = mergedSince(projectId, answered?.read);
-  if (pulls.length < cameBack)
+  const own = (corrections[projectId] ?? []).filter((c) => !c.used);
+  const isEnough =
+    own.some((c) => c.never) ||
+    (own.length >= correctedTwice &&
+      own.some((c) => c.at > (answered?.createdAt ?? "")));
+  if (pulls.length < cameBack && !isEnough)
     refuse(
       409,
-      `${pulls.length || "No"} pull request${pulls.length === 1 ? " was" : "s were"} merged since the last time. A problem has to come back in ${cameBack} of them, so there is nothing to learn yet.`,
+      `${pulls.length || "No"} pull request${pulls.length === 1 ? " was" : "s were"} merged since the last time. A problem has to come back in ${cameBack} of them, and Ducky has no new corrections of you, so there is nothing to learn yet.`,
     );
   const id = crypto.randomUUID();
   const value: Lesson = {
-    ...{ id, projectId, createdAt: ago(0), pulls, rules: [] },
+    ...{ id, projectId, createdAt: ago(0), rules: [] },
+    // Too few of them wait for the next lesson.
+    pulls: pulls.length < cameBack ? [] : pulls,
     state: { kind: "working" },
   };
   const { id: botId, instructions, settings } = bot;
@@ -126,6 +135,14 @@ function check(request: LessonRequest) {
     case "weekly":
       projectOf(request.projectId);
       return;
+    case "never": {
+      const { correction, projectId } = request;
+      const found =
+        corrections[projectId]?.find((c) => c.id === correction) ??
+        refuse(404, "This correction is not there any more. Refresh the page.");
+      if (found.used) refuse(409, "A rule has this correction already.");
+      return;
+    }
     case "decide": {
       const { rules, state } = known(request.id);
       const titles = read().tasks.flatMap((t) =>
@@ -195,12 +212,24 @@ export function apply(launch: ApprovedLaunch) {
 
 export const lessons: Route[] = [
   {
+    method: "GET",
+    path: "/api/lessons/corrections",
+    answer: ({ query }) => corrections[query.get("project")!] ?? [],
+  },
+  {
     method: "POST",
     path: "/api/lessons",
     answer({ value }: Call<LessonRequest>) {
       if (value.type === "learn") return learn(value.projectId);
       check(value);
       if (value.type === "reopen") return reopen(value.id);
+      if (value.type === "never") {
+        const { correction, on, projectId } = value;
+        corrections[projectId] = corrections[projectId].map((c) =>
+          c.id === correction ? { ...c, never: on } : c,
+        );
+        return;
+      }
       change((old) =>
         value.type === "close"
           ? // Kept, so that the next agent knows what was read.

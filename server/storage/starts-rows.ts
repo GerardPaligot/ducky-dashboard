@@ -1,7 +1,8 @@
 import { type DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { z } from "zod";
+import { run, type Run } from "../../shared/schema/workflows.ts";
 
-// How a restored copy and the database that it replaced are read and written.
+// What the parts of a restore share.
 
 export type Row = Record<string, SQLOutputValue>;
 
@@ -10,6 +11,21 @@ export const has = (db: DatabaseSync, table: string) =>
 
 export const recordOf = (row: Row): unknown =>
   JSON.parse(z.string().parse(row.record));
+
+// The workflows that can still start something, also when the owner resumes them.
+export const liveRuns = (db: DatabaseSync): Run[] =>
+  !has(db, "workflowRuns")
+    ? []
+    : db
+        .prepare(
+          "SELECT record FROM workflowRuns WHERE json_extract(record, '$.dismissed') IS NULL",
+        )
+        .all()
+        .map((row) => run.parse(recordOf(row)))
+        .filter(
+          ({ next, state }) =>
+            state.kind !== "ready" || !!next.conflicts || !!next.final,
+        );
 
 // The other release can have more columns.
 export function insert(

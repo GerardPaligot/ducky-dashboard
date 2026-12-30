@@ -34,7 +34,10 @@ export type Draft = {
   // The task to work on, when no address names it.
   task?: Task;
   prNumber?: number;
-  // New work for a project without a task list. The owner writes its title and its text.
+  // The project of the form, when another page can be on screen.
+  projectId?: string;
+  // New work for a project without a task list, or an idea. The owner writes its title and
+  // its text.
   writes?: true;
   // The plan that this form changes.
   plan?: Plan;
@@ -44,6 +47,8 @@ export type Draft = {
   lessons?: Lesson;
   // `lessons` are then the accepted principles and goals.
   compass?: true;
+  // `lessons` is then one accepted cleanup with its rule.
+  cleanup?: true;
   // The design to challenge, in the version that the owner reads.
   challenge?: { design: ShownDesign; version: string };
 };

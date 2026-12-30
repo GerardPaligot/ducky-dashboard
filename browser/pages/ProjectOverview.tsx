@@ -1,3 +1,4 @@
+import { ideaJob } from "../../shared/evaluations.ts";
 import { hasList } from "../../shared/tasks.ts";
 import { Reason } from "../components/ui.tsx";
 import {
@@ -5,6 +6,7 @@ import {
   CircleCheck,
   ChevronRight,
   CircleDashed,
+  Lightbulb,
   Plus,
 } from "lucide-react";
 import { useContext } from "react";
@@ -36,8 +38,33 @@ export const ProjectOverview = (props: Props) => (
     ) : (
       <OwnWork {...props} />
     )}
+    <Ideas project={props.project} />
   </>
 );
+
+// A bot tests if an idea is worth it, before anybody builds it.
+function Ideas({ project }: Pick<Props, "project">) {
+  const { data, show } = useDucky();
+  const problem = projectProblem(project, data);
+  return (
+    <section aria-label="Ideas">
+      <h2>
+        Ideas
+        <button
+          className="secondary ml-auto"
+          disabled={!!problem}
+          onClick={() =>
+            show({ kind: "launch", writes: true, profile: ideaJob })
+          }
+        >
+          <Lightbulb />
+          Evaluate an idea
+        </button>
+      </h2>
+      <Reason projectId={project.id}>{problem}</Reason>
+    </section>
+  );
+}
 
 function NeedsYou({ project, data }: Props) {
   const { data: overview, open, showTab } = useDucky();

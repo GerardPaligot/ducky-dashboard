@@ -37,6 +37,12 @@ export interface Services extends Sources {
   // The principles and the goals that an agent of this project reads. The context adds it,
   // because every start needs it. It never rejects.
   compassNames?: (project: DuckyProject) => Promise<CompassNames | undefined>;
+  // The last evaluation of the idea of a task, for who begins the work. The context adds it
+  // for the same reason.
+  ideaNote?: (
+    task: { projectId: string; taskId: string },
+    digest: string,
+  ) => string | undefined;
 }
 
 export type Projects = ReturnType<typeof openProjects>;

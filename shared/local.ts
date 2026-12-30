@@ -8,6 +8,7 @@ import { correctsNames } from "./finding-kinds.ts";
 import { isHeld } from "./improvements.ts";
 import { leakIn, titleIn } from "./lessons.ts";
 import { removalRule } from "./parts.ts";
+import { chooserNames, chooserQuestion } from "./reviewer-choice.ts";
 import { type FindingKind } from "./schema/finding-kinds.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import {
@@ -41,7 +42,7 @@ export const placeDifferences = (
   b: ReviewPlace,
   stays: boolean,
 ) => {
-  const says = ({ corrects, in: place, summary }: ReviewPlace) => [
+  const says = ({ chooses, corrects, in: place, summary }: ReviewPlace) => [
     !stays && ["Where the bots review", placeNames[place]],
     !stays &&
       a.in === "ducky" &&
@@ -49,6 +50,7 @@ export const placeDifferences = (
         "Add a summary to the pull request",
         summary ? "Yes" : "No",
       ],
+    [chooserQuestion, chooserNames[chooses ?? "all"]],
     ["What does it correct?", correctsNames[corrects ?? "all"]],
   ];
   const after = says(b);

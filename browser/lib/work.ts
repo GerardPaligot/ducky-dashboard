@@ -56,7 +56,9 @@ import { type Assignment } from "../../shared/schema/launch.ts";
 import { type CompassHead } from "../../shared/schema/compass.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { compassItem } from "../../shared/compass.ts";
+import { gardenItem } from "../../shared/garden.ts";
 import { compassQueue } from "./compass.ts";
+import { gardenQueue, type GardenHead } from "./garden.ts";
 import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
@@ -399,7 +401,10 @@ export function withWorkflow(
       if (request.type === "review") {
         const steps = run.steps.map((step) =>
           step.requestId === request.requestId
-            ? { ...step, review: "waiting" as const, reason: undefined }
+            ? {
+                ...{ ...step, review: "waiting" as const },
+                ...{ left: undefined, reason: undefined },
+              }
             : step,
         );
         // The others still work, or it starts after them.
@@ -557,6 +562,7 @@ export type Entry =
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
+  | { kind: "Garden"; value: GardenHead }
   | { kind: "Branch"; value: Health & { id: string; title: string } };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
@@ -667,7 +673,9 @@ export function key(e: Entry) {
         ? lessonItem(e.value.projectId)
         : e.kind === "Compass"
           ? compassItem(e.value.projectId)
-          : e.kind + ":" + e.value.id;
+          : e.kind === "Garden"
+            ? gardenItem(e.value.projectId)
+            : e.kind + ":" + e.value.id;
 }
 
 // Numbers repeat across repositories, so name the repository when the view
@@ -809,7 +817,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
-    e.kind === "Compass"
+    e.kind === "Compass" ||
+    e.kind === "Garden"
   )
     return projects.find((p) => p.id === e.value.projectId);
   if (e.kind === "Agent" && e.value.chat)
@@ -842,6 +851,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
+    e.kind === "Garden" ||
     e.kind === "Branch"
   )
     return records;
@@ -930,7 +940,7 @@ export function queue(page: Snapshot, overview = page) {
       tone: "waiting",
       reason: lessonNeed(lesson)!.reason,
     });
-  items.push(...compassQueue(data));
+  items.push(...compassQueue(data), ...gardenQueue(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   const ended = (data.completions ?? []).filter((c) => !hasEnded(c));

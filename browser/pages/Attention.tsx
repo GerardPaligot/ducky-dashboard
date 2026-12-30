@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Clock,
   Compass,
+  Sprout,
   DraftingCompass,
   GitBranch,
   GitPullRequest,
@@ -92,8 +93,10 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
                 ? lessonNeed(entry.value)?.detail
                 : entry.kind === "Compass"
                   ? compassNeed(entry.value)?.detail
-                  : entry.kind === "Roadmap" &&
-                    roadmapNeed(entry.value)?.detail;
+                  : entry.kind === "Garden"
+                    ? entry.value.need?.detail
+                    : entry.kind === "Roadmap" &&
+                      roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -129,9 +132,11 @@ export function Attention({
                           ? GraduationCap
                           : entry.kind === "Compass"
                             ? Compass
-                            : entry.kind === "Branch"
-                              ? GitBranch
-                              : GitPullRequest;
+                            : entry.kind === "Garden"
+                              ? Sprout
+                              : entry.kind === "Branch"
+                                ? GitBranch
+                                : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -170,7 +175,8 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "Result" ||
     entry.kind === "Roadmap" ||
     entry.kind === "Lesson" ||
-    entry.kind === "Compass"
+    entry.kind === "Compass" ||
+    entry.kind === "Garden"
   )
     return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind === "Branch") return entry.value.repository;

@@ -30,6 +30,7 @@ import {
   mergeable,
   setMerger,
 } from "./final.fixture.ts";
+import { cleanup, gardener } from "./garden.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
   automatic,
@@ -314,6 +315,16 @@ test("The rules of a project name their branch as the project asks", async (t) =
   const request = await w.launch(
     w.approved({ taskId: undefined, lessons: id }),
   );
+  const n = naming(w, request, w.state.started.at(-1)!.prompt);
+  assert.equal((await n.ask()).body.push, chosen);
+  filled(w);
+});
+
+test("A cleanup names its branch as the project asks", async (t) => {
+  const w = await gardener(t, automatic);
+  const [{ id }] = await w.found([cleanup("Water once")]);
+  const request = await w.accepting(id);
+  assert.equal((await w.post("launch", request)).status, 200);
   const n = naming(w, request, w.state.started.at(-1)!.prompt);
   assert.equal((await n.ask()).body.push, chosen);
   filled(w);

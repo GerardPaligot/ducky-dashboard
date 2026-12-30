@@ -9,10 +9,12 @@ import {
   launchName,
   worktreeReasons,
 } from "../shared/launch.ts";
+import { beginsWork, evaluatesIdea } from "../shared/evaluations.ts";
 import { markerOf } from "../shared/marker.ts";
 import { partsAsked } from "../shared/parts.ts";
 import { linksTask } from "../shared/links.ts";
 import { agentName } from "../shared/names.ts";
+import { keptIn } from "../shared/reviewer-choice.ts";
 import { rulesOf } from "../shared/rules.ts";
 import {
   type ApprovedLaunch,
@@ -67,7 +69,7 @@ class NotShared extends NotStarted {
 // Starts the agent, or sends the message to the one that exists.
 export async function startAgent(
   launching: Launching,
-  { broken, data, pr, title }: Subject,
+  { broken, data, pr, taskDigest, title }: Subject,
   checked: CheckedPrompt,
   rechecks: ReturnType<typeof createRechecks>,
   chosen: { orchestrator: Orchestrator; ref: SourceRef; account?: string },
@@ -99,6 +101,7 @@ export async function startAgent(
     prompt,
     repair,
     lessons,
+    cleanup,
     existingAgentId,
     worktreeId,
   } = request;
@@ -194,7 +197,11 @@ export async function startAgent(
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
       (request.workflow && (repair || lessons)
-        ? planning.fillReport?.(requestId, complete, profile)
+        ? planning.fillReport?.(requestId, complete, profile, {
+            repair,
+            lessons,
+            cleanup,
+          })
         : undefined) ??
       complete;
     // Its agent opens the pull request.
@@ -209,17 +216,28 @@ export async function startAgent(
       ? giveKinds(filled, request, { inDucky: !!(here ?? local), project, run })
       : filled;
     const ended = ends
-      ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, ruled)
+      ? planning.fillEnd!(
+          {
+            ...{ id: requestId, projectId, taskId, title },
+            digest: evaluatesIdea(profile) ? taskDigest : undefined,
+          },
+          ruled,
+        )
       : ruled;
     // Not in the prompt that the owner approved, which stays valid when a file changes.
     const names = readsCompass(request)
       ? await services.compassNames?.(project)
       : undefined;
+    const idea =
+      taskId && taskDigest && beginsWork(request)
+        ? services.ideaNote?.({ projectId, taskId }, taskDigest)
+        : undefined;
     const input = {
       ...request,
       prompt: [
         applied?.fill?.(ended) ?? ended,
         ...(names ? [compassNames(names, request)] : []),
+        ...(idea ? [idea] : []),
       ]
         .filter(Boolean)
         .join("\n"),
@@ -228,6 +246,8 @@ export async function startAgent(
         taskId: taskId ?? run?.taskId ?? linked?.id,
         repair: repair ?? run?.repair,
         lessons: lessons ?? run?.lessons,
+        // The launch of the work knows it for each later step.
+        cleanup: cleanup ?? (run && projects.assignment(run.id)?.cleanup),
         title: title || (run?.title ?? linked?.title),
         prNumber,
         // Also one that was deleted after a plan with it was approved.
@@ -412,6 +432,7 @@ export async function startAgent(
       revision,
       repair,
       lessons,
+      cleanup,
       existingAgentId,
       worktreeId: place,
       apart,
@@ -422,7 +443,9 @@ export async function startAgent(
       askedAt: planning.askedAt,
       status: "uncertain",
       planned: planning.workflow ? undefined : planning.planned,
+      plannedAt: planning.workflow ? undefined : planning.plannedAt,
       workflow: planning.workflow,
+      asks: planning.asks,
       baseRevision: planning.baseRevision,
       // Only this review says on the page that it compared the change with it.
       approved: compares ? design?.approved : undefined,
@@ -444,9 +467,13 @@ export async function startAgent(
     if (!existingAgentId)
       expectName(orchestrator, projects, requestId, input.name);
     const reopen = applied?.keep();
+    const chooses =
+      planning.chooses ?? workflows.placeOf(project.sourceId).chooses ?? "all";
+    const { always = [], byHand = [] } = planning;
     const forget = request.workflow
       ? workflows.add({
           ...{ id: requestId, projectId, taskId, repair, lessons, title },
+          cleanup,
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,
@@ -456,13 +483,18 @@ export async function startAgent(
             request.workflow.review ?? [],
             planning.rules ?? workflows.rules(),
             project.sourceId,
-            planning.always,
+            always,
           ),
           early,
           corrects:
             planning.corrects ??
             workflows.placeOf(project.sourceId).corrects ??
             "all",
+          chooses,
+          kept:
+            chooses === "lead"
+              ? keptIn(request.workflow.review ?? [], [...always, ...byHand])
+              : undefined,
           state: { kind: "waiting", step: "code" },
         })
       : planning.design?.keep?.();

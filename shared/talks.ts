@@ -84,6 +84,8 @@ export const talkPrompt = (
 const asked = {
   design:
     "The design of your task is written, and Ducky asks for its approval.",
+  reviewers:
+    "The code of your task is ready, and Ducky asks which reviewers it needs.",
   check:
     "The work on your task looks finished, and Ducky asks for its final check.",
   look: "An agent of your task is blocked, and Ducky asks you to look at it.",
@@ -142,15 +144,21 @@ export const requestNames = {
   "final-checker": "final check",
 } satisfies Record<Exclude<ChiefUse, "project-lead" | typeof talkJob>, string>;
 
-// What Ducky asked this agent, in the order of `requestNames`.
-export const requestsTo = (agentId: string, launches: Assignment[] = []) =>
-  Object.entries(requestNames).flatMap(([use, name]) => {
-    const count = launches.filter(
-      (a) =>
-        a.profile === use && a.agentId === agentId && a.status === "started",
-    ).length;
-    return count ? [{ name, count }] : [];
-  });
+const { "design-checker": aboutDesign, ...otherNames } = requestNames;
+
+// What Ducky asked this agent, in the order of the task.
+export const requestsTo = (agentId: string, launches: Assignment[] = []) => {
+  const asked = launches
+    .filter((a) => a.agentId === agentId && a.status === "started")
+    .map(({ asks, profile }) => asks ?? Object(requestNames)[profile]);
+  // The question about the reviewers has the use of a blocked agent.
+  return [aboutDesign, "reviewers", ...Object.values(otherNames)].flatMap(
+    (name) => {
+      const count = asked.filter((a) => a === name).length;
+      return count ? [{ name, count }] : [];
+    },
+  );
+};
 
 // Who has the conversation of a work with these steps. Without a final check, it is the Chief
 // of Staff of the project.

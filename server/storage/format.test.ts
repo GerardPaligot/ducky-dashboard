@@ -12,6 +12,7 @@ import { type Workflow } from "../../shared/schema/workflows.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
 import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
+import { openLessons } from "./lessons.ts";
 import { openWorkflows } from "./workflows.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
 import {
@@ -163,6 +164,16 @@ test("A review of the interface needs a newer release, in a workflow and alone",
     assert.equal(knowsLaunch(25, launch), false);
     assert.equal(knowsLaunch(26, launch), true);
   }
+});
+
+test("The evaluation of an idea needs a newer release", () => {
+  const launch = { profile: "idea-evaluator", prompt: "" } as ApprovedLaunch;
+  const db = new DatabaseSync(":memory:");
+  raiseForLaunch(db, launch);
+  assert.equal(formatOf(db), 31);
+  db.close();
+  assert.equal(knowsLaunch(30, launch), false);
+  assert.equal(knowsLaunch(31, launch), true);
 });
 
 test("A test on known bugs needs a newer release", () => {
@@ -345,4 +356,74 @@ test("A prompt that an older release finds too long needs a newer one", () => {
     raised((db) => raiseForSteps(db, workflow)),
     23,
   );
+});
+
+test("A Gardener needs a newer release, and its start without a click does not", async (t) => {
+  const { s, needsCopy } = await project(t, 1);
+  const { id: projectId } = s.project;
+  await s.post("garden", { type: "starts", projectId, after: 20 });
+  assert.equal(needsCopy(), false);
+  const bot = { ...s.bots[0], id: crypto.randomUUID(), name: "Moss" };
+  const saved = await s.post("bots", {
+    ...{ type: "save", bots: [{ ...bot, kind: "gardener", comments: false }] },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(needsCopy(), true);
+  assert.equal(s.version(), 32);
+});
+
+test("A cleanup and its final check, a look, and a rule that is a structure or a type need a newer release", () => {
+  const raised = (raise: (db: DatabaseSync) => void) => {
+    const db = new DatabaseSync(":memory:");
+    raise(db);
+    const format = formatOf(db);
+    db.close();
+    return format;
+  };
+  const launch = (more: object) =>
+    ({ profile: "custom", prompt: "Do it.", ...more }) as ApprovedLaunch;
+  const checked = { workflow: { final: { check: { cleanup: true } } } };
+  for (const more of [
+    { cleanup: true },
+    checked,
+    { profile: "cleanup-finder" },
+  ]) {
+    const value = launch(more);
+    assert.equal(
+      raised((db) => raiseForLaunch(db, value)),
+      32,
+    );
+    assert.equal(knowsLaunch(31, value), false);
+    assert.equal(knowsLaunch(32, value), true);
+  }
+  assert.equal(
+    raised((db) => raiseForSteps(db, launch(checked).workflow)),
+    32,
+  );
+  for (const how of ["structure", "type", "check", "test", "text"] as const) {
+    const path = join(folder("rules-" + how), "ducky.sqlite");
+    const lessons = openLessons(path);
+    lessons.add({
+      ...{ id: crypto.randomUUID(), projectId: crypto.randomUUID() },
+      ...{ createdAt: new Date().toISOString(), pulls: [], rules: [] },
+      state: { kind: "working" },
+    });
+    const [{ id }] = lessons.list();
+    lessons.change(id, ["working"], {
+      rules: [
+        {
+          ...{ id: crypto.randomUUID(), type: "add", how, text: "Use UTC." },
+          ...{ file: "src/a.ts", comments: [] },
+        },
+      ],
+    });
+    lessons.close();
+    const db = new DatabaseSync(path);
+    assert.equal(
+      formatOf(db) === 32,
+      how === "structure" || how === "type",
+      how,
+    );
+    db.close();
+  }
 });

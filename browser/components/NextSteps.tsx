@@ -27,6 +27,7 @@ import {
   followedBy,
 } from "../../shared/workflows-steps.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
+import { chiefOf } from "../../shared/blocked.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
 import { endBlanks } from "../../shared/completions.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
@@ -49,7 +50,7 @@ export function useNextSteps(
   // Whether the launch starts with a design.
   designed: boolean,
   // The plan that is changed.
-  plan?: Pick<Plan, "request" | "always">,
+  plan?: Pick<Plan, "request" | "always" | "byHand">,
   // The work that only Ducky has the text of.
   tasks: Task[] = [],
 ) {
@@ -93,10 +94,18 @@ export function useNextSteps(
   );
   // Those that review only when the change needs them, with their rule.
   const first = alwaysReviews(wanted.map((b) => useAt("review", b.kind)));
+  // Or when the Chief of Staff says so, except those that the owner turned on by hand. A plan
+  // that is changed shows its whole list as chosen, so only a click counts.
+  const [byHand, setByHand] = useState(plan?.byHand ?? []);
+  const sourceId = project?.sourceId ?? "";
+  const saved = reviewPlaceOf(data.workflows?.places, sourceId);
+  const choosing =
+    saved.chooses === "lead" && !!chiefOf(bots, sourceId, workflow?.final);
   const conditional = wanted.flatMap((bot, i) => {
-    const rule =
-      i !== first && ruleOf(data.workflows?.rules, project!.sourceId, bot.id);
-    return rule ? { bot, rule } : [];
+    if (i === first) return [];
+    const rule = ruleOf(data.workflows?.rules, sourceId, bot.id);
+    const byLead = choosing && !byHand.includes(bot.id);
+    return rule || byLead ? { bot, rule, byLead } : [];
   });
   // Those that the owner wants for this task in any case, by ID.
   const [always, setAlways] = useState(plan?.always ?? []);
@@ -124,7 +133,6 @@ export function useNextSteps(
   const on = offered && (stays || follow);
   // Where the bots review this task. The setting decides, until the owner does it here. A
   // plan keeps its own choice.
-  const saved = reviewPlaceOf(data.workflows?.places, project?.sourceId ?? "");
   const [here, setPlace] = useState<ReviewPlace["in"] | undefined>(
     planned?.workflow?.review?.length
       ? planned.workflow.local
@@ -171,6 +179,10 @@ export function useNextSteps(
       : undefined;
   // A reviewer that cannot post never starts in silence.
   const steps = on && base && (!posting || comments) ? after(base) : undefined;
+  const kept = conditional.flatMap(({ bot: { id } }) =>
+    always.includes(id) ? id : [],
+  );
+  const turnedOn = wanted.flatMap(({ id }) => (byHand.includes(id) ? id : []));
   return {
     // Whether the project has a workflow at all.
     on: !!workflow?.on,
@@ -188,11 +200,17 @@ export function useNextSteps(
     setFollow,
     reviewers,
     wanted,
-    want: (id: string, on: boolean) => choose((old) => ({ ...old, [id]: on })),
+    want(id: string, on: boolean) {
+      choose((old) => ({ ...old, [id]: on }));
+      setByHand((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]);
+    },
     conditional,
-    always: conditional.flatMap(({ bot: { id } }) =>
-      always.includes(id) ? id : [],
-    ),
+    always: kept,
+    // What a start gets beside its steps.
+    choices: steps && {
+      always: kept.length ? kept : undefined,
+      byHand: turnedOn.length ? turnedOn : undefined,
+    },
     wantAlways: (id: string, on: boolean) =>
       setAlways((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]),
     // Who does the final check, if the project has one, and whether this task wants it.

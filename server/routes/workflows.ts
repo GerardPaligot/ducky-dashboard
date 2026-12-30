@@ -1,11 +1,15 @@
 import { existsSync } from "node:fs";
 import { codeName } from "../../services/index.ts";
+import { chiefOf } from "../../shared/blocked.ts";
+import { noChooser } from "../../shared/reviewer-choice.ts";
 import { type TaskReview } from "../../shared/schema/local.ts";
 import {
   folderRequest,
   workflowRequest,
   type ProjectStart,
 } from "../../shared/schema/workflows.ts";
+import { teamId } from "../../shared/schema/team.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { noDefaultBranch, startBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
@@ -60,6 +64,7 @@ export const workflows: Routes = (ducky) => [
         reviews: ducky.local.reviews(id),
         findings: ducky.local.findings(id),
         reports: ducky.local.reports(id),
+        proof: ducky.local.proof(id),
       } satisfies TaskReview);
     },
   },
@@ -98,6 +103,16 @@ export const workflows: Routes = (ducky) => [
       if (request.type === "save") workflows.save(request.workflow);
       else if (request.type === "place") {
         const { type: _, ...place } = request;
+        const { chooses, sourceId } = place;
+        const { final } = workflowOf(workflows.list(), sourceId);
+        // The other settings of a project whose Chief of Staff left can still be saved.
+        if (
+          chooses === "lead" &&
+          workflows.placeOf(sourceId).chooses !== "lead" &&
+          sourceId !== teamId &&
+          !chiefOf(ducky.bots.list(), sourceId, final)
+        )
+          return refuse(409, noChooser);
         workflows.savePlace(place);
       } else {
         const { botId, rule, sourceId } = request;

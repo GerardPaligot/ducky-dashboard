@@ -24,8 +24,10 @@ import { type Subject } from "../lib/stage-subject.ts";
 import { stageOf, type Stage } from "../lib/stage.ts";
 import { type Entry } from "../lib/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
+import { Goal } from "./Goal.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
+import { OwnCorrections } from "./OwnCorrections.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
 const partNames: Record<PartId, string> = {
@@ -36,6 +38,7 @@ const partNames: Record<PartId, string> = {
   merged: "Merged",
   ended: "Done",
   work: "Work",
+  evaluation: "Evaluation",
   completed: "Completed",
 };
 
@@ -55,6 +58,10 @@ const Path = ({ path }: { path: Part[] }) => (
     ))}
   </ol>
 );
+
+// How much was said in it, because each message can have new words of the owner.
+const saidIn = (parts: { events: unknown[] }[]) =>
+  parts.reduce((sum, { events }) => sum + events.length, 0);
 
 // The same screen for a task, a workflow and a design, wherever it opens: where the work
 // is, what to do now, and one line for each other part.
@@ -98,9 +105,11 @@ export function TaskScreen({
 
   // Reads all the lists, so a key in the field of the card must not do it again.
   const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
-  const unsent = askersOf(sent.now, about).some(
-    (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
-  );
+  const unsent =
+    drafts.leftGoals(about).length > 0 ||
+    askersOf(sent.now, about).some(
+      (asked) => drafts.left(asked, held?.now ?? sent.now).length > 0,
+    );
   const live = useMemo(
     () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
     [about, chosen, sent, unsent],
@@ -170,6 +179,21 @@ export function TaskScreen({
     };
   });
 
+  const runs = (live.subject.overview.workflows?.runs ?? []).filter((r) =>
+    about.taskId ? r.taskId === about.taskId : r.id === about.run?.id,
+  );
+  const { completion, design, earlier } = live.subject;
+  const results = [completion ?? [], earlier].flat();
+  // A design has its launch before its workflow, and a task without a pull request can have
+  // no workflow.
+  const works = [
+    ...new Set(
+      [
+        ...[...runs, ...results].map((x) => x.id),
+        design?.builder.requestId ?? [],
+      ].flat(),
+    ),
+  ];
   const parts = { project, source, planning, drafts };
   const isField = ({ target }: FocusEvent) =>
     target instanceof HTMLTextAreaElement;
@@ -224,6 +248,13 @@ export function TaskScreen({
           }}
         />
       </div>
+      {live.subject.goal && (
+        <Goal
+          key={live.subject.goal.id}
+          goal={live.subject.goal}
+          drafts={drafts}
+        />
+      )}
       <div className="task-lines">
         {lineChange.error && (
           <p role="alert" className="failed">
@@ -246,6 +277,20 @@ export function TaskScreen({
           />
         ))}
       </div>
+      {project && works.length > 0 && (
+        <OwnCorrections
+          projectId={project.id}
+          works={works}
+          stamp={[
+            ...runs.map(({ blocks = [], checks = [] }) =>
+              saidIn([...blocks, ...checks]),
+            ),
+            saidIn(results),
+            design?.builder.requestId,
+            design?.state.kind,
+          ].join()}
+        />
+      )}
     </div>
   );
 }

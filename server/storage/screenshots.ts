@@ -3,9 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { screenshots } from "../../shared/schema/screenshots.ts";
 import { type Image } from "../images.ts";
+import { type VideoFacts } from "../videos.ts";
 import { transaction } from "./transaction.ts";
 
-// The images of each pull request. They are in a file of their own, because the main
+// The images of each pull request, and its video. They are in a file of their own, because the main
 // database is copied each day and before each release.
 const fileFor = (dbPath: string) =>
   dbPath.replace(/(\.sqlite)?$/, "-screenshots.sqlite");
@@ -31,10 +32,20 @@ function readStored(row: unknown): Stored | undefined {
   }
 }
 
-export type Kept = Pick<Image, "type"> & { content: Buffer };
+// An image, or the video of a test.
+export type Kept = {
+  type: Image["type"] | VideoFacts["type"];
+  content: Buffer;
+};
+
+// The IDs of the images and of the video that a record shows.
+const shownIn = ({ pairs, video }: Stored["record"]) =>
+  [...pairs.flatMap((p) => [p.before, p.after]), video].flatMap(
+    (one) => one?.src.split("/").at(-1) ?? [],
+  );
 
 const content = z.object({
-  type: z.enum(["image/png", "image/jpeg"]),
+  type: z.enum(["image/png", "image/jpeg", "video/mp4", "video/webm"]),
   content: z.instanceof(Uint8Array).transform((bytes) => Buffer.from(bytes)),
   url: z.string(),
 });
@@ -99,15 +110,18 @@ export function openScreenshots(dbPath?: string) {
           .prepare("SELECT * FROM screenshots WHERE url=?")
           .get(url.toLowerCase()),
       ),
-    // Takes the place of the earlier ones of the pull request.
+    // Takes the place of the earlier ones, except those that the record still shows.
     save(
       { requestId, version, record }: Stored,
       images: Map<string, Kept> = new Map(),
     ) {
       const url = record.url.toLowerCase();
+      const kept = JSON.stringify(shownIn(record));
       transaction(db, () => {
-        clear(url);
-        db.prepare("INSERT INTO screenshots VALUES (?,?,?,?)").run(
+        db.prepare(
+          "DELETE FROM images WHERE url=? AND id NOT IN (SELECT value FROM json_each(?))",
+        ).run(url, kept);
+        db.prepare("INSERT OR REPLACE INTO screenshots VALUES (?,?,?,?)").run(
           ...[url, requestId, version, JSON.stringify(record)],
         );
         for (const [id, { type, content }] of images)
@@ -131,6 +145,25 @@ export function openScreenshots(dbPath?: string) {
         .prepare("SELECT type, content, url FROM images WHERE id=?")
         .get(id);
       return row && content.parse(row);
+    },
+    // The work got its pull request. A group that is there already and newer stays.
+    move(from: string, to: string) {
+      const known = this.of(from);
+      if (!known) return;
+      const there = this.of(to);
+      const [old, url] = [from.toLowerCase(), to.toLowerCase()];
+      transaction(db, () => {
+        if (
+          there &&
+          Date.parse(there.record.takenAt) >= Date.parse(known.record.takenAt)
+        )
+          return clear(old);
+        clear(url);
+        db.prepare("UPDATE images SET url=? WHERE url=?").run(url, old);
+        db.prepare("UPDATE screenshots SET url=?, record=? WHERE url=?").run(
+          ...[url, JSON.stringify({ ...known.record, url: to }), old],
+        );
+      });
     },
     remove: (url: string) => transaction(db, () => clear(url.toLowerCase())),
     close: () => db.close(),

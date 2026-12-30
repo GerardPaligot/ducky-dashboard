@@ -151,7 +151,10 @@ export function actionOfStep(
     const result = resultOfStep(step, data);
     if (
       (run && (askingBlock(run) || finalAnswer(run)?.kind === "asks")) ||
-      (result && ["asks", "question"].includes(completionState(result).kind))
+      (result &&
+        ["asks", "evaluated", "question"].includes(
+          completionState(result).kind,
+        ))
     )
       return { kind: "answer" };
     const agent = agentOfStep(step, data);

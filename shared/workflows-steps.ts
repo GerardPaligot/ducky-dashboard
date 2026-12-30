@@ -454,6 +454,7 @@ export function stepsAfter(
       check: anyTime(
         byBot(request.requestId, lead, "final-checker", {
           lessons: request.lessons,
+          cleanup: request.cleanup,
         }),
       ),
       author: anyTime(byAuthor(request.requestId, "final-fixer")),

@@ -294,7 +294,7 @@ function Step({
       </TaskRow>
       {isWhole && (
         <div className="step-more">
-          <StepReasons step={step} />
+          <StepReasons plan={roadmap} step={step} />
           {/* The panel of a task says it too, when there is one. */}
           {queue && roadmap.state.kind === "running" && (
             <p>

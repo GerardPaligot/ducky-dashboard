@@ -4,9 +4,11 @@ import {
   lesson,
   refusedRule,
   type Lesson,
+  type LessonRule,
   type LessonState,
   type RefusedRule,
 } from "../../shared/schema/lessons.ts";
+import { garden, raiseFormat } from "./format.ts";
 import { recordOf, recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
 
@@ -26,10 +28,17 @@ export function openLessons(path: string) {
     ) STRICT;
   `);
   const lessons = recordsIn<Lesson>(db, "lessons", lesson);
-  const refuse = (value: RefusedRule) =>
-    void db
-      .prepare("INSERT OR REPLACE INTO refusedRules VALUES (?,?,?)")
-      .run(value.id, value.projectId, JSON.stringify(value));
+  // An older release cannot read these two ways to enforce a rule.
+  const raiseFor = (rules: LessonRule[]) => {
+    if (rules.some((r) => "how" in r && /^(structure|type)$/.test(r.how)))
+      raiseFormat(db, garden);
+  };
+  const refuse = (value: RefusedRule) => {
+    raiseFor([value.rule]);
+    db.prepare("INSERT OR REPLACE INTO refusedRules VALUES (?,?,?)").run(
+      ...([value.id, value.projectId, JSON.stringify(value)] as const),
+    );
+  };
   return {
     ...lessons,
     // Changes nothing when it is not in one of these states any more. Nothing waits
@@ -50,6 +59,7 @@ export function openLessons(path: string) {
       const known = lessons.get(id);
       if (!known || !from.includes(known.state.kind)) return false;
       transaction(db, () => {
+        raiseFor(value.rules ?? []);
         lessons.save({ ...known, ...value });
         for (const rule of forget)
           db.prepare("DELETE FROM refusedRules WHERE id=?").run(rule);

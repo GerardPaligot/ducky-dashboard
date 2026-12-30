@@ -2,7 +2,10 @@ import "../testing/setup.ts";
 import { after, leadWorld, step, task } from "./roadmaps.fixture.ts";
 import { type LeadWorld } from "./roadmaps.fixture.ts";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { setPlace } from "./local.fixture.ts";
+import { lead, uuid } from "./workflows.fixture.ts";
 
 // What a step says beside its state.
 const why = async (l: LeadWorld, n: number) => JSON.stringify(await l.step(n));
@@ -355,4 +358,41 @@ test("A comparison that failed is not repeated at each check", async (t) => {
   assert.deepEqual((await l.proposed())!.steps[0].changes, [
     "Its task changed.",
   ]);
+});
+
+test("A step keeps who chooses its reviewers as the owner approved it", async (t) => {
+  const review = [2, 5].map(uuid);
+  const l = await leadWorld(t, { openPR: true, review, final: lead });
+  const choose = (chooses?: "lead") => setPlace(l.w, { in: "github", chooses });
+  await l.propose([step(1), step(2, { after: after(["step-1", "finished"]) })]);
+  await choose("lead");
+  assert.equal((await l.approve()).status, 409);
+  for (const { changes, chooses } of (await l.proposed())!.steps)
+    assert.deepEqual(
+      [changes, chooses],
+      [["Who chooses its reviewers changed."], "lead"],
+    );
+  assert.equal((await l.approve()).status, 200);
+  await l.look();
+  await choose();
+  await l.write(1);
+  await l.look();
+  const db = new DatabaseSync(l.w.dbPath, { readOnly: true });
+  const runs = db.prepare("SELECT record FROM workflowRuns").all();
+  db.close();
+  assert.deepEqual(
+    runs.map((r) => JSON.parse(String(r.record)).chooses),
+    ["lead", "lead"],
+  );
+});
+
+test("With one reviewer, nobody chooses the reviewers of a step", async (t) => {
+  const l = await leadWorld(t, {
+    openPR: true,
+    review: [uuid(2)],
+    final: lead,
+  });
+  await setPlace(l.w, { in: "github", chooses: "lead" });
+  await l.propose([step(1)]);
+  assert.equal((await l.proposed())!.steps[0].chooses, "all");
 });

@@ -3,7 +3,6 @@ import { existsSync } from "node:fs";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { isImproving } from "../shared/improvements.ts";
 import { launchesOn } from "../shared/launches.ts";
-import { whySkipped } from "../shared/rules.ts";
 import {
   type ApprovedLaunch,
   type Assignment,
@@ -18,7 +17,6 @@ import {
 } from "../shared/workflows-runs.ts";
 import { authorWorks } from "./final.ts";
 import { type Worktrees } from "./git.ts";
-import { ownChange, ownWork } from "./own-changes.ts";
 import { heard } from "./local.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { ok, refuse } from "./route.ts";
@@ -36,6 +34,7 @@ import {
   wait,
 } from "./turns.ts";
 import { type Turns } from "./workflows-agents.ts";
+import { type Choices } from "./workflows-choice.ts";
 import { toFix, unposted } from "./workflows-findings.ts";
 import { type Starts } from "./workflows-starts.ts";
 import { changed, listed, queueAt } from "./workflows-states.ts";
@@ -128,15 +127,22 @@ export function reviewedAs(
   return "unread" in turn ? before : undefined;
 }
 
+const without = <T>(record: Record<string, T>, ids: string[]) =>
+  Object.fromEntries(
+    Object.entries(record).filter(([id]) => !ids.includes(id)),
+  );
+
 export function createReviews(
   services: Services,
   stores: Stores,
   {
+    chooseFirst,
     directory,
     startLocal,
     turnOf,
     wasStarted,
-  }: { directory: Directory } & Pick<Starts, "startLocal" | "wasStarted"> &
+  }: { directory: Directory } & Pick<Choices, "chooseFirst"> &
+    Pick<Starts, "startLocal" | "wasStarted"> &
     Pick<Turns, "turnOf">,
 ) {
   const { bots, projects, workflows } = stores;
@@ -292,55 +298,6 @@ export function createReviews(
           ? 1
           : 0;
 
-  // Which reviewers this commit does not need. Undefined when the code service has
-  // another one now, or gives no answer until its limit ends. Without an answer about
-  // every file, all of them review.
-  async function findSkipped(
-    { projectId, rules = {} }: Run,
-    { head, number }: Pull,
-  ): Promise<Run["skipped"]> {
-    const commit = head!;
-    const { repository } = projects.list().find((p) => p.id === projectId)!;
-    try {
-      const files = await services.readChangedFiles(repository, number);
-      // Read last, so that the files are not from a commit before this one.
-      const facts = await services.readMergeFacts(repository, number);
-      if (facts.head !== commit) return;
-      const reasons =
-        files.length === facts.files
-          ? Object.entries(rules).flatMap(([id, rule]) => {
-              const reason = whySkipped(rule, files);
-              return reason ? [[id, reason]] : [];
-            })
-          : [];
-      return { commit, reasons: Object.fromEntries(reasons) };
-    } catch {
-      return services.limits.held() ? undefined : { commit, reasons: {} };
-    }
-  }
-
-  // The same before there is a pull request, from Git.
-  async function findSkippedHere(
-    run: Run,
-    commit: string,
-  ): Promise<Run["skipped"]> {
-    const { projectId, rules = {} } = run;
-    const { sourceId } = projects.list().find((p) => p.id === projectId)!;
-    const reasons: [string, string][] = [];
-    try {
-      const { files } = await ownChange(
-        ...([services.git, sourceId, ownWork(run, commit)] as const),
-      );
-      for (const [id, rule] of Object.entries(rules)) {
-        const reason = whySkipped(rule, files);
-        if (reason) reasons.push([id, reason]);
-      }
-    } catch {
-      return { commit, reasons: {} };
-    }
-    return { commit, reasons: Object.fromEntries(reasons) };
-  }
-
   // The approved reviewers that did not start yet.
   const toReview = (run: Run) =>
     reviewersOfRun(run).filter((r) => !wasStarted("review", r.requestId));
@@ -381,15 +338,8 @@ export function createReviews(
     const { catalog, change, checkedAt, facts, now, reviews } = round;
     change({ ...wait("review"), queue: queueAt(round.run, "review") });
     const { commit = "" } = round.run.local ?? {};
-    if (
-      Object.keys(round.run.rules ?? {}).length &&
-      !facts.reviews.some(isStarted) &&
-      round.run.skipped?.commit !== commit
-    ) {
-      const skipped = await findSkippedHere(round.run, commit);
-      workflows.change(round.run.id, { skipped });
-      round.run = workflows.run(round.run.id)!;
-    }
+    const held = await chooseFirst(round, { head: commit });
+    if (held) return change(held);
     const { next, failed } = await startReviews(round.run, facts, (approved) =>
       startLocal(
         ...([round.run, { step: "review", commit }, approved] as const),
@@ -460,7 +410,7 @@ export function createReviews(
     { id, reviews = {}, ...run }: Run,
     idle: Set<string>,
   ) {
-    const { checks, late, next, rules = {}, skipped } = run;
+    const { checks, choices, kept, late, next, rules = {}, skipped } = run;
     const renewed = new Map([...idle].map((r) => [r, randomUUID()] as const));
     if (!renewed.size) return;
     const now = (requestId: string) => renewed.get(requestId) ?? requestId;
@@ -481,6 +431,11 @@ export function createReviews(
       ),
       rules: byLaunch(rules),
       late: late?.map(now),
+      kept: kept?.map(now),
+      choices: choices?.map(({ about, answer, ...choice }) => ({
+        ...{ ...choice, about: about.map(now) },
+        answer: answer && { ...answer, left: byLaunch(answer.left) },
+      })),
       skipped: skipped && {
         ...skipped,
         reasons: byLaunch(skipped.reasons),
@@ -503,20 +458,11 @@ export function createReviews(
     });
   }
 
-  // Starts a reviewer that a rule skipped: with the others, or after they ended.
-  function startAnyway(id: string, requestId: string) {
-    const run = workflows.run(id)!;
-    const { late, next, result, rules, skipped, state } = run;
-    if (!skipped?.reasons[requestId] || !canReview(run)) return changed();
-    if (isImproving(run))
-      return refuse(
-        409,
-        "The author corrects improvements now. Start this reviewer after that.",
-      );
+  // Starts reviewers that were skipped: with the others, or after they ended.
+  function bringBack(run: Run, ids: string[], extra: Partial<Run> = {}) {
+    const { id, late, next, result, skipped, state } = run;
     const last = lastCheck(run);
     const check = last && checkState(last);
-    const without = <T>({ [requestId]: _, ...others }: Record<string, T>) =>
-      others;
     const over =
       !!result ||
       state.kind === "ready" ||
@@ -529,17 +475,16 @@ export function createReviews(
           : !!wasStarted("fix", next.fix.requestId)));
     const waiting = late?.filter((r) => !over || !wasStarted("review", r));
     const more: Partial<Run> = {
-      rules: without(rules ?? {}),
-      skipped: {
-        commit: skipped.commit,
-        reasons: without(skipped.reasons),
-        anyway: [...(skipped.anyway ?? []), requestId],
+      skipped: skipped && {
+        ...skipped,
+        reasons: without(skipped.reasons, ids),
       },
-      ...((over || late) && { late: [...(waiting ?? []), requestId] }),
+      ...((over || late) && { late: [...(waiting ?? []), ...ids] }),
       ...(over && {
         ...{ state: resumedState("review"), result: undefined },
         ...{ seen: undefined, seenHead: undefined },
       }),
+      ...extra,
     };
     // What the owner wrote still goes to the author. Any other answer is from before this
     // review, so another check follows it.
@@ -551,12 +496,33 @@ export function createReviews(
       const at = new Date().toISOString();
       workflows.note(id, last, { kind: "again", at }, more);
     } else workflows.change(id, more);
+  }
+
+  // The owner starts one that a rule or the Chief of Staff skipped.
+  function startAnyway(id: string, requestId: string) {
+    const run = workflows.run(id)!;
+    const { kept, rules = {}, skipped } = run;
+    if (!skipped?.reasons[requestId] || !canReview(run)) return changed();
+    if (isImproving(run))
+      return refuse(
+        409,
+        "The author corrects improvements now. Start this reviewer after that.",
+      );
+    bringBack(run, [requestId], {
+      rules: without(rules, [requestId]),
+      kept: [...(kept ?? []), requestId],
+      skipped: {
+        ...{ commit: skipped.commit },
+        reasons: without(skipped.reasons, [requestId]),
+        anyway: [...(skipped.anyway ?? []), requestId],
+      },
+    });
     return ok();
   }
   return {
     addOwnSteps,
+    bringBack,
     changesOf,
-    findSkipped,
     followReviewers,
     goingOn,
     idleReviewers,

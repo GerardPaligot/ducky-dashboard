@@ -87,12 +87,15 @@ const without = (
   { id, projectId, botId, use, pull, readyAt }: ResultStep,
   end: "skipped" | "unstarted",
   reason: string,
+  byLead = false,
 ): ResultStep => ({
   ...{ id, projectId, botId, use, pull, readyAt, end, reason },
   ...{ waited: no, asked: 0 },
+  ...(byLead && { leftOut: true }),
 });
 
-const documentation = "only documentation changed";
+// The Chief of Staff said this one, and a rule the next one.
+const noStructure = "Only texts changed.";
 const small = "only 6 lines changed, and it starts at 20";
 const signedOut = "Choose a Claude account that is signed in.";
 
@@ -145,7 +148,12 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
         // Nobody could read what this one used.
         i === 9 ? { cost: {} } : i === 7 ? { end: "failed" } : {},
       ],
-      [i % 3 === 0, launch(turtle, "architecture-reviewer", 21 + (i % 5)), {}],
+      [
+        i % 3 === 0,
+        launch(turtle, "architecture-reviewer", 21 + (i % 5)),
+        // The owner started some of those that the Chief of Staff left out.
+        i % 12 === 0 ? { leftOut: true } : {},
+      ],
       [i % 4 === 1, launch(rabbit, "docs-reviewer", 6 + (i % 3)), {}],
       [i > 19 && i < 52, launch(mole, "reviewer", 26 + (i % 6)), {}],
       [i < 20, launch(squirrel, "reviewer", 4 + (i % 3)), {}],
@@ -162,7 +170,7 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
     );
   const left = [
     ...(i % 9 === 4
-      ? [[turtle, "architecture-reviewer", "skipped", documentation] as const]
+      ? [[turtle, "architecture-reviewer", "skipped", noStructure] as const]
       : []),
     ...(i % 4 === 3
       ? [[rabbit, "docs-reviewer", "skipped", small] as const]
@@ -171,7 +179,7 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
       ? [[rabbit, "docs-reviewer", "unstarted", signedOut] as const]
       : []),
   ].map(([bot, use, end, reason]) =>
-    without(stepOf(launch(bot, use, 1)), end, reason),
+    without(stepOf(launch(bot, use, 1)), end, reason, reason === noStructure),
   );
   const fixedBy = commitId("f" + number);
   const findings = reviewed.flatMap((step, by) =>

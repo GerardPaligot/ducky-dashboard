@@ -106,7 +106,10 @@ test("An agent that writes on a pull request, a step of a design and a chat do n
   const kinds = profiles.map(({ id: profile }) => ({ profile, taskId }));
   assert.deepEqual(
     kinds.filter(writesNoCode).map((k) => k.profile),
-    ["architect", "challenger", "security-finder", "investigator"],
+    [
+      ...["architect", "challenger", "idea-evaluator"],
+      ...["security-finder", "investigator"],
+    ],
   );
   const auto = { profile: "auto", taskId } as const;
   assert.equal(endsItself(auto), true);
