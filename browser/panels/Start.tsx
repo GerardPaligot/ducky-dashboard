@@ -58,6 +58,7 @@ function Start({ entry }: Props) {
         entry={entry}
         busy={action.isPending}
         submit={action.mutate}
+        confirmed={action.reset}
       />
       <ActionState action={action} />
     </>

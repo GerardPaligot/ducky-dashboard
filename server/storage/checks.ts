@@ -59,6 +59,15 @@ export function setAnswerer(
   );
 }
 
+// For a new project. A choice that is there stays.
+const setFirstAnswerer = (db: DatabaseSync, sourceId: string) =>
+  void db
+    .prepare("INSERT INTO answering VALUES (?,?) ON CONFLICT DO NOTHING")
+    .run(
+      sourceId,
+      JSON.stringify({ sourceId, by: "you", first: true } satisfies Answering),
+    );
+
 const listApproving = (db: DatabaseSync): Approving[] =>
   db
     .prepare("SELECT record FROM approving ORDER BY rowid")
@@ -95,6 +104,7 @@ export function openChecks(path: string) {
     answering: () => listAnswering(db),
     setAnswerer: (sourceId: string, by: AnswererChoice) =>
       setAnswerer(db, sourceId, by),
+    setFirstAnswerer: (sourceId: string) => setFirstAnswerer(db, sourceId),
     approving: () => listApproving(db),
     setApprover: (value: Approving) =>
       void db

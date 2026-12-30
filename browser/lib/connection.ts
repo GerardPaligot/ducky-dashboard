@@ -15,9 +15,12 @@ export const stored = (name: string) =>
 // Ducky answered that it did not do what the page asked.
 export class Refused extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // The task whose text the owner has to confirm first.
+  confirm?: string;
+  constructor(status: number, message: string, confirm?: string) {
     super(message);
     this.status = status;
+    this.confirm = confirm;
   }
 }
 
@@ -39,7 +42,9 @@ async function bodyOf(response: Response, failure: string) {
   });
   if (response.ok) return body;
   const reason = typeof body.error === "string" ? body.error : failure;
-  throw away ? new Unreachable(reason) : new Refused(response.status, reason);
+  throw away
+    ? new Unreachable(reason)
+    : new Refused(response.status, reason, body.confirm);
 }
 
 export async function read<Schema extends z.ZodType>(

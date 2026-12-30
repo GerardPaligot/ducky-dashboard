@@ -260,6 +260,9 @@ const saidIn = ({ instructions }: ChatStart | ChatAsk) =>
 
 const notSent = " Ducky sent nothing.";
 
+// It can read each task there, as information only.
+const aboutProject = { none: "a conversation about the project" };
+
 // Writes to the conversation of a teammate, with the rules as they are now. Its record is a
 // launch with `existingAgentId`, as for every message to an agent.
 async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
@@ -358,6 +361,7 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
             "This teammate did something while your message waited." + notSent,
           );
       },
+      aboutProject,
     );
     const assignment: Assignment = { ...record, status: "started" };
     projects.confirm(assignment);
@@ -529,6 +533,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
         record.createdAt = new Date().toISOString();
         projects.confirm(record);
       },
+      aboutProject,
     );
     const assignment: Assignment = {
       ...{ ...record, agentId, workspaceId: sourceId },

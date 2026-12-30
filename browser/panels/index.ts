@@ -9,6 +9,7 @@ export { answering } from "./ConfirmAnswering.tsx";
 export { finish } from "./ConfirmFinished.tsx";
 export { merge } from "./ConfirmMerge.tsx";
 export { merging } from "./ConfirmMerging.tsx";
+export { outside } from "./ConfirmOutside.tsx";
 export { publish } from "./ConfirmPublish.tsx";
 export { rerun } from "./ConfirmRerun.tsx";
 export { resume } from "./ConfirmResume.tsx";

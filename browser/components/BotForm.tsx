@@ -149,7 +149,7 @@ export function BotForm({
   const { name, picture, instructions } = look;
   // What the owner chose or wrote stays with another kind.
   const [touched, setTouched] = useState<Partial<Look>>(bot ?? {});
-  const [posting, setPosting] = useState(bot?.comments ?? true);
+  const [posting, setPosting] = useState(bot?.comments ?? false);
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const [format, setFormat] = useState(() => formatOf(bot ?? {}));
   const postable = canReview(kind);

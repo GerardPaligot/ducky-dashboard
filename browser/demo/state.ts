@@ -27,6 +27,7 @@ import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as songs from "./data/reviews.ts";
+import * as written from "./data/outside.ts";
 import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as recipes from "./data/workflows.ts";
@@ -99,6 +100,7 @@ let data = team.withFollowers({
     ...recipes.limits,
     projects: [...recipes.limits.projects, team.limits],
   },
+  outside: { confirmed: [], asked: [] },
   plans: {
     ...plans!,
     list: [...plans!.list, ...planned.plans, ...limited.plans],
@@ -142,6 +144,7 @@ let data = team.withFollowers({
   tasks: [
     ...tasks,
     ...recipes.tasks,
+    written.task,
     ...planned.tasks,
     ...plants.tasks,
     ...checked.tasks,

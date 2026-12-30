@@ -2,6 +2,7 @@ import { type Findings } from "../../shared/findings.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type MergeMethod } from "../../shared/schema/merges.ts";
+import { type Origin } from "../../shared/schema/outside.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Points } from "../../shared/schema/points.ts";
@@ -145,6 +146,9 @@ export interface TasksReads {
   ): Promise<{ title: string; state: "complete" | "open" } | undefined>;
   // Whether the owner wrote everything that an agent reads there. Never cached.
   wrote(id: string): Promise<boolean>;
+  // Who wrote the task, and its text as it is now. Never cached, because an agent starts on
+  // this answer.
+  origin(id: string): Promise<Origin>;
   // What the lists still say about a task that was just closed.
   settle?(id: string, open: boolean): void;
   // Completes a task that needed no pull request. Only where Ducky can write.

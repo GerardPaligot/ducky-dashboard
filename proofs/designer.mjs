@@ -40,7 +40,9 @@ await proveDemo(async (demo) => {
     { exact: true },
   );
   await hint.waitFor();
-  assert(await dialog.getByLabel("Post the review on GitHub").isChecked());
+  const posting = dialog.getByLabel("Post the review on GitHub");
+  assert.equal(await posting.isChecked(), false);
+  await posting.check();
   await views("form", dialog, uses);
   await views("form-hint", dialog, hint);
   // No other bot has its first letter, so one key chooses it in the workflow.

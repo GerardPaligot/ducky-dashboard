@@ -180,11 +180,12 @@ export async function startRun(
     : undefined;
   if (record) projects.reserve(record, digest);
   const { account: used, ...launched } = await orchestrator
-    .launch(source, base, "ducky/global-" + run.requestId, {
-      ...run,
-      account,
-      name,
-    })
+    .launch(
+      ...([source, base, "ducky/global-" + run.requestId] as const),
+      { ...run, account, name },
+      undefined,
+      run.taskId ? { taskIds: [run.taskId] } : { none: "a pull request alone" },
+    )
     .catch((error) => {
       if (error instanceof NotStarted) projects.release(run.requestId);
       throw error;

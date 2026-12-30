@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { type PersonComment } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
-import { isRepository, trustedRoles } from "./index.ts";
+import { ofTeam } from "../../shared/outside.ts";
+import { isRepository, standingOf } from "./index.ts";
 
 // The review comments that a person of the project wrote. What an agent writes ends with 🤖,
 // also with the account of the owner. `personComments` in `index.ts` has the same conditions.
@@ -38,8 +39,7 @@ export async function readPersonComments(
     for (const { author_association: role, body, id, user } of rows)
       if (
         user &&
-        user.type !== "Bot" &&
-        trustedRoles.includes(role) &&
+        ofTeam(standingOf({ association: role, author: user })) &&
         !body.trim().endsWith("🤖")
       )
         found.push({ id, login: user.login });

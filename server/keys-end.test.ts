@@ -616,6 +616,7 @@ test("A file stays while its start is still under way", async (t) => {
   w.state.agents.push({ id: "a" } as World["state"]["agents"][number]);
   await ducky.services.orchestrators[0].send(
     ...([agent, "Authorization: Bearer " + key, async () => {}] as const),
+    { none: "the message of this test" },
   );
   assert.equal(during, 1);
   // No record has this key, so it goes afterwards.

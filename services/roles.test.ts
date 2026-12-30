@@ -7,6 +7,7 @@ import { createGate } from "../server/sources/gate.ts";
 import { createPace } from "../server/sources/pace.ts";
 import { type CodeReads, type TasksReads } from "../server/sources/roles.ts";
 import { type Read } from "../server/sources/run.ts";
+import { fromOutside } from "../shared/outside.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { pr } from "../shared/schema/pulls.ts";
 import { task, taskId, taskSource } from "../shared/schema/tasks.ts";
@@ -165,6 +166,22 @@ for (const words of taskServices()) {
     await assert.rejects(tasks.detail(id, home));
     await assert.rejects(tasks.wrote(id));
     await assert.rejects(tasks.check(home));
+  });
+
+  test(`${name} says who wrote a task, from an answer of now`, async () => {
+    const { home, id, missing } = given();
+    const { state, tasks } = readsOf();
+    const origin = await tasks.origin(id);
+    // Only invited people can write there, so nobody has to be asked.
+    if (origin === "inside") return;
+    assert.ok(!fromOutside(origin));
+    assert.equal(origin.digest, (await tasks.detail(id, home)).digest);
+    const before = state.asked.length;
+    await tasks.origin(id);
+    assert.ok(state.asked.length > before);
+    await assert.rejects(tasks.origin(missing));
+    state.down = true;
+    await assert.rejects(tasks.origin(id));
   });
 
   test(`${name} never gives an empty list instead of a failure`, async (t) => {
