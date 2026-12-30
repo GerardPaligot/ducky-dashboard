@@ -27,6 +27,7 @@ import { type Agents } from "./agents.ts";
 import { mergeOf } from "./final.ts";
 import { createCompletions } from "./completions.ts";
 import { undecided as openDesigns } from "./decisions.ts";
+import { createStacks, resumeEarly } from "./early-stacks.ts";
 import { createEarly, createUpdates } from "./early-updates.ts";
 import { type DesignEngine } from "./designs.ts";
 import { notInDucky } from "./messages.ts";
@@ -120,8 +121,12 @@ export function createWorkflows(
   const { fixesOf, nextFix } = conflicts;
   const early = createEarly(services, stores, pulls);
   const updates = createUpdates(services, stores, starts);
+  const stacks = createStacks(
+    ...([services, stores, pulls, conflicts, early, updates] as const),
+  );
   const onMac = createHere(
     ...([services, stores, { branchesFor, openingByHand }, early] as const),
+    stacks,
   );
   const { endHere, lookingHere, noteEnd } = onMac;
   const { chooseAgain, chooseFirst, dropChoice } = createChoice(
@@ -432,6 +437,15 @@ export function createWorkflows(
           : decision.step === "update"
             ? updates.sendUpdate(round, decision)
             : fixHere(round, decision);
+      case "stack": {
+        const next = await stacks.act(round, decision);
+        if (!next) return;
+        if (next !== "again") return change(next);
+        run = workflows.run(run.id)!;
+        // The owner can have stopped it meanwhile.
+        if (run.state.kind === "waiting") return advance(run, catalog);
+        return;
+      }
       case "updated": {
         if (!(await updates.finish(run, decision.end)))
           return change(still(run, "update", unreadGit));
@@ -470,7 +484,7 @@ export function createWorkflows(
     if (resumed) workflows.change(id, resumed);
     // The branch says if the merged code is there. Without it, its agent gets it again.
     if (run.early && "step" in state && state.step === "update")
-      workflows.change(id, { early: { ...run.early, sends: undefined } });
+      workflows.change(id, { early: resumeEarly(run.early) });
     if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
   }
@@ -628,7 +642,10 @@ export function createWorkflows(
         : changed();
     },
     // With `talk`, the owner asked for it in the conversation of the task.
-    handle(request: Exclude<WorkflowRequest, WorkEdit>, talk?: true) {
+    handle(
+      request: Exclude<WorkflowRequest, WorkEdit | { type: "stacking" }>,
+      talk?: true,
+    ) {
       if (request.type === "answering") return setAnswering(request);
       if (request.type === "approving") return setApproving(request);
       if ("sourceId" in request) return setMerging(request);

@@ -15,6 +15,7 @@ import { noDefaultBranch, startBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { explain } from "../sources/problems.ts";
 import { notPlain } from "../team.ts";
+import { setStacking } from "./stacks.ts";
 
 export const workflows: Routes = (ducky) => [
   {
@@ -92,6 +93,7 @@ export const workflows: Routes = (ducky) => [
       if (!parsed.success)
         return refuse(400, "Check the bots of this workflow, then save again.");
       const request = parsed.data;
+      if (request.type === "stacking") return setStacking(ducky, request);
       if (
         request.type !== "save" &&
         request.type !== "rule" &&

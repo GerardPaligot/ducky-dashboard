@@ -6,6 +6,7 @@ import * as blocked from "./data/blocked.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
 import * as early from "./data/early-start.ts";
+import * as stacked from "./data/early-stack.ts";
 import * as ended from "./data/completions.ts";
 import * as going from "./data/in-review.ts";
 import { health } from "./data/health.ts";
@@ -53,6 +54,7 @@ let data = team.withFollowers({
     ...largest.agents,
     ...limited.agents,
     ...songs.agents,
+    ...stacked.agents,
     ...parted.agents,
     ...alone.agents,
     ...conversations,
@@ -70,6 +72,7 @@ let data = team.withFollowers({
     ...largest.assignments,
     ...limited.assignments,
     ...songs.assignments,
+    ...stacked.assignments,
     ...parted.assignments,
     ...alone.assignments,
   ],
@@ -127,6 +130,7 @@ let data = team.withFollowers({
     ...largest.prs,
     ...limited.prs,
     ...songs.prs,
+    ...stacked.prs,
     ...parted.prs,
   ],
   roadmaps: plants.roadmaps,
@@ -148,6 +152,7 @@ let data = team.withFollowers({
     ...largest.tasks,
     ...limited.tasks,
     ...songs.tasks,
+    ...stacked.tasks,
     ...parted.tasks,
     ...alone.tasks,
   ],
@@ -157,6 +162,7 @@ let data = team.withFollowers({
       ...[checked.workflow, team.workflow, songs.workflow, alone.workflow],
     ],
     places: [songs.place, checked.place],
+    stacking: stacked.stacking,
     runs: [
       ...recipes.workflows.runs,
       drawn.run,
@@ -167,6 +173,7 @@ let data = team.withFollowers({
       largest.run,
       ...limited.runs,
       ...songs.runs,
+      ...stacked.runs,
       parted.run,
       alone.run,
     ],

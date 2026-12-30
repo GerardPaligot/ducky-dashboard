@@ -1559,9 +1559,9 @@ If you rebase or squash the work yourself, the pull request does not have the co
 
 #### Get the merged code
 
-A task of a plan can start from the code of another one, before its merge. Once its own review ended, its row says **Its code is ready**, and which merge it waits for. **Open PR** is refused until then.
+A task of a plan can start from the code of another one, before its merge. Once its own review ended, its row says **Its code is ready**, and which merge it waits for. **Open PR** is refused until then. A project can also [open it on top of the other one](#a-pull-request-on-top-of-the-one-before).
 
-After that merge, the bot that wrote the code brings the merged code into its branch, and checks that its work still fits. If Ducky expects a conflict and your workflow has a bot for conflicts, that bot goes first. The pull request then has only the changes of the task. Nobody pushes with force. If you brought the merged code in yourself, no agent gets a message.
+After that merge, the bot that wrote the code brings the merged code into its branch, and checks that its work still fits. If Ducky expects a conflict and your workflow has a bot for conflicts, that bot goes first. The pull request then has only the changes of the task. With this choice, nobody pushes with force. If you brought the merged code in yourself, no agent gets a message.
 
 The task needs you in these cases, and keeps its work:
 
@@ -1570,6 +1570,33 @@ The task needs you in these cases, and keeps its work:
 - There is a conflict and nobody fixes conflicts in the project. The reason names the files and the command to run.
 
 The final check knows that the task started this way, and which files had a conflict.
+
+#### A pull request on top of the one before
+
+In the tab **Workflow**, the line **Pull request** asks **When does the pull request of an early task open?** This is only about a task that [started from code that was not merged yet](#what-a-step-can-wait-for). Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/songs/workflow).
+
+|                             | After the merge of the task before             | On top of the task before                                 |
+| --------------------------- | ---------------------------------------------- | --------------------------------------------------------- |
+| When it opens               | After that merge, with the merged code         | After its own review, once the other pull request is open |
+| What it shows               | The changes of the task, on the default branch | The changes of the task, on the branch of the other one   |
+| When the code below changes | Nothing happens before the merge               | Ducky moves the commits of the task and force pushes them |
+| Signatures of commits       | The bot commits with your settings of Git      | Each update can remove them                               |
+
+- **After the merge fits** when nobody waits for the pull request, when an approval costs much time, or when your commits need a signature. It is the first choice.
+- **On top fits** when people review, and can start with both pull requests at once.
+
+**On top of the task before** needs a project on GitHub, with stacks, whose bots [review in Ducky first](#review-in-ducky-before-the-pull-request). Ducky refuses it when a rule of the repository requires signed commits. When it is off, the reason is below it. A task keeps the choice that it started with.
+
+The description of the upper pull request says **Merge #12 first.**, with the number of the one below. The task says it too. Merging the upper pull request on GitHub merges both.
+
+- **A new commit below:** Ducky moves the commits of the task on top of it, then force pushes the branch of this task only. It never pushes the branch below. It waits while an agent works on one of the two, or while a worktree has changes that are not committed.
+- **An approval:** a rule of the repository can remove an approval after each push. Then Ducky does not update an approved pull request. The task says that it is behind, and it will probably need a new approval after the merge below. If Ducky cannot read the rule, it does the same. When an update removed an approval, the task says so.
+- **The merge below:** GitHub updates the branch. Ducky checks the result and brings it into the worktree. If GitHub did nothing, Ducky does the update.
+- **A conflict:** the bot for conflicts solves it, and nothing is pushed before that. The solution then waits for the same reasons as every other update, such as an approval. Without such a bot, the task needs you.
+- **A merge commit in the branch of the task:** the task needs you. Ducky replays and pushes nothing, because a solution in that commit could be lost. Make the history linear, or wait for the merge below, then merge the default branch into it and push.
+- **A push of somebody else, or a closed pull request below:** the task needs you, and Ducky changes nothing.
+
+A stack is one line. A task that waits for the code of two others opens its pull request when only one of them is not merged, and the branch of that one has the merged code of the other. Without that code, it waits for both merges, which is often the case. When two tasks start from the same one, GitHub shows only the first as a stack, and the other task says so.
 
 #### Read the findings
 
@@ -1769,7 +1796,7 @@ With **Change**, you choose one of these for each step that another one waits fo
 | **Its code is ready**          | When the agent of the other step committed its work, before the review ends. The new worktree starts from that code. | The two tasks change the same code.                  |
 | **Its pull request is merged** | After the merge, from the latest default branch.                                                                     | The task needs the finished result of the other one. |
 
-**Its code is ready** makes the plan end sooner, and skips nothing. The task gets its own review, of its own changes only. Its pull request opens after the merge of the other one, once its branch [has the merged code](#get-the-merged-code). Then CI, the final check and the merge follow as usual.
+**Its code is ready** makes the plan end sooner, and skips nothing. The task gets its own review, of its own changes only. Its pull request opens after the merge of the other one, once its branch [has the merged code](#get-the-merged-code), or [on top of the other one](#a-pull-request-on-top-of-the-one-before) if the project says so. Then CI, the final check and the merge follow as usual.
 
 You cannot choose it everywhere. A choice that is off says why when you point at it, or Ducky says it when you save:
 

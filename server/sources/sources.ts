@@ -172,6 +172,8 @@ export function createSources(
       (await readsIn({ tracker }).search?.(query)) ?? [],
     settleClosing,
     settleMerge,
+    // Undefined for a service without stacks.
+    stacksOf: (repository: string) => codeFor(repository).stacks,
     whyRefused: (url: string, error: unknown) => codeAt(url)!.whyRefused(error),
     // Whether the owner wrote everything that an agent reads there.
     wroteTask: (id: string) => readsFor(id).wrote(id),

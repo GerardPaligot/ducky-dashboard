@@ -4,7 +4,7 @@ import { launchBranch } from "../shared/launch.ts";
 import { type EarlyStart } from "../shared/schema/early.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Catalog } from "./orchestrators/index.ts";
-import { startRef } from "./git-joins.ts";
+import { pushRef, startRef } from "./git-joins.ts";
 import { isInside } from "./own-changes.ts";
 import { type EarlierStep, type Verdict, wait } from "./plans-steps.ts";
 import { type Services } from "./services.ts";
@@ -19,8 +19,8 @@ type Known = Pick<
   "designs" | "plans" | "projects" | "roadmaps" | "workflows"
 >;
 
-// Removes the starts that `keepCommit` holds for tasks that are over: they have the merged
-// code, their start was refused or given up, or their worktree is gone.
+// Removes the commits that `keepCommit` and `keepPush` hold for tasks that are over: they have
+// the merged code, their start was refused or given up, or their worktree is gone.
 export async function dropStarts(
   { git }: Pick<Services, "git">,
   { designs, plans, projects, roadmaps, workflows }: Known,
@@ -36,10 +36,14 @@ export async function dropStarts(
       projects.assignment(designs.ofWork(id)?.id ?? "");
     return !record || (!!record.workspaceId && !existsSync(record.workspaceId));
   };
-  for (const ref of (await git.refs(sourceId, [startRef("")])).keys()) {
-    const id = ref.slice(startRef("").length);
-    if (isOver(id)) await git.dropCommit(sourceId, id);
-  }
+  for (const [at, drop] of [
+    [startRef(""), git.dropCommit],
+    [pushRef(""), git.dropPush],
+  ] as const)
+    for (const ref of (await git.refs(sourceId, [at])).keys()) {
+      const id = ref.slice(at.length);
+      if (isOver(id)) await drop(sourceId, id);
+    }
 }
 
 export function createJoining({ git }: Pick<Services, "git">, stores: Known) {
@@ -109,7 +113,12 @@ export function createJoining({ git }: Pick<Services, "git">, stores: Known) {
       await dropStarts({ git }, stores, sourceId).catch(() => {});
       await git.keepCommit(sourceId, id, start);
       const below = steps.map((s) => workflows.run(s.id)?.early?.depth ?? 0);
-      return { early: { start, depth: 1 + Math.max(...below), from } };
+      return {
+        early: {
+          ...{ start, depth: 1 + Math.max(...below), from },
+          ...(workflows.stacks(sourceId) && { opens: "stack" }),
+        },
+      };
     } catch {
       return wait(unreadGit);
     }

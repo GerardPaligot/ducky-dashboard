@@ -316,8 +316,9 @@ for (const words of codeServices()) {
     const url = words.pull.url(repository, number);
     state.asked.length = 0;
     await code.mergePull(repository, number, facts.methods[0], head);
-    assert.equal(state.asked.length, 1);
-    assert.ok(state.asked[0].includes(head));
+    // It can first ask what else is in the way.
+    const sent = state.asked.filter((args) => args.includes(head));
+    assert.deepEqual(sent, state.asked.slice(-1));
     assert.ok(!code.isMerged(url));
     code.settleMerge(repository, url);
     assert.ok(code.isMerged(url));

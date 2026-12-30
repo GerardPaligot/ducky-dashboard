@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { lines } from "./git-joins.ts";
+import { longLived } from "../shared/links.ts";
+import { lines, mergeInside, mergesIn, withoutHooks } from "./git-joins.ts";
 
 // What Ducky asks origin, and where a branch goes there. `git.ts` is the only file that starts
 // Git, so it gives its runner. Nobody is there to type a password.
@@ -12,6 +13,10 @@ type Run = (
 ) => Promise<{ stdout: string }>;
 
 const heads = "refs/heads/";
+
+export type Over = { branch: string; from: string; to: string; onto: string };
+
+export const notItsBranch = "Ducky force pushes only the branch of a task.";
 
 // The settings of only the branches that name it, in the shared Git folder.
 const pushFile = "ducky-push";
@@ -78,6 +83,31 @@ export function remotesOf(run: Run) {
           `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
         ],
         { timeout: 60_000 },
+      );
+    },
+    // Puts another commit in the place of the last one that Ducky knows on the branch of an
+    // early task, whose own commits come after `onto`. The only force push of Ducky. Git
+    // refuses it when the branch moved.
+    async pushOver(
+      cwd: string,
+      { branch, from, onto, to }: Over,
+    ): Promise<void> {
+      if (!from || longLived.has(branch)) throw Error(notItsBranch);
+      const { stdout: found } = await run(cwd, mergesIn(onto, to));
+      if (found) throw Error(mergeInside);
+      const { stdout: main } = await run(cwd, [
+        ...["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+      ]);
+      if (main.trim() === "origin/" + branch) throw Error(notItsBranch);
+      const ref = heads + branch;
+      await run(
+        cwd,
+        [
+          ...[...withoutHooks, "push", "--no-follow-tags"],
+          ...["--recurse-submodules=no", `--force-with-lease=${ref}:${from}`],
+          ...["origin", `${to}:${ref}`],
+        ],
+        { timeout: 120_000 },
       );
     },
     // From now on, a push without a name goes from this local branch to that one of origin.

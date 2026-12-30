@@ -116,6 +116,8 @@ export function giveKey(
 // one that was stopped any more.
 function heldEarly(run?: Run) {
   if (!run?.early || run.early.end) return;
+  // Its pull request opens on the branch of the one below.
+  if (run.early.stack && !run.dismissed) return;
   const titles = run.early.from.map((f) => `“${f.title}”`).join(", ");
   return run.dismissed
     ? `This task was stopped before it got the merged code of ${titles}, so Ducky does not send its work.`
@@ -180,6 +182,7 @@ export function reviewedIn({
       // The end of its workflow replaces no secret.
       blocked: secretNote(countFindings(findings)),
       early: heldEarly(run),
+      below: run.early?.end ? undefined : run.early?.stack,
     };
   };
 }

@@ -69,6 +69,11 @@ export const explanations = {
     text: "By itself, the bot that wrote the code opens it when Ducky asks. Otherwise, the workflow waits until you choose Open PR.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
+  earlyPull: {
+    name: "the pull request of an early task",
+    text: `On top, people review both at once. Ducky moves the commits of the upper branch after each change below and force pushes it, which can remove signatures. Merging the upper pull request on ${code} merges both.`,
+    chapter: "a-pull-request-on-top-of-the-one-before",
+  },
   summary: {
     name: "the summary",
     text: "The pull request says how many findings were fixed, and why the others were not. It names no bot.",

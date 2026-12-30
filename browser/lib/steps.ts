@@ -224,6 +224,26 @@ export function afterSteps(
   return parts.length ? `After ${listed(parts)}` : "Starts at once";
 }
 
+// Whether the pull request of a step waits until only one of the steps before it is not
+// merged. `stacks` when it opens on top of the one before.
+export const opensLate = (
+  after: After,
+  steps: { key: string; state?: ShownStep["state"] }[],
+  stacks: boolean,
+) =>
+  stacks &&
+  after.filter(
+    (a) =>
+      a.until === "code" &&
+      !steps.some((s) => s.key === a.step && s.state && isOver(s.state)),
+  ).length > 1;
+
+export const opensLateNote =
+  "Its pull request opens when only one of these is not merged, because a stack is one line.";
+
+export const stacksIn = (sourceId: string | undefined, data: Snapshot) =>
+  !!data.workflows?.stacking?.some((s) => s.sourceId === sourceId);
+
 // The line that folds the steps that are over.
 export function overNote(over: ShownStep[]) {
   const left = over.filter((s) => s.state.kind === "left").length;
@@ -233,17 +253,27 @@ export function overNote(over: ShownStep[]) {
 }
 
 // The steps that wait for a merge, at their start or before their pull request, and who does
-// it. `byDucky` when the project lets Ducky merge after the final check.
-export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
+// it. `byDucky` when the project lets Ducky merge after the final check, and `stacks` when a
+// pull request opens on top of the one before.
+export function mergeNote(
+  steps: ShownStep[],
+  names: Names,
+  byDucky = false,
+  stacks = false,
+) {
   // A step still names what it waited for once that is merged.
   const over = new Set(steps.filter((s) => isOver(s.state)).map((s) => s.key));
-  const waitingFor = (event: Until) => {
+  const waitingFor = (event: Until, late?: boolean) => {
     const left = ({ after }: ShownStep) =>
       after.flatMap((a) =>
         a.until === event && !over.has(a.step) ? [a.step] : [],
       );
     const waiting = steps.filter(
-      (s) => !hasStarted(s.state) && !over.has(s.key) && left(s).length,
+      (s) =>
+        !hasStarted(s.state) &&
+        !over.has(s.key) &&
+        left(s).length &&
+        (late === undefined || opensLate(s.after, steps, stacks) === late),
     );
     if (!waiting.length) return;
     const wanted = new Set(waiting.flatMap(left));
@@ -257,13 +287,16 @@ export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
     };
   };
   const merged = waitingFor("merged");
-  const code = waitingFor("code");
-  if (!merged && !code) return;
+  const code = waitingFor("code", false);
+  const several = waitingFor("code", true);
+  if (!merged && !code && !several) return;
   const parts = [
     merged &&
       `${merged.who} ${merged.several ? "wait" : "waits"} ${byDucky ? "for the merge of" : "until you merge"} ${merged.work}.`,
     code &&
-      `${code.who} can start before the merge of ${code.work}, but ${code.several ? "their pull requests open" : "its pull request opens"} after it.`,
+      `${code.who} can start before the merge of ${code.work}, ${stacks ? "and" : "but"} ${code.several ? "their pull requests open" : "its pull request opens"} ${stacks ? "on top of it" : "after it"}.`,
+    several &&
+      `${several.who} can start before the merge of ${several.work}, and ${several.several ? "their pull requests open" : "its pull request opens"} when only one of the steps before is not merged.`,
     byDucky
       ? "Ducky merges after the final check, or asks you."
       : "Only you can merge.",

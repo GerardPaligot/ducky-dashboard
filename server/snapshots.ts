@@ -638,6 +638,7 @@ export function createSnapshots(
         approving: checks.approving(),
         rules: workflows.rules(),
         places: workflows.places(),
+        stacking: workflows.stacking(),
         history: historyOf(workflows.checked(), projects.list()),
       },
       ...learned,

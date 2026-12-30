@@ -6,6 +6,7 @@ import {
   type EarlySend,
   type EarlyWay,
 } from "../shared/schema/early.ts";
+import { launchBranch } from "../shared/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { latestDefault } from "./default-branch.ts";
@@ -13,12 +14,14 @@ import { type Git } from "./git.ts";
 import { branchOf, defaultBranch } from "./orchestrators/index.ts";
 import { isInside } from "./own-changes.ts";
 import { type Services } from "./services.ts";
+import { byKey } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { git as unreadGit, still, wait } from "./turns.ts";
 import { type Pulls } from "./workflows-pulls.ts";
 import { type Starts } from "./workflows-starts.ts";
-import { queueAt } from "./workflows-states.ts";
+import { listed, queueAt } from "./workflows-states.ts";
 import { type Decision, type Pull, type Round } from "./workflows-types.ts";
+import { alone } from "./worktrees.ts";
 
 type From = Early["from"][number];
 
@@ -26,6 +29,9 @@ type From = Early["from"][number];
 // is the latest commit of the default branch on this Mac.
 export type Below =
   | { kind: "waits" | "lost"; note: string }
+  // Only one of them is not merged, and the pull request of this task can open on it. `launch`
+  // is its launch, and `branch` the name of its branch on the code service.
+  | { kind: "open"; launch: string; pull: Pull & { branch: string } }
   | { kind: "merged"; commits: string[]; main: string };
 
 // How its branch and the merged code fit together, once all of them are merged.
@@ -56,6 +62,17 @@ export const commandOf = (
   next: Pick<EarlySend, "onto" | "way">,
 ) => updateCommand(next, start);
 
+// What the owner does with a conflict when no bot of the project can solve it.
+export const byHand = (
+  early: Pick<Early, "start">,
+  next: Pick<EarlySend, "onto" | "way" | "conflicts">,
+  what = "The merged code",
+) =>
+  `${what} conflicts with this work in ${listed(next.conflicts)}, and nobody fixes conflicts in this project. Run \`${commandOf(early, next)}\` in its worktree and solve them, then choose Resume.`;
+
+// How long an answer about the rules of a branch is used, in seconds.
+export const rulesTime = 600;
+
 // A message that never started changed nothing.
 const startedOf = (
   { sends = [] }: Early,
@@ -68,7 +85,14 @@ export function createEarly(
   { branchesFor, readPull }: Pick<Pulls, "branchesFor" | "readPull">,
 ) {
   const { git } = services;
-  const { projects, roadmaps, workflows } = stores;
+  const { branches, projects, roadmaps, workflows } = stores;
+
+  const needsSignature = byKey(async (key) => {
+    const [repository, branch] = JSON.parse(key) as [string, string];
+    return (await services.stacksOf(repository)!.rules(repository, branch))
+      .signed;
+  }, rulesTime);
+
   // The merges of the earlier steps, by their launch. One that has its commit never changes.
   const merges = new Map<string, string>();
 
@@ -81,12 +105,15 @@ export function createEarly(
         ),
       );
 
-  // Its merge, `undefined` while it can still come, or why it cannot come any more.
+  // Its merge, its open pull request, `undefined` before that, or why its merge cannot come
+  // any more.
   async function mergeOf(
     { id }: From,
     { repository, sourceId }: DuckyProject,
     main: string,
-  ): Promise<{ commit: string } | { reason: string } | undefined> {
+  ): Promise<
+    { commit: string } | { reason: string } | { pull: Pull } | undefined
+  > {
     const known = merges.get(id);
     if (known) return { commit: known };
     const run = workflows.run(id);
@@ -115,6 +142,30 @@ export function createEarly(
     if (isLeft(id)) return { reason: "you left it out of its plan" };
     if (!pull && (!run || run.dismissed))
       return { reason: "it was stopped without a pull request" };
+    if (pull) return { pull };
+  }
+
+  // The one below, when the pull request of this task can open on its branch.
+  async function openBelow(
+    run: Pick<Run, "id">,
+    launch: string,
+    lower: Pull,
+    commits: string[],
+    main: string,
+    { repository, sourceId }: DuckyProject,
+  ): Promise<Extract<Below, { kind: "open" }> | undefined> {
+    if (!services.stacksOf(repository)) return;
+    const branch = branches.of(launch)?.remote ?? lower.branch!;
+    const ref = "refs/remotes/origin/" + branch;
+    const known = await git.commitAt(sourceId, ref).catch(() => undefined);
+    if (known !== lower.head)
+      await alone("fetch " + sourceId, () => git.fetchBranch(sourceId, branch));
+    for (const commit of commits)
+      if (!(await git.contains(sourceId, lower.head!, commit))) return;
+    const own = branches.of(run.id)?.remote ?? launchBranch(run.id);
+    for (const name of [branchOf(main), own])
+      if (await needsSignature(JSON.stringify([repository, name]))) return;
+    return { kind: "open", launch, pull: { ...lower, branch } };
   }
 
   // Also when this Mac does not have one of these commits at all.
@@ -131,9 +182,10 @@ export function createEarly(
   };
 
   async function readEarlier(
-    { from }: Early,
+    run: Pick<Run, "id"> & { early: Early },
     project: DuckyProject,
   ): Promise<Below | "unread"> {
+    const { from, opens, stack } = run.early;
     const { sourceId } = project;
     try {
       const main = await defaultBranch(git, sourceId);
@@ -143,17 +195,31 @@ export function createEarly(
       );
       const commits: string[] = [];
       const waiting: From[] = [];
+      let lower: Pull | undefined;
       for (const [i, entry] of from.entries()) {
         const merge = found[i];
-        if (!merge) waiting.push(entry);
-        else if ("commit" in merge) commits.push(merge.commit);
+        if (!merge || "pull" in merge) {
+          waiting.push(entry);
+          lower = merge?.pull;
+        } else if ("commit" in merge) commits.push(merge.commit);
         else
           return {
             kind: "lost",
-            note: `This task contains the code of “${entry.title}” (${entry.commit.slice(0, 8)}), which is not on the default branch: ${merge.reason}. Its work is kept. Merge that pull request, or stop this task.`,
+            note: `This task contains the code of “${entry.title}” (${entry.commit.slice(0, 8)}), which is not on the default branch: ${merge.reason}. Its work is kept. Merge that pull request, or stop this task.${stack ? " Ducky updates, closes and merges nothing." : ""}`,
           };
       }
-      if (waiting.length)
+      const [last, ...others] = waiting;
+      const open =
+        opens && last && lower && !others.length
+          ? await openBelow(run, last.id, lower, commits, main, project)
+          : undefined;
+      if (open) return open;
+      if (opens && others.length)
+        return {
+          kind: "waits",
+          note: `Its code is ready. It opens its pull request when only one of ${named(waiting)} is not merged.`,
+        };
+      if (last)
         return {
           kind: "waits",
           note: `Its code is ready. It waits for the merge of ${named(waiting)}.`,
@@ -270,7 +336,7 @@ export function createUpdates(
   { local, projects, workflows }: Stores,
   { startLocal }: Pick<Starts, "startLocal">,
 ) {
-  const sourceOf = ({ projectId }: Run) =>
+  const sourceOf = ({ projectId }: Pick<Run, "projectId">) =>
     projects.list().find((p) => p.id === projectId)!.sourceId;
 
   const filesIn = async (sourceId: string, from: string, to: string) =>
@@ -280,6 +346,8 @@ export function createUpdates(
   async function sendUpdate(
     round: Round,
     { by, commit, next }: Extract<Decision, { step: "update" }>,
+    // The pull request below, when it changed and is not merged yet.
+    lower?: number,
   ) {
     const { catalog, change, checkedAt, facts, now, run } = round;
     const early = workflows.run(run.id)!.early!;
@@ -315,7 +383,7 @@ export function createUpdates(
       (prompt) =>
         fillUpdate(prompt, {
           ...{ files, send: next, start: early.start },
-          solved: started.length > 0,
+          ...{ solved: started.length > 0, lower },
         }),
     );
     change(
@@ -328,47 +396,66 @@ export function createUpdates(
     );
   }
 
-  // Every record gets a commit of the branch before the run says that it is done, so the
-  // next check can do all of it again after a crash. False when Git did not answer.
+  // What Ducky keeps about the commits of a run names the ones that took their place. Gives
+  // the part of the run, which is written last, so that a crash repeats all of it.
+  async function movedWork(
+    { id, local: work = {}, projectId }: Run,
+    end: Pick<End, "commit" | "onto">,
+  ): Promise<Run["local"]> {
+    const { accepted, commit, sends = [] } = work;
+    const kept = [
+      ...[commit, accepted, ...sends.map((s) => s.commit)],
+      ...local
+        .findings(id)
+        .flatMap((f) => [
+          f.commit,
+          f.answer?.kind === "fixed" ? f.answer.commit : undefined,
+        ]),
+      ...[...local.reviews(id), ...local.reports(id)].map((r) => r.commit),
+    ].filter((c) => c !== undefined);
+    const sourceId = sourceOf({ projectId });
+    const moved = await movedIn(git, sourceId, new Set(kept), end);
+    local.moveCommits(id, moved);
+    const now = (commit: string) => moved.get(commit) ?? commit;
+    return {
+      ...{ ...work, start: end.onto, commit: now(commit!) },
+      accepted: accepted && now(accepted),
+      sends: work.sends?.map((s) => ({ ...s, commit: now(s.commit) })),
+    };
+  }
+
+  // The own commits begin at `onto` now, and nothing was asked about them yet.
+  async function moveRecords(
+    { id }: Pick<Run, "id">,
+    to: Pick<End, "commit" | "onto">,
+    more: Partial<Early>,
+  ) {
+    const run = workflows.run(id)!;
+    const work = await movedWork(run, to);
+    await git.keepCommit(sourceOf(run), id, to.onto);
+    workflows.change(id, {
+      local: work,
+      early: { ...run.early!, start: to.onto, sends: undefined, ...more },
+    });
+  }
+
+  // False when Git did not answer.
   async function finish({ id }: Run, end: End) {
     const run = workflows.run(id)!;
-    const sourceId = sourceOf(run);
-    const { local: work = {} } = run;
-    let moved = new Map<string, string>();
-    if (end.way === "replay") {
-      const { accepted, commit, sends = [] } = work;
-      const kept = [
-        ...[commit, accepted, ...sends.map((s) => s.commit)],
-        ...local
-          .findings(id)
-          .flatMap((f) => [
-            f.commit,
-            f.answer?.kind === "fixed" ? f.answer.commit : undefined,
-          ]),
-        ...[...local.reviews(id), ...local.reports(id)].map((r) => r.commit),
-      ].filter((c) => c !== undefined);
-      try {
-        moved = await movedIn(git, sourceId, new Set(kept), end);
-      } catch {
-        return false;
-      }
-      local.moveCommits(id, moved);
+    let work: Run["local"];
+    try {
+      if (end.way === "replay") work = await movedWork(run, end);
+    } catch {
+      return false;
     }
-    const now = (commit: string) => moved.get(commit) ?? commit;
     workflows.change(id, {
       early: { ...run.early!, end: { ...end, at: new Date().toISOString() } },
-      ...(end.way === "replay" && {
-        local: {
-          ...{ ...work, start: end.onto, commit: now(work.commit!) },
-          accepted: work.accepted && now(work.accepted),
-          sends: work.sends?.map((s) => ({ ...s, commit: now(s.commit) })),
-        },
-      }),
+      ...(work && { local: work }),
     });
-    await git.dropCommit(sourceId, id).catch(() => {});
+    await git.dropCommit(sourceOf(run), id).catch(() => {});
     return true;
   }
-  return { finish, sendUpdate };
+  return { finish, moveRecords, sendUpdate };
 }
 
 // The pull request that the owner opened gets the merged code from who fixes its conflicts.
