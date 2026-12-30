@@ -18,6 +18,20 @@ export const outsideOf = (task: Task, overview: Snapshot) =>
     overview.outside?.confirmed.find((c) => c.taskId === task.id),
   );
 
+export const confirmLabel = "Confirm its text";
+
+// Whether the next start on this task waits for the owner. Without the overview, nobody can
+// say it.
+export const waitsForText = (task: Task, overview: Snapshot) =>
+  !!overview.outside &&
+  ["unread", "changed"].includes(outsideOf(task, overview) ?? "");
+
+// Why no new agent starts.
+export const waitsBecause = (changed: boolean) =>
+  changed
+    ? "The text of this task changed. No new agent starts on it before you confirm it again."
+    : "Somebody who is not in the project wrote this task. No agent starts on it before you read and confirm its text.";
+
 // The tasks whose start waits for the owner. A workflow that waits has its own item.
 export const outsideNeeds = (data: Snapshot): QueueItem[] =>
   (data.outside?.asked ?? []).flatMap(({ taskId }) => {
@@ -27,7 +41,7 @@ export const outsideNeeds = (data: Snapshot): QueueItem[] =>
       ? [
           {
             ...{ entry: taskEntry(task), tone: "waiting" },
-            reason: "Confirm its text",
+            reason: confirmLabel,
           },
         ]
       : [];

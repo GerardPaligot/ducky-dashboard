@@ -2,7 +2,12 @@ import { ScrollText } from "lucide-react";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { changesOf, outsideOf, outsideStates } from "../lib/outside.ts";
+import {
+  changesOf,
+  outsideOf,
+  outsideStates,
+  waitsBecause,
+} from "../lib/outside.ts";
 import { workersOf } from "../lib/planned.ts";
 import { Explain } from "./Explain.tsx";
 import { SafetyLink } from "./SafetyLink.tsx";
@@ -40,11 +45,9 @@ export function OutsideNotice({ task, read }: { task: Task; read(): void }) {
   return (
     <div className="outside-notice" role="note">
       <p>
-        {state === "unread"
-          ? "Somebody who is not in the project wrote this task. No agent starts on it before you read and confirm its text."
-          : works(task, shown)
-            ? "The text of this task changed. The agent at work still has the text that you confirmed."
-            : "The text of this task changed. No new agent starts on it before you confirm it again."}
+        {state === "changed" && works(task, shown)
+          ? "The text of this task changed. The agent at work still has the text that you confirmed."
+          : waitsBecause(state === "changed")}
       </p>
       <button type="button" className="secondary" onClick={read}>
         <ScrollText />
@@ -66,11 +69,15 @@ export function ReadOutside({
   cancel(): void;
   done(): void;
 }) {
-  const { data: text, error, isFetching } = useOutsideText(taskId);
+  const { data: text, error, isFetching, refetch } = useOutsideText(taskId);
   const { busy, confirm, error: refusal } = useConfirmation({ done });
   return (
     <div className="outside-text">
-      {!text && !error && <p role="status">Reading the text…</p>}
+      {!text && !error && (
+        <p role="status" className="muted">
+          Reading the text…
+        </p>
+      )}
       {error && !isFetching && (
         <p role="alert" className="failed">
           {error.message}
@@ -120,17 +127,51 @@ export function ReadOutside({
         <button type="button" className="secondary" onClick={cancel}>
           Cancel
         </button>
-        {text && !text.tooLong && (
+        {error || !text ? (
           <button
             type="button"
             className="primary"
-            disabled={busy || isFetching}
-            onClick={() => confirm({ taskId, digest: text.digest })}
+            disabled={isFetching}
+            onClick={() => void refetch()}
           >
-            Confirm this text
+            {isFetching ? "Checking…" : "Check again"}
           </button>
+        ) : (
+          !text.tooLong && (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || isFetching}
+              onClick={() => confirm({ taskId, digest: text.digest })}
+            >
+              Confirm this text
+            </button>
+          )
         )}
       </div>
     </div>
   );
 }
+
+// The same in the place of a form, which then can start again.
+export const ReadInForm = ({
+  taskId,
+  back,
+  confirmed,
+}: {
+  taskId: string;
+  back: (to?: string) => void;
+  confirmed: () => void;
+}) => (
+  <>
+    <h2>Read a text from outside</h2>
+    <ReadOutside
+      taskId={taskId}
+      cancel={() => back()}
+      done={() => {
+        confirmed();
+        back(".launch-actions button:last-child:enabled");
+      }}
+    />
+  </>
+);

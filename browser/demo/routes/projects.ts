@@ -160,7 +160,6 @@ let others = [pantry, tools];
 
 export const checkouts = () => [...read().sources!, ...others];
 
-// Puts a folder in Ducky, and in the tools that miss it.
 // The owner answers a blocked agent of a new project, until they choose something else.
 function withFirst({ sources, workflows }: Snapshot, sourceId: string) {
   const answering = workflows?.answering ?? [];
@@ -177,6 +176,7 @@ function withFirst({ sources, workflows }: Snapshot, sourceId: string) {
       };
 }
 
+// Puts a folder in Ducky, and in the tools that miss it.
 function add({ sourceId, orchestrators }: ProjectRequest) {
   const source: SourceProject = checkouts().find((p) => p.id === sourceId) ?? {
     id: sourceId,

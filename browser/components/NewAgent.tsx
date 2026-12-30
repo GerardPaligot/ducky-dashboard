@@ -21,7 +21,7 @@ import { type Choices } from "../lib/launch.ts";
 import { designerOf, initialInstructions } from "../lib/new-agent.ts";
 import { outsideOf } from "../lib/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
-import { OutsideNotice, ReadOutside } from "./Outside.tsx";
+import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
@@ -95,6 +95,8 @@ type AgentProps = {
   data: Snapshot;
   busy: boolean;
   cancel: () => void;
+  // The start that waited for a text can go now.
+  confirmed: () => void;
   // The tools that know the project and are answering.
   tools: OrchestratorId[];
 } & (
@@ -804,14 +806,11 @@ export function NewAgent(props: AgentProps) {
         </>
       )}
       {away === "outside" && (
-        <>
-          <h2>Read a text from outside</h2>
-          <ReadOutside
-            taskId={reading.asked}
-            cancel={() => back()}
-            done={() => back(".launch-actions button:last-child:enabled")}
-          />
-        </>
+        <ReadInForm
+          taskId={reading.asked}
+          back={back}
+          confirmed={props.confirmed}
+        />
       )}
       {away === "prompts" && (
         <Prompts

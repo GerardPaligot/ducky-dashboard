@@ -41,6 +41,24 @@ test("The owner sees what a page hides", () => {
   );
 });
 
+test("No character that a font can ignore stays hidden", () => {
+  // Selectors that can hold a sentence, the fillers of Hangul, and others without a glyph.
+  for (const code of [
+    ...[0xe0100, 0xe01ef, 0xfe00, 0xfe0f, 0x115f, 0x1160, 0x3164, 0xffa0],
+    ...[0x034f, 0x17b4, 0x180b, 0x2065, 0xe0000],
+  ]) {
+    const name = `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
+    assert.equal(shownText(`a${String.fromCodePoint(code)}b`), `a${name}b`);
+  }
+  // An emoji has one, and not two.
+  assert.equal(shownText("\u{1F5FA}\uFE0F\uFE0F"), "\u{1F5FA}\uFE0F[U+FE0F]");
+  const prompt = confirmedPrompt({
+    ...{ taskId: "example/app#4", author: "eve", title: "Map" },
+    body: "Show it.\u{E0141}\u3164",
+  });
+  assert.ok(prompt.includes("> Show it.[U+E0141][U+3164]"));
+});
+
 test("The text of a task cannot leave its quote", () => {
   const body = ["\r\n", "\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"]
     .map((end, i) => `line ${i}${end}`)

@@ -1,7 +1,18 @@
 import { imagesKey, screenshotsOf } from "../../shared/screenshots.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
-import { pullUrls } from "./work.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { taskPRs } from "../../shared/links.ts";
+import { runOf } from "./work.ts";
+
+// The open pull requests of a task, and the one of its workflow, which stays after its merge.
+export const pullUrls = (taskId: string, view: Snapshot, overview: Snapshot) =>
+  [...taskPRs(taskId, view), runOf(taskId, overview)?.pull]
+    .flatMap((pull) => pull?.url ?? [])
+    .filter(
+      (url, i, all) =>
+        all.findIndex((u) => u.toLowerCase() === url.toLowerCase()) === i,
+    );
 
 // Where the images are: with the pull requests, or with the workflow while it has none.
 export const screensOf = ({ overview, run, taskId, view }: Subject) => [

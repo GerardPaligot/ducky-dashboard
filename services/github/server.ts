@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { fromOutside } from "../../shared/outside.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -286,19 +285,13 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       return {};
     },
     async detail(id) {
-      const [issue, login, found] = await Promise.all([
-        findIssue(readIssue, id, true),
+      const [issue, login] = await Promise.all([
+        findIssue(readIssue, id),
         me().catch(() => undefined),
-        // Only for the label, so the task is shown without it.
-        origin(id).catch(() => undefined),
       ]);
       if (!issue) throw issueNotThere();
       return {
         ...toTask(issue, homeOf(id), login),
-        outside:
-          found && found !== "inside" && fromOutside(found)
-            ? { ...(found.editedAt && { editedAt: found.editedAt }) }
-            : undefined,
         digest: issueDigest(issue.title, issue.body),
       };
     },

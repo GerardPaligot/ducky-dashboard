@@ -19,6 +19,7 @@ export function overviewOf(
   const { compass, garden, plans, publications, roadmaps, workflows } = data;
   return {
     ...{ findings, fixes, overlaps, publications },
+    outside: data.outside,
     health: projectId
       ? [healthOf(project?.repository, data) ?? []].flat()
       : data.health,
@@ -62,7 +63,6 @@ export function projectView(projectId: string, data: Snapshot): Snapshot {
       find(data.agents, (a) => a.id === id),
     ),
     assignments: data.assignments?.filter((a) => a.projectId === projectId),
-    outside: data.outside,
     tasks,
     prs: (own?.prs ?? [])
       .flatMap((url) =>

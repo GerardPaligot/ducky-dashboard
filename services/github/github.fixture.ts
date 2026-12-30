@@ -273,6 +273,19 @@ export function githubAnswer(args: string[], rows: Rows): unknown {
         },
       };
     }
+    case "Issue": {
+      const number = numberIn(query, "issue\\(number");
+      const row = issues.find((r) => r.number === number);
+      if (!row) throw missing({ issue: null }, ["issue"]);
+      return {
+        data: {
+          repository: {
+            ...{ hasIssuesEnabled: !rows.issuesOff, visibility },
+            issue: { body: "", ...issueNode(row) },
+          },
+        },
+      };
+    }
     case "Issues": {
       const [list] = query.match(/issues\(states: OPEN.*?\)/)!;
       return {

@@ -60,6 +60,7 @@ import { codeName, codeOf, tasksOf } from "../services/index.ts";
 import { isWritten, privateTasks, readTask, taskInstruction } from "./tasks.ts";
 import {
   gapOf,
+  maybeFork,
   readsFork,
   reviewsInterface,
   testingMethod,
@@ -223,7 +224,8 @@ export function globalPrompt(request: GlobalRequest): string {
     securityMethod(request.profile),
     request.profile === "code-simplifier" && simplifyCodeMethod,
     externalContent,
-    request.taskId && commentRule,
+    commentRule,
+    !request.taskId && maybeFork,
     request.bot?.instructions.trim(),
     request.instructions.trim(),
   ]

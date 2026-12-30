@@ -1794,7 +1794,7 @@ You choose this once for all your projects. In **My team**, **Who answers a bloc
 
 A project can do something else. Open it, choose **Workflow** and open the line **Blocked agent**. It has the same question:
 
-- **Same as My team**, until you choose something else. The page says who answers then. This is also so in a project that has its own bots.
+- **Same as My team** is the start only for a project that follows My team, or that you had before this choice came. The page says who answers then. A project with its own bots can have it too.
 - **You** or **Chief of Staff** stays when My team changes.
 
 A new project starts with **You**, also when My team has **Chief of Staff**. If it follows My team, it does as My team from then on. The projects that you had before keep what they do.

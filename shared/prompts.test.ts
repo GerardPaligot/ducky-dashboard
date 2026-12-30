@@ -12,19 +12,19 @@ setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.
 const before: Record<string, string> = {
-  architect: "bd7f5df780accba5",
+  architect: "1f84d8f28a60c451",
   "architecture-reviewer": "144630596464ae92",
-  auto: "778835505f915dbb",
-  challenger: "ff83ce46623a90fa",
+  auto: "4fed1a13e281c92e",
+  challenger: "0dc4eb0f2a2225cf",
   "ci-fixer": "513436410502bb56",
   "conflict-fixer": "fdeb5413c05fce71",
-  custom: "9b0c84261799751e",
+  custom: "ece999da9807b661",
   "final-checker": "86b76d00427c13e0",
   "final-fixer": "b7f404e3e513c913",
   "findings-fixer": "5fa785746aa105b5",
-  investigator: "cadb77ad84cb3922",
+  investigator: "43c5a74ef22df23a",
   opinion: "405c845dba278927",
-  "perf-improver": "d6db8cdc5a7ddb55",
+  "perf-improver": "3490a1cda5cf5390",
   "perf-reviewer": "5a2b7ad456819e0f",
   "project-chat": "3b1af1a0b0320314",
   "project-lead": "453bf288fb2223b8",
@@ -37,38 +37,38 @@ const before: Record<string, string> = {
 
 // The uses that came with the kinds.
 const added = {
-  "code-simplifier": "37e713608725b69d",
+  "code-simplifier": "e1b8363632a70444",
   "docs-reviewer": "0c1a5d03c49ceefd",
   "docs-updater": "a5f782c7da55c8fd",
-  "docs-writer": "0e45fe1c42a6dbc6",
+  "docs-writer": "d8c0f446358d8210",
 };
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
-  "block-checker": "d5e7bee0ce0b602b",
-  "block-fixer": "7c885ebfc927d377",
+  "block-checker": "e23aafd6efe81ced",
+  "block-fixer": "95f3c9f9b3dfc2c3",
 };
 
 // The conversation of a task, where the final checks, the looks and the checks of a result
 // are messages.
 const talking = {
-  "task-lead": "a1b83c80addd7fc7",
-  "result-checker": "b1f3c5faf996ac97",
+  "task-lead": "d2dbf92908c0a992",
+  "result-checker": "0e16aaa78777b79f",
 };
 
 // The message about a design, in the same conversation.
-const approving = { "design-checker": "559bcd090b8fb12e" };
+const approving = { "design-checker": "d6e01dbdac72aae3" };
 
 // The use that learns from the reviews.
-const learning = { "lesson-finder": "c9c56082c1f25ec1" };
+const learning = { "lesson-finder": "57945a62533758b2" };
 
 // The use that looks for what to clean. Ducky adds its method at the start.
-const cleaning = { "cleanup-finder": "55aa74c3b38057cf" };
+const cleaning = { "cleanup-finder": "c51b45ddecf1e855" };
 
 // The uses that came with the Guardian.
 const guarding = {
-  "security-finder": "a6a92d17fb6f0f4b",
-  "security-fixer": "191d0c57c94dfa2d",
+  "security-finder": "657856902863bc85",
+  "security-fixer": "89930c179ceeb10c",
   "security-reviewer": "c5a8a3f02f3b2c78",
 };
 
@@ -79,13 +79,13 @@ const looking = { "interface-reviewer": "6da8a2028b577975" };
 const breaking = { "test-checker": "bc7fea2ff05ba3fb" };
 
 // The second use of the Challenger on a task.
-const evaluating = { "idea-evaluator": "cc9102fdbc1e0bea" };
+const evaluating = { "idea-evaluator": "10692774109f7d2a" };
 
 // The uses for the principles and the goals of a project. Ducky adds their method at the start.
 const choosing = {
-  "compass-finder": "994652e6a0c1aaf9",
-  "compass-tester": "55cd294211ed6ce0",
-  "compass-writer": "c4ff6c1b1f47412a",
+  "compass-finder": "18dc76e24cdae365",
+  "compass-tester": "e8b4c34825087064",
+  "compass-writer": "9cf8eeb6ff924db4",
 };
 
 test("The prompt of each use stays as the owner knows it", () => {
@@ -114,9 +114,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "0d6de98c93cfafa0",
-  "Asana project": "174cb5640a409daf",
-  "Asana parent task": "a6b2e396d939a182",
+  "GitHub Issues": "ca8bbda9bba92f2a",
+  "Asana project": "bf32b22eb9ed7be1",
+  "Asana parent task": "9ae4c2ebd50069df",
 };
 
 test("Every message stays the same for each kind of task list", () => {

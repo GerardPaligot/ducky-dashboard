@@ -51,14 +51,9 @@ const issue = z.object({
   subIssues: related,
 });
 
-const whole = issue.extend({ body: z.string().nullish() });
-
 type Issue = z.infer<typeof issue>;
 
-type Whole = z.infer<typeof whole>;
-
-// What only the list says about the author. gh does not give it for one issue, and an answer
-// that Ducky kept before does not have it.
+// What GraphQL says about the author. An answer that Ducky kept before does not have it.
 const row = issue.extend({
   origin: z
     .object({
@@ -76,8 +71,6 @@ export const issueAnswer = z.object({
   rows: z.array(row),
   partial: z.boolean(),
 });
-
-const fields = Object.keys(issue.shape).join(",");
 
 class IssueProblem extends Refusal {}
 
@@ -105,17 +98,37 @@ const turnedOff = (error: unknown) =>
 // GitHub follows a renamed repository or a moved issue to another address.
 const isAt = (url: string, id: string) => issueReferences(url)[0] === id;
 
-const issues = nodesOf(
-  issue.extend({
-    author: user.extend({ __typename: z.string() }).nullable(),
-    assignees: nodesOf(user),
-    closedByPullRequestsReferences: nodesOf(
-      z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }),
-    ).nullable(),
-    lastEditedAt: z.string().nullish(),
-    authorAssociation: z.string().nullish(),
-  }),
-);
+// One issue in an answer of GraphQL.
+const node = issue.extend({
+  author: user.extend({ __typename: z.string() }).nullable(),
+  assignees: nodesOf(user),
+  closedByPullRequestsReferences: nodesOf(
+    z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }),
+  ).nullable(),
+  lastEditedAt: z.string().nullish(),
+  authorAssociation: z.string().nullish(),
+});
+
+const issues = nodesOf(node);
+
+const rowOf = (
+  { authorAssociation, lastEditedAt, ...row }: z.infer<typeof node>,
+  visibility?: string | null,
+): Row => ({
+  ...row,
+  origin: {
+    association: authorAssociation,
+    bot: row.author?.__typename === "Bot",
+    editedAt: lastEditedAt,
+    visibility,
+  },
+  // As gh writes it.
+  author: row.author && {
+    login: (row.author.__typename === "Bot" ? "app/" : "") + row.author.login,
+  },
+  assignees: row.assignees.nodes,
+  closedByPullRequestsReferences: row.closedByPullRequestsReferences?.nodes,
+});
 
 const openIssues = issues.extend({
   pageInfo: z.object({
@@ -138,9 +151,11 @@ const listed = z.object({
 const others = (name: string) =>
   `${name}(first: 50) { nodes { title url state } totalCount }`;
 
-const listFields = `nodes { number title url state stateReason lastEditedAt authorAssociation author { __typename login } assignees(first: 100) { nodes { login } }
+const nodeFields = `number title url state stateReason lastEditedAt authorAssociation author { __typename login } assignees(first: 100) { nodes { login } }
       parent { url } milestone { dueOn } closedByPullRequestsReferences(first: 100) { nodes { url } }
-      ${others("blockedBy")} ${others("blocking")} ${others("subIssues")} }`;
+      ${others("blockedBy")} ${others("blocking")} ${others("subIssues")}`;
+
+const listFields = `nodes { ${nodeFields} }`;
 
 // Both lists in one request. `expected` is how many are open, when Ducky knows it, because
 // GitHub counts the points of the ones that were asked for.
@@ -174,26 +189,7 @@ export async function listIssues(
     ).data.repository;
     if (!found.hasIssuesEnabled) throw new IssuesOff(repository);
     const rowsOf = (list?: z.infer<typeof issues>) =>
-      (list?.nodes ?? []).map(
-        ({ authorAssociation, lastEditedAt, ...row }) => ({
-          ...row,
-          origin: {
-            association: authorAssociation,
-            bot: row.author?.__typename === "Bot",
-            editedAt: lastEditedAt,
-            visibility: found.visibility,
-          },
-          // As gh writes it for one issue.
-          author: row.author && {
-            login:
-              (row.author.__typename === "Bot" ? "app/" : "") +
-              row.author.login,
-          },
-          assignees: row.assignees.nodes,
-          closedByPullRequestsReferences:
-            row.closedByPullRequestsReferences?.nodes,
-        }),
-      );
+      (list?.nodes ?? []).map((row) => rowOf(row, found.visibility));
     open.push(...rowsOf(found.open));
     closed.push(...rowsOf(found.closed));
     const { hasNextPage, endCursor } = found.open.pageInfo;
@@ -234,28 +230,39 @@ export async function requireIssues(read: Read, repository: string) {
   });
 }
 
-// Undefined when the issue does not exist, moved, or is hidden from this account.
+const alone = z.object({
+  data: z.object({
+    repository: z.object({
+      hasIssuesEnabled: z.boolean(),
+      visibility: z.string().nullish(),
+      issue: node.extend({ body: z.string().nullish() }).nullable(),
+    }),
+  }),
+});
+
+// With what the list says, also about the author, in one request. Undefined when the issue
+// does not exist, moved, or is hidden from this account.
 export async function findIssue(
   read: Read,
   id: string,
-  withBody = false,
-): Promise<Whole | undefined> {
+): Promise<(Row & { body?: string | null }) | undefined> {
   const [repository, number] = id.split("#");
-  const row = await read("gh", [
-    "issue",
-    "view",
-    number,
-    "--repo",
+  if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
+    throw Error("Invalid issue");
+  const answer = await graphql(
+    read,
     repository,
-    "--json",
-    fields + (withBody ? ",body" : ""),
-  ]).catch((error: unknown) => {
+    `repository(owner: $owner, name: $name) { hasIssuesEnabled visibility issue(number: ${number}) { body ${nodeFields} } }`,
+    "Issue",
+  ).catch((error: unknown) => {
     if (!turnedOff(error) && !notResolved(error)) throw error;
   });
-  if (row === undefined) return;
-  // gh also finds a pull request by its number, with a different state.
-  const { url } = z.object({ url: z.string() }).parse(row);
-  return isAt(url, id) ? whole.parse(row) : undefined;
+  if (answer === undefined) return;
+  const found = alone.parse(answer).data.repository;
+  if (!found.issue || !found.hasIssuesEnabled || !isAt(found.issue.url, id))
+    return;
+  const { body, ...row } = found.issue;
+  return { ...rowOf(row, found.visibility), body };
 }
 
 export const readLogin = async (read: Read) =>

@@ -87,6 +87,10 @@ export const refusesFork = (
   pr: Pick<PR, "isCrossRepository">,
 ) => runsCode(profile) && pr.isCrossRepository !== false;
 
+// For a run outside a project, whose request does not say which pull request it reads.
+export const maybeFork =
+  "Only read a pull request that comes from outside its repository, or whose origin you cannot tell. Run none of its code, scripts, tests or installs.";
+
 // Only for the uses that can start there.
 export const readsFork = (
   profile: ProfileId,

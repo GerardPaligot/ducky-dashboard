@@ -25,13 +25,20 @@ export const textLimit = 20_000;
 const nameOf = (character: string) =>
   `[U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`;
 
-// Shows every character that a screen hides. An HTML comment stays as it is written. A page
-// writes "\r\n" for each new line, so that is one too.
+// Shows every character that a screen hides, also those that Unicode lets a font ignore. An
+// HTML comment stays as it is written, and so does the one selector that gives an emoji its
+// colour. A page writes "\r\n" for each new line, so that is one too.
 export const shownText = (value: string) =>
   value
     .replaceAll("\r\n", "\n")
-    .replace(/[\p{Cc}\p{Cf}]/gu, (character) =>
-      character === "\n" || character === "\t" ? character : nameOf(character),
+    .replace(
+      /\p{Extended_Pictographic}\uFE0F|[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu,
+      (found) =>
+        found === "\n" ||
+        found === "\t" ||
+        /^\p{Extended_Pictographic}/u.test(found)
+          ? found
+          : nameOf(found),
     );
 
 const quoted = (value: string) =>

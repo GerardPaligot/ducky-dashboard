@@ -137,6 +137,20 @@ test("The lists and one task say that it is from outside", async () => {
   assert.equal(await outsideIn({ author: { login: "owner" } }), undefined);
 });
 
+test("An issue that only an agent links says it too, and one request reads it", async () => {
+  const hub = github({ lastEditedAt: "2026" });
+  const { tasks } = await hub.readSources([id]);
+  const [task] = tasks.filter((t) => t.id === id);
+  assert.equal(task.linkedOnly, true);
+  assert.deepEqual(task.outside, { editedAt: "2026" });
+  const about = () => hub.asked.filter((a) => !/^api user/.test(a)).length;
+  const before = about();
+  const { digest, outside } = await hub.readTaskDetail(id);
+  assert.ok(digest);
+  assert.deepEqual(outside, { editedAt: "2026" });
+  assert.equal(about(), before + 1);
+});
+
 test("An answer that was kept before says nothing about the author", () => {
   const { rows } = issueAnswer.parse({
     rows: [{ ...issue(), state: "OPEN" }],

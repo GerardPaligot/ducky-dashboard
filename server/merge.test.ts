@@ -95,7 +95,6 @@ function github() {
     g.calls.push(args);
     const [kind, verb] = args;
     if (kind === "api" && verb === "user") return { login: "owner" };
-    if (kind === "issue") return issue();
     if (verb === "merge") {
       g.merges.push(args);
       await g.merge();
@@ -109,7 +108,11 @@ function github() {
         if (!g.pages && questionOf(args) === "PullPages")
           throw Error("private");
         return githubAnswer(args, {
-          issues: g.late && g.issueState === "CLOSED" ? [] : [issue()],
+          // An issue that is read alone does not come from the late list.
+          issues:
+            g.late && g.issueState === "CLOSED" && questionOf(args) !== "Issue"
+              ? []
+              : [issue()],
           mergedInto: g.mergedInto,
           pulls: [
             {

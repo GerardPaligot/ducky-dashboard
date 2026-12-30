@@ -1,11 +1,11 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launchPrompt } from "./launch.ts";
+import { globalPrompt, launchPrompt } from "./launch.ts";
 import { commentRule } from "./outside.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { profiles, type ProfileId } from "./schema/profiles.ts";
-import { refusesFork } from "./testing.ts";
+import { maybeFork, refusesFork } from "./testing.ts";
 
 const uuid = "11111111-1111-4111-8111-111111111111";
 const revision = "a".repeat(40);
@@ -65,4 +65,20 @@ test("Each review and each fix of feedback knows whose comment can ask for somet
     "review-fixer" as const,
   ])
     assert.equal(promptOf(id, false).split(commentRule).length, 2, id);
+});
+
+test("A run outside a project knows both rules, because Ducky does not know its pull request", () => {
+  const run: Parameters<typeof globalPrompt>[0] = {
+    ...{ requestId: uuid, orchestrator: "paseo", profile: "auto" },
+    ...{ provider: "codex", instructions: "Review a pull request" },
+  };
+  const lines = globalPrompt(run).split("\n");
+  assert.ok(lines.includes(commentRule));
+  assert.ok(lines.includes(maybeFork));
+  // Its work is the task, and not a pull request.
+  assert.ok(
+    !globalPrompt({ ...run, taskId: "42" })
+      .split("\n")
+      .includes(maybeFork),
+  );
 });

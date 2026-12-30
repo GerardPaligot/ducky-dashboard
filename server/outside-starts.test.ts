@@ -1,6 +1,8 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { launchPrompt, globalPrompt } from "../shared/launch.ts";
 import {
@@ -97,51 +99,57 @@ const ofTask = (
 });
 
 // Its pull request links the task, and the request does not name it.
+async function readsPull(t: TestContext, profile: ProfileId) {
+  const w = await world(t, { on: false });
+  const first = { ...w.approved(), workflow: undefined };
+  await w.launch(first);
+  w.write(first);
+  w.openPull(first, {
+    ...{ taskIds: [taskId], conflicts: true, ci: "failed", unresolved: 1 },
+  });
+  w.state.listed = true;
+  await w.observe();
+  const pull = w.state.pull!;
+  const request: LaunchRequest = {
+    ...{ requestId: crypto.randomUUID(), orchestrator: "paseo", profile },
+    ...{ projectId: w.project.id, provider: "codex", instructions: "" },
+    ...{ prNumber: pull.number, revision: pull.headRefOid },
+    account: "codex",
+  };
+  const prompt = launchPrompt(request, {
+    ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
+    projects: [w.project],
+  });
+  return { w, start: send(w, { ...request, prompt }) };
+}
+
 const ofPull = (profile: ProfileId): Case => ({
   expects: "refused",
-  async scene(t) {
-    const w = await world(t, { on: false });
-    const first = { ...w.approved(), workflow: undefined };
-    await w.launch(first);
-    w.write(first);
-    w.openPull(first, {
-      ...{ taskIds: [taskId], conflicts: true, ci: "failed", unresolved: 1 },
-    });
-    w.state.listed = true;
-    await w.observe();
-    const pull = w.state.pull!;
-    const request: LaunchRequest = {
-      ...{ requestId: crypto.randomUUID(), orchestrator: "paseo", profile },
-      ...{ projectId: w.project.id, provider: "codex", instructions: "" },
-      ...{ prNumber: pull.number, revision: pull.headRefOid },
-      account: "codex",
-    };
-    const prompt = launchPrompt(request, {
-      ...{ agents: [], errors: {}, tasks: [], prs: [pull] },
-      projects: [w.project],
-    });
-    return { w, start: send(w, { ...request, prompt }) };
-  },
+  scene: (t) => readsPull(t, profile),
 });
 
-const publishing = (more: object = {}): Case => ({
+const publishing = ({ committed }: { committed: boolean }): Case => ({
   expects: "no task",
   as: undefined,
   async scene(t) {
     const w = await world(t, { on: false });
     const first = { ...w.approved(), workflow: undefined };
     await w.launch(first);
-    w.write(first);
     const id = w.agent(first.requestId);
+    if (committed) w.write(first);
+    else {
+      writeFileSync(join(w.trees, first.requestId, "map.ts"), "The map.");
+      w.end(id);
+    }
     return {
       w,
       async start() {
         const agent = (await w.read()).agents.find((a) => a.id === id)!;
+        assert.equal(agent.unsent!.files, committed ? 0 : 1);
         return w.post("publish", {
           ...{ requestId: crypto.randomUUID(), agentId: id, draft: false },
           ...{ updatedAt: agent.updatedAt },
           prompt: publishPrompt(agent.unsent!, false),
-          ...more,
         });
       },
     };
@@ -476,8 +484,8 @@ const cases = {
       return { w: g, start: () => g.post("chats", request) };
     },
   },
-  "open the pull request": publishing(),
-  "commit the work": publishing(),
+  "open the pull request": publishing({ committed: true }),
+  "commit the work": publishing({ committed: false }),
   "repair of the default branch": {
     expects: "no task",
     as: "auto",
@@ -538,6 +546,14 @@ for (const [name, { as, expects, scene }] of Object.entries(
       // The page can open the text from there.
       const { outside } = await w.get("snapshot").then((s) => s.body);
       const waiting = outside.asked.map((a: { taskId: string }) => a.taskId);
+      // Without a click, there is no answer to give it in.
+      const { body, status } = (first ?? {}) as Partial<
+        Awaited<ReturnType<typeof w.post>>
+      >;
+      if (status) {
+        assert.equal(status, 409, said);
+        assert.equal(body.confirm, waiting[0], said);
+      }
       assert.ok(waiting.length, said);
       for (const id of waiting)
         assert.equal((await confirm(w, id)).status, 200);
@@ -571,6 +587,24 @@ test("A workflow waits for the confirmation, and then goes on by itself", async 
   assert.equal(calls(w), before);
   assert.equal((await confirm(w, taskId)).status, 200);
   await looks(w)();
+  assert.ok(calls(w) > before);
+});
+
+test("A pull request also counts for each task whose own links name it", async (t) => {
+  const { start, w } = await readsPull(t, "reviewer");
+  const pull = w.state.pull!;
+  pull.taskIds = [];
+  const [first, other] = [taskId, w.addTask()];
+  for (const task of w.tasks.filter(({ id }) => [first, other].includes(id)))
+    Object.assign(task, { prUrls: [pull.url.toLowerCase()] });
+  const texts = outsideIn(w);
+  texts.byId[first] = "inside";
+  const before = calls(w);
+  const refused = (await start()) as Awaited<ReturnType<typeof w.post>>;
+  assert.equal(refused.body.confirm, other, JSON.stringify(refused.body));
+  assert.equal(calls(w), before);
+  assert.equal((await confirm(w, other)).status, 200);
+  await start();
   assert.ok(calls(w) > before);
 });
 

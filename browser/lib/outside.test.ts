@@ -6,7 +6,9 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { changesOf, outsideNeeds, outsideOf } from "./outside.ts";
-import { queue } from "./work.ts";
+import { overviewOf } from "./held.ts";
+import { upNext } from "./next.ts";
+import { queue, taskNote } from "./work.ts";
 
 const at = "2026-01-02T10:00:00.000Z";
 const taskId = "example/app#7";
@@ -64,6 +66,36 @@ test("a start that waits for the confirmation is once in what needs the owner", 
   assert.deepEqual(outsideNeeds(data), []);
   // A task that no list has is not shown here.
   assert.deepEqual(outsideNeeds({ ...data, tasks: [] }), []);
+});
+
+test("a task whose text waits for the owner is not ready", () => {
+  const none = { tasks: [], unchecked: 0 };
+  const free = {
+    ...{ ...task, openSubtasks: 0 },
+    relations: { blockedBy: none, blocking: none },
+  };
+  const says = (view: Snapshot, busy = new Set<string>()) => [
+    taskNote(free, view, busy)?.text,
+    taskNote(free, view, busy)?.tone,
+    upNext({ ...view, tasks: [free] }, busy).ready.length,
+  ];
+  assert.deepEqual(says(overview({})), ["Confirm its text", "waiting", 0]);
+  const changed = [{ ...confirmed, title: "Before" }];
+  assert.deepEqual(says(overview({ confirmed: changed })), [
+    ...["Confirm its text", "waiting", 0],
+  ]);
+  assert.deepEqual(says(overview({ confirmed: [confirmed] })), [
+    ...["Ready", "done", 1],
+  ]);
+  // Its agent goes on with the text that it has.
+  assert.deepEqual(says(overview({}), new Set([taskId])), [
+    ...[undefined, undefined, 0],
+  ]);
+  // Without the overview, nobody can say it.
+  assert.equal(says({ ...overview({}), outside: undefined })[0], "Ready");
+  // The page of a project has what only the overview knows.
+  const data = overview({ confirmed: [confirmed] });
+  assert.deepEqual(overviewOf(data, [free], "app").outside, data.outside);
 });
 
 test("the changes of a text keep the order of its lines", () => {

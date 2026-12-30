@@ -22,12 +22,12 @@ import { askerOf, askersOf, versionOf } from "../lib/stage-now.ts";
 import { type Part, type PartId, type PartState } from "../lib/stage-path.ts";
 import { type Subject } from "../lib/stage-subject.ts";
 import { stageOf, type Stage } from "../lib/stage.ts";
-import { taskEntry, type Entry } from "../lib/work.ts";
+import { type Entry } from "../lib/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Goal } from "./Goal.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
-import { OutsideLabel, OutsideNotice } from "./Outside.tsx";
+import { OutsideLabel } from "./Outside.tsx";
 import { OwnCorrections } from "./OwnCorrections.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
@@ -298,7 +298,6 @@ export function TaskScreen({
 
 // What stands above the screen of a task.
 export function TaskHead({ label, task }: { label: string; task: Task }) {
-  const { show } = useDucky();
   return (
     <>
       <p className="label">{label}</p>
@@ -316,12 +315,6 @@ export function TaskHead({ label, task }: { label: string; task: Task }) {
           </a>
         )}
       </div>
-      <OutsideNotice
-        task={task}
-        read={() =>
-          show({ kind: "outside", taskId: task.id, source: taskEntry(task) })
-        }
-      />
     </>
   );
 }
