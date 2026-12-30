@@ -61,6 +61,21 @@ After a change of `architectureMethod` in `shared/architecture.ts`, or of `partR
 
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
+### How to add a state
+
+`server/forever*.test.ts` try every story of small workflows, plans, designs and results, with the engines that decide. They prove that nothing waits or repeats forever in silence, and that a crash between two actions repeats nothing. Run them after a change in a decision, a limit, a wait or a state of these four:
+
+`npm test -- server/forever.test.ts server/forever-final.test.ts server/forever-all.test.ts server/forever-plans.test.ts server/forever-designs.test.ts server/forever-crash.test.ts`
+
+A new state, step or field does not compile until the tests know it (`covers` in `shared/covers.ts`):
+
+1. Add its line to the table that the message names. For a workflow, the tables are in `server/forever-tables.fixture.ts`. For the others, they are in the fixture with their name.
+2. Add what can lead to it, or what an agent can answer there, to the events: `server/forever-events.fixture.ts` for a workflow, `-plans-events`, `-designs-events` or `-results` for the others.
+3. Decide if two situations that differ only in it can go on differently. If so, add it to `keyOf`. If you forget it, the test that compares two stories with the same key shows both.
+4. Give each new wait a limit in `server/overdue.ts`, or say in the table why it has none. Add it to the table of its flow, such as [the one of a workflow](flows/workflows.md#every-wait-and-repeat-with-its-limit).
+
+A failure gives the shortest story that leads to the problem, from the start of the task. `play` in `server/forever-explore.fixture.ts` plays a story in a test of its own. A search stops at the limits of `mostOf`, for surprises, clicks of the owner and troubles of the agents, so it does not try every story of the largest kinds.
+
 ### Where CI runs
 
 CI runs on an Ubuntu computer of the owner, with three runners that have the label `ducky-ci`. They use no minutes of GitHub. Each runner does one job at a time, so a second pull request waits for the first.

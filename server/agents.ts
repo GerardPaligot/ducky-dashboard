@@ -15,6 +15,7 @@ import {
 import { hashOf } from "./leads.ts";
 import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
+import { noteWaits } from "./overdue.ts";
 import { type ReviewedIn } from "./reviews.ts";
 
 // The new agents that Ducky started.
@@ -249,7 +250,9 @@ export function createAgents(
     const workTaskOf = (agent: Agent) =>
       firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);
     return {
-      ...{ visible, unavailable, assignments },
+      ...{ visible, unavailable },
+      // After the launches above were confirmed.
+      assignments: noteWaits(projects, assignments, catalog, Date.now()),
       ...{ rows, refs, taskOf, workTaskOf, started: startedAgents() },
       reviewedIn: reviewedIn(),
     };

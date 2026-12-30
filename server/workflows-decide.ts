@@ -46,6 +46,7 @@ export function decide(run: Run, facts: Facts): Decided {
     facts.now -
       Math.max(
         ...[Date.parse(createdAt), heldUntil(run, facts.now)],
+        Date.parse(run.continuedAt ?? "") || 0,
         facts.resumed ?? 0,
         facts.asked ?? 0,
       ) >

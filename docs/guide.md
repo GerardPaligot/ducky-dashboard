@@ -671,6 +671,16 @@ The bot that writes the code can find that the design cannot work. It then stops
 
 This happens at most twice for a task. Then the task needs you, with **Design cannot work**. It also needs you at once if the bot that wrote the design cannot get the message. Answer the agent that writes the code yourself.
 
+### When a design takes too long
+
+A design needs you, and says why, in these cases:
+
+- The bot that writes it, the teammate with the second opinion or the Chief of Staff does not end in 4 hours. This is also the case after you answered it in its tool.
+- Ducky cannot check the design for 4 hours.
+- A start or a message waits for a [free place](#choose-how-many-agents-run-at-the-same-time) for 24 hours.
+
+The time that waits for you does not count. The same is true for a pause, for **Start planned agents** and for [an account](#wait-for-an-account-that-is-almost-used). If the bot that writes the design ends later, the design goes on by itself.
+
 ### Ask for a second opinion
 
 Before you approve a design, another bot can challenge it. This is useful when a mistake would cost a lot, for example in a data format, a public API or a change that is hard to undo. For a small design, reading it yourself is enough. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), with **Plan the meals of a week**.
@@ -1088,7 +1098,7 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
 - An agent that fails can first [start again or get an answer](#when-an-agent-fails), in the projects that allow it. Otherwise, the rules below apply.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
-- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The [final check](#end-with-a-final-check) and a fix of conflicts stop earlier: after 4 hours if their agent does not end or if Ducky cannot check it, and after 24 hours if they wait for a [free place](#choose-how-many-agents-run-at-the-same-time) or if GitHub does not answer. The time that waits for you, for [an account](#wait-for-an-account-that-is-almost-used) or for **Start planned agents** does not count in the 4 and the 24 hours, and the time for an account does not count in the 14 days either. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow**, under **More**, ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. A Guardian with [an older security problem](#what-is-never-public) still sends its own. **Dismiss**, in the same place, only takes a ready task out of **Needs you**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its step, which can then be on **Nobody**.
@@ -1102,7 +1112,8 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check. For a message, look at the conversation of the agent that wrote the code, and at the pull request. For a review, look for agents that already review the pull request, and for their comments.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
 - With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
-- The limits stay the same: the switch of the project for conflicts, **Start planned agents**, [the agents at the same time](#choose-how-many-agents-run-at-the-same-time), three fixes of conflicts and 14 days.
+- The limits stay the same: the switch of the project for conflicts, **Start planned agents**, [the agents at the same time](#choose-how-many-agents-run-at-the-same-time) and three fixes of conflicts.
+- The time starts again: 14 days for the first steps, and 4 or 24 hours for a final check or a fix of conflicts.
 - There is no **Resume** when the pull request is merged or closed, when you stopped or dismissed the workflow, or when a newer agent took the task.
 
 If the workflow has a bot for conflicts, the pull request is watched from the moment it opens until it is merged or closed, also after 14 days and after the task is ready:
@@ -1289,6 +1300,8 @@ If it ends without an answer that Ducky can read, the task needs you. Ducky neve
 - **Send back**: the same agent gets what is missing. After two times, the next one asks you instead.
 - **Keep open**: only time or you can settle what is left, or the result asks for more work on the task. If the answer has a day, the task is in **Needs you** on that day.
 - **Ask you**: you decide, for one of the same five reasons.
+
+The result also needs you if the check, or the agent after an answer, does not end in 4 hours, or if one of them waits for a [free place](#choose-how-many-agents-run-at-the-same-time) for 24 hours. The time that waits for you does not count.
 
 While another agent works on the task or is planned on it, while a [design](#start-a-task-with-a-design) of it waits for a decision, or while a pull request of it is open, also one of somebody else, the task stays open and says why. This is also the case after your click. Ducky then goes on by itself once the other work ended, unless you choose **Stop**.
 
@@ -1635,6 +1648,8 @@ Only a step that needs you has a button: **Merge**, **Answer**, **Read the desig
 The panel of the task has the rest, in the line **Plan**: why the task is in the plan, the direction for the agent, what the step waits for, and which steps wait for it. It also says why a task has no design, and, until the step starts, when a reviewer reviews. If the lists do not have the task, the row links to its page in Asana or GitHub, and keeps the reason.
 
 A step is done when its pull request is merged, or when its agent says that it [finished without one](#complete-a-task-that-needs-no-pull-request). If the agent asks you something, or ends without a result, the step needs you, and the steps that wait for it do not start.
+
+A step also needs you if its agent does not end in 4 hours, or if Ducky cannot check it for 4 hours. The time in which the agent waits for you does not count. Look at the agent in its tool. If it ends later, the step goes on by itself.
 
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see their rows. A step keeps its number, and one that needs you is never in this line.
 

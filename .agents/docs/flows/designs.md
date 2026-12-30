@@ -45,6 +45,20 @@ The builder ends its turn with a line that begins with `cannotWork`. `whyStuck` 
 
 A step of a plan asks `holds` too. The end of a builder that cannot use its design is not the end of the step.
 
+## Every wait, with its limit
+
+| What waits or repeats                                           | Its limit                             | What comes after                        | Where                                                     |
+| --------------------------------------------------------------- | ------------------------------------- | --------------------------------------- | --------------------------------------------------------- |
+| The designer, or a second opinion                               | 4 hours of work                       | The design says that it needs the owner | `limited` in `server/designs-look.ts`                     |
+| A tool that does not answer about the design                    | 4 hours since `hold.since`            | The same                                | The same                                                  |
+| The Chief of Staff, who reads the design or a question about it | 4 hours of work                       | The owner decides                       | `read` in `server/approvals.ts`, `server/designs-look.ts` |
+| A start or a message without a free place                       | 24 hours                              | The owner decides                       | `limited` in `server/approvals.ts`                        |
+| Anything else that holds one back, such as Git                  | 4 hours, or 1 hour of errors in a row | The owner decides                       | The same, and `triesFor`                                  |
+| Changes that the Chief of Staff asks for                        | 2                                     | It approves or asks the owner           | `changeLimit` in `shared/approval.ts`                     |
+| A design that cannot work                                       | 2 returns                             | The owner answers the builder           | `returnLimit`, there                                      |
+
+`hold.since` and `waits.since` say since when something holds the design back. Neither has one while the owner has to act, for a pause, or for an account that waits for its reset. The rules of the time are those of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit). A design that needs the owner because of a time goes on by itself if its agent ends later.
+
 ## An older release
 
 The first design with a use, a trigger or a launch of these rules raises the format of the database to 22. After a restore, `takeDesigns` in `server/storage/starts.ts` keeps the designs of the replaced database, and `takeApprovers` gives the approval back to the owner where they had it, or everywhere when nobody can read it.

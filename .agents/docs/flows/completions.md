@@ -26,6 +26,20 @@ An investigation, a design in the task or an answer has no commit, so no merge c
 
 On the page, a result is a card and a path of its own in [the screen of a task](task-screen.md), and a kind of `queue`. `endedAs` makes it speak for its agent. `browser/components/ResultCard.tsx` has the card and the history in **Decisions**.
 
+**Every wait, with its limit**
+
+| What waits or repeats                                     | Its limit       | What comes after                      | Where                                  |
+| --------------------------------------------------------- | --------------- | ------------------------------------- | -------------------------------------- |
+| The check of the Chief of Staff                           | 4 hours of work | `asked`                               | `isLate` in `server/completions.ts`    |
+| The agent after a message, or after an answer in its tool | 4 hours of work | `silent`, and its result still counts | The same                               |
+| A check or a message without a free place                 | 24 hours        | `asked`                               | `hold`, there                          |
+| Anything else that holds one back, such as a service      | 4 hours         | `asked`                               | The same                               |
+| A completion that the service does not accept             | 1 hour          | `asked`                               | `triesFor`, there                      |
+| Results that the check sends back                         | 2               | `asked`                               | `backLimit` in `shared/completions.ts` |
+| Checks in a row, because the text of the task changes     | 6               | `asked`                               | `judgeLimit`, there                    |
+
+`hold.since` has no value while the owner has to act, for a pause, and while other work on the task keeps it open. That work has limits of its own. The first turn of the agent has the 14 days of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit), or the 4 hours of [a step](roadmaps.md#the-run).
+
 **Known limits**
 
 - The key is not a sandbox. The agent runs with the rights of the owner, and only its prompt says that it must not close the issue itself.

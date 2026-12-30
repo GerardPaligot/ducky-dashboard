@@ -119,7 +119,14 @@ const designReturn = z.object({
 export type DesignReturn = z.infer<typeof designReturn>;
 
 // What holds back the next message or start, and since when it waits for a place.
-const hold = z.object({ note: text.optional(), queue: queue.optional() });
+const hold = z.object({
+  note: text.optional(),
+  queue: queue.optional(),
+  // Since when something else than the owner holds it back.
+  since: z.iso.datetime().optional(),
+  // Ducky cannot check the design at all.
+  unseen: z.literal(true).optional(),
+});
 
 export type DesignHold = z.infer<typeof hold>;
 
@@ -146,7 +153,11 @@ export const design = z.object({
   blocks: z.array(block).optional(),
   // What the last one waits for.
   waits: z
-    .object({ note: text.optional(), queue: queue.optional() })
+    .object({
+      note: text.optional(),
+      queue: queue.optional(),
+      since: z.iso.datetime().optional(),
+    })
     .optional(),
   // Ducky was restored from a copy since it started. Until the owner answered its designer,
   // the Chief of Staff does not.

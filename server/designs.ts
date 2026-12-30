@@ -2,23 +2,16 @@ import { hasCode } from "../shared/tasks.ts";
 import { chiefOfSteps } from "../shared/talks.ts";
 import { isDeepStrictEqual } from "node:util";
 import { nextOf } from "../shared/approval.ts";
-import { openBlock } from "../shared/blocked.ts";
 import { sameBot } from "../shared/bots.ts";
 import { lookingNote } from "../shared/schema/blocks.ts";
 import {
   challengerJob,
   changeMessage,
-  countWords,
   designs as isDesigner,
   isOpen,
   opinionMessage,
 } from "../shared/designs.ts";
-import {
-  isLaunchBranch,
-  launchBranch,
-  worktreeReasons,
-} from "../shared/launch.ts";
-import { agentOf, endOf } from "../shared/launches.ts";
+import { launchBranch, worktreeReasons } from "../shared/launch.ts";
 import {
   type Design,
   type DesignDetail,
@@ -41,9 +34,10 @@ import { approverIn, decisionOn, returning } from "./decisions.ts";
 import { readyAgents } from "./launch-agents.ts";
 import { type HowDesigned, type Planning } from "./launch-planning.ts";
 import { stepIds } from "./launch-steps.ts";
+import { createLooking } from "./designs-look.ts";
 import { launch } from "./launch.ts";
-import { findLinked, hiddenIn, seenBy } from "./linked.ts";
-import { uncheckedTools, unknownProject, unsureTools } from "./messages.ts";
+import { findLinked, seenBy } from "./linked.ts";
+import { uncheckedTools, unknownProject } from "./messages.ts";
 import {
   cleanCheckout,
   defaultBranch,
@@ -61,11 +55,8 @@ import {
   nameSpec,
   narrowRules,
   readSpec,
-  type Spec,
 } from "./specs.ts";
 import { type Stores } from "./storage/index.ts";
-import { whyOwner } from "./blocks.ts";
-import { workAt } from "./works.ts";
 import { alone, findDesigned, hasCommits } from "./worktrees.ts";
 
 type Start = Extract<DesignRequest, { type: "start" }>;
@@ -77,15 +68,6 @@ type Challenge = Extract<DesignRequest, { type: "challenge" }>;
 type Send = Extract<DesignRequest, { type: "send" }>;
 
 type Change = Extract<DesignRequest, { type: "change" }>;
-
-// What is true about a design now.
-type Seen = {
-  state: DesignState;
-  // Its worktree. Absent once it is gone.
-  place?: string;
-  // Absent when there is no file that Ducky can show.
-  now?: Spec;
-};
 
 const listed = (names: string[]) =>
   names.length > 1
@@ -113,6 +95,9 @@ const withoutDesign = (
   instructions,
 });
 
+// What a design needs from outside. A test puts its own there.
+export const outsideDesigns = { launch, readSpec, isGone };
+
 // Starts a task with a design, and its builder after the approval. `approvals.ts` decides
 // when the Chief of Staff gives it. Without it, only a click does.
 export function createDesigns(
@@ -126,6 +111,7 @@ export function createDesigns(
   ) => Promise<Snapshot>,
   fillEnd: NonNullable<Planning["fillEnd"]>,
   fillReport: NonNullable<Planning["fillReport"]>,
+  { launch, readSpec, isGone }: typeof outsideDesigns = outsideDesigns,
 ) {
   const { bots, designs, projects, workflows } = stores;
   const { git } = services;
@@ -135,6 +121,9 @@ export function createDesigns(
   const left = new Map<string, string>();
   // The designs that waited only for an approval when somebody last looked.
   const written = new Set<string>();
+  const looking = createLooking(stores, { isGone, readSpec }, left, written);
+  const { by, hear, lastOf, lastOpinion, look } = looking;
+  const { lookWithBlocks, nameOf, workOf } = looking;
   const start = (value: unknown, catalog: Catalog, how: Planning) =>
     launch(
       services,
@@ -148,196 +137,6 @@ export function createDesigns(
       value,
       { ...how, fillEnd, fillReport },
     );
-
-  const failed = ({ agentId }: Assignment, { agents }: Catalog) =>
-    agents.find((a) => a.id === agentId)?.status === "failed" || undefined;
-
-  const nameOf = (id: string | undefined, other: string) =>
-    bots.list().find((b) => b.id === id)?.name ?? other;
-
-  // The last thing that an agent was asked. A message that Ducky sent to it is its work too.
-  const lastOf = (launch: Assignment, assignments: Assignment[]) =>
-    assignments
-      .filter(
-        (a) =>
-          launch.agentId &&
-          a.existingAgentId === launch.agentId &&
-          a.status !== "failed",
-      )
-      .reduce(
-        (a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a),
-        launch,
-      );
-
-  // What the designer or the teammate who challenges it does. Undefined once it ended.
-  function workOf(launch: Assignment, catalog: Catalog, who = "The designer") {
-    const tool = orchestratorNames[launch.orchestrator];
-    const errors = unsureTools(catalog);
-    const working = (note?: string, unread?: true) => ({
-      ...{ kind: "working" as const, note, unread },
-    });
-    if (errors[launch.orchestrator])
-      return working(`Ducky cannot check ${tool}.`, true);
-    const hidden = hiddenIn(projects, catalog, launch);
-    if (hidden) return working(hidden.reason, true);
-    const assignments = projects.allAssignments();
-    const work = { agents: catalog.agents, assignments, errors };
-    if (endOf(lastOf(launch, assignments), work) !== undefined) return;
-    return working(
-      agentOf(launch, work)?.status === "waiting"
-        ? `${who} waits for an answer or a permission. Answer it in ${tool}.`
-        : undefined,
-    );
-  }
-
-  async function look(
-    design: Design,
-    launch: Assignment,
-    catalog: Catalog,
-    sourceId: string,
-  ): Promise<Seen> {
-    let known = launch.workspaceId;
-    if (!known) {
-      // The start was not confirmed, so only its branch says where it is. With several,
-      // nothing does.
-      const found = [...((await catalog.worktrees(sourceId)) ?? [])].filter(
-        ([, tree]) => isLaunchBranch(design.build.requestId, tree.branch),
-      );
-      if (found.length === 1) known = found[0][0];
-    }
-    const gone = !known || (await isGone(known).catch(() => false));
-    const place = gone ? undefined : known;
-    const found = place ? await readSpec(place, design.path) : undefined;
-    const now = found && "text" in found ? found : undefined;
-    const end = decisionOn(design, projects);
-    if (end)
-      return {
-        ...{ place, now },
-        state:
-          end.kind === "approved"
-            ? {
-                ...{ kind: end.kind, at: end.at },
-                ...(now && now.version !== end.version && { changed: true }),
-                ...(found &&
-                  "reason" in found && {
-                    note: `The file is not the approved one any more. ${found.reason}`,
-                  }),
-              }
-            : end,
-      };
-    const working = workOf(launch, catalog);
-    if (working) return { state: working, place, now };
-    if (now)
-      return {
-        ...{ place, now },
-        state: {
-          kind: "review",
-          version: now.version,
-          words: countWords(now.text),
-          failed: failed(launch, catalog),
-        },
-      };
-    return {
-      place,
-      state: {
-        kind: "missing",
-        failed: failed(launch, catalog),
-        reason:
-          found && "reason" in found
-            ? found.reason
-            : launch.status === "started"
-              ? "The worktree of this design is gone, and its file with it."
-              : `The start of the designer was not confirmed. Check ${orchestratorNames[launch.orchestrator]}.`,
-      },
-    };
-  }
-
-  // The same with the question of its designer, which the Chief of Staff or the owner answers.
-  async function lookWithBlocks(
-    ...[design, launch, catalog, sourceId]: Parameters<typeof look>
-  ): Promise<Seen> {
-    const seen = await look(design, launch, catalog, sourceId);
-    const { state } = seen;
-    const isMissing = state.kind === "missing";
-    if (state.kind === "review") written.add(design.id);
-    else written.delete(design.id);
-    if (!isMissing && state.kind !== "working") return seen;
-    const open = openBlock(design);
-    // Else its designer went on, and the next check sees it.
-    if (open && (isMissing || open.block.asked || state.unread)) {
-      const { note } = design.waits ?? {};
-      const at = open.state;
-      if (at.kind === "asks")
-        return {
-          ...seen,
-          state: {
-            ...{ kind: "missing", asks: true },
-            reason: at.question ?? at.reason,
-          },
-        };
-      if (at.kind !== "sent")
-        return { ...seen, state: { kind: "working", looked: true, note } };
-      if (!projects.assignment(at.requestId))
-        return { ...seen, state: { kind: "working", note } };
-    }
-    // Nobody read its last words yet, and they can be a question for the Chief of Staff.
-    const agent = catalog.agents.find((a) => a.id === launch.agentId);
-    const run = workAt(stores, design.build.requestId);
-    return isMissing &&
-      !state.failed &&
-      seen.place &&
-      agent &&
-      left.get(design.id) !== agent.updatedAt &&
-      run &&
-      !whyOwner(stores, run)
-      ? {
-          ...seen,
-          state: {
-            kind: "working",
-            note: "Ducky reads the last answer of the designer.",
-          },
-        }
-      : seen;
-  }
-
-  const by = ({ agentId, botId, orchestrator }: Assignment) => ({
-    ...{ agentId, botId, orchestrator },
-  });
-
-  // Who gave the second opinion about a design, without what it became.
-  function lastOpinion({ opinions }: Design) {
-    const last = opinions?.at(-1);
-    const launch = last && projects.assignment(last.id);
-    if (!launch) return;
-    const { id, message, path, version } = last;
-    const shown = {
-      ...{ id, version, by: by(launch) },
-      sentAt: message && projects.assignment(message)?.createdAt,
-    };
-    return { launch, path, shown };
-  }
-
-  // The second opinion about a design. `text` once its teammate ended.
-  async function hear(design: Design, catalog: Catalog, place?: string) {
-    const last = lastOpinion(design);
-    if (!last) return;
-    const { launch, path, shown } = last;
-    const who = nameOf(launch.botId, "The teammate");
-    const working = workOf(launch, catalog, who);
-    if (working) return { path, who, shown: { ...shown, state: working } };
-    const found = place ? await readSpec(place, path, who) : undefined;
-    if (found && "text" in found) {
-      const state = { kind: "ready" as const, failed: failed(launch, catalog) };
-      return { path, who, shown: { ...shown, state }, text: found };
-    }
-    const state = {
-      ...{ kind: "missing" as const, failed: failed(launch, catalog) },
-      reason:
-        found?.reason ??
-        "The worktree of this design is gone, and the opinion with it.",
-    };
-    return { path, who, shown: { ...shown, state } };
-  }
 
   // Who decides now, and what the page says meanwhile.
   function decisionsOf(
@@ -432,7 +231,9 @@ export function createDesigns(
       ...([design, launch, catalog, project.sourceId] as const),
     );
     const heard = await hear(design, catalog, seen.place);
-    return { design, launch, catalog, project, heard, ...seen };
+    // Whether its tool does not answer now, also when that is already too long.
+    const unseen = !!workOf(launch, catalog)?.unread;
+    return { design, launch, catalog, project, heard, unseen, ...seen };
   }
 
   type Found = Awaited<ReturnType<typeof find>>;

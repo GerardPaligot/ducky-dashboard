@@ -104,14 +104,14 @@ test("Without a step that the owner left out, the next one waits for what it wai
   // It waited too long.
   l.w.pass(15 * 24 * 60);
   await l.look();
-  assert.equal(await l.states(), "1 working, 2 stopped, 3 stopped");
+  assert.equal(await l.states(), "1 held, 2 stopped, 3 stopped");
   const { launchId } = await l.step(2);
   await l.send({ type: "leave", id, launchId });
   await l.send({
     ...{ type: "retry", id, launchId: (await l.step(3)).launchId },
   });
   await l.look();
-  assert.equal(await l.states(), "1 working, 2 left, 3 waiting");
+  assert.equal(await l.states(), "1 held, 2 left, 3 waiting");
   // The card says what it waits for now.
   assert.deepEqual((await l.step(3)).after, after("step-1"));
   await l.finish(1);

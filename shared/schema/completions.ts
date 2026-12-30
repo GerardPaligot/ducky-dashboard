@@ -151,6 +151,8 @@ export const completion = z.object({
       rested: z.literal(true).optional(),
       clean: z.literal(true).optional(),
       queue: queue.optional(),
+      // Since when something else than the owner or other work holds it back.
+      since: at.optional(),
     })
     .optional(),
   // It comes from a copy of the database, so what it did since is not known.
