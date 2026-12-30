@@ -8,6 +8,8 @@ const contentTypes = new Map([
   [".woff2", "font/woff2"],
   [".svg", "image/svg+xml"],
   [".png", "image/png"],
+  // The demo has one.
+  [".mp4", "video/mp4"],
   [".webmanifest", "application/manifest+json"],
 ]);
 

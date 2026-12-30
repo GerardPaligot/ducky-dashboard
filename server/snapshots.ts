@@ -48,6 +48,7 @@ import { examinerOf, readWork } from "./publish.ts";
 import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
+import { countsOf } from "./proofs.ts";
 import { rowsOf } from "./reports.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type LateIn } from "./sources/cache.ts";
@@ -526,6 +527,7 @@ export function createSnapshots(
     );
     const counts = local.counts();
     const reports = local.reportHeads();
+    const lists = local.proofHeads();
     // Each workflow asks for its launches, also a finished one, so they are read once.
     const launches = new Map(work.assignments.map((a) => [a.requestId, a]));
     const assignment = (id: string) =>
@@ -541,11 +543,13 @@ export function createSnapshots(
     };
     const runs = workflows.runs().map((run) => {
       const own = reports.get(run.id) ?? [];
+      const shown = run.dismissed && !own.length ? [] : rowsOf(known, run, own);
       return showRun(
         run,
         (id) => !!assignment(id),
         counts.get(run.id) ?? countFindings([]),
-        run.dismissed && !own.length ? [] : rowsOf(known, run, own),
+        shown,
+        countsOf(run, own, lists.get(run.id), shown.length > 0),
       );
     });
     talks.noteMerged(checked.pulls);

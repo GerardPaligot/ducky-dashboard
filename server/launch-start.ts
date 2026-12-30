@@ -194,7 +194,10 @@ export async function startAgent(
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
       (request.workflow && (repair || lessons)
-        ? planning.fillReport?.(requestId, complete, profile)
+        ? planning.fillReport?.(requestId, complete, profile, {
+            repair,
+            lessons,
+          })
         : undefined) ??
       complete;
     // Beside the approved prompt, which has no room for them.

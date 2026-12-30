@@ -19,13 +19,25 @@ export const screenshotPair = z.object({
   before: screenshot.optional(),
   after: screenshot.optional(),
   missing: text.optional(),
+  // The launch of the test that took it, and the commit that it tested. Absent in one from
+  // before the proofs.
+  ...{ from: text.optional(), commit: text.optional() },
 });
 
 export type ScreenshotPair = z.infer<typeof screenshotPair>;
 
+export const video = z.object({
+  src: text,
+  type: z.enum(["video/mp4", "video/webm"]),
+  seconds: z.number(),
+  ...{ title: text, from: text, commit: text },
+});
+
+export type Video = z.infer<typeof video>;
+
 // Those of the latest test of a pull request.
 export const screenshots = z.object({
-  // The pull request.
+  // The pull request, or `run:` and the workflow while it has none.
   url: text,
   commit: text,
   // The pull request has another commit since.
@@ -33,6 +45,7 @@ export const screenshots = z.object({
   takenAt: text,
   // The most important first. Empty when Ducky could take none.
   pairs: z.array(screenshotPair),
+  video: video.optional(),
   // What Ducky left out, and why.
   note: text.optional(),
 });

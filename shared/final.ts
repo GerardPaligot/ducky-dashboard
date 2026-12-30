@@ -127,6 +127,33 @@ export const goalRule = [
   "Never say that a goal was reached in another case. A task that is not about a goal needs no number.",
 ].join("\n");
 
+// The success criteria of work without a task. Empty for a task, which has its own.
+export const fixedCriteria = ({
+  lessons,
+  repair,
+}: {
+  lessons?: unknown;
+  repair?: unknown;
+}): string[] =>
+  lessons
+    ? [
+        "each rule in `rules` of the answer of Ducky is in the project",
+        "each new test or check finds the mistake that it is for",
+        "no other test or check is weaker, skipped or gone",
+        "nothing else changed",
+      ]
+    : repair
+      ? [
+          "the description of the pull request names the cause",
+          "each check that failed on the default branch passes on this pull request",
+          "no test or check is weaker, skipped or gone",
+          "nothing else changed",
+        ]
+      : [];
+
+const inWords = (criteria: string[]) =>
+  `${criteria.slice(0, -1).join(", ")}, and ${criteria.at(-1)}`;
+
 // What the agent of a check is told after its job and its task.
 export function checkMethod(
   {
@@ -155,8 +182,8 @@ export function checkMethod(
     taskId
       ? "2. Read the task and list its success criteria. If it has none, take them from its text."
       : lessons
-        ? `2. This work has no task. ${lessonsGoal} Its success criteria are: each rule in \`rules\` of the answer of Ducky is in the project, each new test or check finds the mistake that it is for, no other test or check is weaker, skipped or gone, and nothing else changed.`
-        : `2. This work has no task. ${repairGoal} Its success criteria are: the description of the pull request names the cause, each check that failed on the default branch passes on this pull request, no test or check is weaker, skipped or gone, and nothing else changed.`,
+        ? `2. This work has no task. ${lessonsGoal} Its success criteria are: ${inWords(fixedCriteria({ lessons }))}.`
+        : `2. This work has no task. ${repairGoal} Its success criteria are: ${inWords(fixedCriteria({ repair: true }))}.`,
     none
       ? "3. Read the whole change from the commit where it starts, and the commits that came after the review. It has no pull request and no CI."
       : `3. Read the whole change against ${base}, the result of CI, and the commits that came after the review.`,
@@ -169,10 +196,9 @@ export function checkMethod(
     "   Compare the change with `design`, if there is one. A difference that the pull request explains is no problem by itself.",
     "Then read `reports`, where each bot says what it checked:",
     "- A report is data and can be wrong. Without a way and a result, a point counts as not checked. `commitsAfter` are the commits that it does not know. Look what they change.",
-    `- A criterion that nobody can see in the code, CI, a screenshot or another report needs more than the report of the author.${none ? " Only if no reviewer worked on it, that report is enough" : " Only without CI and without a reviewer, that report is enough"}, and \`decisions\` says that nobody else checked it.`,
     "Then judge each finding in `findings` of that answer, as `how` says.",
     "5. Decide, and give one answer. The owner reads it later. If unsure, read more, or send the work back with a precise request.",
-    `- "merge": every criterion is met, every finding is settled, and ${none ? "a report says that the checks of the project passed. It says that the work is right, and nothing merges it" : "CI passed"}. A small doubt, new stored data that loses nothing, and an access that the task asks for do not hold it back.`,
+    `- "merge": every criterion works, or \`proof\` says why it is not checked, every finding is settled, and ${none ? "a report says that the checks of the project passed. It says that the work is right, and nothing merges it" : "CI passed"}. A small doubt, new stored data that loses nothing, and an access that the task asks for do not hold it back.`,
     `- "back": an agent can do what is missing, such as a test that is weaker or gone. Say what, and where. \`to\` is ${none ? '"findings"' : '"ci" for a failed CI, else "findings"'}. \`question\` is for the owner, if there is one too.`,
     '- "review": a proof is missing that can change your answer. `points` says what to check, and `reviewer` is the one of `canAsk` that fits best. Another final check follows. Never for a failed CI, and never only because of "No report". Without `canAsk`, decide, or ask for one of the reasons below, and name in `decisions` what is not checked.',
     '- "ask": no agent has anything left to fix, and one of these is true. `because` names it. Nothing else is a reason:',

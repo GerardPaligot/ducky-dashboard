@@ -7,7 +7,7 @@ import { viewsOf } from "./lib/views.mjs";
 
 const computer = { width: 1440, height: 900 };
 // How high the screen of any task can be before a line is open.
-const highest = { computer: 900, phone: 1200 };
+const highest = { computer: 965, phone: 1200 };
 
 // `row` is what the list of the project says, if it is not the label of the card alone.
 // It is null for a step of a plan, which is not in that list.
@@ -57,7 +57,7 @@ const stages = [
     main: "Send to the author",
     others: ["New final check", "Merge plants #105"],
     lines: [
-      ...["Decisions", "Reports", "Review comments", "Screens"],
+      ...["Decisions", "Proof", "Reports", "Review comments", "Screens"],
       ...["Pull requests", "Steps", "Agents", "Cost and results", "History"],
     ],
     results: [
@@ -187,11 +187,14 @@ const partsOf = ({ page, dialog, now }) => {
     async screen() {
       await now.waitFor();
       const texts = (at) => at.allTextContents();
-      // The images and what else needs the owner are not actions of the card.
+      // The images, the way to the proof and what else needs the owner are not actions of
+      // the card.
       const buttons = await now.locator("button, a").evaluateAll((all) =>
         all
           .filter(
-            (el) => el.checkVisibility() && !el.closest("ul, [role=group]"),
+            (el) =>
+              el.checkVisibility() &&
+              !el.closest("ul, [role=group], .proof-result"),
           )
           .map((el) => ({
             name: (el.ariaLabel ?? el.textContent).trim(),

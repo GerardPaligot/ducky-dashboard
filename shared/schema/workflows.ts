@@ -17,6 +17,7 @@ import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
 import { profiles } from "./profiles.ts";
 import { shownReport } from "./reports.ts";
+import { proofCounts } from "./proofs.ts";
 import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
@@ -273,6 +274,8 @@ export const shownRun = run
     byYou: z.literal(true).optional(),
     // What each bot that ended says that it checked, in the order of the work.
     reports: z.array(shownReport).optional(),
+    // How many success criteria are proven. Absent without a list.
+    proof: proofCounts.optional(),
     steps: z.array(
       z.object({
         id: stepId,

@@ -19,7 +19,7 @@ const before: Record<string, string> = {
   "ci-fixer": "ec5f4d593a5e03e0",
   "conflict-fixer": "fdeb5413c05fce71",
   custom: "613f724799a9ac7d",
-  "final-checker": "27ce2ed94eb4cb46",
+  "final-checker": "86b76d00427c13e0",
   "final-fixer": "b7f404e3e513c913",
   "findings-fixer": "5fa785746aa105b5",
   investigator: "65a4f827b4e260f6",
@@ -107,9 +107,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "965478f987691105",
-  "Asana project": "b6545de0f70752af",
-  "Asana parent task": "57184fd48323c8fb",
+  "GitHub Issues": "a9b5c7951d709d0f",
+  "Asana project": "73cfba2f4220141f",
+  "Asana parent task": "f27968d360ec9e5a",
 };
 
 test("Every message stays the same for each kind of task list", () => {

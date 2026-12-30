@@ -89,6 +89,7 @@ function Asked(props: Props) {
         {...{ run, source, change, changed, write }}
         draft={written[0]}
         seeFinding={see("comments")}
+        seeProof={see("proof")}
       />
     );
   if (state.kind === "stopped") return <Stopped {...props} />;

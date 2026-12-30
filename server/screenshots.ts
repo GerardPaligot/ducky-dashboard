@@ -1,22 +1,29 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { endOf, launchesOn } from "../shared/launches.ts";
+import { lastCheck } from "../shared/final.ts";
+import { endOf } from "../shared/launches.ts";
 import { pullAt, repositoryOf } from "../shared/links.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import {
   type Screenshot,
   type ScreenshotPair,
   type Screenshots,
+  type Video,
 } from "../shared/schema/screenshots.ts";
 import {
   imageLimit,
+  imagesKey,
+  mostKeptPairs,
   mostPairs,
   screenshotDays,
   screenshotFolder,
   screenshotPath,
+  titleOf,
+  videoLimit,
 } from "../shared/screenshots.ts";
 import { testsProduct } from "../shared/testing.ts";
 import { imageIn } from "./images.ts";
@@ -24,8 +31,13 @@ import { unsureTools } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { codeOf, readReal, type Wrong } from "./real-files.ts";
 import { type Services } from "./services.ts";
-import { type Kept, type Stored } from "./storage/screenshots.ts";
+import {
+  type Kept,
+  type KeptVideo,
+  type Stored,
+} from "./storage/screenshots.ts";
 import { type Stores } from "./storage/index.ts";
+import { videoIn } from "./videos.ts";
 import { alone } from "./worktrees.ts";
 
 const kept = screenshotDays * 86_400_000;
@@ -40,11 +52,7 @@ type Side = (typeof sides)[number];
 const named =
   /^(?<order>\d{1,2})-(?<title>.+)-(?<size>wide|phone)-(?<side>before|after)\.(?:png|jpe?g)$/iu;
 
-// "recipe-list" becomes "Recipe list".
-function titleOf(name: string) {
-  const words = name.replace(/[-_\s\p{Cc}]+/gu, " ").trim();
-  return words.slice(0, 1).toUpperCase() + words.slice(1, 80) || "Screen";
-}
+const filmed = /^\d{1,2}-(?<title>.+)\.(?:mp4|webm)$/iu;
 
 type Files = {
   order: number;
@@ -89,14 +97,18 @@ export function pairsOf(names: string[]) {
   return { pairs: joined, others };
 }
 
-const wrongs: Record<Wrong, string> = {
+const megabytes = (limit: number) => `is larger than ${limit / 1024 / 1024} MB`;
+
+const wrongs: Record<Exclude<Wrong, "large">, string> = {
   "folder-link": "is in a folder that is a link",
   link: "is a link, and Ducky opens only a real file",
   missing: "is gone",
   "not-file": "is not a file",
-  large: `is larger than ${imageLimit / 1024 / 1024} MB`,
   unreadable: "could not be read",
 };
+
+const wrongOf = (wrong: Wrong, limit: number) =>
+  wrong === "large" ? megabytes(limit) : wrongs[wrong];
 
 const plural = (count: number, one: string, more: string) =>
   `${count} ${count === 1 ? one : more}`;
@@ -145,7 +157,7 @@ async function readPairs(worktree: string, names: string[]) {
       join(screenshotFolder, basename(name)),
       imageLimit,
     );
-    if ("wrong" in file) return wrongs[file.wrong];
+    if ("wrong" in file) return wrongOf(file.wrong, imageLimit);
     const image = imageIn(file.bytes);
     if (!image) return "is not a whole PNG or JPEG image of a usual size";
     const { type, width, height } = image;
@@ -178,13 +190,64 @@ async function readPairs(worktree: string, names: string[]) {
   return { pairs: shown, note: note || undefined, images };
 }
 
+// The first video of a test, and why Ducky left it or another one out.
+async function readVideo(
+  worktree: string,
+  names: string[],
+  of: Pick<Video, "commit" | "from">,
+): Promise<{ video?: Video; kept?: KeptVideo; note?: string }> {
+  const [name] = names.toSorted(
+    (a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b),
+  );
+  if (!name) return {};
+  const more =
+    names.length > 1
+      ? `The test has ${names.length} videos. Ducky keeps the first one.`
+      : undefined;
+  const file = await readReal(
+    ...([worktree, screenshotFolder] as const),
+    join(screenshotFolder, basename(name)),
+    videoLimit,
+  );
+  const found =
+    "wrong" in file ? wrongOf(file.wrong, videoLimit) : videoIn(file.bytes);
+  if (typeof found === "string" || "wrong" in file)
+    return { note: [`The video ${found}.`, more].filter(Boolean).join(" ") };
+  return {
+    video: {
+      ...{ ...found, ...of, src: screenshotPath + randomUUID() },
+      title: titleOf(filmed.exec(name)!.groups!.title),
+    },
+    kept: { type: found.type, content: file.bytes },
+    note: more,
+  };
+}
+
+const hasImage = (pair: ScreenshotPair) => !!(pair.before || pair.after);
+
+const ofRun = (url: string) =>
+  url.startsWith("run:") ? url.slice("run:".length) : undefined;
+
 // Copies the images that the agents of the tests leave in their worktrees, so that they
 // stay when a worktree goes.
 export function createScreenshots(
   { readOutcomes }: Pick<Services, "readOutcomes">,
-  { projects, screenshots }: Pick<Stores, "projects" | "screenshots">,
+  {
+    projects,
+    screenshots,
+    workflows,
+  }: Pick<Stores, "projects" | "screenshots" | "workflows">,
 ) {
   let cleaned = 0;
+
+  // Whether a final check asked for this launch. It only adds what was missing.
+  const isAsked = ({ requestId, workflow }: Assignment) =>
+    !!workflow &&
+    !!workflows
+      .run(workflow)
+      ?.checks?.some((c) =>
+        c.events.some((e) => e.kind === "sent" && e.requestId === requestId),
+      );
 
   // Whether the launch left something new, or what is stored already.
   async function take(url: string, launch: Assignment, known?: Stored) {
@@ -195,27 +258,85 @@ export function createScreenshots(
     const { version } = found;
     if (known?.requestId === requestId && known.version === version)
       return true;
-    const { images, ...rest } =
-      "link" in found
-        ? {
-            images: new Map<string, Kept>(),
-            pairs: [],
-            note: `The folder ${screenshotFolder} is a link, and Ducky opens only a real one.`,
-          }
-        : await readPairs(workspaceId!, found.names);
-    if (!images.size && known?.record.pairs.some((p) => p.before || p.after)) {
-      const note = `A later test left no image that Ducky can show. ${rest.note ?? ""}`;
-      const record = { ...known.record, note: note.trim() };
+    const of = { from: requestId, commit: revision! };
+    const isVideo = (name: string) => filmed.test(name);
+    const isLink = "link" in found;
+    const { images, ...rest } = isLink
+      ? {
+          images: new Map<string, Kept>(),
+          pairs: [],
+          note: `The folder ${screenshotFolder} is a link, and Ducky opens only a real one.`,
+        }
+      : await readPairs(
+          workspaceId!,
+          found.names.filter((name) => !isVideo(name)),
+        );
+    const film = isLink
+      ? {}
+      : await readVideo(workspaceId!, found.names.filter(isVideo), of);
+    const note = [rest.note, film.note].filter(Boolean).join(" ") || undefined;
+    const before = known?.record;
+    if (
+      !images.size &&
+      !film.video &&
+      (before?.video || before?.pairs.some(hasImage))
+    ) {
+      const why = `A later test left no image that Ducky can show. ${note ?? ""}`;
+      const record = { ...before, note: why.trim() };
       screenshots.update({ requestId, version, record });
       return true;
     }
+    // What stays says which test took it.
+    const earlier = (before?.pairs.some(hasImage) ? before.pairs : []).map(
+      (pair) => ({
+        ...{ from: known!.requestId, commit: before!.commit },
+        ...pair,
+      }),
+    );
+    const pairs = rest.pairs.map((pair) => ({ ...pair, ...of }));
+    const isNew = (pair: ScreenshotPair) =>
+      pairs.some((p) => p.title === pair.title && p.size === pair.size);
     const record: Screenshots = {
-      ...{ url, commit: revision!, outdated: false },
+      ...{ url, outdated: false, note },
+      // With only a new video, the images are still about their commit.
+      commit: images.size || !earlier.length ? revision! : before!.commit,
       takenAt: new Date().toISOString(),
-      ...rest,
+      pairs: images.size
+        ? [
+            ...pairs,
+            ...(isAsked(launch) ? earlier.filter((p) => !isNew(p)) : []),
+          ].slice(0, mostKeptPairs)
+        : earlier.length
+          ? earlier
+          : pairs,
+      video: film.video ?? before?.video,
     };
-    screenshots.save({ requestId, version, record }, images);
+    const videos = new Map(
+      film.video && film.kept
+        ? [[film.video.src.split("/").at(-1)!, film.kept]]
+        : [],
+    );
+    screenshots.save({ requestId, version, record }, images, videos);
     return true;
+  }
+
+  // Where the images of a test go. Undefined for a test of no known work.
+  function keyFor({ prNumber, projectId, workflow }: Assignment) {
+    const run = workflow ? workflows.run(workflow) : undefined;
+    if (run?.next.local) return imagesKey(run);
+    const project = projects.list().find((p) => p.id === projectId);
+    return project && prNumber
+      ? pullAt(project.repository, prNumber)
+      : undefined;
+  }
+
+  // The images from before a pull request go with it once it is open.
+  function moveAll() {
+    for (const { record } of screenshots.all()) {
+      const id = ofRun(record.url);
+      const pull = id && workflows.run(id)?.pull;
+      if (pull) screenshots.move(record.url, pull.url);
+    }
   }
 
   // The latest test that left images counts, once its agent ended.
@@ -230,20 +351,25 @@ export function createScreenshots(
       const tests = work.assignments.filter((a) => testsProduct(a.profile));
       const recent = tests.filter(
         (a) =>
-          a.prNumber &&
           a.revision &&
           a.workspaceId &&
           a.status === "started" &&
           // Older images are deleted, and must not come back.
           Date.now() - Date.parse(a.createdAt) < kept,
       );
-      const pulls = new Map(
-        recent.flatMap(({ prNumber, projectId }) => {
-          const project = work.projects.find((p) => p.id === projectId);
-          if (!project) return [];
-          const url = pullAt(project.repository, prNumber!);
-          return [[url.toLowerCase(), { url, number: prNumber! }] as const];
-        }),
+      moveAll();
+      const groups = Map.groupBy(
+        recent
+          .flatMap((launch) => {
+            const url = keyFor(launch);
+            return url ? [{ launch, url }] : [];
+          })
+          // The latest first.
+          .sort(
+            (a, b) =>
+              Date.parse(b.launch.createdAt) - Date.parse(a.launch.createdAt),
+          ),
+        ({ url }) => url.toLowerCase(),
       );
       // The folder then belongs to that later test, also while it works.
       const isReused = (launch: Assignment) =>
@@ -252,15 +378,12 @@ export function createScreenshots(
             a.workspaceId === launch.workspaceId &&
             Date.parse(a.createdAt) > Date.parse(launch.createdAt),
         );
-      for (const pull of pulls.values()) {
-        const known = screenshots.of(pull.url);
-        for (const launch of launchesOn(pull, ["tester"], {
-          ...work,
-          assignments: recent,
-        })) {
+      for (const [key, group] of groups) {
+        const known = screenshots.of(key);
+        for (const { launch, url } of group) {
           if (endOf(launch, work) !== undefined && !isReused(launch)) {
-            // One folder that cannot be read must not hold back the other pull requests.
-            const taken = await take(pull.url, launch, known).catch(() => {
+            // One folder that cannot be read must not hold back the other work.
+            const taken = await take(url, launch, known).catch(() => {
               process.stderr.write(
                 "Ducky could not copy the images of a test.\n",
               );
@@ -274,10 +397,35 @@ export function createScreenshots(
       }
     });
 
-  const hasProject = (url: string) =>
-    projects
+  const runAt = (url: string): Run | undefined => {
+    const id = ofRun(url);
+    return id ? workflows.run(id) : undefined;
+  };
+
+  // The repository that a group is about. Undefined for a workflow without its project.
+  const homeOf = (url: string) => {
+    if (!ofRun(url)) return repositoryOf(url);
+    const run = runAt(url);
+    return projects
       .list()
-      .some((p) => p.repository.toLowerCase() === repositoryOf(url));
+      .find((p) => p.id === run?.projectId)
+      ?.repository.toLowerCase();
+  };
+
+  const hasProject = (url: string) => {
+    const home = homeOf(url);
+    return (
+      !!home && projects.list().some((p) => p.repository.toLowerCase() === home)
+    );
+  };
+
+  // The last commit of the work that Ducky knows.
+  const headOf = (url: string, prs: Pick<PR, "url" | "headRefOid">[]) => {
+    const run = runAt(url);
+    return run
+      ? (lastCheck(run)?.head ?? run.local?.end?.commit ?? run.local?.commit)
+      : prs.find((p) => p.url.toLowerCase() === url.toLowerCase())?.headRefOid;
+  };
 
   return {
     collect,
@@ -292,10 +440,8 @@ export function createScreenshots(
       const here = new Set(visible.map((p) => p.repository.toLowerCase()));
       return screenshots.all().flatMap((group) => {
         const { record } = group;
-        if (!here.has(repositoryOf(record.url)!)) return [];
-        const head = prs.find(
-          (p) => p.url.toLowerCase() === record.url.toLowerCase(),
-        )?.headRefOid;
+        if (!here.has(homeOf(record.url) ?? "")) return [];
+        const head = headOf(record.url, prs);
         // Once it ended, the last answer stays.
         const outdated = head ? head !== record.commit : record.outdated;
         if (outdated !== record.outdated)
@@ -306,6 +452,11 @@ export function createScreenshots(
     // An image of a project that is in Ducky.
     image(id: string): Kept | undefined {
       const found = screenshots.image(id);
+      return found && hasProject(found.url) ? found : undefined;
+    },
+    // Its video. A final check cannot open one.
+    video(id: string): KeptVideo | undefined {
+      const found = screenshots.video(id);
       return found && hasProject(found.url) ? found : undefined;
     },
     // Deletes what is no longer needed. Only a sure answer of the code service counts.
@@ -320,6 +471,10 @@ export function createScreenshots(
         old.map(async ({ record: { url } }) => {
           // The project left Ducky or its repository has another name. Nothing shows them.
           if (!hasProject(url)) return screenshots.remove(url);
+          if (ofRun(url)) {
+            if (runAt(url)!.dismissed) screenshots.remove(url);
+            return;
+          }
           const number = Number(url.split("/").at(-1));
           const [pull] = await readOutcomes(
             repositoryOf(url)!,

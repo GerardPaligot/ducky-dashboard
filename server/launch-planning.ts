@@ -10,6 +10,7 @@ import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import { jobOf } from "./launch-request.ts";
 import { type Catalog, type Source } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -56,6 +57,8 @@ export type Planning = {
     requestId: string,
     prompt: string,
     profile: ProfileId,
+    // Its workflow has no record yet.
+    work: Pick<Run, "lessons" | "repair">,
   ) => string;
   // The commit of the base branch, for a fix of conflicts.
   baseRevision?: string;
