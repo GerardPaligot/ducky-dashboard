@@ -26,6 +26,12 @@ export const waitsForText = (task: Task, overview: Snapshot) =>
   !!overview.outside &&
   ["unread", "changed"].includes(outsideOf(task, overview) ?? "");
 
+// The same for the form. An agent at work goes on with the text that the owner confirmed.
+export const waitsInForm = (task: Task, overview: Snapshot, reuse: boolean) => {
+  const text = outsideOf(task, overview);
+  return text === "unread" || (text === "changed" && !reuse);
+};
+
 // Why no new agent starts.
 export const waitsBecause = (changed: boolean) =>
   changed

@@ -19,7 +19,7 @@ import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { type Choices } from "../lib/launch.ts";
 import { designerOf, initialInstructions } from "../lib/new-agent.ts";
-import { outsideOf } from "../lib/outside.ts";
+import { waitsInForm } from "../lib/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
@@ -400,9 +400,7 @@ export function NewAgent(props: AgentProps) {
         { name: chosen.name ?? "the bot", orchestrator },
       )
     : design.conflictWith(chosen.name ?? "the builder", choice);
-  const text = target && outsideOf(target, overview);
-  // An agent at work goes on with the text that the owner confirmed.
-  const unconfirmed = text === "unread" || (text === "changed" && !reuse);
+  const unconfirmed = target && waitsInForm(target, overview, reuse);
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
