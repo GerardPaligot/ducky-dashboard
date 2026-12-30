@@ -1,5 +1,5 @@
 import { onRun } from "../lib/clicking.ts";
-import { ActButton } from "./ui.tsx";
+import { ActButton, Reason } from "./ui.tsx";
 import { DoneButton } from "./FinishedWork.tsx";
 import { Check, CirclePause, CircleX, Play, Square, X } from "lucide-react";
 import { type ComponentProps } from "react";
@@ -239,7 +239,7 @@ type Change = ReturnType<typeof useWorkflowChange>;
 
 // Ends the workflow, or takes it out of what needs the owner.
 export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
-  const { act, busy } = change;
+  const { act, off } = change;
   const { done, stays } = run.local ?? {};
   const watched = [
     ...(stays ? ["its merge"] : []),
@@ -260,27 +260,27 @@ export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
       )}
       {canStop(run) && (
         <div>
-          <button
+          <ActButton
             className="secondary"
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "stop", id: run.id })}
           >
             <Square />
             Stop the workflow
-          </button>
+          </ActButton>
           <small>{stopNote(run)}</small>
         </div>
       )}
       {needsLook(run) && (
         <div>
-          <button
+          <ActButton
             className="secondary"
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "dismiss", id: run.id })}
           >
             <X />
             Dismiss
-          </button>
+          </ActButton>
           <small>
             It leaves Needs you.
             {canStop(run) &&
@@ -288,6 +288,7 @@ export function EndRun({ run, change }: { run: ShownRun; change: Change }) {
           </small>
         </div>
       )}
+      {(canStop(run) || needsLook(run)) && <Reason>{off}</Reason>}
     </>
   );
 }
@@ -376,18 +377,19 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
               {nothing && <small>{nothing.detail}</small>}
               {reason && <small>{left ? reason : `Skipped: ${reason}`}</small>}
               {reason && requestId && canReview(run) && (
-                <button
+                <ActButton
                   className="secondary"
                   aria-label={"Start it anyway: " + (nameOf(by) ?? "reviewer")}
-                  disabled={change.busy || !!off}
-                  title={off}
+                  disabled={!!off}
+                  off={change.off}
+                  title={off ?? change.off}
                   onClick={() =>
                     change.act({ type: "review", id: run.id, requestId })
                   }
                 >
                   <Play />
                   Start it anyway
-                </button>
+                </ActButton>
               )}
               {id === "final" && run.byYou && (
                 <small>You merge this one yourself.</small>

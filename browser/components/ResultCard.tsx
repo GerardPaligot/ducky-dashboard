@@ -42,7 +42,7 @@ import { EvaluationLines, EvaluationProofs } from "./Evaluation.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { GoesOn } from "./Quotas.tsx";
-import { Reason } from "./ui.tsx";
+import { Reason, ActButton } from "./ui.tsx";
 
 type Change = ReturnType<typeof useResultChange>;
 
@@ -72,7 +72,7 @@ const dayOf = (day: string) =>
 // What the owner can do with the end of a task that needs no pull request.
 export function ResultCard({
   completion,
-  change: { act, busy },
+  change: { act, off },
   source,
   subject,
   write: writeTo,
@@ -228,14 +228,14 @@ export function ResultCard({
       )}
       <div className="now-buttons">
         {can.resume && (
-          <button
+          <ActButton
             className={main("resume")}
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "resume", id, at })}
           >
             <RotateCcw />
             Resume
-          </button>
+          </ActButton>
         )}
         {can.start && (
           <button
@@ -253,9 +253,10 @@ export function ResultCard({
           </button>
         )}
         {can.send && (field === "send" || !can.resume) && (
-          <button
+          <ActButton
             className={main("send")}
-            disabled={busy || (field === "send" && !text)}
+            disabled={field === "send" && !text}
+            off={off}
             onClick={() =>
               field === "send"
                 ? act({ type: "send", id, at, text })
@@ -264,12 +265,12 @@ export function ResultCard({
           >
             <Send />
             {field === "send" ? "Send to the agent" : "Ask for more"}
-          </button>
+          </ActButton>
         )}
         {can.complete && (
-          <button
+          <ActButton
             className={main("comment")}
-            disabled={busy}
+            off={off}
             onClick={() =>
               field === "comment"
                 ? act({ type: "complete", id, at, comment: comment.trim() })
@@ -278,7 +279,7 @@ export function ResultCard({
           >
             <Check />
             Complete the task
-          </button>
+          </ActButton>
         )}
         {can.done && (
           <WrittenDone
@@ -292,13 +293,13 @@ export function ResultCard({
           </a>
         )}
         {can.leave && (
-          <button
+          <ActButton
             className={main("leave")}
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "leave", id, at })}
           >
             Leave it open
-          </button>
+          </ActButton>
         )}
         {toRead && (
           <button
@@ -309,16 +310,17 @@ export function ResultCard({
           </button>
         )}
         {can.stop && (
-          <button
+          <ActButton
             className="secondary"
-            disabled={busy}
+            off={off}
             onClick={() => act({ type: "stop", id, at })}
           >
             <Square />
             Stop
-          </button>
+          </ActButton>
         )}
       </div>
+      <Reason>{off}</Reason>
       {can.start && <Reason projectId={projectId}>{problem}</Reason>}
     </>
   );

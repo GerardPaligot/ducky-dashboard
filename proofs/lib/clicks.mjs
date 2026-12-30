@@ -21,8 +21,9 @@ export const missed = (page) => page.locator(".click-notice");
 export const noteIn = (area) => area.locator(".click-note");
 
 // Shows the form of that action again. This sends nothing.
-export const tryAgain = (area) =>
-  area.getByRole("button", { name: /^Try again: / }).click();
+export const tryAgainIn = (area) =>
+  area.getByRole("button", { name: /^Try again: / });
+export const tryAgain = (area) => tryAgainIn(area).click();
 
 // The page shows an action just before it sends it, so a proof that reads the request waits.
 export async function sends(page, path, act) {

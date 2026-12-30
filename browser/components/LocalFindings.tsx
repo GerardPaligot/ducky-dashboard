@@ -18,7 +18,7 @@ import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Improvements } from "./Improvements.tsx";
 import { Kind, PartOf, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
-import { Status } from "./ui.tsx";
+import { Status, ActButton } from "./ui.tsx";
 
 type Change = ReturnType<typeof useWorkflowChange>;
 
@@ -188,7 +188,7 @@ function stateOf({ answer, replacedAt, secret }: LocalFinding) {
 function Finding({
   finding,
   runId,
-  change: { act, busy },
+  change: { act, off },
 }: {
   finding: LocalFinding;
   runId: string;
@@ -236,16 +236,16 @@ function Finding({
               This finding is about a secret in a commit. It stays open after
               the fix, until you replace the secret where it is used.
             </p>
-            <button
+            <ActButton
               className="secondary"
               aria-label={
                 "I replaced the secret" + (place ? ` in ${place}` : "")
               }
-              disabled={busy}
+              off={off}
               onClick={() => act({ type: "replaced", id: runId, finding: id })}
             >
               <KeyRound />I replaced the secret
-            </button>
+            </ActButton>
           </>
         ))}
     </li>

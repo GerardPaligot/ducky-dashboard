@@ -1,4 +1,4 @@
-import { Reason } from "./ui.tsx";
+import { Reason, ActButton } from "./ui.tsx";
 import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { Check as Done, Copy, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -57,7 +57,7 @@ const Decisions = ({ decisions = [] }: { decisions?: string[] }) =>
 // What only the owner can check, once the work is merged.
 export function ToTry({
   run,
-  change: { act, busy },
+  change: { act, off },
 }: {
   run: ShownRun;
   change: ReturnType<typeof useWorkflowChange>;
@@ -67,16 +67,17 @@ export function ToTry({
     <section aria-label="To try yourself">
       <h4>To try yourself</h4>
       <p>{text}</p>
-      <button
+      <ActButton
         className="primary"
-        disabled={busy}
+        off={off}
         onClick={() =>
           act({ type: "tried", id: run.id, check: lastCheck(run)!.requestId })
         }
       >
         <Done />
         Mark as done
-      </button>
+      </ActButton>
+      <Reason>{off}</Reason>
     </section>
   ) : null;
 }
@@ -331,7 +332,7 @@ export function FinalAnswer({
   // It is not the last answer any more, and a merge would take the new commit.
   changed: boolean;
 }) {
-  const { act, busy } = change;
+  const { act, off: busy } = change;
   const { data, pulls } = useDucky();
   const off = offIn(run.projectId, data);
   const stays = !!run.local?.stays;
@@ -382,21 +383,23 @@ export function FinalAnswer({
       )
     ),
     send: (
-      <button
+      <ActButton
         key="send"
         className={look("send")}
-        disabled={busy || !words}
+        disabled={!words}
+        off={busy}
         onClick={() => act({ type: "reply", id, check, text: words })}
       >
         <Send />
         Send to the author
-      </button>
+      </ActButton>
     ),
     check: (
-      <button
+      <ActButton
         key="check"
         className={look("check")}
-        disabled={busy || !!off}
+        disabled={!!off}
+        off={busy}
         onClick={() =>
           act({
             ...{ type: "recheck", id, check },
@@ -406,7 +409,7 @@ export function FinalAnswer({
       >
         <RotateCcw />
         New final check
-      </button>
+      </ActButton>
     ),
   };
   const field = (

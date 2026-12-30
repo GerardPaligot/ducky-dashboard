@@ -10,7 +10,10 @@ import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { stageOf } from "./stage.ts";
-import { busyTasks, queue, taskNote } from "./work.ts";
+import { busyTasks, key, prEntry, splitQueue, taskNote } from "./work.ts";
+
+Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
+const { onLaunch, pullOf } = await import("./clicking.ts");
 
 const id = "00000000-0000-4000-8000-000000000001";
 const at = "2026-01-02T12:00:00.000Z";
@@ -83,10 +86,25 @@ test("a task whose start was clicked is not free to start", () => {
 });
 
 test("a work with a click leaves what needs the owner, and returns without it", () => {
-  const keys = (view: Snapshot, clicked?: boolean) =>
-    queue(view, view, clicked).map((i) => i.entry.kind);
+  const keys = (view: Snapshot, part: "needs" | "clicked" = "needs") =>
+    splitQueue(view)[part].map((i) => i.entry.kind);
   const clicked = { ...stopped, clicks: [click("Workflow:" + id, "Task:42")] };
   assert.equal(keys(stopped).length, 1);
   assert.deepEqual(keys(clicked), []);
-  assert.deepEqual(keys(clicked, true), keys(stopped));
+  assert.deepEqual(keys(clicked, "clicked"), keys(stopped));
+});
+
+test("a start on a pull request names the one of its own repository", () => {
+  const pull = (repository: string) => ({
+    ...{ number: 7, title: repository, review: "pending", draft: false },
+    url: `https://github.com/${repository}/pull/7`,
+  });
+  const view = {
+    ...page,
+    prs: [pull("example/other"), pull("example/tools")],
+  } as unknown as Snapshot;
+  const at = [{ prNumber: 7 }, "example/tools", view] as const;
+  assert.equal(pullOf(...at)?.title, "example/tools");
+  assert.deepEqual(onLaunch(...at), [key(prEntry(pullOf(...at)!))]);
+  assert.equal(pullOf({ prNumber: 7 }, "example/third", view), undefined);
 });

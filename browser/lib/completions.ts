@@ -1,6 +1,7 @@
 import { type CompletionRequest } from "../../shared/schema/completions.ts";
 import { onResult, useClick, useOff } from "./clicking.ts";
 import { useDucky } from "./ducky.ts";
+import { resultEntry } from "./work.ts";
 
 const notices: Record<CompletionRequest["type"], string> = {
   complete: "Ducky completes the task soon",
@@ -32,6 +33,7 @@ export function useResultChange({
         ...{ kind: "result", request },
         title: completion?.title ?? "Result",
         on: completion ? onResult(completion) : on,
+        place: completion && { entry: resultEntry(completion) },
         said: () => notices[request.type],
       });
       if (accepted) done?.();

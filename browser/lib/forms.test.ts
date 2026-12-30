@@ -120,6 +120,31 @@ test("a form whose action happened before a reload is empty", async () => {
   }
 });
 
+test("a start that still runs after a reload keeps its ID, so that it cannot start twice", async () => {
+  const from = await reloaded(3);
+  const first = open("pending");
+  first.write("Look at the names.");
+  const next = open("pending", recorded(first.requestId, "pending"), { from });
+  assert.equal(next.requestId, first.requestId);
+  assert.equal(next.text, "Look at the names.");
+  // It failed since, and Ducky refuses its ID for ever.
+  const failed = open("pending", recorded(first.requestId, "failed"), { from });
+  assert.notEqual(failed.requestId, first.requestId);
+});
+
+test("a cancel keeps the form and its ID while its start is not confirmed", () => {
+  const first = open("cancel");
+  first.write("Look at the names.");
+  const known = recorded(first.requestId, "uncertain");
+  open("cancel", known, { isUnsure: true });
+  forms.closeForm("cancel", true);
+  const again = open("cancel", known, { isUnsure: true });
+  assert.equal(again.requestId, first.requestId);
+  assert.equal(again.text, "Look at the names.");
+  forms.closeForm("cancel", false);
+  assert.equal(open("cancel").text, "");
+});
+
 test("a start that Ducky could not confirm gets a new ID, unless only the old one can tell", () => {
   for (const status of ["uncertain", "failed"] as const) {
     const first = open(status);

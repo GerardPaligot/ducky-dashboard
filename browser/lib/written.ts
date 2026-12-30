@@ -6,6 +6,7 @@ import { toTask } from "../../shared/written.ts";
 import { onDesign, onResult, onRun, useClick, useOff } from "./clicking.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
+import { taskEntry } from "./work.ts";
 
 // Ends a piece of work that the owner wrote in Ducky.
 export function useWrittenDone(id: string) {
@@ -20,14 +21,14 @@ export function useWrittenDone(id: string) {
     ...(data.completions ?? []).filter(isOwn).flatMap(onResult),
   ];
   const off = useOff(on);
+  const task = [...shown.tasks, ...data.tasks].find((t) => t.id === id);
   return {
     off,
     done: () =>
       act({
         ...{ kind: "written", request: { id }, on },
-        title:
-          [...shown.tasks, ...data.tasks].find((t) => t.id === id)?.title ??
-          "Work",
+        title: task?.title ?? "Work",
+        place: task && { entry: taskEntry(task) },
         said: () => "Marked as done",
       }),
   };

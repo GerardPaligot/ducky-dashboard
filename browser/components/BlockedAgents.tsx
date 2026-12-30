@@ -17,6 +17,7 @@ import { ago } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";
+import { ActButton, Reason } from "./ui.tsx";
 
 type Work = { design?: ShownDesign; run?: ShownRun };
 
@@ -114,7 +115,7 @@ function Blocked({
 export function AgentAnswer({
   id,
   asking: { asks, block },
-  change: { act, busy },
+  change: { act, off },
   written,
   write,
 }: {
@@ -160,7 +161,7 @@ export function AgentAnswer({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy)
+        if (ready && !off)
           act({ type: "answer", id, block: block.id, answers: words });
       }}
     >
@@ -225,13 +226,19 @@ export function AgentAnswer({
         </details>
       )}
       <div className="now-buttons">
-        <button className="primary" disabled={busy || !ready}>
+        <ActButton
+          className="primary"
+          type="submit"
+          disabled={!ready}
+          off={off}
+        >
           <Send />
           {own.length > 1 && !isEdited
             ? "Send all the recommendations"
             : "Send to the agent"}
-        </button>
+        </ActButton>
       </div>
+      <Reason>{off}</Reason>
     </form>
   );
 }

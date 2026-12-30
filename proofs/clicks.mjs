@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { workId } from "../services/none/index.ts";
 import { bot } from "./lib/bots.mjs";
-import { missed, noteIn, said, tryAgain } from "./lib/clicks.mjs";
+import { missed, noteIn, said, tryAgain, tryAgainIn } from "./lib/clicks.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -85,6 +85,8 @@ const merges = proveDemo(async (demo) => {
     const songs = row("#71");
     await merge("songs #71");
     await noteIn(map).getByText("The merge failed").waitFor();
+    await noteIn(map).getByText("This pull request changed.").waitFor();
+    await button("Close: songs #71").waitFor();
     // Its row has the note, so nothing else says it.
     assert.equal(await missed(page).count(), 0);
     await button("Merge songs #71").waitFor();
@@ -245,18 +247,18 @@ const words = prove(async (proof) => {
     // The approval.
     await goTo(page, project + "/tasks");
     await enter(card.getByRole("button", { name: "Approve", exact: true }));
-    await card.getByText("Approving…").waitFor();
+    await card.getByText("Approving…", { exact: true }).waitFor();
     await focused(page);
     assert(await fits(map));
     await shot("approving-" + size);
     await waits("Plan with 1 step", 0);
     await goTo(page, project + "/tasks");
-    await card.getByText("Approving…").waitFor();
+    await card.getByText("Approving…", { exact: true }).waitFor();
     // An answer from before it does not bring the old state back.
     const reread = page.waitForResponse("**/api/snapshot");
     await page.clock.runFor(16_000);
     await reread;
-    await card.getByText("Approving…").waitFor();
+    await card.getByText("Approving…", { exact: true }).waitFor();
     plan.state = { kind: "running", at: new Date().toISOString() };
     await server.answer(ok);
     await said(page, "Plan approved. Ducky starts its steps.");
@@ -267,7 +269,7 @@ const words = prove(async (proof) => {
     await waits(work.title, places);
     await goTo(page, `${project}/tasks/${encodeURIComponent(work.id)}`);
     await enter(now.getByRole("button", { name: "Done", exact: true }));
-    await now.getByText("Finishing…").first().waitFor();
+    await now.getByText("Finishing…", { exact: true }).first().waitFor();
     await focused(page);
     assert(await fits(dialog));
     await shot("finishing-" + size);
@@ -304,7 +306,7 @@ const tabs = prove(async ({ page, base }) => {
     [first, second].map((tab) => approve(tab).dispatchEvent("click")),
   );
   for (const tab of [first, second])
-    await cardOf(tab).getByText("Approving…").waitFor();
+    await cardOf(tab).getByText("Approving…", { exact: true }).waitFor();
   assert.equal(posts.length, 1);
   plan.state = { kind: "running", at: new Date().toISOString() };
   await answer(ok);
@@ -316,7 +318,7 @@ const tabs = prove(async ({ page, base }) => {
 
 // What goes wrong: a refusal after a reload, and no answer.
 const failures = prove(async (proof) => {
-  const { page, base, map, dialog, button, shot } = proof;
+  const { page, base, map, dialog, button, shot, now } = proof;
   const server = await serverOf(page);
   const { posts, projectId } = server;
   await page.goto(`${base}/#projects/${projectId}/tasks`);
@@ -328,7 +330,7 @@ const failures = prove(async (proof) => {
   await card.getByRole("button", { name: "Refuse", exact: true }).click();
   await field.fill(reason);
   await button("Refuse plan").click();
-  await card.getByText("Refusing…").waitFor();
+  await card.getByText("Refusing…", { exact: true }).waitFor();
   await page.reload();
   await card.getByRole("button", { name: "Refuse", exact: true }).click();
   assert.equal(await field.inputValue(), reason);
@@ -344,9 +346,25 @@ const failures = prove(async (proof) => {
   await button("Cancel").click();
   await button("Close: Plan with 1 step").click();
 
+  // Done has no form, so a notice on another page leads back to its button.
+  const { title } = server.work;
+  const back = `projects/${projectId}/tasks`;
+  await goTo(page, `${back}/${encodeURIComponent(server.work.id)}`);
+  await now.getByRole("button", { name: "Done", exact: true }).click();
+  await server.answer(refuse("This work changed."));
+  await noteIn(now).getByText("This work changed.").waitFor();
+  assert.equal(await tryAgainIn(now).count(), 0);
+  await goTo(page, "devices");
+  await missed(page).getByText("This work changed.").waitFor();
+  await tryAgain(page);
+  await now.getByRole("button", { name: "Done", exact: true }).waitFor();
+  await button("Close: " + title).click();
+  await goTo(page, back);
+  await card.waitFor();
+
   // Nobody answers. Only the state that Ducky knows then can say what happened.
   await card.getByRole("button", { name: "Approve", exact: true }).click();
-  await card.getByText("Approving…").waitFor();
+  await card.getByText("Approving…", { exact: true }).waitFor();
   const held = Promise.withResolvers();
   let holds = true;
   await page.route("**/api/snapshot*", async (route) => {
@@ -354,14 +372,154 @@ const failures = prove(async (proof) => {
     return route.fallback();
   });
   await page.clock.runFor(121_000);
-  await card.getByText("Checking…").waitFor();
+  await card.getByText("Checking…", { exact: true }).waitFor();
   await shot("checking");
   holds = false;
   held.resolve();
   await noteIn(card).getByText("Not confirmed", { exact: true }).waitFor();
   await card.getByRole("button", { name: "Approve", exact: true }).waitFor();
   await shot("unsure");
-  assert.equal(posts.length, 3);
+  assert.equal(posts.length, 4);
 });
 
-await Promise.all([merges, ends, words, tabs, failures]);
+// What a page hears from another tab of its browser, whose action does not end.
+const tell = (page, ...clicks) =>
+  page.evaluate((clicks) => {
+    const line = new BroadcastChannel("ducky.live.clicks");
+    for (const click of clicks) {
+      navigator.locks.request(
+        "ducky." + click.on[0],
+        () => new Promise(() => {}),
+      );
+      line.postMessage({ type: "click", click });
+    }
+  }, clicks);
+
+// A start in each list, and a removal and new checks on their card.
+const places = prove(async (proof) => {
+  const { page, base, map, shot, fits } = proof;
+  const { synthetic, scoped, projectId } = await answerProject(page);
+  const nothing = { tasks: [], unchecked: 0 };
+  const task = {
+    ...{ id: "777", title: "Free task", url: "", openSubtasks: 0 },
+    relations: { blockedBy: nothing, blocking: nothing },
+  };
+  const commit = "a".repeat(40);
+  const url = "https://github.com/example/android/commit/" + commit;
+  const health = {
+    ...{ repository: "example/android", branch: "trunk", commit, url },
+    readAt: new Date().toISOString(),
+    state: {
+      ...{ kind: "untested", rerun: true },
+      since: { commit, at: new Date().toISOString(), title: "Sample", url },
+    },
+  };
+  for (const data of [synthetic, scoped]) {
+    Object.assign(data, { errors: {}, health: [health] });
+    data.tasks = [...data.tasks, { ...task, projectId }];
+  }
+  await page.goto(base + "/#projects/" + projectId);
+  const free = map.getByRole("region", { name: "Ready to start" });
+  await free.getByText(task.title).waitFor();
+  const click = (kind, on, title, more) => ({
+    ...{ id: crypto.randomUUID(), kind, on, title, off: [], phase: "doing" },
+    ...{ request: {}, ...more },
+  });
+  await tell(
+    page,
+    click("launch", ["Task:777"], task.title, {
+      start: {
+        ...{ title: task.title, projectId, taskId: "777" },
+        ...{ orchestrator: "paseo", provider: "codex" },
+      },
+    }),
+    click("rerun", ["Main:example/android"], "Checks"),
+    click("removeProject", ["Project:p1"], "Android"),
+  );
+  await map.locator(".health").getByText("Asking…", { exact: true }).waitFor();
+  const again = map.getByRole("button", { name: "Run the checks again" });
+  assert.equal(await again.getAttribute("aria-disabled"), "true");
+  await free.getByText(task.title).waitFor({ state: "detached" });
+  await shot("asking");
+  for (const [size, resize] of sizesOf(proof)) {
+    await resize();
+    await goTo(page, `projects/${projectId}/team`);
+    const row = map.locator(".row.agent").filter({ hasText: "Starting…" });
+    await row
+      .locator(".provider")
+      .getByText("paseo", { exact: false })
+      .waitFor({
+        state: "attached",
+      });
+    await row.locator(".agent-tasks").getByText(task.title).waitFor();
+    assert(await fits(map));
+    await row.scrollIntoViewIfNeeded();
+    await shot("starting-" + size);
+    await goTo(page, "projects");
+    await map
+      .locator(".project-card")
+      .getByText("Removing…", { exact: true })
+      .waitFor();
+    await shot("removing-" + size);
+    await goTo(page, "overview");
+    const next = map.locator("section").filter({
+      has: page.getByRole("heading", { name: /^Up next/ }),
+    });
+    await next.getByText("No task is ready to start.").waitFor();
+  }
+});
+
+// The note of a small action in a row. Its button is in the panel, so Try again leads there.
+const rows = prove(async (proof) => {
+  const { page, base, map, dialog, shot, fits } = proof;
+  const { synthetic, scoped, projectId } = await answerProject(page);
+  const plan = {
+    ...{ id: crypto.randomUUID(), title: "Sample plan" },
+    awaited: "Test session",
+    createdAt: new Date().toISOString(),
+    ...{
+      condition: { type: "agent", id: "sample1" },
+      state: { kind: "waiting" },
+    },
+    request: {
+      ...{ requestId: crypto.randomUUID(), projectId, taskId: "456" },
+      ...{ profile: "auto", orchestrator: "paseo", provider: "codex" },
+      ...{ prompt: "Do it.", instructions: "" },
+    },
+  };
+  for (const data of [synthetic, scoped])
+    Object.assign(data, { errors: {}, plans: { paused: false, list: [plan] } });
+  const reason = "This agent already started.";
+  await page.route("**/api/plans", (route) =>
+    route.fulfill({ status: 409, json: { error: reason } }),
+  );
+  await page.goto(base + "/#overview");
+  await map.getByRole("button", { name: "Start now" }).click();
+  await noteIn(map).getByText(reason).waitFor();
+  for (const [size, resize] of sizesOf(proof)) {
+    await resize();
+    await goTo(page, "overview");
+    const note = noteIn(map);
+    await note.scrollIntoViewIfNeeded();
+    const [box, row] = await Promise.all(
+      [note, map.locator(".session.plan")].map((at) => at.boundingBox()),
+    );
+    assert(box.y >= row.y + row.height - 1, size);
+    assert(await fits(map));
+    await shot("plan-note-" + size);
+    await goTo(page, `projects/${projectId}/tasks`);
+    await noteIn(map).getByText(reason).waitFor();
+    const { width } = await tryAgainIn(map).boundingBox();
+    assert(width < 120, `${width}`);
+    await noteIn(map).scrollIntoViewIfNeeded();
+    await shot("task-note-" + size);
+  }
+  await tryAgain(map);
+  await dialog.getByRole("button", { name: "Start now" }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await map.getByRole("button", { name: /^Close: / }).click();
+  await noteIn(map).waitFor({ state: "detached" });
+});
+
+await Promise.all([merges, ends, words, tabs, failures, places, rows]);

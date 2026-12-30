@@ -49,9 +49,15 @@ export function dropForm(form: string) {
   mounted.get(form)?.forEach((reset) => reset());
 }
 
+// The owner closes it. Only its ID can tell what happened to one that is not confirmed, so
+// that one stays.
+export function closeForm(form: string, isUnsure: boolean) {
+  if (!isUnsure) dropForm(form);
+}
+
 // When a form opens. A start that already happened, such as before a reload, is over. Ducky
 // refuses the ID of one that failed for ever, so it gets a new one, except when only this ID
-// can still tell what happened.
+// can still tell what happened. One that still runs keeps it, so that nothing starts twice.
 export function openForm(
   form: string,
   { assignments = [], chats = [], plans }: Snapshot,
@@ -67,7 +73,8 @@ export function openForm(
       chats.some((c) => c.id === id)
     )
       return dropForm(form);
-    if (start && !isUnsure) write(form, name, crypto.randomUUID(), true);
+    if (start && start.status !== "pending" && !isUnsure)
+      write(form, name, crypto.randomUUID(), true);
   }
 }
 

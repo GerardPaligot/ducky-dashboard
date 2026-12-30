@@ -3,7 +3,7 @@ import { type Action } from "../../shared/schema/runs.ts";
 import { NewAgent } from "../components/NewAgent.tsx";
 import { RunProject, type RunPlace } from "../components/RunProject.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { accountWarning } from "../lib/launch.ts";
+import { warningIn } from "../lib/launch.ts";
 import { withPull, type Popup } from "../lib/popup.ts";
 import { useClick, useOff } from "../lib/clicking.ts";
 import { useForm, useKept } from "../lib/forms.ts";
@@ -55,22 +55,17 @@ function Start({ entry }: Props) {
         entry={entry}
         off={off}
         submit={(run: StartAction) => {
-          const { orchestrator } = run;
+          const { orchestrator, provider } = run;
           const { title } = entry.value;
           const accepted = act({
             ...{ kind: "action", request: run, title, on, form },
             again: { kind: "start", entry },
             start: {
-              ...{ title, orchestrator, projectId: home ? home.id : undefined },
+              ...{ title, orchestrator, provider },
+              ...{ projectId: home ? home.id : undefined },
               taskId: entry.kind === "Task" ? entry.value.id : undefined,
             },
-            said: (body) =>
-              "Run started" +
-              accountWarning(
-                (body as { accountChanged?: boolean } | undefined)
-                  ?.accountChanged === true,
-                orchestrator,
-              ),
+            said: (body) => "Run started" + warningIn(body, orchestrator),
           });
           if (!accepted) return;
           finish();

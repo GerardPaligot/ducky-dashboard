@@ -6,7 +6,8 @@ import {
 } from "../../shared/schema/plans.ts";
 import { onPlan, useClick } from "./clicking.ts";
 import { useDucky } from "./ducky.ts";
-import { launchNotice, launchedOf } from "./launch.ts";
+import { launchNotice, launchedOf, startOf } from "./launch.ts";
+import { planEntry } from "./work.ts";
 
 // What a planned agent waits for, with the title that the owner chose.
 export type Awaited = { condition: Condition; title: string };
@@ -53,12 +54,11 @@ export function usePlanning() {
       }),
     act(type: "start" | "wait" | "cancel", plan: Plan) {
       const { id, title, request } = plan;
-      const { bot, orchestrator, projectId, taskId } = request;
       return click({
         ...send({ type, id }),
-        ...{ title, on: onPlan(plan) },
+        ...{ title, on: onPlan(plan), place: { entry: planEntry(plan) } },
         ...(type === "start" && {
-          start: { title, projectId, taskId, botId: bot?.id, orchestrator },
+          start: startOf(title, request),
         }),
       });
     },

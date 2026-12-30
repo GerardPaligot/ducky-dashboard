@@ -45,7 +45,7 @@ import { DesignHistory } from "./DesignHistory.tsx";
 import { StepsToCode } from "./DesignSteps.tsx";
 import { DesignText, Folded } from "./DesignText.tsx";
 import { Opinion } from "./Opinion.tsx";
-import { Reason, Status } from "./ui.tsx";
+import { Reason, Status, ActButton } from "./ui.tsx";
 
 type Change = Exclude<DesignRequest, { type: "open" | "start" | "challenge" }>;
 
@@ -388,7 +388,7 @@ function Review({ design }: { design: ShownDesign }) {
           read={file.data?.opinion}
           version={decided ? approved?.version : shown?.version}
           designer={name}
-          busy={!!busy}
+          off={busy}
           send={act}
         />
       )}
@@ -424,11 +424,10 @@ function Review({ design }: { design: ShownDesign }) {
               {blocked ? undefined : problem}
             </Reason>
           </span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={
-              !shown || newer || !!blocked || !!busy || !project || !!problem
-            }
+            disabled={!shown || newer || !!blocked || !project || !!problem}
+            off={busy}
             onClick={() =>
               shown &&
               show({
@@ -440,7 +439,7 @@ function Review({ design }: { design: ShownDesign }) {
           >
             <MessagesSquare />
             Ask for a second opinion
-          </button>
+          </ActButton>
         </div>
       )}
       {/* The status already says what the owner decided. */}
@@ -451,7 +450,7 @@ function Review({ design }: { design: ShownDesign }) {
         <AskForChanges
           key={look?.id}
           advice={advice?.do === "send" ? advice.message : undefined}
-          busy={!!busy}
+          off={busy}
           designer={name}
           disabled={!shown || newer}
           send={(requestId, text) =>
@@ -474,18 +473,17 @@ function Review({ design }: { design: ShownDesign }) {
               : `${next} gets exactly this version.`}
             {!back && <Reason projectId={project?.id}>{off}</Reason>}
           </span>
-          <button
+          <ActButton
             className="primary"
-            disabled={
-              !shown || newer || !!blocked || same || !!busy || (!back && !!off)
-            }
+            disabled={!shown || newer || !!blocked || same || (!back && !!off)}
+            off={busy}
             onClick={() =>
               shown && act({ type: "approve", id, version: shown.version })
             }
           >
             <Rocket />
             {back ? `Approve for ${next}` : `Approve and start ${next}`}
-          </button>
+          </ActButton>
         </div>
       )}
       {state.kind === "missing" && !challenged && !back && (
@@ -494,28 +492,30 @@ function Review({ design }: { design: ShownDesign }) {
             {next} can also work from the task.
             <Reason projectId={project?.id}>{off}</Reason>
           </span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={!file.data || !!blocked || !!busy || !!off}
+            disabled={!file.data || !!blocked || !!off}
+            off={busy}
             onClick={() => act({ type: "skip", id })}
           >
             <FastForward />
             Start {next} without a design
-          </button>
+          </ActButton>
         </div>
       )}
       {decided && state.changed && (
         <div className="decision">
           <span>{next} is not told about it.</span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={!shown || newer || !!blocked || !!busy}
+            disabled={!shown || newer || !!blocked}
+            off={busy}
             onClick={() =>
               shown && act({ type: "approve", id, version: shown.version })
             }
           >
             Approve this version
-          </button>
+          </ActButton>
         </div>
       )}
       {open && (
@@ -528,14 +528,14 @@ function Review({ design }: { design: ShownDesign }) {
               ? `If you stop, you answer ${next} yourself.`
               : `If you stop, ${next} does not start.`}
           </span>
-          <button
+          <ActButton
             className="secondary"
-            disabled={!!busy}
+            off={busy}
             onClick={() => act({ type: "stop", id })}
           >
             <Square />
             Stop here
-          </button>
+          </ActButton>
         </div>
       )}
     </div>

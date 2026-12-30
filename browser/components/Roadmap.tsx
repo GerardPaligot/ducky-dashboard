@@ -451,7 +451,7 @@ function Decisions({ roadmap, names }: Shown & { names: Names }) {
           <X />
           Refuse
         </ActButton>
-        <Reason>{problem || undefined}</Reason>
+        <Reason>{problem || off}</Reason>
       </>
     );
   if (state.kind === "running")
@@ -464,13 +464,16 @@ function Decisions({ roadmap, names }: Shown & { names: Names }) {
       )
     );
   return (
-    <ActButton
-      className="secondary"
-      {...{ off, title: off }}
-      onClick={() => act({ type: "dismiss", id })}
-    >
-      <X />
-      Dismiss
-    </ActButton>
+    <>
+      <ActButton
+        className="secondary"
+        {...{ off, title: off }}
+        onClick={() => act({ type: "dismiss", id })}
+      >
+        <X />
+        Dismiss
+      </ActButton>
+      <Reason>{off}</Reason>
+    </>
   );
 }

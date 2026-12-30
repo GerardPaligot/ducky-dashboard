@@ -169,6 +169,7 @@ export type Start = {
   taskId?: string;
   botId?: string;
   orchestrator: OrchestratorId;
+  provider: string;
 };
 
 // What the page lays over an answer that is older than a click. No server sends it.

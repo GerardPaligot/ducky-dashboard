@@ -37,6 +37,8 @@ type Shared<Name extends ClickKind> = {
 type Own = {
   // Only in the tab of the click. Never sent to another one.
   again?: Again;
+  // Where its button is, for an action without a form.
+  place?: Again;
   form?: string;
 };
 
@@ -452,7 +454,7 @@ export function createClicks(world: World) {
           if (!click.mine || !isBusy(click)) continue;
           const { changed, id, phase } = click;
           post({ type: "click", click: bare(click) });
-          if (phase === "done") post({ type: "end", id, phase, changed });
+          if (phase !== "doing") post({ type: "end", id, phase, changed });
         }
         return;
       }
@@ -469,6 +471,10 @@ export function createClicks(world: World) {
       if (!click || click.mine) return;
       if (phase === "done") {
         succeed(click, changed);
+        update(id, { phase, changed, endedAt: reads });
+        look(id);
+      } else if (phase === "checking") {
+        // It can still happen, so this tab also waits for the real state.
         update(id, { phase, changed, endedAt: reads });
         look(id);
       } else {

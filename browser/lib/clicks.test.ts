@@ -510,6 +510,29 @@ test("Two clicks of two tabs at the same moment send one request", async () => {
   assert.deepEqual(two.phases(), []);
 });
 
+test("Without an answer, no tab sends it again before it knows the real state", async () => {
+  const shared = browser();
+  const [one, two] = [page(kinds, shared), page(kinds, shared)];
+  await one.merge();
+  one.requests[0].refuse(new Answer(503));
+  await setImmediate();
+  assert.deepEqual([one.phases(), two.phases()], [["checking"], ["checking"]]);
+  assert.equal(label(two, data(1)), "Checking…");
+  assert.equal(await one.merge(), false);
+  assert.equal(await two.merge(), false);
+  // A tab that opens now knows it too.
+  const three = page(kinds, shared);
+  three.line.post({ type: "hello" });
+  assert.deepEqual(three.phases(), ["checking"]);
+  // An answer from before says nothing.
+  two.clicks.arrived(data(5, { asked: 0 }));
+  assert.equal(await two.merge(), false);
+  two.clicks.arrived(data(6, { asked: two.clicks.asked() }));
+  assert.deepEqual(two.phases(), []);
+  assert.equal(one.requests.length + two.requests.length, 1);
+  assert.equal(await two.merge(), true);
+});
+
 test("Another tab has no note about a failure", async () => {
   const shared = browser();
   const [one, two] = [page(kinds, shared), page(kinds, shared)];

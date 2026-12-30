@@ -28,6 +28,11 @@
 .click-note.small p {
   flex: 0 1 auto;
 }
+/* The buttons of a row have its width. */
+.project-task .click-note button {
+  width: auto;
+  padding: 5px 9px;
+}
 .click-notice {
   max-width: min(640px, 100%);
   pointer-events: auto;
@@ -50,4 +55,8 @@
 button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;
+}
+/* The row of an agent that starts opens nothing, so it is no button. */
+.session > div.row {
+  align-items: center;
 }

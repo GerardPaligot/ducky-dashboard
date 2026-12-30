@@ -8,6 +8,7 @@ import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { useEdit } from "./team.ts";
+import { designEntry, runEntry } from "./work.ts";
 
 const notices: Record<
   Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
@@ -98,6 +99,9 @@ export function useWorkflowChange({
           : on.length
             ? on
             : ["Workflow:" + id],
+      place: run
+        ? { entry: runEntry(run) }
+        : design && { entry: designEntry(design) },
       // Only for the small choices of a work, whose note stands there.
       ...((request.type === "tried" || request.type === "replaced") && {
         scope: "Workflow:" + id,

@@ -3,7 +3,7 @@ import { onPlan, useOff } from "../lib/clicking.ts";
 import { useKept } from "../lib/forms.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Clock, Play, X } from "lucide-react";
-import { type ReactNode } from "react";
+import { type ReactNode, Fragment } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -31,7 +31,7 @@ import {
 import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
 import { GoesOn } from "./Quotas.tsx";
-import { ActButton, Section, Status } from "./ui.tsx";
+import { ActButton, Section, Status, Reason } from "./ui.tsx";
 
 const kinds: Record<Condition["type"], [label: string, item: string]> = {
   agent: ["An agent finishes", "Agent to wait for"],
@@ -275,6 +275,7 @@ export function PlanButtons({
         <X />
         {unconfirmed ? "Dismiss" : asks ? "Cancel the plan" : "Cancel plan"}
       </ActButton>
+      <Reason projectId={plan.request.projectId}>{off}</Reason>
     </>
   );
 }
@@ -330,39 +331,41 @@ export function PlannedAgents() {
       {plans.map((plan) => {
         const { tone, label, detail } = planStatus(plan, paused);
         return (
-          <div className="session plan" key={plan.id}>
-            <button className="row" onClick={() => open(planEntry(plan))}>
-              <ClickState on={onPlan(plan)}>
-                <Status tone={tone}>{label}</Status>
-              </ClickState>
-              <b>
-                {plan.title}
-                <span className="agent-tasks">
-                  <span>{planLabel(plan)}</span>
-                  {detail && (
-                    <span className={tone}>
-                      {detail}{" "}
-                      {plan.state.kind === "waiting" && (
-                        <GoesOn queue={plan.state.queue} />
-                      )}
-                    </span>
-                  )}
-                </span>
-              </b>
-              <ChevronRight />
-            </button>
-            <div className="plan-buttons">
-              {plan.state.kind === "waiting" && (
-                <LimitLink
-                  className="secondary"
-                  queue={plan.state.queue}
-                  projectId={plan.request.projectId}
-                />
-              )}
-              <PlanButtons plan={plan} />
+          <Fragment key={plan.id}>
+            <div className="session plan">
+              <button className="row" onClick={() => open(planEntry(plan))}>
+                <ClickState on={onPlan(plan)}>
+                  <Status tone={tone}>{label}</Status>
+                </ClickState>
+                <b>
+                  {plan.title}
+                  <span className="agent-tasks">
+                    <span>{planLabel(plan)}</span>
+                    {detail && (
+                      <span className={tone}>
+                        {detail}{" "}
+                        {plan.state.kind === "waiting" && (
+                          <GoesOn queue={plan.state.queue} />
+                        )}
+                      </span>
+                    )}
+                  </span>
+                </b>
+                <ChevronRight />
+              </button>
+              <div className="plan-buttons">
+                {plan.state.kind === "waiting" && (
+                  <LimitLink
+                    className="secondary"
+                    queue={plan.state.queue}
+                    projectId={plan.request.projectId}
+                  />
+                )}
+                <PlanButtons plan={plan} />
+              </div>
             </div>
-            <ClickNote on={onPlan(plan)} />
-          </div>
+            <ClickNote on={onPlan(plan)} small />
+          </Fragment>
         );
       })}
     </Section>

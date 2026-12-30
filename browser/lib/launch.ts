@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { assignment } from "../../shared/schema/launch.ts";
+import { assignment, type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { type Start } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
@@ -25,6 +26,15 @@ export function launchedOf(answer: unknown): Launched | undefined {
 // hand, whom only a rule can still skip.
 export type Choices = { always?: string[]; byHand?: string[] };
 
+// What the lists show of a start before its agent is there.
+export const startOf = (
+  title: string,
+  { bot, orchestrator, projectId, provider, taskId }: ApprovedLaunch,
+): Start => ({
+  ...{ title, orchestrator, projectId, provider, taskId },
+  botId: bot?.id,
+});
+
 // A refused request can mean that the accounts in the form are out of date.
 export const refreshAccounts = () =>
   client.invalidateQueries({ queryKey: ["accounts"] });
@@ -34,6 +44,14 @@ export const accountWarning = (changed: boolean, tool: OrchestratorId) =>
   changed
     ? `. Ducky cannot confirm its account, because the account changed or could not be checked in ${orchestratorNames[tool]}`
     : "";
+
+// The same for the answer to a run or a message, which has no launch.
+export const warningIn = (body: unknown, tool: OrchestratorId) =>
+  accountWarning(
+    !!launched.pick({ accountChanged: true }).safeParse(body).data
+      ?.accountChanged,
+    tool,
+  );
 
 // Without an answer, a later state proved that it started.
 export const launchNotice = (launched?: Launched, sent = "Agent launched") => {

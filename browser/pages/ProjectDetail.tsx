@@ -19,7 +19,7 @@ import { FinishedAgents } from "../components/Progress.tsx";
 import { Empty, Reason } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open, type ProjectTab } from "../lib/navigation.ts";
-import { byProgress, queue } from "../lib/work.ts";
+import { byProgress, splitQueue } from "../lib/work.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
@@ -201,13 +201,14 @@ function ProjectAgents({ data, open }: Shown) {
 function ProjectBoard({ data, open }: Shown) {
   const { data: overview } = useDucky();
   const filter = useFilter();
+  const { clicked, needs } = splitQueue(data, overview);
   return (
     <>
       <div className="board-filter">{filter.input}</div>
       <Board
         data={data}
-        attention={queue(data, overview)}
-        clicked={queue(data, overview, true)}
+        attention={needs}
+        clicked={clicked}
         matches={filter.matches}
         open={open}
       />

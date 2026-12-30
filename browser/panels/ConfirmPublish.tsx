@@ -9,7 +9,7 @@ import { publishLabel, publishPrompt } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { accountWarning } from "../lib/launch.ts";
+import { warningIn } from "../lib/launch.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
 import { type Entry } from "../lib/work.ts";
 
@@ -43,13 +43,7 @@ function ConfirmPublish({ agent: asked, source }: Props) {
       ...{ kind: "publish", title: asked.title, on, form },
       request: { requestId, agentId: asked.id, updatedAt, draft, prompt },
       again: { kind: "publish", agent: asked, source },
-      said: (body) =>
-        "Request sent" +
-        accountWarning(
-          (body as { accountChanged?: boolean } | undefined)?.accountChanged ===
-            true,
-          asked.orchestrator,
-        ),
+      said: (body) => "Request sent" + warningIn(body, asked.orchestrator),
     });
     if (accepted) finish(source && { kind: "inspect", entry: source });
   }

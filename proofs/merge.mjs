@@ -580,7 +580,7 @@ await prove(async (tools) => {
   answers.push((route) => route.abort());
   await button("Merge").click();
   await closed(dialog);
-  await map.getByText("Not confirmed").waitFor();
+  await map.getByText("Not confirmed", { exact: true }).waitFor();
   await shot("unconfirmed");
   await tryAgain(page);
   await noteIn(dialog).getByText("Ducky gave no answer about").waitFor();
@@ -601,7 +601,7 @@ await prove(async (tools) => {
   );
   await button("Merge").click();
   await closed(dialog);
-  await map.getByText("Not confirmed").waitFor();
+  await map.getByText("Not confirmed", { exact: true }).waitFor();
   await listen();
   assert.deepEqual(told, []);
   await tryAgain(page);

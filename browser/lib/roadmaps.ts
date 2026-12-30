@@ -3,7 +3,7 @@ import { onRoadmap, useClick, useOff } from "./clicking.ts";
 import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
-import { roadmapTitle } from "./work.ts";
+import { roadmapEntry, roadmapTitle } from "./work.ts";
 
 function noticeOf({ type }: RoadmapRequest, paused?: boolean) {
   switch (type) {
@@ -41,6 +41,7 @@ export function useRoadmapChange(id: string, again?: Again) {
       const accepted = act({
         ...{ kind: "roadmap", request, on, again, form },
         title: roadmap ? roadmapTitle(roadmap) : "Plan",
+        place: roadmap && { entry: roadmapEntry(roadmap) },
         said: () => noticeOf(request, data.plans?.paused),
       });
       if (accepted && again) finish();

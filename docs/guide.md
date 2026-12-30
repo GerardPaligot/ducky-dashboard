@@ -102,7 +102,7 @@ When the chosen tool has several accounts for the chosen provider, the forms of 
 - **With Paseo**, an account is a provider with its own ID, such as `claude-personal`. The agent starts with it, and Orca is not affected.
 - **With Orca**, one account is active for each provider. Ducky selects yours, checks it, starts the agent, then checks again. It does not switch back, so the next agents that you start in Orca by hand use it too. Orca can also ask about Claude terminals that are already running, or move them, as set in its own settings. Launches that need different accounts wait for each other.
 
-If Ducky cannot check one Paseo provider, the form lists it as **Could not be checked** and you can choose another account. If Ducky cannot read any account, or Orca does not confirm the selection, nothing starts and the form gives the reason. You can retry in the same form. If Orca did not answer a launch or a message, that agent may still be starting. For five minutes, Ducky then refuses to switch the account of that provider.
+If Ducky cannot check one Paseo provider, the form lists it as **Could not be checked** and you can choose another account. If Ducky cannot read any account, or Orca does not confirm the selection, nothing starts and the form gives the reason. **Try again** opens the same form. If Orca did not answer a launch or a message, that agent may still be starting. For five minutes, Ducky then refuses to switch the account of that provider.
 
 The panel of an agent shows its account. Paseo reports it. Orca does not, so Ducky shows the account it last confirmed when it sent work to that agent. **Account unknown** means that you started the agent in Orca by hand, or that the account changed while the agent was starting. A reused agent keeps its account. For an Orca agent, Ducky selects that account again before it sends the message. If the account is unknown, Ducky cannot do that, and the form warns that Orca may use its active account. If the agent or its checkout changed while the message waited for another launch, Ducky sends nothing.
 
@@ -293,7 +293,7 @@ The page shows what you did at once, and you can go on while Ducky does it. Try 
 
 - **A word with "…"**, such as **Merging…**, means that Ducky works on it. The form closes, the buttons of this work are off, and the item leaves **Needs you**.
 - **The word without "…"**, such as **Merged**, means that Ducky confirmed it. The list has the new state a moment later.
-- **A red text** means that it did not happen. The work has its real state again, with the reason and **Try again**. This opens the same form with what you chose and wrote, and sends nothing before you confirm. If the work is not on screen, a notice says the same. It stays until you choose **Close** or try again.
+- **A red text** means that it did not happen. The work has its real state again, with the reason and **Try again**. This opens the same form with what you chose and wrote, and sends nothing before you confirm. An action without a form, such as **Approve**, has its button beside the text. From a list or a notice, **Try again** then opens the work. If the work is not on screen, a notice says the same. It stays until you choose **Close** or try again.
 - **Checking…** means that Ducky gave no answer, for example after two minutes or when the connection broke. Ducky reads the real state and sends nothing again.
 - **Not confirmed** means that this state did not prove what happened. Look at the work, then choose **Try again** if you still need it. The same start or message never happens twice.
 
@@ -498,7 +498,7 @@ A bot had one job before. The first start of the new version gives each one its 
 
 A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, there is a card for each thing that an agent can do. Under **Details**, **Save defaults** stores the provider, model and reasoning for this choice and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
-Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
+Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. After **Not confirmed**, **Try again** keeps the ID of the start, so it never starts twice, also if you cancel the form and open it again. A start that failed gets a new ID.
 
 ### Set up your team once
 

@@ -1049,7 +1049,7 @@ await prove(async (tools) => {
   await attention({ kind: "stopped", step: "code", reason, at });
   server.refused = "This workflow changed. Check it again.";
   await button("Resume Sample task").click();
-  await page.getByText(server.refused).waitFor();
+  await noteIn(page).getByText(server.refused).first().waitFor();
   assert.deepEqual(server.posts.at(-1), [
     "/api/workflows",
     { type: "resume", id: run, at },

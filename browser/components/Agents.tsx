@@ -1,4 +1,3 @@
-import { Box } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { taskIds } from "../../shared/links.ts";
@@ -7,16 +6,14 @@ import { subjectOf } from "../lib/talks.ts";
 import { agentEntry, key } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import {
-  orchestratorId,
-  orchestratorNames,
-} from "../../shared/schema/tools.ts";
+import { orchestratorId } from "../../shared/schema/tools.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentBot } from "./BotTag.tsx";
 import { Progress } from "./Progress.tsx";
 import {
   ClickNote,
+  AgentProvider,
   ClickState,
   StartingAgents,
   startsIn,
@@ -69,21 +66,7 @@ export function AgentRow({
     <>
       <div className="session">
         <button className="row agent" onClick={() => open(agentEntry(agent))}>
-          <span className="provider">
-            <Box
-              className={
-                agent.provider.toLowerCase().includes("claude")
-                  ? "clay"
-                  : "blue"
-              }
-            />
-            <span>
-              {agent.provider}
-              <small className="block muted">
-                {orchestratorNames[agent.orchestrator]}
-              </small>
-            </span>
-          </span>
+          <AgentProvider {...agent} />
           <b>
             <span>{agent.title}</span>
             <AgentBot agent={agent} />

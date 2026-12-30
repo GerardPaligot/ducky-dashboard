@@ -1,10 +1,11 @@
+import { taskName } from "../../shared/tasks.ts";
 import {
   useEffect,
   useLayoutEffect,
   useState,
   useSyncExternalStore,
 } from "react";
-import { TriangleAlert } from "lucide-react";
+import { Box, TriangleAlert } from "lucide-react";
 import { type Snapshot, type Start } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
@@ -49,17 +50,18 @@ const textOf = ({ phase, reason, title }: Click) =>
 function Buttons({
   click,
   isHere,
-  small,
+  isAway,
 }: {
   click: Click;
   // Its form is on screen.
   isHere?: boolean;
-  small?: boolean;
+  // Its button is not beside the note.
+  isAway?: boolean;
 }) {
   const { tryAgain } = useDucky();
   return (
     <>
-      {click.again && !isHere && (
+      {(click.again || (isAway && click.place)) && !isHere && (
         <button
           className="secondary"
           aria-label={`${againLabel}: ${click.title}`}
@@ -68,15 +70,13 @@ function Buttons({
           {againLabel}
         </button>
       )}
-      {!small && (
-        <button
-          className="secondary"
-          aria-label={`${closeLabel}: ${click.title}`}
-          onClick={() => clicks.close(click.id)}
-        >
-          {closeLabel}
-        </button>
-      )}
+      <button
+        className="secondary"
+        aria-label={`${closeLabel}: ${click.title}`}
+        onClick={() => clicks.close(click.id)}
+      >
+        {closeLabel}
+      </button>
     </>
   );
 }
@@ -94,7 +94,8 @@ export function useNoted(id?: string) {
 }
 
 // Beside the real state of a work, or below a small choice: that the last action failed there,
-// or that nobody confirmed it. `ClickSpeech` says it aloud.
+// or that nobody confirmed it. `small` is for a row or a card of a list. `ClickSpeech` says
+// it aloud.
 export function ClickNote({
   small,
   isHere,
@@ -107,9 +108,9 @@ export function ClickNote({
     <div className={"click-note" + (small ? " small" : "")}>
       <p>
         <b>{headOf(click)}</b>
-        {!small && textOf(click) && <span> {textOf(click)}</span>}
+        {textOf(click) && <span> {textOf(click)}</span>}
       </p>
-      <Buttons click={click} small={small} isHere={isHere} />
+      <Buttons click={click} isAway={small} isHere={isHere} />
     </div>
   );
 }
@@ -137,7 +138,7 @@ export function ClickNotices() {
           </b>
           {textOf(click) && <span> {textOf(click)}</span>}
         </p>
-        <Buttons click={click} />
+        <Buttons click={click} isAway />
       </div>
     ));
 }
@@ -186,19 +187,42 @@ export const startsIn = (
       : [],
   );
 
+// The first cell of an agent in a list.
+export const AgentProvider = ({
+  orchestrator,
+  provider,
+}: Pick<Start, "orchestrator" | "provider">) => (
+  <span className="provider">
+    <Box
+      className={provider.toLowerCase().includes("claude") ? "clay" : "blue"}
+    />
+    <span>
+      {provider}
+      <small className="block muted">{orchestratorNames[orchestrator]}</small>
+    </span>
+  </span>
+);
+
 // The agents that start now, in the list of agents.
 export const StartingAgents = ({
   starts,
 }: {
   starts: ReturnType<typeof startsIn>;
-}) =>
-  starts.map(({ id, label, start, tone }) => (
+}) => {
+  const { shown } = useDucky();
+  return starts.map(({ id, label, start, tone }) => (
     <div className="session" key={id}>
       <div className="row agent">
-        <span>{orchestratorNames[start.orchestrator]}</span>
+        <AgentProvider {...start} />
         <b>{start.title}</b>
-        <span className="agent-tasks" />
+        <span className="agent-tasks">
+          {start.taskId
+            ? (shown.tasks.find((t) => t.id === start.taskId)?.title ??
+              taskName(start.taskId))
+            : "No linked task"}
+        </span>
         <Status tone={tone}>{label}</Status>
       </div>
     </div>
   ));
+};

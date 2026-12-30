@@ -24,7 +24,7 @@ import { clicks, onNotice, useClicks } from "./lib/clicking.ts";
 import { type Click } from "./lib/clicks.ts";
 import { demoMode, Refused, remote, Unreachable } from "./lib/connection.ts";
 import { DuckyContext, type Ducky } from "./lib/ducky.ts";
-import { dropForm, FormContext, openForm } from "./lib/forms.ts";
+import { closeForm, FormContext, openForm } from "./lib/forms.ts";
 import { againAt } from "./lib/points.ts";
 import { sources } from "./lib/labels.ts";
 import { useMedia } from "./lib/media.ts";
@@ -303,20 +303,19 @@ export function App() {
   // more, and is then another form.
   const form = useRef<{ base?: string; name?: string }>({});
   const again = useRef<string>(undefined);
+  const isUnsure = (name: string) =>
+    clicked.some((c) => c.form === name && c.phase === "unsure");
   const base = popup?.form?.(shown);
   if (base !== form.current.base) {
     let name = again.current ?? base;
     while (name && clicked.some((c) => c.form === name && clicks.isBusy(c)))
       name += "+";
     form.current = { base, name };
-    if (name)
-      openForm(
-        ...([name, data] as const),
-        clicked.some((c) => c.form === name && c.phase === "unsure"),
-      );
+    if (name) openForm(name, data, isUnsure(name));
   }
   again.current = undefined;
-  function tryAgain({ again: place, form: name }: Click) {
+  function tryAgain({ again: own, form: name, place: button }: Click) {
+    const place = own ?? button;
     if (!place) return;
     if ("hash" in place) {
       show();
@@ -330,7 +329,8 @@ export function App() {
     show({ kind, ...(renew?.(props, data) ?? props) } as Overlay);
   }
   function close() {
-    if (form.current.name) dropForm(form.current.name);
+    const { name } = form.current;
+    if (name) closeForm(name, isUnsure(name));
     const origin = popup?.origin?.(shown);
     if (origin) open(origin);
     else if (overlay) show();

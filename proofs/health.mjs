@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
-import { missed, noteIn, tryAgain } from "./lib/clicks.mjs";
+import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, contrast, viewsOf } from "./lib/views.mjs";
@@ -383,12 +383,12 @@ await prove(async (tools) => {
   );
   await again.click();
   await closed(dialog);
-  await missed(page).getByText("GitHub refused it.").waitFor();
+  await noteIn(notice).getByText("GitHub refused it.").waitFor();
   await tryAgain(page);
   await noteIn(dialog).getByText("GitHub refused it.").waitFor();
   answers.push((route) => route.abort());
   await again.click();
-  await missed(page).getByText("Not confirmed", { exact: true }).waitFor();
+  await noteIn(notice).getByText("Not confirmed", { exact: true }).waitFor();
   await tryAgain(page);
   await noteIn(dialog).getByText("Ducky gave no answer about").waitFor();
   await shot("unconfirmed");

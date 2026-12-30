@@ -1,6 +1,7 @@
 import {
   onDesign,
   onLaunch,
+  pullOf,
   onPlan,
   useClick,
   useOff,
@@ -12,7 +13,7 @@ import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
 import { NewAgent, type Sent } from "../components/NewAgent.tsx";
 import { DuckyContext, useDucky } from "../lib/ducky.ts";
-import { launchedOf, launchNotice } from "../lib/launch.ts";
+import { launchedOf, launchNotice, startOf } from "../lib/launch.ts";
 import { planNotice, type Awaited } from "../lib/plans.ts";
 import { withPull, type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
@@ -87,11 +88,11 @@ function Launch(draft: Draft) {
     const on = challenge
       ? onDesign(challenge.design)
       : [...about, ...(plan ? onPlan(plan) : [])];
-    const { bot, existingAgentId, orchestrator, projectId, taskId } = request;
+    const { existingAgentId } = request;
     const title =
       task?.title ??
       challenge?.design.title ??
-      view.prs.find((p) => p.number === request.prNumber)?.title ??
+      pullOf(request, project!.repository, view)?.title ??
       project!.name;
     const sent = challenge
       ? "Second opinion started"
@@ -120,7 +121,7 @@ function Launch(draft: Draft) {
       },
       ...(!awaited &&
         !existingAgentId && {
-          start: { title, projectId, taskId, botId: bot?.id, orchestrator },
+          start: startOf(title, request),
         }),
     };
     const planned: PlanRequest | undefined = awaited && {

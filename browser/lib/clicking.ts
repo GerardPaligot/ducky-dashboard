@@ -232,18 +232,24 @@ type Launched = {
   existingAgentId?: string;
 };
 
+// The pull request that a start is about.
+export const pullOf = (
+  { prNumber }: Pick<Launched, "prNumber">,
+  repository: string,
+  { prs }: Pick<Snapshot, "prs">,
+) =>
+  prs.find((p) => p.number === prNumber && repositoryOf(p.url) === repository);
+
 // The first work that a start is about. `other` is for one without a task: the branch, the
 // rules or the cleanup.
 export function onLaunch(
   { existingAgentId, prNumber, taskId }: Launched,
   repository: string,
-  { prs }: Snapshot,
+  view: Snapshot,
   other: string[] = [],
 ) {
   if (taskId) return taskKey(taskId);
-  const pr = prs.find(
-    (p) => p.number === prNumber && repositoryOf(p.url) === repository,
-  );
+  const pr = pullOf({ prNumber }, repository, view);
   if (pr) return [key(prEntry(pr))];
   return existingAgentId ? onAgent(existingAgentId) : other;
 }

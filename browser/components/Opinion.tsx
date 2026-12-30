@@ -1,3 +1,4 @@
+import { ActButton } from "./ui.tsx";
 import { Copy, Send, Square } from "lucide-react";
 import { useRef, useState } from "react";
 import { isOpen } from "../../shared/designs.ts";
@@ -21,7 +22,7 @@ export function Opinion({
   read,
   version,
   designer,
-  busy,
+  off,
   send,
 }: {
   design: ShownDesign;
@@ -31,7 +32,8 @@ export function Opinion({
   // The version of the design that matters now: the one on screen, or the approved one.
   version?: string;
   designer: string;
-  busy: boolean;
+  // Why a click keeps the buttons off.
+  off?: string;
   send: (request: Extract<DesignRequest, { type: "send" }>) => unknown;
 }) {
   const { data, show } = useDucky();
@@ -118,16 +120,16 @@ export function Opinion({
               Copy the opinion
             </button>
             {sendable && (
-              <button
+              <ActButton
                 ref={opener}
                 className="secondary"
                 aria-expanded={confirming}
-                disabled={busy}
+                off={off}
                 onClick={() => ask(confirming ? undefined : read.version)}
               >
                 <Send />
                 Send to {designer}
-              </button>
+              </ActButton>
             )}
           </div>
           {sentAt && (
@@ -148,7 +150,6 @@ export function Opinion({
             <button
               autoFocus
               className="secondary"
-              disabled={busy}
               onClick={() => {
                 ask(undefined);
                 opener.current?.focus();
@@ -156,9 +157,9 @@ export function Opinion({
             >
               Cancel
             </button>
-            <button className="primary" disabled={busy} onClick={confirm}>
+            <ActButton className="primary" off={off} onClick={confirm}>
               Send
-            </button>
+            </ActButton>
           </div>
         </div>
       )}

@@ -921,9 +921,12 @@ const redBranches = (
   });
 
 // What needs the owner, the most urgent kind first. For the page of a project, it comes from
-// the overview, so that the number is the same as in the panel beside every page. With
-// `clicked`, only what the owner already acted on, which does not need them now.
-export function queue(page: Snapshot, overview = page, clicked = false) {
+// the overview, so that the number is the same as in the panel beside every page.
+export const queue = (page: Snapshot, overview = page) =>
+  splitQueue(page, overview).needs;
+
+// `clicked` is what the owner already acted on, which does not need them now.
+export function splitQueue(page: Snapshot, overview = page) {
   const [own] = (page !== overview && page.held) || [];
   const data = own ? projectView(own.projectId, overview) : page;
   const items = redBranches(data, overview);
@@ -1047,7 +1050,10 @@ export function queue(page: Snapshot, overview = page, clicked = false) {
         reason: reasons.join(" · "),
       });
   }
-  return items.filter(({ entry }) => !!clickOn([key(entry)], data) === clicked);
+  const { needs = [], clicked = [] } = Object.groupBy(items, ({ entry }) =>
+    clickOn([key(entry)], data) ? "clicked" : "needs",
+  );
+  return { needs, clicked };
 }
 
 export function age(date?: string) {
