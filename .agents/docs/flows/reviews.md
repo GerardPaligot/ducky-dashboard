@@ -92,7 +92,7 @@ The first run with this choice raises the format of the database to 34.
 
 ## The keys
 
-- `launch` writes a new key in the prompt just before the start, as for a [final check](workflows.md#the-key-of-a-check). Only its hash is stored.
+- `launch` writes a new key in the prompt just before the start, as for a [final check](workflows.md#the-key-of-a-check). The agent gets [a private file](workflows.md#the-key-of-a-check) with it, not the key. The database has only its hash.
 - The key of a reviewer opens `/api/review`, and so does the key of each bot that only sends a [report](workflows.md#the-reports). A reviewer in Ducky sends its report beside its findings. The key of who fixes opens `/api/fixes`. Each works only on this Mac, for its own launch, while that agent works. The page token opens neither.
 - The key of a reviewer that is a step also needs the run at `review`. The one of a review that the owner started by hand, or that the last final check asked for, works at any step. The key of who fixes works while its message is the last one, whatever the step is, because a later reviewer can start meanwhile. Neither works after the owner ended the workflow.
 - The first answer counts. The same one again is a success, and another one is refused.

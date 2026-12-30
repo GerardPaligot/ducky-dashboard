@@ -2,7 +2,7 @@
 // designer, the builder starts once it is approved, and a design that cannot work comes
 // back. `shared/approval.ts` says what is next, and `designs.ts` starts the builder.
 import { type Services } from "./services.ts";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fillApproval, nextOf, openReturn } from "../shared/approval.ts";
 import {
@@ -27,7 +27,7 @@ import { type Agents } from "./agents.ts";
 import { chiefFor } from "./blocks.ts";
 import { approverIn, decisionOn } from "./decisions.ts";
 import { type DesignEngine, outsideDesigns } from "./designs.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import {
   agentHours,
   heldSince,
@@ -251,7 +251,7 @@ export function createApprovals(
               ...{ gate, workflow: run.id, blocked: { title: run.title } },
               // Each start has a new key, and only its hash is kept.
               fill(prompt) {
-                const key = randomBytes(32).toString("base64url");
+                const key = newKey();
                 checks.saveKey(check.id, hashOf(key));
                 return talking.message(
                   ...([run.id, check.id, "design"] as const),

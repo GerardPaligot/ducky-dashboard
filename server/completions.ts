@@ -1,7 +1,7 @@
 // What becomes of a task whose agent needs no pull request: Ducky gets its answer, asks the
 // Chief of Staff to check it, then completes the task or asks the owner. The conversation, the
 // places and the queue are those of the workflows.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { botsOf } from "../shared/bots.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
@@ -67,7 +67,7 @@ import {
   wrongEnd,
 } from "./ideas.ts";
 import { type Planning } from "./launch-planning.ts";
-import { hashOf, withoutAddresses } from "./leads.ts";
+import { hashOf, withoutAddresses, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -147,7 +147,7 @@ export function giveEnd(
   },
   prompt: string,
 ) {
-  const key = randomBytes(32).toString("base64url");
+  const key = newKey();
   const { taskId } = task;
   if (taskId)
     completions.add({ ...task, taskId, createdAt: now(), events: [] });
@@ -554,7 +554,7 @@ export function createCompletions(
               blocked: { title: value.title },
               // Each start has a new key, and only its hash is kept.
               fill(prompt) {
-                const key = randomBytes(32).toString("base64url");
+                const key = newKey();
                 checks.saveKey(requestId, hashOf(key));
                 return talking.message(
                   ...([value.id, requestId, "result"] as const),
@@ -639,7 +639,7 @@ export function createCompletions(
             ...{ gate, workflow: value.id },
             blocked: { title: value.title, updatedAt: agent.updatedAt },
             fill() {
-              const key = randomBytes(32).toString("base64url");
+              const key = newKey();
               completions.saveKey(value.id, hashOf(key));
               return fillEnd(
                 goOnPrompt(sent, requestOf(record)),

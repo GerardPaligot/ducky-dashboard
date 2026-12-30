@@ -438,6 +438,7 @@ test("An Orca launch runs once with the requested repository, model and prompt",
   assert.equal(first.assignment.agentId, "launched");
   assert.equal(first.assignment.workspaceId, join(f.tmp, "created-1"));
   assert.equal(f.state.writes.length, 1);
+  assert.doesNotMatch(JSON.stringify(f.state.writes), /Bearer [\w-]{43}/);
   assert.deepEqual(f.state.writes[0].map(unfilled), [
     "worktree",
     "create",
