@@ -249,6 +249,11 @@ test("The answers about a result and a refused plan count, without a title", () 
         requestId: uuid(52),
         text: "No.",
       },
+      // A correction of a goal answers no question.
+      {
+        ...{ kind: "sent", at: at(3), by: "you", about: "goal" },
+        ...{ requestId: uuid(53), text: "Only the small ones." },
+      },
       { kind: "over", at: at(4), reason: "Done." },
     ],
   } as unknown as Completion;

@@ -1,9 +1,11 @@
 import { hasCode } from "../../shared/tasks.ts";
 import { isOpen } from "../../shared/designs.ts";
+import { goalOf } from "../../shared/goals.ts";
 import { pullsProblem, taskIds, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type ShownGoal } from "../../shared/schema/goals.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -28,6 +30,10 @@ export type Subject = {
   project?: DuckyProject;
   run?: ShownRun;
   design?: ShownDesign;
+  // What the bot that writes its code understood, as long as the code is not merged.
+  goal?: ShownGoal;
+  // What each bot of the task understood, the latest first.
+  goals: ShownGoal[];
   // How its last agent without a pull request ended.
   completion?: ShownCompletion;
   // The results before it, the latest first.
@@ -96,11 +102,18 @@ export function subjectOf(
         ...stepsOf(task, agents, overview),
       ]
     : [];
+  const design = drawn ?? (taskId ? designOf(taskId, overview) : undefined);
+  const isPast =
+    task?.completed || (run && isLanded(run)) || (design && isOpen(design));
   return {
     ...{ taskId, task, run, agents, plans, view, overview },
     ...{ busy: from.busy, project: from.project, talk },
     talker: talk && overview.agents.find((a) => a.id === talk.agentId),
-    design: drawn ?? (taskId ? designOf(taskId, overview) : undefined),
+    design,
+    goal: taskId && !isPast ? goalOf(taskId, overview) : undefined,
+    goals: (overview.goals ?? [])
+      .filter((g) => g.taskId === taskId)
+      .toReversed(),
     completion,
     earlier: results.filter((c) => c.id !== completion?.id),
     prs: taskId

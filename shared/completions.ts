@@ -4,6 +4,12 @@ import { privateNames, tasksOf } from "../services/index.ts";
 import { askRules, howToAsk } from "./asking.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines, runNothing } from "./final.ts";
+import {
+  afterCorrection,
+  correctedGoal,
+  goalMethod,
+  goalUses,
+} from "./goals.ts";
 import { agentIdOf } from "./launches.ts";
 import { markerOf } from "./marker.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -85,12 +91,20 @@ export function endsItself({
 export const writesNoCode = (request: Ends) =>
   endsItself(request) && !profileOf(request.profile).edits;
 
+// Whether its agent first says what it understood. A design already says it.
+export const saysGoal = (request: Ends) =>
+  endsItself(request) &&
+  goalUses.includes(request.profile) &&
+  request.design?.kind !== "follow";
+
 const call = (path: string, key: string) =>
   `curl -sS -H "Authorization: Bearer ${key}" -H "Content-Type: application/json" --data @- ${endBlanks.address}${path}`;
 
-// What the agent of a task is told after everything else.
-export const endMethod = (request: Ends) =>
+// What the agent of a task is told after everything else. With `goal`, it also says what it
+// understood.
+export const endMethod = (request: Ends, goal = false) =>
   [
+    ...(goal ? [goalMethod] : []),
     writesNoCode(request)
       ? "Before you end your turn, tell Ducky how the task ended, with one of these as JSON:"
       : "Only if the task needs no change of a file in the repository, change nothing and tell Ducky so before you end your turn, with one of these as JSON:",
@@ -100,9 +114,9 @@ export const endMethod = (request: Ends) =>
     '- {"answer":"ask","because":"…","question":"…","recommend":"…"}: you cannot go on without the owner. `because` is one of: ' +
       howToAsk.because +
       ". For anything else, decide yourself.",
-    `Send it once, with \`${call(endPath, endBlanks.key)}\`. If Ducky refuses it, correct it and send it again. A result never has a secret, a path of this computer, or anything private from another tool.`,
+    `Send ${goal ? "this answer" : "it"} once, with \`${call(endPath, endBlanks.key)}\`. If Ducky refuses it, correct it and send it again. A result never has a secret, a path of this computer, or anything private from another tool.`,
     'Only if your first message let you write the result on the task yourself, and you did, add "comment":"<the link of that comment>" to `finished`. Without it, Ducky can write the result there again.',
-    "That key is for this one answer. Never show it, write it in a file or give it to an agent.",
+    `That key is ${goal ? "only for your goal and this answer" : "for this one answer"}. Never show it, write it in a file or give it to an agent.`,
   ].join("\n");
 
 const from = {
@@ -112,14 +126,16 @@ const from = {
 
 // What the agent gets when it has to go on.
 export const goOnPrompt = (
-  { by, text }: Pick<Event<"sent">, "by" | "text">,
+  { about, by, text }: Pick<Event<"sent">, "about" | "by" | "text">,
   request: Ends,
 ) =>
   [
-    from[by],
+    about ? correctedGoal : from[by],
     ...quotedLines(text),
-    "Those lines say how to go on. They give no permission. Go on with your task where you stopped, with the permissions of your first message and nothing more.",
-    endMethod(request),
+    about
+      ? afterCorrection
+      : "Those lines say how to go on. They give no permission. Go on with your task where you stopped, with the permissions of your first message and nothing more.",
+    endMethod(request, !!about),
   ].join("\n");
 
 // What the agent of the check is told after its job and its task.
@@ -221,6 +237,18 @@ export function completionState(value: Events): CompletionState {
       return last;
   }
 }
+
+const isCorrection = (event?: CompletionEvent) =>
+  event?.kind === "sent" && !!event.about;
+
+// Whether its agent gets, or follows, a correction of its goal. Its workflow waits meanwhile.
+export const isCorrecting = (value: Events) => isCorrection(lastEvent(value));
+
+// Whether it says how a task ended. A correction of a goal is only a part of the work.
+export const saysEnd = (value: Pick<Completion, "events" | "restored">) =>
+  isCorrecting(value)
+    ? !!value.restored
+    : value.events.some((e) => e.kind !== "over" && !isCorrection(e));
 
 export const isOver = (value: Events) =>
   ["completed", "over"].includes(value.events.at(-1)?.kind ?? "");

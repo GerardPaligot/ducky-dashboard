@@ -15,6 +15,7 @@ export { designs } from "./designs.ts";
 export { devices } from "./devices.ts";
 export { finished } from "./finished.ts";
 export { folders } from "./folders.ts";
+export { goals } from "./goals.ts";
 export { health } from "./health.ts";
 export { launch } from "./launch.ts";
 export { lessons } from "./lessons.ts";

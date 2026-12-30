@@ -2,7 +2,7 @@ import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
 import { approveMethod } from "./approval.ts";
 import { askEarly } from "./asking.ts";
 import { lookMethod } from "./blocked.ts";
-import { endMethod, endsItself, judgeMethod } from "./completions.ts";
+import { endMethod, endsItself, judgeMethod, saysGoal } from "./completions.ts";
 import {
   buildMethod,
   buildsDesign,
@@ -763,7 +763,7 @@ export function launchPrompt(
             ? "your answer"
             : "the description of the pull request, or in your answer if you open none",
       ),
-    endsItself(request) && endMethod(request),
+    endsItself(request) && endMethod(request, saysGoal(request)),
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),

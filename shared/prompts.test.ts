@@ -14,7 +14,7 @@ setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
 const before: Record<string, string> = {
   architect: "59e962ffa8562c26",
   "architecture-reviewer": "272b3e52ad0bc87e",
-  auto: "0871d3ada85f1514",
+  auto: "d78c3f240ddd2f68",
   challenger: "ea82212a774594c9",
   "ci-fixer": "ec5f4d593a5e03e0",
   "conflict-fixer": "fdeb5413c05fce71",
@@ -107,9 +107,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "5c16fd70c8aee218",
-  "Asana project": "15d8f2fbcf44e26d",
-  "Asana parent task": "94497d71f14dbf61",
+  "GitHub Issues": "230b6b1d268abb23",
+  "Asana project": "6dbada1de7cab5cd",
+  "Asana parent task": "6ac61d11b48c9bf9",
 };
 
 test("Every message stays the same for each kind of task list", () => {

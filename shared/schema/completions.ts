@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { askReason, words } from "./checks.ts";
+import { goal } from "./goals.ts";
 import { queue } from "./limits.ts";
 
 // The end of a task that needs no pull request: what its agent answered, what the final check
@@ -84,6 +85,8 @@ export const completionEvent = z.discriminatedUnion("kind", [
   z.object({
     ...{ kind: z.literal("sent"), at, by: z.enum(["you", "check"]) },
     ...{ requestId: z.uuid(), text: words },
+    // The owner corrects what the agent understood, and answers no question.
+    about: z.literal("goal").optional(),
   }),
   // The conversation of the task gets the check. `digest` is the text of the task that it is
   // about, and `reopened` when the task was open again before.
@@ -139,6 +142,8 @@ export const completion = z.object({
   title: text,
   createdAt: at,
   events: z.array(completionEvent),
+  // What the agent understood of its task, the last one last. An older release leaves it out.
+  goals: z.array(goal).optional(),
   // Why nothing happens now.
   hold: z
     .object({
