@@ -348,7 +348,7 @@ A [notification](#turn-on-notifications) about one item opens it. One about seve
 The page shows what you did at once, and you can go on while Ducky does it. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests): merge notes #17, which takes 3 seconds, then songs #71, which is refused the first time.
 
 - **A word with "…"**, such as **Merging…**, means that Ducky works on it. The form closes, the buttons of this work are off, and the item leaves **Needs you**.
-- **The word without "…"**, such as **Merged**, means that Ducky confirmed it. The list has the new state a moment later.
+- **The word without "…"**, such as **Merged**, means that Ducky confirmed it. The list has the new state a moment later. **Goes out soon** means that Ducky has your message and gives it to the agent later.
 - **A red text** means that it did not happen. The work has its real state again, with the reason and **Try again**. This opens the same form with what you chose and wrote, and sends nothing before you confirm. An action without a form, such as **Approve**, has its button beside the text. From a list or a notice, **Try again** then opens the work. If the work is not on screen, a notice says the same. It stays until you choose **Close** or try again. If a start waits for [a text from outside](#a-task-from-outside), **Read and confirm** is there in place of **Try again**.
 - **Checking…** means that Ducky gave no answer, for example after two minutes or when the connection broke. Ducky reads the real state and sends nothing again.
 - **Not confirmed** means that this state did not prove what happened. Look at the work, then choose **Try again** if you still need it. The same start or message never happens twice.

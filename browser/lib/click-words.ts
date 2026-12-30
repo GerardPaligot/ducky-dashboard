@@ -15,6 +15,10 @@ const words = (doing: string, done: string, failed: string): Words => ({
 
 const starting = words("Starting…", "Started", "The agent did not start");
 const sending = words("Sending…", "Sent", "It was not sent");
+// Ducky only noted it. It goes to its agent later, and that can still fail.
+const queued: Words = { ...sending, done: "Goes out soon" };
+// Its answer is the same when the tool did not confirm the start.
+const launching: Words = { ...starting, done: "The agent starts" };
 const stopping = words("Stopping…", "Stopped", "It was not stopped");
 const dismissing = words("Dismissing…", "Dismissed", "It was not dismissed");
 const resuming = words("Resuming…", "Resumed", "It was not resumed");
@@ -48,10 +52,10 @@ const plans: WordsOf<Requests["plan"]> = {
 };
 
 const workflows: WordsOf<Requests["workflow"]> = {
-  answer: sending,
-  reply: sending,
-  improve: sending,
-  resend: sending,
+  answer: queued,
+  reply: queued,
+  improve: queued,
+  resend: queued,
   stop: stopping,
   dismiss: dismissing,
   resume: resuming,
@@ -79,7 +83,7 @@ const results: WordsOf<Requests["result"]> = {
       "The task was not completed",
     ] as const),
   ),
-  send: sending,
+  send: queued,
   stop: stopping,
   resume: resuming,
   leave: words("Saving…", "Stays open", "It was not saved"),
@@ -121,7 +125,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
       ? words("Finishing…", "Finished", "It was not marked as finished")
       : words("Saving…", "Mark removed", "The mark was not removed"),
   written: () => finishing,
-  goal: () => sending,
+  goal: () => queued,
   rerun: () => words("Asking…", "Asked", "The checks were not started"),
   removeProject: () =>
     words("Removing…", "Removed", "The project was not removed"),
@@ -130,12 +134,12 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   pause: () => choice,
   lesson: ({ type }) =>
     type === "learn"
-      ? starting
+      ? launching
       : type === "decide" || type === "weekly"
         ? choice
         : saving,
   garden: ({ type }) =>
-    type === "look" ? starting : type === "starts" ? choice : saving,
+    type === "look" ? launching : type === "starts" ? choice : saving,
   chat: ({ type }) => chats[type],
   // Its answer also comes when its tool did not confirm the start.
   talk: () => ({ ...talking, done: "The conversation starts" }),

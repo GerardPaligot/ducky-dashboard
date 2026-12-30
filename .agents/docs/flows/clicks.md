@@ -17,6 +17,8 @@ The page shows an action at the click and takes it back if it fails. A new actio
 4. `checking`: no answer in 2 minutes, a lost connection, a status of 500 or more, or a start that is not `started`. One that opened a terminal (`isStarted`) is `done`, because nothing else will confirm it. The page never sends it again. It reads the state, and so does each other tab, whose buttons stay off until then.
 5. `unsure`: that state did not prove it (`happened`). A retry has the same request ID.
 
+A 200 is not always a confirmation. If the answer has the launch, `doubt` reads it (`startDoubt`). If it does not, the word of `done` claims no more than Ducky knows: **The agent starts**, or **Goes out soon** for a message that Ducky only noted.
+
 ## Rules
 
 - A kind with `isChoice` is a setting. Its value changes at once, it is never off, and those with the same `scope` go one after the other.

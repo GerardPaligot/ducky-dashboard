@@ -10,7 +10,7 @@ import { useChange } from "./useChange.ts";
 function noticeOf(request: LessonRequest) {
   switch (request.type) {
     case "learn":
-      return "An agent reads the reviews";
+      return "An agent starts to read the reviews";
     case "weekly":
       return request.on
         ? "It learns every week"

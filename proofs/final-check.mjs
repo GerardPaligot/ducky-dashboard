@@ -297,7 +297,7 @@ await proveDemo(async (demo) => {
   await keyboard.press("Tab");
   assert(await focused(send));
   await keyboard.press("Enter");
-  await said("Answer sent");
+  await said("Your answer goes to the agent soon");
   // The button is gone, and the focus stays in the card.
   await send.waitFor({ state: "detached" });
   assert(await focused(now));

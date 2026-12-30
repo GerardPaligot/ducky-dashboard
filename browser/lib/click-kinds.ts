@@ -214,12 +214,12 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     doubt: (body, { type }) =>
       type === "start" || type === "challenge"
         ? launchDoubt(body)
-        : type === "approve" || type === "skip"
-          ? startDoubt(body)
-          : undefined,
+        : startDoubt(body),
     happened: (data, request) =>
-      (request.type === "start" || request.type === "challenge") &&
-      started(data, request.request.requestId),
+      request.type === "start" || request.type === "challenge"
+        ? started(data, request.request.requestId)
+        : (request.type === "change" || request.type === "send") &&
+          started(data, request.requestId),
   },
   plan: {
     path: "/api/plans",

@@ -138,8 +138,13 @@ const launched = (status: string, terminal?: true) => ({
   assignment: { status, orchestrator: "paseo", terminal },
 });
 
-test("A start from a plan or a design is confirmed only when its agent started", () => {
-  const version = "a".repeat(64);
+const version = "a".repeat(64);
+const message = "00000000-0000-4000-8000-000000000003";
+const toDesigner = { id, requestId: message, version };
+const change = { ...toDesigner, type: "change" as const, text: "Shorter." };
+const send = { ...toDesigner, type: "send" as const, message: "Read it." };
+
+test("A start or a message from a plan or a design is confirmed only by its tool", () => {
   const { doubt: ofPlan } = kinds.plan;
   const { doubt: ofDesign } = kinds.design;
   const doubts = {
@@ -147,6 +152,8 @@ test("A start from a plan or a design is confirmed only when its agent started",
     approve: (body: unknown) =>
       ofDesign!(body, { type: "approve", id, version }),
     skip: (body: unknown) => ofDesign!(body, { type: "skip", id }),
+    change: (body: unknown) => ofDesign!(body, change),
+    send: (body: unknown) => ofDesign!(body, send),
   };
   for (const [name, doubt] of Object.entries(doubts)) {
     assert.match(doubt(launched("uncertain"))!, /^Launch uncertain/, name);
@@ -176,7 +183,40 @@ test("A later state proves that a plan started, also when its designer is first"
   assert.equal(happened(designer, "started", []), false);
 });
 
-test("A conversation about a task never says that it started", () => {
+test("A later state proves that the designer got a message", () => {
+  const happened = (requestId: string, status: string) =>
+    [change, send].map((request) =>
+      kinds.design.happened!(
+        {
+          ...page,
+          assignments: [{ requestId, status }] as Snapshot["assignments"],
+        },
+        request,
+      ),
+    );
+  assert.deepEqual(happened(message, "started"), [true, true]);
+  assert.deepEqual(happened(message, "uncertain"), [false, false]);
+  // The designer itself started long before.
+  assert.deepEqual(happened(id, "started"), [false, false]);
+});
+
+test("A start whose answer can hide a doubt never says that it started", () => {
   const { done } = wordsFor("talk", {} as any);
   assert.equal(done, "The conversation starts");
+  for (const words of [
+    wordsFor("lesson", { type: "learn", projectId: id }),
+    wordsFor("garden", { type: "look", projectId: id }),
+  ])
+    assert.equal(words.done, "The agent starts");
+});
+
+test("A message that only waits in Ducky never says that it was sent", () => {
+  const queued = [
+    ...(["answer", "reply", "improve", "resend"] as const).map((type) =>
+      wordsFor("workflow", { type } as any),
+    ),
+    wordsFor("result", { type: "send" } as any),
+    wordsFor("goal", {} as any),
+  ];
+  for (const { done } of queued) assert.equal(done, "Goes out soon");
 });

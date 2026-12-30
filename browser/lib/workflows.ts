@@ -20,7 +20,7 @@ const notices: Record<
   resume: "Workflow resumed",
   guard: "List saved",
   answer: "Your answer goes to the agent soon",
-  reply: "Answer sent",
+  reply: "Your answer goes to the agent soon",
   tried: "Marked as done",
   done: "Marked as done",
   recheck: "A new final check starts soon",

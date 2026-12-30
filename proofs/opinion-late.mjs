@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
 import { launchBranch } from "../shared/launch.ts";
+import { noteIn, said, tryAgain } from "./lib/clicks.mjs";
 import { bot } from "./lib/bots.mjs";
 import { prove } from "./lib/demo.mjs";
 import { openLine } from "./lib/page.mjs";
@@ -64,14 +65,21 @@ await prove(
           : { ...synthetic, agents: [agent], designs: [design] },
       });
     });
-    await page.route(/\/api\/designs/, (route) =>
-      route.fulfill({
+    let opinionText;
+    let launched = "uncertain";
+    await page.route(/\/api\/designs/, (route) => {
+      if (route.request().method() === "POST")
+        return route.fulfill({
+          json: { assignment: { status: launched, orchestrator } },
+        });
+      return route.fulfill({
         json: {
+          opinion: opinionText,
           ...{ design, now: { text: "First version", version }, notes: [] },
           file: "/work/tree/specs/synthetic-task.md",
         },
-      }),
-    );
+      });
+    });
     const opinion = dialog.getByRole("region", { name: "Second opinion" });
     const open = async () => {
       await page.goto("about:blank");
@@ -89,6 +97,27 @@ await prove(
     status = "done";
     await open();
     assert.equal(await button("Stop Critic").count(), 0);
+
+    // A message that its tool did not confirm is never called sent.
+    design.opinion.state = { kind: "ready" };
+    const message = "Read the opinion.";
+    opinionText = { text: "Keep the old file.", version, message };
+    await page.goto("about:blank");
+    await page.goto(`${base}/#projects/${projectId}/tasks/${task.id}`);
+    await openLine(dialog, "Design");
+    const send = async () => {
+      await button("Send to Sage").click();
+      await button("Send").click();
+    };
+    await send();
+    const note = noteIn(dialog);
+    await note.getByText("Not confirmed", { exact: true }).waitFor();
+    await note.getByText("Launch uncertain. Check Orca.").waitFor();
+    assert.equal(await page.getByText("Sent to Sage").count(), 0);
+    launched = "started";
+    await tryAgain(dialog);
+    await send();
+    await said(page, "Sent to Sage");
     console.log("a late second opinion can still be opened and stopped");
   },
 );
