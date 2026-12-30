@@ -26,7 +26,7 @@ import {
   type CompletionEvent,
   type ShownCompletion,
 } from "../../shared/schema/completions.ts";
-import { decisionLabels } from "../../shared/ideas.ts";
+import { decisionLabels } from "../../shared/evaluations.ts";
 import { type Evaluation } from "../../shared/schema/ideas.ts";
 import { tasksOf } from "../../services/index.ts";
 import { type useResultChange } from "../lib/completions.ts";

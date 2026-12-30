@@ -1,5 +1,5 @@
 import { hasCode } from "../../shared/tasks.ts";
-import { evaluatesIdea } from "../../shared/ideas.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { isOpen } from "../../shared/designs.ts";
 import { pullsProblem, taskIds, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";

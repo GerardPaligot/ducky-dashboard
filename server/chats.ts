@@ -3,12 +3,14 @@ import { botProblem, botsOf } from "../shared/bots.ts";
 import {
   canCreateIssues,
   chatJob,
+  chatMessage,
   chatPrompt,
   fillLead,
   leadJob,
   noPlans,
   talkOf,
 } from "../shared/chat.ts";
+import { notNow } from "../shared/ideas.ts";
 import { compassNames } from "../shared/launch-compass.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
@@ -18,6 +20,7 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
   type Chat,
+  type ChatAsk,
   type ChatRequest,
   type ChatStart,
 } from "../shared/schema/chats.ts";
@@ -25,6 +28,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import {
   orchestratorNames,
+  provider,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
@@ -33,7 +37,7 @@ import { hashOf } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
-import { ok, refuse, type Answer } from "./route.ts";
+import { errorIn, ok, refuse, type Answer } from "./route.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
@@ -150,6 +154,7 @@ export const changeChat = (ducky: Context, request: ChatRequest) =>
       return ok();
     }
     if (request.type === "name") return useName(ducky, request);
+    if (request.type === "ask") return askChat(ducky, request);
     const { type, replaces } = request;
     const botId = type === "start" ? request.bot.id : request.botId;
     if (current) {
@@ -246,8 +251,124 @@ export const renameChats = (ducky: Context, earlier: Bot[], saved: Bot[]) =>
     });
   }).catch(() => {});
 
-const digestOf = (request: ChatStart) =>
+const digestOf = (request: ChatStart | ChatAsk) =>
   createHash("sha256").update(JSON.stringify(request)).digest("hex");
+
+// What the owner wrote, as `said` keeps it.
+const saidIn = ({ instructions }: ChatStart | ChatAsk) =>
+  instructions.trim() ? hashOf(instructions.trim()) : undefined;
+
+const notSent = " Ducky sent nothing.";
+
+// Writes to the conversation of a teammate, with the rules as they are now. Its record is a
+// launch with `existingAgentId`, as for every message to an agent.
+async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
+  const { bots, directory, knownChats, projects, services } = ducky;
+  const { id, projectId, prompt } = request;
+  const digest = digestOf(request);
+  const previous = projects.previous(id, digest);
+  if (previous) return ok({ assignment: previous });
+  if (previous === null)
+    return refuse(409, "This request ID was already used.");
+  const askedAt = new Date().toISOString();
+  const said = saidIn(request);
+  // Everything that can change while the message waits for its turn.
+  const find = async () => {
+    const catalog = await directory();
+    const project = findLinked(projects, catalog, projectId);
+    if ("status" in project) return project;
+    const chat = knownChats().find(
+      (c) => c.id === request.chat && c.projectId === projectId,
+    );
+    const teammate = botsOf(bots.list(), project.sourceId).find(
+      (b) => b.id === chat?.botId && talkOf(b) === chatJob,
+    );
+    if (!chat?.agentId || !teammate) return refuse(409, changed);
+    const { agentId, orchestrator } = chat;
+    if (!usesTool(project, orchestrator))
+      return refuse(409, toolOff(orchestrator, project));
+    const hidden = hiddenIn(projects, catalog, { projectId, orchestrator });
+    if (hidden) return refuse(409, hidden.reason + notSent);
+    const agent = catalog.agents.find((a) => a.id === agentId);
+    if (!agent) return notListed(catalog, agentGone);
+    const createsIssues = canCreateIssues(project, teammate);
+    const now = { bot: teammate, instructions: request.instructions };
+    if (chatMessage(project, now, createsIssues) !== prompt)
+      return refuse(
+        409,
+        "The message would now be different." + notSent + " Check it again.",
+      );
+    const tool = orchestratorNames[orchestrator];
+    const others = projects
+      .assignments(projectId)
+      .filter(
+        (a) =>
+          a.requestId !== id &&
+          (a.agentId === agentId || a.existingAgentId === agentId),
+      );
+    if (others.some((a) => a.said === said))
+      return refuse(
+        409,
+        `Ducky already sent these words to this conversation. Read it in ${tool}. If they are not there, write them there.`,
+      );
+    const busy = notNow(agent);
+    if (busy) return refuse(409, busy + notSent);
+    if (others.some((a) => a.previousUpdate === agent.updatedAt))
+      return refuse(
+        409,
+        `This teammate has not started on the last message yet. Look in ${tool}.` +
+          notSent,
+      );
+    const known = provider.safeParse(agent.provider.split("/")[0]).data;
+    if (!agent.hears || !known)
+      return refuse(
+        409,
+        `${tool} cannot send a message to this conversation. Write your idea there.` +
+          notSent,
+      );
+    return { agent, project, provider: known, teammate };
+  };
+  const found = await find();
+  if ("status" in found) return found;
+  const { agent, project, teammate } = found;
+  // As at a start, and read before the reservation, so that a failure leaves none.
+  const names = await services.compassNames?.(project);
+  const complete = [
+    prompt,
+    ...(names ? [compassNames(names, { profile: chatJob })] : []),
+  ];
+  const account = agent.account ?? projects.agentAccount(agent.id);
+  const record: Assignment = {
+    ...{ requestId: id, projectId, botId: teammate.id, profile: chatJob },
+    ...{ orchestrator: agent.orchestrator, provider: found.provider },
+    ...{ existingAgentId: agent.id, previousUpdate: agent.updatedAt },
+    ...{ askedAt, createdAt: new Date().toISOString(), account, said },
+    status: "uncertain",
+  };
+  if (!projects.reserve(record, digest)) return refuse(409, changed);
+  try {
+    const { account: used } = await toolOf(ducky, agent.orchestrator).send(
+      { ...agent, account },
+      complete.filter(Boolean).join("\n"),
+      async () => {
+        const now = await find();
+        if ("status" in now) throw new NotStarted(errorIn(now));
+        if (now.agent.updatedAt !== agent.updatedAt)
+          throw new NotStarted(
+            "This teammate did something while your message waited." + notSent,
+          );
+      },
+    );
+    const assignment: Assignment = { ...record, status: "started" };
+    projects.confirm(assignment);
+    projects.rememberAccount(agent.id, used);
+    return ok({ assignment });
+  } catch (error) {
+    if (!(error instanceof NotStarted)) return ok({ assignment: record });
+    projects.release(id);
+    throw error;
+  }
+}
 
 async function link(
   { bots, chatOwners, chats, directory, knownChats, projects }: Context,
@@ -301,7 +422,7 @@ async function link(
 async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const { bots, chats, directory, projects, roadmaps, services } = ducky;
   const askedAt = new Date().toISOString();
-  const { id, projectId, bot, provider, model, reasoning, prompt } = request;
+  const { id, projectId, bot, model, reasoning, prompt } = request;
   const tool = request.orchestrator;
   const catalog = await directory();
   const project = findLinked(projects, catalog, projectId);
@@ -371,8 +492,9 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const { handle, agents } = await find();
   const record: Assignment = {
     ...{ requestId: id, projectId, botId: bot.id, profile },
-    ...{ orchestrator: tool, provider, model, reasoning },
+    ...{ orchestrator: tool, provider: request.provider, model, reasoning },
     ...{ worktreeId: sourceId, agentsBefore: agents, askedAt },
+    said: saidIn(request),
     createdAt: new Date().toISOString(),
     status: "uncertain",
   };
@@ -396,7 +518,8 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     const { agentId, account: used } = await orchestrator.launchIn(
       handle,
       {
-        ...{ requestId: id, provider, account, model, reasoning },
+        ...{ requestId: id, provider: request.provider, account },
+        ...{ model, reasoning },
         prompt: complete.filter(Boolean).join("\n"),
         name,
       },

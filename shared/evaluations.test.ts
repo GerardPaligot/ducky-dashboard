@@ -9,7 +9,7 @@ import {
   endedAgents,
   fillEnd,
 } from "./completions.ts";
-import { beginsWork, ideaJob } from "./ideas.ts";
+import { beginsWork, ideaJob } from "./evaluations.ts";
 import { launchPrompt } from "./launch.ts";
 import { type CompletionEvent } from "./schema/completions.ts";
 import {

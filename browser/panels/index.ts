@@ -18,6 +18,7 @@ export { inspect } from "./Details.tsx";
 export { editBot } from "./EditBot.tsx";
 export { editRoadmap } from "./EditRoadmap.tsx";
 export { followTeam } from "./FollowTeam.tsx";
+export { idea } from "./Idea.tsx";
 export { launch } from "./Launch.tsx";
 export { lesson } from "./Lesson.tsx";
 export { refuseRoadmap } from "./RefuseRoadmap.tsx";

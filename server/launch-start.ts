@@ -9,7 +9,7 @@ import {
   launchName,
   worktreeReasons,
 } from "../shared/launch.ts";
-import { beginsWork, evaluatesIdea } from "../shared/ideas.ts";
+import { beginsWork, evaluatesIdea } from "../shared/evaluations.ts";
 import { markerOf } from "../shared/marker.ts";
 import { partsAsked } from "../shared/parts.ts";
 import { linksTask } from "../shared/links.ts";

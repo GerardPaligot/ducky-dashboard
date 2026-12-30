@@ -30,7 +30,7 @@ import {
   versionMark,
   writesNoCode,
 } from "../shared/completions.ts";
-import { evaluatesIdea } from "../shared/ideas.ts";
+import { evaluatesIdea } from "../shared/evaluations.ts";
 import { justLaunched, launchPrompt } from "../shared/launch.ts";
 import { agentIdOf } from "../shared/launches.ts";
 import { pullsProblem, taskPRs } from "../shared/links.ts";

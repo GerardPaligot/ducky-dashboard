@@ -48,9 +48,10 @@ test("It works on nothing but the tasks, and looks for a task before it writes o
         text,
         /Never open or merge a pull request, start an agent, write to another agent or write a comment/,
       );
+      assert.match(text, /Read first: .* the tasks, open and closed/);
       assert.match(
         text,
-        /Before you write a task, look for one that already covers the idea, open or closed/,
+        /If a task already covers the idea, name that task .* Write no second one/,
       );
     }
 });

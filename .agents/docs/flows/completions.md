@@ -26,7 +26,7 @@ An investigation, a design in the task or an answer has no commit, so no merge c
 
 ## The evaluation of an idea
 
-The use `idea-evaluator` of the Challenger ends the same way, but the work was not done yet. So its agent sends `evaluated` in the place of `finished`, and no check follows. `shared/ideas.ts` has the method and the words, `shared/schema/ideas.ts` the answer with its refusals, and `server/ideas.ts` what only the server needs.
+The use `idea-evaluator` of the Challenger ends the same way, but the work was not done yet. So its agent sends `evaluated` in the place of `finished`, and no check follows. `shared/evaluations.ts` has the method and the words, `shared/schema/ideas.ts` the answer with its refusals, and `server/ideas.ts` what only the server needs.
 
 - `wrongEnd` refuses `finished` from this agent, and `evaluated` from another one. The answer says what to send.
 - `evaluated` is at rest like a question. Nothing closes the task: only the owner does, starts the work, or leaves it open (`left`). When the closing fails or the owner stops it, the state is `evaluated` again, with the `problem`. A Resume after that stop does not close it.

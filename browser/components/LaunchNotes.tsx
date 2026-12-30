@@ -1,6 +1,6 @@
 import { toolNames, toolOf } from "../../services/index.ts";
 import { evaluationOf } from "../../shared/completions.ts";
-import { beginsWork, evaluatesIdea } from "../../shared/ideas.ts";
+import { beginsWork, evaluatesIdea } from "../../shared/evaluations.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";

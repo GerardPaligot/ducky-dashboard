@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { choicesFor } from "../shared/completions.ts";
-import { decisionLabels, ideaJob } from "../shared/ideas.ts";
+import { decisionLabels, ideaJob } from "../shared/evaluations.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { workId } from "../services/none/index.ts";
 import {

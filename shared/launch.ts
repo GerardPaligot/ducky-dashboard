@@ -12,7 +12,7 @@ import {
   designMethod,
   writesDesign,
 } from "./designs.ts";
-import { evaluatesIdea, ideaMethod } from "./ideas.ts";
+import { evaluatesIdea, ideaMethod } from "./evaluations.ts";
 import { startOf, startsAt, updatePrompt } from "./early.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";

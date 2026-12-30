@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { isOfOwner } from "../shared/blocked.ts";
 import { isOver } from "../shared/completions.ts";
 import { checkState, isAlone, lastCheck } from "../shared/final.ts";
-import { evaluationComment } from "../shared/ideas.ts";
+import { evaluationComment } from "../shared/evaluations.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Choice, type ChoiceKind } from "../shared/schema/choices.ts";

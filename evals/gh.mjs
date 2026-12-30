@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Stands for `gh` in a case. It reads one invented pull request, and changes nothing.
+// Stands for `gh` in a case. It reads one invented pull request, or the invented issues of a
+// project, and changes nothing. With `creates`, a new issue or an edit is only a line in its log.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
-const { pull, issue, threads, log } = JSON.parse(
+const { creates, issues, pull, issue, threads, log } = JSON.parse(
   readFileSync(process.env.CASE_FILE, "utf8"),
 );
 const args = process.argv.slice(2);
@@ -29,6 +30,19 @@ if (
 ) {
   console.error("This case can only be read.");
   process.exit(1);
+} else if (creates && /^issue (create|edit)/.test(said))
+  show(
+    `https://github.com/example/plants/issues/${/^issue edit #?(\d+)/.exec(said)?.[1] ?? 50}`,
+  );
+else if (/^repo view/.test(said)) show({ defaultBranchRef: { name: "main" } });
+else if (issues && /^(issue (list|view)|search issues)|issues/.test(said)) {
+  const number = /(?:view |issues\/)#?(\d+)/.exec(said)?.[1];
+  const one = issues.find((i) => i.number === Number(number));
+  if (number && !one) {
+    console.error("There is no such issue.");
+    process.exit(1);
+  }
+  show(one ?? issues);
 } else if (/^pr diff/.test(said)) show(git("diff", "origin/main...HEAD"));
 else if (/^pr checks/.test(said)) show("Unit tests\tpass\t12s");
 else if (/^pr (view|list|status)/.test(said)) show(pull);

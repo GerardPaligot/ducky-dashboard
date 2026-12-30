@@ -1,4 +1,4 @@
-import { evaluatesIdea } from "../../shared/ideas.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { designs } from "../../shared/designs.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
 import { usesAt, type KindId, type Place } from "../../shared/schema/kinds.ts";

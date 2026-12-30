@@ -1,5 +1,5 @@
 import { commentOf, resultItem } from "../../../shared/completions.ts";
-import { ideaJob } from "../../../shared/ideas.ts";
+import { ideaJob } from "../../../shared/evaluations.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";

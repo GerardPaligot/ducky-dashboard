@@ -9,7 +9,7 @@ import {
   evaluatesIdea,
   evaluationComment,
   ideaAnswer,
-} from "./ideas.ts";
+} from "./evaluations.ts";
 import { agentIdOf } from "./launches.ts";
 import { markerOf } from "./marker.ts";
 import { type Agent } from "./schema/agents.ts";

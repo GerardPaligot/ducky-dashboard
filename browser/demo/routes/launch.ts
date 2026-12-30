@@ -14,7 +14,7 @@ import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
 import { followLaunch } from "../runs.ts";
 import { change, read } from "../state.ts";
-import { evaluatesIdea } from "../../../shared/ideas.ts";
+import { evaluatesIdea } from "../../../shared/evaluations.ts";
 import { finishIdea, replaced } from "./completions.ts";
 import { applyCompass, checkCompass, isCompass } from "./compass.ts";
 import { finishPush } from "./conflicts.ts";

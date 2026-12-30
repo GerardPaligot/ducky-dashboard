@@ -16,8 +16,8 @@ import { useGone } from "./gone.ts";
 import { accountWarning, launchedOf, refreshAccounts } from "./launch.ts";
 import { appLink, toolProblem, type Entry } from "./work.ts";
 
-// Why Ducky cannot open it on this device. Undefined when it can.
-function problemOf(chat: Chat, agent: Agent | undefined, data: Snapshot) {
+// Why Ducky does not find it, on any device. Undefined when its tool lists it.
+function lostOf(chat: Chat, agent: Agent | undefined) {
   const { orchestrator, state } = chat;
   const tool = orchestratorNames[orchestrator];
   if (state.kind === "gone")
@@ -28,7 +28,6 @@ function problemOf(chat: Chat, agent: Agent | undefined, data: Snapshot) {
     return `Ducky cannot check this conversation now, and keeps the link. ${state.reason}`;
   if (!agent || state.kind === "starting")
     return `This conversation started. ${tool} does not list it yet, so try again in a moment.`;
-  return openProblem(agent, data);
 }
 
 // The same for the agent of any conversation that its tool lists.
@@ -47,7 +46,12 @@ export function openProblem(agent: Agent, data: Snapshot) {
 
 function current(chat: Chat, data: Snapshot) {
   const agent = data.agents.find((a) => a.id === chat.agentId);
-  return { ...chat, agent, problem: problemOf(chat, agent, data) };
+  const lost = lostOf(chat, agent);
+  return {
+    ...{ ...chat, agent, lost },
+    // Why Ducky cannot open it on this device. Undefined when it can.
+    problem: lost ?? openProblem(agent!, data),
+  };
 }
 
 export type CurrentChat = ReturnType<typeof current>;
@@ -140,16 +144,19 @@ function failure(error: Error, { type }: ChatRequest, tool: string) {
   if (!isLost(error)) return error.message;
   if (type === "start")
     return "Ducky gave no answer, so the conversation may have started.";
+  if (type === "ask")
+    return "Ducky gave no answer, so your message may have arrived.";
   return type === "name"
     ? `Ducky gave no answer, so ${tool} may still show the earlier name. Try again.`
     : "Ducky gave no answer. Try again.";
 }
 
-// Starts, links, renames or unlinks one conversation of a project. It then closes its
-// dialog, or returns to a panel.
-export function useChatChange(from?: Entry) {
+// Starts, links, renames or unlinks one conversation of a project, or writes to it. It then
+// closes its dialog, or returns to a panel. `arrived` runs once an agent has the words of
+// the owner.
+export function useChatChange(from?: Entry, arrived?: () => void) {
   const { data, finish, notify, refresh, report } = useDucky();
-  const toolOf = ({ id }: ChatRequest) => {
+  const toolOf = ({ id }: Pick<ChatRequest, "id">) => {
     const chat = data.chats?.find((c) => c.id === id);
     return chat ? orchestratorNames[chat.orchestrator] : "its tool";
   };
@@ -165,20 +172,26 @@ export function useChatChange(from?: Entry) {
         report("Conversation renamed in " + toolOf(request));
         return;
       }
-      if (request.type !== "start") {
+      if (request.type !== "start" && request.type !== "ask") {
         report(`Conversation ${request.type}ed`);
         return;
       }
-      const { orchestrator } = request;
       const launched = launchedOf(answer);
-      if (launched?.status === "started")
+      const asks = request.type === "ask";
+      const tool = asks
+        ? toolOf({ id: request.chat })
+        : orchestratorNames[request.orchestrator];
+      if (launched?.status === "started") {
+        arrived?.();
         report(
-          "Conversation started" +
-            accountWarning(launched.accountChanged, orchestrator),
+          asks
+            ? "Sent. Open the conversation to answer"
+            : "Conversation started" +
+                accountWarning(launched.accountChanged, request.orchestrator),
         );
-      else
+      } else
         notify(
-          `Not confirmed. Look in ${orchestratorNames[orchestrator]} before you start another one.`,
+          `Not confirmed. Look in ${tool} before you ${asks ? "send it again" : "start another one"}.`,
           true,
         );
     },

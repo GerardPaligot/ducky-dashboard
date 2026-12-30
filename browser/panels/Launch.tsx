@@ -19,7 +19,7 @@ import { useSnapshots } from "../lib/snapshots.ts";
 import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
 import { compassEntry, withAccepted } from "../lib/compass.ts";
 import { lessonEntry } from "../lib/lessonsWork.ts";
-import { evaluatesIdea } from "../../shared/ideas.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";

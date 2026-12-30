@@ -1,4 +1,4 @@
-import { linesOf, proofLabels } from "../../shared/ideas.ts";
+import { linesOf, proofLabels } from "../../shared/evaluations.ts";
 import { type Evaluation } from "../../shared/schema/ideas.ts";
 import { Message } from "./Answer.tsx";
 

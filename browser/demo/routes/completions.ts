@@ -12,7 +12,7 @@ import {
   type CompletionEvent,
   type CompletionRequest,
 } from "../../../shared/schema/completions.ts";
-import { beginsWork } from "../../../shared/ideas.ts";
+import { beginsWork } from "../../../shared/evaluations.ts";
 import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";

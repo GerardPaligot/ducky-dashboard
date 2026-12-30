@@ -7,7 +7,7 @@ import {
   decisionLabels,
   evaluatesIdea,
   evaluationNote,
-} from "../shared/ideas.ts";
+} from "../shared/evaluations.ts";
 import { lineLimit } from "../shared/schema/basics.ts";
 import { reasonLimit } from "../shared/schema/checks.ts";
 import {

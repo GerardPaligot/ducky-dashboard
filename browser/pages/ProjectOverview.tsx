@@ -1,4 +1,4 @@
-import { ideaJob } from "../../shared/ideas.ts";
+import { ideaJob } from "../../shared/evaluations.ts";
 import { hasList } from "../../shared/tasks.ts";
 import { Reason } from "../components/ui.tsx";
 import {

@@ -1,5 +1,5 @@
 import { type TestContext } from "node:test";
-import { ideaJob } from "../shared/ideas.ts";
+import { ideaJob } from "../shared/evaluations.ts";
 import { investigating } from "./completions.fixture.ts";
 
 const why = "The list is slow only with 2000 notes, and nobody has that many.";

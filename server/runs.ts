@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { botProblem } from "../shared/bots.ts";
 import { chatJobs, onlyFromProject } from "../shared/chat.ts";
-import { evaluatesIdea } from "../shared/ideas.ts";
+import { evaluatesIdea } from "../shared/evaluations.ts";
 import { globalPrompt, lacksInstructions } from "../shared/launch.ts";
 import { agentName } from "../shared/names.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
