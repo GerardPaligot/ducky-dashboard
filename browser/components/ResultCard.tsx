@@ -103,17 +103,25 @@ export function ResultCard({
   const at = seenAt(completion);
   const idea = state.kind === "evaluated" ? state : undefined;
   const home = data.projects?.find((p) => p.id === projectId);
-  const read = useTask(
+  const detail = useTask(
     idea && completion.digest ? home : undefined,
     taskId,
     true,
     shown?.id !== projectId,
   );
-  const digest = read.data?.task.digest;
+  const digest = detail.data?.task.digest;
   const isOlder = !!digest && digest !== completion.digest;
-  const problem = home
-    ? projectProblem(home, data)
-    : "Its project is unavailable.";
+  // The lists of a project with a task list do not have the text that the owner wrote in Ducky.
+  const own = !!idea && !!tasksOf(taskId).own;
+  const work = {
+    ...(subject.task ?? { id: taskId, title: completion.title, url: "" }),
+    ...(own && { text: detail.data?.task.text }),
+  };
+  const problem = !home
+    ? "Its project is unavailable."
+    : own && detail.isError && !work.text
+      ? "Ducky cannot read the text of this idea. Refresh the page."
+      : projectProblem(home, data);
   const result = resultOf(completion);
   const last = events.at(-1);
   const because =
@@ -156,7 +164,9 @@ export function ResultCard({
       {idea && (
         <>
           {/* The first words are then about what holds it back. */}
-          {(hold?.note || completion.restored) && <p>{idea.reason}</p>}
+          {(hold?.note || completion.restored || idea.problem) && (
+            <p>{idea.reason}</p>
+          )}
           {isOlder && (
             <p className="waiting">
               This answer is about the older text of the task.
@@ -197,7 +207,7 @@ export function ResultCard({
                 . Ducky writes only what you add here.
               </>
             ) : (
-              `Ducky writes it there, marked as written by a robot, then ${idea ? "closes" : "completes"} the task. An empty field writes nothing.`
+              "Ducky writes it there, marked as written by a robot, then completes the task. An empty field writes nothing."
             )
           }
         />
@@ -230,13 +240,11 @@ export function ResultCard({
         {can.start && (
           <button
             className={main("start")}
-            disabled={!!problem}
+            disabled={!!problem || (own && !work.text)}
             onClick={() =>
               show({
                 ...{ kind: "launch", reuse: false, projectId, from: source },
-                task: subject.task ?? {
-                  ...{ id: taskId, title: completion.title, url: "" },
-                },
+                task: work,
               })
             }
           >
@@ -269,7 +277,7 @@ export function ResultCard({
             }
           >
             <Check />
-            {idea ? "Close the task" : "Complete the task"}
+            Complete the task
           </button>
         )}
         {can.done && (

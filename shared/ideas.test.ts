@@ -87,6 +87,16 @@ test("The owner can start, close or leave an evaluated idea, and Resume keeps wh
   assert.equal(needsYou, true);
 });
 
+test("A stop takes back the click that completes an idea, also after a Resume", () => {
+  const approved: CompletionEvent = { kind: "approved", at, comment: "No." };
+  const events = [evaluated, approved, { kind: "stopped", at } as const];
+  for (const all of [events, [...events, { kind: "resumed", at } as const]]) {
+    assert.equal(completionState({ events: all }).kind, "evaluated");
+    const can = choicesFor({ events: all, taskId: "example/app#1" });
+    assert.ok(can.start && can.leave && can.complete);
+  }
+});
+
 test("An older answer does not count while its agent works on the idea again", () => {
   const events: CompletionEvent[] = [
     evaluated,

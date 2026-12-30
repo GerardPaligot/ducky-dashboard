@@ -48,14 +48,19 @@ function Ideas({ project }: Pick<Props, "project">) {
   const problem = projectProblem(project, data);
   return (
     <section aria-label="Ideas">
-      <button
-        className="secondary"
-        disabled={!!problem}
-        onClick={() => show({ kind: "launch", writes: true, profile: ideaJob })}
-      >
-        <Lightbulb />
-        Evaluate an idea
-      </button>
+      <h2>
+        Ideas
+        <button
+          className="secondary ml-auto"
+          disabled={!!problem}
+          onClick={() =>
+            show({ kind: "launch", writes: true, profile: ideaJob })
+          }
+        >
+          <Lightbulb />
+          Evaluate an idea
+        </button>
+      </h2>
       <Reason projectId={project.id}>{problem}</Reason>
     </section>
   );

@@ -176,8 +176,9 @@ export type CompletionState =
   | Event<"sent" | "checking" | "closing" | "completed" | "over" | "stopped">
   | { kind: "question"; at: string; question: string; recommend: string }
   | { kind: "silent"; at: string; reason: string }
-  // The decision about an idea. `left` when the owner read it and leaves the task open.
-  | (Event<"evaluated"> & { left?: true })
+  // The decision about an idea. `left` when the owner read it and leaves the task open, and
+  // `problem` says why Ducky did not complete the task after their click.
+  | (Event<"evaluated"> & { left?: true; problem?: string })
   // Nobody checked this result yet.
   | { kind: "finished"; at: string }
   // The answers of the check.
@@ -211,10 +212,15 @@ const judgedState = ({
       ? { kind: "asks", at, reason, question, recommend }
       : { kind: answer, at, reason };
 
-// What counts now. After the owner stopped and resumed it, it is again where it was.
+// What counts now. After the owner stopped and resumed it, it is again where it was. A stop
+// only takes back their click on an evaluated idea, so a later Resume does not complete it.
 export const lastEvent = ({ events }: Events) =>
   events.at(-1)?.kind === "resumed"
-    ? events.findLast((e) => e.kind !== "stopped" && e.kind !== "resumed")
+    ? events.findLast(
+        (e) =>
+          e.kind !== "resumed" &&
+          (e.kind !== "stopped" || !!evaluationOf({ events })),
+      )
     : events.at(-1);
 
 // The last evaluation of the idea of this task, unless the agent works on it again.
@@ -230,6 +236,11 @@ export function evaluationOf({ events }: Events) {
 export function completionState(value: Events): CompletionState {
   const last = lastEvent(value);
   if (!last) return { kind: "working" };
+  const evaluation = evaluationOf(value);
+  // The decision still counts when Ducky did not complete the task.
+  if (evaluation && last.kind === "asked")
+    return { ...evaluation, problem: last.reason };
+  if (evaluation && last.kind === "stopped") return evaluation;
   switch (last.kind) {
     case "finished":
       return { kind: "finished", at: last.at };
@@ -242,7 +253,7 @@ export function completionState(value: Events): CompletionState {
     case "asked":
       return { kind: "asks", at: last.at, reason: last.reason };
     case "left":
-      return { ...evaluationOf(value)!, left: true };
+      return { ...evaluation!, left: true };
     case "answered":
     case "resumed":
       return { kind: "working" };
@@ -423,7 +434,7 @@ function saidOf(
       return {
         label: decisionLabels[state.decision],
         needsYou: !state.left || held.needsYou,
-        reason: waits ?? state.reason,
+        reason: waits ?? state.problem ?? state.reason,
       };
     case "stopped":
       return { label: "Stopped", needsYou: true, reason: "You stopped it." };

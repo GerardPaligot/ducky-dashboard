@@ -75,14 +75,15 @@ export function endEvent(value: Ending, at: string): CompletionEvent {
   }
 }
 
-// Whether the owner began the work after they could read the answer. What a plan starts by
-// itself was approved before, so it is no decision about the idea.
+// Whether the owner began the work after they could read the answer, also with a start that
+// they planned then. What a plan with several steps starts by itself was approved before, so
+// it is no decision about the idea.
 export function choseStart(value: Completion, starts: Assignment[]) {
   const evaluation = evaluationOf(value);
   return (
     !!evaluation &&
     starts.some((a) => {
-      const chosenAt = a.askedAt ?? (a.planned ? undefined : a.createdAt);
+      const chosenAt = a.planned ? a.plannedAt : (a.askedAt ?? a.createdAt);
       return (
         !!chosenAt &&
         beginsWork(a) &&
@@ -92,53 +93,33 @@ export function choseStart(value: Completion, starts: Assignment[]) {
   );
 }
 
-// What an evaluation ends for the step of a plan. The next step builds the idea, so only
-// "Do it" lets it start without the owner.
-export function endOfIdea(
-  value: Completion,
-):
-  | { kind: "finished" }
-  | { kind: "open" }
-  | { kind: "needsYou"; reason: string } {
+// What an evaluation ends for what waits for its agent. That builds the idea, so only "Do it"
+// lets it start without the owner. Undefined without an evaluation.
+export function endOfIdea(value: Completion) {
   const last = value.events.at(-1);
   if (last?.kind === "completed" || (last?.kind === "over" && last.chose))
-    return { kind: "finished" };
+    return { kind: "finished" as const };
   const evaluation = evaluationOf(value);
-  if (evaluation)
-    return evaluation.decision === "do"
-      ? { kind: "finished" }
+  return (
+    evaluation &&
+    (evaluation.decision === "do"
+      ? { kind: "finished" as const }
       : {
-          kind: "needsYou",
+          kind: "needsYou" as const,
           reason: `${decisionLabels[evaluation.decision]}: ${evaluation.reason}`,
-        };
-  switch (last?.kind) {
-    case "question":
-      return { kind: "needsYou", reason: last.question };
-    case "silent":
-      return { kind: "needsYou", reason: last.reason };
-    case "over":
-      return {
-        kind: "needsYou",
-        reason: "Its agent did not finish this task.",
-      };
-    default:
-      return { kind: "open" };
-  }
+        })
+  );
 }
 
-// What the teammate who begins the work reads of the last evaluation of this task.
+// What the teammate who begins the work reads of the last evaluation of this task. The form
+// says it from what the pages have, so both look at the same ones.
 export function noteOfIdea(
   { completions }: Pick<Stores, "completions">,
-  { projectId, taskId }: Pick<Completion, "projectId" | "taskId">,
+  task: Pick<Completion, "projectId" | "taskId">,
   // The text that the task has now.
   digest: string,
 ) {
-  const last = completions
-    .list()
-    .findLast(
-      (c) =>
-        c.taskId === taskId && c.projectId === projectId && evaluationOf(c),
-    );
+  const last = completions.shown(task).findLast(evaluationOf);
   return (
     last &&
     evaluationNote(evaluationOf(last)!, {

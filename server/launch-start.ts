@@ -429,6 +429,7 @@ export async function startAgent(
       askedAt: planning.askedAt,
       status: "uncertain",
       planned: planning.workflow ? undefined : planning.planned,
+      plannedAt: planning.workflow ? undefined : planning.plannedAt,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
       // Only this review says on the page that it compared the change with it.

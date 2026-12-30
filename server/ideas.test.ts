@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { choicesFor } from "../shared/completions.ts";
 import { decisionLabels, ideaJob } from "../shared/ideas.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { workId } from "../services/none/index.ts";
@@ -81,7 +82,15 @@ test("The field still has the answer when the task could not be closed", async (
   await e.click("complete", { comment: "No." });
   await e.look();
   assert.equal((await lastOf(e)).kind, "asked");
-  assert.match((await e.shown())!.comment!, /^Don't: /);
+  const shown = (await e.shown())!;
+  assert.match(shown.comment!, /^Don't: /);
+  // The decision and its choices stay, with the reason.
+  assert.match(await e.says(), /^Don't · needs you · Somebody opened this/);
+  const { complete, leave, send, start } = choicesFor(shown);
+  assert.deepEqual([complete, leave, start, send], [true, true, true, false]);
+  await begins(e);
+  const last = await lastOf(e);
+  assert.ok(last.kind === "over" && last.chose === "start");
 });
 
 test("The owner can leave the task open, and start the work later", async (t) => {
@@ -176,6 +185,36 @@ test("A start that the owner asked for before the answer is no decision about it
   assert.ok(e.state.started.some((s) => s.requestId === build.requestId));
   const last = await lastOf(e);
   assert.ok(last.kind === "over" && !last.chose);
+});
+
+test("An agent that the owner plans after the answer is their decision", async (t) => {
+  const e = await evaluating(t);
+  await e.ends(evaluated(against));
+  await e.look();
+  e.pass(1);
+  const build = { ...e.approved({ bot: undefined }), workflow: undefined };
+  await e.plan("earlier", build);
+  e.end("earlier");
+  e.pass(3);
+  await e.look();
+  const started = e.state.started.find((s) => s.requestId === build.requestId);
+  assert.match(started!.prompt, /tested if this idea/);
+  const last = await lastOf(e);
+  assert.ok(last.kind === "over" && last.chose === "start");
+});
+
+test("An answer that the pages do not have any more goes to nobody", async (t) => {
+  const e = await evaluating(t);
+  await e.ends(evaluated());
+  await e.look();
+  assert.match(await begins(e), /tested if this idea/);
+  assert.match(await begins(e), /tested if this idea/);
+  const old = new Date(Date.now() - 91 * 24 * 60 * 60_000).toISOString();
+  e.sql(
+    `UPDATE completions SET record=json_set(record, '$.events[#-1].at', '${old}') WHERE id='${e.id}'`,
+  );
+  assert.equal(await e.shown(), undefined);
+  assert.doesNotMatch(await begins(e), /tested if this idea/);
 });
 
 test("A click before the answer is no decision about it either", async (t) => {

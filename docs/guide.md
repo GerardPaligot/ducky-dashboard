@@ -345,7 +345,7 @@ The card says what happens now, or what you have to do. It has one main button a
 | Finished on this Mac    | The branch, the last commit and the files of the work, in a project [without GitHub](#use-a-project-without-github)                                            | **Done**                                                                                                                           |
 | Merged                  | When it was merged, who did it if Ducky knows, and what only you can try                                                                                       | **Mark as done**, if there is something to try                                                                                     |
 | With a result, no code  | The answer of the agent or of its check, and a text field for you                                                                                              | **Send to the agent**, or **Complete the task**                                                                                    |
-| An evaluated idea       | The [decision](#evaluate-an-idea-before-you-build-it) and its reason, then the principles, the goal and the test                                               | **Start the work**, **Close the task** or **Leave it open**, as the decision says                                                  |
+| An evaluated idea       | The [decision](#evaluate-an-idea-before-you-build-it) and its reason, then the principles, the goal and the test                                               | **Start the work**, **Complete the task** or **Leave it open**, as the decision says                                               |
 | Completed               | **Remove its worktrees**, if one is ready to clean                                                                                                             | None                                                                                                                               |
 
 - An agent that needs you has its [label](#know-what-an-agent-still-needs) in the card, with **Open PR** or **See its last message**.
@@ -899,7 +899,7 @@ Ducky itself posts nothing on a pull request. The agent posts with `gh`, because
 
 In the **New agent** form of a project, open **Details** and choose **Start later** to prepare an agent now and let Ducky start it when other work is finished. Choose one condition.
 
-- **An agent finishes.** It opened a pull request, or it says that [its work is done](#complete-a-task-that-needs-no-pull-request). An agent that asks you something did not finish. One that writes code and ends without a pull request or an answer did not either, so the planned agent waits. When an agent got several tasks, its last one counts. Ducky cannot know if its result is good.
+- **An agent finishes.** It opened a pull request, or it says that [its work is done](#complete-a-task-that-needs-no-pull-request). An agent that asks you something did not finish. One that writes code and ends without a pull request or an answer did not either, so the planned agent waits. One that [evaluates an idea](#evaluate-an-idea-before-you-build-it) finished only when it answers **Do it**, when you start the work, or when the task is completed. After another decision, the planned agent waits. When an agent got several tasks, its last one counts. Ducky cannot know if its result is good.
 - **A pull request is merged**, into the default branch of the project's repository.
 - **A task is completed.** An issue that is closed as not planned does not count.
 
@@ -1328,10 +1328,10 @@ Evaluate an idea when you do not know if it helps, or when it costs much more to
 | **Don't**                | The test or a principle speaks against it                                                                          |
 | **Not yet**              | Nobody can tell yet. The test was too small, or it needs something that only you can allow, such as a real account |
 
-Then you decide. The task stays open until you do, and no bot closes it:
+Then you decide. The task stays open until you do, and no bot completes it. If Ducky cannot complete it after your click, the card says why and keeps the decision:
 
 - **Start the work** opens the usual form. The teammate that you choose gets the whole answer, also when it first writes a design.
-- **Close the task** shows the comment that Ducky writes on the issue. You can change it first. For a task in Asana, a link leads there. For your own text, the button is **Done**.
+- **Complete the task** shows the comment that Ducky writes on the issue. You can change it first. For a task in Asana, a link leads there. For your own text, the button is **Done**.
 - **Leave it open** keeps the decision on the task, and the task does not need you any more. You can still start or close it later.
 
 Your choice counts as one of your decisions for the next [proposal of principles](#ask-for-a-proposal).
@@ -2229,7 +2229,7 @@ The bots write these names themselves, so the numbers show what they said and no
 
 ### Test the principles
 
-**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. No proposal has them, and the page says how many there are. A test needs five kept decisions, so about 15 of your answers to a final check, to a blocked agent, about a design, about the end of a task or after the evaluation of an idea. Ducky keeps some only when it looks for proposals.
+**Test the principles** asks if a bot would choose like you. For this, Ducky keeps up to ten of your decisions aside, about one of three. No proposal has them, and the page says how many there are. A test needs five kept decisions, so about 15 of your answers to a final check, to a blocked agent, about a design or about the end of a task. What you do after the evaluation of an idea does not count here, and only reaches the proposals. Ducky keeps some only when it looks for proposals.
 
 Ducky copies your decisions, with the question and your words, into its database on your Mac. Nothing removes these copies, unlike the texts of the reports and the findings, which go after 90 days.
 

@@ -19,9 +19,6 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
 
-// How long the pages have a result after the end of its task.
-const keptFor = 90 * 24 * 60 * 60_000;
-
 // How much of a long text of an ended task the pages always have.
 const cutAt = 200;
 
@@ -38,9 +35,7 @@ export function showCompletions(
   tasks: Task[],
 ): ShownCompletion[] {
   const ids = new Set(visible.map((p) => p.id));
-  const all = completions
-    .since(new Date(Date.now() - keptFor).toISOString())
-    .filter((c) => ids.has(c.projectId));
+  const all = completions.shown().filter((c) => ids.has(c.projectId));
   // A design has its own page.
   const designed = new Set(designs.all().map((d) => d.id));
   const newest = new Map<string, Assignment>();

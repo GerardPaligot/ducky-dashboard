@@ -55,7 +55,7 @@ import { type Projects, type Services } from "./services.ts";
 import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
-import { createStarts, type Start } from "./starts.ts";
+import { aloneAt, createStarts, type Start } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
@@ -647,7 +647,7 @@ export function createPlanner(
       let others: Verdict | undefined;
       const answer = await inTurn(plan.request, project.sourceId, () =>
         start(plan.request, catalog, {
-          ...{ planned: true, always: plan.always },
+          ...{ planned: true, plannedAt: aloneAt(plan), always: plan.always },
           ...{ rules: plan.rules, corrects: plan.corrects },
           ...{ asApproved: plan.asApproved, early: joined.early },
           readyAt:

@@ -138,7 +138,10 @@ const stages = [
     ...{ name: "idea", at: ["plants", 121], label: "Do a smaller version" },
     path: "Evaluation waits for you, Completed later",
     says: ["only a list on the phone fits this project", "Goes against one"],
-    ...{ main: "Start the work", others: ["Close the task", "Leave it open"] },
+    ...{
+      main: "Start the work",
+      others: ["Complete the task", "Leave it open"],
+    },
     results: ["1 evaluation"],
   },
   {

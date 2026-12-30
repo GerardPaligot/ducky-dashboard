@@ -41,6 +41,8 @@ export type Planning = {
   early?: EarlyStart;
   // Ducky starts it without a click.
   planned?: true;
+  // When the owner planned it alone.
+  plannedAt?: string;
   // The workflow that starts it, and the branch of its pull request. No task has to
   // link it yet, and one from another branch is refused.
   workflow?: string;
@@ -124,6 +126,7 @@ export type HowDesigned = Pick<
   | "fillReview"
   | "gate"
   | "planned"
+  | "plannedAt"
   | "readyAt"
   | "rules"
 >;

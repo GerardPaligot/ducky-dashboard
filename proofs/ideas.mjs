@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { workId } from "../services/none/index.ts";
 import { eventFor } from "../shared/completions.ts";
 import { completionRequest } from "../shared/schema/completions.ts";
 import { writtenRequest } from "../shared/schema/written.ts";
@@ -11,6 +12,15 @@ import { contrast, viewsOf } from "./lib/views.mjs";
 
 const idea = "Name an unknown plant with the camera";
 const path = `projects/plants/tasks/${encodeURIComponent("example/plants#121")}`;
+
+const answer = {
+  reason: "Many people asked for it.",
+  principles: { state: "none", note: "No file has any." },
+  goal: { state: "none", note: "No file has any." },
+  test: { state: "yes", note: "30 of 40 people." },
+  proofs: [{ how: "measured", what: "30 of 40 people." }],
+  details: "The commands.",
+};
 
 const pathOf = (dialog) =>
   dialog
@@ -70,7 +80,7 @@ const answered = proveDemo(async (demo) => {
     assert.deepEqual(await pathOf(dialog), [
       ...["Evaluation done", "Completed later"],
     ]);
-    await button("Close the task").waitFor();
+    await button("Complete the task").waitFor();
     const left = await openLine("Decisions");
     await left.getByText("You left the task open").waitFor();
     await shot("left-" + size);
@@ -96,13 +106,13 @@ const answered = proveDemo(async (demo) => {
 
     // Close it. The owner reads the comment first.
     await visit(path);
-    await press(button("Close the task"));
+    await press(button("Complete the task"));
     const comment = now.getByRole("textbox", { name: "Comment on the task" });
     assert.match(await comment.inputValue(), /^Do a smaller version: It helps/);
     assert.equal(await now.locator("button.primary").count(), 1);
     assert(await fits(dialog));
     await shot("close-" + size);
-    await press(button("Close the task"));
+    await press(button("Complete the task"));
     await says("Completing");
     await later(now.getByText("Completed", { exact: true }), {
       within: 20_000,
@@ -175,7 +185,7 @@ const wrote = proveDemo(async (demo) => {
     assert(await fits(dialog));
     await shot("written-" + size);
     // No service has this task, so there is no comment to write.
-    assert.equal(await button("Close the task").count(), 0);
+    assert.equal(await button("Complete the task").count(), 0);
     await button("Close").click();
     await map.getByRole("button", { name: /^Tasks/ }).click();
     await rows.filter({ hasText: title }).waitFor();
@@ -267,7 +277,7 @@ const changed = prove(async (proof) => {
   assert((await contrast(older)) >= 4.5);
   // Ducky never writes to Asana, so the owner closes this one there.
   await now.getByRole("link", { name: "Complete it in Asana" }).waitFor();
-  assert.equal(await button("Close the task").count(), 0);
+  assert.equal(await button("Complete the task").count(), 0);
   await shot("older");
   await narrow();
   assert(await fits(dialog));
@@ -327,4 +337,84 @@ const sends = prove(async (proof) => {
   assert.match(launch.prompt, /Some people cannot look at the page/);
 });
 
-await Promise.all([answered, wrote, changed, sends]);
+// The lists of a project with a task list do not have the text of the owner, but the
+// teammate who starts the work and its final check read it.
+const builds = prove(async (proof) => {
+  const { page, base, now, dialog, button, shot } = proof;
+  const { server, project } = await answerTask(page);
+  const { id: projectId, sourceId } = project;
+  const at = new Date().toISOString();
+  const text = "Some people cannot look at the page.";
+  const taskId = workId(crypto.randomUUID());
+  const coder = bot(sourceId, "Builder");
+  const chief = bot(sourceId, "Lead", { kind: "chief" });
+  const events = [{ kind: "evaluated", at, decision: "do", ...answer }];
+  events.push(
+    ...[{ kind: "approved", at, comment: "" }],
+    ...[{ kind: "asked", at, reason: "Somebody opened it again." }],
+  );
+  const reader = bot(sourceId, "Reader", { kind: "reviewer" });
+  server.bots = [coder, chief, reader];
+  server.workflows = {
+    ...{ runs: [], answering: [] },
+    saved: [
+      {
+        ...{ sourceId, on: true, openPR: true, fix: "author" },
+        ...{ review: [reader.id], final: chief.id },
+      },
+    ],
+    places: [{ sourceId, in: "ducky", summary: true }],
+    merging: [{ sourceId, by: "you", since: at, guarded: [] }],
+  };
+  server.completions = [
+    {
+      ...{ id: crypto.randomUUID(), projectId, taskId, createdAt: at },
+      ...{ title: "Read it aloud", digest: "first", events },
+    },
+  ];
+  let fails = true;
+  await page.route("**/tasks/work*", (route) =>
+    fails
+      ? route.fulfill({ status: 502, json: { error: "Not now." } })
+      : route.fulfill({
+          json: {
+            task: {
+              ...{ id: taskId, title: "Read it aloud", url: "", text },
+              ...{ digest: "first", projects: [{ id: projectId, name: "" }] },
+            },
+            prs: [],
+          },
+        }),
+  );
+  const visit = async () => {
+    await page.goto("about:blank");
+    await page.goto(base + "/");
+    await page
+      .getByRole("complementary", { name: "Needs you" })
+      .getByRole("button")
+      .filter({ hasText: "Read it aloud" })
+      .click();
+  };
+  await visit();
+  await now.getByText(/^Ducky cannot read the text of this idea/).waitFor();
+  assert(await button("Start the work").isDisabled());
+  fails = false;
+  await visit();
+  // The task was not completed, so the card says why and keeps the decision.
+  await now.getByText("Do it", { exact: true }).waitFor();
+  await now.getByText("Somebody opened it again.").waitFor();
+  await now.getByText(answer.reason).waitFor();
+  await shot("not-completed");
+  await button("Start the work").click();
+  await dialog.getByRole("radio", { name: /^Builder/ }).check();
+  const start = dialog.getByRole("button", { name: "Start Builder" });
+  await later(start.and(page.locator(":enabled")));
+  await start.click();
+  await start.waitFor({ state: "detached" });
+  const launch = server.posts.find(([to]) => to === "/api/launch")[1];
+  assert.equal(launch.taskId, taskId);
+  assert.ok(launch.prompt.includes(text));
+  assert.ok(JSON.stringify(launch.workflow).includes(text));
+});
+
+await Promise.all([answered, wrote, changed, sends, builds]);

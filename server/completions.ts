@@ -386,25 +386,22 @@ export function endOf(
   const record = projects.assignment(id);
   const value = completions.get(id);
   if (!record || !value) return;
+  const noCode = writesNoCode(requestOf(record));
   // It left code after all, so its pull request says it.
-  if (value.events.at(-1)?.kind === "over" && !writesNoCode(requestOf(record)))
-    return;
-  if (evaluatesIdea(record.profile)) return endOfIdea(value);
+  if (value.events.at(-1)?.kind === "over" && !noCode) return;
+  const isIdea = evaluatesIdea(record.profile);
+  const idea = isIdea && endOfIdea(value);
+  if (idea) return idea;
   const state = completionState(value);
   // Ducky did not look yet if an agent that writes code left some.
-  if (
-    state.kind === "finished" &&
-    !value.hold?.busy &&
-    !writesNoCode(requestOf(record))
-  )
+  if (state.kind === "finished" && !value.hold?.busy && !noCode)
     return { kind: "open" };
-  if (hasFinished(value)) return { kind: "finished" };
+  if (!isIdea && hasFinished(value)) return { kind: "finished" };
   if (state.kind === "question")
     return { kind: "needsYou", reason: state.question };
   if (state.kind === "silent")
     return { kind: "needsYou", reason: state.reason };
-  if (!writesNoCode(requestOf(record)))
-    return value.events.length ? { kind: "open" } : undefined;
+  if (!noCode) return value.events.length ? { kind: "open" } : undefined;
   return state.kind === "over"
     ? { kind: "needsYou", reason: "Its agent did not finish this task." }
     : { kind: "open" };
