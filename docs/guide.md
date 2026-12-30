@@ -334,21 +334,21 @@ The line under the title has the parts of the work: **Code**, **Pull request**, 
 
 The card says what happens now, or what you have to do. It has one main button at most, and up to two others.
 
-| The task is             | What the card has                                                                                                                                              | Its main button                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Not started             | **Ready**, or the tasks that block it                                                                                                                          | **Start**                                                                                                                          |
-| Planned                 | Who starts, when, and who continues after it                                                                                                                   | **Start now**, or **Open the plan** for a step of a plan                                                                           |
-| At its design           | Where the design is, and who writes it                                                                                                                         | **Read the design**, once it is written                                                                                            |
-| In code                 | Who writes the code, and since when                                                                                                                            | None                                                                                                                               |
-| In review               | How many reviewers finished, who still works, and how many comments are open                                                                                   | None                                                                                                                               |
-| Waiting for your answer | The question, why it asks you, and a text field with the recommended answer if it has one. A blocked agent can have several questions, each with its own field | The recommended choice, or **Send to the agent**. With several questions, **Send all the recommendations** until you change a text |
-| Stopped                 | The reason, and what you can still do without the workflow                                                                                                     | **Resume**, or **Dismiss** if it cannot go on                                                                                      |
-| Ready to merge          | Why it is ready, and the first [images](#see-what-a-pull-request-changes-on-screen)                                                                            | **Merge**                                                                                                                          |
-| Finished on this Mac    | The branch, the last commit and the files of the work, in a project [without GitHub](#use-a-project-without-github)                                            | **Done**                                                                                                                           |
-| Merged                  | When it was merged, who did it if Ducky knows, and what only you can try                                                                                       | **Mark as done**, if there is something to try                                                                                     |
-| With a result, no code  | The answer of the agent or of its check, and a text field for you                                                                                              | **Send to the agent**, or **Complete the task**                                                                                    |
-| An evaluated idea       | The [decision](#evaluate-an-idea-before-you-build-it) and its reason, then the principles, the goal and the test                                               | **Start the work**, **Complete the task** or **Leave it open**, as the decision says                                               |
-| Completed               | **Remove its worktrees**, if one is ready to clean                                                                                                             | None                                                                                                                               |
+| The task is             | What the card has                                                                                                                                                     | Its main button                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Not started             | **Ready**, or the tasks that block it                                                                                                                                 | **Start**                                                                                                                          |
+| Planned                 | Who starts, when, and who continues after it                                                                                                                          | **Start now**, or **Open the plan** for a step of a plan                                                                           |
+| At its design           | Where the design is, and who writes it                                                                                                                                | **Read the design**, once it is written                                                                                            |
+| In code                 | Who writes the code, and since when                                                                                                                                   | None                                                                                                                               |
+| In review               | How many reviewers finished, who still works, and how many comments are open                                                                                          | None                                                                                                                               |
+| Waiting for your answer | The question, why it asks you, and a text field with the recommended answer if it has one. A blocked agent can have several questions, each with its own field        | The recommended choice, or **Send to the agent**. With several questions, **Send all the recommendations** until you change a text |
+| Stopped                 | The reason, and what you can still do without the workflow                                                                                                            | **Resume**, or **Dismiss** if it cannot go on                                                                                      |
+| Ready to merge          | Why it is ready, how many [success criteria are proven](#see-the-proof-of-each-success-criterion), and the first [images](#see-what-a-pull-request-changes-on-screen) | **Merge**                                                                                                                          |
+| Finished on this Mac    | The branch, the last commit and the files of the work, in a project [without GitHub](#use-a-project-without-github)                                                   | **Done**                                                                                                                           |
+| Merged                  | When it was merged, who did it if Ducky knows, and what only you can try                                                                                              | **Mark as done**, if there is something to try                                                                                     |
+| With a result, no code  | The answer of the agent or of its check, and a text field for you                                                                                                     | **Send to the agent**, or **Complete the task**                                                                                    |
+| An evaluated idea       | The [decision](#evaluate-an-idea-before-you-build-it) and its reason, then the principles, the goal and the test                                                      | **Start the work**, **Complete the task** or **Leave it open**, as the decision says                                               |
+| Completed               | **Remove its worktrees**, if one is ready to clean                                                                                                                    | None                                                                                                                               |
 
 - An agent that needs you has its [label](#know-what-an-agent-still-needs) in the card, with **Open PR** or **See its last message**.
 - A workflow that waits for a step of yours has this step in the card, such as **Open PR** or **Send again**.
@@ -374,9 +374,10 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Design**                     | The [design](#start-a-task-with-a-design), its second opinion, and the buttons to approve it or to stop                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Decisions**                  | Each [final check](#end-with-a-final-check) with what it decided, each time that an [agent was blocked](#let-the-chief-of-staff-answer-a-blocked-agent), the [result](#complete-a-task-that-needs-no-pull-request) of a task without a pull request with its checks, each [evaluation](#evaluate-an-idea-before-you-build-it) of an idea, your texts that were not sent, and what you asked for in the [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task) |
+| **Proof**                      | How many [success criteria are proven](#see-the-proof-of-each-success-criterion), and the proof of each one                                                                                                                                                                                                                                                                                                                                                                             |
 | **Reports**                    | What each bot of the workflow says that it checked and did not check, and if it is about the last commit. See [the reports of the bots](#read-the-reports-of-the-bots)                                                                                                                                                                                                                                                                                                                  |
 | **Review comments**            | The [findings in Ducky](#read-the-findings), the robot comments on GitHub with [**Send to**](#send-the-findings-of-a-review-to-the-author), and the number of unresolved comments                                                                                                                                                                                                                                                                                                       |
-| **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change, and the video                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Steps**                      | Each step of the workflow, who does it, and where it is                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Plan**                       | The number of its step in the [plan of the Chief of Staff](#follow-a-plan-or-stop-it), why it is there, the direction for the agent, what it waits for and which steps wait for it, with **Try again** and **Leave out** when the step needs you                                                                                                                                                                                                                                        |
 | **Agents**                     | The [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task), then the agents with what they still need, the planned ones and the finished ones                                                                                                                                                                                                                                                                                                                 |
@@ -387,7 +388,7 @@ Each line has a subject and its result, such as **2 open · CI failed**. Select 
 | **History**                    | The last change of each agent and of each pull request. For a design, also who approved it, asked for changes or said that it cannot work, and why. Also each [goal](#read-what-the-bot-understood) that a bot said                                                                                                                                                                                                                                                                     |
 
 - A link inside Ducky can open a line. For example, the number of agents that a row of the list leaves out opens **Agents**, and one of the most expensive tasks under [**Costs**](#see-what-the-work-costs) opens **Cost and results**. The name of the task in the panel of its conversation opens **Agents** too.
-- Ducky reads the costs, the results, the images of **Screens** and the texts of **Reports** only when you open their line.
+- Ducky reads the costs, the results, the images of **Screens** and the texts of **Proof** and **Reports** only when you open their line.
 
 ### Find the other actions
 
@@ -772,22 +773,28 @@ The agent runs the code of the pull request, so a pull request from a fork has n
 
 #### See what a pull request changes on screen
 
-When a pull request changes something visible, the Tester takes screenshots before and after the change. You see them in Ducky without running the branch. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
+When a change is visible, the Tester takes screenshots before and after it. You see them in Ducky without running the branch. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
-- The task has them in the line **Screens**. The panel of the pull request has them under **What changed on screen**. **Before** is the base branch. The images appear when the agent of the test ends.
+- The task has them in the line **Screens**. The panel of the pull request has them under **What changed on screen**. **Before** is the base branch. The images appear when the agent of the test ends. For work that the bots [review in Ducky](#review-in-ducky-before-the-pull-request), they are there before the pull request opens.
 - Select an image to open it in full size. The arrow keys **←** and **→** show **Before** and **After** at the same place.
 - The card of a task that you can merge and the confirmation of a [merge](#merge-a-pull-request) show the first pair. A button such as **See all 2 pairs** opens the others.
-- Each group names its commit. After a new commit, it says that the images are from an earlier version, until the next test that takes images replaces them.
-- A [final check](#end-with-a-final-check) can look at them too.
+- Each group names its commit. After a new commit, it says that the images are from an earlier version, until the next test that takes images replaces them. A test that a final check asked for only replaces the images with the same title and size, and keeps the others.
+- In a [workflow](#let-the-bots-continue-the-work-of-each-other), the Tester can also leave one video, if the project says how to record the screen. Elsewhere, the instructions of the bot must ask for it. It is below the images. It never starts by itself. A new video replaces it.
+- A [final check](#end-with-a-final-check) can look at the images too. It cannot see a video.
 
-The agent takes each changed screen on a wide screen and on a phone, with the same test data. Ducky keeps six pairs at most, the most important first. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
+The agent takes each changed screen on a wide screen and on a phone, with the same test data. Each test gives six pairs at most, the most important first, and Ducky keeps twelve at most with those that a final check asked for. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
 
-Ducky shows only its own copies, so they stay when you remove the worktree. It copies only real PNG and JPEG files of 5 MB at most. It never puts them on GitHub. It deletes them 30 days after the pull request is merged or closed. If you remove the project from Ducky, it deletes them 30 days after the test. They are in `projects-screenshots.sqlite` next to the database, and the [daily copies](#restore-the-database) do not have them.
+Ducky shows only its own copies, so they stay when you remove the worktree. It copies only real PNG and JPEG files of 5 MB at most, and one whole MP4 or WebM video of 30 seconds and 20 MB at most. It says why it left out a video, also in the line **Proof**, and nothing stops. It never puts them on GitHub. It deletes them 30 days after the pull request is merged or closed. Without a pull request, they stay until the workflow is over and the test is 30 days old. If you remove the project from Ducky, it deletes them 30 days after the test. They are in `projects-screenshots.sqlite` next to the database, and the [daily copies](#restore-the-database) do not have them.
 
 The agent needs a way to take an image. If the project does not explain one, write it in the instructions of the bot, for example:
 
 - **A web page.** "Start the app with `npm run demo -- --port <free port>`. Take the images with Playwright, 1280 pixels wide and 390 pixels wide."
 - **An Android app.** "Start the emulator `Pixel_9`, install the debug build and sign in with the test account of the README. Take the images with `adb exec-out screencap -p`. There is no wide screen."
+
+A video needs its own way. Without one, the agent leaves no video:
+
+- **A web page.** "Record the steps with `recordVideo` of Playwright, 1280 pixels wide. Close the page, then copy the file to `ducky-screenshots/1-<title>.webm`."
+- **An Android app.** "Record the steps with `adb shell screenrecord --time-limit 30 /sdcard/steps.mp4`, then copy the file with `adb pull` to `ducky-screenshots/1-<title>.mp4`."
 
 ### Check the tests of a pull request
 
@@ -1135,6 +1142,7 @@ Open a project, choose **Workflow**, open the line **Final check** and choose a 
 - The check starts when every other step ended, the pull request has no conflict and its CI ended, also when CI failed.
 - Each check is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), which has the instructions and the model of this teammate. It reads the whole change again each time, and none of its earlier answers counts as a proof. While it checks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
 - It reads the task and its success criteria, the design, the changes, the result of CI, the [reports of the bots](#read-the-reports-of-the-bots) with the commits after each one, the [images of a test](#see-what-a-pull-request-changes-on-screen), and every comment with its answers, also the resolved ones.
+- It gets the list of the success criteria with the [proof of each one](#see-the-proof-of-each-success-criterion), and sends it back complete. Ducky refuses **Merge** when one of them fails, or has no proof and no reason.
 - It runs no test, no build and nothing else of the project, because the bots and CI did that. It compares each report with the code and CI. Its prompt also tells it to change nothing. Ducky cannot stop an agent that ignores its prompt.
 - In the form of a start, you can leave out the final check for one task, as you leave out a reviewer. You can also read its prompt there, and those of the bots that can get the work back.
 
@@ -1169,6 +1177,38 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 - If you stop the agent of the check, Ducky asks you. If it fails or gives no answer, Ducky asks you too, or first [starts it again](#when-an-agent-fails) once. The same is true for the bot that got the work back and pushes nothing. The Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) before you.
 - **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
 
+### See the proof of each success criterion
+
+Before a merge, the line **Proof** of the task says how many success criteria are proven, such as **7 of 8 proven · 1 not checked**. The card of a task that is ready and the confirmation of a [merge](#merge-a-pull-request) say the same. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks) with **Sort the plants by room**.
+
+Open the line to read one row for each criterion, the problems first:
+
+- **Does not work**: somebody tried it, and it fails.
+- **Not checked**: nobody gave a proof. The row says why, if a bot said it.
+- **Works**: it has a proof.
+
+Each row names the bot or the check of CI, and the commit. It can also say **About an older commit**, **Nobody else checked it** when only a bot that writes the code tried it, and **Read in the code** when nobody used the product. Select a row to read its proof:
+
+| Proof            | What it has                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| A bug            | What the same steps do before and after the change, or why nobody could see the bug before |
+| A speed          | The times before and after with their range, and how often it was measured                 |
+| Data             | The numbers before and after, and the number of errors                                     |
+| A screen         | The [images](#see-what-a-pull-request-changes-on-screen) before and after, or the video    |
+| A goal           | The two numbers of a [goal](#what-the-bots-do-with-them) of the project                    |
+| Read in the code | The place, and what it says. This is only for what nobody can see in the product           |
+| Another one      | What the bot ran or did, and the result                                                    |
+
+- A state without a proof counts as **Not checked**, also in a report from before this list.
+- Each bot gets the list of the bots before it, and copies the words of the criterion that it proves. Ducky joins two proofs only by the same words. Bots that start together cannot see each other, so a criterion can have two rows until the final check removes one.
+- The [final check](#end-with-a-final-check) corrects the list, and can add a check of CI or what it read in the code. It cannot remove a criterion that does not work, or call it something else, while a proof about the same commit says so. Only another proof of a bot about this commit changes that. Without a final check, the list stays as the bots wrote it.
+- The final check cannot answer **Merge** while a criterion does not work, is missing from the list, or is not checked without a reason. The same is true when a proof is about an older commit and nobody says why it still counts.
+- When a proof is missing, the final check can ask a reviewer for it twice. After that, a reason is enough. It never asks you only because a proof is missing.
+- In the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), the Chief of Staff has the same limits. Your own button **Merge** always works, whatever the list says.
+- **About an older commit** in the confirmation means that the last final check did not see the commit that you merge.
+- To [repair the main branch](#repair-the-main-branch), to [apply rules](#apply-them) or to do a [cleanup](#let-a-gardener-find-what-to-clean), Ducky has its own criteria.
+- Agents wrote the texts, and they can be wrong. Ducky checks if a proof is complete, not if it is true. It shows the texts as plain text, and puts none of them on GitHub. They go away 90 days after the end of the task, and the images and the video [earlier](#see-what-a-pull-request-changes-on-screen). The numbers stay.
+
 ### Read the reports of the bots
 
 The bots of a workflow tell Ducky once what they checked, how, and with which result. They also say what they did not check and why. Ducky keeps the reports on your Mac, and the line **Reports** of the task has them all, also on a paired device. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/board).
@@ -1177,7 +1217,7 @@ The bots of a workflow tell Ducky once what they checked, how, and with which re
 - **Checked**: the bot checked all that it names. **Not all checked**: it left something out, or a criterion. **Nothing checked**: it checked nothing. **No report**: it ended without one.
 - A [check of the tests](#check-the-tests-of-a-pull-request) shows its numbers instead, such as **8 of 10 bugs caught**, or **Nothing to break** or **Tests not checked**.
 - **About an older commit** means that the work changed since.
-- Select a bot to read its report. A **Tester** has one line for each success criterion: met, not met or not checked. It names the criterion by its number and a few words of its own. One that [checks the tests](#check-the-tests-of-a-pull-request) has the bugs that it added, each with the test that caught it. An **Architect** that reviews has one line for each [part](#review-the-architecture): what it checked, and how many findings it left out.
+- Select a bot to read its report. If it tried success criteria, **See the proof** opens [their list](#see-the-proof-of-each-success-criterion). A **Tester** that [checks the tests](#check-the-tests-of-a-pull-request) has the bugs that it added, each with the test that caught it. An **Architect** that reviews has one line for each [part](#review-the-architecture): what it checked, and how many findings it left out.
 - When a bot starts, Ducky adds how to send the report after the prompt that you approved. The form of the start says so.
 - An agent wrote each text, and it can be wrong. Ducky shows it as plain text. It refuses a report with a secret, a path of your Mac, or a title or link of a task in Asana.
 - **No report** stops nothing. The final check knows it, and so do you.
@@ -1206,7 +1246,7 @@ You can also ask it to do something:
 
 - **Send a message** to the author when the final check waits for you, or to an agent that is blocked.
 - **Start a new final check**, with or without a text for it.
-- **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
+- **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky refuses it while the [list of the success criteria](#see-the-proof-of-each-success-criterion) has one that does not work, or one not checked without a reason. Then choose **Merge** yourself. Only a list that nobody gave a proof for does not hold it back. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
 - **Start again** a step that failed. Its agent gets a message to go on, also after it failed twice. **Resume** alone does not do that.
 - **Resume** the workflow, or **stop** it.
 
@@ -2302,7 +2342,7 @@ No new proposal starts until a pull request has the accepted lines. If the agent
 
 The bots that write code, design, decide or talk about the project get the names of the two files. They read them from the default branch, so a change in a branch does not count. After an important choice, they write **(principle: its name)** or **(no principle)**. A principle never replaces the task or a safety rule, and gives no bot more rights.
 
-When a task is about a goal, the bot measures it before and after its work, and puts both numbers in its report. The page does not show them under **Reports**: they are for the [final check](#end-with-a-final-check). It does not accept the goal as reached if the number did not move, or if it is only in the pull request.
+When a task is about a goal, the bot measures it before and after its work, and puts both numbers in its report. They are the proof of the criterion in the line [**Proof**](#see-the-proof-of-each-success-criterion), and for the [final check](#end-with-a-final-check). It does not accept the goal as reached if the number did not move, or if it is only in the pull request.
 
 Ducky never runs the command of a goal. An agent runs it on your Mac, with your rights, so read the command before you accept it.
 
@@ -2506,7 +2546,7 @@ GitHub then refuses every request until the end of the hour, those of your agent
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, in **Needs you** and on the [board](#open-the-board) of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). Ducky merges after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`. The only other thing that Ducky itself does on GitHub is to [run checks again](#run-the-checks-again), when you ask for it.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
-2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many. When a test took [images](#see-what-a-pull-request-changes-on-screen), the first pair is there too.
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many. When a test took [images](#see-what-a-pull-request-changes-on-screen), the first pair is there too. Once a bot of the workflow ended, **Success criteria** says how many [are proven](#see-the-proof-of-each-success-criterion).
 3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
 4. Choose **Merge** to confirm, or **Cancel**.
 

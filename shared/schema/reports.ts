@@ -3,13 +3,15 @@ import { commitId, lineLimit, oneLineOf, text } from "./basics.ts";
 import { findingKind } from "./finding-kinds.ts";
 import { part, partRow } from "./parts.ts";
 import { profiles } from "./profiles.ts";
-import { proof } from "./proofs.ts";
+import { criterionProof, proof, told } from "./proofs.ts";
 
 // What a bot of a workflow says that it checked, and what it did not check. Ducky gets one for
 // each launch, whether the bot works on the code service or in Ducky.
 
-// How long one can be, as JSON.
+// How long one can be, as JSON. The criteria have a limit of their own.
 export const reportLimit = 4000;
+
+export const criteriaLimit = 24_000;
 
 const line = oneLineOf(lineLimit);
 
@@ -22,6 +24,8 @@ const criterion = z.strictObject({
   // In its own words, never a quote of the task.
   about: line,
   state: z.enum(["met", "not met", "not checked"]),
+  // Without one, it counts as not checked.
+  proof: criterionProof.optional(),
 });
 
 export type Criterion = z.infer<typeof criterion>;
@@ -83,16 +87,25 @@ const said = z.strictObject({
 
 export type Said = z.infer<typeof said>;
 
-// The findings have a limit of their own.
-const lengthOf = ({ findings: _, ...report }: { findings?: unknown }) =>
-  JSON.stringify(report).length;
+// The findings and the criteria have a limit of their own.
+const lengthOf = ({
+  criteria: _,
+  findings: __,
+  ...report
+}: {
+  criteria?: unknown;
+  findings?: unknown;
+}) => JSON.stringify(report).length;
+
+const lengthOfCriteria = ({ criteria = [] }: { criteria?: unknown }) =>
+  JSON.stringify(criteria).length;
 
 export const sentReport = z
   .strictObject({
     commit: commitId,
     checked: z.array(checked).max(20),
     notChecked: z.array(notChecked).max(20),
-    criteria: z.array(criterion).max(40).optional(),
+    criteria: z.array(criterion).max(60).optional(),
     bugs: triedBugs.optional(),
     // One for each part that its prompt asks for, also without a finding.
     parts: z.array(partRow).max(3).optional(),
@@ -110,6 +123,11 @@ export const sentReport = z
   .refine((r) => lengthOf(r) <= reportLimit, {
     error: ({ input }) =>
       `A report has at most ${reportLimit} characters, and this one has ${lengthOf(input as object)}. Shorten it.`,
+  })
+  .refine((r) => lengthOfCriteria(r) <= criteriaLimit, {
+    error: ({ input }) =>
+      `\`criteria\` has at most ${criteriaLimit} characters, and this one has ${lengthOfCriteria(input as object)}. Shorten it.`,
+    path: ["criteria"],
   });
 
 export type SentReport = z.infer<typeof sentReport>;
@@ -163,9 +181,13 @@ export const localReport = z.object({
         number: z.number(),
         about: text,
         state: criterion.shape.state,
+        proof: criterion.shape.proof,
       }),
     )
     .optional(),
+  // The numbers of the criteria, which stay when their texts are gone. Absent in a report from
+  // before the proofs.
+  told: told.optional(),
   bugs: z
     .array(z.object({ about: text, caughtBy: text.optional() }))
     .optional(),

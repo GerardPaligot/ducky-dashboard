@@ -1,5 +1,5 @@
 import { written } from "../../shared/schema/written.ts";
-import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { blockLaunches } from "../../shared/blocked.ts";
@@ -8,15 +8,9 @@ import { checkLaunches } from "../../shared/final.ts";
 import { completion } from "../../shared/schema/completions.ts";
 import { firstOf } from "../../shared/launch.ts";
 import { design, type Design } from "../../shared/schema/designs.ts";
-import { early, type Early } from "../../shared/schema/early.ts";
+import { type Early } from "../../shared/schema/early.ts";
 import { type ApprovedLaunch, assignment } from "../../shared/schema/launch.ts";
-import {
-  localFinding,
-  localReview,
-  localWork,
-  type LocalWork,
-} from "../../shared/schema/local.ts";
-import { localReport } from "../../shared/schema/reports.ts";
+import { type LocalWork } from "../../shared/schema/local.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
 import {
@@ -46,8 +40,8 @@ import {
   talks,
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
-
-type Row = Record<string, SQLOutputValue>;
+import { takeLocal, takeLocalIds } from "./starts-local.ts";
+import { has, insert, liveRuns, recordOf, type Row } from "./starts-rows.ts";
 
 // The launches and the messages. They are the only proof that a step started.
 const proofs = { assignments: assignment, publications: publication };
@@ -60,12 +54,6 @@ const ownUses: ProfileId[] = [
   ...triggers.flatMap((t) => t.uses),
 ];
 
-const has = (db: DatabaseSync, table: string) =>
-  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table);
-
-const recordOf = (row: Row): unknown =>
-  JSON.parse(z.string().parse(row.record));
-
 const proofOf = (db: DatabaseSync, table: Proofs, id: string) =>
   db.prepare(`SELECT * FROM ${table} WHERE requestId=?`).get(id);
 
@@ -74,21 +62,6 @@ const projectsOf = (db: DatabaseSync) =>
     .prepare("SELECT id FROM projects")
     .all()
     .map((p) => p.id);
-
-// The workflows that can still start something, also when the owner resumes them.
-const liveRuns = (db: DatabaseSync): Run[] =>
-  !has(db, "workflowRuns")
-    ? []
-    : db
-        .prepare(
-          "SELECT record FROM workflowRuns WHERE json_extract(record, '$.dismissed') IS NULL",
-        )
-        .all()
-        .map((row) => run.parse(recordOf(row)))
-        .filter(
-          ({ next, state }) =>
-            state.kind !== "ready" || !!next.conflicts || !!next.final,
-        );
 
 const plansOf = (db: DatabaseSync): Plan[] =>
   !has(db, "plans")
@@ -311,23 +284,6 @@ const setState = (db: DatabaseSync, id: string, state: PlanState) =>
     )
     .run(JSON.stringify(state), id);
 
-// The other release can have more columns.
-function insert(
-  db: DatabaseSync,
-  table: string,
-  row: Row,
-  or: "" | "OR REPLACE" = "",
-) {
-  const names = db
-    .prepare("SELECT name FROM pragma_table_info(?)")
-    .all(table)
-    .map(({ name }) => String(name))
-    .filter((name) => name in row);
-  db.prepare(
-    `INSERT ${or} INTO ${table} (${names.join()}) VALUES (${names.map(() => "?").join()})`,
-  ).run(...names.map((name) => row[name]));
-}
-
 function pause(db: DatabaseSync) {
   // The owner may have paused them before.
   if (has(db, "plansPaused") && !db.prepare("SELECT 1 FROM plansPaused").get())
@@ -528,55 +484,6 @@ const idsOf = (
     ...(conflicts?.requestIds ?? []),
   ].filter((step) => step !== undefined);
 };
-
-const locals = [
-  "localReviews",
-  "localFindings",
-  "localFixes",
-  "localReports",
-] as const;
-
-const localIds = z.object({
-  next: z.object({ review: z.array(z.object({ requestId: z.uuid() })) }),
-});
-
-// The messages about the findings and the merged code, and the reviewers that started again,
-// got their IDs since the copy. Without them, nothing tells that they started.
-function takeLocalIds(db: DatabaseSync, theirs: DatabaseSync) {
-  for (const { id, next } of liveRuns(db)) {
-    if (!next.local) continue;
-    const row = theirs
-      .prepare("SELECT record FROM workflowRuns WHERE id=?")
-      .get(id);
-    if (!row) continue;
-    const since = z
-      .object({ local: localWork.optional(), early: early.optional() })
-      .parse(recordOf(row));
-    const ids = localIds.safeParse(recordOf(row)).data?.next.review ?? [];
-    const review = next.review?.map((step, i) => ({ ...step, ...ids[i] }));
-    db.prepare(
-      "UPDATE workflowRuns SET record=json_patch(record, ?) WHERE id=?",
-    ).run(JSON.stringify({ ...since, next: { review } }), id);
-  }
-}
-
-// What the bots found and answered since the copy. Without its run, nothing shows it.
-function takeLocal(db: DatabaseSync, theirs: DatabaseSync) {
-  for (const table of locals) {
-    if (!has(db, table) || !has(theirs, table)) continue;
-    for (const row of theirs.prepare(`SELECT * FROM ${table}`).all()) {
-      if (
-        "runId" in row &&
-        !db.prepare("SELECT 1 FROM workflowRuns WHERE id=?").get(row.runId)
-      )
-        continue;
-      if (table === "localReviews") localReview.parse(recordOf(row));
-      if (table === "localFindings") localFinding.parse(recordOf(row));
-      if (table === "localReports") localReport.parse(recordOf(row));
-      insert(db, table, row, "OR REPLACE");
-    }
-  }
-}
 
 // When a run ended, and what it waited for. The record alone does not say it.
 function takeMoves(db: DatabaseSync, theirs: DatabaseSync, id: string) {

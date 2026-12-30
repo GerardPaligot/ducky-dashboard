@@ -10,6 +10,7 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
@@ -352,11 +353,16 @@ export function createContext(
   };
   const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
     giveEnd(stores, address(), task, prompt);
-  const fillReport = (requestId: string, prompt: string, profile: ProfileId) =>
+  const fillReport = (
+    requestId: string,
+    prompt: string,
+    profile: ProfileId,
+    work: Pick<Run, "cleanup" | "lessons" | "repair">,
+  ) =>
     giveReport(
       ...([stores, address(), prompt] as const),
       // The launch and its workflow have the same ID.
-      ...([{ requestId, runId: requestId, profile }] as const),
+      ...([{ requestId, runId: requestId, profile, work }] as const),
     );
   const agents = createAgents(projects, services.orchestrators, mark, () =>
     reviewedIn(stores),

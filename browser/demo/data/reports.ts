@@ -1,8 +1,19 @@
+import { fixedCriteria } from "../../../shared/final.ts";
+import {
+  countRows,
+  keptRows,
+  proofRows,
+  toldOf,
+} from "../../../shared/proofs.ts";
 import { countBugs, reportState } from "../../../shared/reports.ts";
 import {
   type LocalReport,
   type TriedBugs,
 } from "../../../shared/schema/reports.ts";
+import {
+  type CheckProof,
+  type SentRow,
+} from "../../../shared/schema/proofs.ts";
 import {
   type ShownRun,
   type StepId,
@@ -10,6 +21,9 @@ import {
 
 // What the bots of the demo say that they checked, by the ID of their workflow.
 export const reports = new Map<string, LocalReport[]>();
+
+// The last list of a final check, in the same way.
+export const lists = new Map<string, CheckProof>();
 
 type Said = Pick<
   LocalReport,
@@ -28,6 +42,8 @@ type Said = Pick<
 export function withReports(
   run: ShownRun,
   sent: [step: StepId, said?: Said][],
+  // The list that the last final check sent back.
+  list?: (reports: LocalReport[]) => SentRow[],
 ): ShownRun {
   const texts: LocalReport[] = [];
   // Several reviewers have the same step.
@@ -55,9 +71,49 @@ export function withReports(
     texts.push({
       ...{ ...others, id: who.id, runId: run.id, botId: who.by },
       ...{ profile: who.use, state, tests, bugs: bugs?.tried },
+      told:
+        criteria &&
+        toldOf(
+          criteria,
+          criteria.map((c) => c.number),
+        ),
     });
     return { ...who, state, commit, findings, tests };
   });
   reports.set(run.id, texts);
-  return { ...run, reports: rows };
+  const shown = { ...run, reports: rows };
+  const { answer, head, requestId } = run.checks?.at(-1) ?? {};
+  if (!list || !answer) return { ...shown, proof: countsOf(shown) };
+  lists.set(run.id, {
+    ...{ runId: run.id, requestId: requestId!, at: answer.at, commit: head! },
+    rows: keptRows(
+      list(texts),
+      proofRows({ reports: texts, fixed: fixedCriteria(run) }),
+    ),
+  });
+  return { ...shown, proof: countsOf(shown) };
+}
+
+// The numbers of its list, as the server counts them.
+export function countsOf(run: ShownRun) {
+  const last = lists.get(run.id);
+  const { rows } = proofRows({
+    ...{ reports: reports.get(run.id) ?? [], last, fixed: fixedCriteria(run) },
+  });
+  return { ...countRows(rows), commit: last?.commit };
+}
+
+// A new final check found nothing new for its commit.
+export function keepList(run: ShownRun, head: string, at: string): ShownRun {
+  const last = lists.get(run.id);
+  if (!last) return run;
+  lists.set(run.id, {
+    ...{ ...last, at, commit: head },
+    rows: last.rows.map((row) =>
+      "sameAs" in row || row.state !== "works" || row.why
+        ? row
+        : { ...row, why: "The commits after it do not change this." },
+    ),
+  });
+  return { ...run, proof: countsOf(run) };
 }

@@ -6,7 +6,14 @@ import { hasUse, usesOf } from "../shared/schema/kinds.ts";
 import { requestNames, requestsTo, talkJob } from "../shared/talks.ts";
 import { finished, issueOf, judges } from "./completions.fixture.ts";
 import { approval, approving, plan } from "./designs.fixture.ts";
-import { ask, checkers, keyOf, mergeable, setMerger } from "./final.fixture.ts";
+import {
+  ask,
+  checkers,
+  keyOf,
+  mergeable,
+  setMerger,
+  row,
+} from "./final.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import {
   answer as answerBlocked,
@@ -116,7 +123,10 @@ test("Each request to the Chief of Staff about one work is a message in the same
 
   assert.equal(checkers(s).length, 1);
   const { body } = await ask(s);
-  const verdict = { answer: "merge", reason: "Read all of it.", decisions: [] };
+  const verdict = {
+    ...{ answer: "merge", reason: "Read all of it.", decisions: [] },
+    proof: [row()],
+  };
   const said = await ask(s, { commit: body.pullRequest.commit, ...verdict });
   assert.equal(said.status, 200, JSON.stringify(said.body));
   s.end(s.agent(checkers(s)[0].requestId));

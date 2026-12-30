@@ -17,6 +17,7 @@ import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
 import { profiles } from "./profiles.ts";
 import { shownReport } from "./reports.ts";
+import { proofCounts } from "./proofs.ts";
 import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
@@ -160,6 +161,8 @@ export const run = z.object({
   repair: commitId.optional(),
   // The proposals whose accepted rules it writes.
   lessons: z.uuid().optional(),
+  // Then `lessons` is the ID of an accepted cleanup.
+  cleanup: z.literal(true).optional(),
   title: text,
   // The bot that writes the code.
   botId: z.uuid().optional(),
@@ -273,6 +276,8 @@ export const shownRun = run
     byYou: z.literal(true).optional(),
     // What each bot that ended says that it checked, in the order of the work.
     reports: z.array(shownReport).optional(),
+    // How many success criteria are proven. Absent without a list.
+    proof: proofCounts.optional(),
     steps: z.array(
       z.object({
         id: stepId,

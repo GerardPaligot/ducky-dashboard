@@ -6,8 +6,10 @@ import {
   ask as check,
   checkers,
   mergeable,
+  row,
   setMerger,
 } from "./final.fixture.ts";
+import { fixedCriteria } from "../shared/final.ts";
 import { cleanup, enforced, gardener, observed } from "./garden.fixture.ts";
 import { automatic, lead } from "./workflows.fixture.ts";
 
@@ -45,6 +47,18 @@ test("Each accepted cleanup has its own pull request, and the merge waits for th
   const [{ prompt }] = checkers(g);
   assert.match(prompt, /accepted one cleanup/);
   const { body } = await check(g);
+  // The list has the criteria of a cleanup, and not those of the rules of the reviews.
+  const { lines, onlyThese } = body.proof;
+  assert.equal(onlyThese, true);
+  const criteria = fixedCriteria({ cleanup: true });
+  assert.deepEqual(
+    lines.map((l: { about: string }) => l.about),
+    criteria,
+  );
+  const [writer] = g.state.started.filter((s) =>
+    s.prompt.includes("has only these, with their numbers:"),
+  );
+  assert.ok(writer.prompt.includes(`5. ${criteria[4]}`));
   assert.match(body.goal, /accepted one cleanup/);
   assert.equal(body.cleanup.title, "Water once");
   assert.deepEqual(body.rules, [
@@ -53,7 +67,8 @@ test("Each accepted cleanup has its own pull request, and the merge waits for th
       ...{ file: "scripts/check.mjs", how: "check" },
     },
   ]);
-  await answer(g, { answer: "merge" });
+  const proof = criteria.map((_, i) => row(i + 1));
+  await answer(g, { answer: "merge", proof });
   g.end(g.agent(checkers(g)[0].requestId));
   for (let i = 0; i < 4; i++) await observed(g, 5);
   assert.deepEqual(g.state.merges, []);

@@ -18,6 +18,7 @@ import {
   type LocalWork,
   type ShownLocal,
 } from "./schema/local.ts";
+import { type ProofCounts } from "./schema/proofs.ts";
 import { type ShownReport } from "./schema/reports.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
@@ -121,6 +122,8 @@ export function showRun(
   counts?: FindingCounts,
   // What its bots say that they checked.
   reports: ShownReport[] = [],
+  // How many success criteria are proven.
+  proof?: ProofCounts,
 ): ShownRun {
   const { open, review, fix, final, conflicts } = next;
   const opening = {
@@ -142,6 +145,7 @@ export function showRun(
     chief: chiefOfSteps(next),
     ...(final?.byYou && { byYou: true as const }),
     ...(reports.length && { reports }),
+    ...(proof && { proof }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
       requestIds: conflicts.requestIds.filter(started),
