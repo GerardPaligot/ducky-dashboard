@@ -1,0 +1,128 @@
+import { codeOf, codeServices } from "../services/index.ts";
+import { leadBlanks } from "./chat.ts";
+import { launchBranch } from "./launch.ts";
+import { leakIn, tokenStart } from "./lessons.ts";
+import { longLived } from "./links.ts";
+import { type SentName } from "./schema/branches.ts";
+import { type PR } from "./schema/pulls.ts";
+
+// The name of a branch on the code service, when the project has a rule for it. The branch on
+// this Mac keeps the name that Ducky gave it.
+
+export const branchPath = "/api/branch";
+
+// These stand for what Ducky knows only when it starts or asks an agent.
+export const nameBlanks = {
+  address: leadBlanks.address,
+  key: "<key of the branch>",
+  remote: "<branch on the code service>",
+};
+
+export const fillName = (
+  prompt: string,
+  { address, key }: { address: string; key: string },
+) =>
+  prompt
+    .replaceAll(nameBlanks.address, () => address)
+    .replaceAll(nameBlanks.key, () => key);
+
+// No work has one of these names, beside the default branch and `longLived`.
+export const neverNamed = [
+  ...["trunk", "dev", "development", "staging", "production", "release"],
+  "head",
+  ...codeServices().flatMap((s) => s.published ?? []),
+];
+
+// The prompts put a name in a command, so it has no other sign.
+const plainName = /^[A-Za-z0-9][A-Za-z0-9._/+#-]*$/;
+
+const longestName = 100;
+
+const isPlain = (name: string) =>
+  plainName.test(name) &&
+  !/\.\.|\/\/|[/.]$/.test(name) &&
+  name
+    .split("/")
+    .every((part) => !part.startsWith(".") && !/\.lock$/i.test(part));
+
+// Why a branch on the code service cannot have this name. The reason never repeats it.
+export function whyNotName(
+  { author, name, taskId: withId }: SentName,
+  known: {
+    // The branches of origin.
+    existing: string[];
+    // The names of the other tasks of this repository.
+    reserved: string[];
+    // The default branch.
+    fallback: string;
+    // Those of private tasks.
+    titles: string[];
+    taskId?: string;
+    // The names of the owner's bots.
+    bots: string[];
+  },
+): string | undefined {
+  const lower = name.toLowerCase();
+  const parts = lower.split("/");
+  if (!isPlain(name) || name.length > longestName)
+    return `Use at most ${longestName} letters, digits and the signs . _ - + # and /, in a form that Git accepts.`;
+  if (lower.startsWith(launchBranch("")))
+    return "Choose a name that does not begin like the ones that Ducky gives.";
+  if (
+    [known.fallback.toLowerCase(), ...longLived, ...neverNamed].includes(lower)
+  )
+    return "This is the name of a long-lived branch, so choose one that describes the change.";
+  const clash = (other: string) => {
+    const taken = other.toLowerCase();
+    return (
+      taken === lower ||
+      taken.startsWith(lower + "/") ||
+      lower.startsWith(taken + "/")
+    );
+  };
+  if (known.existing.some(clash))
+    return "This branch already exists on origin, or is a folder of another one, so choose another name.";
+  if (known.reserved.some(clash))
+    return "Another task has this name already, so choose another one.";
+  const own = withId && known.taskId?.split(":").at(-1);
+  const words = (own ? name.replaceAll(own, "") : name).replace(/[-_/]/g, " ");
+  const leak = tokenStart.test(name)
+    ? "something that looks like a secret"
+    : leakIn(words, known.titles);
+  if (leak)
+    return `The name has ${leak}, so describe the change in your own words.`;
+  if (author !== undefined) {
+    const by = author.toLowerCase();
+    if (!lower.includes(by))
+      return "The author that you gave is not in the name, so use the same words in both.";
+    if (known.bots.some((bot) => bot.toLowerCase() === by))
+      return "The author is a bot, so use the name of the owner.";
+  }
+  if (parts.some((part) => part === "claude" || part === "codex"))
+    return "The name has the name of a bot, so use the one of the owner or none.";
+}
+
+// The name that a pull request has on the code service.
+export const remoteName = ({ branch, remote }: Pick<PR, "branch" | "remote">) =>
+  remote ?? branch;
+
+// How to push to this branch, for the middle of a prompt. A person can have given any name
+// there, and only a plain one goes in a command.
+export const pushTo = (name: string) =>
+  name === nameBlanks.remote || isPlain(name)
+    ? `Push with \`git push origin HEAD:refs/heads/${name}\``
+    : `Push your HEAD only to the branch \`${name}\` of origin`;
+
+// How the agent that opens a pull request names its branch there.
+export function nameRule(repository?: string) {
+  const { commands, name } = codeOf(repository);
+  return [
+    `The name of the branch on ${name}. Look for a rule about the names of branches in AGENTS.md, CLAUDE.md, CONTRIBUTING and the files that they name. A rule about commits or titles is not one, and neither are the names of other branches.`,
+    "- Without a rule, do not ask Ducky. Push with `git push origin HEAD`, which keeps the name of this branch.",
+    `- With a rule, choose a name that follows it and describes the change in your own words. Never use a secret, or the title or the ID of a task. Only if the rule asks for the ID of the task, use it and add "taskId":true. Only if the rule asks for the author, add "author" with the name in the branch: the account that \`${commands.account}\` prints, or the name in \`git config user.name\`, as the rule says. Never use the name of a bot.`,
+    `- Once your work is committed and its checks passed, and just before the first push, send the name: \`curl -sS -H "Authorization: Bearer ${nameBlanks.key}" -H "Content-Type: application/json" ${nameBlanks.address}${branchPath} --data @-\` with {"name":"…"}.`,
+    "- Ducky answers with `push`, the only branch that you may push to, and `command`. Run this command as it is: its option only makes Git refuse if the branch exists already. Before it succeeded, never use `git push` alone. Later, use `git push origin HEAD:refs/heads/<branch>`. If Ducky refuses the name, or Git says that the branch exists already, send another name. If the push is rejected for another reason, stop.",
+    `- Open the pull request from the branch that you pushed: ${commands.openFrom("<branch>")}. <branch> is the name in \`push\`, or this branch if you did not ask Ducky.`,
+    "- That key is only for this name. Never show it, write it in a file or give it to an agent.",
+  ].join("\n");
+}

@@ -1,5 +1,6 @@
 import { isLaunchBranch, isNumbered, launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { type PR } from "../shared/schema/pulls.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { resumedState } from "../shared/workflows-runs.ts";
 import { opensItself } from "../shared/workflows-steps.ts";
@@ -141,7 +142,7 @@ export function createPulls(
       known = last;
     }
     const { number, url } = known;
-    const pr = await services.readOpenPR(repository, number);
+    let pr = await services.readOpenPR(repository, number);
     if (!pr) {
       const state = await services.readPRState(url);
       if (state === "OPEN") throw Error("Incomplete answer");
@@ -152,6 +153,13 @@ export function createPulls(
           : undefined;
       return { number, url, state, head };
     }
+    // Its pull request was known already, so the owner gave its branch another name there.
+    if (
+      pull &&
+      pr.isCrossRepository === false &&
+      !isLaunchBranch(id, pr.branch)
+    )
+      pr = await keepRenamed(run, repository, branch, pr);
     if (
       !isLaunchBranch(id, pr.branch) ||
       pr.isCrossRepository !== false ||
@@ -164,6 +172,24 @@ export function createPulls(
       ...{ base: pr.baseRefOid, into: pr.baseRefName, ci: pr.ci },
       intoDefault: pr.intoDefault,
     };
+  }
+
+  // For work from before Ducky kept two names, whose branch has no record.
+  async function keepRenamed(
+    { id, projectId }: Run,
+    repository: string,
+    local = launchBranch(id),
+    pr: PR,
+  ): Promise<PR> {
+    const { sourceId } = projects.all().find((p) => p.id === projectId)!;
+    await services.git.follow(sourceId, local, pr.branch);
+    stores.branches.save({
+      ...{ launch: id, sourceId, repository, local, refused: [] },
+      at: new Date().toISOString(),
+      ...stores.branches.of(id),
+      ...{ remote: pr.branch, usual: undefined, pulls: [pr.number] },
+    });
+    return { ...pr, branch: local, remote: pr.branch };
   }
 
   // The agents that left work, and when each one last did something.

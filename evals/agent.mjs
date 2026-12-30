@@ -59,6 +59,17 @@ export function place(root) {
   };
 }
 
+// Null deletes the file.
+export function writeTo(tree, all) {
+  for (const [path, text] of Object.entries(all)) {
+    if (text === null) rmSync(join(tree, path));
+    else {
+      mkdirSync(dirname(join(tree, path)), { recursive: true });
+      writeFileSync(join(tree, path), text);
+    }
+  }
+}
+
 // The pull request of each case.
 export const number = 7;
 export const branch = "ducky/work";
@@ -69,13 +80,7 @@ export function build(
   { body, comments = [], files, later, talk = [], task, title, work },
 ) {
   const write = (all) => {
-    for (const [path, text] of Object.entries(all)) {
-      if (text === null) rmSync(join(tree, path));
-      else {
-        mkdirSync(dirname(join(tree, path)), { recursive: true });
-        writeFileSync(join(tree, path), text);
-      }
-    }
+    writeTo(tree, all);
     git("add", "-A");
   };
   write(files);
@@ -179,7 +184,7 @@ export const runAgent = (
   });
 
 // Plays the two requests of Ducky at this path. `take` gets the JSON of the agent, and says
-// what is wrong with it.
+// what is wrong with it, or gives a whole answer with its status.
 export async function playDucky(path, state, take) {
   const server = createServer(async (req, res) => {
     const send = (status, value) =>
@@ -197,6 +202,7 @@ export async function playDucky(path, state, take) {
       return send(400, { error: "This is not JSON.", how });
     }
     const problem = take(value);
+    if (problem?.status) return send(problem.status, problem.body);
     if (problem) return send(400, { ...problem, how });
     send(200, { ok: true });
   });

@@ -11,9 +11,12 @@ import {
   type EarlyWorld,
   type MergeWay,
 } from "./early.fixture.ts";
+import { launchBranch } from "../shared/launch.ts";
+import { chosen, keyOf, sendName } from "./branches.fixture.ts";
 import { dropStarts } from "./early.ts";
 import { endOf as updateEnd } from "./early-updates.ts";
 import { startRef } from "./git-joins.ts";
+import { hashOf } from "./leads.ts";
 import { found } from "./local.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { after, step } from "./roadmaps.fixture.ts";
@@ -387,4 +390,31 @@ test("The start of a task goes with its worktree, and only then", async (t) => {
   rmSync(two.path, { recursive: true });
   await drop();
   assert.equal(kept(), undefined);
+});
+
+test("An early task gets a name for its branch only after the merges that it waits for", async (t) => {
+  const s = await waiting(t);
+  const { l, two } = s;
+  const key = "k".repeat(43);
+  const stores = openStores(l.w.dbPath);
+  t.after(() => stores.close());
+  stores.branches.saveKey(two.id, hashOf(key));
+  const ask = () => sendName(l.w, key, { name: chosen });
+  const early = await ask();
+  assert.equal(early.status, 409);
+  assert.match(early.body.error, /is not merged yet. Do not push/);
+  // It is no refusal of the name.
+  assert.equal(stores.branches.of(two.id), undefined);
+  await l.land(1);
+  await l.look();
+  await updates(s);
+  assert.equal(await two.where(), "waiting open");
+  // Its message has a key of its own.
+  assert.equal((await ask()).status, 401);
+  const own = keyOf(l.w.state.sent.at(-1)!.prompt);
+  const named = await sendName(l.w, own, { name: chosen });
+  assert.equal(named.body.push, chosen);
+  const { local, remote } = stores.branches.of(two.id)!;
+  assert.deepEqual([local, remote], [launchBranch(two.id), chosen]);
+  assert.equal((await git.upstreams(l.w.root)).get(local), chosen);
 });

@@ -248,6 +248,30 @@ A design that waits gets no approval of the Chief of Staff and no message, and n
 
 When another project uses the same repository or list and did not pause it, Ducky still reads it for that project.
 
+### Name the branches as the project asks
+
+A bot works on a branch such as `ducky/<ID>`. On this Mac, the branch keeps this name. On the code service, it can have the name that your project asks for. Write the rule in the `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` of the repository:
+
+```md
+Name each branch `<type>/<author>/<feature>`, such as `fix/alex/input-focus`.
+```
+
+Just before its first push, the bot chooses a name that follows the rule, and Ducky checks it. Without a rule, the branch keeps the name `ducky/<ID>` there too.
+
+Ducky refuses a name that:
+
+- exists already on the code service, or that another task has,
+- is the one of a long-lived branch, such as `main` or `release`,
+- begins with `ducky/`, or has a sign that a command could read in another way,
+- has a secret, or the title of a private task. The ID of the task is fine if your rule asks for it,
+- has the name of a bot as its author.
+
+The bot can then choose another name once. If Ducky refuses that one too, the branch keeps its usual name, and the pull request says why in **Pull requests** of its task. The details of a pull request and of an agent show both names.
+
+Do not rename the branch of an open pull request on GitHub, because GitHub then closes the pull request.
+
+A branch that a bot already pushed before this update keeps its name.
+
 ### After the update that brought the services
 
 Each project keeps its agent tools, tasks, and repository. Pull requests of a repository that no project uses are not in Ducky any more.

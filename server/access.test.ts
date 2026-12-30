@@ -23,9 +23,9 @@ const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
 // They need a key instead of the page token. `leads.test.ts`, `verdicts.test.ts`,
 // `lessons.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts`,
-// `reviews.test.ts` and `bug-tests-blind.test.ts` test them.
+// `reviews.test.ts`, `bug-tests-blind.test.ts` and `branches.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(lead|check|compass\/agent|design-check|lesson|blocked|talk|review|fixes|end|judge|comparison)(\/|$)/.test(
+  /^\/api\/(branch|lead|check|compass\/agent|design-check|lesson|blocked|talk|review|fixes|end|judge|comparison)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -294,6 +294,7 @@ test("Only these routes have rules of their own", async (t) => {
     {
       "GET /api/blocked": "block",
       "POST /api/blocked": "block",
+      "POST /api/branch": "name",
       "GET /api/check": "check",
       "POST /api/check": "check",
       "GET /api/check/screenshots/:id": "check",
@@ -348,6 +349,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         csrf: "token",
         findDevice: (token) => (token === "paired" ? "phone" : undefined),
         findLead: () => undefined,
+        findName: () => undefined,
         findCheck: () => undefined,
         findLesson: () => undefined,
         findCompass: () => undefined,

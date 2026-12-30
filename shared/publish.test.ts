@@ -1,7 +1,9 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { messages, work } from "./prompts.fixture.ts";
+import { nameRule } from "./branches.ts";
+import { fixRules } from "./local.ts";
+import { messages, rareMessages, work } from "./prompts.fixture.ts";
 import { afterPush, publishLabel, publishPrompt } from "./publish.ts";
 import { type Unsent } from "./schema/publish.ts";
 import { taskReferences } from "./tasks.ts";
@@ -91,6 +93,65 @@ test("Every message that permits a push says not to wait for CI with conflicts",
     names((text) => text.includes(afterPush())),
     permitted,
   );
+});
+
+test("Every message that permits a push names both branches, and pushes only to the one of the code service", () => {
+  const remote = "fix/alex/round-total";
+  for (const [name, text] of messages(undefined, remote)) {
+    if (!permitsPush(text.replace(afterPush(), ""))) continue;
+    assert.ok(
+      text.includes("Push with `git push origin HEAD:refs/heads/" + remote),
+      name,
+    );
+    for (const wrong of [
+      /git push[^`]*topic/,
+      /only to `topic`/,
+      /push (it |them )?to `topic`/,
+      /head is `topic`/,
+    ])
+      assert.doesNotMatch(text, wrong, name);
+  }
+  const rules = fixRules({ revision: "a" }, "topic", "example/app");
+  assert.match(rules, /only to `<branch on the code service>` on origin/);
+  assert.doesNotMatch(rules, /only to `topic`/);
+});
+
+test("Each agent that opens a pull request can ask for the name of its branch", () => {
+  const rare = rareMessages();
+  for (const [text, repository] of [
+    [publishPrompt({ ...work, asks: true }, false), work.repository],
+    [rare.get("repair")!, "example/app"],
+    [rare.get("rules")!, "example/app"],
+  ]) {
+    assert.ok(text.includes(nameRule(repository)));
+    assert.match(text, /under the one name that the rules below give/);
+    assert.match(
+      text,
+      /Open the pull request from the branch that you pushed: add `--head <branch>` to `gh pr create`\. <branch> is the name in `push`/,
+    );
+    assert.match(
+      text,
+      /no open pull request .*has the branch that you push to/,
+    );
+  }
+  // Nobody asks for the name of a branch that Ducky did not make, or that has its pull request.
+  for (const text of [
+    publishPrompt(work, false),
+    publishPrompt({ ...work, asks: true, prNumber: 13 }, false),
+  ])
+    assert.doesNotMatch(text, /<key of the branch>/);
+});
+
+test("The longest message for a new pull request still fits", () => {
+  const text = publishPrompt(
+    {
+      ...{ ...work, repository: "o".repeat(29) + "/" + "r".repeat(30) },
+      ...{ asks: true, taskId: "42", branch: "ducky/" + "a".repeat(39) },
+      reviewed: { summary: "s".repeat(3000) },
+    },
+    false,
+  );
+  assert.ok(text.length < 8192, `${text.length} characters`);
 });
 
 test("The rule after a push ends every wait that has no run", () => {

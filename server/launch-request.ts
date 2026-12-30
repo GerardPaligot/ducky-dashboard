@@ -15,7 +15,7 @@ export function jobOf(request: ApprovedLaunch, planning: Planning) {
   const { taskId, profile, prompt, lessons } = request;
   const { local } = planning;
 
-  const longest = longestPrompt(taskId);
+  const longest = longestPrompt(request);
   const checks = profile === "final-checker";
   const finishes = profile === "final-fixer";
   const looks = profile === "block-checker" || profile === "result-checker";

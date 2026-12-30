@@ -17,6 +17,7 @@ export const launch: Routes = ({
   directory,
   fillReview,
   fillEnd,
+  fillName,
   fillReport,
   lessonEngine,
   projectSnapshot,
@@ -65,7 +66,7 @@ export const launch: Routes = ({
         projectSnapshot,
         request,
         {
-          ...{ askedAt, always, fillReview, fillEnd, fillReport },
+          ...{ askedAt, always, fillReview, fillEnd, fillName, fillReport },
           // The accepted lines of a file about principles use the same form.
           ...(ids && !lessons?.lesson
             ? await compassEngine.applying(...ids)

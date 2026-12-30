@@ -12,6 +12,7 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
    - `mates` are the agents of the other reviewers of the run that only read. They do not make the worktree busy for this reviewer. One that is not confirmed, that ended or that got a message is not a mate.
    - `alone` runs one start at a time in each shared checkout, for a new agent and for a reused one. The tools list a new agent late, so `occupied` in `shared/launch.ts` also counts recent launches.
    - The tool can add a number to the branch, as Orca does when the name is taken. Compare a branch with `isLaunchBranch`, never with the exact name of `launchBranch`. The builder of a design looks for it only in the worktree of its designer.
+   - This is the name on this Mac. The agent of a repair or of the rules of a project opens its pull request itself, so `fillName` in `Planning` gives it a key to [name its branch](publish.md#the-name-of-the-branch).
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
    - The builder of a [design](designs.md) and the teammate who challenges it work in the worktree of its designer. Only `server/designs.ts` can start these launches, and the usual routes refuse them.
    - The [repair of the default branch](health.md#the-repair) has the broken commit in the place of a task. `alone` runs one at a time for each repository.

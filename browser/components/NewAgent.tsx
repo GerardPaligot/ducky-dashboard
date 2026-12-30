@@ -363,7 +363,9 @@ export function NewAgent(props: AgentProps) {
   const designPrompt = promptOf(designing);
   const prompts = promptsOf(
     prompt,
-    project ? longestPrompt(target?.id) : promptLimit.global,
+    project
+      ? longestPrompt({ ...request, taskId: target?.id })
+      : promptLimit.global,
     next.steps,
     overview.bots,
     design.on ? designPrompt : undefined,

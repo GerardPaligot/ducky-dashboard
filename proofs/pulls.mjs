@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
+import { viewsOf } from "./lib/views.mjs";
 
 // The pull requests of every project, with their agents.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const views = viewsOf(demo);
   await button("Pull requests").click();
   await map.locator(".pull").filter({ hasText: "notes #15" }).waitFor();
   await map.locator(".pull").filter({ hasText: "android #8431" }).waitFor();
@@ -67,4 +69,16 @@ await proveDemo(async (demo) => {
   await dialog.getByText("notes #15", { exact: true }).waitFor();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
+
+  // A bot named this branch as its project asks. Its agent works on the one of this Mac.
+  await map.locator(".pull").filter({ hasText: "android #8431" }).click();
+  const names = dialog.getByText("fix/alex/input-focus → develop");
+  await names.waitFor();
+  assert.match(await names.innerText(), /\nOn this Mac: ducky\/[\w-]{36}$/);
+  await views("names-pull");
+  await dialog.locator(".row").filter({ hasText: "Agent" }).first().click();
+  const both = dialog.getByText("On GitHub: fix/alex/input-focus");
+  await both.waitFor();
+  assert.match(await both.innerText(), /^ducky\/[\w-]{36}$/m);
+  await views("names-agent");
 });

@@ -2,6 +2,7 @@ import { openActivity } from "./activity.ts";
 import { openAnswers } from "./answers.ts";
 import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
+import { openBranches } from "./branches.ts";
 import { openBugTests } from "./bug-tests.ts";
 import { openChats } from "./chats.ts";
 import { openChecks } from "./checks.ts";
@@ -42,6 +43,7 @@ export function openStores(dbPath?: string) {
     answers: openAnswers(path),
     backups: openBackups(dbPath),
     bots: openBots(path),
+    branches: openBranches(path),
     bugTests: openBugTests(path),
     chats: openChats(path),
     checks: openChecks(path),

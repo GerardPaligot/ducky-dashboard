@@ -57,6 +57,8 @@ export type Planning = {
     prompt: string,
     profile: ProfileId,
   ) => string;
+  // Completes it with the key to ask for the name of the branch, in the same launches.
+  fillName?: (requestId: string, prompt: string) => string;
   // The commit of the base branch, for a fix of conflicts.
   baseRevision?: string;
   // The robot comments that its prompt names.

@@ -2,6 +2,7 @@ import { codeOf, privateNames, taskServices } from "../services/index.ts";
 // What an agent learns from the comments of the reviewers: what it is told, what a
 // proposal can hold, and what follows from the answer of the owner.
 import { botsOf } from "./bots.ts";
+import { nameRule } from "./branches.ts";
 import { leadBlanks } from "./chat.ts";
 import { afterPush } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -86,8 +87,12 @@ const plainOf = (value: string) =>
 
 export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
+// How the tokens of some services begin.
+export const tokenStart =
+  /\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|AIza)[\w-]{12,}/;
+
 const secrets = [
-  /\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|AIza)[\w-]{12,}/,
+  tokenStart,
   /\bhooks\.slack(?:-gov)?\.com\/[a-z]+\/[\w/]{12,}/i,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\beyJ[\w-]{10,}\.[\w-]{10,}/,
@@ -187,8 +192,9 @@ export const applyMethod = (
     ),
     "Read the rules of the project first. Keep their style, and change what is there instead of saying it twice. If a file above is wrong, take a better one and say so. Change nothing else.",
     "Prove that each new test or check finds the mistake: break the code for a moment, see it fail, then undo that. If the project already breaks a new check, repair what is small and report the rest.",
-    `This is explicit permission for one thing on ${codeOf(repository).name}: push the branch of this worktree to origin and open one pull request against the default branch, ready for review. Never push to another branch, never force push, and never merge. It replaces every other instruction not to publish.`,
-    `Before the push, check that this branch is \`${branch}\`, or that name with a number that your tool added, that origin fetches from and pushes to ${repository}, and that no open pull request has that branch. Run the checks of the project. If one fails or cannot run, push nothing and report it.`,
+    `This is explicit permission for one thing on ${codeOf(repository).name}: push the branch of this worktree to origin, under the one name that the rules below give, and open one pull request from it against the default branch, ready for review. Never push to another branch, never force push, and never merge. It replaces every other instruction not to publish.`,
+    `Before the push, check that this branch is \`${branch}\`, or that name with a number that your tool added, that origin fetches from and pushes to ${repository}, and that no open pull request has the branch that you push to. Run the checks of the project. If one fails or cannot run, push nothing and report it.`,
+    nameRule(repository),
     `The description of the pull request lists each rule and how you proved it, without a secret, a path of this computer, or anything from a task in ${privateNames()}.`,
     afterPush(repository),
     "Do not comment, request a reviewer or change another service. Report each rule, the pushed commit and the link of the pull request, or what stopped you.",

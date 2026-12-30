@@ -95,6 +95,7 @@ export const none: Service = {
     // No prompt of such a project asks for one.
     commands: {
       account: "",
+      openFrom: () => "",
       defaultBranch: () => "",
       conflicts: { command: "", unknown: "" },
       review: unknown,

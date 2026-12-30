@@ -87,6 +87,9 @@ const testChecks = 29;
 // Until this format, no step of a plan started from code that was not merged yet.
 export const early = 30;
 
+// Until this format, a branch had the same name on this Mac and on the code service.
+export const branchNames = 31;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ answer, asked, events, step }: Block) =>

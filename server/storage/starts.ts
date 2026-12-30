@@ -1,5 +1,5 @@
 import { written } from "../../shared/schema/written.ts";
-import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { blockLaunches } from "../../shared/blocked.ts";
@@ -46,8 +46,8 @@ import {
   talks,
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
-
-type Row = Record<string, SQLOutputValue>;
+import { takeBranches } from "./starts-branches.ts";
+import { has, insert, recordOf, type Row } from "./starts-rows.ts";
 
 // The launches and the messages. They are the only proof that a step started.
 const proofs = { assignments: assignment, publications: publication };
@@ -59,12 +59,6 @@ const ownUses: ProfileId[] = [
   "findings-fixer",
   ...triggers.flatMap((t) => t.uses),
 ];
-
-const has = (db: DatabaseSync, table: string) =>
-  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table);
-
-const recordOf = (row: Row): unknown =>
-  JSON.parse(z.string().parse(row.record));
 
 const proofOf = (db: DatabaseSync, table: Proofs, id: string) =>
   db.prepare(`SELECT * FROM ${table} WHERE requestId=?`).get(id);
@@ -311,23 +305,6 @@ const setState = (db: DatabaseSync, id: string, state: PlanState) =>
       "UPDATE plans SET record=json_set(record, '$.state', json(?)) WHERE id=?",
     )
     .run(JSON.stringify(state), id);
-
-// The other release can have more columns.
-function insert(
-  db: DatabaseSync,
-  table: string,
-  row: Row,
-  or: "" | "OR REPLACE" = "",
-) {
-  const names = db
-    .prepare("SELECT name FROM pragma_table_info(?)")
-    .all(table)
-    .map(({ name }) => String(name))
-    .filter((name) => name in row);
-  db.prepare(
-    `INSERT ${or} INTO ${table} (${names.join()}) VALUES (${names.map(() => "?").join()})`,
-  ).run(...names.map((name) => row[name]));
-}
 
 function pause(db: DatabaseSync) {
   // The owner may have paused them before.
@@ -647,6 +624,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     takeTalks(db, theirs),
     takeCompletions(db, theirs),
   ].flat();
+  takeBranches(db, theirs);
   // Of the other launches, an older release may not know the use or the project.
   const known = ownUses.filter((use) => knowsUse(format, use));
   const projects = db

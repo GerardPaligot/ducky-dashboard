@@ -63,6 +63,8 @@ export interface Call {
   review?: ReviewKey;
   // The findings that the caller answers. Only for its own route.
   fix?: FixKey;
+  // The launch whose bot asks for the name of its branch. Only for its own route.
+  name?: string;
   // The launch of the agent that says how its task ended. Only for its own route.
   end?: string;
   // The check of a result whose agent asks. Only for its own route.
