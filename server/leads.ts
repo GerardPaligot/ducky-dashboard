@@ -44,6 +44,8 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { notEarlyIn } from "./roadmaps-shape.ts";
 import { type Stores } from "./storage/index.ts";
 
+export { newKey } from "./keys.ts";
+
 export const hashOf = (key: string) =>
   createHash("sha256").update(key).digest("hex");
 

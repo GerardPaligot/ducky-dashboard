@@ -1,6 +1,6 @@
 // The conversation of a task in its workflow: when it starts, when it can get a message of
 // Ducky, and when the turn of such a message ended.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { fillLead } from "../shared/chat.ts";
 import { launchPrompt } from "../shared/launch.ts";
@@ -19,7 +19,7 @@ import { chiefOf, noChief } from "../shared/blocked.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { asStarted } from "../shared/workflows-steps.ts";
 import { type Planning } from "./launch-planning.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { refuse, type Answer } from "./route.ts";
@@ -109,7 +109,7 @@ export function createTalking(
 
   // Each message has a new key of the conversation, and only its hash is kept.
   function giveKey(talkId: string) {
-    const key = randomBytes(32).toString("base64url");
+    const key = newKey();
     stores.talks.saveKey(talkId, hashOf(key));
     return key;
   }

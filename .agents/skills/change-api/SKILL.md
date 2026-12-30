@@ -20,6 +20,8 @@ Each feature declares its routes in `server/routes/<feature>.ts`, with one line 
 
 Never return 503. The page reads it as "the Mac is offline".
 
+A new key of an agent comes from `newKey`, goes in the prompt as `Authorization: Bearer <key>`, and needs a line in `server/keys-end.ts`. `server/keys.ts` puts it in a file, and refuses it in any other form.
+
 ## Launch profile or prompt
 
 A profile is one use of a [bot](../../docs/flows/bots.md), such as "Review performance". `shared/schema/kinds.ts` says which kinds of bots have it, so add a new one there too. Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. What a prompt says about one service, such as a command, goes in `services/<folder>/index.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only these shared files.

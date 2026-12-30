@@ -1,7 +1,6 @@
 // The two names of a branch. On this Mac it keeps the one that Ducky gave it, so its launch,
 // its agents and its worktree are found as before. On the code service it can have the one that
 // the bot chose. Only this file translates between them.
-import { randomBytes } from "node:crypto";
 import { fillName, nameBlanks, whyNotName } from "../shared/branches.ts";
 import { isOver as hasEnded } from "../shared/completions.ts";
 import { isLaunchBranch, launchBranch } from "../shared/launch.ts";
@@ -15,7 +14,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type Context } from "./context.ts";
 import { type Git } from "./git.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { branchOf } from "./orchestrators/index.ts";
 import { titlesFor } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -54,7 +53,7 @@ export function giveNameKey(
   prompt: string,
 ) {
   if (!prompt.includes(nameBlanks.key)) return prompt;
-  const key = randomBytes(32).toString("base64url");
+  const key = newKey();
   stores.branches.saveKey(launch, hashOf(key), isOver(stores, launch));
   return fillName(prompt, { address, key });
 }

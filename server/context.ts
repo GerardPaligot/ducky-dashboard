@@ -31,6 +31,8 @@ import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
+import { createKeyCleaner } from "./keys-end.ts";
+import { openKeyFiles } from "./keys.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -98,6 +100,9 @@ export function createContext(
       ?.services.code.base;
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
+  // No tool gets a key: this is the way to each one.
+  const keyFiles = openKeyFiles(given.dbPath);
+  const guarded = new WeakMap<Orchestrator, Orchestrator>();
   const services: Services = Object.create(given, {
     git: {
       get: () => {
@@ -106,6 +111,14 @@ export function createContext(
         gits.set(git, known);
         return known;
       },
+    },
+    orchestrators: {
+      get: () =>
+        given.orchestrators.map((tool) => {
+          const known = guarded.get(tool) ?? keyFiles.guard(tool);
+          guarded.set(tool, known);
+          return known;
+        }),
     },
     ...withNames(given, stores, () => services.git),
     compassNames: {
@@ -525,6 +538,8 @@ export function createContext(
     services,
     publicOrigin,
     csrf,
+    keyFiles,
+    removeEndedKeys: createKeyCleaner(),
     directory,
     everyTool,
     followServices,
@@ -598,6 +613,7 @@ export function createContext(
       costEngine.close();
       resultEngine.close();
       void overlaps.close();
+      keyFiles.close();
       stores.close();
     },
   };

@@ -83,6 +83,14 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the workflows.\n"),
     );
+  // After the workflows, which can end a key.
+  await ducky
+    .removeEndedKeys(ducky, listed)
+    .catch(() =>
+      process.stderr.write(
+        "Ducky could not remove the old keys of the agents.\n",
+      ),
+    );
   try {
     forgetTexts(ducky);
   } catch {

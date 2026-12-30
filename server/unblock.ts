@@ -1,7 +1,7 @@
 // What a workflow does when the agent of a step failed, or ended its turn, and the step is
 // not done: Ducky starts it again once, or the Chief of Staff looks. Then Ducky sends its
 // answer or asks the owner.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   againText,
   answerLimit,
@@ -46,7 +46,7 @@ import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
 import { giveKinds } from "./finding-kinds.ts";
 import { improvedPrompt } from "./improvements.ts";
 import { type Planning } from "./launch-planning.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { giveReport, reportersOf } from "./reports.ts";
@@ -345,7 +345,7 @@ export function createUnblock(
               blocked: { title: run.title },
               // Each start has a new key, and only its hash is kept.
               fill(prompt) {
-                const key = randomBytes(32).toString("base64url");
+                const key = newKey();
                 checks.saveKey(block.id, hashOf(key));
                 return talking.message(
                   ...([run.id, block.id, "look"] as const),

@@ -1,9 +1,10 @@
 import { nameBlanks } from "../shared/branches.ts";
 import { endBlanks } from "../shared/completions.ts";
+import { withKeys } from "./keys.fixture.ts";
 
 // What the owner could read of a prompt, without what only its agent got.
 export const unfilled = (prompt: string) =>
-  prompt
+  withKeys(prompt)
     .replace(
       /Bearer [\w-]{43}"(?=.*\/api\/branch )/g,
       `Bearer ${nameBlanks.key}"`,
