@@ -1,5 +1,6 @@
 import { ChevronRight, ListChecks, RotateCcw, SkipForward } from "lucide-react";
 import { type ReactNode } from "react";
+import { chiefOf } from "../../shared/blocked.ts";
 import {
   hasStarted,
   isOver,
@@ -15,7 +16,15 @@ import { useDucky } from "../lib/ducky.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
 import { type Subject } from "../lib/stage-subject.ts";
 import { nowOfStep } from "../lib/step-row.ts";
-import { namesOf, stepOfWork, waitingFor } from "../lib/steps.ts";
+import {
+  earlierSteps,
+  namesOf,
+  opensLate,
+  opensLateNote,
+  stacksIn,
+  stepOfWork,
+  waitingFor,
+} from "../lib/steps.ts";
 import { offIn, roadmapEntry, taskEntry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
 
@@ -36,17 +45,28 @@ export const Said = ({
 
 // Why a step is in the plan, and what its agent is told.
 export function StepReasons({
-  step: { direction, reason, rules, state, without },
+  plan,
+  step: { after, chooses, direction, reason, rules, state, without },
 }: {
+  plan: ShownRoadmap;
   step: ShownStep;
 }) {
   const { data } = useDucky();
+  const { projectId } = plan;
+  const steps = [...plan.steps, ...earlierSteps(plan, data)];
   const waits = !hasStarted(state) && !isOver(state);
+  const project = data.projects?.find((p) => p.id === projectId);
+  const byLead =
+    chooses === "lead" && project && chiefOf(data.bots, project.sourceId);
   return (
     <>
       <Said name="Why">{reason}</Said>
       {direction && <Said name="Direction">{direction}</Said>}
       {without && <Said name="Without a design">{without}</Said>}
+      {!isOver(state) &&
+        opensLate(after, steps, stacksIn(project?.sourceId, data)) && (
+          <p>{opensLateNote}</p>
+        )}
       {waits &&
         rules?.map((rule) => (
           <p key={rule.botId}>
@@ -55,6 +75,12 @@ export function StepReasons({
             reviews only when {conditionOf(rule)}.
           </p>
         ))}
+      {waits && byLead && (
+        <p>
+          The Chief of Staff can leave out reviewers that the change does not
+          need.
+        </p>
+      )}
     </>
   );
 }
@@ -121,7 +147,7 @@ export function PlanStep({ subject }: { subject: Subject }) {
       <p>
         Step {number} of {plan.steps.length}
       </p>
-      <StepReasons step={step} />
+      <StepReasons plan={plan} step={step} />
       {state.kind === "waiting" && <p>{now.text}</p>}
       {now.why && <p className={now.tone}>{now.why}</p>}
       {next.length > 0 ? (

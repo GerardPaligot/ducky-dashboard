@@ -1,6 +1,7 @@
 import { toolOff, usesTool } from "../shared/services.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { fillLocal, reviewSummary } from "../shared/local.ts";
+import { fillStack } from "../shared/publish.ts";
 import { type ReportWay } from "../shared/reports.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
@@ -11,6 +12,7 @@ import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { fillBlanks, fillBranch } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
+import { giveNameKey } from "./branches.ts";
 import { type Planning } from "./launch-planning.ts";
 import { launch } from "./launch.ts";
 import { giveReport } from "./reports.ts";
@@ -106,6 +108,9 @@ export function createStarts(
         : "The workflow of this project is off. Turn it on, or choose Fix conflicts.";
 
   const offAt = (step: StepId) => (sourceId: string) => whyOff(sourceId, step);
+
+  const withBranch = (prompt: string, runId: string, branch: string) =>
+    fillBranch(prompt, runId, branch, stores.branches.of(runId)?.remote);
 
   // The prompt of an agent, and how it sends its report.
   const reporting = (
@@ -247,13 +252,21 @@ export function createStarts(
       { ...how, planned: byOwner ? undefined : true, approvedBot: true },
     );
 
+  // Before a finding is in it, which can say anything.
+  function openPrompt({ early, local, next }: Run) {
+    const { prompt } = next.open!;
+    return early?.stack && !early.end
+      ? fillStack(prompt, { base: local!.base!, below: early.stack })
+      : prompt;
+  }
+
   // The message about the work of the author, which its worktree can still have.
   const askingFor = (run: Run, step: "open" | "commit") =>
     step === "commit"
       ? run.next.local!
       : {
           ...run.next.open!,
-          prompt: fillLocal(run.next.open!.prompt, {
+          prompt: fillLocal(openPrompt(run), {
             summary: run.next.local
               ? reviewSummary(stores.local.findings(run.id))
               : undefined,
@@ -280,9 +293,11 @@ export function createStarts(
     const { stays } = run.next.local ?? {};
     const message = !approved?.bot;
     const asks =
-      decision.step === "open" || decision.step === "commit"
-        ? askingFor(run, decision.step)
-        : undefined;
+      step === "open"
+        ? run.next.open
+        : step === "commit"
+          ? run.next.local
+          : undefined;
     const { requestId } = approved ?? asks!;
     const { orchestrator } = to?.launch ?? approved ?? code;
     const send = (gate: () => string | undefined) => {
@@ -294,13 +309,21 @@ export function createStarts(
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
-          prompt: fillBranch(asks!.prompt, run.id, branch),
+          prompt: withBranch(
+            askingFor(run, step === "commit" ? step : "open").prompt,
+            ...([run.id, branch] as const),
+          ),
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },
           ...{ branch, gate, stays, commits: step === "commit" },
         },
-        (prompt) => reporting(run.id, requestId, prompt, code.profile),
+        (prompt) =>
+          reporting(
+            ...([run.id, requestId] as const),
+            giveNameKey(stores, address(), run.id, prompt),
+            code.profile,
+          ),
       );
     };
     const starting: Starting = {
@@ -326,7 +349,7 @@ export function createStarts(
           ...approved!,
           ...(stays ? { revision: pull.head! } : known),
           ...(to ? toTalk(to) : message && { existingAgentId: code.agentId }),
-          prompt: fillBranch(
+          prompt: withBranch(
             stays
               ? fillLocal(prompt, { commit: pull.head! })
               : fillBlanks(prompt, { ...known, findings }),
@@ -383,7 +406,7 @@ export function createStarts(
           {
             ...{ ...approved, revision: commit },
             existingAgentId: message ? code.agentId : undefined,
-            prompt: fillBranch(
+            prompt: withBranch(
               fillLocal(prompt, { commit }),
               ...([run.id, branch] as const),
             ),

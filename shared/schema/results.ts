@@ -76,6 +76,8 @@ export const resultStep = z.object({
   end: stepEnd.optional(),
   // Why it did not start.
   reason: text.optional(),
+  // The Chief of Staff left it out at least once, also when it started later.
+  leftOut: z.literal(true).optional(),
   // Between `readyAt` and `startedAt`.
   waited: waits,
   // How long its questions waited for the owner. It did not work meanwhile.

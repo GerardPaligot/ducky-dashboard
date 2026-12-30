@@ -934,7 +934,7 @@ for (const confirmed of [true, false])
     s.end(s.agent(s.ids.build));
     await s.observe();
     assert.equal(await s.at(), "waiting open");
-    assert.match(s.state.sent[0].prompt, new RegExp("push `" + branch + "`"));
+    assert.match(s.state.sent[0].prompt, new RegExp("is on `" + branch + "`"));
   });
 
 test("The builder joins its designer when another worktree has the name that Ducky asked for", async (t) => {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { commitId, oneLineOf, resourceId, text, visible } from "./basics.ts";
 import { findingKind } from "./finding-kinds.ts";
 import { part } from "./parts.ts";
-import { proof } from "./proofs.ts";
+import { checkProof, proof } from "./proofs.ts";
 import { localReport, sentReport } from "./reports.ts";
 
 // The review of a task in Ducky, before its pull request. Its findings stay on this Mac.
@@ -22,6 +22,8 @@ export const reviewPlace = z.object({
   summary: z.boolean(),
   // Which findings the author gets by itself. Absent for all of them.
   corrects: z.literal("bugs").optional(),
+  // Who chooses the reviewers of a task. Absent for all of them.
+  chooses: z.literal("lead").optional(),
 });
 
 export type ReviewPlace = z.infer<typeof reviewPlace>;
@@ -164,6 +166,8 @@ export const taskReview = z.object({
   // The oldest first.
   findings: z.array(localFinding),
   reports: z.array(localReport),
+  // The last list of a final check.
+  proof: checkProof.optional(),
 });
 
 export type TaskReview = z.infer<typeof taskReview>;

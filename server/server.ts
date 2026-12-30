@@ -11,6 +11,7 @@ import { readPage } from "./files.ts";
 import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
+import { partOf } from "./ranges.ts";
 import { refuse, type Answer, type Call, type Picture } from "./route.ts";
 import * as features from "./routes/index.ts";
 import { type Services } from "./services.ts";
@@ -47,6 +48,24 @@ export function createDucky(services: Services, publicOrigin?: string) {
       res.writeHead(status, { "Content-Type": type, ...packed.headers });
       res.end(packed.content);
     };
+    // Only a video is asked for in parts.
+    const film = async ({ content, type }: Picture) => {
+      res.setHeader("Accept-Ranges", "bytes");
+      const { length } = content;
+      const part = partOf(req.headers.range, length);
+      if (part === "whole") return end(200, type, content);
+      if (part === "wrong") {
+        res.setHeader("Content-Range", `bytes */${length}`);
+        return json(refuse(416, "This video has no such part."));
+      }
+      const { from, to } = part;
+      res.setHeader("Content-Range", `bytes ${from}-${to}/${length}`);
+      return end(206, type, content.subarray(from, to + 1));
+    };
+    const give = (picture: Picture) =>
+      picture.type.startsWith("video/")
+        ? film(picture)
+        : end(200, picture.type, picture.content);
     const json = ({ status, body }: Answer) =>
       end(status, "application/json", JSON.stringify(body));
     let call: Call | undefined;
@@ -60,7 +79,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findCheck: ducky.findCheck,
         findLesson: ducky.findLesson,
         findCompass: ducky.findCompass,
+        findGarden: ducky.findGarden,
         findBlock: ducky.findBlock,
+        findChoice: ducky.findChoice,
         findDesignCheck: ducky.findDesignCheck,
         findEnd: ducky.findEnd,
         findJudge: ducky.findJudge,
@@ -68,6 +89,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
+        findName: ducky.findName,
         routes,
       });
       if ("status" in admitted) return await json(admitted);
@@ -79,7 +101,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         if (!file) return await json(refuse(404, "Not found."));
         if (file.lasts)
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        return await end(200, file.type, file.content);
+        return await give(file);
       }
       if (route.method === "POST" && !route.duringUpdate && services.updates) {
         release = services.updates.hold();
@@ -100,11 +122,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
         check,
         lesson,
         compass: admitted.compass,
+        garden: admitted.garden,
         block,
+        choice: admitted.choice,
         design,
         talk,
         review,
         fix,
+        name: admitted.name,
         end: admitted.end,
         judge,
         compare: admitted.compare,
@@ -117,7 +142,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       } finally {
         if (route.method === "POST") ducky.changed();
       }
-      if ("content" in answer) await end(200, answer.type, answer.content);
+      if ("content" in answer) await give(answer);
       else await json(answer);
     } catch (error) {
       await json(

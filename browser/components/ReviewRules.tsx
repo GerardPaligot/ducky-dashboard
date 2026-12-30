@@ -34,10 +34,13 @@ const onlyDesigned = "Only for a task with a design.";
 export function ReviewRule({
   project,
   bot,
+  byLead,
   reviewers,
 }: {
   project: DuckyProject;
   bot: Bot;
+  // Whether the Chief of Staff chooses between those that no rule skips.
+  byLead: boolean;
   reviewers: Bot[];
 }) {
   const { data } = useDucky();
@@ -84,6 +87,9 @@ export function ReviewRule({
         <Pencil />
       </button>
       {designed && <small>{onlyDesigned}</small>}
+      {byLead && (
+        <small>Only if the Chief of Staff says that it is needed.</small>
+      )}
       {open && (
         <section
           className="review-rule"

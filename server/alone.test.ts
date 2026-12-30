@@ -8,7 +8,7 @@ import { runLabel, stepState } from "../shared/workflows-words.ts";
 import { aloneWorld, type Alone } from "./alone.fixture.ts";
 import { type WorktreeList } from "../shared/schema/worktrees.ts";
 import { talkPath } from "../shared/talks.ts";
-import { ask, keyOf, question } from "./final.fixture.ts";
+import { ask, keyOf, question, row } from "./final.fixture.ts";
 import { found } from "./local.fixture.ts";
 import { branchHere, withLocalDefaults } from "./orchestrators/index.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -264,7 +264,7 @@ test("The final check reads the work without a pull request, and sends it back",
   await l.observe();
   const merging = await sends({
     ...{ answer: "merge", commit: second, decisions: [] },
-    reason: "Every criterion is met.",
+    ...{ reason: "Every criterion is met.", proof: [row()] },
   });
   assert.equal(merging, "Finishing the work");
   const run = await l.task();

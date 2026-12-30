@@ -37,7 +37,7 @@ import { settledSteps, shownBlocks } from "../shared/workflows-runs.ts";
 import { canFollow } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
 import { isGone } from "./cleanup-git.ts";
-import { approverIn, decisionOn, returning } from "./decisions.ts";
+import { approverIn, decisionOn, returning, shownPart } from "./decisions.ts";
 import { readyAgents } from "./launch-agents.ts";
 import { type HowDesigned, type Planning } from "./launch-planning.ts";
 import { stepIds } from "./launch-steps.ts";
@@ -63,6 +63,7 @@ import {
   readSpec,
   type Spec,
 } from "./specs.ts";
+import { howReviewed } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 import { whyOwner } from "./blocks.ts";
 import { workAt } from "./works.ts";
@@ -388,28 +389,13 @@ export function createDesigns(
   }
 
   const show = (
-    {
-      build,
-      always: _,
-      bots: __,
-      end: ___,
-      direction: ____,
-      opinions: _____,
-      corrects: __________,
-      rules: ______,
-      hold: _______,
-      early: ___________,
-      waits: ________,
-      restored: _________,
-      blocks,
-      ...rest
-    }: Design,
+    { build, blocks, ...rest }: Design,
     design: Design,
     launch: Assignment,
     state: DesignState,
     heard?: { shown: ShownDesign["opinion"] },
   ): ShownDesign => ({
-    ...rest,
+    ...shownPart({ build, ...rest }),
     ...{ blocks: blocks && shownBlocks(blocks, started), designer: by(launch) },
     ...{ state, ...decisionsOf(design, state), stuck: stuckAt(design) },
     ...{ opinion: heard?.shown, chief: chiefOfSteps(build.workflow) },
@@ -705,7 +691,7 @@ export function createDesigns(
   }
 
   async function begin(
-    { request, build, always }: Start,
+    { request, build, always, byHand }: Start,
     { askedAt = new Date().toISOString(), rules, ...how }: HowDesigned,
   ) {
     const { requestId: id, projectId, taskId } = request;
@@ -764,7 +750,8 @@ export function createDesigns(
     const design: Design = {
       ...{ id, projectId, taskId: taskId!, title, path, build, always, rules },
       corrects: how.corrects ?? workflows.placeOf(sourceId).corrects ?? "all",
-      early: how.early,
+      chooses: how.chooses ?? workflows.placeOf(sourceId).chooses ?? "all",
+      ...{ byHand, early: how.early },
       // The empty list lets the Chief of Staff approve it.
       ...{ checks: [], createdAt: askedAt, bots: botsIn(build) },
       direction: request.instructions,
@@ -1034,8 +1021,7 @@ export function createDesigns(
         catalog,
         {
           ...{ asApproved: true, approvedBot: true, approvedSteps: true },
-          ...{ always: design.always, askedAt, rules: design.rules },
-          ...{ corrects: design.corrects, early: design.early },
+          ...{ ...howReviewed(design), askedAt, early: design.early },
           ...(lead && { ...lead, planned: true }),
           design: {
             file: design.path,
@@ -1136,9 +1122,9 @@ export function createDesigns(
       const { designer: request, ...build } = value;
       if (!request) return start(build, catalog, how);
       if (!how.check) {
-        const { always, ...others } = how;
+        const { always, byHand, ...others } = how;
         return alone("design " + request.taskId, () =>
-          begin({ type: "start", request, build, always }, others),
+          begin({ type: "start", request, build, always, byHand }, others),
         );
       }
       const wrong = misfit({ request, build });

@@ -1,5 +1,6 @@
 import { resultItem } from "./completions.ts";
 import { designItem } from "./designs.ts";
+import { gardenItem } from "./garden.ts";
 import { lessonItem } from "./lessons.ts";
 import { planItem } from "./plans.ts";
 import { roadmapItem } from "./roadmaps.ts";
@@ -13,7 +14,13 @@ import { runItem } from "./workflows-words.ts";
 export const isHeldBack = (queue?: Queue) => !!(queue?.account || queue?.tool);
 
 // Every start that waits, with the item of its notification. `of` has its project.
-function starts({ lessons, plans, roadmaps = [], workflows }: Snapshot) {
+function starts({
+  garden,
+  lessons,
+  plans,
+  roadmaps = [],
+  workflows,
+}: Snapshot) {
   const waits = (
     state: { kind: string; note?: string; queue?: Queue },
     more: { item: string; of: { projectId: string }; title: string },
@@ -32,6 +39,12 @@ function starts({ lessons, plans, roadmaps = [], workflows }: Snapshot) {
       waits(lesson.state, {
         ...{ item: lessonItem(lesson.projectId), of: lesson },
         title: profileOf("lesson-finder").use,
+      }),
+    ),
+    ...(garden?.looks ?? []).flatMap((look) =>
+      waits(look.state, {
+        ...{ item: gardenItem(look.projectId), of: look },
+        title: profileOf("cleanup-finder").use,
       }),
     ),
     ...roadmaps

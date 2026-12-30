@@ -105,6 +105,15 @@ type Prepared = { work: Work; local: boolean } | { problem: string };
 
 const time = (date?: string) => Date.parse(date ?? "") || 0;
 
+// The agents that can write in a worktree for a task of this project.
+export const writersIn = (project: LinkedProject, data: Shown) =>
+  data.agents.filter(
+    (a) =>
+      a.checkout &&
+      !onlyReads(a, data.assignments ?? []) &&
+      assignedTaskIds(a, data).some((id) => isTaskOf(project, id, data)),
+  );
+
 function sidesOf(
   project: LinkedProject,
   data: Shown,
@@ -124,12 +133,7 @@ function sidesOf(
       : [];
   });
   const assignments = data.assignments ?? [];
-  const writers = data.agents.filter(
-    (a) =>
-      a.checkout &&
-      !onlyReads(a, assignments) &&
-      assignedTaskIds(a, data).some((id) => isTaskOf(project, id, data)),
-  );
+  const writers = writersIn(project, data);
   return {
     // Less than two need no question to Git.
     most: pulls.length + new Set(writers.map((a) => a.checkout)).size,

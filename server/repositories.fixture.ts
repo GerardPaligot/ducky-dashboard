@@ -48,6 +48,7 @@ export {
   type Failure,
 } from "./repositories-parts.fixture.ts";
 import { createJoins } from "./repositories-joins.fixture.ts";
+import { createRemotes } from "./repositories-remotes.fixture.ts";
 
 // Repositories in memory, which answer the questions of `git.ts` without a process. The
 // files of a worktree and the links between the Git folders are on the disk, because
@@ -460,9 +461,9 @@ export function createRepositories() {
   const joins = createJoins({
     ...{ ask, commitOf, countLines, find, history, idOf },
     ...{ keepTree, treeOf },
-    advance(cwd, id) {
+    advance(cwd, id, keep) {
       const { repo, place } = withFiles(cwd);
-      show(cwd, id, true);
+      show(cwd, id, !keep);
       moveHead(repo, place, id);
     },
   });
@@ -587,15 +588,9 @@ export function createRepositories() {
         countBeyond(cwd, head, "--remotes=origin"),
       ),
 
-    remoteDefault: (cwd) =>
-      ask("remoteDefault", cwd, () => {
-        const { head } = remoteOf(cwd).remote.places[0];
-        return "branch" in head ? head.branch : undefined;
-      }),
-    fetchBranch: (cwd, branch) =>
-      ask("fetchBranch", cwd, () => fetchBranch(cwd, branch)),
-    refreshBranch: (cwd, branch) =>
-      ask("refreshBranch", cwd, () => fetchBranch(cwd, branch)),
+    ...createRemotes({
+      ...{ ask, commitOf, copyObjects, fetchBranch, find, history, remoteOf },
+    }),
 
     uncommitted: (cwd) =>
       ask("uncommitted", cwd, () => {

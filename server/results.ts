@@ -28,7 +28,6 @@ import {
   firstOf,
   isAbout,
   isReview,
-  noTurn,
   problemOf,
   regroup,
   toResultCheck,
@@ -46,6 +45,7 @@ import {
   toSaved,
   type Known,
 } from "./results-findings.ts";
+import { leftOutOf, none, unstartedIn } from "./results-unstarted.ts";
 import { inBatches, quietly } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { landingOf, writersOf } from "./suspects.ts";
@@ -81,8 +81,6 @@ const timesOf = (...dates: (string | null | undefined)[]) =>
   dates.flatMap((date) => (date ? [Date.parse(date)] : []));
 
 const iso = (time: number) => new Date(time).toISOString();
-
-const none = (): Waits => ({ place: 0, ci: 0, you: 0 });
 
 // The importance and the group of each finding. What the owner chose wins, and the
 // importance is the one of the problem.
@@ -584,41 +582,10 @@ export function createResults(
       };
     }
 
-    // The reviewers and the final checks that never started.
-    for (const run of runs) {
-      const over = run.dismissed || run.state.kind === "stopped";
-      const shared = {
-        ...{ projectId: run.projectId, runId: run.id, taskId: run.taskId },
-        ...{ pull: run.pull?.number, waited: none(), asked: 0 },
-        readyAt:
-          moves.get(run.id)?.find((m) => m.step === "review")?.at ??
-          run.createdAt,
-      };
-      const never = over && !run.unsure?.length && noTurn;
-      for (const { bot, profile: use, requestId: id } of run.next.review ??
-        []) {
-        if (launchOf.has(id)) continue;
-        const skipped = run.skipped?.reasons[id];
-        const reason =
-          skipped ??
-          (run.reviews?.[id]?.end === "failed"
-            ? "Ducky could not start it."
-            : never);
-        if (reason)
-          steps.push({
-            ...{ id, use, botId: bot?.id, reason, step: "review", ...shared },
-            end: skipped ? "skipped" : "unstarted",
-          });
-      }
-      const check = run.next.final?.check;
-      if (check && never && !run.checks?.some((c) => launchOf.has(c.requestId)))
-        steps.push({
-          ...{ id: run.id + " final", use: check.profile, reason: never },
-          ...{ botId: check.bot?.id, end: "unstarted", ...shared },
-          step: "final",
-        });
-      if (run.pull) numbers.add(run.pull.number);
-    }
+    steps.push(...unstartedIn(runs, moves, (id) => launchOf.has(id)));
+    const leftOut = leftOutOf(runs);
+    for (const step of steps) if (leftOut.has(step.id)) step.leftOut = true;
+    for (const { pull } of runs) if (pull) numbers.add(pull.number);
 
     const isAsked =
       about &&

@@ -7,7 +7,7 @@ import {
   type ProofWay,
 } from "../../shared/schema/proofs.ts";
 
-const ways: Record<ProofWay, string> = {
+export const ways: Record<ProofWay, string> = {
   run: "Ran",
   steps: "Steps",
   code: "Read in the code",

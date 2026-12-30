@@ -87,8 +87,21 @@ const testChecks = 29;
 // Until this format, no step of a plan started from code that was not merged yet.
 export const early = 30;
 
+// Until this format, no agent tested if an idea is worth it.
+export const ideas = 31;
+
+// Until this format, no bot looked at the whole project, and no rule was a structure or a
+// type.
+export const garden = 32;
+
+// Until this format, a branch had the same name on this Mac and on the code service.
+export const branchNames = 33;
+
+// Until this format, the pull request of an early task always opened after the merge below.
+export const stacked = 34;
+
 // Until this format, a bot had one of two tools, and the ID of a model named no place.
-export const anyTool = 31;
+export const anyTool = 35;
 
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
@@ -142,12 +155,15 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "commit-reviewer": bugTests,
   "finding-matcher": bugTests,
   "test-checker": testChecks,
+  "idea-evaluator": ideas,
+  "cleanup-finder": garden,
 };
 
 // The same for each kind, without those that came with the kinds.
 const kindsSince: Partial<Record<KindId, number>> = {
   guardian: security,
   designer: screens,
+  gardener: garden,
 };
 
 export const raiseForBot = (
@@ -162,8 +178,9 @@ export const knowsUse = (format: number, use: ProfileId) =>
 
 // The same for an approved launch and what follows it.
 export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
-  const { designer, profile, undesigned, workflow } = launch;
+  const { cleanup, designer, profile, undesigned, workflow } = launch;
   return (
+    (!(cleanup || workflow?.final?.check.cleanup) || format >= garden) &&
     promptsSince(launch) <= format &&
     toolSince(launch) <= format &&
     ((!designer && !undesigned) || format >= designs) &&
@@ -185,7 +202,7 @@ type Steps = {
   review?: (string | { profile: ProfileId })[];
   // What the reviewers of a saved workflow do, when that is not the usual.
   uses?: Record<string, ProfileId>;
-  final?: unknown;
+  final?: { check?: { cleanup?: true } } | string;
   local?: { stays?: true };
   update?: unknown;
 };
@@ -200,6 +217,7 @@ const stepsSince = (steps: Steps = {}) => {
     inDucky ? (inDucky.stays ? onThisMac : local) : 0,
     review.length > 3 ? 9 : 0,
     final ? 11 : 0,
+    typeof final === "object" && final.check?.cleanup ? garden : 0,
     promptsSince(steps),
     toolSince(steps),
     uses ? testChecks : 0,
@@ -225,6 +243,7 @@ export const raiseForLaunch = (
       ...launches.map((launch) =>
         Math.max(
           usesSince[launch.profile] ?? 0,
+          launch.cleanup ? garden : 0,
           stepsSince({
             ...launch.workflow,
             design: launch.designer ?? launch.undesigned,

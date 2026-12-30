@@ -154,7 +154,11 @@ export function runLabel(run: ShownRun): {
       const at = {
         code: "Writing the code",
         commit: "Committing the work",
-        update: "Getting the merged code",
+        update:
+          run.stack && !run.stack.merged
+            ? // A note says what it waits for.
+              `${state.note ? "Waiting for the merge of" : "Getting the code of"} #${run.stack.number}`
+            : "Getting the merged code",
         open: "Opening the pull request",
         review: pull ? `Reviewing #${pull.number}` : "Reviewing",
         fix: "Fixing the findings",

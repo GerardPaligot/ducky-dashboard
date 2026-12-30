@@ -17,10 +17,13 @@ export type Access =
   | { only: "check" }
   // Only the agent that learns from the reviews, on this Mac, in the same way.
   | { only: "lesson" }
+  | { only: "garden" }
   // Only an agent that proposes principles or tests them, on this Mac, in the same way.
   | { only: "compass" }
   // Only the agent that looks at a blocked one, on this Mac, in the same way.
   | { only: "block" }
+  // Only the agent that chooses the reviewers of a task, on this Mac, in the same way.
+  | { only: "choice" }
   // Only the agent that reads a design for its approval, on this Mac, in the same way.
   | { only: "design" }
   // Only the conversation of a task with the Chief of Staff, on this Mac, in the same way.
@@ -30,6 +33,8 @@ export type Access =
   | { only: "review" }
   // Only who fixes the findings of that review, on this Mac, in the same way.
   | { only: "fix" }
+  // Only the bot that asks for the name of its branch, on this Mac, in the same way.
+  | { only: "name" }
   // Only the agent of a task that says how it ended, on this Mac, in the same way.
   | { only: "end" }
   // Only who checks what that agent found, on this Mac, in the same way.
@@ -46,6 +51,9 @@ export type CheckKey = { runId: string; requestId: string };
 
 // The blocked agent that a key belongs to.
 export type BlockKey = { runId: string; blockId: string };
+
+// The question about the reviewers that a key belongs to.
+export type ChoiceKey = { runId: string; choiceId: string };
 
 // The design that a key belongs to, and the look at it.
 export type DesignKey = { designId: string; checkId: string };
@@ -74,7 +82,7 @@ export type CompareKey = { testId: string; requestId: string };
 // The accesses that a key opens.
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
-  ...["end", "judge", "compass", "compare"],
+  ...["end", "judge", "compass", "compare", "garden", "name", "choice"],
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -104,10 +112,14 @@ export interface Gate {
   findCheck(key: string): CheckKey | undefined;
   // The ID of the proposals that this key can send.
   findLesson(key: string): string | undefined;
+  // The ID of the look of the Gardener with this key.
+  findGarden(key: string): string | undefined;
   // The proposal about principles, or the launch of a test of them, with this key.
   findCompass(key: string): string | undefined;
   // The blocked agent that this key can answer.
   findBlock(key: string): BlockKey | undefined;
+  // The question about the reviewers that this key can answer.
+  findChoice(key: string): ChoiceKey | undefined;
   // The design that this key can answer.
   findDesignCheck(key: string): DesignKey | undefined;
   // The conversation of a task that has this key.
@@ -116,6 +128,8 @@ export interface Gate {
   findReview(key: string): ReviewKey | undefined;
   // The findings that this key can read and answer.
   findFix(key: string): FixKey | undefined;
+  // The launch whose branch gets a name with this key.
+  findName(key: string): string | undefined;
   // The launch of the agent that this key can answer for.
   findEnd(key: string): string | undefined;
   // The check of a result that has this key.
@@ -134,12 +148,15 @@ export interface Admitted {
   lead?: Lead;
   check?: CheckKey;
   lesson?: string;
+  garden?: string;
   compass?: string;
   block?: BlockKey;
+  choice?: ChoiceKey;
   design?: DesignKey;
   talk?: TalkKey;
   review?: ReviewKey;
   fix?: FixKey;
+  name?: string;
   end?: string;
   judge?: JudgeKey;
   compare?: CompareKey;
@@ -165,11 +182,14 @@ export async function admit(
     findCheck,
     findLesson,
     findCompass,
+    findGarden,
     findBlock,
+    findChoice,
     findDesignCheck,
     findTalk,
     findReview,
     findFix,
+    findName,
     findEnd,
     findJudge,
     findComparison,
@@ -212,11 +232,14 @@ export async function admit(
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
   const guides = access?.only === "compass";
+  const cleans = access?.only === "garden";
   const unblocks = access?.only === "block";
+  const chooses = access?.only === "choice";
   const approves = access?.only === "design";
   const talks = access?.only === "talk";
   const reviews = access?.only === "review";
   const fixes = access?.only === "fix";
+  const names = access?.only === "name";
   const ends = access?.only === "end";
   const judges = access?.only === "judge";
   const compares = access?.only === "compare";
@@ -238,15 +261,21 @@ export async function admit(
                   ? "This key can only send its review or report. Only the owner can do the rest, on the page."
                   : findFix(key)
                     ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
-                    : findEnd(key)
-                      ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
-                      : findCompass(key)
-                        ? "This key can only read what its work needs and send its answer. Only the owner can do the rest, on the page."
-                        : findJudge(key)
-                          ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
-                          : findComparison(key)
-                            ? "This key can only read these findings and answer once. Only the owner can do the rest, on the page."
-                            : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                    : findName(key)
+                      ? "This key can only ask for the name of its branch. Only the owner can do the rest, on the page."
+                      : findEnd(key)
+                        ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
+                        : findCompass(key)
+                          ? "This key can only read what its work needs and send its answer. Only the owner can do the rest, on the page."
+                          : findJudge(key)
+                            ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
+                            : findGarden(key)
+                              ? "This key can only read what its look needs and send proposals. Only the owner can do the rest, on the page."
+                              : findComparison(key)
+                                ? "This key can only read these findings and answer once. Only the owner can do the rest, on the page."
+                                : findChoice(key)
+                                  ? "This key can only say once which reviewers a task needs. Only the owner can do the rest, on the page."
+                                  : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -272,11 +301,23 @@ export async function admit(
       401,
       "This key is not valid any more. This work is over, so stop here.",
     );
+  const garden = cleans && key ? findGarden(key) : undefined;
+  if (cleans && !garden)
+    return refuse(
+      401,
+      "This key is not valid any more. This work is over, so stop here.",
+    );
   const block = unblocks && key ? findBlock(key) : undefined;
   if (unblocks && !block)
     return refuse(
       401,
       "This key is not valid any more. This look is over, so stop here.",
+    );
+  const choice = chooses && key ? findChoice(key) : undefined;
+  if (chooses && !choice)
+    return refuse(
+      401,
+      "This key is not valid any more. This question is over, so stop here.",
     );
   const design = approves && key ? findDesignCheck(key) : undefined;
   if (approves && !design)
@@ -302,6 +343,12 @@ export async function admit(
       401,
       "This key is not valid any more. These findings are not yours any more, so stop here.",
     );
+  const name = names && key ? findName(key) : undefined;
+  if (names && !name)
+    return refuse(
+      401,
+      "This key is not valid any more. Another one took its place, or this work is over, so push nothing.",
+    );
   const end = ends && key ? findEnd(key) : undefined;
   if (ends && !end)
     return refuse(
@@ -322,7 +369,7 @@ export async function admit(
     );
   const allowed = {
     ...{ lead, check, lesson, block, design, talk, review, fix },
-    ...{ end, judge, compass, compare },
+    ...{ end, judge, compass, compare, garden, name, choice },
   };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);

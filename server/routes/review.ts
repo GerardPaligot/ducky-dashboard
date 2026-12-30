@@ -61,8 +61,8 @@ export const review: Routes = (ducky) => [
       if (review!.only === "report") {
         const { data, error } = onlyReport.safeParse(value);
         if (data) return receiveReport(ducky, review!, data.report);
-        const { profile, record } = workOf(ducky, review!.requestId)!;
-        return unreadable(error, howToReport(profile, record.parts));
+        const work = workOf(ducky, review!.requestId)!;
+        return unreadable(error, howToReport(ducky, work));
       }
       const { data, error } = sentReview.safeParse(value);
       return data

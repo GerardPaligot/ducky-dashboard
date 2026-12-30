@@ -83,6 +83,19 @@ test("The message of the update has one command, or none after a fix", () => {
   }
 });
 
+test("The message says when only the pull request below changed", () => {
+  assert.match(
+    fill(),
+    /^The tasks whose code this work started from are merged/,
+  );
+  const lower = fill({ lower: 12 });
+  assert.match(
+    lower,
+    /^The code of #12, which this work started from, changed\. It is not merged yet\. This is explicit permission/,
+  );
+  assert.doesNotMatch(lower, /are merged now/);
+});
+
 test("The message names at most 100 files, and how many more there are", () => {
   const files = Array.from({ length: 103 }, (_, i) => `src/${i}.ts`);
   const prompt = fill({ files });

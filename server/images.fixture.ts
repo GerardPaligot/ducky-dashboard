@@ -1,3 +1,6 @@
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { screenshotFolder } from "../shared/screenshots.ts";
 import { crc32, deflateSync } from "node:zlib";
 
 function part(name: string, content: Buffer) {
@@ -36,3 +39,16 @@ export const jpeg = (width = 4, height = 3) =>
     ...[width >> 8, width & 255, 1, 1, 0x11, 0],
     ...[0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9],
   ]);
+
+export type Files = Record<string, Buffer | string>;
+
+// The files that the agent of a test leaves in its worktree, at the time of the test.
+export function leave(worktree: string, files: Files) {
+  const place = join(worktree, screenshotFolder);
+  mkdirSync(place, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(place, name), content);
+    utimesSync(join(place, name), new Date(), new Date());
+  }
+  return place;
+}

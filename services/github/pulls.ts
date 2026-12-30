@@ -339,6 +339,9 @@ function toPR(
       ci,
       checks,
       review,
+      approved: found.latestOpinionatedReviews?.nodes.some(
+        (r) => r.state === "APPROVED",
+      ),
       draft: found.isDraft,
       updatedAt: found.updatedAt,
       reviewRequestedFromMe: requestedFromMe,

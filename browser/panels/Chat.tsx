@@ -13,6 +13,7 @@ import {
   leadJob,
   talkOf,
 } from "../../shared/chat.ts";
+import { askIdea, ideaLimit } from "../../shared/ideas.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
@@ -23,8 +24,8 @@ import {
 } from "../../shared/schema/tools.ts";
 import {
   BotAlert,
+  botCard,
   botCards,
-  detailsOf,
   missingBot,
   useBotChoice,
 } from "../components/BotChoice.tsx";
@@ -155,7 +156,13 @@ const leftNote = {
 };
 
 // Where a step works, and for whom unless its form shows it.
-const Place = ({ project, bot }: { project: DuckyProject; bot?: Bot }) => (
+export const Place = ({
+  project,
+  bot,
+}: {
+  project: DuckyProject;
+  bot?: Bot;
+}) => (
   <>
     <small>
       {project.name} · {homeOf(project.repository)} ·{" "}
@@ -169,7 +176,7 @@ const Place = ({ project, bot }: { project: DuckyProject; bot?: Bot }) => (
   </>
 );
 
-const Failure = ({ children }: { children?: string | null }) =>
+export const Failure = ({ children }: { children?: string | null }) =>
   children ? (
     <p role="alert" className="failed">
       {children}
@@ -229,13 +236,51 @@ function WithNewBot({
   );
 }
 
-function Start({ project, bot: only, earlier }: StepProps) {
+// An idea that the owner writes in the form, in place of a first question.
+export type Idea = {
+  words: string;
+  write: (words: string) => void;
+  // Once an agent has them.
+  forget: () => void;
+  // The choice between several, in place of the only one that the form offers.
+  teammates?: ReactNode;
+};
+
+export const IdeaField = ({ words, write }: Pick<Idea, "words" | "write">) => (
+  <label>
+    Your idea
+    <textarea
+      data-first
+      placeholder="A few words are enough…"
+      value={words}
+      maxLength={ideaLimit}
+      onChange={(e) => write(e.target.value)}
+    />
+  </label>
+);
+
+export const PromptPreview = ({ prompt }: { prompt: string }) => (
+  <details>
+    <summary>
+      Prompt preview <code>{prompt.length} characters</code>
+    </summary>
+    <pre>{prompt || "Choose a teammate to preview the prompt."}</pre>
+  </details>
+);
+
+export function Start({
+  project,
+  bot: only,
+  earlier,
+  idea,
+}: StepProps & { idea?: Idea }) {
   const { close, data } = useDucky();
   const { id: projectId, sourceId } = project;
-  const { busy, error, lost, act } = useChatChange();
+  const { busy, error, lost, act } = useChatChange(undefined, idea?.forget);
   // A retry must never start a second conversation.
   const [id] = useState(() => crypto.randomUUID());
-  const [question, setQuestion] = useState("");
+  const [written, setQuestion] = useState("");
+  const question = idea ? askIdea(idea.words) : written;
   const { offered, reason } = useOffered({ project, bot: only });
   const chosen = useBotChoice({
     sourceId,
@@ -263,13 +308,22 @@ function Start({ project, bot: only, earlier }: StepProps) {
     !problem &&
     !chosen.stale &&
     !choice.blocked &&
-    prompt.length <= promptLimit.project;
+    (!idea || !!idea.words.trim()) &&
+    prompt.length <= promptLimit.chat;
   return (
     <WithNewBot project={project} saved={chosen.pick}>
       {(create) => (
         <>
-          <Dialog.Title>Start a conversation</Dialog.Title>
+          <Dialog.Title>
+            {idea ? "New task from an idea" : "Start a conversation"}
+          </Dialog.Title>
           <Place project={project} />
+          {idea && (
+            <p>
+              This starts a conversation with your Assistant. You answer its
+              questions there, in {toolNames("or")}.
+            </p>
+          )}
           <p>
             It works in the main folder of the project, without a new worktree
             or branch. Its prompt says to change nothing there, but Ducky cannot
@@ -284,24 +338,32 @@ function Start({ project, bot: only, earlier }: StepProps) {
           )}
           {earlier && <p>{leftBehind(earlier)}</p>}
           <fieldset disabled={busy || !!lost}>
-            <Cards legend="Teammate" cards={botCards(chosen, offered)}>
-              {!offered.length && !only && (
-                <CreateCard reason={reason} create={create} />
-              )}
-            </Cards>
+            {idea?.teammates || (
+              <Cards legend="Teammate" cards={botCards(chosen, offered)}>
+                {!offered.length && !only && (
+                  <CreateCard reason={reason} create={create} />
+                )}
+              </Cards>
+            )}
             <BotAlert choice={chosen} offered={offered} />
-            <label>
-              First question (optional)
-              <textarea
-                placeholder="Ask something about the project…"
-                value={question}
-                maxLength={instructionLimit.project}
-                onChange={(e) => setQuestion(e.target.value)}
-              />
-            </label>
-            <small className="mb-3">
-              Without one, the teammate says that it is ready, and waits.
-            </small>
+            {idea ? (
+              <IdeaField {...idea} />
+            ) : (
+              <>
+                <label>
+                  First question (optional)
+                  <textarea
+                    placeholder="Ask something about the project…"
+                    value={question}
+                    maxLength={instructionLimit.project}
+                    onChange={(e) => setQuestion(e.target.value)}
+                  />
+                </label>
+                <small className="mb-3">
+                  Without one, the teammate says that it is ready, and waits.
+                </small>
+              </>
+            )}
             {picked && (
               <LaunchDetails
                 bot={chosen}
@@ -311,13 +373,8 @@ function Start({ project, bot: only, earlier }: StepProps) {
                 needs={choice.problem || undefined}
               />
             )}
-            <TooLong length={prompt.length} limit={promptLimit.project} />
-            <details>
-              <summary>
-                Prompt preview <code>{prompt.length} characters</code>
-              </summary>
-              <pre>{prompt || "Choose a teammate to preview the prompt."}</pre>
-            </details>
+            <TooLong length={prompt.length} limit={promptLimit.chat} />
+            <PromptPreview prompt={prompt} />
           </fieldset>
           {problem === agentsOff ? (
             <Reason projectId={projectId}>{problem}</Reason>
@@ -491,12 +548,11 @@ function Give({
           <fieldset disabled={busy}>
             <Cards
               legend="Teammate"
-              cards={offered.map(({ id, name, picture, kind }) => ({
-                ...{ id, name, picture },
-                details: detailsOf({ name, kind }),
-                checked: id === picked.botId,
-                pick: () => setPicked(choose(id)),
-              }))}
+              cards={offered.map((b) =>
+                botCard(b, b.id === picked.botId, () =>
+                  setPicked(choose(b.id)),
+                ),
+              )}
             >
               {!offered.length && (
                 <CreateCard reason={reason} create={create} />
@@ -544,8 +600,8 @@ function Rules({ project, bot }: { project: DuckyProject; bot?: Bot }) {
   return (
     <>
       <p>
-        Ducky sends no message to a conversation that you link. The rules below
-        were not given to it. Copy them, then send them there yourself.
+        Ducky sends no message to a conversation when you link it. The rules
+        below were not given to it. Copy them, then send them there yourself.
       </p>
       <details>
         <summary>

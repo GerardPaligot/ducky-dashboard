@@ -1,6 +1,7 @@
 import { codeName, toolOf } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
 import { createHash } from "node:crypto";
+import { isLaunchBranch, taskWriters } from "../shared/launch.ts";
 import { publishPrompt } from "../shared/publish.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { id } from "../shared/schema/basics.ts";
@@ -49,6 +50,16 @@ export const onlyReads = (agent: Agent, assignments: Assignment[]) => {
       given.every((a) => !profiles.find((p) => p.id === a.profile)!.edits))
   );
 };
+
+// The launch whose new agent wrote the code of this branch. Its bot can choose the name on the
+// code service.
+const writerOf = (assignments: Assignment[], branch: string) =>
+  assignments.find(
+    (a) =>
+      a.status !== "failed" &&
+      isLaunchBranch(a.requestId, branch) &&
+      taskWriters.some((p) => p.id === a.profile),
+  )?.requestId;
 
 // The one agent of a worktree that may send its work.
 export const ownerOf = (agents: Agent[], assignments: Assignment[]) =>
@@ -167,7 +178,7 @@ export function examinerOf(git: Git) {
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
 // not be read is in neither.
 export async function readWork(
-  services: Pick<Services, "git" | "readBranch">,
+  services: Pick<Services, "branchNameOf" | "git" | "readBranch">,
   projects: Projects,
   catalog: Catalog,
   rows: Agent[],
@@ -242,6 +253,8 @@ export async function readWork(
     ]).catch(() => undefined);
     if (!local) return;
     const [changes, ahead] = local;
+    const writer = writerOf(assignments, branch);
+    const there = writer && services.branchNameOf?.(writer)?.remote;
     const remote = stays
       ? { pushed: !ahead, prNumber: undefined }
       : changes || ahead
@@ -264,15 +277,23 @@ export async function readWork(
     const agent =
       agents.find((a) => a.id === here?.author) ?? ownerOf(agents, assignments);
     if (!agent) return;
+    // Only its own files, when it opens on the branch of another one.
+    const { below } = here ?? {};
     const files = await examiner
-      .files(place, rows, { branch, base })
+      .files(place, rows, {
+        branch: there ?? branch,
+        base: below ? "origin/" + below.branch : base,
+      })
       .catch(() => undefined);
     if (files === undefined) return;
     const seen = seenAt(projects, catalog, sourceId);
     unsent.set(agent.id, {
       repository,
       branch,
+      remote: there,
+      asks: writer && !remote?.prNumber ? true : undefined,
       base: branchOf(base),
+      ...(below && { below: { number: below.number, branch: below.branch } }),
       files,
       prNumber: remote?.prNumber,
       taskId: workTaskOf(agent),
@@ -334,7 +355,8 @@ export async function publish(
     gate: () => string | undefined;
   },
   // Completes the prompt just before the message. What it adds is only for the agent.
-  fill = (prompt: string) => prompt,
+  // `launch` is the one that wrote the code, if Ducky knows it.
+  fill = (prompt: string, _launch?: string) => prompt,
 ) {
   const error = (status: number, error: string) => ({
     status,
@@ -427,7 +449,8 @@ export async function publish(
         !!unsent.prNumber,
       );
     const { prNumber, taskId } = unsent;
-    return { agent, sourceId: root, prNumber, taskId };
+    const launch = writerOf(projects.allAssignments(), unsent.branch);
+    return { agent, launch, sourceId: root, prNumber, taskId };
   };
   const pass = () => {
     const refusal = workflow?.gate();
@@ -439,7 +462,7 @@ export async function publish(
     // A repeated request may have waited for the first one.
     const previous = replay();
     if (previous) return previous;
-    const { agent, sourceId, prNumber, taskId } = await check();
+    const { agent, launch, sourceId, prNumber, taskId } = await check();
     pass();
     const orchestrator = services.orchestrators.find(
       (o) => o.id === agent.orchestrator,
@@ -461,7 +484,7 @@ export async function publish(
     try {
       const { account } = await orchestrator.send(
         agent,
-        fill(prompt),
+        fill(prompt, launch),
         async () => {
           await check();
           pass();

@@ -15,7 +15,7 @@ A project can have its review on this Mac, before the pull request. The run is a
 `followLocal` takes the place of `follow`. It has no side effect, and goes forward from the first step each time.
 
 1. `commit`: the author gets the message through [`publish`](publish.md). It pushes nothing. `readReady` takes the commit that the last line of its answer names, and only when the worktree is clean, at that commit and beyond the default branch.
-2. `review`: every reviewer starts at `run.local.commit`. `findSkippedHere` reads the changed files from Git. Only a row in `localReviews` says that a bot reviewed. A bot that ended without one failed, however its turn ended. **Resume** gives a new launch to each reviewer that did not send its review and whose agent does not work, also when a restore lost the record of its launch.
+2. `review`: every reviewer starts at `run.local.commit`. `chooseFirst` in `server/workflows-choice.ts` reads the changed files from Git. Only a row in `localReviews` says that a bot reviewed. A bot that ended without one failed, however its turn ended. **Resume** gives a new launch to each reviewer that did not send its review and whose agent does not work, also when a restore lost the record of its launch.
 3. `fix`: one message has all the findings without an answer. A bot that fixes them works only in the worktree of the author, which `findLocal` finds, because the branch can be in no second one. Without that worktree, `launch` starts nothing: the step waits if the worktree is busy or unreadable, and otherwise the owner is asked. `sends` stores each message before it goes out. A finding that comes later gets one more message. When an answer is missing, `unanswered` is true and the owner chooses `resend` or `anyway`. When nobody can fix them, `sends` is empty and only `anyway` is left. A message that could not start keeps the reason in `failed`, and Ducky does not try it again before the owner acts. A reason that can pass by itself is not kept.
 4. `open`: `reviewSummary` fills the blank of the approved prompt. It shortens the texts before it leaves a finding out. `reviewedIn` gives the same summary to **Open PR** once the review is over, whichever agent sends the work. The approved prompt says if there is one, and the setting of the project only where the owner opens the pull requests. After **Stop**, there is no summary, but the author still sends the commits of who fixed the findings. An open secret holds this step, and the button of the owner too. After a click on **Open PR**, `opening` is the turn of that agent, so the run waits for nobody until it ended.
 
@@ -41,7 +41,23 @@ A step of a [plan](roadmaps.md#a-start-from-code-that-is-not-merged-yet) can sta
 - `early.sends` has each message before it goes out, with a random ID. Its launch record is the proof, as for `sends` of a fix. When Ducky expects a conflict, `fixer` gets the first message and `author` the second one. `early.conflicts` keeps the files of the conflicts, because **Resume** clears `sends` and Git says nothing after a solution by hand.
 - `finish` moves the commits before it writes `early.end`, so a crash in between does all of it again.
 - `heldEarly` in `server/reviews.ts` refuses **Open PR** until then, also after a stop. If the owner opened a pull request by hand, `end.way` is `pull` and the usual fix of the conflicts does the rest.
+- With `early.opens`, the pull request opens [on the one below](#a-pull-request-on-top-of-the-one-below) before that merge.
 - When the earlier work is lost, because its pull request was closed or its step left out, the run waits for the owner. A silence of Git or GitHub changes nothing.
+
+## A pull request on top of the one below
+
+A project of the table `stacking` opens the pull request of an early task on the branch of the one before it. `joinStart` writes the choice in `early.opens`, so a later change of the setting does not touch the task. `GET /api/stacks` says if a project can have it.
+
+1. `readEarlier` answers `open` when exactly one earlier step is not merged, and its pull request has the merges of the others.
+2. `readStack` in `server/early-stacks.ts` reads the facts, only while no agent of the task works. `followStack` decides from them without a read. The first line that fits counts, and `early.start` is the only truth for where the own commits begin.
+3. A merge commit after `early.start` stops every replay, push and message, because a solution in it could be lost. One in the branch below is before `early.start` and stops nothing.
+4. `replayOnto` moves the own commits in a temporary worktree, so no branch and no worktree of a task moves. A conflict changes nothing, and goes to the bots with the message of `update`. Their solution moves `early.start` and sets `stack.unsent`, so its push waits for the same conditions as every other update.
+5. `early.stack.push` is saved before the push, and removed after the records moved, so a crash at any point goes on with the same push. `refs/ducky/push/` keeps its commit.
+6. `pushOver` in `server/git-remotes.ts` is **the one exception to the rule against a force push**. Only Ducky does it, only on the branch of the early task, and only with `--force-with-lease=<branch>:<commit>` and the commit that it read. It refuses the default branch and the long-lived ones. No prompt allows a force push.
+7. After the merge below, GitHub updates the branch of a linked pair. `adopt` accepts its result only with the same files and the same marks of the commits. After two minutes without it, Ducky does the update.
+8. An approval that the rules would remove holds back the update. `dismisses` is undefined when nobody can read the rule, and counts as yes. GitHub enforces no rule in a private repository of a free plan and answers 403 there, which counts as no rule. `approvalLost` keeps that an update removed one.
+
+The first run with this choice raises the format of the database to 34.
 
 ## The findings
 

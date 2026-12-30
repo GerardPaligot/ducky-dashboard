@@ -1,7 +1,9 @@
 import { closedNames, codeName, codeServices } from "../../services/index.ts";
 import { changeLimit } from "../../shared/approval.ts";
+import { mostCleanups } from "../../shared/schema/garden.ts";
 import {
   cameBack,
+  correctedTwice,
   mostPulls,
   weeklyPulls,
 } from "../../shared/schema/lessons.ts";
@@ -67,6 +69,11 @@ export const explanations = {
     text: "By itself, the bot that wrote the code opens it when Ducky asks. Otherwise, the workflow waits until you choose Open PR.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
+  earlyPull: {
+    name: "the pull request of an early task",
+    text: `On top, people review both at once. Ducky moves the commits of the upper branch after each change below and force pushes it, which can remove signatures. Merging the upper pull request on ${code} merges both.`,
+    chapter: "a-pull-request-on-top-of-the-one-before",
+  },
   summary: {
     name: "the summary",
     text: "The pull request says how many findings were fixed, and why the others were not. It names no bot.",
@@ -110,6 +117,11 @@ export const explanations = {
     name: "the findings",
     text: "When every reviewer has finished, this bot gets the findings in one message: all of them, or only the bugs and the missing tests. It fixes them, or says why not.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
+  },
+  chooses: {
+    name: "who chooses the reviewers",
+    text: "Once the code is ready, the Chief of Staff says which reviewers the change needs. The first one always starts, and so does everyone if no answer comes in 5 minutes. It applies to the next tasks.",
+    chapter: "let-the-chief-of-staff-choose-the-reviewers",
   },
   corrects: {
     name: "what it corrects",
@@ -167,8 +179,23 @@ export const explanations = {
   },
   lessons: {
     name: "the rules from the reviews",
-    text: `An agent reads the comments of the bots on the last merged pull requests, ${mostPulls} at most. It proposes rules for the mistakes that came back in ${cameBack} of them. You decide about each one.`,
+    text: `An agent reads the comments of the bots on the last ${mostPulls} merged pull requests, and your corrections. It proposes rules for mistakes in ${cameBack} pull requests or ${correctedTwice} corrections, or one with Never again. You decide about each one.`,
     chapter: "ask-an-agent-to-learn",
+  },
+  garden: {
+    name: "the cleanups",
+    text: `The Gardener reads the whole project and proposes ${mostCleanups} cleanups at most, each with a rule that prevents it from coming back. You decide about each one, and only you merge its pull request.`,
+    chapter: "let-a-gardener-find-what-to-clean",
+  },
+  gardenStarts: {
+    name: "when the Gardener looks",
+    text: "Ducky counts the pull requests that were merged since the last look began. It counts in the limits of agents, and waits for a free place, its account and your last decisions.",
+    chapter: "let-a-gardener-find-what-to-clean",
+  },
+  never: {
+    name: "your corrections",
+    text: "What you write to change the work of a bot. Two about the same mistake are worth a rule. With Never again, one is enough. A second click takes it back.",
+    chapter: "your-corrections-become-rules",
   },
   compass: {
     name: "the principles and the goals",

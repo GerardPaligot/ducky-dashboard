@@ -1,5 +1,6 @@
 import { type Way } from "../services/ways.ts";
 import { type CompassNames } from "../shared/launch-compass.ts";
+import { type BranchName } from "../shared/schema/branches.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Git } from "./git.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
@@ -34,9 +35,17 @@ export interface Services extends Sources {
   tools?: ToolReader;
   // Absent when this server is not the live release.
   updates?: Updates;
+  // The two names of the branch of a launch. The context adds it.
+  branchNameOf?: (launch: string) => BranchName | undefined;
   // The principles and the goals that an agent of this project reads. The context adds it,
   // because every start needs it. It never rejects.
   compassNames?: (project: DuckyProject) => Promise<CompassNames | undefined>;
+  // The last evaluation of the idea of a task, for who begins the work. The context adds it
+  // for the same reason.
+  ideaNote?: (
+    task: { projectId: string; taskId: string },
+    digest: string,
+  ) => string | undefined;
 }
 
 export type Projects = ReturnType<typeof openProjects>;

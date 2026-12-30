@@ -2,7 +2,7 @@ import { isHeldBack } from "../shared/waiting.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
-import { lastCheck } from "../shared/final.ts";
+import { checkState, lastCheck } from "../shared/final.ts";
 import { chiefOf, choiceOf, noChief } from "../shared/blocked.ts";
 import { fixOf, isImproving } from "../shared/improvements.ts";
 import { type WorkEdit } from "../shared/edits.ts";
@@ -28,6 +28,7 @@ import { type Agents } from "./agents.ts";
 import { mergeOf } from "./final.ts";
 import { createCompletions } from "./completions.ts";
 import { undecided as openDesigns } from "./decisions.ts";
+import { createStacks, resumeEarly } from "./early-stacks.ts";
 import { createEarly, createUpdates } from "./early-updates.ts";
 import { type DesignEngine } from "./designs.ts";
 import { notInDucky } from "./messages.ts";
@@ -43,18 +44,12 @@ import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import { toStart, type Slots } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import {
-  git as unreadGit,
-  isStarted,
-  noCode,
-  still,
-  stop,
-  wait,
-} from "./turns.ts";
+import { git as unreadGit, noCode, still, stop, wait } from "./turns.ts";
 import { createTalking } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
 import { createTurns } from "./workflows-agents.ts";
+import { createChoice } from "./workflows-choice.ts";
 import { createConflicts } from "./workflows-conflicts.ts";
 import { decide } from "./workflows-decide.ts";
 import { createFacts } from "./workflows-facts.ts";
@@ -127,15 +122,23 @@ export function createWorkflows(
   const { fixesOf, nextFix } = conflicts;
   const early = createEarly(services, stores, pulls);
   const updates = createUpdates(services, stores, starts);
+  const stacks = createStacks(
+    ...([services, stores, pulls, conflicts, early, updates] as const),
+  );
   const onMac = createHere(
     ...([services, stores, { branchesFor, openingByHand }, early] as const),
+    stacks,
   );
   const { endHere, lookingHere, noteEnd } = onMac;
+  const { chooseAgain, chooseFirst, dropChoice } = createChoice(
+    ...([services, stores] as const),
+    { address, launchFor, start, talking, turnOf },
+  );
   const reviewing = createReviews(services, stores, {
-    ...{ directory, startLocal, turnOf, wasStarted },
+    ...{ chooseFirst, directory, startLocal, turnOf, wasStarted },
   });
   const {
-    findSkipped,
+    bringBack,
     followReviewers,
     goingOn,
     idleReviewers,
@@ -351,6 +354,25 @@ export function createWorkflows(
       },
       ...{ facts, catalog, checkedAt, now, reviews, result, pull, change },
     };
+    dropChoice(round);
+    // Before a commit that no reviewer reads is final, whom it needs after all.
+    const last = lastCheck(run);
+    const finishes =
+      decision.kind === "check"
+        ? !last || checkState(last).kind !== "checking"
+        : decision.kind === "ready" &&
+          !run.next.final &&
+          run.state.kind !== "ready";
+    const work =
+      decision.kind === "check"
+        ? decision.pull
+        : (here ?? (facts.pull !== "unread" ? facts.pull : undefined));
+    const again = finishes && work && (await chooseAgain(round, work));
+    if (again && "next" in again) return change(again.next);
+    if (again) {
+      bringBack(run, again.back);
+      return advance(workflows.run(run.id)!, catalog);
+    }
     switch (decision.kind) {
       case "over": {
         if (facts.here) {
@@ -383,25 +405,8 @@ export function createWorkflows(
           });
         if (decision.step === "review") {
           const { pull } = decision;
-          if (
-            Object.keys(run.rules ?? {}).length &&
-            !facts.reviews.some(isStarted) &&
-            run.skipped?.commit !== pull.head
-          ) {
-            const skipped = await findSkipped(run, pull);
-            if (!skipped)
-              return change(
-                wait(
-                  "review",
-                  services.limits.held()
-                    ? noCode
-                    : "The pull request changed. Ducky checks it again.",
-                ),
-              );
-            // Before the first start, so that a crash cannot change the answer.
-            workflows.change(run.id, { skipped });
-            run = workflows.run(run.id)!;
-          }
+          const held = await chooseFirst(round, pull);
+          if (held) return change(held);
           // The owner can also stop it between two starts.
           const { next, failed } = await startReviews(run, facts, (approved) =>
             startStep(
@@ -433,6 +438,15 @@ export function createWorkflows(
           : decision.step === "update"
             ? updates.send(round, decision)
             : fixHere(round, decision);
+      case "stack": {
+        const next = await stacks.act(round, decision);
+        if (!next) return;
+        if (next !== "again") return change(next);
+        run = workflows.run(run.id)!;
+        // The owner can have stopped it meanwhile.
+        if (run.state.kind === "waiting") return advance(run, catalog);
+        return;
+      }
       case "updated": {
         if (!(await updates.finish(run, decision.end)))
           return change(still(run, "update", unreadGit));
@@ -471,7 +485,7 @@ export function createWorkflows(
     if (resumed) workflows.change(id, resumed);
     // The branch says if the merged code is there. Without it, its agent gets it again.
     if (run.early && "step" in state && state.step === "update")
-      workflows.change(id, { early: { ...run.early, sends: undefined } });
+      workflows.change(id, { early: resumeEarly(run.early) });
     if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
   }
@@ -583,7 +597,8 @@ export function createWorkflows(
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
             // Its agent found nothing to change, or waits for the owner.
-            if (run.dismissed || ending.holds(id) || isPaused(run)) return;
+            if (run.dismissed || ending.holds(id, catalog) || isPaused(run))
+              return;
             await talking
               .first(...([run, offAt("final"), catalog, Date.now()] as const))
               .catch(() => {});
@@ -628,7 +643,10 @@ export function createWorkflows(
         : changed();
     },
     // With `talk`, the owner asked for it in the conversation of the task.
-    handle(request: Exclude<WorkflowRequest, WorkEdit>, talk?: true) {
+    handle(
+      request: Exclude<WorkflowRequest, WorkEdit | { type: "stacking" }>,
+      talk?: true,
+    ) {
       if (request.type === "answering") return setAnswering(request);
       if (request.type === "approving") return setApproving(request);
       if ("sourceId" in request) return setMerging(request);

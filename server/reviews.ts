@@ -41,6 +41,7 @@ import { type FixKey, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { ownChange, ownWork } from "./own-changes.ts";
+import { listOf } from "./proofs.ts";
 import { problemsIn, toReport, workOf } from "./reports.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
@@ -115,6 +116,8 @@ export function giveKey(
 // one that was stopped any more.
 function heldEarly(run?: Run) {
   if (!run?.early || run.early.end) return;
+  // Its pull request opens on the branch of the one below.
+  if (run.early.stack && !run.dismissed) return;
   const titles = run.early.from.map((f) => `“${f.title}”`).join(", ");
   return run.dismissed
     ? `This task was stopped before it got the merged code of ${titles}, so Ducky does not send its work.`
@@ -179,6 +182,7 @@ export function reviewedIn({
       // The end of its workflow replaces no secret.
       blocked: secretNote(countFindings(findings)),
       early: heldEarly(run),
+      below: run.early?.end ? undefined : run.early?.stack,
     };
   };
 }
@@ -518,7 +522,11 @@ export async function receiveReview(
         run.corrects === "bugs" &&
         finding.kind === "improvement" && { toRead: true as const }),
     })),
-    work && toReport(requestId, work, report, value.findings.length),
+    work &&
+      toReport(
+        ...([requestId, work, report, listOf(ducky, work.run)] as const),
+        value.findings.length,
+      ),
   );
   return ok();
 }
@@ -658,7 +666,7 @@ export async function receiveFixes(
   if (!asked(ducky, key)) return over();
   ducky.local.answer(
     ...([key.send, digest, value] as const),
-    work && toReport(key.send, work, report),
+    work && toReport(key.send, work, report, listOf(ducky, work.run)),
   );
   return ok();
 }

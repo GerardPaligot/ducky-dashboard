@@ -174,6 +174,7 @@ export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
     case "Tool":
       return entry.value.since;
     case "Compass":
+    case "Garden":
       return entry.value.at;
     case "Workflow":
     case "Lesson": {

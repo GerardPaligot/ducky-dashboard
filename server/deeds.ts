@@ -12,8 +12,10 @@ import {
 } from "../shared/blocked.ts";
 import { designLabel, needsReview } from "../shared/designs.ts";
 import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
+import { cleanupGoal } from "../shared/garden.ts";
 import { lessonsGoal } from "../shared/lessons.ts";
 import { taskPRs } from "../shared/links.ts";
+import { whyNoMerge, whyNoMergeNow } from "../shared/proofs.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -36,8 +38,15 @@ import { type Context } from "./context.ts";
 import { designHistory } from "./design-checks.ts";
 import { withoutAddresses } from "./leads.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import {
+  describeProof,
+  factsOf,
+  listOf,
+  problemsInList,
+  saveList,
+} from "./proofs.ts";
 import { describeReports, describeSkipped } from "./reports.ts";
-import { describeFinding } from "./reviews.ts";
+import { describeFinding, incorrect, uncheckedTitles } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { lastMessage, liveTalk, notChecked, wasMerged } from "./talks.ts";
 import { describeEarlier, howToAnswer, wordsOf } from "./verdicts.ts";
@@ -141,8 +150,10 @@ export const howToAct = {
   resume: { ...again, do: "resume", about: "Continues a stopped workflow." },
   stop: { ...again, do: "stop", about: "Ends the workflow of this task." },
   answers: { merge: howToAnswer.merge, back: howToAnswer.back },
+  proof: howToAnswer.proof,
   rules: [
     "Ducky does the same checks as the buttons of the page, and says why it refuses. Then tell the owner, and try nothing else.",
+    "In the answer merge, `proof` is the whole list of the success criteria, in the form of `proof`. Without it, the list of the last final check counts. While a criterion does not work, only the owner can merge, with the button of the task.",
     "You merge nothing. After the answer merge, Ducky does its own checks, and the project says who merges.",
   ],
 };
@@ -239,6 +250,17 @@ export async function describeTalk(
     ).catch(() => undefined));
   if (run && !reports)
     notRead.push("Ducky could not read the reports of the bots.");
+  let proof: ReturnType<typeof describeProof> | undefined;
+  try {
+    proof =
+      run &&
+      describeProof(
+        ...([ducky, run] as const),
+        pr?.headRefOid ?? lastCheck(run)?.head ?? run.local?.commit,
+      );
+  } catch {
+    notRead.push("Ducky could not read the list of the success criteria.");
+  }
   const { address } = ducky;
   return ok(
     withoutAddresses({
@@ -246,7 +268,13 @@ export async function describeTalk(
       notRead,
       ...(talk.taskId
         ? { task: { id: talk.taskId, title: talk.title } }
-        : { goal: run?.lessons ? lessonsGoal : repairGoal }),
+        : {
+            goal: !run?.lessons
+              ? repairGoal
+              : ducky.garden.cleanups.get(run.lessons)
+                ? cleanupGoal
+                : lessonsGoal,
+          }),
       project: {
         ...{ name: project.name, repository: homeOf(project.repository) },
         whoMerges:
@@ -282,7 +310,7 @@ export async function describeTalk(
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
       findings: run?.next.local && local.findings(run.id).map(describeFinding),
-      reports,
+      ...{ reports, proof },
       skippedReviewers: run && describeSkipped(ducky, run),
       finalChecks: run?.checks?.map(describeEarlier),
       blockedAgents:
@@ -471,6 +499,36 @@ async function perform(
         return refuse(
           409,
           `The ${work} has another commit now, so it needs a new check.`,
+        );
+      const facts = await factsOf(
+        ...([ducky, run, answer.commit, answer.proof] as const),
+      );
+      if (!facts) return uncheckedTitles();
+      const list = listOf(ducky, run);
+      const { proof } = answer;
+      const merges = answer.answer === "merge";
+      const problems = proof
+        ? [
+            ...problemsInList(proof, list, facts),
+            ...(merges ? whyNoMerge(proof) : []),
+          ]
+        : merges
+          ? whyNoMergeNow(list, list.last)
+          : [];
+      if (problems.length)
+        return incorrect(
+          (proof ?? list.rows).some(
+            (r) => "state" in r && r.state === "does not work",
+          )
+            ? "A criterion does not work, so Ducky did not take this answer. The owner can merge it with the button of the task."
+            : "Ducky did not take this answer. Correct it and send it again.",
+          ...([problems, howToAct] as const),
+        );
+      if (proof)
+        saveList(
+          ducky,
+          { runId: id, requestId: last!.requestId },
+          { commit: answer.commit, sent: proof, list },
         );
       const done = workflowEngine.replaceAnswer(id, last!.requestId, {
         ...wordsOf(answer),

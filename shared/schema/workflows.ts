@@ -17,6 +17,8 @@ import { queue } from "./limits.ts";
 import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
 import { profiles } from "./profiles.ts";
 import { shownReport } from "./reports.ts";
+import { proofCounts } from "./proofs.ts";
+import { chooser, reviewerChoice } from "./reviewer-choice.ts";
 import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
@@ -60,6 +62,10 @@ export const workflow = z.strictObject({
 });
 
 export type Workflow = z.infer<typeof workflow>;
+
+// Only the checkouts that chose "On top of the task before". A table of its own, so that My
+// team does not copy it.
+export const stacking = z.object({ sourceId: resourceId });
 
 // `commit` is only for a task that is reviewed in Ducky before its pull request, and `update`
 // only for one that started from code that was not merged yet.
@@ -160,6 +166,8 @@ export const run = z.object({
   repair: commitId.optional(),
   // The proposals whose accepted rules it writes.
   lessons: z.uuid().optional(),
+  // Then `lessons` is the ID of an accepted cleanup.
+  cleanup: z.literal(true).optional(),
   title: text,
   // The bot that writes the code.
   botId: z.uuid().optional(),
@@ -200,6 +208,13 @@ export const run = z.object({
   rules: z.record(z.uuid(), rule).optional(),
   // As the project said at the start or the approval of the task. Absent means all.
   corrects: corrects.optional(),
+  // The same for who chooses its reviewers.
+  chooses: chooser.optional(),
+  // The reviewers that the Chief of Staff can never leave out, by request ID.
+  kept: z.array(z.uuid()).optional(),
+  // What Ducky asked it about the reviewers, the latest last. Only the history: `skipped`
+  // says who does not start.
+  choices: z.array(reviewerChoice).optional(),
   // Each time that the owner sent improvements to the author, on the code service. The last
   // one goes on until it is done.
   improved: z
@@ -215,8 +230,8 @@ export const run = z.object({
       }),
     )
     .optional(),
-  // Why a reviewer does not start on this commit. Without a rule that skips one, it is
-  // only the proof that Ducky looked.
+  // Why a reviewer does not start on this commit, because of a rule or of the Chief of
+  // Staff. Without a reason, it is only the proof that Ducky looked.
   skipped: z
     .object({
       commit: text,
@@ -253,6 +268,8 @@ export const shownRun = run
     ...{ resumed: true, seenHead: true, settled: true, heldUntil: true },
     ...{ rules: true, skipped: true, late: true, restored: true },
     ...{ again: true, early: true },
+    // Page data has no list of files.
+    ...{ chooses: true, kept: true, choices: true },
   })
   .extend({
     // Present when its bots review in Ducky, and its pull request opens after that.
@@ -262,17 +279,32 @@ export const shownRun = run
     updates: z
       .object({ ids: z.array(z.uuid()), done: z.literal(true).optional() })
       .optional(),
+    // The pull request to merge before its own, which is on top of that one.
+    stack: z
+      .object({
+        ...{ number: z.number(), url: text },
+        behind: z.literal(true).optional(),
+        merged: z.literal(true).optional(),
+        // Why the code service does not show them as one stack.
+        unlinked: text.optional(),
+        approvalLost: z.literal(true).optional(),
+      })
+      .optional(),
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
     // does.
     conflicts: z
       .object({ by: worker, requestIds: z.array(z.uuid()) })
       .optional(),
+    // Set while the Chief of Staff chooses the reviewers, or when it did not the last time.
+    choosing: z.object({ failed: text.optional() }).optional(),
     // Absent without a final check.
     chief: approvedChief.optional(),
     // The owner merges this one, whatever its project says.
     byYou: z.literal(true).optional(),
     // What each bot that ended says that it checked, in the order of the work.
     reports: z.array(shownReport).optional(),
+    // How many success criteria are proven. Absent without a list.
+    proof: proofCounts.optional(),
     steps: z.array(
       z.object({
         id: stepId,
@@ -287,6 +319,8 @@ export const shownRun = run
         review: reviewState.optional(),
         // Why this reviewer is skipped.
         reason: text.optional(),
+        // The Chief of Staff left it out, and not a rule.
+        left: z.literal("lead").optional(),
         // Only for a fix that started before a reviewer.
         earlier: z.enum(["now", "done"]).optional(),
         endedAt: z.iso.datetime().optional(),
@@ -312,6 +346,8 @@ export const shownWorkflows = z.object({
   approving: z.array(approving).optional(),
   // The same for where the bots review.
   places: z.array(reviewPlace).optional(),
+  // The same for the pull request of an early task.
+  stacking: z.array(stacking).optional(),
   // Only the checkouts with an answer.
   history: z.array(checkHistory).optional(),
 });
@@ -351,6 +387,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
   }),
   // Who approves the design of a task.
   z.strictObject({ type: z.literal("approving"), ...approving.shape }),
+  // When the pull request of an early task opens. A task keeps the choice it started with.
+  z.strictObject({
+    type: z.literal("stacking"),
+    ...{ sourceId: resourceId, on: z.boolean() },
+  }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
   // Where the bots review. It changes nothing for a task that started.
   z.strictObject({ type: z.literal("place"), ...reviewPlace.shape }),
@@ -418,6 +459,18 @@ export const workflowRequest = z.discriminatedUnion("type", [
 ]);
 
 export type WorkflowRequest = z.infer<typeof workflowRequest>;
+
+// Whether pull requests of a project can open on top of each other, or why not.
+export const canStack = z.union([
+  z.object({ can: z.literal(true) }),
+  // `failed` when the check itself failed, so another try can help.
+  z.object({
+    ...{ can: z.literal(false), why: text },
+    failed: z.literal(true).optional(),
+  }),
+]);
+
+export type CanStack = z.infer<typeof canStack>;
 
 // The default branch, where new work starts in a project.
 export const projectStart = z.object({ base: text });

@@ -10,6 +10,7 @@ import {
   type LocalReview,
   type SentFixes,
 } from "../../shared/schema/local.ts";
+import { checkProof, type CheckProof } from "../../shared/schema/proofs.ts";
 import {
   localReport,
   reportHead,
@@ -28,6 +29,22 @@ const held =
 const fixedAs = (kind: FindingKind) =>
   `count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed'
                 AND record ->> '$.kind' = '${kind}')`;
+
+// The heads of the lists need no text.
+const headOf = `json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs')`;
+
+// What a report from before the proofs said, none of it with a proof.
+const oldTold = `(SELECT json_group_array(json_object(
+  'number', value -> '$.number', 'line', value -> '$.number',
+  'state', value ->> '$.state', 'proven', json('false')))
+  FROM json_each(record, '$.criteria'))`;
+
+// The rows of a list without a text.
+const bareRows = `(SELECT json_group_array(
+  json(json_remove(
+    iif(value -> '$.proof' IS NULL, value, json_set(value, '$.proven', json('true'))),
+    '$.about', '$.why', '$.proof')) ORDER BY key)
+  FROM json_each(record, '$.rows'))`;
 
 const toFinding = (row: Record<string, unknown>) =>
   localFinding.parse(recordOf(row));
@@ -57,6 +74,13 @@ export function openLocal(path: string) {
       record TEXT NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS localReportsOf ON localReports(runId);
+    -- The last list of the success criteria that a final check gave, for each workflow.
+    CREATE TABLE IF NOT EXISTS checkProofs (
+      runId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    -- Once for each report from before the proofs, so that its numbers stay without its texts.
+    UPDATE localReports SET record=json_set(record, '$.told', json(${oldTold}))
+      WHERE record -> '$.told' IS NULL AND record -> '$.criteria' IS NOT NULL;
   `);
   const save = (value: LocalFinding) =>
     void db
@@ -95,14 +119,36 @@ export function openLocal(path: string) {
     // Those of every run at once, without reading the texts.
     reportHeads(): Map<string, ReportHead[]> {
       const heads = db
-        .prepare(
-          `SELECT json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs')
-            AS record FROM localReports ORDER BY rowid`,
-        )
+        .prepare(`SELECT ${headOf} AS record FROM localReports ORDER BY rowid`)
         .all()
         .map((row) => reportHead.parse(recordOf(row)));
       return Map.groupBy(heads, (r) => r.runId);
     },
+    // Takes the place of the last list of its workflow.
+    saveProof: (proof: CheckProof) =>
+      void db
+        .prepare("INSERT OR REPLACE INTO checkProofs VALUES (?,?)")
+        .run(proof.runId, JSON.stringify(proof)),
+    proof(runId: string): CheckProof | undefined {
+      const row = db
+        .prepare("SELECT record FROM checkProofs WHERE runId=?")
+        .get(runId);
+      return row && checkProof.parse(recordOf(row));
+    },
+    // The last list of every run at once, without a text.
+    proofHeads: (): Map<string, CheckProof> =>
+      new Map(
+        db
+          .prepare(
+            `SELECT json_set(record, '$.rows', json(${bareRows})) AS record
+              FROM checkProofs`,
+          )
+          .all()
+          .map((row) => {
+            const head = checkProof.parse(recordOf(row));
+            return [head.runId, head];
+          }),
+      ),
     // What a reviewer sent, once. False when it is here already.
     addReview(
       review: LocalReview,
@@ -212,7 +258,9 @@ export function openLocal(path: string) {
         .prepare(
           `SELECT runId FROM localFindings WHERE record ->> '$.text' IS NOT NULL
           UNION SELECT runId FROM localReviews WHERE record ->> '$.note' IS NOT NULL
-          UNION SELECT runId FROM localReports WHERE record -> '$.checked' IS NOT NULL`,
+          UNION SELECT runId FROM localReports WHERE record -> '$.checked' IS NOT NULL
+          UNION SELECT runId FROM checkProofs WHERE EXISTS (
+            SELECT 1 FROM json_each(record, '$.rows') WHERE value -> '$.about' IS NOT NULL)`,
         )
         .all()
         .map((row) => z.string().parse(row.runId)),
@@ -249,6 +297,9 @@ export function openLocal(path: string) {
         ).run(runId);
         db.prepare(
           "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs', '$.goals[0].why', '$.goals[1].why', '$.goals[2].why', '$.goals[3].why', '$.goals[4].why', '$.goals[5].why') WHERE runId=?",
+        ).run(runId);
+        db.prepare(
+          `UPDATE checkProofs SET record=json_set(record, '$.rows', json(${bareRows})) WHERE runId=?`,
         ).run(runId);
       });
     },

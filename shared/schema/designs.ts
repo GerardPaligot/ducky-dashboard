@@ -11,6 +11,7 @@ import { approvedChief } from "./talks.ts";
 import { orchestratorId } from "./tools.ts";
 import { early } from "./early.ts";
 import { corrects } from "./finding-kinds.ts";
+import { chooser } from "./reviewer-choice.ts";
 
 const copy = z.object({ text: z.string(), version });
 
@@ -136,6 +137,8 @@ export const design = z.object({
   // The builder and its next steps, as the owner chose them at the start.
   build: approvedLaunch,
   always,
+  // The reviewers that the owner turned on by hand. A rule can still skip them.
+  byHand: always,
   // What the owner told the designer.
   direction: instructions.optional(),
   // Its bots as they were then.
@@ -155,9 +158,13 @@ export const design = z.object({
   rules: z.array(reviewRule).optional(),
   // What its workflow corrects, as the project said when the owner started or approved it.
   corrects: corrects.optional(),
+  // The same for who chooses its reviewers.
+  chooses: chooser.optional(),
   // The code that is not merged yet and that its worktree started from. The run of its builder
   // has it once that started.
-  early: early.pick({ start: true, depth: true, from: true }).optional(),
+  early: early
+    .pick({ start: true, depth: true, from: true, opens: true })
+    .optional(),
   // The looks of the Chief of Staff, the latest last. Absent for a design from before it
   // could approve one, and the owner decides about that.
   checks: z.array(designCheck).optional(),
@@ -244,6 +251,7 @@ export const shownDesign = design
     ...{ build: true, direction: true, bots: true, end: true },
     ...{ opinions: true, always: true, waits: true, restored: true },
     ...{ rules: true, corrects: true, hold: true, early: true },
+    ...{ byHand: true, chooses: true },
   })
   .extend({
     state: designState,
@@ -305,7 +313,7 @@ export const designRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("start"),
     request: approvedLaunch.omit({ workflow: true }),
-    ...{ build: approvedLaunch, always },
+    ...{ build: approvedLaunch, always, byHand: always },
   }),
   // Starts the builder with this text. Once it started, only replaces the copy.
   z.strictObject({ type: z.literal("approve"), id: z.uuid(), version }),

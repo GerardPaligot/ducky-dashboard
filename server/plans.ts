@@ -52,7 +52,7 @@ import { type Projects, type Services } from "./services.ts";
 import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
-import { createStarts, type Start } from "./starts.ts";
+import { aloneAt, createStarts, howReviewed, type Start } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
@@ -603,8 +603,7 @@ export function createPlanner(
       let others: Verdict | undefined;
       const answer = await inTurn(plan.request, project.sourceId, () =>
         start(plan.request, catalog, {
-          ...{ planned: true, always: plan.always },
-          ...{ rules: plan.rules, corrects: plan.corrects },
+          ...{ planned: true, plannedAt: aloneAt(plan), ...howReviewed(plan) },
           ...{ asApproved: plan.asApproved, early: joined.early },
           readyAt:
             plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
@@ -653,6 +652,7 @@ export function createPlanner(
   async function create({
     request,
     always,
+    byHand,
     condition,
     replaces,
   }: Extract<PlanRequest, { type: "create" }>) {
@@ -680,8 +680,9 @@ export function createPlanner(
     // The answer to an earlier request may have been lost.
     const same = plans.get(id);
     if (same)
-      return JSON.stringify([same.request, same.condition, same.always]) ===
-        JSON.stringify([request, condition, always])
+      return JSON.stringify([
+        ...[same.request, same.condition, same.always, same.byHand],
+      ]) === JSON.stringify([request, condition, always, byHand])
         ? { status: 200, body: { ok: true } }
         : failure(409, "This launch ID was already used.");
     if (projects.assignment(id) || hasStarted(request))
@@ -756,8 +757,7 @@ export function createPlanner(
         awaited: found.title,
         condition,
         awaitedIn,
-        request,
-        always,
+        ...{ request, always, byHand },
         // The list can miss a task that the pull request names.
         taskIds: pr && [
           ...new Set([
@@ -798,7 +798,7 @@ export function createPlanner(
           asApproved: true,
           approvedBot: true,
           approvedSteps: true,
-          ...{ always: plan.always, askedAt },
+          ...{ always: plan.always, byHand: plan.byHand, askedAt },
           gate: () => (plans.get(id) ? undefined : "This plan was cancelled."),
         }),
       );

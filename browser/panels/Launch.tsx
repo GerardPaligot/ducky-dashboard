@@ -18,9 +18,11 @@ import { type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
 import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
 import { compassEntry, withAccepted } from "../lib/compass.ts";
+import { gardenEntry, gardenTitle, withCleanup } from "../lib/garden.ts";
 import { lessonEntry } from "../lib/lessonsWork.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
@@ -36,7 +38,7 @@ function Launch(draft: Draft) {
     ? challenge.design.projectId !== ducky.projectId
     : !!source && ducky.locate(source).elsewhere;
   const here = elsewhere ? undefined : ducky.project;
-  const writing = useNewWork(here);
+  const writing = useNewWork(here, evaluatesIdea(draft.profile));
   const work = writes && writing;
   const opened = work ? work.task : (draft.task ?? ducky.task);
   // The lists do not hold every task that the page can open. After a start that failed, they
@@ -59,19 +61,21 @@ function Launch(draft: Draft) {
     mutationKey: holding("launch"),
     retry: false,
     // With `build`, the agent writes the design of that launch.
-    async mutationFn({ request, build, always }: Start) {
+    async mutationFn({ request, build, ...choices }: Start) {
       if (work) await work.save();
       return challenge
         ? challengeDesign(challenge.design.id, request)
         : build
-          ? startDesign(request, build, always)
-          : sendLaunch({ ...request, always });
+          ? startDesign(request, build, choices)
+          : sendLaunch({ ...request, ...choices });
     },
     onSuccess(launched, { request, build }) {
       finish();
       const task = here && listed.find((t) => t.id === request.taskId);
       if (!gone.current) {
         if (challenge) finishOn(designEntry(challenge.design));
+        // The overview of a project with a task list does not show it.
+        else if (work && work.idea) finishOn(taskEntry(work.task));
         else if (task) open(taskEntry(task));
       }
       report(
@@ -88,7 +92,9 @@ function Launch(draft: Draft) {
                   : request.lessons
                     ? draft.compass
                       ? "An agent writes the files"
-                      : "An agent writes the rules"
+                      : draft.cleanup
+                        ? "An agent does the cleanup"
+                        : "An agent writes the rules"
                     : undefined,
         ),
       );
@@ -139,8 +145,9 @@ function Launch(draft: Draft) {
             );
           else if (!isHeld("launch")) launching.mutate(sent);
         }}
-        submitDesign={(request, { request: build, always }) => {
-          if (!isHeld("launch")) launching.mutate({ request, build, always });
+        submitDesign={(request, { request: build, ...choices }) => {
+          if (!isHeld("launch"))
+            launching.mutate({ request, build, ...choices });
         }}
         cancel={close}
       />
@@ -169,11 +176,11 @@ function Launch(draft: Draft) {
   );
 }
 
-// A plan opens from any page, but the form needs the tasks of its project. So it reads
-// that project here, and the page behind stays as it is.
-function Change(draft: Draft & { plan: Plan }) {
+// A plan or an evaluation opens from any page, but the form needs the tasks of its project.
+// So it reads that project here, and the page behind stays as it is.
+function InProject({ projectId, ...draft }: Draft & { projectId: string }) {
   const ducky = useDucky();
-  const { live, ...snapshots } = useSnapshots(draft.plan.request.projectId);
+  const { live, ...snapshots } = useSnapshots(projectId);
   return (
     <DuckyContext.Provider value={{ ...ducky, ...snapshots }}>
       <Launch {...draft} />
@@ -181,12 +188,16 @@ function Change(draft: Draft & { plan: Plan }) {
   );
 }
 
-// The form of the accepted principles and goals is the one of the accepted rules.
+// The form of the accepted principles and goals, and the one of an accepted cleanup, are the one
+// of the accepted rules.
 function Accepted(draft: Draft) {
   const ducky = useDucky();
-  const data = withAccepted(ducky.data, draft.lessons!);
+  const accepting = draft.cleanup ? withCleanup : withAccepted;
+  const add = (data: Snapshot) => accepting(data, draft.lessons!);
+  // The prompt is made from what the page shows.
+  const own = { data: add(ducky.data), shown: add(ducky.shown) };
   return (
-    <DuckyContext.Provider value={{ ...ducky, data }}>
+    <DuckyContext.Provider value={{ ...ducky, ...own }}>
       <Launch {...draft} />
     </DuckyContext.Provider>
   );
@@ -194,20 +205,27 @@ function Accepted(draft: Draft) {
 
 export const launch: Popup<Draft> = {
   className: "project-form launch-form",
-  origin: ({ challenge, compass, from, lessons, source }) =>
+  origin: ({ challenge, cleanup, compass, from, lessons, source }) =>
     challenge
       ? designEntry(challenge.design)
       : lessons
         ? compass
           ? compassEntry({ projectId: lessons.projectId, waits: 0 })
-          : lessonEntry(lessons)
+          : cleanup
+            ? gardenEntry({
+                ...{ id: lessons.projectId, projectId: lessons.projectId },
+                title: gardenTitle,
+              })
+            : lessonEntry(lessons)
         : (from ?? source),
-  Content: ({ plan, ...draft }) =>
-    plan ? (
-      <Change {...draft} plan={plan} />
-    ) : draft.compass ? (
+  Content({ projectId, ...draft }) {
+    const reads = projectId ?? draft.plan?.request.projectId;
+    return reads ? (
+      <InProject {...draft} projectId={reads} />
+    ) : draft.compass || draft.cleanup ? (
       <Accepted {...draft} />
     ) : (
       <Launch {...draft} />
-    ),
+    );
+  },
 };

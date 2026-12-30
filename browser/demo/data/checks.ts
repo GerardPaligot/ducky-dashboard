@@ -9,6 +9,7 @@ import {
   type Merging,
 } from "../../../shared/schema/checks.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
+import { onPull, type ReviewPlace } from "../../../shared/schema/local.ts";
 import { type PR } from "../../../shared/schema/pulls.ts";
 import { type Task } from "../../../shared/schema/tasks.ts";
 import {
@@ -34,10 +35,10 @@ export const reviewer: Bot = {
   },
 };
 
-// It checks the tests of one task.
+// It checks the tests of one task. Its account has room, so it can start at once.
 const checker: Bot = {
   ...{ ...reviewer, id: crypto.randomUUID(), name: "Weevil" },
-  ...{ picture: "rat", kind: "tester" },
+  ...{ picture: "rat", kind: "tester", settings: gardener.settings },
 };
 
 export const bots = [reviewer, checker];
@@ -81,9 +82,15 @@ const stages: {
   checks: Check[];
   // The tests of its change were checked too.
   broken?: true;
+  // Why the Chief of Staff left out who checks the tests.
+  left?: string;
   more?: Partial<ShownRun>;
   // What its bots say that they checked.
   sent?: Parameters<typeof withReports>[1];
+  // How its last final check proves each criterion. Ducky keeps the words of the bots.
+  list?: Parameters<typeof withReports>[2];
+  // Its reviewer looks at the page, and leaves images.
+  tested?: true;
 }[] = [
   {
     task: task(86, "Name a plant from its photo", "plants"),
@@ -110,6 +117,7 @@ const stages: {
     task: task(87, "Remove a plant with its photos", "plants"),
     pull: 97,
     state: { kind: "ready", at: ago(38), ...result },
+    left: "The change only removes files, and its tests are about the texts.",
     checks: [
       answered(
         64,
@@ -219,12 +227,25 @@ const stages: {
               why: "The task does not say which room counts.",
             },
           ],
+          criteria: [
+            {
+              number: 3,
+              about: "No plant is lost when the rooms get an order",
+              state: "met",
+              proof: {
+                ...{ kind: "data", way: "run", unit: "plants" },
+                how: "npm run rooms:order on a copy with 40 rooms",
+                result: "Every plant keeps its room",
+                ...{ before: 214, after: 214, errors: 0 },
+              },
+            },
+          ],
         },
       ],
       [
         "review",
         {
-          ...{ at: ago(90), commit: commitId("e199"), findings: 2 },
+          ...{ at: ago(90), commit: commitId("e099"), findings: 2 },
           checked: [
             {
               what: "The change of the list",
@@ -238,6 +259,41 @@ const stages: {
             },
           ],
           notChecked: [],
+          criteria: [
+            {
+              number: 1,
+              about: "The list shows the plants by room",
+              state: "met",
+              proof: {
+                ...{ kind: "screen", way: "steps" },
+                how: "Open the list with plants in three rooms",
+                result: "Each room has a title with its plants below it",
+                images: ["list-of-the-plants"],
+              },
+            },
+            {
+              number: 2,
+              about: "The plants change places without a new start",
+              state: "met",
+              proof: {
+                ...{ kind: "screen", way: "steps" },
+                how: "Open the list, then choose By room",
+                result: "The plants move to their rooms at once",
+                ...{ images: [], video: true },
+              },
+            },
+            {
+              number: 4,
+              about: "A new plant stays in its room after a restart",
+              state: "met",
+              proof: {
+                ...{ kind: "bug", way: "steps" },
+                how: "Add a plant to the kitchen, then start again",
+                before: "The plant is in no room",
+                result: "The plant is in the kitchen",
+              },
+            },
+          ],
         },
       ],
       [
@@ -255,6 +311,26 @@ const stages: {
         },
       ],
     ],
+    tested: true,
+    list: ([author, tester]) => [
+      ...[1, 2, 4].map((number) => ({
+        ...{ number, about: "As the bot says it", state: "works" as const },
+        ...{ from: tester.id, of: number },
+      })),
+      {
+        ...{ number: 3, about: "As the bot says it", state: "works" },
+        ...{ from: author.id, of: 3 },
+        why: "The commit after it only changes the list, and not what is stored.",
+      },
+      {
+        ...{ number: 5, about: "The other lists stay the same" },
+        state: "works",
+        proof: {
+          ...{ kind: "ci", check: "Unit tests" },
+          how: "The tests of the other lists did not change, and they pass",
+        },
+      },
+    ],
   },
   {
     task: task(100, "Let a neighbor water the plants", "plants"),
@@ -267,7 +343,7 @@ const stages: {
         question:
           "Can everyone who has the link see the list, also without a password?",
         reason:
-          "Every criterion is met and CI passed. The task asks for a link, but it does not say who can open it. The link ends after one week and shows no address.",
+          "The other criteria are proven and CI passed, but no bot has a phone for the message. The task asks for a link, but it does not say who can open it. The link ends after one week and shows no address.",
         recommend: { do: "merge" },
         decisions: [
           "The link ends after one week, because the task names no time.",
@@ -285,6 +361,28 @@ const stages: {
               what: "The change of the link",
               how: "Read all of it against the main branch",
               result: "No problem found",
+            },
+          ],
+          criteria: [
+            {
+              number: 1,
+              about: "A neighbor sees the list with the link",
+              state: "met",
+              proof: {
+                ...{ kind: "other", way: "steps" },
+                how: "Open the link in a browser without an account",
+                result: "The list shows, with a button for each plant",
+              },
+            },
+            {
+              number: 2,
+              about: "A neighbor can water, and change nothing else",
+              state: "met",
+            },
+            {
+              number: 3,
+              about: "The owner gets a message on the phone",
+              state: "not checked",
             },
           ],
         },
@@ -331,6 +429,24 @@ const stages: {
           },
         },
       ],
+    ],
+    list: ([review]) => [
+      {
+        ...{ number: 1, about: "As the bot says it", state: "works" },
+        ...{ from: review.id, of: 1 },
+      },
+      {
+        ...{ number: 2, about: "As the bot says it", state: "works" },
+        proof: {
+          kind: "code",
+          how: "server/share.ts, a request to remove a plant with the link",
+          result: "It is refused, because the link only allows to water",
+        },
+      },
+      {
+        ...{ number: 3, about: "As the bot says it", state: "not checked" },
+        why: "No bot has a phone that gets the messages.",
+      },
     ],
   },
   {
@@ -435,7 +551,10 @@ export const prs: PR[] = stages
   }));
 
 export const runs = stages.map(
-  ({ broken, checks, more, pull, sent, state, task }, i): ShownRun => {
+  (
+    { broken, checks, left, list, more, pull, sent, state, task, tested },
+    i,
+  ): ShownRun => {
     const run: ShownRun = {
       id: "20000000-0000-4000-8000-00000000000" + (i + 1),
       ...{ projectId: project.id, taskId: task.id, title: task.title },
@@ -450,7 +569,7 @@ export const runs = stages.map(
         { id: "open", by: "author", requestId: crypto.randomUUID() },
         {
           ...{ id: "review", by: reviewer.id, review: "done" },
-          use: "reviewer",
+          use: tested ? "tester" : "reviewer",
           requestId: checks[0].answer?.reviewer ?? crypto.randomUUID(),
         },
         ...(broken
@@ -458,6 +577,16 @@ export const runs = stages.map(
               {
                 ...{ id: "review" as const, by: checker.id },
                 ...{ review: "done" as const, use: "test-checker" as const },
+                requestId: crypto.randomUUID(),
+              },
+            ]
+          : []),
+        ...(left
+          ? [
+              {
+                ...{ id: "review" as const, by: checker.id },
+                ...{ review: "skipped" as const, use: "test-checker" as const },
+                ...{ left: "lead" as const, reason: left },
                 requestId: crypto.randomUUID(),
               },
             ]
@@ -470,7 +599,7 @@ export const runs = stages.map(
       ],
       ...more,
     };
-    return sent ? withReports(run, sent) : run;
+    return sent ? withReports(run, sent, list) : run;
   },
 );
 
@@ -478,6 +607,11 @@ export const workflow: Workflow = {
   ...{ sourceId: source.id, on: true, openPR: true },
   ...{ review: [reviewer.id, checker.id], fix: "author", final: chief.id },
   uses: { [checker.id]: "test-checker" },
+};
+
+// Its Chief of Staff chooses the reviewers.
+export const place: ReviewPlace = {
+  ...{ sourceId: source.id, in: onPull, summary: true, chooses: "lead" },
 };
 
 export const merging: Merging = {

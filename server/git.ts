@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { isNumbered } from "../shared/launch.ts";
 import { fields, joinsOf, lines, plainDiff } from "./git-joins.ts";
 import { parseWorktrees } from "./git-parse.ts";
+import { remotesOf } from "./git-remotes.ts";
 import { atMost } from "./sources/cache.ts";
 
 // The only file of the server that starts Git. Every other one gets a `Git`, so a test can
@@ -226,43 +227,6 @@ export function createGit(patience = 1) {
           ...["rev-list", "--count", head, "--not", "--remotes=origin"],
         ),
       ),
-
-    // The default branch that origin has now. Undefined when it names none.
-    async remoteDefault(cwd: string) {
-      const { stdout } = await run(
-        cwd,
-        { ...usual, timeout: 30_000 },
-        ["ls-remote", "--symref", "origin", "HEAD"],
-        withoutPassword(),
-      );
-      return stdout.match(/^ref: refs\/heads\/(\S+)\tHEAD$/m)?.[1];
-    },
-    // Brings a branch of origin up to date.
-    async fetchBranch(cwd: string, branch: string) {
-      await run(
-        cwd,
-        { ...usual, timeout: 120_000 },
-        [
-          ...["fetch", "--no-tags", "--no-write-fetch-head"],
-          ...["--no-recurse-submodules", "origin"],
-          `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-        ],
-        withoutPassword(),
-      );
-    },
-    // The same for a form, which waits less.
-    async refreshBranch(cwd: string, branch: string) {
-      await run(
-        cwd,
-        { ...usual, timeout: 60_000 },
-        [
-          ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"],
-          "origin",
-          `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-        ],
-        withoutPassword(),
-      );
-    },
 
     // One line for each change that is in no commit. Empty when there is none.
     uncommitted: (cwd: string) =>
@@ -654,7 +618,12 @@ export function createGit(patience = 1) {
       ]);
     },
 
-    ...joinsOf((cwd, args, env) => run(cwd, forChanges, args, env)),
+    ...joinsOf((cwd, args, env, timeout = forChanges.timeout) =>
+      run(cwd, { ...forChanges, timeout }, args, env),
+    ),
+    ...remotesOf((cwd, args, more) =>
+      run(cwd, { ...usual, ...more }, args, withoutPassword()),
+    ),
 
     fetchCommit,
     openStore: (root: string, store: string, signal: AbortSignal) =>

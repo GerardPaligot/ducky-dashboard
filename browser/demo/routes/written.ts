@@ -3,6 +3,7 @@ import {
   type writtenDone,
 } from "../../../shared/schema/written.ts";
 import { type z } from "zod";
+import { isOver } from "../../../shared/completions.ts";
 import { type ShownRun } from "../../../shared/schema/workflows.ts";
 import { agentsOff, hasAgents } from "../../../shared/services.ts";
 import { hasList } from "../../../shared/tasks.ts";
@@ -68,7 +69,7 @@ export const written: Route[] = [
     path: "/api/written",
     answer({ value }: Call<WrittenRequest>) {
       const project = projectOf(value.projectId);
-      if (hasList(project))
+      if (hasList(project) && !value.idea)
         throw new Refusal(
           409,
           "This project has a task list now. Start the agent from a task.",
@@ -99,6 +100,21 @@ export const written: Route[] = [
           workflows: withWorkflow(old.workflows, { type: "done", id: run.id }),
         }));
       endTask(id);
+      // What a bot found out about it ends too.
+      change((old) => ({
+        ...old,
+        completions: old.completions?.map((c) =>
+          c.taskId === id && !isOver(c)
+            ? {
+                ...c,
+                events: [
+                  ...c.events,
+                  { kind: "completed", at: ago(0), by: "you" },
+                ],
+              }
+            : c,
+        ),
+      }));
     },
   },
 ];

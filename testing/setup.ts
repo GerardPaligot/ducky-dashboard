@@ -59,10 +59,20 @@ if (file in withGit) {
   // A full run counts the processes, those that Git starts itself too.
   if (env.DUCKY_GIT_TRACES)
     env.GIT_TRACE2 = join(env.DUCKY_GIT_TRACES, file.replaceAll("/", "__"));
-  // Maintenance works in the background, also in a folder that is being removed.
-  env.GIT_CONFIG_COUNT = "1";
-  env.GIT_CONFIG_KEY_0 = "maintenance.auto";
-  env.GIT_CONFIG_VALUE_0 = "false";
+  const settings = {
+    // Maintenance works in the background, also in a folder that is being removed.
+    "maintenance.auto": "false",
+    // A rebase needs a name, and the computer of CI has none. Git never guesses one here,
+    // so a test cannot pass only on a Mac.
+    "user.name": "T",
+    "user.email": "t@example.com",
+    "user.useConfigOnly": "true",
+  };
+  env.GIT_CONFIG_COUNT = String(Object.keys(settings).length);
+  for (const [i, [key, value]] of Object.entries(settings).entries()) {
+    env["GIT_CONFIG_KEY_" + i] = key;
+    env["GIT_CONFIG_VALUE_" + i] = value;
+  }
 } else {
   const bin = folder("no-git");
   const log = join(bin, "log");

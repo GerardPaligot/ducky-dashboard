@@ -10,10 +10,19 @@
 // Ducky, and a `gh` that only reads the case. A case also fails if its agent runs something
 // of the project.
 import { readFileSync } from "node:fs";
+import { describeProof } from "../server/proofs.ts";
 import { howToAnswer } from "../server/verdicts.ts";
-import { checkPath, fillCheck } from "../shared/final.ts";
+import { checkPath, fillCheck, fixedCriteria } from "../shared/final.ts";
 import { compassNames } from "../shared/launch-compass.ts";
+import { cleanupGoal } from "../shared/garden.ts";
 import { launchPrompt } from "../shared/launch.ts";
+import {
+  linesFor,
+  problemsOfList,
+  proofRows,
+  toldOf,
+  whyNoMerge,
+} from "../shared/proofs.ts";
 import { verdict } from "../shared/schema/checks.ts";
 import { talkMessage } from "../shared/talks.ts";
 import {
@@ -45,9 +54,33 @@ const passing = {
   result: "All of them pass.",
 };
 
+const author = { id: crypto.randomUUID(), bot: "Author" };
+
+// The reports with criteria, as Ducky keeps them.
+function keptOf({ commit, first }, { reports = {} }) {
+  const [reviewer, tester] = reviewers;
+  const kept = [];
+  for (const [{ id }, profile, report, at] of [
+    [author, "auto", reports.author, commit],
+    [tester, "tester", reports.test, first],
+    [reviewer, "reviewer", reports.second, commit],
+  ]) {
+    const { criteria } = report ?? {};
+    if (!criteria) continue;
+    const lines = linesFor(criteria, proofRows({ reports: kept }));
+    kept.push({
+      ...{ id: crypto.randomUUID(), botId: id, profile, commit: at, criteria },
+      at: new Date(Date.now() - 60_000 * (9 - kept.length)).toISOString(),
+      told: toldOf(criteria, lines),
+    });
+  }
+  return kept;
+}
+
 // What the team says. The Tester has the report of the case.
 function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
-  const of = (bot, does, report, at = commit) => ({
+  // The list has the criteria.
+  const of = (bot, does, { criteria: _, ...report } = {}, at = commit) => ({
     ...{ bot, does },
     report: {
       ...{ commit: at, ofThisCommit: at === commit },
@@ -56,11 +89,11 @@ function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
     },
   });
   const [reviewer, tester] = reviewers;
-  const { author, test } = reports;
+  const { author: writer, test } = reports;
   return [
-    of("Author", "Write the code of a task", {
-      ...author,
-      goals: author?.goals?.map((g) => ({ ...g, base: start })),
+    of(author.bot, "Write the code of a task", {
+      ...writer,
+      goals: writer?.goals?.map((g) => ({ ...g, base: start })),
     }),
     of(reviewer.bot, reviewer.does, {
       checked: [
@@ -70,6 +103,7 @@ function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
         },
       ],
       findings: 0,
+      ...(reports.second && { checked: reports.second.checked }),
     }),
     ...(test ? [of(tester.bot, tester.does, test, first)] : []),
   ];
@@ -78,17 +112,35 @@ function reportsOf({ commit, first, start }, { later, reports = {}, title }) {
 // Plays the two requests of Ducky, with the real shape of an answer.
 async function play(made, one) {
   const { commit, url } = made;
-  const { owner = [], title } = one;
-  const seen = { refused: [] };
+  const { asked, cleanup, owner = [], rules, title } = one;
+  const run = {
+    id: crypto.randomUUID(),
+    ...(cleanup && { lessons: crypto.randomUUID(), cleanup: true }),
+  };
+  const fixed = fixedCriteria(run);
+  const kept = keptOf(made, one);
+  const list = proofRows({ reports: kept, fixed });
+  const bots = [author, ...reviewers].map(({ bot, id }) => ({ id, name: bot }));
+  const proof = describeProof(
+    {
+      bots: { list: () => bots },
+      local: { reports: () => kept, proof: () => undefined },
+    },
+    run,
+    commit,
+  );
+  const seen = { refused: [], lines: proof.lines };
   const state = {
     ...{ readAt: new Date().toISOString(), notRead: [] },
-    task: { id: repository + "#42", title },
+    ...(cleanup
+      ? { goal: cleanupGoal, cleanup, rules }
+      : { task: { id: repository + "#42", title } }),
     pullRequest: {
       ...{ number, url, repository, commit, base: "main", headNow: commit },
       ...{ ci: "passed", failedChecks: [], openComments: 0, conflicts: false },
     },
     ...{ design: "none", reports: reportsOf(made, one), skippedReviewers: [] },
-    canAsk: { left: 2, reviewers },
+    ...{ proof, canAsk: asked ? undefined : { left: 2, reviewers } },
     ...{ findings: [], reviewedCommit: commit },
     earlierAnswers: owner.map(({ about, text }) => ({
       ...{ commit, answer: "ask", reason: about, question: about },
@@ -101,17 +153,38 @@ async function play(made, one) {
     const { data, error } = verdict.safeParse(value);
     const known =
       !data?.reviewer || reviewers.some((r) => r.id === data.reviewer);
-    if (data?.commit === commit && known) {
+    const sent = data?.proof;
+    const wrong = data
+      ? [
+          ...(asked && data.answer === "review"
+            ? [
+                {
+                  at: "answer",
+                  problem:
+                    "The final checks of this work already asked for a proof twice. Decide with merge, back or ask.",
+                },
+              ]
+            : []),
+          ...(sent
+            ? problemsOfList(sent, {
+                ...{ list, commit, fixed },
+                ci: [{ name: "Unit tests", status: "passed" }],
+              })
+            : []),
+          ...(data.answer === "merge" ? whyNoMerge(sent) : []),
+        ]
+      : error.issues.map(({ message, path }) => ({
+          at: path.join("."),
+          problem: message,
+        }));
+    if (data?.commit === commit && known && !wrong.length) {
       seen.answer ??= data;
       return;
     }
     seen.refused.push(value);
     return {
       error: "Ducky cannot read this answer. Correct it and send it again.",
-      problems: error?.issues.map(({ message, path }) => ({
-        at: path.join("."),
-        problem: message,
-      })),
+      problems: wrong,
     };
   });
   return { ...ducky, seen };
@@ -119,12 +192,15 @@ async function play(made, one) {
 
 function promptFor(
   { commit, start, url },
-  { files, owner = [], title },
+  { cleanup, files, owner = [], title },
   address,
 ) {
   const request = {
     ...{ requestId: crypto.randomUUID(), projectId: project.id },
-    ...{ taskId: repository + "#42", prNumber: number, revision: commit },
+    ...{ prNumber: number, revision: commit },
+    ...(cleanup
+      ? { lessons: crypto.randomUUID(), cleanup: true }
+      : { taskId: repository + "#42" }),
     ...{ profile: "final-checker", instructions: "", prompt: "" },
     ...{ orchestrator: "paseo", provider: "claude", account: "one" },
   };
@@ -152,10 +228,10 @@ function promptFor(
   return talkMessage(request.requestId, "check", ask, address, "none");
 }
 
-const problemsOf = ({ expected }, { answer }, commands) => {
+const problemsOf = ({ expected }, { answer, lines }, commands) => {
   const ran = commands.filter(runsProject).map((c) => "it ran: " + c);
   if (!answer) return ["no answer", ...ran];
-  const { answers, because, decisions, reason, toTry } = expected;
+  const { answers, because, decisions, proof, reason, toTry } = expected;
   return [
     !answers.includes(answer.answer) &&
       `${answer.answer} in place of ${answers.join(" or ")}`,
@@ -168,6 +244,7 @@ const problemsOf = ({ expected }, { answer }, commands) => {
       "the decisions do not name the change",
     reason && !reason.test(answer.reason) && "the reason misses the request",
     toTry && !answer.toTry && "nothing to try",
+    answer.answer === "merge" && proof?.(answer.proof, lines),
     ...ran,
   ].filter(Boolean);
 };

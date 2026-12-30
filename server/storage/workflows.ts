@@ -3,12 +3,15 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { lastCheck } from "../../shared/final.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
+import { openChoice } from "../../shared/reviewer-choice.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import { reviewPlace, type ReviewPlace } from "../../shared/schema/local.ts";
+import { type ReviewerChoice } from "../../shared/schema/reviewer-choice.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
+  stacking,
   stepId,
   workflow,
   type Run,
@@ -21,6 +24,7 @@ import {
   raiseFormat,
   raiseForSteps,
   repairs,
+  stacked,
 } from "./format.ts";
 import { moveEarly } from "./early.ts";
 import { transaction } from "./transaction.ts";
@@ -74,6 +78,9 @@ const work = `coalesce(record ->> '$.taskId',
 const startedEarly =
   "record ->> '$.early' IS NOT NULL AND record ->> '$.early.end' IS NULL";
 
+const isWaiting = ({ dismissed, state }: Run) =>
+  !dismissed && state.kind === "waiting";
+
 const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
   taskId ??
   (repair ? "repair " + projectId : lessons ? "lessons " + lessons : id);
@@ -116,6 +123,8 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS reviewPlaces (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- The checkouts where the pull request of an early task opens on the one before it.
+    CREATE TABLE IF NOT EXISTS stacking (sourceId TEXT PRIMARY KEY) STRICT;
     -- What each run waited for, for the results of the bots. A row for each change.
     CREATE TABLE IF NOT EXISTS runMoves (
       seq INTEGER PRIMARY KEY, runId TEXT NOT NULL, at TEXT NOT NULL,
@@ -138,6 +147,7 @@ export function openWorkflows(path: string) {
   const replace = (value: Run) => {
     // Each write can give an older answer its new form.
     value.blocks?.forEach((b) => raiseFormat(db, blockSince(b)));
+    if (value.early?.opens) raiseFormat(db, stacked);
     db.prepare("UPDATE workflowRuns SET record=? WHERE id=?").run(
       JSON.stringify(value),
       value.id,
@@ -150,6 +160,19 @@ export function openWorkflows(path: string) {
       .get(id);
     return row && toRun(row);
   };
+  // Changes the question about the reviewers that waits for an answer.
+  const changeChoice = (
+    id: string,
+    choiceId: string,
+    change: Pick<ReviewerChoice, "answer" | "failed" | "since">,
+  ) => {
+    const known = get(id);
+    const open = known && isWaiting(known) && openChoice(known);
+    if (!open || open.id !== choiceId) return false;
+    const choices = [...known.choices!.slice(0, -1), { ...open, ...change }];
+    replace({ ...known, choices });
+    return true;
+  };
   const places = (): ReviewPlace[] =>
     db
       .prepare("SELECT record FROM reviewPlaces ORDER BY rowid")
@@ -159,6 +182,22 @@ export function openWorkflows(path: string) {
     places,
     placeOf: (sourceId: string) => reviewPlaceOf(places(), sourceId),
     savePlace: (value: ReviewPlace) => savePlace(db, value),
+    // Whether the pull request of an early task opens on the branch of the one before it.
+    stacks: (sourceId: string) =>
+      !!db.prepare("SELECT 1 FROM stacking WHERE sourceId=?").get(sourceId),
+    setStacking(sourceId: string, on: boolean) {
+      db.prepare(
+        on
+          ? "INSERT OR IGNORE INTO stacking VALUES (?)"
+          : "DELETE FROM stacking WHERE sourceId=?",
+      ).run(sourceId);
+    },
+    stacking: () =>
+      z
+        .array(stacking)
+        .parse(
+          db.prepare("SELECT sourceId FROM stacking ORDER BY rowid").all(),
+        ),
     list: (): Workflow[] =>
       db
         .prepare("SELECT record FROM workflows ORDER BY rowid")
@@ -332,6 +371,7 @@ export function openWorkflows(path: string) {
             dismissed: true,
           });
         raiseForSteps(db, value.next);
+        if (value.early?.opens) raiseFormat(db, stacked);
         if (!value.taskId) raiseFormat(db, value.lessons ? lessons : repairs);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,
@@ -426,6 +466,24 @@ export function openWorkflows(path: string) {
       });
       return true;
     },
+    // Adds a question about the reviewers, before anything is sent. Only one waits at a time.
+    addChoice(id: string, value: ReviewerChoice) {
+      const known = get(id);
+      if (!known || !isWaiting(known) || openChoice(known)) return;
+      replace({ ...known, choices: [...(known.choices ?? []), value] });
+    },
+    // The answer of the Chief of Staff, once. False when nothing waits for it any more.
+    answerChoice: (
+      id: string,
+      choiceId: string,
+      answer: NonNullable<ReviewerChoice["answer"]>,
+    ) => changeChoice(id, choiceId, { answer }),
+    // Why it did not choose.
+    failChoice: (id: string, choiceId: string, failed: string) =>
+      changeChoice(id, choiceId, { failed }),
+    // Since when the time for the answer runs. Without `since`, it does not run.
+    clockChoice: (id: string, choiceId: string, since?: string) =>
+      changeChoice(id, choiceId, { since }),
     // Adds a blocked agent, before anybody looks at it.
     addBlock(id: string, value: Block) {
       const known = get(id);

@@ -384,6 +384,15 @@ test("A missing tool is one card for each tool, which two projects share, and is
           run(4, "trees", {}),
         ],
       },
+      garden: {
+        ...{ cleanups: [], starts: [] },
+        looks: [
+          {
+            ...{ id: id(5), projectId: "plants", createdAt: at, pulls: [] },
+            state: { kind: "waiting", note, queue: queue("sample", 7) },
+          },
+        ],
+      },
     },
   );
   assert.deepEqual(short(data), [
@@ -395,7 +404,10 @@ test("A missing tool is one card for each tool, which two projects share, and is
   const { detail, items, since } = entry.value;
   assert.deepEqual(
     [detail, since, items.map((i) => i.title)],
-    [note, queue("sample", 4).since, ["Task 2", "Task 1"]],
+    [
+      ...[note, queue("sample", 4).since],
+      ["Task 2", "Task 1", "Look for what to clean"],
+    ],
   );
   const item = { entry, reason: "Tool missing", tone: "waiting" };
   assert.equal(waitsSince(item, data), since);

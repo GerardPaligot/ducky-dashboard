@@ -41,6 +41,7 @@ import {
   fillBranch,
   opensItself,
 } from "../shared/workflows-steps.ts";
+import { giveNameKey } from "./branches.ts";
 import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
 import { giveKinds } from "./finding-kinds.ts";
 import { improvedPrompt } from "./improvements.ts";
@@ -379,32 +380,26 @@ export function createUnblock(
           )
         : prompt;
     };
+    const named = (prompt: string) => {
+      const { remote } = stores.branches.of(run.id) ?? {};
+      return fillBranch(prompt, run.id, branch!, remote);
+    };
     const again = (
       id: string,
       commit: string,
       prompt: string,
       way: ReportWay,
-    ) =>
-      reporting(
-        id,
-        fillBranch(fillLocal(prompt, { commit }), run.id, branch!),
-        way,
-      );
+    ) => reporting(id, named(fillLocal(prompt, { commit })), way);
     if (step === "commit")
-      return reporting(
-        local!.requestId,
-        fillBranch(local!.prompt, run.id, branch!),
-      );
+      return reporting(local!.requestId, named(local!.prompt));
     const work = typeof here === "object" ? here.pull : pull;
     const { number, head } = (typeof work === "object" ? work : {}) as Pull;
     const known = { prNumber: number, revision: head! };
     const fill = (prompt: string, findings?: number[]) =>
-      fillBranch(
+      named(
         local?.stays
           ? fillLocal(prompt, { commit: head! })
           : fillBlanks(prompt, { ...known, findings }),
-        run.id,
-        branch!,
       );
     if (step === "fix" && !local) {
       const id = fixOf(run)!;
@@ -432,7 +427,7 @@ export function createUnblock(
     if (step === "open")
       return reporting(
         open!.requestId,
-        fillLocal(fillBranch(open!.prompt, run.id, branch!), {
+        fillLocal(giveNameKey(stores, address(), run.id, named(open!.prompt)), {
           summary: local && reviewSummary(stores.local.findings(run.id)),
         }),
       );

@@ -42,6 +42,7 @@ import { ResultCard } from "./ResultCard.tsx";
 import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
 import { nobodyYet, PlannedAgent } from "./TaskPlans.tsx";
+import { ProofResult } from "./ProofList.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { BlockedBy } from "./TaskState.tsx";
 import { EndRun } from "./TaskWorkflow.tsx";
@@ -55,11 +56,11 @@ type Of<Kind extends Now["kind"]> = Extract<Now, { kind: Kind }>;
 // others.
 const cards: { [Kind in Now["kind"]]: ComponentType<Of<Kind> & Props> } = {
   design: DesignCard,
-  result: ({ completion, ending, subject, write, written }) => (
+  result: ({ completion, ending, source, subject, write, written }) => (
     <ResultCard
       // Another question starts with its own field.
       key={`${completion.id} ${completion.events.length}`}
-      {...{ completion, subject, write, written }}
+      {...{ completion, source, subject, write, written }}
       change={ending}
     />
   ),
@@ -322,6 +323,7 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
   const here = bound?.repository.toLowerCase() === repositoryOf(pr.url);
   const merges = !mergeRefusal(pr, below(pr, pulls));
   const comments = see("comments");
+  const { run } = props.subject;
   const pushes = here && canFixFeedback(pr);
   const launch = (label: string, profile: ProfileId, icon?: ReactNode) => ({
     ...{ label, icon, disabled: !!problem },
@@ -350,6 +352,9 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
         <b>#{pr.number}</b> {pr.title}
       </p>
       {merges && <MergeNote pr={pr} />}
+      {merges && run?.pull?.url.toLowerCase() === pr.url.toLowerCase() && (
+        <ProofResult proof={run.proof} see={see("proof")} />
+      )}
       <div className="now-buttons">
         <MergeButton pr={pr} source={source} main />
         {actions.map(({ click, label, ...action }, i) => (

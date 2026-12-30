@@ -95,7 +95,7 @@ test("the lines are in the order of the work", () => {
   ]);
   assert.deepEqual(anyTime, [
     ...["Conflicts", "Blocked agent", "Rules from the reviews"],
-    "Principles and goals",
+    ...["Cleanups", "Principles and goals"],
   ]);
 });
 
@@ -128,6 +128,24 @@ test("a step that the owner took over needs the owner, and the other way round",
   });
   assert.deepEqual(lead.state("merge"), ["on", "Chief of Staff"]);
   assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
+});
+
+test("the line of the reviews says when the Chief of Staff chooses them", () => {
+  const by = (saved: Workflow, bots?: Bot[]) =>
+    linesOf(saved, {
+      bots,
+      workflows: {
+        places: [
+          { sourceId: "songs", in: "github", summary: true, chooses: "lead" },
+        ],
+      },
+    }).line("review").only;
+  assert.equal(by(full), "that the Chief of Staff chooses");
+  const others = bots.filter((b) => b.kind !== "chief");
+  assert.equal(by({ ...full, final: undefined }, others), undefined);
+  // One alone always reviews.
+  assert.equal(by({ ...full, review: ["reader"] }), undefined);
+  assert.equal(linesOf(full).line("review").only, undefined);
 });
 
 test("the merge needs a final check", () => {
@@ -279,6 +297,16 @@ test("My team leaves some choices to each project", () => {
     },
   );
   assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
+  // Without a Chief of Staff here, a project that follows can still have its own.
+  const place = { in: "github", summary: true, chooses: "lead" } as const;
+  const review = linesOf(
+    { ...full, sourceId: teamId, final: undefined },
+    {
+      ...{ bots: own.filter((b) => b.kind !== "chief"), of: myTeam },
+      workflows: { places: [{ sourceId: teamId, ...place }] },
+    },
+  ).line("review");
+  assert.equal(review.only, "that the Chief of Staff chooses");
 });
 
 test("the rules from the reviews say how far they are", () => {

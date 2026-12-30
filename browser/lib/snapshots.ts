@@ -2,6 +2,7 @@ import { codeOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
+import { gardenItem } from "../../shared/garden.ts";
 import { healthOf } from "../../shared/health.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
@@ -26,6 +27,7 @@ import {
   type Entry,
 } from "./work.ts";
 import { compassEntry, compassNeed } from "./compass.ts";
+import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
 import { lessonEntry } from "./lessonsWork.ts";
 import { toolEntries } from "./missingTools.ts";
 
@@ -36,37 +38,37 @@ const empty: Snapshot = {
   errors: {},
 };
 
-export const entriesOf = (data: Snapshot) => [
-  ...toolEntries(data),
-  ...ownEntries(data),
-];
-
-const ownEntries = ({
-  agents,
-  tasks,
-  prs,
-  plans,
-  workflows,
-  designs,
-  completions,
-  roadmaps,
-  lessons,
-  compass,
-  health,
-}: Snapshot) => [
-  ...agents.map(agentEntry),
-  ...tasks.map(taskEntry),
-  ...prs.map(prEntry),
-  ...(plans?.list ?? []).map(planEntry),
-  ...(workflows?.runs ?? []).map(runEntry),
-  ...(designs ?? []).map(designEntry),
-  ...(completions ?? []).map(resultEntry),
-  ...(roadmaps ?? []).map(roadmapEntry),
-  // The others have no card.
-  ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
-  ...(compass ?? []).filter(compassNeed).map(compassEntry),
-  ...(health ?? []).map(branchEntry),
-];
+export const entriesOf = (data: Snapshot) => {
+  const {
+    agents,
+    tasks,
+    prs,
+    plans,
+    workflows,
+    designs,
+    completions,
+    roadmaps,
+    lessons,
+    compass,
+    health,
+  } = data;
+  return [
+    ...toolEntries(data),
+    ...agents.map(agentEntry),
+    ...tasks.map(taskEntry),
+    ...prs.map(prEntry),
+    ...(plans?.list ?? []).map(planEntry),
+    ...(workflows?.runs ?? []).map(runEntry),
+    ...(designs ?? []).map(designEntry),
+    ...(completions ?? []).map(resultEntry),
+    ...(roadmaps ?? []).map(roadmapEntry),
+    // The others have no card.
+    ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
+    ...(compass ?? []).filter(compassNeed).map(compassEntry),
+    ...gardenHeads(data).map(gardenEntry),
+    ...(health ?? []).map(branchEntry),
+  ];
+};
 
 // Ducky starts a refresh 14 seconds after the last one. This asks for its result as
 // soon as it can be there.
@@ -309,10 +311,14 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       const lesson = data.lessons?.list.find(
         (l) => lessonItem(l.projectId) === item,
       );
+      const look = data.garden?.looks.find(
+        (l) => gardenItem(l.projectId) === item,
+      );
       return (
         findEntry(data, item) ??
         (started && agentEntry(started)) ??
-        (lesson && lessonEntry(lesson))
+        (lesson && lessonEntry(lesson)) ??
+        (look && gardenEntry(gardenHead(look.projectId, data)))
       );
     },
     // Reads what is on screen now, also when the page changed during a request.

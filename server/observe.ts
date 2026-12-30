@@ -16,6 +16,8 @@ export async function observe(ducky: Context) {
     costEngine,
     designs,
     devices,
+    garden,
+    gardenEngine,
     images,
     bugTestEngine,
     bugTests,
@@ -47,6 +49,7 @@ export async function observe(ducky: Context) {
       compass.proposals.list(),
       compass.tests.list(),
       designs.latest(),
+      garden.looks.list(),
       lessons.list(),
       plans.list(),
       projects.unattended(),
@@ -90,6 +93,11 @@ export async function observe(ducky: Context) {
     .tick()
     .catch(() =>
       process.stderr.write("Ducky could not check what the reviews teach.\n"),
+    );
+  await gardenEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check what there is to clean.\n"),
     );
   await bugTestEngine
     .tick()

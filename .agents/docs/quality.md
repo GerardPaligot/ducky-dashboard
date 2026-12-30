@@ -15,7 +15,7 @@
 - Fix a bug by first writing a test that fails because of it.
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
 - Show a failure as a failure. An empty list means "nothing found", so never return one after an error.
-- Error messages say what the user can do. They never contain command output. The only exception is the sentence that GitHub gives for a merge that it refused.
+- Error messages say what the user can do. They never contain command output. There are two exceptions: the sentence that GitHub gives for a merge that it refused, and the short reason that Git gives for a refused push of an early task (`reasonOf` in `server/early-stacks.ts`).
 - When you change a behaviour, or rename or remove a file or a function, search for its old name and its old rule in `docs/guide.md`, `.agents/docs/` and `.agents/skills/`. In the same pull request, correct every sentence that is no longer true.
 - Prefer deleting code to adding options. Add an abstraction when a second caller exists.
 - Comment only a reason that the code cannot show. Keep it short.
@@ -57,7 +57,13 @@ A test cannot say if a real agent follows the rules for a question. After a chan
 
 After a change of `askEarly` in `shared/asking.ts`, or of `lookMethod` in `shared/blocked.ts`, run `node evals/questions.mjs` too. It gives a real agent invented tasks with an unclear point, says which ones it asked about before it changed a file, and lets the Chief of Staff answer. It takes about a minute. It uses a subscription too, so CI does not run it.
 
+After a change of `shared/ideas.ts` or of `chatRules` in `shared/chat.ts`, run `node evals/ideas.mjs`, and give its questions and its tasks in the pull request. It gives a real Assistant invented ideas and answers as an owner who takes each recommendation. It takes a few minutes and uses a subscription, so CI does not run it. `askEarly` takes `howToList` from the same file, so a change of that sentence needs `node evals/questions.mjs` too. Its checks find only a part of the mistakes, so read the answers.
+
 After a change of `architectureMethod` in `shared/architecture.ts`, or of `partRules` in `shared/parts.ts`, run `node evals/review-parts.mjs`. It compares the review of the Architect with the three bots that it replaces: the Architect of before, the Simplifier and the Documenter. They read six small invented changes with known problems, so it starts 24 agents. It uses much of a subscription, so ask the owner first, and CI does not run it. Each finished agent leaves a file in `~/.cache/ducky-evals/review-parts/`. The same command goes on after a stop, and does not ask an agent again. Read each finding that fits no known problem, and say which ones are wrong.
+
+After a change of `nameRule` in `shared/branches.ts`, or of `receiveName` in `server/branches.ts`, run `node evals/branch-names.mjs`. A real agent opens a pull request in an invented project with a rule for its branches, without one, and after a refused name. The eval checks each branch that it pushed to a folder. It takes about a minute and uses a subscription, so CI does not run it.
+
+After a change of `ideaMethod` or `ideaAnswer` in `shared/evaluations.ts`, run `node evals/evaluations.mjs`. It gives a real agent invented ideas to evaluate, and compares its decisions with those that the invented project allows. It takes about a minute. It uses a subscription too, so CI does not run it.
 
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 

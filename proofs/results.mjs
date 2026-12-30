@@ -75,7 +75,7 @@ await proveDemo(async (demo) => {
   const views = areaViewsOf(demo);
   const lines = map.locator(".row.bot");
   const line = (name) =>
-    lines.filter({ has: page.getByText(name, { exact: true }) });
+    lines.filter({ has: page.locator("b").getByText(name, { exact: true }) });
   const costs = lines.locator(".bot-cost");
   const names = () => lines.locator("b").allInnerTexts();
   const amount = (text) => Number(/\$([\d.]+)/.exec(text)?.[1] ?? -1);
@@ -529,7 +529,7 @@ await proveDemo(async (demo) => {
   await close();
 
   // One that only writes code has no findings.
-  await map.locator(".row.bot").filter({ hasText: "Gardener" }).click();
+  await page.locator(".row.bot", { hasText: /^Gardener/ }).click();
   await tab("Results").click();
   await dialog.getByText("Median time of work").waitFor();
   assert.doesNotMatch(

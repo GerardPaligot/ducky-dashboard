@@ -9,6 +9,7 @@ import {
   type Target,
   type Verdict,
 } from "../shared/schema/checks.ts";
+import { type SentRow } from "../shared/schema/proofs.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type SentReport } from "../shared/schema/reports.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
@@ -136,11 +137,32 @@ type Short = Pick<Verdict, "answer"> & {
   reason?: string;
   points?: string[];
   reviewer?: string;
+  proof?: SentRow[];
 };
+
+// One line that the check read in the code.
+export const row = (
+  number = 1,
+  more: Partial<Exclude<SentRow, { sameAs: number }>> = {},
+): SentRow => ({
+  ...{ number, about: "The order " + number, state: "works" },
+  ...(!more.state &&
+    !more.from && {
+      proof: { kind: "code", how: "docs/guide.md", result: "It says so." },
+    }),
+  ...more,
+});
+
+// Work without a task has four criteria of its own.
+const proven = (w: Pick<World, "state">) =>
+  checkers(w).at(-1)?.prompt.includes("This work has no task.")
+    ? [row(1), row(2), row(3), row(4)]
+    : [row()];
 
 export const verdictOf = (w: World, verdict: Short) => ({
   ...{ commit: w.state.pull!.headRefOid, reason: "Read all of it." },
   decisions: [],
+  ...(verdict.answer === "merge" && { proof: proven(w) }),
   ...verdict,
 });
 

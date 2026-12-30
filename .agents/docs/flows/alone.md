@@ -16,7 +16,7 @@ GitHub Issues is the list of a repository, so `whyMisplaced` in `server/project-
 
 ## The work that the owner writes
 
-- `POST /api/written` saves a title and a text in the table `writtenWorks`, just before the launch or the plan that uses them. The page chooses the ID, so a repeated request adds nothing.
+- `POST /api/written` saves a title and a text in the table `writtenWorks`, just before the launch or the plan that uses them. The page chooses the ID, so a repeated request adds nothing. With `idea: true`, a project with a task list accepts the text too, because it is an idea to evaluate. Without it, such a project refuses the text.
 - `toTask` in `shared/written.ts` makes a task of it. Everything after this is the same as for another task: the launch, the workflow, the panel.
 - No agent can read this text anywhere else, so `readTask` and its neighbours in `shared/tasks.ts` quote it in the prompt of each agent. It does not change once an agent or a plan has it.
 - A run outside a project is refused, because its prompt cannot quote it (`startsInProject`).

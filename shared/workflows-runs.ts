@@ -11,6 +11,7 @@ import { fixOf } from "./improvements.ts";
 import { type Findings } from "./findings.ts";
 import { type Block } from "./schema/blocks.ts";
 import { countFindings } from "./local.ts";
+import { leftOut, openChoice } from "./reviewer-choice.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Assignment, type NextSteps } from "./schema/launch.ts";
 import {
@@ -18,7 +19,9 @@ import {
   type LocalWork,
   type ShownLocal,
 } from "./schema/local.ts";
+import { type ProofCounts } from "./schema/proofs.ts";
 import { type ShownReport } from "./schema/reports.ts";
+import { type Stack } from "./schema/early.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
   author,
@@ -96,6 +99,19 @@ export const shownBlocks = (
     said: tailOf(b.said, longestShown),
   }));
 
+const showStack = ({
+  approvalLost,
+  behind,
+  link,
+  mergedAt,
+  number,
+  url,
+}: Stack): ShownRun["stack"] => ({
+  ...{ number, url, behind, unlinked: link?.failed },
+  ...(mergedAt && { merged: true as const }),
+  ...(approvalLost && { approvalLost: true as const }),
+});
+
 export function showRun(
   {
     next,
@@ -110,6 +126,9 @@ export function showRun(
     restored: _____,
     talks: ______,
     again: _______,
+    chooses: ________,
+    kept,
+    choices,
     blocks,
     early,
     local,
@@ -121,8 +140,12 @@ export function showRun(
   counts?: FindingCounts,
   // What its bots say that they checked.
   reports: ShownReport[] = [],
+  // How many success criteria are proven.
+  proof?: ProofCounts,
 ): ShownRun {
   const { open, review, fix, final, conflicts } = next;
+  const left = leftOut({ choices, kept, skipped });
+  const failed = choices?.at(-1)?.failed;
   const opening = {
     ...{ id: "open" as const, by: open ? author : ("you" as const) },
     requestId: open?.requestId,
@@ -138,10 +161,13 @@ export function showRun(
         ...(early.end && { done: true as const }),
       },
     }),
+    ...(early?.stack && { stack: showStack(early.stack) }),
+    ...((failed || openChoice({ choices, kept })) && { choosing: { failed } }),
     ...(blocks && { blocks: shownBlocks(blocks, started) }),
     chief: chiefOfSteps(next),
     ...(final?.byYou && { byYou: true as const }),
     ...(reports.length && { reports }),
+    ...(proof && { proof }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
       requestIds: conflicts.requestIds.filter(started),
@@ -162,6 +188,9 @@ export function showRun(
         use: profile,
         requestId,
         ...reviewOf({ done, reviews, skipped }, requestId, started(requestId)),
+        ...(left.get(requestId) && {
+          ...{ left: "lead" as const, reason: left.get(requestId) },
+        }),
       })),
       ...(fix
         ? [

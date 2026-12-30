@@ -89,8 +89,10 @@ export const github: Service = {
       review: (url, id) => `${url}#pullrequestreview-${id}`,
     },
     guarded: ".github/",
+    published: ["gh-pages"],
     commands: {
       account: "gh api user --jq .login",
+      openFrom: (branch) => `add \`--head ${branch}\` to \`gh pr create\``,
       defaultBranch: (repository) =>
         `gh repo view ${repository} --json defaultBranchRef`,
       conflicts: {

@@ -37,7 +37,7 @@ await proveDemo(async (demo) => {
     assert.deepEqual(await states(), ["Not all checked", "Checked", "Checked"]);
     assert.deepEqual(await rows.locator("summary > small").allTextContents(), [
       "About an older commit",
-      "About an older commit · 2 findings",
+      "About the last commit · 2 findings",
       "About the last commit",
     ]);
     // A text only shows once its row is open.

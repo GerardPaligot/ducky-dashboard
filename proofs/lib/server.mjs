@@ -179,6 +179,7 @@ export async function answerTask(page) {
     projects: server.projects ?? [project],
     unavailable: server.unavailable,
     workflows: server.workflows,
+    completions: server.completions,
     ...{ assignments: server.assignments, plans: server.plans },
     sources: server.sources ?? [
       {
@@ -210,6 +211,8 @@ export async function answerTask(page) {
     }
     if (pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (pathname === "/api/models") return route.fulfill({ json: [] });
+    if (pathname === "/api/stacks")
+      return route.fulfill({ json: { can: true } });
     if (pathname === "/api/accounts")
       return route.fulfill({
         json: {

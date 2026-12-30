@@ -56,7 +56,9 @@ import { type Assignment } from "../../shared/schema/launch.ts";
 import { type CompassHead } from "../../shared/schema/compass.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { compassItem } from "../../shared/compass.ts";
+import { gardenItem } from "../../shared/garden.ts";
 import { compassQueue } from "./compass.ts";
+import { gardenQueue, type GardenHead } from "./garden.ts";
 import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
 import { toolQueue, type MissingTool } from "./missingTools.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
@@ -377,6 +379,11 @@ export function withWorkflow(
     const others = known.approving?.filter((a) => a.sourceId !== sourceId);
     return { ...known, approving: [...(others ?? []), { by, sourceId }] };
   }
+  if (request.type === "stacking") {
+    const { on, sourceId } = request;
+    const others = known.stacking?.filter((s) => s.sourceId !== sourceId) ?? [];
+    return { ...known, stacking: on ? [...others, { sourceId }] : others };
+  }
   return {
     ...known,
     runs: runs.map((run): ShownRun => {
@@ -400,7 +407,10 @@ export function withWorkflow(
       if (request.type === "review") {
         const steps = run.steps.map((step) =>
           step.requestId === request.requestId
-            ? { ...step, review: "waiting" as const, reason: undefined }
+            ? {
+                ...{ ...step, review: "waiting" as const },
+                ...{ left: undefined, reason: undefined },
+              }
             : step,
         );
         // The others still work, or it starts after them.
@@ -558,6 +568,7 @@ export type Entry =
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
+  | { kind: "Garden"; value: GardenHead }
   | { kind: "Branch"; value: Health & { id: string; title: string } }
   | { kind: "Tool"; value: MissingTool };
 
@@ -669,7 +680,9 @@ export function key(e: Entry) {
         ? lessonItem(e.value.projectId)
         : e.kind === "Compass"
           ? compassItem(e.value.projectId)
-          : e.kind + ":" + e.value.id;
+          : e.kind === "Garden"
+            ? gardenItem(e.value.projectId)
+            : e.kind + ":" + e.value.id;
 }
 
 // Numbers repeat across repositories, so name the repository when the view
@@ -811,7 +824,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
-    e.kind === "Compass"
+    e.kind === "Compass" ||
+    e.kind === "Garden"
   )
     return projects.find((p) => p.id === e.value.projectId);
   // Several projects can wait for the same one.
@@ -846,6 +860,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
+    e.kind === "Garden" ||
     e.kind === "Branch" ||
     e.kind === "Tool"
   )
@@ -935,7 +950,7 @@ export function queue(page: Snapshot, overview = page) {
       tone: "waiting",
       reason: lessonNeed(lesson)!.reason,
     });
-  items.push(...compassQueue(data));
+  items.push(...compassQueue(data), ...gardenQueue(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   const ended = (data.completions ?? []).filter((c) => !hasEnded(c));
