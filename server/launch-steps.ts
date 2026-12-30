@@ -9,6 +9,7 @@ import {
 import { type ReviewPlace } from "../shared/schema/local.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Task } from "../shared/schema/tasks.ts";
+import { stepLacksSkill } from "../shared/skills.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { codeName } from "../services/index.ts";
 import {
@@ -111,6 +112,8 @@ export async function refuseSteps(launching: Launching) {
         400,
         "Only a new agent that writes code from a task can follow the workflow.",
       );
+    const lacking = stepLacksSkill(request);
+    if (lacking) return error(400, lacking);
     const { conflicts } = request.workflow;
     if (conflicts && conflicts.requestIds.length !== conflictLimit)
       return error(400, "Check the launch options and instructions.");

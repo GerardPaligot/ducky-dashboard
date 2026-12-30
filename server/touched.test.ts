@@ -12,7 +12,13 @@ const expected: Record<string, "ducky" | "everything" | "named"> = {};
 const ducky = [
   ...["/api/bots", "/api/stars", "/api/limits", "/api/quiet"],
   ...["/api/show-again", "/api/notifications", "/api/devices/remove"],
-  ...["/api/pair", "/api/worktrees/dismiss", "/api/results"],
+  ...[
+    "/api/pair",
+    "/api/worktrees/dismiss",
+    "/api/results",
+    "/api/outside",
+    "/api/tools",
+  ],
 ];
 const whole = [
   ...["/api/projects", "/api/projects/pause", "/api/projects/remove"],
@@ -37,7 +43,13 @@ const named = [
 // Those of a bot, which name their project by its key.
 const bots = [
   ...["/api/blocked", "/api/check", "/api/comparison", "/api/compass/agent"],
-  ...["/api/design-check", "/api/end", "/api/fixes", "/api/garden/agent"],
+  ...[
+    "/api/design-check",
+    "/api/end",
+    "/api/fixes",
+    "/api/garden/agent",
+    "/api/branch",
+  ],
   ...["/api/judge", "/api/lead"],
   ...["/api/lesson", "/api/review", "/api/review-choice", "/api/talk"],
 ];
@@ -85,6 +97,7 @@ test("A request touches the project that it names, and those that share its work
   assert.deepEqual(ids({ review: { runId: "run", requestId: "x" } }), ["d"]);
   assert.deepEqual(ids({ value: { id: "run" } }), ["d"]);
   assert.deepEqual(ids({ garden: "run" }), ["d"]);
+  assert.deepEqual(ids({ name: "run" }), ["d"]);
   assert.deepEqual(
     ids({ value: { url: "https://github.com/example/d/pull/1" } }),
     ["d"],

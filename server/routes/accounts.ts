@@ -30,7 +30,11 @@ export const accounts: Routes = (ducky) => {
           if ("status" in place) return place;
           sourceId = place.current.project.id;
         }
-        const accounts = await readAccounts(orchestrator, choice.data);
+        const accounts = await readAccounts(
+          services.tools,
+          orchestrator,
+          choice.data,
+        );
         if (!Array.isArray(accounts)) return accounts;
         return ok({
           accounts,
@@ -56,7 +60,11 @@ export const accounts: Routes = (ducky) => {
         if (!orchestrator)
           return refuse(400, "Choose a configured orchestrator.");
         if (account) {
-          const accounts = await readAccounts(orchestrator, provider);
+          const accounts = await readAccounts(
+            services.tools,
+            orchestrator,
+            provider,
+          );
           if (!Array.isArray(accounts)) return accounts;
           if (!accounts.some((a) => a.id === account && a.usable))
             return refuse(409, "This account was removed or signed out.");

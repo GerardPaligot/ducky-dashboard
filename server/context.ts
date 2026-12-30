@@ -14,10 +14,11 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
+import { findName, giveNameKey, withNames } from "./branches.ts";
 import { findChoice } from "./reviewer-choices.ts";
 import { createBugTests } from "./bug-tests.ts";
 import { createChats } from "./chats.ts";
-import { createWorktreeCheck } from "./checks.ts";
+import { afterAnswer, createWorktreeCheck } from "./checks.ts";
 import { listWorktrees } from "./cleanup-list.ts";
 import { removeWorktree } from "./cleanup-remove.ts";
 import { findEnd, findJudge, giveEnd } from "./completions.ts";
@@ -30,6 +31,8 @@ import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
+import { createKeyCleaner } from "./keys-end.ts";
+import { openKeyFiles } from "./keys.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -56,7 +59,9 @@ import {
   type Directory,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
+import { createOutside } from "./outside.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
@@ -67,7 +72,6 @@ import { keepPages, pageText } from "./pages.ts";
 import { showRuns } from "./shown-runs.ts";
 import { createRefreshLog, timed } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
-import { openPages } from "./storage/pages.ts";
 import { createRemover } from "./removals.ts";
 import { createResults } from "./results.ts";
 import { type Answer } from "./route.ts";
@@ -79,6 +83,7 @@ import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { createToolReader } from "./tools.ts";
 import {
   touchNames,
   touchOf,
@@ -125,14 +130,19 @@ export function createContext(
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
   const latest = createLatest();
-  const ends = learnEnds(given, latest);
+  const ends = Object.fromEntries(
+    Object.entries(learnEnds(given, latest)).map(([name, value]) => [
+      name,
+      { value, writable: true, enumerable: true },
+    ]),
+  );
+  // Two guards are around each tool. The outer one lets nothing start an agent on a text from
+  // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
+  // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
+  const keyFiles = openKeyFiles(given.dbPath);
+  const guardedTools = new WeakMap<object, GuardedTool>();
   const services: Services = Object.create(given, {
-    ...Object.fromEntries(
-      Object.entries(ends).map(([name, value]) => [
-        name,
-        { value, writable: true, enumerable: true },
-      ]),
-    ),
+    ...ends,
     git: {
       get: () => {
         const { git } = given;
@@ -141,6 +151,19 @@ export function createContext(
         return gits.get(git)!;
       },
     },
+    orchestrators: {
+      get: () =>
+        given.orchestrators.map((tool) => {
+          const known =
+            guardedTools.get(tool) ??
+            outside.guard(keyFiles.guard(tool as Orchestrator));
+          guardedTools.set(tool, known);
+          return known;
+        }),
+    },
+    whyClick: { value: (taskIds: string[]) => outside.whyClick(taskIds) },
+    // Over the ends, so that a read with two names still says that one ended.
+    ...withNames(Object.create(given, ends), stores, () => services.git),
     compassNames: {
       value: (project: DuckyProject) => namesOf({ services, stores }, project),
     },
@@ -149,6 +172,7 @@ export function createContext(
         noteOfIdea(stores, ...asked),
     },
   }) as Services;
+  const outside = createOutside({ services, stores });
   const without = () => {
     const linked = projects.list();
     const rootsOf = (own: (project: DuckyProject) => boolean) =>
@@ -169,7 +193,7 @@ export function createContext(
     tools,
     workflows,
   } = stores;
-  const slots = createSlots(stores);
+  const slots = createSlots(stores, (ref) => services.tools?.missing(ref));
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
     const linked = projects.list();
@@ -201,6 +225,7 @@ export function createContext(
         projects.assignments(p.id).some((a) => a.orchestrator === tool),
       );
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
+  services.tools = createToolReader(services, stores.toolList, isUsed);
   const costEngine = createCosts(services, stores, wasUsed);
   const resultEngine = createResults(services, stores, costEngine);
   const chats = createChats(stores);
@@ -309,7 +334,7 @@ export function createContext(
   }
   // A tool that the owner removed is asked until its last agent there ends.
   function settleLeaving(
-    tools: Orchestrator[],
+    tools: ToolReads[],
     { agents, errors, older }: Catalog,
     at: number,
   ) {
@@ -333,7 +358,7 @@ export function createContext(
     }
   }
   const read = async (
-    orchestrators: Orchestrator[],
+    orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
     again?: (root: string) => boolean,
   ) => {
@@ -364,7 +389,7 @@ export function createContext(
     });
     return withoutTalks({ ...catalog, agents });
   };
-  const asked = (tools: Orchestrator[]) => tools.filter((t) => isUsed(t.id));
+  const asked = (tools: ToolReads[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
   const directory: Directory = (tools) =>
     read(tools ? services.orchestrators : asked(services.orchestrators));
@@ -395,6 +420,8 @@ export function createContext(
   };
   const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
     giveEnd(stores, address(), task, prompt);
+  const fillName = (requestId: string, prompt: string) =>
+    giveNameKey(stores, address(), requestId, prompt);
   const fillReport = (
     requestId: string,
     prompt: string,
@@ -433,6 +460,7 @@ export function createContext(
       lessons: lessonEngine.shown(visible),
       compass: compassEngine.shown(visible),
       garden: gardenEngine.shown(visible),
+      outside: outside.shown(),
     }),
     talks,
     csrf,
@@ -449,7 +477,7 @@ export function createContext(
     () => overview.recent(),
     address,
     // In the background, because it takes long.
-    () => worktreeCheck.changed(),
+    () => worktreeCheck.changed(afterAnswer),
     talks,
     (id) => {
       for (const { agents, at } of lastSeen.values()) {
@@ -538,7 +566,7 @@ export function createContext(
     waits.run({ touched: !!touch, unhurried: !refreshed && !touch }, build);
   const run = randomUUID();
   const slowness = createRefreshLog((line) => services.failures?.note(line));
-  const pages = keepPages(openPages(given.dbPath), () => projects.list());
+  const pages = keepPages(stores.pages, () => projects.list());
   const overview = share(
     (touch) =>
       waiting(touch, async () => {
@@ -636,18 +664,27 @@ export function createContext(
     projectSnapshot: snapshots.projectSnapshot,
     overview,
     // It asks no tool, Git or service, so only the designs come from the last refresh.
+    // Before the first one after a start, a design waits for it.
     async historyOf(of: string) {
       const linked = projects.list();
       const ids = new Set(linked.map((p) => p.id));
       const assignments = projects.allAssignments();
       const runs = workflows.runs().filter((r) => ids.has(r.projectId));
+      const hasDesign = () =>
+        designs
+          .latest()
+          .some((d) => [d.id, d.taskId, d.build.requestId].includes(of));
+      const whole =
+        overview.peek() ?? (hasDesign() ? await overview.recent() : undefined);
       return historyFor(of, {
         runs: await showRuns(stores, runs, assignments),
-        designs: overview.peek()?.designs ?? [],
+        designs: whole?.designs ?? [],
         assignments,
         projects: linked,
       });
     },
+    // In place of its store, which nothing else uses.
+    outside,
     projectView,
     // A random ID of this run of the server. It is not the page token.
     run,
@@ -656,6 +693,8 @@ export function createContext(
     services,
     publicOrigin,
     csrf,
+    keyFiles,
+    removeEndedKeys: createKeyCleaner(),
     directory,
     everyTool,
     followServices,
@@ -681,6 +720,7 @@ export function createContext(
     fillReview,
     fillEnd,
     fillReport,
+    fillName,
     costEngine,
     designEngine,
     approvalEngine,
@@ -700,6 +740,7 @@ export function createContext(
     findEnd: (key: string) => findEnd(stores, key),
     findJudge: (key: string) => findJudge(stores, key),
     findFix: (key: string) => findFix(stores, key),
+    findName: (key: string) => findName(stores, key),
     findReview: (key: string) =>
       findReview(stores, key) ?? bugTestEngine.findReview(key),
     findComparison: bugTestEngine.findComparison,
@@ -725,11 +766,12 @@ export function createContext(
     compared: overlaps.idle,
     close() {
       for (const view of [overview, ...views.values()]) view.close();
-      pages.close();
+      pages.flush();
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();
       void overlaps.close();
+      keyFiles.close();
       stores.close();
     },
   };

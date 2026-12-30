@@ -6,7 +6,8 @@ import { authorOffer } from "../../shared/schema/conflicts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { read } from "../lib/connection.ts";
 import { reusableAgents } from "../lib/work.ts";
 import { AgentAccount } from "./Accounts.tsx";
@@ -80,7 +81,7 @@ export function useExistingAgent({
       id: a.id,
       picture: bot?.picture,
       sign: <ToolLogo tool={a.orchestrator} />,
-      name: bot?.name ?? providerNames[a.provider],
+      name: bot?.name ?? toolName(a),
       details: [a.title, `${tool} · ${a.branch ?? a.workspace?.name ?? a.id}`],
       badge: fixing ? "Wrote this pull request" : undefined,
       checked: a.id === id,

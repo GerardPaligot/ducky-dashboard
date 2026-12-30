@@ -7,6 +7,7 @@ import { later, pairedDevice } from "./lib/page.mjs";
 import { readable } from "./lib/steps.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 const upTo = (most) => Array.from({ length: most }, (_, i) => String(i + 1));
 const timer = "projects/recipes/tasks/example%2Frecipes%2341";
@@ -367,20 +368,22 @@ await prove(async (tools) => {
       });
     }
     const json =
-      pathname === "/api/models"
-        ? []
-        : pathname === "/api/accounts"
-          ? {
-              accounts: [{ id: "one", name: "One", usable: true }],
-              sourceId: root,
-            }
-          : pathname.endsWith("/commenter")
-            ? { account: "sample-owner", audience: "private" }
-            : pathname.endsWith("/start")
-              ? { commit: "a".repeat(40), latest: true, base: "trunk" }
-              : pathname.includes("/tasks/")
-                ? { task, prs: [] }
-                : overview();
+      pathname === "/api/tools"
+        ? toolList
+        : pathname === "/api/models"
+          ? []
+          : pathname === "/api/accounts"
+            ? {
+                accounts: [{ id: "one", name: "One", usable: true }],
+                sourceId: root,
+              }
+            : pathname.endsWith("/commenter")
+              ? { account: "sample-owner", audience: "private" }
+              : pathname.endsWith("/start")
+                ? { commit: "a".repeat(40), latest: true, base: "trunk" }
+                : pathname.includes("/tasks/")
+                  ? { task, prs: [] }
+                  : overview();
     return route.fulfill({ json });
   });
   const visit = async (address, from = base) => {

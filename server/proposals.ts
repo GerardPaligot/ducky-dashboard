@@ -1,6 +1,5 @@
 // What an agent proposes to the owner about a project, from its start to the pull request
 // that has what the owner accepted. Each kind brings its own store, words and answers.
-import { randomBytes } from "node:crypto";
 import { launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
@@ -13,7 +12,7 @@ import { type ProposalState } from "../shared/schema/proposals.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Planning } from "./launch-planning.ts";
 import { launch } from "./launch.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { findLinked } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { createWriting, type Item, type Writing } from "./proposals-writing.ts";
@@ -84,7 +83,7 @@ export async function startAlone(
   const complete: Planning = {
     ...{ ...planning, learns: true, approvedBot: true },
     fill(prompt) {
-      const key = randomBytes(32).toString("base64url");
+      const key = newKey();
       checks.saveKey(request.requestId, hashOf(key));
       return fill(prompt, address(), key);
     },

@@ -42,6 +42,11 @@ export function Opinion({
   const name = bot?.name ?? "The teammate";
   const agent = data.agents.find((a) => a.id === by.agentId);
   const open = isOpen(design);
+  // It can still work when it is too late, and the owner then has to look at it.
+  const isAtWork =
+    state?.kind === "working" ||
+    (state?.kind === "missing" &&
+      ["running", "waiting"].includes(agent?.status ?? ""));
   const copy = useCopy("Opinion copied");
   // A retry must never send the same opinion twice.
   const [requestIds] = useKept("opinionIds", () => new Map<string, string>(), {
@@ -70,32 +75,30 @@ export function Opinion({
         {bot ? <BotTag bot={bot} /> : name}
       </p>
       {state.kind === "working" && (
-        <>
-          <p>
-            {state.unread
-              ? `Ducky cannot check ${name} now. You cannot approve the design until it can.`
-              : `You cannot approve the design while ${name} works in its worktree.`}
-          </p>
-          {agent && (
-            <div className="design-actions empty:hidden">
-              {agent.canStop && (
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    show({ kind: "stop", agent, from: designEntry(design) })
-                  }
-                >
-                  <Square />
-                  Stop {name}
-                </button>
-              )}
-              <AgentLink agent={agent} name={name} />
-            </div>
-          )}
-        </>
+        <p>
+          {state.unread
+            ? `Ducky cannot check ${name} now. You cannot approve the design until it can.`
+            : `You cannot approve the design while ${name} works in its worktree.`}
+        </p>
       )}
       {state.kind === "missing" && (
         <p className={state.failed ? "failed" : "waiting"}>{state.reason}</p>
+      )}
+      {isAtWork && agent && (
+        <div className="design-actions empty:hidden">
+          {agent.canStop && (
+            <button
+              className="secondary"
+              onClick={() =>
+                show({ kind: "stop", agent, from: designEntry(design) })
+              }
+            >
+              <Square />
+              Stop {name}
+            </button>
+          )}
+          <AgentLink agent={agent} name={name} />
+        </div>
       )}
       {state.kind === "ready" && state.failed && (
         <p className="failed">

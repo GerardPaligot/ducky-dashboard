@@ -121,7 +121,7 @@ export function createFindings(
       requestId: waits ? last.requestId : randomUUID(),
       ...{ at: now, commit, findings },
     };
-    change({ ...wait("fix"), queue: queueAt(round.run, "fix") });
+    round.mark({ ...wait("fix"), queue: queueAt(round.run, "fix") });
     workflows.change(round.run.id, {
       local: {
         ...local,

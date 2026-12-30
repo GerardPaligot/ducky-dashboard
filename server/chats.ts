@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { botProblem, botsOf } from "../shared/bots.ts";
 import {
   canCreateIssues,
@@ -15,6 +15,7 @@ import { compassNames } from "../shared/launch-compass.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
 import { hasList } from "../shared/tasks.ts";
+import { providerOf } from "../shared/tool-names.ts";
 import { chatName, isNamed } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -28,18 +29,20 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import {
   orchestratorNames,
-  provider,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch-accounts.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
-import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
+import { sourceRef, type Catalog } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { errorIn, ok, refuse, type Answer } from "./route.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
+import { explained } from "./tools.ts";
 import { alone } from "./worktrees.ts";
 
 // The starts that a tool has not answered yet.
@@ -260,6 +263,9 @@ const saidIn = ({ instructions }: ChatStart | ChatAsk) =>
 
 const notSent = " Ducky sent nothing.";
 
+// It can read each task there, as information only.
+const aboutProject = { none: "a conversation about the project" };
+
 // Writes to the conversation of a teammate, with the rules as they are now. Its record is a
 // launch with `existingAgentId`, as for every message to an agent.
 async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
@@ -319,7 +325,7 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
         `This teammate has not started on the last message yet. Look in ${tool}.` +
           notSent,
       );
-    const known = provider.safeParse(agent.provider.split("/")[0]).data;
+    const known = providerOf(agent);
     if (!agent.hears || !known)
       return refuse(
         409,
@@ -358,6 +364,7 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
             "This teammate did something while your message waited." + notSent,
           );
       },
+      aboutProject,
     );
     const assignment: Assignment = { ...record, status: "started" };
     projects.confirm(assignment);
@@ -464,7 +471,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const hidden = hiddenIn(projects, catalog, { projectId, orchestrator: tool });
   if (hidden) return refuse(409, hidden.reason);
   const account = await chooseAccount(
-    ...[orchestrator, projects, sourceId, request],
+    ...([services.tools, orchestrator, projects, sourceId, request] as const),
   );
   if (typeof account !== "string") return account;
   const problem = await validateModel(orchestrator, request, account);
@@ -505,7 +512,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     request.replaces,
   );
   // Only the agent gets the key. The page shows the prompt without it.
-  const key = leads ? randomBytes(32).toString("base64url") : undefined;
+  const key = leads ? newKey() : undefined;
   if (key) roadmaps.saveKey(id, hashOf(key));
   const name = chatName(teammate);
   const names = await services.compassNames?.(project);
@@ -529,6 +536,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
         record.createdAt = new Date().toISOString();
         projects.confirm(record);
       },
+      aboutProject,
     );
     const assignment: Assignment = {
       ...{ ...record, agentId, workspaceId: sourceId },
@@ -544,12 +552,21 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     }).catch(() => {});
     return ok({ assignment, accountChanged: used !== account || undefined });
   } catch (error) {
+    services.tools?.learnFrom(request, error);
+    if (error instanceof OpenedTerminal) {
+      const opened = {
+        ...{ ...record, workspaceId: sourceId },
+        terminal: true as const,
+      };
+      projects.confirm(opened);
+      return ok({ assignment: opened });
+    }
     if (!(error instanceof NotStarted)) return ok({ assignment: record });
     projects.release(id);
     roadmaps.removeKey(id);
     if (earlier) chats.save(earlier, id);
     else chats.remove(id);
-    throw error;
+    throw explained(services.tools, request, error);
   } finally {
     starting.delete(id);
   }

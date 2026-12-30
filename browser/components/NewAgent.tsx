@@ -4,7 +4,7 @@ import { isWritten } from "../../shared/tasks.ts";
 import { AcceptedWork, acceptedOf, OnlyNow } from "./AcceptedWork.tsx";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
-import { codeName, codeOf } from "../../services/index.ts";
+import { codeName } from "../../services/index.ts";
 import { useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
@@ -19,17 +19,21 @@ import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { type Choices } from "../lib/launch.ts";
+import { designerOf, initialInstructions } from "../lib/new-agent.ts";
+import { waitsInForm } from "../lib/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
+import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
-import { type UsedAccount } from "./Quotas.tsx";
+import { usedAccounts } from "./Quotas.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { runFrom, type RunPlace } from "./RunProject.tsx";
 import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
 import { RelatedOption } from "./TaskState.tsx";
 import { Team } from "./Team.tsx";
 import { useDetour } from "./useDetour.ts";
+import { useReading } from "./useOutside.ts";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { repairProblem } from "../lib/health.ts";
@@ -81,6 +85,7 @@ import { type Action } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { lacksSkill, stepLacksSkill } from "../../shared/skills.ts";
 import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 import { canFollow } from "../../shared/workflows-steps.ts";
@@ -118,21 +123,6 @@ type AgentProps = {
       submit: (value: Extract<Action, { type: "start" }>) => void;
     }
 );
-
-function initialInstructions(entry?: Entry) {
-  if (entry?.kind === "PR") {
-    const { url, headRefOid } = entry.value;
-    return `Review ${url}${headRefOid ? " at " + headRefOid : ""} using ${codeOf(repositoryOf(url)).command}.`;
-  }
-  return "";
-}
-
-const designerOf = (
-  { design }: NonNullable<Draft["challenge"]>,
-  data: Snapshot,
-) =>
-  data.bots?.find((b) => b.id === design.designer.botId)?.name ??
-  "The designer";
 
 export function NewAgent(props: AgentProps) {
   const { data, off, cancel, tools } = props;
@@ -379,11 +369,16 @@ export function NewAgent(props: AgentProps) {
   const designPrompt = promptOf(designing);
   const prompts = promptsOf(
     prompt,
-    project ? longestPrompt(target?.id) : promptLimit.global,
+    project
+      ? longestPrompt({ ...request, taskId: target?.id })
+      : promptLimit.global,
     next.steps,
     overview.bots,
     design.on ? designPrompt : undefined,
   );
+  const lacking =
+    (profile && lacksSkill(profile, common)) ||
+    stepLacksSkill({ designer: designing, workflow: next.steps });
   const required =
     (!project && !global.taskId) ||
     (!design.on && lacksInstructions({ ...common, instructions: "" }));
@@ -419,6 +414,7 @@ export function NewAgent(props: AgentProps) {
         { name: chosen.name ?? "the bot", orchestrator },
       )
     : design.conflictWith(chosen.name ?? "the builder", choice);
+  const unconfirmed = target && waitsInForm(target, overview, reuse);
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
@@ -438,6 +434,7 @@ export function NewAgent(props: AgentProps) {
     ],
     [unsafePR || lostPR, "The pull request changed or is unavailable."],
     [work?.missing, work?.missing],
+    [unconfirmed, "Read and confirm its text first."],
     [!alone && chosen.stale, "Check your teammate first."],
     [
       home && (!profile || (!picked && !optional)),
@@ -451,6 +448,7 @@ export function NewAgent(props: AgentProps) {
     [fork, "This work cannot start for a fork."],
     [!reuse && choice.blocked, choice.blocked],
     ...design.reasons,
+    [lacking, "Its tool cannot do this work."],
     [clash, "They need the same tool."],
     [schedule.problem, schedule.problem],
     [required && !instructions.trim(), "Write what it must do."],
@@ -483,9 +481,10 @@ export function NewAgent(props: AgentProps) {
     (schedule.planning && !loading && schedule.problem) ||
     undefined;
   const { away, form, leaveTo, back } = useDetour<
-    "bot" | "designer" | "prompts"
+    "bot" | "designer" | "outside" | "prompts"
   >();
   const [tab, setTab] = useState("start");
+  const reading = useReading(() => leaveTo("outside"));
   function submit() {
     if ("project" in props) {
       if (!request) return;
@@ -515,25 +514,10 @@ export function NewAgent(props: AgentProps) {
   // Who gets the work, if it has a name.
   const mate = design.on ? design.name : reuse ? existing.name : chosen.name;
   const later = schedule.planning || plan;
-  // The accounts that the start uses. Ducky does not know the one of every agent.
-  const accounts: UsedAccount[] = agent
-    ? agent.account
-      ? [
-          {
-            name: "The account of this agent",
-            ref: { ...agent, account: agent.account },
-          },
-        ]
-      : []
-    : [...(design.on ? [design.designer.choice] : []), choice].flatMap(
-        ({ accounts: { account, orchestrator, provider } }) =>
-          account
-            ? {
-                name: account.name,
-                ref: { orchestrator, provider, account: account.id },
-              }
-            : [],
-      );
+  const accounts = usedAccounts(
+    [...(design.on ? [design.designer.choice] : []), choice],
+    agent,
+  );
   const author = {
     name: chosen.name ?? "The agent",
     picture: (chosen.live ?? picked)?.picture,
@@ -561,6 +545,9 @@ export function NewAgent(props: AgentProps) {
         </div>
       )}
       <AcceptedWork draft={draft} />
+      {target && unconfirmed && (
+        <OutsideNotice task={target} read={() => reading.read(target.id)} />
+      )}
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
@@ -648,6 +635,7 @@ export function NewAgent(props: AgentProps) {
           problem={(!unread && pullProblem) || undefined}
           goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
           fork={!!fork}
+          lacking={lacking}
           shared={!!challenge || (!!worktree.id && !worktree.checking)}
           accounts={accounts}
           later={schedule.planning}
@@ -804,6 +792,7 @@ export function NewAgent(props: AgentProps) {
           />
         </>
       )}
+      {away === "outside" && <ReadInForm taskId={reading.asked} back={back} />}
       {away === "prompts" && (
         <Prompts
           prompts={prompts}

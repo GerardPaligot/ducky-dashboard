@@ -1,11 +1,11 @@
 # Costs
 
-What a task or a project costs, from the records that Claude Code and Codex keep on this Mac. `shared/prices.ts` holds the prices of the API, with their date and page.
+What a task or a project costs, from the records that Claude and Codex keep on this Mac. Another tool has no reader, so its cost is unknown. `shared/prices.ts` holds the prices of the API, with their date and page.
 
 ## From a record to an amount
 
 1. The adapter of each tool says where the conversations of an agent are (`records` in `services/paseo/server.ts` and `services/orca/server.ts`). Orca has them in its `agent-session-domain.db`, Paseo in the files of its `agents` folder. Neither format is public.
-2. `server/records.ts` finds the files and reads each one from where it stopped, only up to its last whole line. It parses only the lines that have a marker, such as `"type":"assistant"`. A file that is smaller than before is read again from its start.
+2. `server/records.ts` finds the files, with one search and one format for each tool, and reads each one from where it stopped, only up to its last whole line. It parses only the lines that have a marker, such as `"type":"assistant"`. A file that is smaller than before is read again from its start.
 3. `server/storage/costs.ts` keeps one row for each message, by its ID. A message that is written or read again only raises its numbers, so nothing counts twice. The rows stay when the file, the agent or the worktree is gone.
 4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more, it has a new compaction, Ducky learns or no longer knows all its compactions, or Ducky sends it something, because a refresh must not add up every message again.
 
@@ -41,6 +41,7 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 
 - An agent without one message is **Unknown**, and its total is `partial`. This is also the answer when a format changed, when a file was removed before Ducky read it, or when the tool forgot the agent. Orca forgets one when its worktree is removed.
 - An agent of a tool that does not answer is `partial`, because it can have used more since. One that its tool no longer lists is not: `tool` in `costAgents` is then null. So an adapter must answer `unread` for an agent that it knows and cannot locate, and never leave it out.
+- An agent of a tool without an entry in `server/records.ts` has `unknown` files. It is `partial`, but it is not in what `readLaunches` still waits for, because no later read can help. Otherwise the worktree of a test on known bugs would never be removed. An adapter gives its row also without a conversation that it knows how to name.
 - Codex notes the speed of its requests. Another one than the standard speed has another price, so it has no amount.
 - A project leaves out the tasks of which nothing is known. A bot of which nothing is known stays, without an amount, because it worked. The total is then `partial`.
 - `paseo provider diagnostic` can leave a process behind. So `records` asks a provider once, and one that failed again only after an hour.

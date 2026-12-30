@@ -50,6 +50,8 @@ type State = {
   endedAt?: number;
   // Of Ducky, for "failed", "checking" and "unsure".
   reason?: string;
+  // The task whose text the owner has to confirm first, for "failed".
+  confirm?: string;
   // This tab sent it.
   mine?: true;
   // What to say about its end.
@@ -60,7 +62,10 @@ export type Click = {
   [Name in ClickKind]: Shared<Name> & Own & State;
 }[ClickKind];
 
-type Sent = Omit<Click, keyof Own | "mine" | "said" | "reason" | "endedAt">;
+type Sent = Omit<
+  Click,
+  keyof Own | "mine" | "said" | "reason" | "confirm" | "endedAt"
+>;
 
 export type Message =
   | { type: "hello" }
@@ -92,6 +97,7 @@ type World = {
     refused: boolean;
     reason?: string;
     changed?: Changed;
+    confirm?: string;
   };
   // Shared by the tabs of a browser. Absent when it has none.
   lock?: {
@@ -272,8 +278,8 @@ export function createClicks(world: World) {
     look(id);
   }
 
-  function fail(id: string, reason?: string) {
-    update(id, { phase: "failed", reason });
+  function fail(id: string, reason?: string, confirm?: string) {
+    update(id, { phase: "failed", reason, confirm });
     post({ type: "end", id, phase: "failed" });
     const { kind, request } = find(id)!;
     const { missed, own } = kindOf(kind)!;
@@ -319,8 +325,8 @@ export function createClicks(world: World) {
       look(id, body);
     } catch (error) {
       if (isOver()) return;
-      const { changed, reason, refused } = failureOf(error);
-      if (refused) fail(id, reason);
+      const { changed, confirm, reason, refused } = failureOf(error);
+      if (refused) fail(id, reason, confirm);
       else check(id, reason, changed);
     }
   }
@@ -352,6 +358,9 @@ export function createClicks(world: World) {
       return () => void listeners.delete(listener);
     },
     close: (id: string) => remove(id),
+    // The owner confirmed the text of this task, so the refusals that waited for it are over.
+    confirmed: (taskId: string) =>
+      remove(...list.filter((c) => c.confirm === taskId).map((c) => c.id)),
     isBusy,
     // The click that keeps the buttons of these works off.
     busyOn,

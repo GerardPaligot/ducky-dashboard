@@ -166,7 +166,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     [model],
   );
   assert.equal(
-    (await fetch(origin + "/api/models?orchestrator=paseo&provider=other"))
+    (await fetch(origin + "/api/models?orchestrator=paseo&provider=-other"))
       .status,
     400,
   );
@@ -1540,7 +1540,6 @@ test("A Guardian reviews a PR from a fork with comments, and does nothing else o
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
   const comments = await fakeServices.readCommenter("example/tools");
-  const detail = await f.get("projects/" + project.id);
   const launch = async (
     profile: LaunchRequest["profile"],
     change: Partial<LaunchRequest> = {},
@@ -1551,6 +1550,7 @@ test("A Guardian reviews a PR from a fork with comments, and does nothing else o
       ...{ profile, prNumber: 7, instructions: "" },
       ...{ revision: f.toolsPR.headRefOid, ...change },
     };
+    const detail = await f.get("projects/" + project.id);
     const prompt = launchPrompt(request, detail);
     const answer = await f.send("launch", { ...request, prompt });
     return { status: answer.status, body: await answer.json(), prompt };
@@ -1815,7 +1815,7 @@ function withOrca() {
     updatedAt: 1_700_000_000_000,
   });
   const tool = createOrca(async (args) => {
-    if (state.down) throw Error("private");
+    if (state.down || args[1] === "installed") throw Error("private");
     if (args[1] === "ps") return { truncated: false, worktrees: rows };
     if (args[0] === "account") return { accounts: [], activeAccountId: null };
     if (args[1] === "list") return { truncated: false, agents: [] };

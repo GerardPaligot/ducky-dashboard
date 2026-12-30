@@ -2,6 +2,7 @@ import { openActivity } from "./activity.ts";
 import { openAnswers } from "./answers.ts";
 import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
+import { openBranches } from "./branches.ts";
 import { openBugTests } from "./bug-tests.ts";
 import { openChats } from "./chats.ts";
 import { openChecks } from "./checks.ts";
@@ -19,6 +20,7 @@ import { openLessons } from "./lessons.ts";
 import { openLimits } from "./limits.ts";
 import { openLocal } from "./local.ts";
 import { openMerges } from "./merges.ts";
+import { openOutside } from "./outside.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
@@ -27,10 +29,12 @@ import { openQuotas } from "./quotas.ts";
 import { openRemovals } from "./removals.ts";
 import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
+import { openPages } from "./pages.ts";
 import { openScreenshots } from "./screenshots.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
 import { openTeam } from "./team.ts";
+import { openToolList } from "./tool-list.ts";
 import { openTools } from "./tools.ts";
 import { openWorkflows } from "./workflows.ts";
 import { openWritten } from "./written.ts";
@@ -44,6 +48,7 @@ export function openStores(dbPath?: string) {
     answers: openAnswers(path),
     backups: openBackups(dbPath),
     bots: openBots(path),
+    branches: openBranches(path),
     bugTests: openBugTests(path),
     chats: openChats(path),
     checks: openChecks(path),
@@ -61,6 +66,7 @@ export function openStores(dbPath?: string) {
     limits: openLimits(path),
     local: openLocal(path),
     merges: openMerges(path),
+    outside: openOutside(path),
     plans: openPlans(path),
     progress: openProgress(path),
     projects: openProjects(path),
@@ -70,9 +76,11 @@ export function openStores(dbPath?: string) {
     results: openResults(path),
     roadmaps: openRoadmaps(path),
     screenshots: openScreenshots(dbPath),
+    pages: openPages(dbPath),
     stars: openStars(path),
     talks: openTalks(path),
     team: openTeam(path),
+    toolList: openToolList(path),
     tools: openTools(path),
     workflows: openWorkflows(path),
     written: openWritten(path),

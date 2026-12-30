@@ -2,7 +2,7 @@ import { folder } from "../testing/folder.ts";
 import { asPage, paseoProviders } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
-import { fakeServices } from "./services.fixture.ts";
+import { fakeServices, usualTools } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -247,6 +247,7 @@ export function fixture(followed?: string, pushed = false) {
     rows: [row(root, { isMainWorktree: true }), row(tree)],
     async run(args: string[]) {
       if (state.orcaDown) throw Error("secret");
+      if (args[1] === "installed") return { agents: await usualTools() };
       if (args[0] === "account") {
         if (args[1] === "select") orca.active = args.at(-1)!;
         return { accounts: orca.accounts, activeAccountId: orca.active };

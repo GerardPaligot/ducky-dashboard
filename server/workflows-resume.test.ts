@@ -256,7 +256,11 @@ test("Resume keeps the pause and the 14 days", async (t) => {
   w.pass(15 * 24 * 60);
   await w.observe();
   assert.match(await reasonOf(w), /14 days/);
+  // It has the whole time again.
   await resume(w);
+  await w.observe();
+  assert.match(await noteOf(w), /paused/);
+  w.pass(15 * 24 * 60);
   await w.observe();
   assert.match(await reasonOf(w), /14 days/);
   assert.equal(w.state.started.length, 2);

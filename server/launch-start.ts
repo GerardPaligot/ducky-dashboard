@@ -40,17 +40,23 @@ import { type Subject } from "./launch-subject.ts";
 import { hashOf } from "./leads.ts";
 import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
 import {
-  NotStarted,
+  NotConfirmed,
+  type About,
+  type GuardedTool,
+} from "./orchestrators/guarded.ts";
+import {
   cleanCheckout,
   defaultBranch,
   noDefaultBranch,
   type Catalog,
-  type Orchestrator,
   type SourceRef,
 } from "./orchestrators/index.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
+import { NotStarted } from "./refusal.ts";
 import { whyRepaired } from "./repairs.ts";
 import { silent } from "./slots.ts";
 import { hideFolder } from "./specs.ts";
+import { explained } from "./tools.ts";
 import { alone } from "./worktrees.ts";
 
 // Tells whether the instructions of a bot changed, and nothing about them.
@@ -72,7 +78,7 @@ export async function startAgent(
   { broken, data, pr, taskDigest, title }: Subject,
   checked: CheckedPrompt,
   rechecks: ReturnType<typeof createRechecks>,
-  chosen: { orchestrator: Orchestrator; ref: SourceRef; account?: string },
+  chosen: { orchestrator: GuardedTool; ref: SourceRef; account?: string },
 ) {
   const {
     services,
@@ -193,7 +199,22 @@ export async function startAgent(
       !taskId && !run?.repair && !run?.lessons && pr
         ? data.tasks.find((t) => linksTask(pr, t))
         : undefined;
-    const filled =
+    // Every task that the agent reads, also those that only its pull request links.
+    const [first, ...more] = new Set(
+      [
+        ...[taskId, run?.taskId, linked?.id],
+        ...(pr
+          ? [
+              ...[pr.taskId, ...(pr.taskIds ?? [])],
+              ...data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+            ]
+          : []),
+      ].filter((id) => id !== undefined),
+    );
+    const about: About = first
+      ? { taskIds: [first, ...more] }
+      : { none: "It has no task: " + profile };
+    const reporting =
       planning.fill?.(complete) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
       (request.workflow && (repair || lessons)
@@ -204,6 +225,11 @@ export async function startAgent(
           })
         : undefined) ??
       complete;
+    // Its agent opens the pull request.
+    const filled =
+      repair || lessons
+        ? (planning.fillName?.(requestId, reporting) ?? reporting)
+        : reporting;
     // Beside the approved prompt, which has no room for them.
     const kinds = canPost(profile) || undefined;
     const parts = kinds ? partsAsked(prompt, run, requestId) : [];
@@ -350,10 +376,16 @@ export async function startAgent(
       };
       const sendIt = async () => {
         if (!blocked?.reply)
-          return orchestrator.send({ ...target, account }, input.prompt, ready);
+          return orchestrator.send(
+            { ...target, account },
+            input.prompt,
+            ready,
+            about,
+          );
         await ready();
         await orchestrator.reply!(
           ...([target.id, blocked.reply.id, blocked.reply.answers] as const),
+          about,
         );
         return { account };
       };
@@ -383,7 +415,7 @@ export async function startAgent(
         restartClock();
       };
       start = async () => ({
-        ...(await orchestrator.launchIn(handle, input, ready)),
+        ...(await orchestrator.launchIn(handle, input, ready, about)),
         workspaceId: place,
       });
     } else {
@@ -402,6 +434,7 @@ export async function startAgent(
             pass();
             restartClock();
           },
+          about,
         );
     }
     // Its images must not look like work to keep. Without this rule, the test still works.
@@ -509,6 +542,13 @@ export async function startAgent(
         });
       return ok(confirmed, used !== account || undefined);
     } catch (problem) {
+      services.tools?.learnFrom(request, problem);
+      if (problem instanceof OpenedTerminal) {
+        const { workspaceId = place } = problem;
+        const opened = { ...record, workspaceId, terminal: true as const };
+        projects.confirm(opened);
+        return ok(opened);
+      }
       if (problem instanceof NotStarted) {
         projects.release(requestId);
         forget?.();
@@ -548,11 +588,14 @@ export async function startAgent(
         ? alone("repair " + project.repository.toLowerCase(), turn)
         : turn()
   ).catch((problem) => {
-    if (problem instanceof NotStarted)
-      return error(
-        planning.planned && problem.temporary ? 502 : 409,
-        problem.message,
-      );
-    throw problem;
+    if (!(problem instanceof NotStarted)) throw problem;
+    const { body, status } = error(
+      planning.planned && problem.temporary ? 502 : 409,
+      explained(services.tools, request, problem).message,
+    );
+    // The page opens the text of this task.
+    const confirm =
+      problem instanceof NotConfirmed ? problem.taskId : undefined;
+    return { status, body: { ...body, ...(confirm && { confirm }) } };
   });
 }

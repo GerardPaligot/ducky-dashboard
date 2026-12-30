@@ -17,6 +17,7 @@ export const launch: Routes = ({
   directory,
   fillReview,
   fillEnd,
+  fillName,
   fillReport,
   gardenEngine,
   lessonEngine,
@@ -30,7 +31,7 @@ export const launch: Routes = ({
     path: "/api/models",
     async answer({ query }) {
       const choice = provider.safeParse(query.get("provider"));
-      if (!choice.success) return refuse(400, "Choose Claude Code or Codex.");
+      if (!choice.success) return refuse(400, "Choose a tool.");
       const wanted = orchestratorId.safeParse(query.get("orchestrator"));
       const orchestrator = services.orchestrators.find(
         (o) => o.id === wanted.data,
@@ -67,7 +68,15 @@ export const launch: Routes = ({
         projectSnapshot,
         request,
         {
-          ...{ askedAt, always, byHand, fillReview, fillEnd, fillReport },
+          ...{
+            askedAt,
+            always,
+            byHand,
+            fillReview,
+            fillEnd,
+            fillName,
+            fillReport,
+          },
           // An accepted cleanup, and the accepted lines of a file about principles, use the
           // same form.
           ...(ids && !lessons?.lesson && !cleanup?.lesson

@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // A form must never start work on an account that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -107,6 +108,7 @@ try {
         },
       });
     }
+    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (url.pathname === "/api/models") {
       queries.push(query);
       return route.fulfill({ json: [] });

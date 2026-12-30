@@ -1,31 +1,29 @@
+import { isHeldBack } from "../../shared/waiting.ts";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { lastCheck } from "../../shared/final.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
-import { openChoice } from "../../shared/reviewer-choice.ts";
-import { type Block } from "../../shared/schema/blocks.ts";
-import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import { reviewPlace, type ReviewPlace } from "../../shared/schema/local.ts";
-import { type ReviewerChoice } from "../../shared/schema/reviewer-choice.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
+  stacking,
   stepId,
   workflow,
   type Run,
   type Workflow,
 } from "../../shared/schema/workflows.ts";
-import { resumedState } from "../../shared/workflows-runs.ts";
 import {
   blockSince,
   lessons,
   raiseFormat,
   raiseForSteps,
   repairs,
+  stacked,
 } from "./format.ts";
 import { moveEarly } from "./early.ts";
 import { createParsed } from "./parsed.ts";
 import { transaction } from "./transaction.ts";
+import { runChanges } from "./workflows-changes.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
@@ -60,7 +58,7 @@ function moveOf({ dismissed, state }: Run): Pick<Move, "step" | "kind"> {
         ? "you"
         : ci
           ? "ci"
-          : queue?.by || queue?.account
+          : queue?.by || isHeldBack(queue)
             ? "place"
             : "none",
   };
@@ -75,9 +73,6 @@ const work = `coalesce(record ->> '$.taskId',
 // A task whose branch still has code of other ones that is not merged.
 const startedEarly =
   "record ->> '$.early' IS NOT NULL AND record ->> '$.early.end' IS NULL";
-
-const isWaiting = ({ dismissed, state }: Run) =>
-  !dismissed && state.kind === "waiting";
 
 const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
   taskId ??
@@ -122,6 +117,8 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS reviewPlaces (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- The checkouts where the pull request of an early task opens on the one before it.
+    CREATE TABLE IF NOT EXISTS stacking (sourceId TEXT PRIMARY KEY) STRICT;
     -- What each run waited for, for the results of the bots. A row for each change.
     CREATE TABLE IF NOT EXISTS runMoves (
       seq INTEGER PRIMARY KEY, runId TEXT NOT NULL, at TEXT NOT NULL,
@@ -144,6 +141,7 @@ export function openWorkflows(path: string) {
   const replace = (value: Run) => {
     // Each write can give an older answer its new form.
     value.blocks?.forEach((b) => raiseFormat(db, blockSince(b)));
+    if (value.early?.opens) raiseFormat(db, stacked);
     db.prepare("UPDATE workflowRuns SET record=? WHERE id=?").run(
       JSON.stringify(value),
       value.id,
@@ -156,19 +154,6 @@ export function openWorkflows(path: string) {
       .get(id);
     return row && toRun(row);
   };
-  // Changes the question about the reviewers that waits for an answer.
-  const changeChoice = (
-    id: string,
-    choiceId: string,
-    change: Pick<ReviewerChoice, "answer" | "failed" | "since">,
-  ) => {
-    const known = get(id);
-    const open = known && isWaiting(known) && openChoice(known);
-    if (!open || open.id !== choiceId) return false;
-    const choices = [...known.choices!.slice(0, -1), { ...open, ...change }];
-    replace({ ...known, choices });
-    return true;
-  };
   const places = (): ReviewPlace[] =>
     db
       .prepare("SELECT record FROM reviewPlaces ORDER BY rowid")
@@ -178,6 +163,22 @@ export function openWorkflows(path: string) {
     places,
     placeOf: (sourceId: string) => reviewPlaceOf(places(), sourceId),
     savePlace: (value: ReviewPlace) => savePlace(db, value),
+    // Whether the pull request of an early task opens on the branch of the one before it.
+    stacks: (sourceId: string) =>
+      !!db.prepare("SELECT 1 FROM stacking WHERE sourceId=?").get(sourceId),
+    setStacking(sourceId: string, on: boolean) {
+      db.prepare(
+        on
+          ? "INSERT OR IGNORE INTO stacking VALUES (?)"
+          : "DELETE FROM stacking WHERE sourceId=?",
+      ).run(sourceId);
+    },
+    stacking: () =>
+      z
+        .array(stacking)
+        .parse(
+          db.prepare("SELECT sourceId FROM stacking ORDER BY rowid").all(),
+        ),
     list: (): Workflow[] =>
       db
         .prepare("SELECT record FROM workflows ORDER BY rowid")
@@ -351,6 +352,7 @@ export function openWorkflows(path: string) {
             dismissed: true,
           });
         raiseForSteps(db, value.next);
+        if (value.early?.opens) raiseFormat(db, stacked);
         if (!value.taskId) raiseFormat(db, value.lessons ? lessons : repairs);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,
@@ -364,12 +366,6 @@ export function openWorkflows(path: string) {
           db.prepare("DELETE FROM runMoves WHERE runId=?").run(value.id);
           others.forEach(replace);
         });
-    },
-    // Never one that ended. Only `resume` brings one back.
-    change(id: string, value: Omit<Partial<Run>, "id">) {
-      const known = get(id);
-      if (known && !known.dismissed && known.state.kind !== "stopped")
-        replace({ ...known, ...value });
     },
     // Every one that started early and does not have the merged code yet. In no order, which
     // would read the whole table.
@@ -396,150 +392,7 @@ export function openWorkflows(path: string) {
         )
         .all()
         .map((row) => checked.parse(recordOf(row))),
-    // Adds a final check that starts next. It takes the place of one that never started.
-    addCheck(id: string, value: Check) {
-      const known = get(id);
-      if (!known || known.dismissed || known.state.kind === "stopped") return;
-      const others = (known.checks ?? []).filter(
-        (c) => c.requestId !== value.requestId,
-      );
-      replace({ ...known, checks: [...others, value] });
-    },
-    // The answer of the agent of the last check, once.
-    answer(id: string, requestId: string, answer: Check["answer"]) {
-      const known = get(id);
-      const last = known && lastCheck(known);
-      if (last?.requestId === requestId && !last.answer)
-        replace({
-          ...known!,
-          checks: [...known!.checks!.slice(0, -1), { ...last, answer }],
-        });
-    },
-    // What happened after the last check, unless something else happened since `seen`.
-    // Only a merge can still happen to a run that ended. `after` takes its place at once.
-    note(
-      id: string,
-      seen: Check,
-      event: CheckEvent,
-      more?: Partial<Run>,
-      after?: Check,
-    ) {
-      const known = get(id);
-      const last = known && lastCheck(known);
-      if (
-        !known ||
-        JSON.stringify(last) !== JSON.stringify(seen) ||
-        (event.kind !== "merged" &&
-          (known.dismissed || known.state.kind === "stopped"))
-      )
-        return false;
-      const check = { ...seen, events: [...seen.events, event] };
-      replace({
-        ...known,
-        ...more,
-        checks: [
-          ...known.checks!.slice(0, -1),
-          check,
-          ...(after ? [after] : []),
-        ],
-      });
-      return true;
-    },
-    // Adds a question about the reviewers, before anything is sent. Only one waits at a time.
-    addChoice(id: string, value: ReviewerChoice) {
-      const known = get(id);
-      if (!known || !isWaiting(known) || openChoice(known)) return;
-      replace({ ...known, choices: [...(known.choices ?? []), value] });
-    },
-    // The answer of the Chief of Staff, once. False when nothing waits for it any more.
-    answerChoice: (
-      id: string,
-      choiceId: string,
-      answer: NonNullable<ReviewerChoice["answer"]>,
-    ) => changeChoice(id, choiceId, { answer }),
-    // Why it did not choose.
-    failChoice: (id: string, choiceId: string, failed: string) =>
-      changeChoice(id, choiceId, { failed }),
-    // Since when the time for the answer runs. Without `since`, it does not run.
-    clockChoice: (id: string, choiceId: string, since?: string) =>
-      changeChoice(id, choiceId, { since }),
-    // Adds a blocked agent, before anybody looks at it.
-    addBlock(id: string, value: Block) {
-      const known = get(id);
-      if (!known || known.dismissed || known.state.kind === "stopped") return;
-      const blocks = [...(known.blocks ?? []), value];
-      // The owner asked for one message.
-      replace({ ...known, blocks, again: undefined });
-    },
-    // Changes the last blocked agent, unless something else happened to it since `seen`.
-    changeBlock(id: string, seen: Block, value: Block, more?: Partial<Run>) {
-      const known = get(id);
-      if (
-        !known ||
-        known.dismissed ||
-        known.state.kind === "stopped" ||
-        JSON.stringify(known.blocks?.at(-1)) !== JSON.stringify(seen)
-      )
-        return false;
-      const blocks = [...known.blocks!.slice(0, -1), value];
-      replace({ ...known, ...more, blocks });
-      return true;
-    },
-    // Also for one that is over, because the owner tries it after the merge.
-    setTried(id: string, requestId: string) {
-      const known = get(id);
-      if (!known) return;
-      const tried = new Date().toISOString();
-      replace({
-        ...known,
-        checks: known.checks?.map((c) =>
-          c.requestId === requestId ? { ...c, tried } : c,
-        ),
-      });
-    },
-    // Also for one that stopped, because its reviewers go on.
-    review(id: string, reviews: Run["reviews"]) {
-      const known = get(id);
-      if (known) replace({ ...known, reviews });
-    },
-    // Never one that the owner stopped, because that one is dismissed.
-    // With `again`, the agent that stopped gets a message to go on.
-    resume(id: string, again?: true) {
-      const known = get(id);
-      if (!known || known.dismissed || known.state.kind !== "stopped") return;
-      const { step, at } = known.state;
-      replace({
-        ...known,
-        state: resumedState(step),
-        resumed: known.resumed ?? at ?? known.createdAt,
-        // What waits for the last commit has its whole time again.
-        ...{ unsure: undefined, seenHead: undefined, restored: undefined },
-        again,
-      });
-    },
-    // Remembers whether the pull request of a stopped one is closed.
-    markClosed(id: string, closed: boolean) {
-      const known = get(id);
-      if (
-        known?.state.kind === "stopped" &&
-        !known.dismissed &&
-        !!known.state.closed !== closed
-      )
-        replace({
-          ...known,
-          state: { ...known.state, closed: closed || undefined },
-        });
-    },
-    dismiss(id: string) {
-      const known = get(id);
-      if (known && known.state.kind !== "waiting")
-        replace({ ...known, dismissed: true });
-    },
-    // Takes a ready one out of what needs the owner. It still watches for conflicts.
-    see(id: string) {
-      const known = get(id);
-      if (known?.state.kind === "ready") replace({ ...known, seen: true });
-    },
+    ...runChanges({ get, replace }),
     close: () => db.close(),
   };
 }

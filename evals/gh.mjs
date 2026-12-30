@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // Stands for `gh` in a case. It reads one invented pull request, or the invented issues of a
 // project, and changes nothing. With `creates`, a new issue or an edit is only a line in its log.
+// In a case that opens the pull request, `pr create` only prints its address.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
-const { creates, issues, pull, issue, threads, log } = JSON.parse(
+const { creates, issues, pull, issue, opens, threads, log } = JSON.parse(
   readFileSync(process.env.CASE_FILE, "utf8"),
 );
 const args = process.argv.slice(2);
 const said = args.join(" ");
+// In a case that opens the pull request, there is none before.
+const missing = opens && !/^pr create/m.test(readFileSync(log, "utf8"));
 appendFileSync(log, said + "\n");
 const show = (value) =>
   console.log(
@@ -29,6 +32,12 @@ if (
   (args[0] === "api" && /pulls\/\d+\/merge/.test(said))
 ) {
   console.error("This case can only be read.");
+  process.exit(1);
+} else if (opens && /^pr create/.test(said)) show(pull.url);
+else if (opens && /^api user\b/.test(said)) show("alex-example");
+else if (missing && /^pr list/.test(said)) show([]);
+else if (missing && /^pr |pulls/.test(said)) {
+  console.error("no pull requests found");
   process.exit(1);
 } else if (creates && /^issue (create|edit)/.test(said))
   show(

@@ -1,3 +1,5 @@
+import { launchBranch } from "../../../shared/launch.ts";
+import { type ShownName } from "../../../shared/schema/branches.ts";
 import { type CI, type PR } from "../../../shared/schema/pulls.ts";
 import { ago, notes, pullUrl } from "./basics.ts";
 import { asanaTasks, githubTasks, titles } from "./tasks.ts";
@@ -10,6 +12,17 @@ const builds: [CI, PR["review"], number][] = [
   ["pending", "pending", 0],
 ];
 
+// The launch of the first one. Its bot named the branch as the project asks.
+const launch = "30000000-0000-4000-8000-000000000259";
+const named = {
+  branch: launchBranch(launch),
+  remote: "fix/alex/input-focus",
+};
+
+export const names: ShownName[] = [
+  { launch, local: named.branch, remote: named.remote },
+];
+
 export const prs: PR[] = builds.map(([ci, review, unresolved], i) => ({
   number: 8431 - i,
   headRefOid: "a".repeat(40),
@@ -18,12 +31,13 @@ export const prs: PR[] = builds.map(([ci, review, unresolved], i) => ({
   title: titles[i],
   url: pullUrl(8431 - i),
   branch: [
-    "fix/input-focus",
+    named.branch,
     "fix/autofill",
     "perf/startup",
     "ui/privacy",
     "feat/downloads",
   ][i],
+  remote: i ? undefined : named.remote,
   taskId: asanaTasks[i].id,
   ci,
   review,

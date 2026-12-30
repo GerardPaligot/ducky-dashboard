@@ -1,6 +1,6 @@
 // Which reviewers a task needs: the rules of the project first, then the Chief of Staff
 // between the reviewers that are left. Every failure starts all of them.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   answersWithin,
   byOwner,
@@ -23,7 +23,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { reviewsSecurity } from "../shared/security.ts";
 import { giveDesign } from "./approved.ts";
 import { chiefFor } from "./blocks.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { ownChange, ownWork } from "./own-changes.ts";
 import { type Services } from "./services.ts";
 import { heardBy, toTalk } from "./slots.ts";
@@ -92,7 +92,7 @@ export function createChoice(
       ...([git, { designs, projects }, project] as const),
       { branch, isCrossRepository: false },
     );
-    const key = randomBytes(32).toString("base64url");
+    const key = newKey();
     checks.saveKey(choice.id, hashOf(key));
     return choicePrompt({
       ...{ commit: choice.commit, files: choice.files ?? [] },

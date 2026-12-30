@@ -82,3 +82,10 @@ test("The winner keeps what depends on the list, and what it did not read", () =
     ...{ openSubtasks: 1, project: "List" },
   });
 });
+
+test("An approval that a newer read did not get stays", () => {
+  const before = knownPull(pr({ approved: true }));
+  assert.equal(newerPull(pr({ readAt: 2000 }), before)!.approved, true);
+  const lost = pr({ approved: false, readAt: 2000 });
+  assert.equal(newerPull(lost, before)!.approved, false);
+});

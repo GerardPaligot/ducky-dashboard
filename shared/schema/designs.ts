@@ -120,7 +120,14 @@ const designReturn = z.object({
 export type DesignReturn = z.infer<typeof designReturn>;
 
 // What holds back the next message or start, and since when it waits for a place.
-const hold = z.object({ note: text.optional(), queue: queue.optional() });
+const hold = z.object({
+  note: text.optional(),
+  queue: queue.optional(),
+  // Since when something else than the owner holds it back.
+  since: z.iso.datetime().optional(),
+  // Ducky cannot check the design at all.
+  unseen: z.literal(true).optional(),
+});
 
 export type DesignHold = z.infer<typeof hold>;
 
@@ -149,7 +156,11 @@ export const design = z.object({
   blocks: z.array(block).optional(),
   // What the last one waits for.
   waits: z
-    .object({ note: text.optional(), queue: queue.optional() })
+    .object({
+      note: text.optional(),
+      queue: queue.optional(),
+      since: z.iso.datetime().optional(),
+    })
     .optional(),
   // Ducky was restored from a copy since it started. Until the owner answered its designer,
   // the Chief of Staff does not.
@@ -162,7 +173,9 @@ export const design = z.object({
   chooses: chooser.optional(),
   // The code that is not merged yet and that its worktree started from. The run of its builder
   // has it once that started.
-  early: early.pick({ start: true, depth: true, from: true }).optional(),
+  early: early
+    .pick({ start: true, depth: true, from: true, opens: true })
+    .optional(),
   // The looks of the Chief of Staff, the latest last. Absent for a design from before it
   // could approve one, and the owner decides about that.
   checks: z.array(designCheck).optional(),
@@ -257,6 +270,8 @@ export const shownDesign = design
     decides: z.enum(["you", "lead"]).optional(),
     // What the Chief of Staff or the start of the builder waits for.
     note: text.optional(),
+    // Present when that waits for a place, an account or a tool.
+    queue: queue.optional(),
     // It approved this text, and the builder starts once it can.
     starting: z.literal(true).optional(),
     // Why the builder waits for the owner, when it has no workflow that says it.

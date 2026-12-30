@@ -1,5 +1,5 @@
 import { resumedAt } from "../shared/services.ts";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   askOf,
   checkBlanks,
@@ -35,7 +35,7 @@ import {
   type Merged,
 } from "./final.ts";
 import { whyNotAgain } from "./blocks.ts";
-import { hashOf } from "./leads.ts";
+import { hashOf, newKey } from "./leads.ts";
 import { isNewer } from "./local.ts";
 import { notInDucky, uncheckedTools } from "./messages.ts";
 import {
@@ -165,7 +165,7 @@ export function createFinal(
     const run = workflows.run(runId)!;
     const last = lastCheck(run)!;
     if (last.requestId === requestId) {
-      const key = randomBytes(32).toString("base64url");
+      const key = newKey();
       checks.saveKey(requestId, hashOf(key));
       return talking.message(
         ...([runId, requestId, "check"] as const),
@@ -371,7 +371,7 @@ export function createFinal(
         run.pull!.url,
         check,
         {
-          ...{ mergedAt, stopped },
+          ...{ taskId: run.taskId, mergedAt, stopped },
           onlyYou: () => whyOnlyYou(run, check, repository),
           guarded: () => [
             ...checks.mergingOf(sourceId).guarded,
@@ -426,8 +426,8 @@ export function createFinal(
   }
 
   // What a crash must not lose. The other starts would pass in front without the queue.
-  const atFinal = ({ change, run }: Round) =>
-    change({ ...wait("final"), queue: queueAt(run, "final") });
+  const atFinal = ({ mark, run }: Round) =>
+    mark({ ...wait("final"), queue: queueAt(run, "final") });
 
   async function check(round: Round, pull: Pull) {
     const { catalog, change, checkedAt, now, run } = round;

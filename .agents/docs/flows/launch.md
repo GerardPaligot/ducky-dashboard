@@ -6,12 +6,13 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `checkPrompt` in `server/launch-prompt.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs from outside a project: a task, and a pull request with **Run with dstack**.
-3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `services/orca/server.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
+3. The guard of the tool refuses a task [from outside](outside.md) until the owner confirmed its text. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `services/orca/server.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - A reviewer of a [workflow](workflows.md) that can share does not choose. The server looks for the worktree, and `fillWorktree` completes its prompt. If the worktree cannot be used, or is taken while the start waits, `NotShared` gives the reason and the same request starts in a new one.
    - `mates` are the agents of the other reviewers of the run that only read. They do not make the worktree busy for this reviewer. One that is not confirmed, that ended or that got a message is not a mate.
    - `alone` runs one start at a time in each shared checkout, for a new agent and for a reused one. The tools list a new agent late, so `occupied` in `shared/launch.ts` also counts recent launches.
    - The tool can add a number to the branch, as Orca does when the name is taken. Compare a branch with `isLaunchBranch`, never with the exact name of `launchBranch`. The builder of a design looks for it only in the worktree of its designer.
+   - This is the name on this Mac. The agent of a repair or of the rules of a project opens its pull request itself, so `fillName` in `Planning` gives it a key to [name its branch](publish.md#the-name-of-the-branch).
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
    - The builder of a [design](designs.md) and the teammate who challenges it work in the worktree of its designer. Only `server/designs.ts` can start these launches, and the usual routes refuse them.
    - The [repair of the default branch](health.md#the-repair) has the broken commit in the place of a task. `alone` runs one at a time for each repository.
@@ -27,3 +28,14 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
    - A review from a pull request names no task. The name then has the task that the pull request links, if the project lists it.
    - `workspaceTitle` names a new workspace in Orca. It is not the name of the agent.
    - The name can have the start of the title of a task, such as "Fix PR #12". So `server/agents.ts` ignores the pull request in the title of an agent that Ducky started, unless its launch has the same one.
+
+## The tool
+
+The code has no list of tools. `tools` of each adapter gives what its orchestrator can start, and `server/tools.ts` keeps the answer for a minute, as `server/quotas.ts` does. The table `toolList` has the names, which `shared/tool-names.ts` gives to the server and the page, and why a tool has no chat (`NoChat`).
+
+- `missing` says at once why a tool cannot start. It says nothing when the last read failed or could not name this tool, because a silent orchestrator is not a tool that is gone.
+- A click asks `readAccounts` first, which refuses with 409. A start without a click is held in `server/slots.ts`, before the account. The tool can go away just after that, so `chooseAccount` then answers 502, and the start waits too. Its state then has `queue.tool`, and `isHeldBack` in `shared/waiting.ts` is true for it as for an account: it takes no place, and its time does not count.
+- `WithoutChat` means that nothing started. Ducky learns the problem, and the next check holds the start. **Check again**, on the card of the tool and below **Provider** in a form, forgets it and reads the list.
+- `OpenedTerminal` means that an agent started where Ducky cannot read it. The record stays `uncertain` with `terminal`, so the start is never repeated, and its task says where to look. It takes no place.
+- A use that starts with a skill is refused for a tool without skills (`lacksSkill` in `shared/skills.ts`).
+- A tool that is not Claude or Codex, or a model with a longer name, raises the format of the database to 35, because an older release cannot read it.

@@ -1,4 +1,4 @@
-import { type ProfileId } from "./schema/profiles.ts";
+import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 import { mostBugs } from "./schema/reports.ts";
 import { screenshotMethod } from "./screenshots.ts";
@@ -79,13 +79,23 @@ export const forkRefused =
 
 // The uses whose agents run the code of the pull request.
 const runsCode = (profile?: ProfileId) =>
-  testsProduct(profile) ||
-  checksTests(profile) ||
-  reviewsInterface(profile) ||
-  profile === "simplifier";
+  !!profile && profileOf(profile).fork === "refused";
 
 // Without an answer about its origin, a pull request counts as a fork.
 export const refusesFork = (
   profile: ProfileId | undefined,
   pr: Pick<PR, "isCrossRepository">,
 ) => runsCode(profile) && pr.isCrossRepository !== false;
+
+// For a run outside a project, whose request does not say which pull request it reads.
+export const maybeFork =
+  "Only read a pull request that comes from outside its repository, or whose origin you cannot tell. Run none of its code, scripts, tests or installs.";
+
+// Only for the uses that can start there.
+export const readsFork = (
+  profile: ProfileId,
+  pr?: Pick<PR, "isCrossRepository">,
+) =>
+  profileOf(profile).fork === "reads" &&
+  pr?.isCrossRepository !== false &&
+  "This pull request comes from outside the repository. Only read it. Run none of its code, scripts, tests or installs.";

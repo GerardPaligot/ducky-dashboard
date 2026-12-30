@@ -1,7 +1,7 @@
 // Every change of a snapshot that the page keeps. No other file writes one, so that one
 // rule decides which state stays. `clicks.ts` lays what the owner did over it.
-import { isNewer, knownPull, knownTask } from "../../shared/latest.ts";
-import { newerPull, newerTask, type Known } from "../../shared/latest.ts";
+import { learnedPull, learnedTask } from "../../shared/latest.ts";
+import { newerPull, newerTask, remembered } from "../../shared/latest.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
@@ -23,14 +23,9 @@ export function receive(old: Snapshot | undefined, answer: Snapshot) {
 }
 
 // The newest state of each task and pull request that an answer had.
-const pulls = new Map<string, Known<PR>>();
-const tasks = new Map<string, Known<Task>>();
+const pulls = remembered<PR>();
+const tasks = remembered<Task>();
 let run: string | undefined;
-
-function keep<T>(map: Map<string, Known<T>>, key: string, next: Known<T>) {
-  const last = map.get(key);
-  if (!last || isNewer(next, last)) map.set(key, next);
-}
 
 export function learn(items: {
   prs?: PR[];
@@ -45,20 +40,17 @@ export function learn(items: {
   }
   for (const pr of items.prs ?? []) {
     const key = pr.url.toLowerCase();
-    const whole = newerPull(pr, pulls.get(key)) ?? pr;
-    keep(pulls, key, { ...knownPull(pr), value: whole });
+    pulls.learn(key, learnedPull(pr, pulls.get(key)));
   }
-  for (const task of items.tasks ?? []) {
-    const whole = newerTask(task, tasks.get(task.id));
-    keep(tasks, task.id, { ...knownTask(task), value: whole });
-  }
+  for (const task of items.tasks ?? [])
+    tasks.learn(task.id, learnedTask(task, tasks.get(task.id)));
 }
 
 // A pull request that Ducky merged at this time, by its own clock. No older answer shows it
 // again.
 export function learnEnd(url: string, at: number) {
   const changedAt = new Date(at).toISOString();
-  keep(pulls, url.toLowerCase(), { ended: true, readAt: at, changedAt });
+  pulls.learn(url.toLowerCase(), { ended: true, readAt: at, changedAt });
 }
 
 const latestPulls = (list: PR[]) =>

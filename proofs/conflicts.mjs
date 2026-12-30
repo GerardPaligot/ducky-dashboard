@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later, nowOf, openLine, openTask } from "./lib/page.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
 const output = fileURLToPath(new URL("output/conflicts", import.meta.url));
@@ -97,12 +98,12 @@ async function demo() {
   // The agent that wrote the pull request is chosen already.
   await dialog
     .getByRole("radio", {
-      name: "Claude Code #13 · Write the code Paseo · sync-offline Wrote this pull request",
+      name: "Claude #13 · Write the code Paseo · sync-offline Wrote this pull request",
       checked: true,
     })
     .waitFor();
   // The other agents of the project have no card. Without a bot, one can be created.
-  assert.deepEqual(await names(), ["Claude Code"]);
+  assert.deepEqual(await names(), ["Claude"]);
   await button("Create a bot").waitFor();
   await views("form-author");
   // It keeps its worktree, so there is nothing to choose.
@@ -120,12 +121,12 @@ async function demo() {
   await dialog.getByText("Until this agent finishes").waitFor();
   assert(await mate(who, "Implementer").isChecked());
   assert.equal(await author.isChecked(), false);
-  assert.deepEqual(await names(), ["Claude Code", "Implementer"]);
+  assert.deepEqual(await names(), ["Claude", "Implementer"]);
   assert.equal(await worktree.inputValue(), "shared");
   await button("Start Implementer").click({ trial: true });
   await author.check();
   assert.equal(await mate(who, "Implementer").isChecked(), false);
-  assert.deepEqual(await names(), ["Claude Code", "Implementer"]);
+  assert.deepEqual(await names(), ["Claude", "Implementer"]);
   assert.equal(await dialog.getByText("Until this agent").count(), 0);
   await button("Send to agent").click({ trial: true });
   await button("Cancel").click();
@@ -291,6 +292,7 @@ async function live() {
     }
     if (url.pathname.endsWith("/worktree"))
       return route.fulfill({ json: { id: "/work/topic" } });
+    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/accounts")
       return route.fulfill({

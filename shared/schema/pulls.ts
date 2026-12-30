@@ -14,7 +14,10 @@ export const pr = z.object({
   number: z.number(),
   title: text,
   url: text,
+  // The name on this Mac, when Ducky knows it.
   branch: text,
+  // The name on the code service, only when it differs.
+  remote: text.optional(),
   taskId: text.optional(),
   taskIds: z.array(text).optional(),
   isCrossRepository: z.boolean().optional(),
@@ -22,6 +25,9 @@ export const pr = z.object({
   ci: ci.optional(),
   checks: z.array(z.object({ name: text, status: ci })).optional(),
   review: z.enum(["approved", "requested", "changes", "pending", "unknown"]),
+  // Somebody approved it, also when a new request for a review hides that. Absent when Ducky
+  // could not read it.
+  approved: z.boolean().optional(),
   reviewRequestedFromMe: z.boolean().optional(),
   draft: z.boolean().optional(),
   updatedAt: text.optional(),

@@ -28,7 +28,13 @@ import { canFollow, whyNoCodeWait } from "../../shared/workflows-steps.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
-import { awaitable, earlierSteps } from "../lib/steps.ts";
+import {
+  awaitable,
+  earlierSteps,
+  opensLate,
+  opensLateNote,
+  stacksIn,
+} from "../lib/steps.ts";
 
 type Props = { id: string };
 
@@ -121,6 +127,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
             earlier={earlier}
             designer={designer}
             noCodeWait={noCodeWait}
+            stacks={stacksIn(project?.sourceId, data)}
             edit={(part) => edit(step.key, part)}
             remove={() => {
               setSteps(withoutStep(steps, step.key));
@@ -182,6 +189,7 @@ function StepFields({
   earlier,
   designer,
   noCodeWait,
+  stacks,
   edit,
   remove,
 }: {
@@ -192,11 +200,13 @@ function StepFields({
   // Every bot, also those that cannot do one any more.
   bots: Bot[];
   steps: Draft[];
-  earlier: Pick<ShownStep, "key" | "title" | "use">[];
+  earlier: Pick<ShownStep, "key" | "state" | "title" | "use">[];
   // Who designs each task of the project first.
   designer?: Bot;
   // Why no step of the project can wait for code that is not merged yet.
   noCodeWait?: string;
+  // Its pull requests open on top of each other.
+  stacks: boolean;
   edit: (part: Partial<Draft>) => void;
   remove: () => void;
 }) {
@@ -349,6 +359,9 @@ function StepFields({
             </button>
           </div>
         ))}
+        {opensLate(after, [...steps, ...earlier], stacks) && (
+          <small>{opensLateNote}</small>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         {free.length > 0 && (

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileBlank, opinionBlank } from "../shared/designs.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 
 const first = "specs/issue-1-opinion.md";
 const second = "specs/issue-1-opinion-2.md";

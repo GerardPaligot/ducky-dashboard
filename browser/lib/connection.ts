@@ -1,5 +1,6 @@
 import { type z } from "zod";
 import { setWays } from "../../services/ways.ts";
+import { setToolNames } from "../../shared/tool-names.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
 import { answer } from "../demo/server.ts";
 
@@ -19,10 +20,17 @@ export type Changed = { run: string; at: number };
 export class Refused extends Error {
   status: number;
   changed?: Changed;
-  constructor(status: number, message: string, changed?: Changed) {
+  // The task whose text the owner has to confirm first.
+  confirm?: string;
+  constructor(
+    status: number,
+    message: string,
+    { changed, confirm }: { changed?: Changed; confirm?: string } = {},
+  ) {
     super(message);
     this.status = status;
     this.changed = changed;
+    this.confirm = confirm;
   }
 }
 
@@ -36,6 +44,7 @@ export const failureOf = (error: unknown) => ({
   ...(error instanceof Refused && {
     reason: error.message || undefined,
     changed: error.changed,
+    confirm: error.confirm,
   }),
 });
 
@@ -45,8 +54,12 @@ export class Unreachable extends Error {}
 // The page token. The server wants it with every change.
 let token = "";
 
-// The page on screen is from before the restart of Ducky.
-let checking = false;
+// Whether each part on screen is from before the restart of Ducky.
+const checking = { overview: false, project: false };
+
+export function setChecking(part: keyof typeof checking, value?: boolean) {
+  checking[part] = !!value;
+}
 
 // These change nothing that the page could show wrong.
 const whileChecking = [
@@ -74,7 +87,10 @@ async function bodyOf(response: Response, failure: string) {
   const reason = typeof body.error === "string" ? body.error : failure;
   throw away
     ? new Unreachable(reason)
-    : new Refused(response.status, reason, changedOf(response));
+    : new Refused(response.status, reason, {
+        changed: changedOf(response),
+        confirm: body.confirm,
+      });
 }
 
 export async function read<Schema extends z.ZodType>(
@@ -99,9 +115,10 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
     signal,
   });
   token = data.csrf ?? "";
-  checking = !!data.refresh?.checking;
+  setChecking("overview", data.refresh?.checking);
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
+  setToolNames(data.toolNames ?? {});
   return data;
 }
 
@@ -112,7 +129,7 @@ export async function sendChange(
   failure = "Could not save your changes.",
   signal?: AbortSignal,
 ) {
-  if (checking && !whileChecking.includes(path))
+  if ((checking.overview || checking.project) && !whileChecking.includes(path))
     throw new Refused(
       409,
       "Ducky is still checking what changed. Try again in a moment.",

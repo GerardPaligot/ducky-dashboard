@@ -9,6 +9,8 @@ description: Add or change a Ducky HTTP route, snapshot field, access rule, laun
 
 Add it to `shared/schema/snapshot.ts`, with its shape in `shared/schema/<topic>.ts`. Both sides parse with it, so an undeclared field is dropped. Fill it in `server/snapshots.ts`, then in `browser/demo/routes/snapshot.ts`.
 
+A page gets only a short form of a finished workflow. A new field of a workflow stays out of it until `shortForm` in `shared/history.ts` has it, and nothing says that it was dropped.
+
 ## Route
 
 Each feature declares its routes in `server/routes/<feature>.ts`, with one line in `server/routes/index.ts`.
@@ -18,7 +20,11 @@ Each feature declares its routes in `server/routes/<feature>.ts`, with one line 
 3. Return `{ error }` with a sentence the user can act on. Never include command output, tokens or task text. The only exception is the sentence that GitHub gives for a merge that it refused, which `whyRefused` in `services/github/merges.ts` takes out of the output of `gh`.
 4. Give the demo the same address in `browser/demo/routes/<feature>.ts`. A test compares both lists.
 
+5. List each new POST route in `server/touched.test.ts`, which fails without it. When the request does not say what it changes, set `touches` on the route or teach `server/touched.ts`, or every project is read again.
+
 Never return 503. The page reads it as "the Mac is offline".
+
+A new key of an agent comes from `newKey`, goes in the prompt as `Authorization: Bearer <key>`, and needs a line in both `findersOf` and `countsAgain` of `server/keys-end.ts`, one in `hasAnswer` there if it is for one answer, and its prompt in `prompts` of `server/keys.test.ts`. `server/keys.ts` puts it in a file, and refuses it in any other form.
 
 ## Launch profile or prompt
 

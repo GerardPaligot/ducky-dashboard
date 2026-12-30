@@ -1,7 +1,7 @@
 // What becomes of a task whose agent needs no pull request: Ducky gets its answer, asks the
 // Chief of Staff to check it, then completes the task or asks the owner. The conversation, the
 // places and the queue are those of the workflows.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { botsOf } from "../shared/bots.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
@@ -32,13 +32,11 @@ import {
   writesNoCode,
 } from "../shared/completions.ts";
 import { evaluatesIdea } from "../shared/evaluations.ts";
-import { justLaunched, launchPrompt } from "../shared/launch.ts";
+import { launchPrompt } from "../shared/launch.ts";
 import { agentIdOf } from "../shared/launches.ts";
-import { pullsProblem, taskPRs } from "../shared/links.ts";
 import { leakOf } from "../shared/local.ts";
 import { markerOf } from "../shared/marker.ts";
-import { pausedNote } from "../shared/plans.ts";
-import { isOver as isStepOver } from "../shared/roadmaps.ts";
+import { pausedNote, planDays } from "../shared/plans.ts";
 import {
   type Completion,
   type CompletionEvent,
@@ -54,15 +52,13 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { pausedReason } from "../shared/services.ts";
-import { talkJob } from "../shared/talks.ts";
+import { pausedReason, resumedAt } from "../shared/services.ts";
 import { hasCode, taskName } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { type JudgeKey } from "./access.ts";
 import { earlierOf, howToEnd, howToJudge } from "./completions-answers.ts";
 import { type Context } from "./context.ts";
-import { waitingDesigns } from "./decisions.ts";
 import {
   choseStart,
   endEvent,
@@ -71,7 +67,7 @@ import {
   wrongEnd,
 } from "./ideas.ts";
 import { type Planning } from "./launch-planning.ts";
-import { hashOf, withoutAddresses } from "./leads.ts";
+import { hashOf, withoutAddresses, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -80,6 +76,16 @@ import { heardBy, silent, toTalk } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { readTitles } from "./titles.ts";
+import { createBusy } from "./completions-busy.ts";
+import { callsSomebody, createYours } from "./completions-yours.ts";
+import {
+  agentHours,
+  heldSince,
+  timeOf,
+  whyHeldTooLong,
+  whyOverdue,
+  workOf,
+} from "./overdue.ts";
 import { noCode, isAtWork, wait } from "./turns.ts";
 import {
   type Holder,
@@ -104,6 +110,8 @@ export const howFor = ({ projects }: Launches, id: string) =>
 
 const now = () => new Date().toISOString();
 
+const uncorrected = "Its agent did not get your correction of its goal.";
+
 // The step of a workflow that has the same switch and the same words.
 const step = "final";
 
@@ -112,9 +120,6 @@ const askedEvery = 5 * 60_000;
 
 // How long Ducky tries to complete an issue when the code service does not answer.
 const triesFor = 60 * 60_000;
-
-const callsSomebody =
-  "The result has a mention or a command, which can call somebody or start a bot.";
 
 // Whether only the owner, or newer work, can move it.
 const rests = (value: Completion) =>
@@ -142,7 +147,7 @@ export function giveEnd(
   },
   prompt: string,
 ) {
-  const key = randomBytes(32).toString("base64url");
+  const key = newKey();
   const { taskId } = task;
   if (taskId)
     completions.add({ ...task, taskId, createdAt: now(), events: [] });
@@ -406,8 +411,7 @@ export function createCompletions(
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
 ) {
-  const { bots, checks, completions, plans, projects, roadmaps, workflows } =
-    stores;
+  const { bots, checks, completions, plans, projects, workflows } = stores;
 
   const note = (seen: Completion, event: CompletionEvent) =>
     completions.note(seen.id, seen, event);
@@ -418,9 +422,34 @@ export function createCompletions(
     more?: Pick<Event<"asked">, "digest" | "unwritten">,
   ) => note(seen, { kind: "asked", at: now(), reason, ...more });
 
-  const hold = (seen: Completion, value: Completion["hold"]) => {
-    if (!isDeepStrictEqual(seen.hold, value))
-      completions.hold(seen.id, seen, value);
+  // Says what holds it back. The owner decides once that takes too long, but not when
+  // something of theirs holds it back.
+  const hold = (seen: Completion, value: Completion["hold"], yours = false) => {
+    const isYours = yours || !!(value?.you || value?.rested);
+    const held = value && heldSince(seen.hold, value, Date.now(), isYours);
+    const why = held && whyHeldTooLong(held, Date.now());
+    if (why && isCorrecting(seen)) giveUp(seen, `${uncorrected} ${why}`);
+    else if (why) ask(seen, why);
+    else if (!isDeepStrictEqual(seen.hold, held))
+      completions.hold(seen.id, seen, held);
+  };
+
+  // Whether its agent did not end in its time. Not while it waits for the owner in its tool.
+  // One that writes code goes on with it after a correction, so it has the time of any first
+  // step.
+  const isLate = (value: Completion, launch: Assignment) => {
+    const { since, waitsForYou } = workOf([launch]);
+    const project = projects.list().find((p) => p.id === value.projectId);
+    const times = [
+      ...[since, timeOf(value.events.at(-1)?.at)],
+      project ? resumedAt(project) : 0,
+    ];
+    return (
+      !waitsForYou &&
+      (isCorrecting(value)
+        ? Date.now() - Math.max(...times) > planDays * 86_400_000
+        : !!whyOverdue("agent", Date.now(), ...times))
+    );
   };
 
   const isCurrent = (seen: Completion) => {
@@ -451,19 +480,8 @@ export function createCompletions(
       );
   }
 
-  const others = ({ id, projectId, taskId }: Completion) =>
-    projects
-      .allAssignments()
-      .filter(
-        (a) =>
-          a.taskId === taskId &&
-          a.projectId === projectId &&
-          a.requestId !== id &&
-          a.workflow !== id &&
-          !a.existingAgentId &&
-          a.profile !== talkJob &&
-          a.status !== "failed",
-      );
+  const { others, whyBusy } = createBusy({ recent, services, stores });
+  const whyYours = createYours({ mergesFor, recent, services, stores });
 
   // The click that decided the end, and not the check.
   const clicked = ({ events }: Completion) => {
@@ -479,83 +497,6 @@ export function createCompletions(
     return others(value).filter(
       (a) => own && Date.parse(a.createdAt) > Date.parse(own.createdAt),
     );
-  }
-
-  // What else is planned or works on the task, so that it stays open.
-  async function whyBusy(
-    value: Completion,
-    project: DuckyProject,
-    catalog: Catalog,
-  ): Promise<{ note: string; busy?: true } | undefined> {
-    const { id, taskId } = value;
-    const busy = (note: string) => ({ note, busy: true as const });
-    if (
-      roadmaps
-        .list()
-        .some(
-          (r) =>
-            r.state.kind === "running" &&
-            r.steps.some(
-              (s) =>
-                s.launch.taskId === taskId &&
-                s.launch.requestId !== id &&
-                !isStepOver(s.state),
-            ),
-        )
-    )
-      return busy("Another step of the plan is about this task.");
-    if (
-      plans
-        .list()
-        .some((p) => p.request.taskId === taskId && !projects.assignment(p.id))
-    )
-      return busy("An agent is planned on this task.");
-    // Its builder starts, or goes on, after the approval.
-    if (waitingDesigns(stores).some((d) => d.taskId === taskId))
-      return busy("A design of this task is not decided.");
-    if (
-      workflows
-        .runs()
-        .some((r) => r.taskId === taskId && r.id !== id && !r.dismissed)
-    )
-      return busy("Another workflow of this task is not finished.");
-    const agentOf = (a: Assignment) =>
-      catalog.agents.find(
-        (x) => x.id === a.agentId || x.launchId === a.requestId,
-      );
-    if (
-      others(value).some((a) => {
-        const agent = agentOf(a);
-        return agent
-          ? ["running", "waiting"].includes(agent.status)
-          : justLaunched(a);
-      })
-    )
-      return busy("Another agent works on this task.");
-    if (
-      others(value).some(
-        (a) =>
-          !agentOf(a) &&
-          !a.ended &&
-          (silent(catalog, a.orchestrator) || hiddenIn(projects, catalog, a)),
-      )
-    )
-      return busy("Ducky cannot check another agent of this task.");
-    const paused = pausedReason(project, "code");
-    if (paused) return { note: paused };
-    const data = await recent().catch(() => undefined);
-    if (!data || pullsProblem(data.errors, project.repository))
-      return { note: noCode };
-    // The pages leave out the ones of other people.
-    const open = await services
-      .readOpenPRs(project.repository)
-      .catch(() => undefined);
-    if (!open) return { note: noCode };
-    const [pull] = taskPRs(taskId, {
-      tasks: data.tasks,
-      prs: [...data.prs, ...open],
-    });
-    if (pull) return busy(`#${pull.number} is open for this task.`);
   }
 
   // The words of an agent of the final check of this project, or why there is none.
@@ -613,7 +554,7 @@ export function createCompletions(
               blocked: { title: value.title },
               // Each start has a new key, and only its hash is kept.
               fill(prompt) {
-                const key = randomBytes(32).toString("base64url");
+                const key = newKey();
                 checks.saveKey(requestId, hashOf(key));
                 return talking.message(
                   ...([value.id, requestId, "result"] as const),
@@ -651,14 +592,19 @@ export function createCompletions(
     const agentId = record.agentId ?? record.existingAgentId;
     const agent = catalog.agents.find((a) => a.id === agentId);
     const failed = sent.about
-      ? "Its agent did not get your correction of its goal."
+      ? uncorrected
       : "Ducky could not send this answer.";
+    // Its workflow is still at the code, so a correction waits as long as that step can last.
+    const holdTurn = (note: string, yours = false) =>
+      sent.about && !yours && isLate(value, record)
+        ? giveUp(value, `${uncorrected} ${planDays} days have passed.`)
+        : hold(value, { note }, yours || !!sent.about);
     if (!agent) {
       const isUnseen =
         silent(catalog, record.orchestrator) ||
         hiddenIn(projects, catalog, record);
       return isUnseen
-        ? hold(value, { note: "Ducky cannot check the agent of this task." })
+        ? holdTurn("Ducky cannot check the agent of this task.")
         : sent.about
           ? giveUp(value, `${failed} It is gone, so start another one.`)
           : void ask(
@@ -667,7 +613,10 @@ export function createCompletions(
             );
     }
     if (["running", "waiting"].includes(agent.status))
-      return hold(value, { note: "The agent of this task still works." });
+      return holdTurn(
+        "The agent of this task still works.",
+        agent.status === "waiting",
+      );
     const { orchestrator, provider } = record;
     const request: ApprovedLaunch = {
       ...{ requestId: sent.requestId, projectId: value.projectId },
@@ -690,7 +639,7 @@ export function createCompletions(
             ...{ gate, workflow: value.id },
             blocked: { title: value.title, updatedAt: agent.updatedAt },
             fill() {
-              const key = randomBytes(32).toString("base64url");
+              const key = newKey();
               completions.saveKey(value.id, hashOf(key));
               return fillEnd(
                 goOnPrompt(sent, requestOf(record)),
@@ -716,7 +665,20 @@ export function createCompletions(
     catalog: Catalog,
   ) {
     const turn = await turnOf(record, catalog);
-    if (isAtWork(turn) || turn.kind === "none") return;
+    if (isAtWork(turn)) {
+      // Its first turn has the time of any first step.
+      if (!value.events.length || !isLate(value, record)) return;
+      if (isCorrecting(value))
+        return giveUp(
+          value,
+          `Its agent did not end ${planDays} days after your correction of its goal. Check it.`,
+        );
+      return void note(value, {
+        ...{ kind: "silent", at: now() },
+        reason: `Its agent did not end after ${agentHours} hours. Read what it wrote.`,
+      });
+    }
+    if (turn.kind === "none") return;
     if ("rested" in turn && !turn.rested) return;
     if (!writesNoCode(requestOf(first))) {
       if (isCorrecting(value) && !wasGiven(record))
@@ -782,47 +744,6 @@ export function createCompletions(
         },
         dismissed: true,
       });
-  }
-
-  // Why Ducky does not complete it by itself. Undefined when it can.
-  async function whyYours(
-    value: Completion,
-    judged: Event<"judged">,
-    project: DuckyProject,
-  ): Promise<{ asks: string } | { wait: string } | undefined> {
-    const { repository, sourceId } = project;
-    const found = (why: string) => ({
-      asks: `The check says that the result is complete: ${judged.reason} ${why}`,
-    });
-    const { completes, name, own } = tasksOf(value.taskId);
-    if (own) return found("Read it, then choose Done.");
-    if (!completes)
-      return found(
-        `Ducky never writes in ${name}, so complete the task there.`,
-      );
-    if (!mergesFor(sourceId, judged.at))
-      return found("You complete the tasks of this project.");
-    const { result } = resultOf(value)!;
-    let titles: string[];
-    try {
-      titles = await readTitles(services, stores, recent, project);
-    } catch {
-      return { wait: `Ducky cannot check ${tasksIn(project.tasks).name}.` };
-    }
-    const leak = leakOf(result, [], titles);
-    if (leak)
-      return {
-        asks: `The result has ${leak}, so Ducky does not publish it. Change the comment, then complete the task.`,
-      };
-    // A text of somebody else can be in it, and it would come from the account of the owner.
-    if (!isWritten(value) && callsOut(result))
-      return found(`${callsSomebody} Read the comment first.`);
-    const commenter = await services
-      .readCommenter(repository)
-      .catch(() => undefined);
-    if (!commenter) return { wait: noCode };
-    if (commenter.audience === "public")
-      return found("This repository is public, so you read the comment first.");
   }
 
   // Reads the issue again, then writes the comment and closes it. Each write is looked for
@@ -1084,7 +1005,7 @@ export function createCompletions(
           : { kind: "stopped", at: now() },
       );
     const paused = pausedReason(project, "tasks");
-    if (paused) return hold(value, { note: paused });
+    if (paused) return hold(value, { note: paused }, true);
     if (state.kind === "sent") {
       const sent = projects.assignment(state.requestId);
       return sent
@@ -1093,7 +1014,9 @@ export function createCompletions(
     }
     if (clicked(value) && ["approved", "closing"].includes(state.kind)) {
       const busy = await whyBusy(value, project, catalog);
-      return busy ? hold(value, busy) : close(value, project, checkedAt);
+      return busy
+        ? hold(value, busy.hold, busy.yours)
+        : close(value, project, checkedAt);
     }
     // The issue can be closed by a request whose answer was lost, which `close` finds.
     if (state.kind !== "closing" && (await wasCompleted(value)))
@@ -1115,6 +1038,11 @@ export function createCompletions(
       const sent = projects.assignment(state.requestId);
       if (!sent) return check(value, state, project, catalog, checkedAt);
       const turn = await turnOf(sent, catalog);
+      if (isAtWork(turn) && isLate(value, sent))
+        return void ask(
+          value,
+          `The Chief of Staff did not end after ${agentHours} hours. Read the result.`,
+        );
       if (isAtWork(turn) || ("rested" in turn && !turn.rested)) return;
       // Once more, because a turn can fail for nothing.
       return void (timesJudged(value) < 2
@@ -1127,7 +1055,7 @@ export function createCompletions(
     if (!["finished", "complete", "closing"].includes(state.kind)) return;
     if (!(await leftNothing(value, catalog))) return;
     const busy = await whyBusy(value, project, catalog);
-    if (busy) return hold(value, busy);
+    if (busy) return hold(value, busy.hold, busy.yours);
     if (state.kind === "finished") {
       const bot = checkerOf(project);
       if (typeof bot === "string") return void ask(value, bot);

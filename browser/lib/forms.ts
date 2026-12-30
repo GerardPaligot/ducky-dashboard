@@ -9,6 +9,7 @@ import {
 } from "react";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { stored } from "./connection.ts";
+import { isStarted } from "./launch.ts";
 
 // The form around a part of the page. Without one, nothing is kept.
 export const FormContext = createContext<string | undefined>(undefined);
@@ -68,7 +69,7 @@ export function openForm(
     if (!id) continue;
     const start = assignments.find((a) => a.requestId === id);
     if (
-      start?.status === "started" ||
+      (start && isStarted(start)) ||
       plans?.list.some((p) => p.id === id) ||
       chats.some((c) => c.id === id)
     )

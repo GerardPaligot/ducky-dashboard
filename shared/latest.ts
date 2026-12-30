@@ -7,6 +7,23 @@ export type Known<T> = { readAt: number; changedAt?: string } & (
   { value: T } | { ended: true }
 );
 
+// What was learned of each item. A newer state takes the place of the one before, and
+// past `most` the one that was learned longest ago goes first.
+export function remembered<T>(most = Infinity) {
+  const known = new Map<string, Known<T>>();
+  return {
+    get: (key: string) => known.get(key),
+    learn(key: string, next: Known<T>) {
+      const last = known.get(key);
+      if (last && !isNewer(next, last)) return;
+      known.delete(key);
+      known.set(key, next);
+      if (known.size > most) known.delete(known.keys().next().value!);
+    },
+    clear: () => known.clear(),
+  };
+}
+
 export const knownPull = (pr: PR): Known<PR> => ({
   value: pr,
   readAt: pr.readAt ?? 0,
@@ -60,7 +77,7 @@ function mergePull(winner: PR, older: PR, place: PR) {
       ...(["mine", "reviewRequestedFromMe", "quietHidden"] as const),
       ...(["taskId", "taskIds", "intoDefault"] as const),
     ],
-    ["unresolved", "mergeState"],
+    ["unresolved", "mergeState", "approved"],
   );
   // As `complete` in `server/storage/pulls.ts` says what the service did not.
   if (merged.conflicts === undefined && older.conflicts !== undefined) {
@@ -99,3 +116,14 @@ export function newerTask(own: Task, known: Known<Task> | undefined): Task {
     ? mergeTask(known.value, own, own)
     : mergeTask(own, known.value, own);
 }
+
+// A state as it is learned, with what it did not read, which the older one has.
+export const learnedPull = (
+  pr: PR,
+  before: Known<PR> | undefined,
+): Known<PR> => ({ ...knownPull(pr), value: newerPull(pr, before) ?? pr });
+
+export const learnedTask = (
+  task: Task,
+  before: Known<Task> | undefined,
+): Known<Task> => ({ ...knownTask(task), value: newerTask(task, before) });

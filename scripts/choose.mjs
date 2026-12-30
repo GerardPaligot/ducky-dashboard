@@ -1,15 +1,20 @@
-// Chooses the tests of the short check: the test files that changed, and those next to
-// the changed code. It follows only the imports of a fixture, because most tests import
-// most of the code.
+// Chooses the tests of the short check: the test files that changed, those next to the
+// changed code, and those that use a changed script or fixture. It does not follow the
+// imports of the other code, because most tests import most of it.
 import { globSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git, isWorktree, root } from "./git.mjs";
 
-export const testFiles =
-  "{browser,deploy,scripts,server,services,shared,testing}/**/*.test.ts";
+const folders = "{browser,deploy,scripts,server,services,shared,testing}/**/";
+export const testFiles = folders + "*.test.ts";
 
+const isTest = (file) => file.endsWith(".test.ts");
+const isScript = (file) => file.startsWith("scripts/");
+const isFixture = (file) => /(^|[./])fixture\.(ts|tsx|mjs)$/.test(file);
 const neededByAll =
-  /^(package\.json|package-lock\.json|\.nvmrc|tsconfig\.json|(scripts|testing)\/.*(?<!\.test\.ts|\/long-files\.json))$/;
+  /^(package\.json|package-lock\.json|\.nvmrc|tsconfig\.json|testing\/.*)$/;
+// Every full run starts with one of these two.
+const runners = ["scripts/test.mjs", "scripts/check.mjs"];
 
 // What differs from the commit where the branch left the default one, committed or not.
 function changes() {
@@ -28,35 +33,89 @@ const beside = (name, tests) =>
       (test.startsWith(name + "-") && !test.slice(name.length).includes("/")),
   );
 
-// Gives the tests to run, or why every test must run. `read` gives the text of a file.
-export function choose(files, tests, fixtures, read) {
+// `x-new.ts` is a part of `x.ts`, and has its tests.
+function besideOrWhole(name, tests) {
+  for (let whole = name; ;) {
+    const near = beside(whole, tests);
+    const shorter = whole.replace(/-[^-/]*$/, "");
+    if (near.length || shorter === whole) return near;
+    whole = shorter;
+  }
+}
+
+// If a text names this file, as an import does: its name is at the end of a text between
+// quotes. Two files with the same name count for each other, which only runs more tests.
+const names = (text, file) =>
+  new RegExp(`["'/]${RegExp.escape(basename(file))}["']`).test(text);
+
+// Every file of `among` that uses this one, directly or through another one that is not
+// a test.
+function usersOf(file, among, read) {
+  const found = new Set([file]);
+  for (const one of found)
+    if (!isTest(one))
+      for (const user of among) if (names(read(user), one)) found.add(user);
+  found.delete(file);
+  return [...found];
+}
+
+// The scripts that run the tests: the first ones, and what they name.
+function runTests(scripts, read) {
+  const found = new Set(runners);
+  for (const one of found)
+    for (const script of scripts)
+      if (names(read(one), script)) found.add(script);
+  return found;
+}
+
+// Gives the tests to run, or why every test must run. `files` changed. `all` has the
+// tests, the fixtures and the scripts, and `read` gives the text of one of them.
+export function choose(files, all, read) {
+  const tests = all.filter(isTest);
+  const fixtures = all.filter(isFixture);
+  const scripts = all.filter(
+    (file) => isScript(file) && !isTest(file) && !isFixture(file),
+  );
+  const running = runTests(scripts, read);
   const chosen = new Set();
-  // What imports a changed fixture joins them.
-  const all = new Set(files);
-  for (const file of all) {
-    if (neededByAll.test(file)) return { why: `${file} changed` };
-    if (tests.includes(file)) chosen.add(file);
-    const code = file.match(/^(.*?)(\.?\bfixture)?\.(ts|tsx|mjs)$/);
-    if (!code) continue;
-    const [, name, fixture] = code;
-    let near = beside(name, tests);
-    // `server/plans-new.ts` is a part of `server/plans.ts`, and has its tests.
-    let whole = name;
-    while (!near.length && !fixture && !tests.includes(file)) {
-      const shorter = whole.replace(/-[^-/]*$/, "");
-      if (shorter === whole) break;
-      whole = shorter;
-      near = beside(whole, tests);
+  const add = (found) => found.forEach((test) => chosen.add(test));
+  for (const file of files) {
+    if (isTest(file)) {
+      // One that is gone cannot run.
+      if (tests.includes(file)) chosen.add(file);
+      continue;
     }
-    if (fixture) {
-      const what = files.includes(file) ? "changed" : "imports a changed one";
-      if (!near.length)
-        return { why: `${file} ${what}, and many tests use it` };
-      const end = `/${basename(file)}"`;
-      for (const user of [...tests, ...fixtures])
-        if (read(user).includes(end)) all.add(user);
+    if (file === "scripts/long-files.json") continue;
+    if (neededByAll.test(file) || running.has(file))
+      return { why: `${file} changed` };
+    if (isFixture(file)) {
+      const usersIn = (one) => usersOf(one, [...tests, ...fixtures], read);
+      const users = usersIn(file);
+      for (const one of [file, ...users.filter(isFixture)]) {
+        const near = beside(one.replace(/\.?fixture\.\w+$/, ""), tests);
+        const what = one === file ? "changed" : "imports a changed one";
+        if (!near.length && !usersIn(one).some(isTest))
+          return { why: `${one} ${what}, and nothing says who uses it` };
+        add(near);
+      }
+      const count = users.filter(isTest).length;
+      if (count * 2 > tests.length)
+        return {
+          why: `${file} changed, and ${count} of ${tests.length} test files use it`,
+        };
+      add(users.filter(isTest));
+      continue;
     }
-    for (const test of near) chosen.add(test);
+    const code = /\.(ts|tsx|mjs)$/.test(file);
+    const near =
+      code || isScript(file)
+        ? besideOrWhole(file.replace(/\.\w+$/, ""), tests)
+        : [];
+    if (isScript(file)) near.push(...usersOf(file, all, read).filter(isTest));
+    // Only code can be a script that no test knows.
+    if (isScript(file) && !code && !near.length)
+      return { why: `${file} changed, and nothing says who uses it` };
+    add(near);
   }
   return { tests: [...chosen].sort() };
 }
@@ -69,10 +128,22 @@ export function nearChanges() {
   } catch {
     return { why: "Git cannot compare this branch with origin/HEAD" };
   }
-  const all = globSync(testFiles, { cwd: root });
-  const fixtures = globSync("{server,services}/**/{*.,}fixture.ts", {
-    cwd: root,
-  });
-  const read = (file) => readFileSync(join(root, file), "utf8");
-  return { base: found.base, all, ...choose(found.files, all, fixtures, read) };
+  const list = (pattern) => globSync(pattern, { cwd: root });
+  const tests = list(testFiles);
+  const all = new Set([
+    ...tests,
+    ...list(folders + "{*.,}fixture.{ts,tsx,mjs}"),
+    ...list("scripts/**/*.*"),
+  ]);
+  const texts = new Map();
+  const read = (file) => {
+    if (!texts.has(file))
+      texts.set(file, readFileSync(join(root, file), "utf8"));
+    return texts.get(file);
+  };
+  return {
+    base: found.base,
+    all: tests,
+    ...choose(found.files, [...all], read),
+  };
 }

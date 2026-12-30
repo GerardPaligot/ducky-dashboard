@@ -63,6 +63,10 @@ export const workflow = z.strictObject({
 
 export type Workflow = z.infer<typeof workflow>;
 
+// Only the checkouts that chose "On top of the task before". A table of its own, so that My
+// team does not copy it.
+export const stacking = z.object({ sourceId: resourceId });
+
 // `commit` is only for a task that is reviewed in Ducky before its pull request, and `update`
 // only for one that started from code that was not merged yet.
 export const stepId = z.enum([
@@ -193,6 +197,16 @@ export const run = z.object({
   // Until when a step waited for an account that is almost used. That time does not count
   // as a wait that lasts too long.
   heldUntil: z.iso.datetime().optional(),
+  // When the owner last chose Resume. Each limit of time starts again then.
+  continuedAt: z.iso.datetime().optional(),
+  // What it waits for after its first steps, and since when. Absent while the owner has to
+  // act, during a pause of the owner, and while CI runs, which has a limit of its own.
+  waits: z
+    .object({
+      for: z.enum(["agent", "place", "service"]),
+      since: z.iso.datetime(),
+    })
+    .optional(),
   // How many fixes of conflicts are over. A launch after them still goes on.
   settled: z.number().optional(),
   // The steps whose agent ended well. It can be archived since.
@@ -275,6 +289,17 @@ export const shownRun = run
     updates: z
       .object({ ids: z.array(z.uuid()), done: z.literal(true).optional() })
       .optional(),
+    // The pull request to merge before its own, which is on top of that one.
+    stack: z
+      .object({
+        ...{ number: z.number(), url: text },
+        behind: z.literal(true).optional(),
+        merged: z.literal(true).optional(),
+        // Why the code service does not show them as one stack.
+        unlinked: text.optional(),
+        approvalLost: z.literal(true).optional(),
+      })
+      .optional(),
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
     // does.
     conflicts: z
@@ -331,6 +356,8 @@ export const shownWorkflows = z.object({
   approving: z.array(approving).optional(),
   // The same for where the bots review.
   places: z.array(reviewPlace).optional(),
+  // The same for the pull request of an early task.
+  stacking: z.array(stacking).optional(),
   // Only the checkouts with an answer.
   history: z.array(checkHistory).optional(),
 });
@@ -370,6 +397,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
   }),
   // Who approves the design of a task.
   z.strictObject({ type: z.literal("approving"), ...approving.shape }),
+  // When the pull request of an early task opens. A task keeps the choice it started with.
+  z.strictObject({
+    type: z.literal("stacking"),
+    ...{ sourceId: resourceId, on: z.boolean() },
+  }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
   // Where the bots review. It changes nothing for a task that started.
   z.strictObject({ type: z.literal("place"), ...reviewPlace.shape }),
@@ -437,6 +469,18 @@ export const workflowRequest = z.discriminatedUnion("type", [
 ]);
 
 export type WorkflowRequest = z.infer<typeof workflowRequest>;
+
+// Whether pull requests of a project can open on top of each other, or why not.
+export const canStack = z.union([
+  z.object({ can: z.literal(true) }),
+  // `failed` when the check itself failed, so another try can help.
+  z.object({
+    ...{ can: z.literal(false), why: text },
+    failed: z.literal(true).optional(),
+  }),
+]);
+
+export type CanStack = z.infer<typeof canStack>;
 
 // The default branch, where new work starts in a project.
 export const projectStart = z.object({ base: text });

@@ -8,12 +8,14 @@ export function said(stdout) {
     }
   });
   const result = lines.findLast((l) => l.type === "result");
+  const uses = lines
+    .filter((l) => l.type === "assistant")
+    .flatMap((l) => l.message.content)
+    .filter((c) => c.type === "tool_use");
   return {
-    commands: lines
-      .filter((l) => l.type === "assistant")
-      .flatMap((l) => l.message.content)
-      .filter((c) => c.type === "tool_use" && c.name === "Bash")
-      .map((c) => c.input.command),
+    commands: uses.filter((c) => c.name === "Bash").map((c) => c.input.command),
+    // The files that it read or wrote without a command.
+    files: uses.flatMap((c) => c.input.file_path ?? []),
     last: result?.result ?? "",
     // With what it used, and how long it took.
     result,

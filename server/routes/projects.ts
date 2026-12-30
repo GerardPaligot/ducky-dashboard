@@ -13,7 +13,7 @@ import { isNow, shown } from "./snapshot.ts";
 
 export const projects: Routes = (ducky) => {
   const { everyTool, followServices, projectView, projects } = ducky;
-  const { services, stars, team } = ducky;
+  const { checks, services, stars, team } = ducky;
   let writing = false;
   const exclusive =
     (write: (call: Call) => Promise<Answer>) => async (call: Call) => {
@@ -73,13 +73,18 @@ export const projects: Routes = (ducky) => {
           "tasks" in parsed.data
             ? `Could not bind the project. Check ${tasksIn(parsed.data.tasks).name} and the workspace list in the agent tool before retrying.`
             : "Could not add the project. Check the list of projects in the agent tool before retrying.";
-        return bindProject(
+        const before = projects.enabled();
+        const answer = await bindProject(
           services,
           projects,
           everyTool,
           parsed.data,
           !!call.device,
         );
+        // Nobody chose yet who answers a blocked agent there, so it is the owner.
+        for (const sourceId of projects.enabled())
+          if (!before.has(sourceId)) checks.setFirstAnswerer(sourceId);
+        return answer;
       }),
     },
     {

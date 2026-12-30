@@ -16,6 +16,7 @@ import {
   type WorktreeRun,
   type WorktreeSizes,
 } from "../../../shared/schema/worktrees.ts";
+import { names } from "../data/pulls.ts";
 import { ago, days, notes, pullUrl } from "../data/basics.ts";
 import { work } from "../data/folders.ts";
 import { android } from "../data/projects.ts";
@@ -206,7 +207,8 @@ let list: Worktree[] = (
     {
       id: "/work/worktrees/android-input-focus",
       title: titles[0],
-      branch: "fix/input-focus",
+      branch: names[0].local,
+      remote: names[0].remote,
       group: "active",
       note: "An agent is working there.",
       activeAt: ago(4),

@@ -29,7 +29,7 @@ import { cannotWork } from "../shared/designs.ts";
 import { type Approving as By } from "../shared/schema/checks.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { memory } from "./repositories.fixture.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 import { createDucky } from "./server.ts";
 import { backUp, restore } from "./storage/backups.ts";
 
@@ -453,7 +453,7 @@ test("The key of a design opens nothing else, and no other key opens it", async 
       },
     );
     const own =
-      /^\/api\/(blocked|check|comparison|compass\/agent|end|fixes|garden\/agent|judge|lead|lesson|review|review-choice|talk)(\/|$)/.test(
+      /^\/api\/(blocked|branch|check|comparison|compass\/agent|end|fixes|garden\/agent|judge|lead|lesson|review|review-choice|talk)(\/|$)/.test(
         path,
       );
     assert.equal(response.status, own ? 401 : 403, method + " " + path);

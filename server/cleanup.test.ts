@@ -5,6 +5,7 @@ import { link, prepared } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   chmodSync,
@@ -33,6 +34,7 @@ import { launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
+import { openStores } from "./storage/index.ts";
 import { realGit, type Git } from "./git.ts";
 import { realAuthor, run } from "./real-git.fixture.ts";
 import { memory, type Author } from "./repositories.fixture.ts";
@@ -456,6 +458,22 @@ test("Each worktree is in the group that tells what would be lost", async (t) =>
   assert.deepEqual(facts(talked), ["active", false, 0, 0]);
   assert.deepEqual(facts(f.root), ["active", false, 0, 0]);
   assert.equal(worktrees.length, 11);
+});
+
+test("A worktree says the other name of its branch", async (t) => {
+  const f = fixture(inMemory);
+  const path = f.add("topic");
+  const other = f.add("other");
+  const { find } = await serve(t, f);
+  const stores = openStores(join(f.tmp, "db.sqlite"));
+  t.after(() => stores.close());
+  stores.branches.save({
+    ...{ launch: randomUUID(), sourceId: f.root, local: "topic" },
+    ...{ repository: "example/app", remote: "feature/input" },
+    ...{ refused: [], pulls: [], at: new Date(0).toISOString() },
+  });
+  assert.equal((await find(path)).remote, "feature/input");
+  assert.equal((await find(other)).remote, undefined);
 });
 
 test("Only a merged pull request at the same commit proves the work is on GitHub", async (t) => {

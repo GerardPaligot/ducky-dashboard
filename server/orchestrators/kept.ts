@@ -1,7 +1,8 @@
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { inTime } from "../sources/cache.ts";
 import { type FailureLog } from "../sources/problems.ts";
-import { type Inventory, type Orchestrator } from "./index.ts";
+import { type ToolReads } from "./guarded.ts";
+import { type Inventory } from "./index.ts";
 
 export const notFound = () =>
   Object.assign(Error("Not found"), { code: "ENOENT" });
@@ -9,9 +10,9 @@ export const notFound = () =>
 // The same tools for a page. One that fails keeps its last agents on the screen, and
 // is a problem only when it fails again.
 export function keepInventories(
-  tools: Orchestrator[],
+  tools: ToolReads[],
   failures?: FailureLog,
-): Orchestrator[] {
+): ToolReads[] {
   return tools.map((tool) => {
     const name = orchestratorNames[tool.id];
     let good: { value: Inventory; start: number; readAt: number } | undefined;

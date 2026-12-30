@@ -11,6 +11,7 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
   againLabel,
   closeLabel,
+  readLabel,
   unsureLabel,
   unsureText,
   wordsFor,
@@ -59,15 +60,16 @@ function Buttons({
   isAway?: boolean;
 }) {
   const { tryAgain } = useDucky();
+  const label = click.confirm ? readLabel : againLabel;
   return (
     <>
-      {(click.again || (isAway && click.place)) && !isHere && (
+      {(click.again || click.confirm || (isAway && click.place)) && !isHere && (
         <button
           className="secondary"
-          aria-label={`${againLabel}: ${click.title}`}
+          aria-label={`${label}: ${click.title}`}
           onClick={() => tryAgain(click)}
         >
-          {againLabel}
+          {label}
         </button>
       )}
       <button

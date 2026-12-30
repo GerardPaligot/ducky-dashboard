@@ -388,6 +388,23 @@ export const choiceOf = (
 export const answererOf = (all: Answering[] | undefined, sourceId: string) =>
   choiceOf(all, sourceId) ?? choiceOf(all, teamId) ?? "you";
 
+// The choice of a new project ends when it follows My team, because the owner did not make it.
+export function withoutFirst<
+  T extends { workflows?: { answering?: Answering[] } },
+>(places: T, sourceId: string): T {
+  const { workflows } = places;
+  const isFirst = (a: Answering) => a.sourceId === sourceId && !!a.first;
+  return workflows?.answering?.some(isFirst)
+    ? {
+        ...places,
+        workflows: {
+          ...workflows,
+          answering: workflows.answering.filter((a) => !isFirst(a)),
+        },
+      }
+    : places;
+}
+
 // The choices after another one, on the server and on the page.
 export const withChoice = (
   all: Answering[] = [],

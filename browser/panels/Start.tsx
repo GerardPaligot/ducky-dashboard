@@ -3,7 +3,7 @@ import { type Action } from "../../shared/schema/runs.ts";
 import { NewAgent } from "../components/NewAgent.tsx";
 import { RunProject, type RunPlace } from "../components/RunProject.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { warningIn } from "../lib/launch.ts";
+import { runNotice } from "../lib/launch.ts";
 import { withPull, type Popup } from "../lib/popup.ts";
 import { useClick, useOff } from "../lib/clicking.ts";
 import { useForm, useKept } from "../lib/forms.ts";
@@ -65,7 +65,7 @@ function Start({ entry }: Props) {
               ...{ projectId: home ? home.id : undefined },
               taskId: entry.kind === "Task" ? entry.value.id : undefined,
             },
-            said: (body) => "Run started" + warningIn(body, orchestrator),
+            said: (body) => runNotice(body, orchestrator),
           });
           if (!accepted) return;
           finish();

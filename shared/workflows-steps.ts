@@ -1,5 +1,6 @@
 import { codeName } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
+import { bothNames, nameBlanks } from "./branches.ts";
 import { hasCode } from "./tasks.ts";
 import { pullAt } from "./links.ts";
 import { partsFor } from "./parts.ts";
@@ -93,9 +94,18 @@ export const fillBlanks = (
     .replaceAll(blanks.findings, findings.join(", "));
 
 // The approved prompt of a step with the branch that the tool gave to the launch, which
-// can have a number.
-export const fillBranch = (prompt: string, runId: string, branch: string) =>
-  prompt.replaceAll(launchBranch(runId), branch);
+// can have a number. `remote` is its name on the code service.
+export const fillBranch = (
+  prompt: string,
+  runId: string,
+  branch: string,
+  remote = branch,
+) =>
+  prompt
+    .replaceAll(launchBranch(runId), branch)
+    .replaceAll(nameBlanks.remote, () => remote)
+    // Only two different names need this line.
+    .replace(bothNames(branch, branch) + "\n", "");
 
 // Whether an approved step can work in the worktree of the pull request. The prompts that
 // were approved before that was possible speak only of a new one.
@@ -153,7 +163,10 @@ function promptWithBlanks(
     prs: [
       {
         ...{ number: unknown.prNumber, title: "", url, branch },
+        remote: hasCode(project) ? nameBlanks.remote : undefined,
         ...{ baseRefName: base, headRefOid: unknown.revision },
+        // A workflow only goes on with a pull request of the same repository.
+        isCrossRepository: false,
         review: "unknown" as const,
       },
     ],
@@ -409,6 +422,7 @@ export function stepsAfter(
             prompt: publishPrompt(
               {
                 ...{ repository, branch, base, files: 0, draft: false },
+                asks: true,
                 taskId: request.taskId,
                 reviewed: inDucky
                   ? {

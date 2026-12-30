@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createOrca } from "../services/orca/server.ts";
 import { hub } from "../services/github/hub.fixture.ts";
 import { assignment } from "../shared/schema/launch.ts";
+import { type BranchName } from "../shared/schema/branches.ts";
 import { design } from "../shared/schema/designs.ts";
 import { localReport } from "../shared/schema/reports.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -127,6 +128,8 @@ export function historyWorld(
   const addReport = db.prepare("INSERT INTO localReports VALUES (?,?,?,?)");
   const addDesign = db.prepare("INSERT INTO designs VALUES (?,?)");
   const free = agents.map((list) => [...list]);
+  // Each finished start has a branch with another name on the code service.
+  const named: BranchName[] = [];
   const total = openRuns + finishedRuns * history;
   for (let r = 0; r < total; r++) {
     const over = r >= openRuns;
@@ -175,6 +178,12 @@ export function historyWorld(
       },
       events: [{ kind: "merged", at: at(r), by: "ducky" }],
     }));
+    if (over)
+      named.push({
+        ...{ launch: runId, sourceId: project.root, local: "ducky/" + runId },
+        ...{ repository: project.repository, remote: "feature/task-" + r },
+        ...{ refused: [], pulls: [number], at: at(r) },
+      });
     addRun.run(
       runId,
       record(runRecord, {
@@ -247,6 +256,7 @@ export function historyWorld(
   }
   db.exec("COMMIT");
   db.close();
+  for (const name of named) stores.branches.save(name);
   stores.close();
 
   // The agent tool of this world, which says what it is asked.

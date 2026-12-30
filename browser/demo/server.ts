@@ -24,7 +24,10 @@ export async function answer(
       return reply(200, answer === undefined ? { ok: true } : answer);
     } catch (error) {
       if (error instanceof Refusal)
-        return reply(error.status, { error: error.message });
+        return reply(error.status, {
+          error: error.message,
+          confirm: error.confirm,
+        });
       throw error;
     }
   }

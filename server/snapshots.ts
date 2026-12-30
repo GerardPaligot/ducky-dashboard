@@ -33,6 +33,7 @@ import { setImmediate } from "node:timers/promises";
 import { showRuns } from "./shown-runs.ts";
 import { timed } from "./refresh-log.ts";
 import { type Agents, type Starts } from "./agents.ts";
+import { shownNames } from "./branches.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
@@ -116,10 +117,10 @@ export function createSnapshots(
   showOverlaps: ShowOverlaps,
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
-  // What Ducky learns about the projects.
+  // What Ducky learns about the projects, and the texts from outside.
   showLearned: (
     visible: DuckyProject[],
-  ) => Pick<Snapshot, "compass" | "garden" | "lessons">,
+  ) => Pick<Snapshot, "compass" | "garden" | "lessons" | "outside">,
   talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
@@ -590,6 +591,7 @@ export function createSnapshots(
     await setImmediate();
     // From the lists that were just read. The page of a project has more than these.
     const starts = projects.starts();
+    const learned = showLearned(visible);
     const heldRead = designsRead.then((shownDesigns) =>
       Promise.all(
         visible.map(async (project) => {
@@ -612,6 +614,7 @@ export function createSnapshots(
               {
                 ...{ completions, designs: shownDesigns, prs: result.prs },
                 ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
+                outside: learned.outside,
               },
             ),
             ...((listed.unread ||
@@ -643,13 +646,16 @@ export function createSnapshots(
         approving: checks.approving(),
         rules: workflows.rules(),
         places: workflows.places(),
+        stacking: workflows.stacking(),
         history: historyOf(workflows.checked(), projects.list()),
       },
-      ...showLearned(visible),
+      ...learned,
+      names: shownNames(stores, visible),
       sameModel: findSameModel(stores, work.assignments),
       limits: limits.get(),
       points: services.limits.status(),
       ways: services.ways?.(),
+      toolNames: stores.toolList.names(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),

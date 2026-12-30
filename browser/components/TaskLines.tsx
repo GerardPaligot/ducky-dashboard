@@ -1,5 +1,7 @@
+import { openedTerminal } from "../../shared/launches.ts";
 import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
 import { Fragment, type ComponentType, type ReactNode } from "react";
+import { remoteName } from "../../shared/branches.ts";
 import {
   assignedTaskIds,
   codeNameAt,
@@ -306,11 +308,13 @@ function AgentsLine({ source, stage, subject }: Props) {
               · {x.provider} {x.prNumber && "· #" + x.prNumber}
             </span>
             <span className={x.status === "failed" ? "failed" : "waiting"}>
-              {x.status === "uncertain"
-                ? `Unconfirmed. Check ${orchestratorNames[x.orchestrator]} before retrying.`
-                : x.status === "started"
-                  ? "Started · Agent unavailable"
-                  : x.status}
+              {x.terminal
+                ? openedTerminal(x.orchestrator)
+                : x.status === "uncertain"
+                  ? `Unconfirmed. Check ${orchestratorNames[x.orchestrator]} before retrying.`
+                  : x.status === "started"
+                    ? "Started · Agent unavailable"
+                    : x.status}
             </span>
           </div>
         );
@@ -358,8 +362,9 @@ function PullsLine(props: Props) {
 }
 
 function PullRow({ pr, ...props }: Props & { pr: PR }) {
-  const { open } = useDucky();
+  const { data, open } = useDucky();
   const { bound, problem, start } = usePullStart(pr, props);
+  const refused = data.names?.find((n) => n.local === pr.branch)?.refused;
   const action = (label: string, profile: "ci-fixer" | "review-fixer") => (
     <button
       className="secondary"
@@ -383,9 +388,15 @@ function PullRow({ pr, ...props }: Props & { pr: PR }) {
         <b>
           <span>#{pr.number}</span> {pr.title}
           <small>
-            {pr.branch} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
+            {remoteName(pr)} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
           </small>
           {unresolvedLabel(pr) && <small>{unresolvedLabel(pr)}</small>}
+          {refused && (
+            <small className="whole">
+              The branch keeps this name, because Ducky refused those of the
+              bot. {refused}
+            </small>
+          )}
         </b>
         {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
       </button>

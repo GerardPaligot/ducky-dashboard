@@ -1,3 +1,4 @@
+import { timed } from "../../server/refresh-log.ts";
 import { z } from "zod";
 import { byKey, quietly, type Late } from "../../server/sources/cache.ts";
 import {
@@ -17,7 +18,9 @@ export function createBranches(
   const branches = byKey(
     (key) => {
       const [repository, branch, commit] = key.split(" ");
-      return fetchBranch(read, repository, branch, commit);
+      return timed("pull requests", () =>
+        fetchBranch(read, repository, branch, commit),
+      );
     },
     60,
     undefined,
@@ -77,14 +80,14 @@ export function createBranches(
   }
   return {
     // After a merge, which can also delete the branch.
-    forgetBranches(repository: string) {
+    outdateBranches(repository: string) {
       const name = repository.toLowerCase();
       const matches = (key: string) =>
         [name + " ", name + ":"].some((start) =>
           key.toLowerCase().startsWith(start),
         );
-      branches.forgetAll(matches);
-      branchLists.forgetAll(matches);
+      branches.outdate(matches);
+      branchLists.outdate(matches);
     },
     readBranchPRs,
     readBranch,

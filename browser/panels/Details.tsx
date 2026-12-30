@@ -12,6 +12,7 @@ import {
 import { client } from "../lib/client.ts";
 import { demoMode, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { CostState } from "../components/TaskCosts.tsx";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentBot, useBotOf } from "../components/BotTag.tsx";
@@ -62,6 +63,8 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
+import { codeOf } from "../../services/index.ts";
+import { remoteName } from "../../shared/branches.ts";
 import { codeNameAt, linksTask } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -92,8 +95,9 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   return (
     <>
       <code>
-        {pr.branch}
+        {remoteName(pr)}
         {pr.baseRefName && " → " + pr.baseRefName}
+        {pr.remote && "\nOn this Mac: " + pr.branch}
       </code>
       {reasons.map((reason) => (
         <div className="line" key={reason}>
@@ -244,11 +248,24 @@ const isTask = (entry: Entry): entry is TaskEntry =>
 type Props = { entry: Entry; linked?: Linked };
 
 function Inspect({ entry: asked, linked }: Props) {
-  const { locate, project, reading } = useDucky();
+  const { locate, project, reading, historyFailed } = useDucky();
   const { data, elsewhere, entry } = locate(asked);
   // The overview has only the short form of it.
   if (reading && entry?.kind === "Workflow" && entry.value.dismissed)
     return <Dialog.Title>Loading workflow…</Dialog.Title>;
+  // Its short form would look like the whole workflow.
+  const isShort =
+    entry?.kind === "Workflow" &&
+    entry.value.dismissed &&
+    !data.tasks.some((t) => t.id === entry.value.taskId && !t.completed);
+  if (historyFailed && (!entry || isShort))
+    return (
+      <>
+        <Dialog.Title>Could not read its history</Dialog.Title>
+        <CostState {...historyFailed} />
+        <ClickNote on={[key(asked)]} />
+      </>
+    );
   // These are on the page of their project.
   if (
     !entry ||
@@ -256,7 +273,8 @@ function Inspect({ entry: asked, linked }: Props) {
     entry.kind === "Lesson" ||
     entry.kind === "Compass" ||
     entry.kind === "Garden" ||
-    entry.kind === "Branch"
+    entry.kind === "Branch" ||
+    entry.kind === "Tool"
   )
     return (
       <>
@@ -293,6 +311,10 @@ function Details({
   const { value: v } = entry;
   // The conversation of a project or of a task does no work to read, send or finish here.
   const chat = entry.kind === "Agent" && !!entry.value.chat;
+  const there =
+    entry.kind === "Agent"
+      ? overview.names?.find((n) => n.local === entry.value.branch)
+      : undefined;
   const talk =
     entry.kind === "Agent" && entry.value.talk
       ? talkSubject(entry.value, overview, data)
@@ -394,6 +416,8 @@ function Details({
               entry.value.stage,
               entry.value.cwd,
               entry.value.branch,
+              there?.remote &&
+                `On ${codeOf(entry.value.branchRepository).name}: ${there.remote}`,
               entry.value.id,
             ]
               .filter(Boolean)

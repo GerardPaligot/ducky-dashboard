@@ -9,7 +9,8 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { approverOf, mergesItself } from "../../shared/workflows-deciders.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
@@ -288,8 +289,8 @@ function PlanCard({
       <details className="plan-prompt">
         <summary>
           <span>See the prompt</span> ·{" "}
-          {orchestratorNames[request.orchestrator]} ·{" "}
-          {providerNames[request.provider]} · planned {ago(createdAt)}
+          {orchestratorNames[request.orchestrator]} · {toolName(request)} ·
+          planned {ago(createdAt)}
         </summary>
         {request.designer && <pre>{request.designer.prompt}</pre>}
         <pre>{request.prompt}</pre>

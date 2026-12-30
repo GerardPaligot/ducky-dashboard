@@ -2,6 +2,7 @@ import { type Findings } from "../../shared/findings.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type MergeMethod } from "../../shared/schema/merges.ts";
+import { type Origin } from "../../shared/schema/outside.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Points } from "../../shared/schema/points.ts";
@@ -145,6 +146,9 @@ export interface TasksReads {
   ): Promise<{ title: string; state: "complete" | "open" } | undefined>;
   // Whether the owner wrote everything that an agent reads there. Never cached.
   wrote(id: string): Promise<boolean>;
+  // Who wrote the task, and its text as it is now. Never cached, because an agent starts on
+  // this answer.
+  origin(id: string): Promise<Origin>;
   // What the lists still say about a task that was just closed.
   settle?(id: string, open: boolean): void;
   // Completes a task that needed no pull request. Only where Ducky can write.
@@ -238,6 +242,26 @@ export type MergeFacts = {
   methods: MergeMethod[];
   deletesBranch: boolean;
 };
+
+export interface Stacks {
+  // Whether the repository has them.
+  has(repository: string): Promise<boolean>;
+  // Whether a push to this branch removes the approvals of its pull request, undefined when
+  // nobody can tell, and whether every commit needs a signature.
+  rules(
+    repository: string,
+    branch: string,
+  ): Promise<{ dismisses?: boolean; signed: boolean }>;
+  // The pull requests of its stack, the lowest first. Empty without a stack.
+  of(
+    repository: string,
+    number: number,
+  ): Promise<{ number: number; open: boolean }[]>;
+  link(repository: string, below: number, above: number): Promise<void>;
+  setBase(repository: string, number: number, base: string): Promise<void>;
+  // Whether the service says that it will never do this, so that nobody tries again.
+  isRefused(error: unknown): boolean;
+}
 
 // Every function rejects when the service did not answer. "fresh" is for a decision that
 // must not rest on an old answer.
@@ -340,6 +364,9 @@ export interface CodeReads {
   whyRefused(
     error: unknown,
   ): { reason: string; moved?: "base" | "head" } | undefined;
+  // Pull requests in one line, each on the branch of the one below. A service without this
+  // group has none. No answer is kept.
+  stacks?: Stacks;
   // After a merge, the next read shows what it changed.
   settleMerge(repository: string, url: string): void;
   // Its lists in the table of the paused answers. The name is stored.

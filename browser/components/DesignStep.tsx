@@ -117,7 +117,8 @@ export function useDesignStep({
           [
             choice.blocked,
             choice.blocked &&
-              `${name}: ${choice.blocked[0].toLowerCase()}${choice.blocked.slice(1)}`,
+              // A reason can begin with the name of its orchestrator.
+              `${name}: ${choice.blocked.replace(/^(It|Reading)/, (word) => word.toLowerCase())}`,
           ],
         ]
       : []) as [applies: unknown, reason?: string][],

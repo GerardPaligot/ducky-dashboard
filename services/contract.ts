@@ -119,10 +119,14 @@ export interface CodeWords {
   };
   // Only the owner merges a change in this folder, because it decides what CI does.
   guarded: string;
+  // The branches that it publishes itself, so no work has their name.
+  published?: string[];
   // Commands of `Service.command` for the prompts of the agents.
   commands: {
     // Prints the account of the owner.
     account: string;
+    // How to open a pull request from this branch, for the middle of a sentence.
+    openFrom(branch: string): string;
     // Prints the name of the default branch.
     defaultBranch(repository: string): string;
     // Prints the last commit of a pull request and whether it has conflicts, and what it

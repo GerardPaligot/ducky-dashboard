@@ -9,6 +9,7 @@ import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
+import { shownName } from "./branches.ts";
 import { chat } from "./chats.ts";
 import { shownCompletion } from "./completions.ts";
 import { shownGoal } from "./goals.ts";
@@ -22,6 +23,7 @@ import { assignment } from "./launch.ts";
 import { compassHead } from "./compass.ts";
 import { shownLessons } from "./lessons.ts";
 import { limits } from "./limits.ts";
+import { shownOutside } from "./outside.ts";
 import { overlaps } from "./overlaps.ts";
 import { plan } from "./plans.ts";
 import {
@@ -106,6 +108,9 @@ export const snapshot = z.object({
   sameModel: z.array(z.object({ botId: z.uuid(), as: z.uuid() })).optional(),
   // Only the overview has them.
   limits: limits.optional(),
+  // The texts from outside that the owner confirmed, and what waits for that. Only the
+  // overview has them.
+  outside: shownOutside.optional(),
   // Only the overview has them. Absent until the first comparison.
   overlaps: overlaps.optional(),
   plans: z
@@ -116,6 +121,8 @@ export const snapshot = z.object({
       list: z.array(plan),
     })
     .optional(),
+  // The branches with another name on the code service, or whose names were refused.
+  names: z.array(shownName).optional(),
   projects: z.array(linkedProject).optional(),
   prs: z.array(pr),
   // When the pull requests of a project were read. Only when this is long ago, because
@@ -158,6 +165,8 @@ export const snapshot = z.object({
   // How Ducky asks each service that can have a launcher, by its folder. Only the overview has
   // them.
   ways: z.record(text, way).optional(),
+  // The names of the tools, by orchestrator and by ID. Only the overview has them.
+  toolNames: z.record(text, z.record(text, text)).optional(),
   // Those that the owner saved, and those of the tasks. Only the overview has them.
   workflows: shownWorkflows.optional(),
 });

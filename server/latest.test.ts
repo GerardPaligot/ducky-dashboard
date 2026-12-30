@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
+import { createContext } from "./context.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { fixture, serve } from "./worktrees.fixture.ts";
@@ -75,4 +76,15 @@ test("No time of a service is later than now", () => {
     changedAt: new Date(Date.now() + 1000).toISOString(),
   };
   assert.equal(latest.tasks([next])[0].title, "Next");
+});
+
+test("Ducky's own reads learn the end of a pull request", async (t) => {
+  const ducky = createContext({
+    ...fakeServices,
+    readOpenPR: async () => undefined,
+  });
+  t.after(() => ducky.close());
+  assert.equal(ducky.latest.pulls([pr]).length, 1);
+  await ducky.services.readOpenPR("example/app", 7);
+  assert.deepEqual(ducky.latest.pulls([pr]), []);
 });

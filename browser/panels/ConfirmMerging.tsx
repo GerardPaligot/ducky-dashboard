@@ -5,6 +5,7 @@ import { useKept } from "../lib/forms.ts";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
 import { answererOf, chiefOf } from "../../shared/blocked.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { PublicRisk } from "../components/PublicRisk.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
@@ -15,7 +16,7 @@ type Props = { project: DuckyProject };
 function ConfirmMerging({ project }: Props) {
   const { name, sourceId } = project;
   const { close, data, finish } = useDucky();
-  const [answers, setAnswers] = useKept("answers", true);
+  const [answers, setAnswers] = useKept("answers", false);
   // Without a Chief of Staff, nobody could answer.
   const offers =
     !!chiefOf(data.bots, sourceId) &&
@@ -44,6 +45,7 @@ function ConfirmMerging({ project }: Props) {
         <li>Ducky starts an agent that failed again, once and without you.</li>
         <li>It does not fit a project where a merge also deploys.</li>
         <li>It does not fit a repository that belongs to a company.</li>
+        <PublicRisk project={project} />
       </ul>
       {offers && (
         <label className="merge-answers">

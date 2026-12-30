@@ -8,7 +8,8 @@ import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId, provider } from "./tools.ts";
 
-const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/);
+// An ID can name a place too, such as "ollama/model:latest".
+const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._:\/@+\[\]-]{0,127}$/);
 
 export const launchModels = z.array(
   z.object({
@@ -52,10 +53,11 @@ const launchFields = {
 export const instructionLimit = { project: 4096, global: 8192 };
 
 // One with a task that only Ducky has holds its text too, with a quote before each line. A
-// text of only empty lines is three times as long there.
+// text of only empty lines is three times as long there. `opens` is for an agent that opens its
+// pull request itself, and also gets the rules for the name of its branch.
 // `chat` has room for the longest instructions and the longest question.
 export const promptLimit = {
-  ...{ project: 9216, global: 10_240 },
+  ...{ project: 9216, opens: 11_264, global: 10_240 },
   ...{ chat: 18_432, written: 22_016 },
 };
 
@@ -214,6 +216,13 @@ export const assignment = z.object({
   listed: z.boolean().optional(),
   // The code service showed no conflict after this fix, so a later conflict is a new one.
   done: z.boolean().optional(),
+  // Its agent waits inside its turn for an answer or a permission.
+  waitsForYou: z.literal(true).optional(),
+  // Its agent ended its turn, and nobody asked it more yet.
+  rests: z.literal(true).optional(),
+  // When the last of these two ended. The owner can write in the tool, which leaves no
+  // launch.
+  answeredAt: z.iso.datetime().optional(),
   // Set when Ducky started it from a plan, without a click.
   planned: z.boolean().optional(),
   // When the owner planned it, for one that is no step of a plan with several.
@@ -247,6 +256,8 @@ export const assignment = z.object({
   kinds: z.literal(true).optional(),
   // The parts that its agent was asked to review, only for an Architect.
   parts: z.array(part).optional(),
+  // Its agent opened in a terminal, so nobody can read its answer. An older release drops it.
+  terminal: z.literal(true).optional(),
   // Only for a conversation of a project: the hash of what the owner wrote, so that the same
   // words never arrive twice.
   said: text.optional(),

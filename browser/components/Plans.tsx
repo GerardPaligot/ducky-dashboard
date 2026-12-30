@@ -10,7 +10,8 @@ import { profileOf } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
 import { firstLimits, runningName } from "../../shared/limits.ts";
 import { planLabel } from "../../shared/plans.ts";
 import { taskLabel, hasCode } from "../../shared/tasks.ts";
@@ -387,7 +388,7 @@ export function PlanDetails({ plan }: { plan: Plan }) {
     ["Bot", data.bots?.find((b) => b.id === request.bot?.id)?.name],
     ["Work", profileOf(request.profile).use],
     ["Orchestrator", orchestratorNames[request.orchestrator]],
-    ["Provider", providerNames[request.provider]],
+    ["Provider", toolName(request)],
     ["Model", request.model ?? "Default"],
     ["Reasoning", request.reasoning ?? "Default"],
     ["Planned", age(plan.createdAt)],

@@ -26,6 +26,7 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { Goal } from "./Goal.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
+import { OutsideLabel } from "./Outside.tsx";
 import { OwnCorrections } from "./OwnCorrections.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
@@ -293,21 +294,24 @@ export function TaskScreen({
 }
 
 // What stands above the screen of a task.
-export const TaskHead = ({ label, task }: { label: string; task: Task }) => (
-  <>
-    <p className="label">{label}</p>
-    <Dialog.Title>{task.title}</Dialog.Title>
-    <div className="task-facts">
-      <span>
-        {task.completed ? "Completed" : "Open"}
-        {task.due && " · Due " + task.due}
-        {task.author && " · Opened by " + task.author}
-      </span>
-      {!demoMode && task.url.startsWith("https://") && (
-        <a href={task.url} target="_blank" rel="noreferrer">
-          Open {tasksOf(task.id).name} <ArrowUpRight />
-        </a>
-      )}
-    </div>
-  </>
-);
+export function TaskHead({ label, task }: { label: string; task: Task }) {
+  return (
+    <>
+      <p className="label">{label}</p>
+      <Dialog.Title>{task.title}</Dialog.Title>
+      <div className="task-facts">
+        <span>
+          {task.completed ? "Completed" : "Open"}
+          {task.due && " · Due " + task.due}
+          {task.author && " · "}
+          <OutsideLabel task={task} />
+        </span>
+        {!demoMode && task.url.startsWith("https://") && (
+          <a href={task.url} target="_blank" rel="noreferrer">
+            Open {tasksOf(task.id).name} <ArrowUpRight />
+          </a>
+        )}
+      </div>
+    </>
+  );
+}

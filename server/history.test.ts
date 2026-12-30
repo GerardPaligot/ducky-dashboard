@@ -51,3 +51,21 @@ test("The history has everything that left the overview, with the reports", asyn
     );
   }
 });
+
+test("A design is in the history before the first refresh ends", async (t) => {
+  const at = folder("history");
+  const world = historyWorld(at, memory);
+  const answer = historyReads();
+  const ducky = createContext({
+    ...fakeServices,
+    ...createSources((command, args, heard) =>
+      Promise.resolve(answer(command, args, heard)),
+    ),
+    ...{ dbPath: world.dbPath, home: at },
+    orchestrators: [world.tool(async () => {})],
+  });
+  t.after(() => ducky.close());
+  const [design] = ducky.designs.latest();
+  const found = await ducky.historyOf(design.taskId);
+  assert.ok(found.designs.some((d) => d.id === design.id));
+});

@@ -6,6 +6,7 @@ import {
 
 export const known: Record<OrchestratorId, Record<Provider, Account[]>> = {
   paseo: {
+    sample: [{ id: "sample", name: "Sample", usable: true }],
     codex: [{ id: "codex", name: "Codex", usable: true }],
     claude: [
       { id: "claude", name: "Claude", usable: true },
@@ -14,6 +15,13 @@ export const known: Record<OrchestratorId, Record<Provider, Account[]>> = {
     ],
   },
   orca: {
+    // Orca does not list the accounts of this one.
+    sample: [
+      {
+        ...{ id: "active", name: "Active account" },
+        ...{ usable: true, unlisted: true },
+      },
+    ],
     codex: [{ id: "system", name: "System default", usable: true }],
     claude: [
       {

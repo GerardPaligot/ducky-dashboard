@@ -27,7 +27,7 @@ import {
   type Places,
 } from "../shared/team.ts";
 import { setMerger } from "./final.fixture.ts";
-import { type Orchestrator } from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
 import {
   automatic,
   lead,
@@ -228,7 +228,7 @@ export async function refused(
   assert.deepEqual(shown(await w.read()), before);
 }
 
-export const paseo = (w: World): Orchestrator =>
+export const paseo = (w: World): ToolReads =>
   w.services.orchestrators.find((o) => o.id === "paseo")!;
 
 // Two requests get past their first checks before one of them is saved.

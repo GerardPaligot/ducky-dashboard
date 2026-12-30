@@ -44,7 +44,9 @@ await proveDemo(async (demo) => {
       ["security-reviewer", "Review the security on a pull request"],
     ].map(([use, text]) => `${text} ${profileOf(use).description}`),
   );
-  assert(await dialog.getByLabel("Post the review on GitHub").isChecked());
+  const allowed = dialog.getByLabel("Post the review on GitHub");
+  assert.equal(await allowed.isChecked(), false);
+  await allowed.check();
   await views("form", dialog, uses);
   await button("Create bot").focus();
   await page.keyboard.press("Enter");

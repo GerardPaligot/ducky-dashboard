@@ -13,6 +13,8 @@ const account = z.object({
   usable: z.boolean(),
   // True when Ducky could not check it. It may belong to another provider.
   unread: z.boolean().optional(),
+  // Its tool does not list its accounts, so this is the active one. Its ID is "active".
+  unlisted: z.literal(true).optional(),
 });
 
 export type Account = z.infer<typeof account>;

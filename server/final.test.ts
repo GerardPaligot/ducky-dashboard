@@ -876,7 +876,7 @@ test("Two pull requests of a repository are never merged together", async (t) =>
   let begun = 0;
   const mergeOne = () =>
     mergeChecked(
-      w.services,
+      { ...w.services, whyClick: async () => undefined },
       stores.merges,
       url,
       { ...check, events: [] },

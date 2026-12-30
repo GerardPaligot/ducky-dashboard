@@ -68,7 +68,7 @@ test("The longest cleanup fits with usual instructions, and the job to look with
     }),
     long(1500),
   );
-  assert.ok(length <= promptLimit.project, String(length));
+  assert.ok(length <= promptLimit.opens, String(length));
   const look = promptOf(
     undefined,
     long(instructionLimit.project),

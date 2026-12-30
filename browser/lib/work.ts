@@ -28,7 +28,7 @@ import {
   repairOf,
 } from "../../shared/health.ts";
 import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
-import { lessonItem, needsDecision } from "../../shared/lessons.ts";
+import { lessonItem } from "../../shared/lessons.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -60,7 +60,9 @@ import { gardenItem } from "../../shared/garden.ts";
 import { clickOn } from "./clicks.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
-import { lessonEntry, lessonNeed } from "./lessonsWork.ts";
+import { lessonQueue } from "./lessonsWork.ts";
+import { toolQueue, type MissingTool } from "./missingTools.ts";
+import { confirmLabel, outsideNeeds, waitsForText } from "./outside.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
   type DuckyProject,
@@ -155,7 +157,11 @@ export function byProgress(agents: Agent[]) {
   };
 }
 
-export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
+export type TaskState =
+  | { kind: "ready" }
+  // From outside, and the owner did not confirm its text.
+  | { kind: "text" }
+  | { kind: "blocked"; count: number };
 
 // The tasks that an agent is working on, or may be. One that waits for an
 // answer counts, and so does a launch that is not confirmed, a workflow that goes
@@ -217,12 +223,12 @@ export function taskState(
   if (busy.has(task.id) || taskPRs(task.id, data).length) return;
   // A linked pull request that is not in the list may be open.
   if (task.prUrls?.length) return;
-  return { kind: "ready" };
+  return { kind: waitsForText(task, data) ? "text" : "ready" };
 }
 
 export const stateLabel = (state: TaskState) =>
-  state.kind === "ready"
-    ? "Ready"
+  state.kind !== "blocked"
+    ? { ready: "Ready", text: confirmLabel }[state.kind]
     : `Blocked by ${state.count} ${state.count === 1 ? "task" : "tasks"}`;
 
 export const fixOf = (pr: PR, data: Snapshot) =>
@@ -249,15 +255,6 @@ export const runOf = (taskId: string, { workflows }: Snapshot) =>
     .filter((r) => r.taskId === taskId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
 
-// The open pull requests of a task, and the one of its workflow, which stays after its merge.
-export const pullUrls = (taskId: string, view: Snapshot, overview: Snapshot) =>
-  [...taskPRs(taskId, view), runOf(taskId, overview)?.pull]
-    .flatMap((pull) => pull?.url ?? [])
-    .filter(
-      (url, i, all) =>
-        all.findIndex((u) => u.toLowerCase() === url.toLowerCase()) === i,
-    );
-
 export const designOf = (taskId: string, { designs }: Snapshot) =>
   designs?.find((d) => d.taskId === taskId);
 
@@ -273,7 +270,7 @@ const holdsReview = ({ dismissed, local, state }: ShownRun) =>
 
 // The workflows that need the owner: those that ended, those where a blocked agent needs
 // an answer, those that hold a review in Ducky, and those whose project is not found.
-const urgentRuns = (data: Snapshot) =>
+export const urgentRuns = (data: Snapshot) =>
   (data.workflows?.runs ?? []).filter(
     (run) =>
       (needsLook(run) ||
@@ -378,6 +375,11 @@ export function withWorkflow(
     const { by, sourceId } = request;
     const others = known.approving?.filter((a) => a.sourceId !== sourceId);
     return { ...known, approving: [...(others ?? []), { by, sourceId }] };
+  }
+  if (request.type === "stacking") {
+    const { on, sourceId } = request;
+    const others = known.stacking?.filter((s) => s.sourceId !== sourceId) ?? [];
+    return { ...known, stacking: on ? [...others, { sourceId }] : others };
   }
   return {
     ...known,
@@ -540,7 +542,7 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
     tone:
       conflicts ||
       ignored ||
-      state?.kind === "blocked" ||
+      (state && state.kind !== "ready") ||
       drawn?.tone === "waiting" ||
       drawn?.tone === "failed" ||
       at?.tone === "waiting" ||
@@ -569,7 +571,8 @@ export type Entry =
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
-  | { kind: "Branch"; value: Health & { id: string; title: string } };
+  | { kind: "Branch"; value: Health & { id: string; title: string } }
+  | { kind: "Tool"; value: MissingTool };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -827,6 +830,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Garden"
   )
     return projects.find((p) => p.id === e.value.projectId);
+  // Several projects can wait for the same one.
+  if (e.kind === "Tool") return;
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
   const byWorkspace =
@@ -858,7 +863,8 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
     e.kind === "Garden" ||
-    e.kind === "Branch"
+    e.kind === "Branch" ||
+    e.kind === "Tool"
   )
     return records;
   if (e.kind === "Agent") {
@@ -929,7 +935,7 @@ export const queue = (page: Snapshot, overview = page) =>
 export function splitQueue(page: Snapshot, overview = page) {
   const [own] = (page !== overview && page.held) || [];
   const data = own ? projectView(own.projectId, overview) : page;
-  const items = redBranches(data, overview);
+  const items = [...redBranches(data, overview), ...toolQueue(data)];
   for (const plan of data.plans?.list ?? []) {
     if (plan.state.kind === "waiting") continue;
     const { tone, label } = planStatus(plan, false);
@@ -944,13 +950,8 @@ export function splitQueue(page: Snapshot, overview = page) {
         reason: need.reason,
       });
   }
-  for (const lesson of (data.lessons?.list ?? []).filter(needsDecision))
-    items.push({
-      entry: lessonEntry(lesson),
-      tone: "waiting",
-      reason: lessonNeed(lesson)!.reason,
-    });
-  items.push(...compassQueue(data), ...gardenQueue(data));
+  items.push(...lessonQueue(data), ...compassQueue(data), ...gardenQueue(data));
+  items.push(...outsideNeeds(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   const ended = (data.completions ?? []).filter((c) => !hasEnded(c));

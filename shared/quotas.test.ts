@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { overQuota, quotaNote, quotaOf } from "./quotas.ts";
+import { isAbout, overQuota, quotaNote, quotaOf, windowsOf } from "./quotas.ts";
 import { type Quota, type QuotaWindow } from "./schema/quotas.ts";
 
 const now = Date.parse("2026-05-01T12:00:00.000Z");
@@ -71,6 +71,66 @@ test("The reason names the tool, never the account", () => {
   const note = quotaNote(ref, session(92.7));
   assert.equal(
     note,
-    "The Claude Code account in Orca used 92% of its limit for the session.",
+    "The Claude account in Orca used 92% of its limit for the session.",
+  );
+});
+
+const week = (used: number): QuotaWindow => ({
+  ...{ kind: "week", used, resetsAt: at(now + day) },
+});
+const over = (quota: Quota, model?: string) =>
+  overQuota(quota, 90, now, model)?.group;
+
+test("A group is about a model that has all the words of one of its parts", () => {
+  for (const [name, model, isIt] of [
+    ["Fable", "claude-fable-5-2", true],
+    ["Fable", "fable", true],
+    ["Fable", "claude-opus-5-5", false],
+    ["Claude and GPT models", "claude-opus-5-5", true],
+    ["Claude and GPT models", "gpt-5.6-sol", true],
+    ["Claude, GPT & Other", "other-2", true],
+    ["GPT-5.3-Codex-Spark", "gpt-5.6-sol", false],
+    ["GPT-5.3-Codex-Spark", "gpt-5.3-codex-spark", true],
+    // Nothing that names a model.
+    ["Models", "gpt-5.6-sol", false],
+    ["5h", "gpt-5h", false],
+  ] as const)
+    assert.equal(isAbout(name, model), isIt, name + " · " + model);
+});
+
+test("The limit of a model holds back its starts, and one whose model nobody knows", () => {
+  const one = {
+    ...quota(session(3), week(10)),
+    groups: [{ name: "Fable", windows: [week(100)] }],
+  };
+  assert.equal(over(one, "claude-fable-5-2"), "Fable");
+  assert.equal(over(one), "Fable");
+  assert.equal(over(one, "claude-opus-5-5"), undefined);
+  // The one of the account always counts.
+  const full = { ...one, windows: [week(95)] };
+  assert.equal(overQuota(full, 90, now, "claude-opus-5-5")?.used, 95);
+});
+
+test("With only the limits of groups, the most used one counts for a model of none", () => {
+  const one = {
+    ...quota(),
+    groups: [
+      { name: "Gemini models", windows: [week(100)] },
+      { name: "Claude and GPT models", windows: [week(20)] },
+    ],
+  };
+  assert.equal(over(one, "claude-opus-5-5"), undefined);
+  assert.equal(over(one, "gemini-4-pro"), "Gemini models");
+  assert.equal(over(one, "sample-1"), "Gemini models");
+  assert.deepEqual(
+    windowsOf(one, "claude-opus-5-5").map((w) => w.group),
+    ["Claude and GPT models"],
+  );
+});
+
+test("A reason names the group of models, but only for a limit of a group", () => {
+  assert.equal(
+    quotaNote(quota(), { ...week(93), group: "Fable" }),
+    "The Claude account in Orca used 93% of its limit for the week (Fable).",
   );
 });

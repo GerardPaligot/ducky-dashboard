@@ -6,3 +6,13 @@ export class Refusal extends Error {
     this.status = status;
   }
 }
+
+// Thrown while no agent has received anything, so the request may be sent again.
+// `temporary` when the same request can work later without a change.
+export class NotStarted extends Refusal {
+  readonly temporary: boolean;
+  constructor(message = "", temporary = false) {
+    super(409, message);
+    this.temporary = temporary;
+  }
+}

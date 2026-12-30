@@ -160,7 +160,7 @@ test("The 14 days of a step start again each time a step of its plan is over", a
   await l.finish(1);
   l.w.pass(10 * day);
   await l.look();
-  assert.equal(await l.states(), "1 done, 2 working, 3 waiting, 4 waiting");
+  assert.equal(await l.states(), "1 done, 2 held, 3 waiting, 4 waiting");
   const [alone] = (await l.w.read()).plans!.list;
   assert.deepEqual(alone.state, {
     ...{ kind: "stopped", reason: "14 days have passed." },
@@ -221,10 +221,10 @@ test("A plan from before the update gets its 14 days once", async (t) => {
   await l.look();
   l.w.pass(10 * day);
   await l.look();
-  assert.equal(await l.states(), "1 done, 2 working, 3 waiting");
+  assert.equal(await l.states(), "1 done, 2 held, 3 waiting");
   l.w.pass(5 * day);
   await l.look();
-  assert.equal(await l.states(), "1 done, 2 working, 3 stopped");
+  assert.equal(await l.states(), "1 done, 2 held, 3 stopped");
 });
 
 test("The 14 days that started again stay in a new version", async (t) => {
@@ -232,7 +232,7 @@ test("The 14 days that started again stay in a new version", async (t) => {
   await l.run([step(1), step(2), step(3, { after: after("step-1") })]);
   l.w.pass(15 * day);
   await l.look();
-  assert.equal(await l.states(), "1 working, 2 working, 3 stopped");
+  assert.equal(await l.states(), "1 held, 2 held, 3 stopped");
   // A new version keeps a step that the owner tried again.
   await solve(l, "retry", 3);
   l.w.pass(10 * day);
@@ -241,7 +241,7 @@ test("The 14 days that started again stay in a new version", async (t) => {
   accepted(await l.approve());
   l.w.pass(10 * day);
   await l.look();
-  assert.equal(await l.states(), "1 working, 2 done, 3 waiting, 4 waiting");
+  assert.equal(await l.states(), "1 held, 2 done, 3 waiting, 4 waiting");
 });
 
 test("A check that changes nothing does not write the plans again", async (t) => {

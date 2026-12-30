@@ -7,6 +7,7 @@ import { createGate } from "../server/sources/gate.ts";
 import { createPace } from "../server/sources/pace.ts";
 import { type CodeReads, type TasksReads } from "../server/sources/roles.ts";
 import { type Read } from "../server/sources/run.ts";
+import { fromOutside } from "../shared/outside.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { pr } from "../shared/schema/pulls.ts";
 import { task, taskId, taskSource } from "../shared/schema/tasks.ts";
@@ -167,6 +168,22 @@ for (const words of taskServices()) {
     await assert.rejects(tasks.check(home));
   });
 
+  test(`${name} says who wrote a task, from an answer of now`, async () => {
+    const { home, id, missing } = given();
+    const { state, tasks } = readsOf();
+    const origin = await tasks.origin(id);
+    // Only invited people can write there, so nobody has to be asked.
+    if (origin === "inside") return;
+    assert.ok(!fromOutside(origin));
+    assert.equal(origin.digest, (await tasks.detail(id, home)).digest);
+    const before = state.asked.length;
+    await tasks.origin(id);
+    assert.ok(state.asked.length > before);
+    await assert.rejects(tasks.origin(missing));
+    state.down = true;
+    await assert.rejects(tasks.origin(id));
+  });
+
   test(`${name} never gives an empty list instead of a failure`, async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     const { home, id } = given();
@@ -231,6 +248,8 @@ for (const words of codeServices()) {
     assert.deepEqual(words.pull.references(`Look at ${url}.`), [url]);
     assert.ok(words.pull.isIn(`Look at ${url}.`));
     assert.ok(!words.pull.isIn("Look at nothing."));
+    // Its pull request comes from the branch that was pushed, whatever its name is here.
+    assert.ok(words.commands.openFrom("fix/total").includes(" fix/total"));
   });
 
   test(`${name} gives the pull requests of a repository`, async () => {
@@ -297,8 +316,9 @@ for (const words of codeServices()) {
     const url = words.pull.url(repository, number);
     state.asked.length = 0;
     await code.mergePull(repository, number, facts.methods[0], head);
-    assert.equal(state.asked.length, 1);
-    assert.ok(state.asked[0].includes(head));
+    // It can first ask what else is in the way.
+    const sent = state.asked.filter((args) => args.includes(head));
+    assert.deepEqual(sent, state.asked.slice(-1));
     assert.ok(!code.isMerged(url));
     code.settleMerge(repository, url);
     assert.ok(code.isMerged(url));
@@ -359,6 +379,17 @@ for (const { folder, id, name } of agentServices()) {
     const [agent] = agents;
     assert.deepEqual([agent.id, agent.path], [agentId, root]);
     assert.ok(["done", "idle"].includes(agent.status));
+  });
+
+  test(`${name} lists a tool that Ducky never heard of, or fails`, async () => {
+    const { create, run } = given();
+    assert.deepEqual(await create(run).tools(), [
+      { id: "sample", name: "Sample" },
+    ]);
+    const tool = create(async () => {
+      throw silent();
+    });
+    await assert.rejects(tool.tools());
   });
 
   test(`${name} is absent without its command, and never empty when it is silent`, async () => {

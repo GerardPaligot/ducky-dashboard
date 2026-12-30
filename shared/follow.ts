@@ -12,7 +12,7 @@ import {
   type ReviewersEdit,
   type WorkEdit,
 } from "./edits.ts";
-import { answererOf, choiceOf } from "./blocked.ts";
+import { answererOf, choiceOf, withoutFirst } from "./blocked.ts";
 import { mergingOf } from "./final.ts";
 import { placeDifferences, reviewPlaceOf } from "./local.ts";
 import { limitsOf, reviewersName } from "./limits.ts";
@@ -32,7 +32,8 @@ import {
   type TeamLink,
   type TeamRequest,
 } from "./schema/team.ts";
-import { orchestratorNames, providerNames } from "./schema/tools.ts";
+import { orchestratorNames } from "./schema/tools.ts";
+import { toolName } from "./tool-names.ts";
 import {
   author,
   type TriggerId,
@@ -160,11 +161,7 @@ export function botDifferences(a: Bot, b: Bot, stays = false): Difference[] {
       orchestratorNames[from.orchestrator],
       orchestratorNames[to.orchestrator],
     ),
-    ...only(
-      "Provider",
-      providerNames[from.provider],
-      providerNames[to.provider],
-    ),
+    ...only("Provider", toolName(from), toolName(to)),
     // Its ID says nothing to the owner, and only `/api/accounts` gives its name.
     ...text("Account", from.account, to.account),
     ...only("Model", from.model ?? "Default", to.model ?? "Default"),
@@ -325,7 +322,7 @@ function sync(
 ): Places {
   const { sourceId, ownWorkflow } = link;
   const team = teamAt(teamId, places);
-  let next = places;
+  let next = withoutFirst(places, sourceId);
   for (const { as, from, id } of link.bots) {
     if (team.bots.some((b) => b.id === from) || as) continue;
     const own = botsOf(next.bots, sourceId).find((b) => b.id === id);
@@ -674,7 +671,8 @@ function seenOf(before: Places, after: Places, sources: string[]) {
       teamAt(id, before),
       linkOf(before, id) ?? null,
       mergingOf(before.workflows?.merging, id).by,
-      choiceOf(before.workflows?.answering, id) ?? null,
+      // The form can be older than the project, and then it knows no first choice.
+      choiceOf(withoutFirst(before, id).workflows?.answering, id) ?? null,
       approverOf(id, before).by,
     ]),
     // The words of a reason can change.

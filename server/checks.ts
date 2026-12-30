@@ -9,6 +9,9 @@ import { createSizes } from "./sizes.ts";
 // A check reads every worktree, so a page that only asks starts one this rarely.
 const pause = 30 * 60_000;
 
+// A check runs hundreds of Git commands, which would slow the answer after a merge.
+export const afterAnswer = 2000;
+
 const unchecked =
   "Ducky could not check the worktrees yet. Open Worktrees to see why.";
 
@@ -40,6 +43,8 @@ export function createWorktreeCheck(
   // them.
   const reading = new Set<Set<string>>();
   let closed = false;
+  // The start of a check that is put off.
+  let putOff: NodeJS.Timeout | undefined;
 
   const follow = ({ worktrees }: WorktreeList, sourceId?: string) =>
     sizes.follow(
@@ -145,14 +150,25 @@ export function createWorktreeCheck(
     known(): WorktreeCheck {
       if (now() - startedAt >= pause) readLater();
       return {
-        ...{ list, checking: !!(running ?? next), sizes: sizes.read() },
+        ...{
+          list,
+          checking: !!(running ?? next ?? putOff),
+          sizes: sizes.read(),
+        },
         ...(!list && failed && { problem: unchecked }),
       };
     },
-    // What was read before is not true any more.
-    changed() {
+    // What was read before is not true any more. The check can start a little later.
+    changed(later = 0) {
       changes++;
-      readLater();
+      clearTimeout(putOff);
+      putOff = undefined;
+      if (!later) return readLater();
+      putOff = setTimeout(() => {
+        putOff = undefined;
+        readLater();
+      }, later);
+      putOff.unref();
     },
     forget(id: string) {
       for (const removed of reading) removed.add(id);
@@ -173,6 +189,7 @@ export function createWorktreeCheck(
     sizeOf: sizes.of,
     close() {
       closed = true;
+      clearTimeout(putOff);
       sizes.follow([]);
     },
   };

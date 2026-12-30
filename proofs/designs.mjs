@@ -108,7 +108,7 @@ await proveDemo(async (demo) => {
   ]);
   await dialog
     .getByText(
-      "Ducky adds only what is marked in the prompts: the name of the file of the design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task and whether the worktree of a reviewer is new or shared.",
+      "Ducky adds only what is marked in the prompts: the name of the file of the design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task, the key for the name of the branch, the name of the branch on the code service and whether the worktree of a reviewer is new or shared.",
     )
     .waitFor();
   const marks = dialog.getByRole("tabpanel").locator("mark");

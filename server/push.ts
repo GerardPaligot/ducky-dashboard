@@ -67,6 +67,7 @@ const agentAlerts: ActivityKind[] = [
   "roadmap-attention",
   "roadmap-proposed",
   "task-completed",
+  "tool-missing",
   "workflow-asks",
   "workflow-merged",
   "workflow-ready",

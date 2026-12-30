@@ -103,9 +103,9 @@ await proveDemo(async (demo) => {
     "It asks you only when the task itself has to change",
   ])
     await dialog.getByText(risk).waitFor();
-  // The answers to blocked agents come with it, unless the owner says no.
+  // The answers to blocked agents come with it only if the owner says so.
   const answers = dialog.getByLabel("Let it also answer a blocked agent");
-  assert(await answers.isChecked());
+  assert.equal(await answers.isChecked(), false);
   await views("confirm");
   await button("Cancel").focus();
   await keyboard.press("Enter");
@@ -113,6 +113,8 @@ await proveDemo(async (demo) => {
   await merges.is("You");
   assert(await focused(merges.value(chief)));
   await chooseLead();
+  await answers.focus();
+  await keyboard.press("Space");
   await confirm.focus();
   await keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });

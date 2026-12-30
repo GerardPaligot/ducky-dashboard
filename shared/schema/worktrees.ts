@@ -54,6 +54,8 @@ export const worktree = z.object({
   main: z.boolean(),
   // Absent when no branch is checked out.
   branch: text.optional(),
+  // The name of its branch on the code service, when that is another one.
+  remote: text.optional(),
   head,
   group: worktreeGroup,
   // The owner keeps it, whatever its group is. Ducky then refuses to remove it, unless

@@ -3,6 +3,7 @@
 import { blockLaunches } from "./blocked.ts";
 import { isOpen } from "./designs.ts";
 import { checkLaunches, historyOf, lastCheck, toTryOf } from "./final.ts";
+import { launchBranch } from "./launch.ts";
 import { repositoryOf } from "./links.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type ShownDesign } from "./schema/designs.ts";
@@ -15,6 +16,8 @@ import { type ShownRun } from "./schema/workflows.ts";
 import { agentsOf } from "./workflows-runs.ts";
 
 const agentOf = (a: Assignment) => a.agentId ?? a.existingAgentId;
+// The launch of a branch that has the name that Ducky gave it, without a number.
+const branchLaunch = (branch: string) => branch.slice(launchBranch("").length);
 
 // What tells which work is still open, in a whole snapshot.
 function facts(data: Snapshot) {
@@ -214,13 +217,23 @@ const shortPaths = (agent: Agent): Agent => ({
     agent.cwd === agent.workspace?.id && { cwd: "" }),
 });
 
-// The paths that `forOverview` shortened, as the server has them. The page calls it on
+// The paths and names that `forOverview` shortened, as the server has them. The page calls it on
 // each answer, before anything reads it.
 export function withPaths(data: Snapshot): Snapshot {
   const workspaceOf = workspaces(data);
+  const moved = new Map(
+    data.agents.flatMap(({ branch, remote }) =>
+      branch && remote
+        ? [[branch, { launch: branchLaunch(branch), local: branch, remote }]]
+        : [],
+    ),
+  );
   return {
     ...data,
-    agents: data.agents.map((agent) => {
+    ...(moved.size && {
+      names: [...(data.names ?? []), ...moved.values()],
+    }),
+    agents: data.agents.map(({ remote: _, ...agent }) => {
       const cwd = agent.cwd === "" ? (agent.workspace?.id ?? "") : agent.cwd;
       return {
         ...agent,
@@ -239,7 +252,20 @@ export function withPaths(data: Snapshot): Snapshot {
 // The overview, or the page of a project, as a page gets it.
 export function forOverview(data: Snapshot): Snapshot {
   const found = facts(data);
-  const { assignments: _, workflows, designs, ...others } = data;
+  const { assignments: _, workflows, designs, names, ...others } = data;
+  // Only a branch on screen shows its other name. It also keeps no launch for itself.
+  const pulls = new Set(data.prs.map((pr) => pr.branch));
+  const branches = new Set([...pulls, ...data.agents.map((a) => a.branch)]);
+  const shown = names?.filter((n) => branches.has(n.local));
+  // Without a pull request, the name goes with its agent, which is shorter. The branch
+  // says which launch it is, and `withPaths` puts the name back in the list.
+  const moved = new Map(
+    shown?.flatMap((n) =>
+      n.remote && !pulls.has(n.local) && n.local === launchBranch(n.launch)
+        ? [[n.local, n.remote]]
+        : [],
+    ),
+  );
   const talks = new Set(data.agents.flatMap((a) => a.talk ?? []));
   const runs = workflows?.runs ?? [];
   const staying = new Set(
@@ -249,7 +275,6 @@ export function forOverview(data: Snapshot): Snapshot {
   // Without the run of its builder, a design would offer the steps to the code again.
   for (const design of keptDesigns ?? []) staying.add(design.builder.requestId);
   const whole: ShownRun[] = [];
-  const short: ShownRun[] = [];
   const shownRuns = runs.flatMap((run) => {
     if (!staying.has(run.id)) return [];
     if (!run.dismissed || found.openTasks.has(run.taskId ?? "")) {
@@ -257,9 +282,7 @@ export function forOverview(data: Snapshot): Snapshot {
       whole.push(open);
       return [open];
     }
-    const form = shortForm(run, found);
-    short.push(form);
-    return [form];
+    return [shortForm(run, found)];
   });
   // Their texts are only shown in the results of a project.
   const history = workflows?.history?.map((h) => ({ ...h, last: [] }));
@@ -272,7 +295,13 @@ export function forOverview(data: Snapshot): Snapshot {
     );
   return {
     ...others,
-    agents: data.agents.map(shortPaths),
+    ...(shown && { names: shown.filter((n) => !moved.has(n.local)) }),
+    agents: data.agents.map((agent) => {
+      // Once for each branch.
+      const remote = moved.get(agent.branch ?? "");
+      moved.delete(agent.branch ?? "");
+      return { ...shortPaths(agent), remote };
+    }),
     ...(launches && { assignments: launches }),
     ...(keptDesigns && { designs: keptDesigns }),
     ...(workflows && {

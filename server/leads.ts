@@ -5,6 +5,7 @@ import { leadJob, talkOf } from "../shared/chat.ts";
 import { completionOf, describeCompletion } from "../shared/completions.ts";
 import { linksTask, repositoryOf, taskIds } from "../shared/links.ts";
 import { limitsOf } from "../shared/limits.ts";
+import { stateOf } from "../shared/outside.ts";
 import { conditionLabel } from "../shared/plans.ts";
 import { isOver, needsOwner, stepLabel, stepUses } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -43,6 +44,8 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { notEarlyIn } from "./roadmaps-shape.ts";
 import { type Stores } from "./storage/index.ts";
+
+export { newKey } from "./keys.ts";
 
 export const hashOf = (key: string) =>
   createHash("sha256").update(key).digest("hex");
@@ -268,6 +271,14 @@ export function describe(
     return {
       ...{ id: task.id, title: task.title, url: task.url, due: task.due },
       ...{ completed: task.completed, openSubtasks: task.openSubtasks },
+      fromOutside: task.outside && {
+        author: task.author,
+        confirmed:
+          stateOf(
+            task,
+            data.outside?.confirmed.find((t) => t.taskId === task.id),
+          ) === "confirmed",
+      },
       parentId: own.has(task.parentId ?? "") ? task.parentId : undefined,
       blockedBy: task.relations
         ? related(task.relations.blockedBy)

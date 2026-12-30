@@ -26,7 +26,7 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Found } from "./activity.ts";
-import { type Orchestrator } from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
 import { type ReadState, type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
@@ -327,7 +327,7 @@ export function createCosts(
     return spent;
   }
 
-  async function recordsOf(tool: Orchestrator, agentIds: string[]) {
+  async function recordsOf(tool: ToolReads, agentIds: string[]) {
     const name = orchestratorNames[tool.id];
     const start = Date.now();
     try {
@@ -434,8 +434,9 @@ export function createCosts(
           lost ||
           unread.has(agentId) ||
           places.some(
-            ({ files, missing, unlisted }) =>
+            ({ files, missing, unknown, unlisted }) =>
               unlisted ||
+              unknown ||
               // One that was read before it was removed is complete.
               missing.some((id) => !stateOf(id)) ||
               files.some(({ key }) => stateOf(key)?.failed),
@@ -446,15 +447,17 @@ export function createCosts(
         partly.push(agentId);
         continue;
       }
-      const isKnown = places
-        .flatMap(({ files, missing }) => [
-          ...files.flatMap((file) => (file.inside ? [] : file.key)),
-          ...missing,
-        ])
-        .every((key) => {
-          const state = stateOf(key);
-          return state?.compactions && !state.failed;
-        });
+      const isKnown =
+        !places.some((p) => p.unknown) &&
+        places
+          .flatMap(({ files, missing }) => [
+            ...files.flatMap((file) => (file.inside ? [] : file.key)),
+            ...missing,
+          ])
+          .every((key) => {
+            const state = stateOf(key);
+            return state?.compactions && !state.failed;
+          });
       if (isKnown === counted.has(agentId)) continue;
       costs.setContext(agentId, isKnown);
       sums.delete(agentId);

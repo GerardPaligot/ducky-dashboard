@@ -14,7 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileBlank } from "../shared/designs.ts";
 import { launchBranch } from "../shared/launch.ts";
-import { NotStarted } from "./orchestrators/index.ts";
+import { NotStarted } from "./refusal.ts";
 
 for (const tool of ["paseo", "orca"] as const)
   test(`A task starts with a design in ${tool}, and its approval starts the builder in the same worktree`, async (t) => {
@@ -934,7 +934,7 @@ for (const confirmed of [true, false])
     s.end(s.agent(s.ids.build));
     await s.observe();
     assert.equal(await s.at(), "waiting open");
-    assert.match(s.state.sent[0].prompt, new RegExp("push `" + branch + "`"));
+    assert.match(s.state.sent[0].prompt, new RegExp("is on `" + branch + "`"));
   });
 
 test("The builder joins its designer when another worktree has the name that Ducky asked for", async (t) => {

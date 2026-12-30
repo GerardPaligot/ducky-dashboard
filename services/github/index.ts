@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type Standing } from "../../shared/schema/outside.ts";
 import type { Service } from "../contract.ts";
 
 const site = "https://github.com/";
@@ -42,6 +43,33 @@ const pulls = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b/gi;
 // Who can write in the repository, as GitHub says for a comment. Everybody else can comment on
 // a public one.
 export const trustedRoles = ["OWNER", "MEMBER", "COLLABORATOR"];
+
+// What GitHub says about an author, in the words of Ducky. `me` is the account of the owner,
+// when it is known.
+export function standingOf(
+  {
+    association,
+    author,
+  }: {
+    association?: string | null;
+    author?: { login: string; type: string } | null;
+  },
+  me?: string,
+): Standing {
+  if (!author) return "unknown";
+  if (author.login.toLowerCase() === me?.toLowerCase()) return "owner";
+  if (author.type === "Bot") return "bot";
+  if (!association) return "unknown";
+  return trustedRoles.includes(association) ? "team" : "stranger";
+}
+
+// Whether everybody can write there. Undefined when GitHub did not say it.
+export const isOpenTo = (visibility?: string | null) =>
+  visibility === "PUBLIC"
+    ? true
+    : visibility === "PRIVATE" || visibility === "INTERNAL"
+      ? false
+      : undefined;
 
 export const isRepository = (repository: string) =>
   /^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i.test(repository) &&
@@ -89,8 +117,10 @@ export const github: Service = {
       review: (url, id) => `${url}#pullrequestreview-${id}`,
     },
     guarded: ".github/",
+    published: ["gh-pages"],
     commands: {
       account: "gh api user --jq .login",
+      openFrom: (branch) => `add \`--head ${branch}\` to \`gh pr create\``,
       defaultBranch: (repository) =>
         `gh repo view ${repository} --json defaultBranchRef`,
       conflicts: {

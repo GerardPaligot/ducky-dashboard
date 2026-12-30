@@ -52,7 +52,7 @@ test("The key opens only the state of its project and a proposal", async (t) => 
     // They take a key too, but only the one of a look, of a final check or of what
     // the reviews teach.
     if (
-      /^\/api\/(blocked|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lesson|review|review-choice|talk)(\/|$)/.test(
+      /^\/api\/(blocked|branch|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lesson|review|review-choice|talk)(\/|$)/.test(
         path,
       )
     ) {
@@ -339,4 +339,44 @@ test("The state says how many agents the limits of the owner still allow", async
   assert.equal(await free(), 1);
   await l.ok("limits", { type: "mac", running: 1 });
   assert.equal(await free(), 0);
+});
+
+test("The state says which task is from outside, and if the owner confirmed it", () => {
+  const project = withServices({
+    ...{ id: uuid(1), name: "App", repository: "example/app" },
+    ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Main" },
+    tasks: { tracker: "github" },
+  });
+  const issue = (n: number, more: object) => ({
+    ...{ id: "example/app#" + n, title: "Task " + n, url: "", ...more },
+  });
+  const outside = { author: "eve", outside: {} };
+  const data: Snapshot = {
+    ...{ agents: [], errors: {}, prs: [], projects: [project] },
+    tasks: [issue(1, outside), issue(2, outside), issue(3, {})],
+    outside: {
+      asked: [],
+      confirmed: [
+        {
+          ...{ taskId: "example/app#2", title: "Task 2" },
+          confirmedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    },
+  };
+  const { tasks } = JSON.parse(
+    JSON.stringify(
+      describe(data, project, {
+        ...{ limits: firstLimits, planned: 0, readAt: "2026-01-01T00:00:00Z" },
+      }),
+    ),
+  );
+  assert.deepEqual(
+    tasks.map((t: { fromOutside?: object }) => t.fromOutside),
+    [
+      { author: "eve", confirmed: false },
+      { author: "eve", confirmed: true },
+      undefined,
+    ],
+  );
 });

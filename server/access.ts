@@ -33,6 +33,8 @@ export type Access =
   | { only: "review" }
   // Only who fixes the findings of that review, on this Mac, in the same way.
   | { only: "fix" }
+  // Only the bot that asks for the name of its branch, on this Mac, in the same way.
+  | { only: "name" }
   // Only the agent of a task that says how it ended, on this Mac, in the same way.
   | { only: "end" }
   // Only who checks what that agent found, on this Mac, in the same way.
@@ -40,6 +42,9 @@ export type Access =
   // Only the agent that compares the findings about one commit, on this Mac, in the same
   // way.
   | { only: "compare" };
+
+// The accesses that a key opens.
+export type KeyKind = Exclude<Access["only"], "mac" | "device" | "newcomer">;
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
@@ -80,7 +85,7 @@ export type CompareKey = { testId: string; requestId: string };
 // The accesses that a key opens.
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
-  ...["end", "judge", "compass", "compare", "garden", "choice"],
+  ...["end", "judge", "compass", "compare", "garden", "name", "choice"],
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -126,6 +131,8 @@ export interface Gate {
   findReview(key: string): ReviewKey | undefined;
   // The findings that this key can read and answer.
   findFix(key: string): FixKey | undefined;
+  // The launch whose branch gets a name with this key.
+  findName(key: string): string | undefined;
   // The launch of the agent that this key can answer for.
   findEnd(key: string): string | undefined;
   // The check of a result that has this key.
@@ -152,6 +159,7 @@ export interface Admitted {
   talk?: TalkKey;
   review?: ReviewKey;
   fix?: FixKey;
+  name?: string;
   end?: string;
   judge?: JudgeKey;
   compare?: CompareKey;
@@ -184,6 +192,7 @@ export async function admit(
     findTalk,
     findReview,
     findFix,
+    findName,
     findEnd,
     findJudge,
     findComparison,
@@ -233,6 +242,7 @@ export async function admit(
   const talks = access?.only === "talk";
   const reviews = access?.only === "review";
   const fixes = access?.only === "fix";
+  const names = access?.only === "name";
   const ends = access?.only === "end";
   const judges = access?.only === "judge";
   const compares = access?.only === "compare";
@@ -254,19 +264,21 @@ export async function admit(
                   ? "This key can only send its review or report. Only the owner can do the rest, on the page."
                   : findFix(key)
                     ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
-                    : findEnd(key)
-                      ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
-                      : findCompass(key)
-                        ? "This key can only read what its work needs and send its answer. Only the owner can do the rest, on the page."
-                        : findJudge(key)
-                          ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
-                          : findGarden(key)
-                            ? "This key can only read what its look needs and send proposals. Only the owner can do the rest, on the page."
-                            : findComparison(key)
-                              ? "This key can only read these findings and answer once. Only the owner can do the rest, on the page."
-                              : findChoice(key)
-                                ? "This key can only say once which reviewers a task needs. Only the owner can do the rest, on the page."
-                                : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                    : findName(key)
+                      ? "This key can only ask for the name of its branch. Only the owner can do the rest, on the page."
+                      : findEnd(key)
+                        ? "This key can only say how its task ended. Only the owner can do the rest, on the page."
+                        : findCompass(key)
+                          ? "This key can only read what its work needs and send its answer. Only the owner can do the rest, on the page."
+                          : findJudge(key)
+                            ? "This key can only read a result and answer once. Only the owner can do the rest, on the page."
+                            : findGarden(key)
+                              ? "This key can only read what its look needs and send proposals. Only the owner can do the rest, on the page."
+                              : findComparison(key)
+                                ? "This key can only read these findings and answer once. Only the owner can do the rest, on the page."
+                                : findChoice(key)
+                                  ? "This key can only say once which reviewers a task needs. Only the owner can do the rest, on the page."
+                                  : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -334,6 +346,12 @@ export async function admit(
       401,
       "This key is not valid any more. These findings are not yours any more, so stop here.",
     );
+  const name = names && key ? findName(key) : undefined;
+  if (names && !name)
+    return refuse(
+      401,
+      "This key is not valid any more. Another one took its place, or this work is over, so push nothing.",
+    );
   const end = ends && key ? findEnd(key) : undefined;
   if (ends && !end)
     return refuse(
@@ -354,7 +372,7 @@ export async function admit(
     );
   const allowed = {
     ...{ lead, check, lesson, block, design, talk, review, fix },
-    ...{ end, judge, compass, compare, garden, choice },
+    ...{ end, judge, compass, compare, garden, name, choice },
   };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);

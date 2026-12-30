@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { assignment, type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { openedTerminal } from "../../shared/launches.ts";
+import {
+  assignment,
+  type ApprovedLaunch,
+  type Assignment,
+} from "../../shared/schema/launch.ts";
 import { type Start } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
@@ -8,7 +13,9 @@ import {
 import { client } from "./client.ts";
 
 const launched = z.object({
-  assignment: assignment.pick({ status: true, orchestrator: true }),
+  assignment: assignment.pick({
+    ...{ status: true, orchestrator: true, terminal: true },
+  }),
   accountChanged: z.boolean().optional(),
 });
 
@@ -45,6 +52,14 @@ export const accountWarning = (changed: boolean, tool: OrchestratorId) =>
     ? `. Ducky cannot confirm its account, because the account changed or could not be checked in ${orchestratorNames[tool]}`
     : "";
 
+// Whether a start is over. Nobody can read what an agent in a terminal does, so nothing else
+// will confirm it.
+export const isStarted = ({
+  status,
+  terminal,
+}: Pick<Assignment, "status" | "terminal">) =>
+  status === "started" || !!terminal;
+
 // The same for the answer to a run or a message, which has no launch.
 export const warningIn = (body: unknown, tool: OrchestratorId) =>
   accountWarning(
@@ -53,11 +68,18 @@ export const warningIn = (body: unknown, tool: OrchestratorId) =>
     tool,
   );
 
+export const runNotice = (body: unknown, tool: OrchestratorId) =>
+  (body as { terminal?: boolean } | undefined)?.terminal
+    ? openedTerminal(tool)
+    : "Run started" + warningIn(body, tool);
+
 // Without an answer, a later state proved that it started.
 export const launchNotice = (launched?: Launched, sent = "Agent launched") => {
   if (!launched) return sent;
-  const { status, orchestrator, accountChanged } = launched;
+  const { status, orchestrator, accountChanged, terminal } = launched;
   return status === "started"
     ? sent + accountWarning(accountChanged, orchestrator)
-    : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;
+    : terminal
+      ? openedTerminal(orchestrator)
+      : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;
 };

@@ -5,7 +5,8 @@ import {
   type Quotas,
   type QuotaWindow,
 } from "./schema/quotas.ts";
-import { orchestratorNames, providerNames } from "./schema/tools.ts";
+import { orchestratorNames } from "./schema/tools.ts";
+import { toolName } from "./tool-names.ts";
 
 export const windowNames: Record<QuotaWindow["kind"], string> = {
   session: "Session",
@@ -35,6 +36,42 @@ export const quotaOf = (
   ref: AccountRef,
 ): Quota | undefined => quotas?.accounts.find((a) => sameAccount(a, ref));
 
+// The words of a part, such as "claude" and "models" in "Claude and GPT models".
+const wordsOf = (part: string) =>
+  part
+    .split(/[^a-z0-9]+/)
+    .filter((w) => /^[a-z]{3,}$/.test(w) && !["model", "models"].includes(w));
+
+// Whether a group of models has this one. The tools only give a name to a group, such as
+// "Fable", and an ID to a model, such as "claude-fable-5-2".
+export function isAbout(name: string, model: string) {
+  const id = new Set(model.toLowerCase().split(/[^a-z0-9]+/));
+  return name
+    .toLowerCase()
+    .split(/ and |[,&]/)
+    .map(wordsOf)
+    .some((words) => words.length > 0 && words.every((w) => id.has(w)));
+}
+
+// `group` is the name of its models. Absent for a limit of the whole account.
+export type CountedWindow = QuotaWindow & { group?: string };
+
+// The windows that count for a start with this model. Without one, its tool chooses the
+// model, so each group can count.
+export function windowsOf(quota: Quota, model?: string): CountedWindow[] {
+  const { groups = [], windows } = quota;
+  const about = model ? groups.filter((g) => isAbout(g.name, model)) : groups;
+  // Beside limits of the account, the other groups are extra limits of other models. Alone,
+  // nobody can tell which one counts.
+  const counted = about.length || windows.length ? about : groups;
+  return [
+    ...windows,
+    ...counted.flatMap(({ name, windows }) =>
+      windows.map((w) => ({ ...w, group: name })),
+    ),
+  ];
+}
+
 // The window that holds back the starts of Ducky, if any. With several, the one that
 // starts again last. An old number counts until its reset, because the use never goes
 // down before it. After the reset it says nothing, so the work goes on, also when the
@@ -43,12 +80,13 @@ export function overQuota(
   quota: Quota | undefined,
   limit: QuotaLimit,
   now = Date.now(),
-): QuotaWindow | undefined {
+  model?: string,
+): CountedWindow | undefined {
   if (!quota || limit === "none") return;
   // Without a reset, an account must not wait forever for a tool that is silent.
   const resetOf = ({ kind, resetsAt }: QuotaWindow) =>
     Date.parse(resetsAt ?? quota.at) + (resetsAt ? 0 : lengths[kind]);
-  return quota.windows
+  return windowsOf(quota, model)
     .filter((w) => w.used >= limit && resetOf(w) > now)
     .sort((a, b) => resetOf(b) - resetOf(a))
     .at(0);
@@ -58,8 +96,8 @@ export function overQuota(
 // time, because the page shows the reset in the zone of the reader.
 export const quotaNote = (
   { orchestrator, provider }: AccountRef,
-  { kind, used }: QuotaWindow,
+  { group, kind, used }: CountedWindow,
 ) =>
-  `The ${providerNames[provider]} account in ${orchestratorNames[orchestrator]} ` +
+  `The ${toolName({ orchestrator, provider })} account in ${orchestratorNames[orchestrator]} ` +
   // Never more than it is, or 89.6 would look like the limit.
-  `used ${Math.floor(used)}% of its limit for the ${windowNames[kind].toLowerCase()}.`;
+  `used ${Math.floor(used)}% of its limit for the ${windowNames[kind].toLowerCase()}${group ? ` (${group})` : ""}.`;

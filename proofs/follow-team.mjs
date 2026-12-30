@@ -9,6 +9,7 @@ import { later } from "./lib/page.mjs";
 import { press, teamOf, touchable } from "./lib/team.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
+import { toolList } from "./lib/tools.mjs";
 
 const starts =
   "After you start a bot, the workflow opens the pull request, starts 2 reviews, asks for the fix of the findings, and starts a final check by itself. You merge.";
@@ -428,6 +429,7 @@ async function serve(page) {
     }
     if (pathname === "/api/accounts")
       return answer({ accounts: [{ id: "one", name: "One", usable: true }] });
+    if (pathname === "/api/tools") return answer(toolList);
     if (pathname === "/api/models")
       return answer([
         { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },

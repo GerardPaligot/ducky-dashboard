@@ -49,6 +49,26 @@ test("A silent list is not waited for, and its late answer comes next", async (t
   assert.deepEqual(lines, []);
 });
 
+test("What a change made old is only waited for by a decision", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let reads = 0;
+  let answer: Promise<string> = Promise.resolve("before");
+  const get = cached(() => (reads++, answer), 60);
+  assert.equal(await get(quietly), "before");
+  const next = Promise.withResolvers<string>();
+  answer = next.promise;
+  get.outdate();
+  assert.equal(reads, 1);
+  // The page that follows the change gets the older answer at once.
+  const page = waits.run({ touched: true }, () => get(quietly));
+  assert.equal(await page, "before");
+  assert.equal(reads, 2);
+  const decision = get();
+  next.resolve("after");
+  assert.equal(await decision, "after");
+  assert.equal(await get(quietly), "after");
+});
+
 test("The first refresh after a start waits for every source", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const answer = Promise.withResolvers<string>();

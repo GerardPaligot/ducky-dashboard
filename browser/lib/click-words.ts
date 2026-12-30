@@ -66,6 +66,7 @@ const workflows: WordsOf<Requests["workflow"]> = {
   guard: choice,
   place: choice,
   rule: choice,
+  stacking: choice,
   tried: choice,
   replaced: choice,
 };
@@ -174,6 +175,9 @@ export const checkingWords = "Checking…";
 export const unsureLabel = "Not confirmed";
 
 export const againLabel = "Try again";
+
+// In its place when Ducky refused because of a text from outside.
+export const readLabel = "Read and confirm";
 
 export const closeLabel = "Close";
 

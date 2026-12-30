@@ -143,9 +143,9 @@ await proveDemo(async (demo) => {
   // Each blank of a prompt has a name.
   for (const name of ["Review · Listener", "Fix findings", "Open PR"]) {
     const { text, pre } = await promptOf(name);
-    // The agent writes its own commit there.
+    // The agent writes its own commit there, and the branch that it pushed.
     const blanks = (text.match(/<[a-z][a-zA-Z ,]+>/g) ?? []).filter(
-      (blank) => !blank.startsWith("<full SHA"),
+      (blank) => !blank.startsWith("<full SHA") && blank !== "<branch>",
     );
     assert(blanks.length > 0, name);
     assert.deepEqual(

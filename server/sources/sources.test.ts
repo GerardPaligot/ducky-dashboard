@@ -6,7 +6,9 @@ import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { type AgentHints } from "./sources-reads.ts";
 import {
   githubAnswer,
+  queryOf,
   questionOf,
+  repositoryOf,
   type Rows,
 } from "../../services/github/github.fixture.ts";
 import { withoutCommit } from "../../services/github/health.fixture.ts";
@@ -29,6 +31,14 @@ function linkedSources(read: Read) {
         { tasks: android, repository: "example/app" },
       ]),
   };
+}
+
+// The issue that is read alone.
+function askedIssue(args: string[]) {
+  const number = Number(/issue\(number: (\d+)/.exec(queryOf(args))![1]);
+  const repository = repositoryOf(args);
+  const url = `https://github.com/${repository}/issues/${number}`;
+  return { id: repository + "#" + number, number, url };
 }
 
 const task = {
@@ -350,17 +360,12 @@ test("shares the lookup limit between trackers and hides restricted Asana tasks 
       const name = restricted ? "SILO private" : "Search";
       return { data: { ...task, gid, name, workspace: { gid: "1" } } };
     }
-    if (args[1] === "view") {
-      const [, , number, , repository] = args;
-      lookups.push(repository + "#" + number);
-      return {
-        number: Number(number),
-        title: "Issue",
-        url: `https://github.com/${repository}/issues/${number}`,
-        state: "OPEN",
-        author: { login: "stranger" },
-        assignees: [],
-      };
+    if (questionOf(args) === "Issue") {
+      const row = askedIssue(args);
+      lookups.push(row.id);
+      return githubAnswer(args, {
+        issues: [{ ...row, title: "Issue", author: { login: "stranger" } }],
+      });
     }
     if (args[1] === "user") return { login: "owner" };
     return fixture(command, args);
@@ -387,19 +392,12 @@ test("shares the lookup limit between trackers and hides restricted Asana tasks 
 
 test("a number that is a pull request, or an issue that moved, is not a task", async () => {
   const { readSources } = linkedSources(async (command, args) => {
-    if (args[1] !== "view") return fixture(command, args);
-    if (args[2] === "3")
-      throw Object.assign(Error("private"), {
-        stderr: "GraphQL: Could not resolve to an issue or pull request",
-      });
-    return {
-      number: 9,
-      state: "MERGED",
-      url:
-        args[2] === "1"
-          ? "https://github.com/example/other/pull/1"
-          : "https://github.com/example/new/issues/9",
-    };
+    if (questionOf(args) !== "Issue") return fixture(command, args);
+    const row = askedIssue(args);
+    // GitHub says the same for the number of a pull request.
+    if (row.number !== 2) return githubAnswer(args, {});
+    const url = "https://github.com/example/new/issues/9";
+    return githubAnswer(args, { issues: [{ ...row, url }] });
   });
   const data = await readSources([1, 2, 3].map((n) => "example/other#" + n));
   assert.deepEqual(data.errors, {});
@@ -2092,16 +2090,10 @@ test("The state of a task is read again when a decision needs it", async () => {
     if (command === "asana-cli")
       // Its title is withheld, but not its state.
       return { data: { ...task, name: "SILO private", completed } };
-    const state = states[args[2]];
-    if (!state)
-      throw Object.assign(Error(), { stderr: "Could not resolve to an Issue" });
-    return {
-      number: Number(args[2]),
-      title: "Sync",
-      url: "https://github.com/example/app/issues/" + args[2],
-      state,
-      assignees: [],
-    };
+    const row = askedIssue(args);
+    const state = states[row.number];
+    const issues = state ? [{ ...row, title: "Sync", state }] : [];
+    return githubAnswer(args, { issues });
   });
   assert.equal(await readTaskState("example/app#404"), undefined);
   for (const id of ["example/app#12", "42"])

@@ -34,6 +34,7 @@ import { client } from "./client.ts";
 import { withGarden } from "./garden.ts";
 import { withRerun } from "./health.ts";
 import {
+  isStarted,
   launchedOf,
   launchNotice,
   refreshAccounts,
@@ -124,12 +125,12 @@ const readForm = () => {
 };
 
 const started = ({ assignments }: Snapshot, id: string) =>
-  !!assignments?.some((a) => a.requestId === id && a.status === "started");
+  !!assignments?.some((a) => a.requestId === id && isStarted(a));
 
 function launchDoubt(body: unknown) {
   const launched = launchedOf(body);
   if (!launched) return "Launch unconfirmed.";
-  return launched.status === "started" ? undefined : launchNotice(launched);
+  return isStarted(launched) ? undefined : launchNotice(launched);
 }
 
 function chatDoubt(body: unknown, request: ChatRequest) {
@@ -176,7 +177,7 @@ const always = () => true;
 
 const changesWorkflow: WorkflowRequest["type"][] = [
   ...(["save", "merging", "answering", "approving", "guard"] as const),
-  ...(["place", "rule", "tried", "replaced"] as const),
+  ...(["place", "rule", "stacking", "tried", "replaced"] as const),
 ];
 
 // One line for each kind. A new action adds its own, and its words in `click-words.ts`.

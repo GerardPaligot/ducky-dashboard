@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createDucky } from "../../server/server.ts";
 import { approvePath } from "../../shared/approval.ts";
 import { blockPath } from "../../shared/blocked.ts";
+import { branchPath } from "../../shared/branches.ts";
 import { comparisonPath } from "../../shared/bug-tests.ts";
 import { compassAgentPath } from "../../shared/compass.ts";
 import { endPath, judgePath } from "../../shared/completions.ts";
@@ -40,6 +41,7 @@ test("the demo answers the same requests as the server", () => {
         ...[
           approvePath,
           blockPath,
+          branchPath,
           choicePath,
           comparisonPath,
           endPath,

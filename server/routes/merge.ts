@@ -1,6 +1,7 @@
 import { mergeRequest } from "../../shared/schema/merges.ts";
 import { pullUrl } from "../../shared/schema/pulls.ts";
 import { pausedReason } from "../../shared/services.ts";
+import { afterAnswer } from "../checks.ts";
 import { merge as send, offerMerge } from "../merge.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
@@ -49,9 +50,9 @@ export const merge: Routes = ({
         const { projectId, ...request } = data;
         const paused = whyPaused(projectId);
         if (paused) return paused;
-        await send(services, merges, request);
+        await send(services, merges, request, { by: "owner" });
         // In the background, because it takes long.
-        worktreeCheck.changed();
+        worktreeCheck.changed(afterAnswer);
         return ok();
       },
     },

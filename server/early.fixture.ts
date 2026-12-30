@@ -211,6 +211,11 @@ export async function earlyWorld(
       return memory.commit(github, "Something else");
     },
     treeOf: (id: string) => join(trees, id),
+    // Writes files into a folder.
+    put(path: string, files: Record<string, string>) {
+      for (const [name, text] of Object.entries(files)) put(path, name, text);
+    },
+    remove: (path: string, name: string) => put(path, name, null),
   };
   return Object.assign(l, more);
 }

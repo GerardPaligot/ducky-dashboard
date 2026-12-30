@@ -6,6 +6,7 @@ import { type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
+import { orchestratorNames, type OrchestratorId } from "./schema/tools.ts";
 
 export type Work = {
   agents: Pick<Agent, "id" | "status" | "updatedAt">[];
@@ -25,6 +26,10 @@ const startsWithin = 60_000;
 export const settledAfter = 2 * 60_000;
 
 export const since = (time: number) => Date.now() - time;
+
+// Nobody can read what this agent does, so Ducky starts no second one.
+export const openedTerminal = (orchestrator: OrchestratorId) =>
+  `${orchestratorNames[orchestrator]} opened a terminal in place of a chat, so Ducky cannot read its answer. Look at it there.`;
 
 export const agentIdOf = (launch: Assignment) =>
   launch.agentId ?? launch.existingAgentId;

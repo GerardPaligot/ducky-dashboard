@@ -61,6 +61,30 @@ test("A launch stays while something names it, without its instructions", () => 
   );
 });
 
+test("Only a name that a page shows is sent, and keeps no launch", () => {
+  const name = (n: number) => ({
+    ...{ launch: uuid(n), local: "ducky/" + uuid(n), remote: "feature/" + n },
+  });
+  const on = (id: string, n: number) =>
+    agent(id, { branch: "ducky/" + uuid(n) });
+  const whole = data({
+    agents: [on("first", 1), on("second", 1)],
+    prs: [{ url: "", branch: name(2).local } as Snapshot["prs"][number]],
+    assignments: [1, 2, 3].map(launch),
+    names: [name(1), name(2), name(3)],
+  });
+  const sent = forOverview(whole);
+  // The one of an agent without a pull request goes with its agents.
+  assert.deepEqual(sent.names, [name(2)]);
+  assert.deepEqual(
+    sent.agents.map((a) => a.remote),
+    ["feature/1", undefined],
+  );
+  assert.deepEqual(sent.assignments, []);
+  assert.deepEqual(withPaths(sent).names, [name(2), name(1)]);
+  assert.equal(withPaths(sent).agents[0].remote, undefined);
+});
+
 test("A page gets the workspace of each launch back", () => {
   const agents = [agent("made", {}), agent("asked", {})];
   const of = (n: number, more: Partial<Assignment>): Assignment => ({

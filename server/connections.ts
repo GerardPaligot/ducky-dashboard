@@ -9,7 +9,8 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { codeServices, taskServices } from "../services/index.ts";
-import { requestStart, type Orchestrator } from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
+import { requestStart } from "./orchestrators/index.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
 
@@ -86,7 +87,7 @@ export function requestLinks(
 
 // The references in the requests that a tool keeps on this Mac.
 export function localReferences(
-  tools: Orchestrator[],
+  tools: ToolReads[],
   agents: Agent[],
   isTask: (id: string) => boolean,
 ): References {
