@@ -68,7 +68,7 @@ test("The fixture of a part runs every test, because nothing says who uses it", 
   const f = repository({ changed: ["server/plans-old.fixture.ts"] });
   assert.match(
     f.run("check.mjs", []).stdout,
-    /^Every test runs, because server\/plans-old\.fixture\.ts changed/,
+    /^Every test runs, because server\/plans-old\.fixture\.ts changed, and nothing says who uses it\.$/m,
   );
 });
 
@@ -106,14 +106,84 @@ test("A fixture that imports a changed one counts as changed", () => {
   f.write("server/services.fixture.ts", 'import "./tasks.fixture.ts";');
   assert.match(
     f.run("check.mjs", []).stdout,
-    /^Every test runs, because server\/services\.fixture\.ts imports a changed/,
+    /^Every test runs, because server\/services\.fixture\.ts imports a changed one, and nothing says who uses it\.$/m,
   );
+});
+
+test("A fixture runs its users, unless more than half of the tests use it", () => {
+  const f = repository({ changed: ["shared/few.fixture.ts"] });
+  const use = (test: string, fixture: string) =>
+    f.write(test, `import "../shared/${fixture}";`);
+  use("server/tasks.test.ts", "few.fixture.ts");
+  use("shared/lists.test.ts", "few.fixture.ts");
+  const few = f.run("check.mjs", []).stdout;
+  assert.match(few, /^2 of 5 test files/);
+  for (const name of ["server/tasks", "shared/lists"])
+    assert.match(few, new RegExp(`^  ${name}\\.test\\.ts$`, "m"));
+  // The third one uses it through another fixture.
+  f.write("server/more.fixture.ts", "import '../shared/few.fixture.ts';");
+  f.write("server/plans.test.ts", 'import "./more.fixture.ts";');
+  assert.match(
+    f.run("check.mjs", []).stdout,
+    /^Every test runs, because shared\/few\.fixture\.ts changed, and 3 of 5 test files use it\.$/m,
+  );
+  f.git({ changed: ["server/more.fixture.ts"] });
+  assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
+});
+
+test("The tests beside a fixture do not count as its users", () => {
+  const f = repository({ changed: ["server/plans.fixture.ts"] });
+  for (const name of ["one", "two"]) f.write(`server/plans-${name}.test.ts`);
+  // Four of seven are beside it, and none uses it.
+  assert.match(f.run("check.mjs", []).stdout, /^4 of 7 test files/);
+});
+
+test("A changed script runs only the tests that use it", () => {
+  const f = repository({ changed: ["scripts/measure.ts"] });
+  f.write("scripts/measure.ts");
+  assert.match(f.run("check.mjs", []).stdout, /^0 of 5 test files/);
+  f.write("server/tasks.test.ts", 'run("measure.ts");');
+  // A longer name is another file.
+  f.write("server/plans.test.ts", 'run("not-measure.ts");');
+  const one = f.run("check.mjs", []).stdout;
+  assert.match(one, /^1 of 5 test files.*\n  server\/tasks\.test\.ts$/m);
+  // Through a script, then through a fixture.
+  f.write("scripts/report.mjs", 'import "./measure.ts";');
+  f.write("shared/lists.test.ts", 'run("report.mjs");');
+  assert.match(f.run("check.mjs", []).stdout, /^2 of 5 test files/);
+  f.write("server/measures.fixture.ts", 'run("scripts/measure.ts");');
+  f.write("server/plans.test.ts", 'import "./measures.fixture.ts";');
+  assert.match(f.run("check.mjs", []).stdout, /^3 of 5 test files/);
+  // The one beside it does not have to name it.
+  f.write("scripts/measure.test.ts");
+  assert.match(f.run("check.mjs", []).stdout, /^4 of 6 test files/);
+});
+
+test("A test that names another test does not use what that one uses", () => {
+  const f = repository({ changed: ["scripts/measure.ts"] });
+  f.write("server/tasks.test.ts", 'run("measure.ts");');
+  f.write("shared/lists.test.ts", 'run("tasks.test.ts");');
+  assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
+});
+
+test("A file of scripts/ that is not code runs its users, or every test", () => {
+  const f = repository({ changed: ["scripts/data.json"] });
+  f.write("scripts/data.json");
+  assert.match(
+    f.run("check.mjs", []).stdout,
+    /^Every test runs, because scripts\/data\.json changed, and nothing says who uses it\.$/m,
+  );
+  f.write("shared/lists.test.ts", 'read("scripts/data.json");');
+  assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
 });
 
 for (const name of [
   "package.json",
   "package-lock.json",
   "scripts/check.mjs",
+  "scripts/test.mjs",
+  "scripts/queue.mjs",
+  "scripts/guard.mjs",
   "scripts/app.fixture.ts",
   "testing/setup.ts",
   "server/fixture.ts",
@@ -238,4 +308,24 @@ test("What a full run says of itself shows before the end", async () => {
   writeFileSync(go, "");
   assert.equal(await check.ended, 0);
   assert.equal(check.output(), "Full run: waits\nok   test\n");
+});
+
+test("Tests that reached their time limit are stopped, and did not fail", () => {
+  const f = world();
+  const npm = (others: number) =>
+    f.command("npm", `[ "$3" = test ] && exit 124\nexit ${others}\n`);
+  npm(0);
+  const { status, stdout } = f.run("check.mjs", ["test", "types"]);
+  assert.equal(status, 124);
+  assert.match(stdout, /^STOP test$/m);
+  assert.match(stdout, /^Stopped: test$/m);
+  assert.doesNotMatch(stdout, /fail/i);
+  // Another check that failed counts more.
+  npm(1);
+  const failed = f.run("check.mjs", ["test", "types"]);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /^Failed: types$/m);
+  // Only the tests have this limit.
+  f.command("npm", "exit 124\n");
+  assert.equal(f.run("check.mjs", ["types"]).status, 1);
 });

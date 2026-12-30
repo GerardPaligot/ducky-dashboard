@@ -69,6 +69,7 @@ import {
 import { type Planning } from "./launch-planning.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
+import { askWhyClick } from "./merge.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -765,6 +766,14 @@ export function createCompletions(
       );
     if (!mergesFor(sourceId, judged.at))
       return found("You complete the tasks of this project.");
+    try {
+      if (await askWhyClick(services, [value.taskId]))
+        return found(
+          "Somebody who is not in the project wrote this task, so you complete it yourself.",
+        );
+    } catch {
+      return { wait: "Ducky could not read who wrote this task." };
+    }
     const { result } = resultOf(value)!;
     let titles: string[];
     try {

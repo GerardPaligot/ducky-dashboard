@@ -7,11 +7,8 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { ownsTask, taskRepository } from "../shared/tasks.ts";
 import { type Chats } from "./chats.ts";
 import { localReferences } from "./connections.ts";
-import {
-  describeAgents,
-  type Catalog,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
+import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { hashOf } from "./leads.ts";
 import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
@@ -24,7 +21,7 @@ export type Starts = ReturnType<Projects["starts"]>;
 // Finds the task and the launch of each agent.
 export function createAgents(
   projects: Projects,
-  orchestrators: Orchestrator[],
+  orchestrators: ToolReads[],
   markChats: Chats["mark"],
   reviewedIn: ReviewedIn,
 ) {

@@ -3,7 +3,15 @@ import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { shortName } from "../../shared/tasks.ts";
 import { Refusal } from "../../server/refusal.ts";
 import { graphql, nodesOf } from "./api.ts";
-import { isRepository, issueId, issueReferences } from "./index.ts";
+import {
+  isOpenTo,
+  isRepository,
+  issueId,
+  issueReferences,
+  standingOf,
+} from "./index.ts";
+import { NotThere } from "../../server/sources/roles.ts";
+import { fromOutside } from "../../shared/outside.ts";
 import { explain } from "../../server/sources/problems.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -43,18 +51,26 @@ const issue = z.object({
   subIssues: related,
 });
 
-const whole = issue.extend({ body: z.string().nullish() });
-
 type Issue = z.infer<typeof issue>;
 
-type Whole = z.infer<typeof whole>;
-
-export const issueAnswer = z.object({
-  rows: z.array(issue),
-  partial: z.boolean(),
+// What GraphQL says about the author. An answer that Ducky kept before does not have it.
+const row = issue.extend({
+  origin: z
+    .object({
+      association: z.string().nullish(),
+      bot: z.boolean(),
+      editedAt: z.string().nullish(),
+      visibility: z.string().nullish(),
+    })
+    .optional(),
 });
 
-const fields = Object.keys(issue.shape).join(",");
+type Row = z.infer<typeof row>;
+
+export const issueAnswer = z.object({
+  rows: z.array(row),
+  partial: z.boolean(),
+});
 
 class IssueProblem extends Refusal {}
 
@@ -70,21 +86,49 @@ const said = (error: unknown, words: RegExp) =>
   typeof error.stderr === "string" &&
   words.test(error.stderr);
 
+export const notResolved = (error: unknown) =>
+  said(error, /could not resolve to/i);
+
+export const issueNotThere = () =>
+  new NotThere("This issue is not on GitHub, or your account cannot see it.");
+
 const turnedOff = (error: unknown) =>
   error instanceof IssuesOff || said(error, /has disabled issues/i);
 
 // GitHub follows a renamed repository or a moved issue to another address.
 const isAt = (url: string, id: string) => issueReferences(url)[0] === id;
 
-const issues = nodesOf(
-  issue.extend({
-    author: user.extend({ __typename: z.string() }).nullable(),
-    assignees: nodesOf(user),
-    closedByPullRequestsReferences: nodesOf(
-      z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }),
-    ).nullable(),
-  }),
-);
+// One issue in an answer of GraphQL.
+const node = issue.extend({
+  author: user.extend({ __typename: z.string() }).nullable(),
+  assignees: nodesOf(user),
+  closedByPullRequestsReferences: nodesOf(
+    z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }),
+  ).nullable(),
+  lastEditedAt: z.string().nullish(),
+  authorAssociation: z.string().nullish(),
+});
+
+const issues = nodesOf(node);
+
+const rowOf = (
+  { authorAssociation, lastEditedAt, ...row }: z.infer<typeof node>,
+  visibility?: string | null,
+): Row => ({
+  ...row,
+  origin: {
+    association: authorAssociation,
+    bot: row.author?.__typename === "Bot",
+    editedAt: lastEditedAt,
+    visibility,
+  },
+  // As gh writes it.
+  author: row.author && {
+    login: (row.author.__typename === "Bot" ? "app/" : "") + row.author.login,
+  },
+  assignees: row.assignees.nodes,
+  closedByPullRequestsReferences: row.closedByPullRequestsReferences?.nodes,
+});
 
 const openIssues = issues.extend({
   pageInfo: z.object({
@@ -97,6 +141,7 @@ const listed = z.object({
   data: z.object({
     repository: z.object({
       hasIssuesEnabled: z.boolean(),
+      visibility: z.string().nullish(),
       open: openIssues,
       closed: issues.optional(),
     }),
@@ -106,9 +151,11 @@ const listed = z.object({
 const others = (name: string) =>
   `${name}(first: 50) { nodes { title url state } totalCount }`;
 
-const listFields = `nodes { number title url state stateReason author { __typename login } assignees(first: 100) { nodes { login } }
+const nodeFields = `number title url state stateReason lastEditedAt authorAssociation author { __typename login } assignees(first: 100) { nodes { login } }
       parent { url } milestone { dueOn } closedByPullRequestsReferences(first: 100) { nodes { url } }
-      ${others("blockedBy")} ${others("blocking")} ${others("subIssues")} }`;
+      ${others("blockedBy")} ${others("blocking")} ${others("subIssues")}`;
+
+const listFields = `nodes { ${nodeFields} }`;
 
 // Both lists in one request. `expected` is how many are open, when Ducky knows it, because
 // GitHub counts the points of the ones that were asked for.
@@ -118,8 +165,8 @@ export async function listIssues(
   expected = 100,
 ) {
   if (!isRepository(repository)) throw Error("Invalid repository");
-  const open: Issue[] = [];
-  const closed: Issue[] = [];
+  const open: Row[] = [];
+  const closed: Row[] = [];
   let after = "";
   let size = Math.min(Math.ceil((expected + 3) / 10) * 10, 100);
   for (;;) {
@@ -128,7 +175,7 @@ export async function listIssues(
         read,
         repository,
         `repository(owner: $owner, name: $name) {
-    hasIssuesEnabled
+    hasIssuesEnabled visibility
     open: issues(states: OPEN, first: ${size}${after && `, after: ${JSON.stringify(after)}`}, orderBy: { field: CREATED_AT, direction: DESC }) { ${listFields} pageInfo { hasNextPage endCursor } }
     ${
       // Without this order, closing an old issue would hide it.
@@ -142,17 +189,7 @@ export async function listIssues(
     ).data.repository;
     if (!found.hasIssuesEnabled) throw new IssuesOff(repository);
     const rowsOf = (list?: z.infer<typeof issues>) =>
-      (list?.nodes ?? []).map((row) => ({
-        ...row,
-        // As gh writes it for one issue.
-        author: row.author && {
-          login:
-            (row.author.__typename === "Bot" ? "app/" : "") + row.author.login,
-        },
-        assignees: row.assignees.nodes,
-        closedByPullRequestsReferences:
-          row.closedByPullRequestsReferences?.nodes,
-      }));
+      (list?.nodes ?? []).map((row) => rowOf(row, found.visibility));
     open.push(...rowsOf(found.open));
     closed.push(...rowsOf(found.closed));
     const { hasNextPage, endCursor } = found.open.pageInfo;
@@ -193,28 +230,39 @@ export async function requireIssues(read: Read, repository: string) {
   });
 }
 
-// Undefined when the issue does not exist, moved, or is hidden from this account.
+const alone = z.object({
+  data: z.object({
+    repository: z.object({
+      hasIssuesEnabled: z.boolean(),
+      visibility: z.string().nullish(),
+      issue: node.extend({ body: z.string().nullish() }).nullable(),
+    }),
+  }),
+});
+
+// With what the list says, also about the author, in one request. Undefined when the issue
+// does not exist, moved, or is hidden from this account.
 export async function findIssue(
   read: Read,
   id: string,
-  withBody = false,
-): Promise<Whole | undefined> {
+): Promise<(Row & { body?: string | null }) | undefined> {
   const [repository, number] = id.split("#");
-  const row = await read("gh", [
-    "issue",
-    "view",
-    number,
-    "--repo",
+  if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
+    throw Error("Invalid issue");
+  const answer = await graphql(
+    read,
     repository,
-    "--json",
-    fields + (withBody ? ",body" : ""),
-  ]).catch((error: unknown) => {
-    if (!turnedOff(error) && !said(error, /could not resolve to/i)) throw error;
+    `repository(owner: $owner, name: $name) { hasIssuesEnabled visibility issue(number: ${number}) { body ${nodeFields} } }`,
+    "Issue",
+  ).catch((error: unknown) => {
+    if (!turnedOff(error) && !notResolved(error)) throw error;
   });
-  if (row === undefined) return;
-  // gh also finds a pull request by its number, with a different state.
-  const { url } = z.object({ url: z.string() }).parse(row);
-  return isAt(url, id) ? whole.parse(row) : undefined;
+  if (answer === undefined) return;
+  const found = alone.parse(answer).data.repository;
+  if (!found.issue || !found.hasIssuesEnabled || !isAt(found.issue.url, id))
+    return;
+  const { body, ...row } = found.issue;
+  return { ...rowOf(row, found.visibility), body };
 }
 
 export const readLogin = async (read: Read) =>
@@ -243,8 +291,24 @@ function countOpen(issues: NonNullable<z.infer<typeof related>>) {
   return tasks.filter((t) => !t.completed).length + unchecked;
 }
 
+// Only for the label, so nothing is said without an answer about the author.
+function outsideOf({ author, origin }: Row, me?: string): Task["outside"] {
+  if (!origin) return;
+  const { association, bot, editedAt, visibility } = origin;
+  const standing = standingOf(
+    {
+      association,
+      author: author && { login: author.login, type: bot ? "Bot" : "User" },
+    },
+    me,
+  );
+  return fromOutside({ standing, open: isOpenTo(visibility) })
+    ? { ...(editedAt && { editedAt }) }
+    : undefined;
+}
+
 // Without a known account, every author is named.
-export function toTask(row: Issue, repository: string, me?: string): Task {
+export function toTask(row: Row, repository: string, me?: string): Task {
   const name = shortName(repository);
   const author = row.author?.login || "ghost";
   return {
@@ -254,6 +318,7 @@ export function toTask(row: Issue, repository: string, me?: string): Task {
     title: row.title,
     url: row.url,
     author: same(author, me) ? undefined : author,
+    outside: outsideOf(row, me),
     project: name,
     projects: [{ id: repository.toLowerCase(), name }],
     prUrls: (row.closedByPullRequestsReferences ?? []).map((pr) =>

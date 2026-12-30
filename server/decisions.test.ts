@@ -191,7 +191,8 @@ test("Who merges and who answers a blocked agent change with one click", async (
         ...{ type: "merging", sourceId: w.root, by: "lead", answering },
       })
     ).status;
-  assert.deepEqual(await setting(), [undefined, undefined]);
+  // Ducky wrote the second one for a new project.
+  assert.deepEqual(await setting(), [undefined, "you"]);
   assert.equal(await choose("lead"), 200);
   assert.deepEqual(await setting(), ["lead", "lead"]);
   // The owner says no, which Ducky keeps, so it does not offer it again.
@@ -211,7 +212,10 @@ test("Without a Chief of Staff, neither of the two changes", async (t) => {
   });
   assert.equal(status, 409);
   const { answering, merging } = (await w.read()).workflows!;
-  assert.ok(!answering?.length);
+  assert.deepEqual(
+    answering?.map((a) => a.by),
+    ["you"],
+  );
   assert.ok(!merging?.some((m) => m.by === "lead"));
 });
 

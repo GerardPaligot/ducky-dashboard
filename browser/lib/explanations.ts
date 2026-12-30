@@ -69,6 +69,11 @@ export const explanations = {
     text: "By itself, the bot that wrote the code opens it when Ducky asks. Otherwise, the workflow waits until you choose Open PR.",
     chapter: "let-the-bots-continue-the-work-of-each-other",
   },
+  earlyPull: {
+    name: "the pull request of an early task",
+    text: `On top, people review both at once. Ducky moves the commits of the upper branch after each change below and force pushes it, which can remove signatures. Merging the upper pull request on ${code} merges both.`,
+    chapter: "a-pull-request-on-top-of-the-one-before",
+  },
   summary: {
     name: "the summary",
     text: "The pull request says how many findings were fixed, and why the others were not. It names no bot.",
@@ -211,6 +216,11 @@ export const explanations = {
     name: "every week",
     text: `Ducky starts it by itself, at most once a week, when ${weeklyPulls} pull requests were merged since the last time. It counts in the limits of agents, and waits for a free place and for its account.`,
     chapter: "ask-an-agent-to-learn",
+  },
+  outside: {
+    name: "a task from outside",
+    text: "Somebody who is not in the project wrote it, so it can hold a trap for an agent. Each agent gets only the text that you confirmed. If it changes, you confirm it again. Only you merge its pull request.",
+    chapter: "what-an-agent-can-do-on-this-mac",
   },
   sameModel: {
     name: "the same model",

@@ -173,7 +173,9 @@ export const design = z.object({
   chooses: chooser.optional(),
   // The code that is not merged yet and that its worktree started from. The run of its builder
   // has it once that started.
-  early: early.pick({ start: true, depth: true, from: true }).optional(),
+  early: early
+    .pick({ start: true, depth: true, from: true, opens: true })
+    .optional(),
   // The looks of the Chief of Staff, the latest last. Absent for a design from before it
   // could approve one, and the owner decides about that.
   checks: z.array(designCheck).optional(),

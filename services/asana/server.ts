@@ -383,6 +383,8 @@ function createTasks({
     // Never cached, because a merge without a click can follow. It throws when it cannot
     // tell.
     wrote: async (id) => wroteTask(readAsana, id, await me()),
+    // Only invited people can write there.
+    origin: async () => "inside",
     kept: { ...kept, name: "tree", keyOf },
   };
 }

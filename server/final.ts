@@ -316,12 +316,15 @@ export const mergeChecked = (
   url: string,
   { head, base }: Check,
   {
+    taskId,
     mergedAt,
     onlyYou,
     stopped,
     guarded,
     begin,
   }: {
+    // Absent for work without a task.
+    taskId?: string;
     // The last merge of the repository that the decision knew.
     mergedAt?: string;
     // Reads why only a click of the owner merges it. It never throws.
@@ -351,33 +354,40 @@ export const mergeChecked = (
         .catch(() => {
           throw new NotYet(502, "Ducky could not read the changed files.");
         });
-      await merge(services, merges, { url, head, base, method }, async () => {
-        const needsYou = await onlyYou();
-        return ({ unresolved }, facts) => {
-          const reason = stopped();
-          if (reason) throw new NotYet(409, reason);
-          if (merges.lastAt(repository) !== mergedAt)
-            throw new NotYet(409, "Ducky just merged another pull request.");
-          if (unresolved === undefined)
-            throw new NotYet(502, "Ducky could not read the comments.");
-          if (unresolved)
-            throw new Refusal(
-              409,
-              unresolved === 1
-                ? "A comment is not resolved."
-                : `${unresolved} comments are not resolved.`,
-            );
-          if (files.length !== facts.files)
-            throw new Refusal(
-              409,
-              `${codeName(repository)} lists ${files.length} of its ${facts.files} changed files, so Ducky cannot check them all.`,
-            );
-          const guardedFile = filesToAsk(files, guarded());
-          if (guardedFile) throw new Refusal(409, guardedFile);
-          if (needsYou) throw new Refusal(409, needsYou);
-          if (!begin()) throw new NotYet(409, "The final check changed.");
-        };
-      });
+      const decider = { by: "ducky" as const, taskId };
+      await merge(
+        services,
+        merges,
+        { url, head, base, method },
+        decider,
+        async () => {
+          const needsYou = await onlyYou();
+          return ({ unresolved }, facts) => {
+            const reason = stopped();
+            if (reason) throw new NotYet(409, reason);
+            if (merges.lastAt(repository) !== mergedAt)
+              throw new NotYet(409, "Ducky just merged another pull request.");
+            if (unresolved === undefined)
+              throw new NotYet(502, "Ducky could not read the comments.");
+            if (unresolved)
+              throw new Refusal(
+                409,
+                unresolved === 1
+                  ? "A comment is not resolved."
+                  : `${unresolved} comments are not resolved.`,
+              );
+            if (files.length !== facts.files)
+              throw new Refusal(
+                409,
+                `${codeName(repository)} lists ${files.length} of its ${facts.files} changed files, so Ducky cannot check them all.`,
+              );
+            const guardedFile = filesToAsk(files, guarded());
+            if (guardedFile) throw new Refusal(409, guardedFile);
+            if (needsYou) throw new Refusal(409, needsYou);
+            if (!begin()) throw new NotYet(409, "The final check changed.");
+          };
+        },
+      );
     } catch (error) {
       return {
         reason:

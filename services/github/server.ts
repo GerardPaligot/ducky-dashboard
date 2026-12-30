@@ -10,7 +10,6 @@ import {
 } from "../../server/sources/cache.ts";
 import { Paused, unlessPaused } from "../../server/sources/gate.ts";
 import {
-  NotThere,
   type Adapter,
   type CodeReads,
   type Linked,
@@ -30,6 +29,7 @@ import {
   findIssue,
   isMine,
   issueAnswer,
+  issueNotThere,
   listIssues,
   listProblem,
   openLimit,
@@ -40,9 +40,11 @@ import {
 import { readEnded, readMerged, readMergedTimes } from "./merged.ts";
 import { readPersonComments } from "./person-comments.ts";
 import { createMerges, whyRefused } from "./merges.ts";
+import { readOrigin } from "./origin.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { createGitHubLimits } from "./limits.ts";
 import { createPulls, openPull, type Marks } from "./pulls.ts";
+import { createStacks } from "./stacks.ts";
 import { createWriters } from "./writers.ts";
 
 const answersSoon = 15;
@@ -169,6 +171,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
           : 0,
       ),
   );
+  const { stacks } = createStacks(readCode);
   const merges = createMerges(readCode);
   const writers = createWriters({ code: readCode, issues: readIssue });
   const readMergedFiles = byKey(
@@ -229,6 +232,8 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     else beside.forget(id);
   }
 
+  const origin = (id: string) => readOrigin(readIssue, id, me);
+
   const tasks: TasksReads = {
     async list({ repository }, late) {
       const [{ rows, partial }, login] = await Promise.all([
@@ -283,13 +288,10 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     },
     async detail(id) {
       const [issue, login] = await Promise.all([
-        findIssue(readIssue, id, true),
+        findIssue(readIssue, id),
         me().catch(() => undefined),
       ]);
-      if (!issue)
-        throw new NotThere(
-          "This issue is not on GitHub, or your account cannot see it.",
-        );
+      if (!issue) throw issueNotThere();
       return {
         ...toTask(issue, homeOf(id), login),
         digest: issueDigest(issue.title, issue.body),
@@ -305,6 +307,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       );
     },
     wrote: writers.wroteIssue,
+    origin,
     settle,
     completes: createClosings(readIssue),
     kept: {
@@ -343,6 +346,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     ...branches,
     ...findings,
     ...merges,
+    stacks,
     whyRefused,
     // Who the owner is there.
     me,

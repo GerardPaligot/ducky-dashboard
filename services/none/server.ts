@@ -74,6 +74,8 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
       );
     },
     wrote: async (id) => !!find(id),
+    // Only the owner writes here.
+    origin: async () => "inside",
     kept: { ...nothingKept, keyOf: ({ tasks: { id = "" } }) => id },
   };
   const code: CodeReads = {

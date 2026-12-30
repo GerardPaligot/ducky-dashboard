@@ -16,11 +16,11 @@ function reused(kind) {
 // A full run, if these files did not pass already.
 export async function unlessPassed(kind, run) {
   if (reused(kind)) return;
-  await full(kind, async () => {
+  await full(kind, async (hold) => {
     // The run before can have had the same files.
     if (reused(kind)) return "reused";
     const remember = record(kind);
-    const result = await run();
+    const result = await run(hold);
     remember(result);
     return result;
   });

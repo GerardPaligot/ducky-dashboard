@@ -14,13 +14,13 @@ import { readFolder, showable } from "./browse.ts";
 import { expandHome } from "./config.ts";
 import { type Git } from "./git.ts";
 import { toolNames, unreadOrigin } from "./messages.ts";
+import { type ToolReads } from "./orchestrators/guarded.ts";
 import {
   readOrigin,
   repositoryIn,
   real,
   sourceRef,
   type Catalog,
-  type Orchestrator,
   type Source,
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
@@ -137,7 +137,7 @@ export type Folder = Awaited<ReturnType<typeof examine>>;
 // Such a tool cannot tell which project has a workspace when two have the same name.
 function sameName(
   id: OrchestratorId,
-  tool: Orchestrator | undefined,
+  tool: ToolReads | undefined,
   { root, source }: Folder,
   { sources }: Catalog,
 ) {
@@ -151,7 +151,7 @@ function sameName(
 
 function problemOf(
   id: OrchestratorId,
-  tool: Orchestrator | undefined,
+  tool: ToolReads | undefined,
   { absent, errors, reasons }: Catalog,
 ) {
   const name = orchestratorNames[id];
@@ -165,7 +165,7 @@ function problemOf(
 
 export const toolsFor = (
   catalog: Catalog,
-  orchestrators: Orchestrator[],
+  orchestrators: ToolReads[],
   folder: Folder,
 ): FolderTool[] =>
   orchestratorId.options.map((id) => {
@@ -194,7 +194,7 @@ export const isGone = (
 export async function checkFolder(
   git: Git,
   catalog: Catalog,
-  orchestrators: Orchestrator[],
+  orchestrators: ToolReads[],
   projects: Projects,
   path: string,
   chooser: Chooser,
@@ -229,7 +229,7 @@ export async function checkFolder(
 // Only the lists decide, because a tool can add a folder and still fail to answer.
 export async function register(
   directory: () => Promise<Catalog>,
-  orchestrators: Orchestrator[],
+  orchestrators: ToolReads[],
   root: string,
   missing: OrchestratorId[],
 ) {
@@ -266,7 +266,7 @@ export async function register(
 
 // Opens the main checkout in a tool that has the project and does not list it.
 export async function openMain(
-  orchestrators: Orchestrator[],
+  orchestrators: ToolReads[],
   source: Source,
   directory: () => Promise<Catalog>,
 ) {

@@ -116,10 +116,10 @@ export function createSnapshots(
   showOverlaps: ShowOverlaps,
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
-  // What Ducky learns about the projects.
+  // What Ducky learns about the projects, and the texts from outside.
   showLearned: (
     visible: DuckyProject[],
-  ) => Pick<Snapshot, "compass" | "garden" | "lessons">,
+  ) => Pick<Snapshot, "compass" | "garden" | "lessons" | "outside">,
   talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
@@ -584,6 +584,7 @@ export function createSnapshots(
     const shownDesigns = await designs.shown(catalog, visible);
     // From the lists that were just read. The page of a project has more than these.
     const starts = projects.starts();
+    const learned = showLearned(visible);
     const held = await Promise.all(
       visible.map(async (project) => {
         const { hints, rows, taskIds } = await agentsIn(
@@ -605,6 +606,7 @@ export function createSnapshots(
             {
               ...{ completions, designs: shownDesigns, prs: result.prs },
               ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
+              outside: learned.outside,
             },
           ),
           ...((listed.unread ||
@@ -636,9 +638,10 @@ export function createSnapshots(
         approving: checks.approving(),
         rules: workflows.rules(),
         places: workflows.places(),
+        stacking: workflows.stacking(),
         history: historyOf(workflows.checked(), projects.list()),
       },
-      ...showLearned(visible),
+      ...learned,
       names: shownNames(stores, visible),
       sameModel: findSameModel(stores, work.assignments),
       limits: limits.get(),

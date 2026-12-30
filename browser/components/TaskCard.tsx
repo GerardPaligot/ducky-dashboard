@@ -1,12 +1,13 @@
 import { agentsOff, hasAgents } from "../../shared/services.ts";
 import { WrittenDone } from "./FinishedWork.tsx";
-import { Bot, GitMerge, Play, Plus } from "lucide-react";
+import { Bot, GitMerge, Play, Plus, ScrollText } from "lucide-react";
 import { type ComponentType, type ReactNode } from "react";
 import { canFixFeedback } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import { below } from "../../shared/stacks.ts";
 import {
   inProject,
@@ -37,6 +38,7 @@ import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";
 import { AgentBot, BotTag } from "./BotTag.tsx";
 import { MergeButton, MergeNote } from "./Merge.tsx";
+import { OutsideNotice } from "./Outside.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { ResultCard } from "./ResultCard.tsx";
 import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
@@ -97,6 +99,7 @@ export function TaskCard({
   showNew: () => void;
 }) {
   const { change, ending, planning, stage } = props;
+  const readText = useReadText(props.subject.task);
   const { free, now, silence, words } = stage;
   const { label, since, text, tone } = words;
   const at = ago(since);
@@ -104,54 +107,60 @@ export function TaskCard({
   // The line of the agents says it next to the other plans.
   const plans = props.subject.plans.length > 0 && now.kind !== "plan";
   const errors = [change.error, ending.error, plans ? null : planning.error];
+  const { task } = props.subject;
+  // The card of a task that nobody began says it itself.
+  const isSaid = now.kind === "start" && now.state?.kind === "text";
   return (
-    <section className="task-now" aria-label="Now" tabIndex={-1}>
-      <div role="status">
-        {changed && (
-          <p className="now-changed">
-            This changed while you were writing.{" "}
-            <button className="inline-action" onClick={showNew}>
-              Show what is new
-            </button>
+    <>
+      {task && !isSaid && <OutsideNotice task={task} read={readText} />}
+      <section className="task-now" aria-label="Now" tabIndex={-1}>
+        <div role="status">
+          {changed && (
+            <p className="now-changed">
+              This changed while you were writing.{" "}
+              <button className="inline-action" onClick={showNew}>
+                Show what is new
+              </button>
+            </p>
+          )}
+        </div>
+        <div className="now-head">
+          <Status tone={tone}>{label}</Status>
+          {at !== "—" && <small>{at}</small>}
+        </div>
+        {text && <p className="now-text">{text}</p>}
+        {silence && (
+          <p className="waiting">{silence} This is what Ducky knew before.</p>
+        )}
+        <Content {...now} {...props} changed={changed} />
+        {free && (
+          <p className="muted">
+            Nobody works on it now, so the lists say “Ready”.
           </p>
         )}
-      </div>
-      <div className="now-head">
-        <Status tone={tone}>{label}</Status>
-        {at !== "—" && <small>{at}</small>}
-      </div>
-      {text && <p className="now-text">{text}</p>}
-      {silence && (
-        <p className="waiting">{silence} This is what Ducky knew before.</p>
-      )}
-      <Content {...now} {...props} changed={changed} />
-      {free && (
-        <p className="muted">
-          Nobody works on it now, so the lists say “Ready”.
-        </p>
-      )}
-      {errors.map(
-        (error, i) =>
-          error && (
-            <p key={i} role="alert" className="failed">
-              {error.message}
-            </p>
-          ),
-      )}
-      {others.length > 0 && (
-        <ul className="now-others" aria-label="Also on this task">
-          {others.map(({ id, now, reason, tone }) => (
-            <li key={id}>
-              <button className="row" onClick={() => choose(id)}>
-                <Status tone={tone}>{reason}</Status>
-                <b>{nameOf(now)}</b>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <More {...props} open={more} setOpen={setMore} />
-    </section>
+        {errors.map(
+          (error, i) =>
+            error && (
+              <p key={i} role="alert" className="failed">
+                {error.message}
+              </p>
+            ),
+        )}
+        {others.length > 0 && (
+          <ul className="now-others" aria-label="Also on this task">
+            {others.map(({ id, now, reason, tone }) => (
+              <li key={id}>
+                <button className="row" onClick={() => choose(id)}>
+                  <Status tone={tone}>{reason}</Status>
+                  <b>{nameOf(now)}</b>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <More {...props} open={more} setOpen={setMore} />
+      </section>
+    </>
   );
 }
 
@@ -418,15 +427,36 @@ function useStart({ project, source, subject: { task, view } }: PartProps): {
   };
 }
 
+// Opens the text of a task from outside, which comes back to the task.
+function useReadText(task?: Task) {
+  const { show } = useDucky();
+  return () => {
+    if (task)
+      show({ kind: "outside", taskId: task.id, source: taskEntry(task) });
+  };
+}
+
 function StartCard(props: Of<"start"> & Props) {
   const { task } = props.subject;
+  const waits = props.state?.kind === "text";
+  const readText = useReadText(task);
   const { home, reason, start } = useStart(props);
   return (
     <>
       {task && <BlockedBy task={task} />}
       {start && (
         <div className="now-buttons">
-          <button className="primary" disabled={!!reason} onClick={start}>
+          {waits && (
+            <button className="primary" onClick={readText}>
+              <ScrollText />
+              Read and confirm
+            </button>
+          )}
+          <button
+            className={waits ? "secondary" : "primary"}
+            disabled={!!reason}
+            onClick={start}
+          >
             <Play />
             Start
           </button>

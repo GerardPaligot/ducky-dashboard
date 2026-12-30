@@ -16,7 +16,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const list = (names: string[]) => names.map((name) => name + "\0").join("");
 
 // A small repository with these scripts, its own home, and a git that answers for it. Its
-// npm records each command, and fails those that the test gives.
+// npm records each command, and fails those that the test gives. A worktree whose .git has
+// the path of a folder is of another clone, with its Git in that folder.
 export function world() {
   const top = folder("scripts");
   const at = (name: string) => join(top, name);
@@ -34,7 +35,8 @@ export function world() {
   "merge-base HEAD origin/HEAD") echo ba5e0000 ;;
   "diff --name-only -z --no-renames ba5e0000") cat "${at("changed")}" ;;
   "ls-files -z --others --exclude-standard") cat "${at("new")}" ;;
-  "rev-parse --path-format=absolute --git-common-dir") echo "${at("repository")}" ;;
+  "rev-parse --path-format=absolute --git-common-dir")
+    if [ -s .git ]; then mkdir -p "$(cat .git)" && cat .git; else echo "${at("repository")}"; fi ;;
   "ls-files -z --cached --others --exclude-per-directory=.gitignore")
     find . \\( -name node_modules -o -name .git \\) -prune -o \\( -type f -o -type l \\) -print0 ;;
   *) exit 1 ;;
@@ -52,7 +54,9 @@ esac
     );
   npm();
 
-  const { CI, NODE_TEST_CONTEXT, ...others } = process.env;
+  // What the npm of these tests gives is not for the runs that they start.
+  const { CI, NODE_TEST_CONTEXT, npm_lifecycle_event, DUCKY_CHECK, ...others } =
+    process.env;
   const env = {
     ...others,
     HOME: at("home"),
@@ -86,13 +90,15 @@ esac
           cwd: app,
           encoding: "utf8",
           env: { ...env, ...more },
+          // A run that waits for a place that is never free.
+          timeout: 60_000,
         }),
       // For a run that the test looks at before its end. A failed test leaves it, so
       // it has a time limit.
-      start(script: string, args: string[] = []) {
+      start(script: string, args: string[] = [], more: NodeJS.ProcessEnv = {}) {
         const child = spawn(process.execPath, command(script, args), {
           cwd: app,
-          env,
+          env: { ...env, ...more },
           timeout: 30_000,
         });
         let output = "";

@@ -674,7 +674,8 @@ export async function world(
       return {
         ...request,
         prompt: launchPrompt(request, {
-          ...{ agents: [], errors: {}, tasks, prs: [], projects },
+          ...{ agents: [], errors: {}, tasks, projects },
+          prs: state.listed && state.pull ? [state.pull] : [],
           health: state.health && [state.health],
           lessons: state.lessons,
         }),

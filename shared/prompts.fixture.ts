@@ -56,6 +56,7 @@ export function messages({ taskId, tasks } = lists[0], remote?: string) {
       {
         ...{ number: 13, title: "Title", url, branch: "topic", remote },
         ...{ baseRefName: "main", headRefOid: revision, review: "unknown" },
+        isCrossRepository: false,
       },
     ],
   };

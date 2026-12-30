@@ -171,7 +171,7 @@ export function createPulls(
       ...{ number, url, state: "OPEN", head: pr.headRefOid, draft: pr.draft },
       ...{ branch: pr.branch, conflicts: pr.conflicts },
       ...{ base: pr.baseRefOid, into: pr.baseRefName, ci: pr.ci },
-      intoDefault: pr.intoDefault,
+      ...{ intoDefault: pr.intoDefault, mine: pr.mine, approved: pr.approved },
     };
   }
 

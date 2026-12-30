@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import "../../server/fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { githubAnswer } from "./github.fixture.ts";
 import { sourcesOf } from "../../server/sources/sources.fixture.ts";
 
 const commit = "c".repeat(40);
@@ -33,17 +34,17 @@ test("Reading a merge asks GitHub each time and refuses another repository", asy
 test("Only an issue closed as completed counts as finished work", async () => {
   const read = async (state: string, stateReason: string | null) => {
     const { readTaskDetail } = sourcesOf(async (_, args) =>
-      args[0] === "api"
+      args[1] === "user"
         ? { login: "owner" }
-        : {
-            number: 3,
-            title: "Issue",
-            url: "https://github.com/example/app/issues/3",
-            state,
-            stateReason,
-            author: { login: "owner" },
-            assignees: [],
-          },
+        : githubAnswer(args, {
+            issues: [
+              {
+                ...{ number: 3, title: "Issue", state, stateReason },
+                url: "https://github.com/example/app/issues/3",
+                author: { login: "owner" },
+              },
+            ],
+          }),
     );
     const task = await readTaskDetail("example/app#3");
     return [task.completed, !!task.abandoned];

@@ -27,6 +27,8 @@ It checks what is needed, installs the latest version that passed its tests, and
 
 The [user guide](docs/guide.md#install-ducky) continues with the first project and the first agent. To try Ducky with sample data, open <http://127.0.0.1:4179/?demo>.
 
+An agent works with your rights. Read [what an agent can do on this Mac](docs/guide.md#what-an-agent-can-do-on-this-mac) before you use Ducky in a public repository. To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## Find your way
 
 ```
@@ -75,6 +77,6 @@ deploy/             Mac services, releases and access from other devices
 
 To run your own changes, use `npm ci`, `npm run build` and `npm start`, with another `DUCKY_PORT` and `DUCKY_DB` than the installed Ducky.
 
-GitHub runs every check, every test and every proof on each pull request and on `main`, so `npm run check` is enough before a push. On one Mac, one full run works at a time, and a full run that passed is not repeated for the same files. [Quality](.agents/docs/quality.md#what-to-run-and-when) says more. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them, and a release does not run them either. After a change in `deploy/`, run them on a Mac with `npm test -- deploy/setup.test.ts deploy/install.test.ts deploy/release.test.ts deploy/release-repository.test.ts deploy/remote.test.ts`. There, `npm run check` includes them when `deploy/release.mjs` changed.
+GitHub runs every check, every test and every proof on each pull request and on `main`, so `npm run check` is enough before a push. On one computer, one full run works at a time, and a full run that passed is not repeated for the same files. [Quality](.agents/docs/quality.md#what-to-run-and-when) says more. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them, and a release does not run them either. After a change in `deploy/`, run them on a Mac with `npm test -- deploy/setup.test.ts deploy/install.test.ts deploy/release.test.ts deploy/release-repository.test.ts deploy/remote.test.ts`. There, `npm run check` includes them when `deploy/release.mjs` changed.
 
 Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.

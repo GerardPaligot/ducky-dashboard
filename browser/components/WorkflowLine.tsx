@@ -26,6 +26,7 @@ import {
 import { MissingBot } from "./BotChoice.tsx";
 import { BotList } from "./BotList.tsx";
 import { Choose, InEach } from "./Choose.tsx";
+import { EarlyPull } from "./EarlyPull.tsx";
 import { Explain } from "./Explain.tsx";
 import { CompassEntry } from "./Compass.tsx";
 import { Garden } from "./Garden.tsx";
@@ -85,6 +86,7 @@ export function WorkflowLine({
             value={workflow.openPR ? "auto" : "you"}
             choose={(value) => save({ openPR: value === "auto" })}
           />
+          <EarlyPull project={project} inTeam={inTeam} />
           {inDucky && <Summary project={project} />}
         </>
       );

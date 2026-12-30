@@ -9,6 +9,7 @@ import {
   inCompass,
   inGarden,
   inLesson,
+  outside,
   type Scene,
 } from "./outages.fixture.ts";
 import { link } from "./prepared.fixture.ts";
@@ -41,15 +42,13 @@ import { type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { questionOf } from "../services/github/github.fixture.ts";
-import { hub } from "../services/github/hub.fixture.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { withServices } from "../shared/services.ts";
-import { type Read } from "./sources/run.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openScreenshots } from "./storage/screenshots.ts";
 import { looking, looks } from "./unblock.fixture.ts";
-import { uuid, type World as Work } from "./workflows.fixture.ts";
+import { uuid } from "./workflows.fixture.ts";
 
 function checkout(name: string) {
   const root = folder(name);
@@ -744,60 +743,6 @@ describe("Outages", { concurrency: 5 }, () => {
   });
 });
 
-type Commented = { pullRequest: { reviewThreads: { nodes: object[] } } };
-
-// What Asana and GitHub answer about a task at work.
-function outside({ state }: Pick<Work, "state">): Read {
-  const github = hub();
-  github.add("example/app", 3, 6);
-  if (state.pull) {
-    const { branch, headRefOid, number, url } = state.pull;
-    github.open("example/app", branch, headRefOid!);
-    const [pull] = github.repository("example/app").pulls;
-    Object.assign(pull, { number, url, body: "Closes #1" });
-  }
-  const workspace = { gid: "1", name: "example" };
-  const project = { gid: "70", name: "Tasks" };
-  const task = {
-    ...{ gid: "42", name: "Task", assignee: { gid: "9" } },
-    permalink_url: "https://app.asana.com/0/70/42",
-    projects: [project],
-  };
-  const at = new Date().toISOString();
-  return async (command, args, heard) => {
-    if (questionOf(args) === "Merged") {
-      const file = { path: "a.ts", changeType: "ADDED" };
-      const files = { nodes: [{ ...file, additions: 1, deletions: 0 }] };
-      const nodes = [{ number: 3, mergedAt: at, changedFiles: 1, files }];
-      return { data: { repository: { pullRequests: { nodes } } } };
-    }
-    if (questionOf(args) === "Ended") {
-      const times = { createdAt: at, mergedAt: at, closedAt: at };
-      const nodes = [{ number: 3, ...times, mergedBy: { login: "me" } }];
-      const repository = { pullRequests: { nodes } };
-      return { data: { viewer: { login: "me" }, repository } };
-    }
-    if (command === "gh") {
-      const answer = await github.run(command, args, heard);
-      if (questionOf(args) === "Findings") {
-        const { data } = answer as { data: { repository: Commented } };
-        const comment = { fullDatabaseId: 1, createdAt: at, body: "Look. 🤖" };
-        const nodes = [{ ...comment, viewerDidAuthor: true }];
-        data.repository.pullRequest.reviewThreads.nodes = [
-          { isResolved: false, comments: { totalCount: 1, nodes } },
-        ];
-      }
-      return answer;
-    }
-    const [what, how] = args;
-    if (what === "workspaces") return { data: [workspace] };
-    if (what === "users") return { data: { gid: "9" } };
-    if (what === "typeahead") return { data: [project] };
-    const one = what === "projects" ? project : task;
-    return { data: how === "get" ? { ...one, workspace } : [one] };
-  };
-}
-
 // The name of a command, such as "gh Pulls" or "asana-agent tasks list".
 const commandName = (command: string, args: string[]) =>
   [
@@ -892,6 +837,10 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
         "/api/notifications",
         { cookie: "__Host-ducky=" + token, host: new URL(phone).host },
       ],
+      [
+        "/api/outside",
+        "/api/outside?task=" + encodeURIComponent("example/app#6"),
+      ],
       ["/api/projects/:id", mine],
       ["/api/projects/:id", theirs],
       ["/api/projects/:id/author", mine + "/author?pr=7"],
@@ -973,19 +922,19 @@ async function inLocalReview(t: TestContext): Promise<Scene> {
 // The author fixes what a reviewer found there.
 async function inLocalFix(t: TestContext): Promise<Scene> {
   const l = await inFix(t);
-  const key = bearer(l.fixKey());
-  return { w: l, asked: [["/api/fixes", "/api/fixes", key], everything] };
+  const fixes = ["/api/fixes", "/api/fixes", bearer(l.fixKey())] as const;
+  const stacks = ["/api/stacks", "/api/stacks?sourceId=" + l.root] as const;
+  return { w: l, asked: [[...fixes], [...stacks], everything] };
 }
 
 // An agent compares what a reviewer found with the known bugs.
 async function inBugTest(t: TestContext): Promise<Scene> {
   const { b, path } = await comparing(t);
-  const key = bearer(b.key());
   return {
     w: b.w,
     asked: [
       ["/api/bug-tests", path],
-      ["/api/comparison", "/api/comparison", key],
+      ["/api/comparison", "/api/comparison", bearer(b.key())],
     ],
   };
 }

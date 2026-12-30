@@ -9,10 +9,10 @@ export function option(name) {
 
 const now = option("--now");
 
-// `run` gives "passed", "failed" or "stopped".
+// `run` gets what gives the place to its guard, and gives "passed", "failed" or "stopped".
 export async function full(kind, run) {
-  const leave = await takeTurn(kind, { now });
-  const result = await run();
+  const { hold, leave } = await takeTurn(kind, { now });
+  const result = await run(hold);
   leave(result);
   return result;
 }
