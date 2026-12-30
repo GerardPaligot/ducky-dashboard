@@ -364,6 +364,10 @@ export function eventsOf(): Event[] {
 
 export const rules = {
   ...{ now, load, pass, check, keyOf, eventsOf },
+  restart() {
+    const engine = createEngine();
+    return () => check(engine);
+  },
   // How often a design comes back has a limit in the engine of the designs.
   startsOf: ({ launches }: PlanWorld) =>
     launches.filter((l) => !l.existingAgentId).length,

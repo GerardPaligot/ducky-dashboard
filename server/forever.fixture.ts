@@ -1,4 +1,4 @@
-// A small world in memory for the tests that follow every story of a workflow: its clock, its
+// A small world in memory for the tests that follow the stories of a workflow: its clock, its
 // stores, the code service, Git and the agent tool. It is one object that never changes in
 // place, so a test keeps a situation and goes back to it. The engine that decides is the real
 // one.

@@ -12,6 +12,7 @@ import {
 } from "../shared/schema/workflows.ts";
 import { checkState } from "../shared/final.ts";
 import { openChoice } from "../shared/reviewer-choice.ts";
+import { type Limits } from "./forever-explore.fixture.ts";
 import { type World } from "./forever.fixture.ts";
 import { type Kind } from "./forever-team.fixture.ts";
 import { type WaitsFor } from "./overdue.ts";
@@ -22,27 +23,18 @@ const kind = <const K extends Record<string, Omit<Kind, "name">>>(kinds: K) =>
 
 const one = { reviewers: 1, fix: "author" } as const;
 
-// Those of `forever.test.ts`.
-export const alone = kind({
+export const kinds = kind({
   "no reviewer": {},
   "a pull request by hand": { opensByHand: true },
   "conflicts for the author": { ...one, conflicts: "author" },
   "conflicts for a bot": { conflicts: "bot" },
   "answers to blocked agents": { answers: true },
-});
-
-// Those of `forever-reviews.test.ts`.
-export const reviewed = kind({
   "one reviewer": one,
   "two reviewers and a bot that fixes": { reviewers: 2, fix: "bot" },
   "nobody fixes": { reviewers: 1, fix: "nobody" },
   "a rule skips a reviewer": { reviewers: 2, fix: "author", rule: true },
   "improvements to read": { ...one, improves: true },
   "the Chief of Staff chooses": { reviewers: 2, fix: "author", chooses: true },
-});
-
-// Those of `forever-local.test.ts`.
-export const local = kind({
   "reviewed in Ducky": { ...one, local: "opens" },
   "reviewed in Ducky, with answers": { ...one, local: "opens", answers: true },
   "stays on this Mac": { ...one, local: "stays" },
@@ -50,59 +42,29 @@ export const local = kind({
     ...one,
     ...{ local: "opens", early: true, conflicts: "bot" },
   },
-});
-
-// Those of `forever-final.test.ts`.
-export const finals = kind({
   "merged by you": { final: "you" },
   "merged by you, with answers": { final: "you", answers: true },
-});
-
-// Those of `forever-merge.test.ts`.
-export const merged = kind({
   "merged by Ducky": { final: "lead" },
   "a merge that gets lost": { final: "lead", loses: true },
   "merged by Ducky, with answers": { final: "lead", answers: true },
-});
-
-// That of `forever-all.test.ts`.
-export const everything = kind({
   "everything on": {
     ...{ ...one, conflicts: "author", final: "lead", answers: true },
   },
 });
 
-export type KindName =
-  | keyof typeof alone
-  | keyof typeof reviewed
-  | keyof typeof local
-  | keyof typeof finals
-  | keyof typeof merged
-  | keyof typeof everything;
+export type KindName = keyof typeof kinds;
 
-// What a story has at most, where all of them take too long to try in CI: how many surprises,
-// how often the owner acts (`acts`), and how often an agent does not give what it was asked for
-// (`troubles`). The other kinds have no limit. A situation with something left out counts as one
-// with a way to the end. The bigger kinds leave out more, because their parts are tried apart:
-// "everything on" only shows that these parts fit together. The test prints these numbers, and
-// "How to add a state" says what is left out.
-export const mostOf: Partial<
-  Record<KindName, { surprises?: number; acts?: number; troubles?: number }>
-> = {
-  "a rule skips a reviewer": { surprises: 1 },
-  "two reviewers and a bot that fixes": { surprises: 1 },
-  "the Chief of Staff chooses": { surprises: 1, acts: 1, troubles: 2 },
-  "conflicts for the author": { surprises: 1, acts: 1, troubles: 2 },
-  "conflicts for a bot": { surprises: 1 },
-  "answers to blocked agents": { surprises: 1 },
-  "reviewed in Ducky, with answers": { surprises: 0, acts: 1, troubles: 3 },
-  "an early start": { surprises: 1, acts: 1, troubles: 2 },
-  "merged by you": { surprises: 1, acts: 1, troubles: 2 },
-  "merged by you, with answers": { surprises: 0, acts: 2, troubles: 2 },
-  "merged by Ducky": { surprises: 0, acts: 2, troubles: 3 },
-  "a merge that gets lost": { surprises: 0, acts: 0 },
-  "merged by Ducky, with answers": { surprises: 0, acts: 0, troubles: 3 },
-  "everything on": { surprises: 0, acts: 0, troubles: 1 },
+// The kinds that try more or less than `usual`. The bigger ones try less, because the others
+// try their parts. Two small ones try more, up to the limit of what is counted there. A
+// situation with something left out counts as one with a way to the end.
+export const mostOf: Partial<Record<KindName, Limits>> = {
+  "conflicts for the author": { wrong: 1, acts: 0 },
+  "conflicts for a bot": { wrong: 3, acts: 0 },
+  "answers to blocked agents": { wrong: 4, acts: 0 },
+  "an early start": { wrong: 1, acts: 0 },
+  "merged by you, with answers": { wrong: 1, acts: 2 },
+  "merged by Ducky": { wrong: 2, acts: 0 },
+  "everything on": { wrong: 0, acts: 1 },
 };
 
 export const left = (why: string) => ({ left: why });
@@ -255,7 +217,7 @@ export const decisions = covers<Decision["kind"]>()({
   check: { by: ["merged by you"], seen: ({ run }) => !!run.checks?.length },
   send: { by: ["merged by you"], seen: event("sent") },
   merge: { by: ["merged by Ducky"], seen: event("merging") },
-  note: { by: ["merged by you"], seen: event("asked") },
+  note: { by: ["merged by Ducky"], seen: event("asked") },
   same: {
     by: ["merged by you"],
     seen: ({ run }) =>
@@ -266,7 +228,7 @@ export const decisions = covers<Decision["kind"]>()({
 } satisfies Record<Decision["kind"], Line>);
 
 export const checkEvents = covers<CheckEvent["kind"]>()({
-  asked: { by: ["merged by you"], seen: event("asked") },
+  asked: { by: ["merged by Ducky"], seen: event("asked") },
   sent: { by: ["merged by you"], seen: event("sent") },
   again: { by: ["merged by you"], seen: event("again") },
   outdated: { by: ["merged by you"], seen: event("outdated") },

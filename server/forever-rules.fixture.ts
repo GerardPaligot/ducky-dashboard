@@ -164,7 +164,8 @@ export async function acted({ nodes }: Search, only?: number) {
       pass(days(20));
       // The agents of the first steps have 14 days from the start of the task, as before.
       const isFirst = !world.run.result && !/Resume/.test(name);
-      await check();
+      const engine = createEngine();
+      await check(engine);
       // An agent that works for that long is late, whatever the owner does.
       const works = world.agents.some((a) => a.status === "running");
       if (works && isTime(now())) continue;
@@ -172,7 +173,7 @@ export async function acted({ nodes }: Search, only?: number) {
         .find((e) => e.name === name)
         ?.run();
       for (let i = 0; i < 2; i++) {
-        await check();
+        await check(engine);
         pass(3);
       }
       // CI has a day of its own, whatever the owner does.

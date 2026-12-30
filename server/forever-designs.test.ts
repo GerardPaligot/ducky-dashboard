@@ -226,22 +226,22 @@ const ofDesign: [designs.DesignKind, Limits?][] = [
   [{ name: "a design whose builder has a workflow", flow: true }],
   [
     { name: "a design that the Chief of Staff approves", lead: true },
-    { surprises: 1, acts: 1, troubles: 1 },
+    { wrong: 1, acts: 0 },
   ],
   [
     { name: "a design with answers to its Architect", answers: true },
-    { surprises: 0, acts: 1, troubles: 2 },
+    { wrong: 1, acts: 0 },
   ],
   [
     { name: "a design with a second opinion", opinion: true },
-    { surprises: 0, acts: 3, troubles: 1 },
+    { wrong: 1, acts: 3 },
   ],
   [
     {
       name: "a design with everything on",
       ...{ lead: true, answers: true, opinion: true, flow: true },
     },
-    { surprises: 0, acts: 1, troubles: 1 },
+    { wrong: 1, acts: 0 },
   ],
 ];
 
@@ -249,23 +249,11 @@ for (const [kind, most] of ofDesign)
   prove(ofDesigns, kind.name, () => designs.begin(kind), most);
 
 const ofResult: [results.ResultKind, Limits?][] = [
-  [{ name: "a result that you complete" }, { surprises: 1, acts: 2 }],
-  [
-    { name: "a result that Ducky completes", lead: true },
-    { surprises: 1, acts: 1 },
-  ],
-  [
-    { name: "an agent that found nothing to change", writes: true, lead: true },
-    { surprises: 1, acts: 1, troubles: 2 },
-  ],
-  [
-    { name: "an idea to evaluate", idea: true },
-    { surprises: 1, acts: 2 },
-  ],
-  [
-    { name: "an agent whose goal you correct", writes: true, goal: true },
-    { surprises: 1, acts: 2, troubles: 2 },
-  ],
+  [{ name: "a result that you complete" }, { wrong: 1, acts: 2 }],
+  [{ name: "a result that Ducky completes", lead: true }],
+  [{ name: "an agent that found nothing to change", writes: true, lead: true }],
+  [{ name: "an idea to evaluate", idea: true }],
+  [{ name: "an agent whose goal you correct", writes: true, goal: true }],
 ];
 
 for (const [kind, most] of ofResult)

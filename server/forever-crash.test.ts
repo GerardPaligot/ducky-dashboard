@@ -17,7 +17,7 @@ import {
 import * as results from "./forever-results.fixture.ts";
 import { waitsForOwner } from "./forever-rules.fixture.ts";
 import { rules as workflowRules } from "./forever-search.fixture.ts";
-import { everything, local, merged } from "./forever-tables.fixture.ts";
+import { kinds, type KindName } from "./forever-tables.fixture.ts";
 import {
   begin,
   changesBefore,
@@ -26,7 +26,6 @@ import {
   openWorld,
   type World,
 } from "./forever.fixture.ts";
-import { type Kind } from "./forever-team.fixture.ts";
 import { world } from "./workflows.fixture.ts";
 
 before(openWorld);
@@ -133,9 +132,12 @@ function proveCrashes<W extends Known>(
   });
 }
 
-const ofWorkflow = (name: string, kind: Omit<Kind, "name">, limits: Limits) =>
+const ofWorkflow = (name: KindName, limits: Limits) =>
   proveCrashes(name, {
-    ...{ rules: workflowRules, start: () => void begin({ name, ...kind }) },
+    ...{
+      rules: workflowRules,
+      start: () => void begin({ name, ...kinds[name] }),
+    },
     limits,
     // Its author works in the first two steps, and both say the same on a plan.
     placeOf: ({ run: { state } }) =>
@@ -143,12 +145,12 @@ const ofWorkflow = (name: string, kind: Omit<Kind, "name">, limits: Limits) =>
     asks: (world) => !!world.run.dismissed || waitsForOwner(world),
   });
 
-const few = { surprises: 0, acts: 0, troubles: 1 };
+const few = { wrong: 1, acts: 0 };
 
-ofWorkflow("everything on", everything["everything on"], few);
-ofWorkflow("merged by Ducky", merged["merged by Ducky"], few);
-ofWorkflow("an early start", local["an early start"], few);
-ofWorkflow("reviewed in Ducky", local["reviewed in Ducky"], few);
+ofWorkflow("everything on", { wrong: 0, acts: 0 });
+ofWorkflow("merged by Ducky", few);
+ofWorkflow("an early start", { wrong: 0, acts: 0 });
+ofWorkflow("reviewed in Ducky", few);
 
 proveCrashes("a design", {
   rules: designEvents.rules,
@@ -157,7 +159,7 @@ proveCrashes("a design", {
       name: "a design",
       ...{ lead: true, answers: true, opinion: true, flow: true },
     }),
-  limits: { surprises: 0, acts: 1, troubles: 1 },
+  limits: few,
   placeOf: ({ view }) => `${view?.state.kind}`,
   asks: (world) => designs.isOver(world) || designs.waitsForOwner(world),
 });
@@ -165,7 +167,7 @@ proveCrashes("a design", {
 proveCrashes("a result", {
   rules: results.rules,
   start: () => results.begin({ name: "a result", lead: true }),
-  limits: { surprises: 1, acts: 1 },
+  limits: few,
   placeOf: (world) => `${results.result(world).events.at(-1)?.kind}`,
   asks: (world) => results.isOver(world) || results.waitsForOwner(world),
 });

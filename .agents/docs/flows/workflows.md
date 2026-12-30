@@ -120,7 +120,7 @@ An agent that failed can start again once, and one that failed or ended its turn
 
 ## Every wait and repeat, with its limit
 
-No workflow waits or repeats forever in silence: it goes on, it ends, or it needs the owner and says why. `server/forever*.test.ts` try every story of a small workflow and prove it. [How to add a state](../quality.md#how-to-add-a-state) says what a change needs.
+No workflow waits or repeats forever in silence: it goes on, it ends, or it needs the owner and says why. `server/forever*.test.ts` try many stories of small workflows to prove it. [How to add a state](../quality.md#how-to-add-a-state) says what a change needs.
 
 | What waits or repeats                                                       | Its limit                                                                | What comes after                | Where                                                                   |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------- |

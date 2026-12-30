@@ -1,4 +1,4 @@
-// A small world for the tests that follow every story of a plan. What its steps wait for, how
+// A small world for the tests that follow the stories of a plan. What its steps wait for, how
 // each one goes on and what the owner does are the real functions. What a workflow or a design
 // can become is a short list here, because they have worlds of their own.
 import { hasStarted, isOver, needsOwner } from "../shared/roadmaps.ts";
@@ -369,8 +369,7 @@ async function startSteps() {
   }
 }
 
-export async function check() {
-  const { following } = createEngine();
+export async function check({ following } = createEngine()) {
   await base.linkedAgents();
   await following.advance(planOf().id, catalog());
   await startSteps();

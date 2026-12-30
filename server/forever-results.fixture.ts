@@ -1,4 +1,4 @@
-// A small world for the tests that follow every story of a task that needs no pull request:
+// A small world for the tests that follow the stories of a task that needs no pull request:
 // what its agent answers, the check of the Chief of Staff, and who completes the task. The
 // engine that decides is the real one.
 import {
@@ -490,6 +490,10 @@ function keyOf(world = now()) {
 
 export const rules = {
   ...{ now, load, pass, check, keyOf, eventsOf },
+  restart() {
+    const engine = createEngine();
+    return () => check(engine);
+  },
   startsOf: ({ comments, launches }: ResultWorld) =>
     launches.length + comments.length,
   endOf: (world: ResultWorld) =>

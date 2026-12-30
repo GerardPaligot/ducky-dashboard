@@ -1,4 +1,4 @@
-// Tries every story of a kind of workflow. Two situations with the same key are one.
+// Tries the stories of a kind of workflow. Two situations with the same key are one.
 import {
   blockState,
   openBlock,
@@ -30,6 +30,7 @@ import {
   begin,
   changedFiles,
   check,
+  createEngine,
   load,
   now,
   pass,
@@ -256,6 +257,10 @@ export function keyOf(world = now()) {
 
 export const rules = {
   ...{ now, load, check, keyOf, eventsOf },
+  restart() {
+    const engine = createEngine();
+    return () => check(engine);
+  },
   // The Chief of Staff has 5 minutes to read the task and to choose. While it works, hardly
   // any time passes, so that it can answer in time. Each outage takes longer than that.
   pass: (minutes: number) => {

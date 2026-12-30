@@ -69,7 +69,7 @@ After a change of `ideaMethod` or `ideaAnswer` in `shared/evaluations.ts`, run `
 
 ### How to add a state
 
-`server/forever*.test.ts` try every story of small workflows, plans, designs and results, with the engines that decide. They prove that nothing waits or repeats forever in silence, and that a crash between two actions repeats nothing. Run them after a change in a decision, a limit, a wait or a state of these four:
+`server/forever*.test.ts` try many stories of small workflows, plans, designs and results, with the engines that decide. In these stories, nothing waits or repeats forever in silence, and a crash between two actions repeats nothing. CI runs them each time, in a few seconds. Run them after a change in a decision, a limit, a wait or a state of these four:
 
 `npm test -- server/forever*.test.ts`
 
@@ -82,11 +82,14 @@ A new state or step does not compile until the tests know it (`covers` in `share
 
 A failure gives the shortest story that leads to the problem, from the start of the task. `play` in `server/forever-explore.fixture.ts` plays a story in a test of its own.
 
-**What the search leaves out.** Every story of the largest kinds takes too long for CI. So `mostOf`, and the lists of kinds in the tests of the plans and the designs, limit three things in one story: the surprises, the actions of the owner (`acts`), and the times that an agent does not give what it was asked for (`troubles`). The output of each kind says its limits. A kind without them tries everything.
+**What the search leaves out.** To try every story takes minutes. So a story has at most one thing that goes wrong and one action of the owner (`usual` in `server/forever-explore.fixture.ts`). A surprise goes wrong, and so does an agent that does not give what it was asked for. `mostOf`, and the lists of kinds in the tests of the plans and the designs, have other numbers for some kinds. The output of each kind says its numbers.
 
-- A problem that needs more of these in one story than its kind allows is not found. A situation where the search left something out counts as one with a way to the end.
-- "Everything on" has no surprise, no action of the owner and one trouble. It only shows that the parts fit together. The smaller kinds try each part further.
+- A problem that needs more of these in one story is not found. A situation where the search left something out counts as one with a way to the end.
+- What an agent does well has no limit, such as a final check that sends the work back. So a loop of these is found.
+- Two stories that reach the same situation are compared with one event, and not with all of them.
 - The counted limits, such as the final checks in a row, have a test of their own that plays one long story.
+
+**Keep them fast.** All of them together have to add only a few seconds to CI. The output of each kind says its time. A new kind that takes more than half a second needs smaller numbers.
 
 ### Where CI runs
 

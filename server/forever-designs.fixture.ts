@@ -1,4 +1,4 @@
-// A small world for the tests that follow every story of a design: its Architect, its second
+// A small world for the tests that follow the stories of a design: its Architect, its second
 // opinion, its approval and its returns. The engines that decide are the real ones, in the order
 // of `observe.ts`.
 

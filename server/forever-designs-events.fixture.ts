@@ -299,6 +299,10 @@ export const eventsOf = (): Event[] =>
 
 export const rules = {
   ...{ now, load, pass, check, keyOf, eventsOf },
+  restart() {
+    const engines = createEngines();
+    return () => check(engines);
+  },
   startsOf: ({ launches }: DesignWorld) => launches.length,
   endOf: (world: DesignWorld) =>
     isOver(world) ? (design(world).end?.kind ?? "built") : undefined,

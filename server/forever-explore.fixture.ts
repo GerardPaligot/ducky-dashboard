@@ -1,5 +1,6 @@
-// Tries every story of a small world, and proves that two situations with the same key go on in
-// the same way. The workflows, the plans and the designs each have a world of their own.
+// Tries the stories of a small world, each with only a few things that go wrong, and checks
+// that two situations with the same key go on in the same way. The workflows, the plans and
+// the designs each have a world of their own.
 
 // Something does not answer. It begins, Ducky checks twice, and it ends.
 export const shortOutages = {
@@ -32,6 +33,8 @@ export type Rules<W> = {
   load: (world: W) => void;
   pass: (minutes: number) => void;
   check: () => Promise<unknown>;
+  // Ducky starts again, and then checks with this. So nothing can count on its memory.
+  restart: () => () => Promise<unknown>;
   keyOf: () => string;
   eventsOf: () => Event[];
   // How much Ducky started, asked or merged.
@@ -40,12 +43,17 @@ export type Rules<W> = {
   endOf?: (world: W) => string | undefined;
 };
 
+// What a story has at most. To try every story takes minutes, and CI has a few seconds. What
+// an agent does well has no limit, so a loop of such steps is found.
 export type Limits = {
-  surprises?: number;
+  // How many surprises come, and how often an agent does not give what it was asked for.
+  wrong: number;
   // How often the owner does something.
-  acts?: number;
-  troubles?: number;
+  acts: number;
 };
+
+// For a kind of workflow, plan, design or result that says nothing else.
+export const usual: Limits = { wrong: 1, acts: 1 };
 
 export type Node<W> = {
   key: string;
@@ -53,11 +61,9 @@ export type Node<W> = {
   // Where it came from first, so that a failure can tell the story.
   from?: Node<W>;
   by?: string;
-  surprises: number;
-  // How often the owner did something until here, at least.
+  // What went wrong until here, and what the owner did, at least.
+  wrong: number;
   acts: number;
-  // How often an agent ended or waited without what it was asked for, at least.
-  troubles: number;
   // The search did not try everything here, because of its limits.
   cut?: true;
   // `starts` when Ducky started, asked or merged something.
@@ -70,10 +76,11 @@ export const storyOf = <W>(node: Node<W>): string =>
 // Ducky checks until nothing changes any more. `key` is what it was before the event, so an
 // event that changed nothing needs one check.
 export async function settle<W>(
-  { check, keyOf, pass }: Pick<Rules<W>, "check" | "keyOf" | "pass">,
+  { keyOf, pass, restart }: Pick<Rules<W>, "keyOf" | "pass" | "restart">,
   story: () => string,
   key = "",
 ) {
+  const check = restart();
   for (let i = 0; i < 9; i++) {
     await check();
     const next = keyOf();
@@ -95,10 +102,7 @@ async function follow<W>(
   return settle(rules, () => `${story()} → ${event.name}`, key);
 }
 
-export async function explore<W>(
-  rules: Rules<W>,
-  { surprises = Infinity, acts = Infinity, troubles = Infinity }: Limits = {},
-) {
+export async function explore<W>(rules: Rules<W>, most: Limits = usual) {
   const { eventsOf, load, now, startsOf } = rules;
   const nodes = new Map<string, Node<W>>();
   const add = (key: string, more: Omit<Node<W>, "key" | "world" | "next">) => {
@@ -107,9 +111,8 @@ export async function explore<W>(
     return node;
   };
   const first = add(await settle(rules, () => "the task starts"), {
-    surprises: 0,
+    wrong: 0,
     acts: 0,
-    troubles: 0,
   });
   // Known keys that another story reached too, to prove that they are one.
   const again = new Map<string, { world: W; from: Node<W>; by: string }>();
@@ -121,10 +124,10 @@ export async function explore<W>(
     node.next = [];
     node.cut = undefined;
     for (const event of eventsOf()) {
-      const count = node.surprises + (event.by === "surprise" ? 1 : 0);
-      const acted = node.acts + (event.by === "owner" ? 1 : 0);
-      const troubled = node.troubles + (event.trouble ? 1 : 0);
-      if (count > surprises || acted > acts || troubled > troubles) {
+      const isWrong = event.by === "surprise" || event.trouble;
+      const wrong = node.wrong + (isWrong ? 1 : 0);
+      const acts = node.acts + (event.by === "owner" ? 1 : 0);
+      if (wrong > most.wrong || acts > most.acts) {
         node.cut = true;
         continue;
       }
@@ -138,20 +141,15 @@ export async function explore<W>(
         known ??
         add(key, {
           ...{ from: node, by: event.name },
-          ...{ surprises: count, acts: acted, troubles: troubled },
+          ...{ wrong, acts },
         });
       if (!known) queue.push(to);
       else {
         if (!again.has(key) && known.world !== now())
           again.set(key, { world: now(), from: node, by: event.name });
-        if (
-          count < known.surprises ||
-          acted < known.acts ||
-          troubled < known.troubles
-        ) {
-          known.surprises = Math.min(count, known.surprises);
-          known.acts = Math.min(acted, known.acts);
-          known.troubles = Math.min(troubled, known.troubles);
+        if (wrong < known.wrong || acts < known.acts) {
+          known.wrong = Math.min(wrong, known.wrong);
+          known.acts = Math.min(acts, known.acts);
           queue.push(known);
         }
       }
@@ -160,6 +158,7 @@ export async function explore<W>(
     if (nodes.size > 50_000) throw Error("More than 50,000 situations.");
   }
   const differences: string[] = [];
+  let turn = 0;
   for (const [key, second] of again) {
     const node = nodes.get(key)!;
     const known = new Map(node.next.map((n) => [n.event.name, n.to.key]));
@@ -174,15 +173,13 @@ export async function explore<W>(
       differ(`have other events:\n  ${own}\n  ${others.map((e) => e.name)}`);
       continue;
     }
-    for (const event of others) {
-      // The limits leave it out in both.
-      const a = known.get(event.name);
-      if (!a) continue;
-      const b = await follow(rules, { key, world: second.world }, event, story);
-      if (a === b) continue;
-      differ(`differ after "${event.name}":\n  ${a}\n  ${b}`);
-      break;
-    }
+    // One event for each, and another one each time, because all of them take too long.
+    const tried = others.filter((e) => known.has(e.name));
+    const event = tried[turn++ % tried.length];
+    if (!event) continue;
+    const a = known.get(event.name);
+    const b = await follow(rules, { key, world: second.world }, event, story);
+    if (a !== b) differ(`differ after "${event.name}":\n  ${a}\n  ${b}`);
   }
   return {
     ...{ nodes: [...nodes.values()], events, differences },

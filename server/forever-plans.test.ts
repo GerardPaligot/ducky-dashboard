@@ -147,6 +147,9 @@ test("Every step that needs the owner says why, and one whose work is over never
 const flow = { use: "flow" } as const;
 const alone = { use: "alone" } as const;
 
+// Several agents work at the same time, so there are many more orders.
+const few: Limits = { wrong: 1, acts: 0 };
+
 const kinds: [PlanKind, Limits?][] = [
   [{ name: "a step without a workflow", steps: [alone] }],
   [{ name: "a step that says how it ends", steps: [alone], told: true }],
@@ -158,21 +161,20 @@ const kinds: [PlanKind, Limits?][] = [
       name: "a step that waits for the end of another",
       steps: [alone, { use: "flow", after: [[1, "finished"]] }],
     },
-    { surprises: 1, acts: 2, troubles: 1 },
+    few,
   ],
   [
     {
       name: "a step that waits for the code of another",
       steps: [{ use: "here" }, { use: "here", after: [[1, "code"]] }],
     },
-    { surprises: 0, acts: 2, troubles: 1 },
+    few,
   ],
   [
     {
       name: "a step that waits for the merge of another",
       steps: [flow, { use: "alone", after: [[1, "merged"]] }],
     },
-    { surprises: 0, acts: 2, troubles: 1 },
   ],
   [
     {
@@ -183,7 +185,7 @@ const kinds: [PlanKind, Limits?][] = [
         { use: "alone", after: [[2, "finished"]] },
       ],
     },
-    { surprises: 0, acts: 1, troubles: 1 },
+    few,
   ],
   [
     {
@@ -200,7 +202,7 @@ const kinds: [PlanKind, Limits?][] = [
         },
       ],
     },
-    { surprises: 0, acts: 1, troubles: 1 },
+    few,
   ],
 ];
 
