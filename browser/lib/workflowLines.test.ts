@@ -95,7 +95,7 @@ test("the lines are in the order of the work", () => {
   ]);
   assert.deepEqual(anyTime, [
     ...["Conflicts", "Blocked agent", "Rules from the reviews"],
-    "Principles and goals",
+    ...["Cleanups", "Principles and goals"],
   ]);
 });
 

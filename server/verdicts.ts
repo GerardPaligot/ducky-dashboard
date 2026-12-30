@@ -12,6 +12,7 @@ import {
   timesAsked,
 } from "../shared/final.ts";
 import { resultKey, toReadIn } from "../shared/improvements.ts";
+import { asCleanupLesson, cleanupGoal } from "../shared/garden.ts";
 import { acceptedIn, lessonsGoal } from "../shared/lessons.ts";
 import {
   decisionLimits,
@@ -334,9 +335,14 @@ export async function describeCheck(
   if (!run || !(run.pull || stays) || !check || !project) return over();
   const { pull } = run;
   // Undefined for the rules of the reviews.
-  const accepted = run.lessons
-    ? await ducky.compassEngine.writtenBy(run.lessons)
+  const cleanup = run.lessons
+    ? ducky.garden.cleanups.get(run.lessons)
     : undefined;
+  const cleaned = cleanup && asCleanupLesson(cleanup);
+  const accepted =
+    run.lessons && !cleaned
+      ? await ducky.compassEngine.writtenBy(run.lessons)
+      : undefined;
   const pr = await pullOf(ducky, run);
   const work = {
     ...{ agents: catalog.agents, errors: {} },
@@ -409,15 +415,19 @@ export async function describeCheck(
           }
         : run.lessons
           ? {
-              goal: lessonsGoal,
+              goal: cleaned ? cleanupGoal : lessonsGoal,
+              // Its rule is in `rules`.
+              cleanup: cleaned && { ...cleaned.cleanup, rule: undefined },
               // The exact text that each file about principles or goals has to have.
               files: accepted?.files,
               rules: (
+                cleaned?.rules ??
                 accepted?.rules ??
                 acceptedIn(ducky.lessons.get(run.lessons) ?? { rules: [] })
               ).map(({ file, text, type, ...rule }) => ({
                 ...{ type, text, file },
                 how: "how" in rule ? rule.how : undefined,
+                replaces: "replaces" in rule ? rule.replaces : undefined,
               })),
             }
           : { goal: repairGoal, failedCommit: run.repair }),

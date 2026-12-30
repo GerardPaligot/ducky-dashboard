@@ -26,7 +26,8 @@ export const proposalState = <Refused extends z.ZodType>(refused: Refused) =>
       ...{ kind: z.literal("applied"), at, launch: z.uuid() },
       refused: z.array(refused).optional(),
     }),
-    z.object({ kind: z.literal("closed"), at }),
+    // `launch` is the one that wrote what the owner accepted, if there was one.
+    z.object({ kind: z.literal("closed"), at, launch: z.uuid().optional() }),
   ]);
 
 export type ProposalState<Refused = unknown> = z.infer<

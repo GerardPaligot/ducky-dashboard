@@ -2,17 +2,17 @@
 
 Two files of the repository say how the owner chooses and what success is. In the code, the two together are the **compass**. An agent proposes them from the decisions of the owner, the owner accepts each line, and another agent writes them in one pull request. A blind test then compares what a bot chooses with what the owner chose.
 
-| File                       | What it has                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `shared/schema/compass.ts` | The shapes: a proposal, a test, the requests and the limits                                  |
-| `shared/compass.ts`        | Reading and writing the files, the three methods of the agents, and `compassProblem`         |
-| `server/proposals.ts`      | The engine that the [lessons](lessons.md) and the compass share. It has no word about either |
-| `server/compass.ts`        | The proposals: propose, decide, apply                                                        |
-| `server/compass-check.ts`  | What an answer of the agent can hold                                                         |
-| `server/compass-test.ts`   | The test, with its two agents                                                                |
-| `server/compass-files.ts`  | The files of the default branch                                                              |
-| `server/compass-counts.ts` | How often the bots named a principle                                                         |
-| `server/choices.ts`        | The decisions of the owner, for any feature                                                  |
+| File                       | What it has                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared/schema/compass.ts` | The shapes: a proposal, a test, the requests and the limits                                                                                               |
+| `shared/compass.ts`        | Reading and writing the files, the three methods of the agents, and `compassProblem`                                                                      |
+| `server/proposals.ts`      | The engine that the [lessons](lessons.md), the [Gardener](garden.md) and the compass share. It has no word about them. `-writing.ts` has the pull request |
+| `server/compass.ts`        | The proposals: propose, decide, apply                                                                                                                     |
+| `server/compass-check.ts`  | What an answer of the agent can hold                                                                                                                      |
+| `server/compass-test.ts`   | The test, with its two agents                                                                                                                             |
+| `server/compass-files.ts`  | The files of the default branch                                                                                                                           |
+| `server/compass-counts.ts` | How often the bots named a principle                                                                                                                      |
+| `server/choices.ts`        | The decisions of the owner, for any feature                                                                                                               |
 
 ## The files
 
@@ -32,7 +32,7 @@ Two files of the repository say how the owner chooses and what success is. In th
 | `correction` | The test showed that a principle is wrong, so the next proposals get it |
 | `void`       | The owner said that it is wrong                                         |
 
-`setAside` keeps one of three before a proposal starts, ten at most, chosen by the hash of the ID. `release` gives a kept one that no test can ask back as `given`, because only the owner makes one `void`. **`forPrompt` and `casesFor` are the only functions that give a text to an agent.** `forPrompt` never returns a kept one, and `casesFor` is only for the agent that writes the situations. `server/compass-secret.test.ts` looks for the words of each kept decision in every prompt. A new prompt with words of the owner has to pass it.
+`setAside` keeps one of three before a proposal starts, never one that an agent [read as a correction](lessons.md#the-corrections-of-the-owner), ten at most, chosen by the hash of the ID. `release` gives a kept one that no test can ask back as `given`, because only the owner makes one `void`. **`forPrompt` and `casesFor` are the only functions that give a text to the agents of the principles.** `forPrompt` never returns a kept one, and `casesFor` is only for the agent that writes the situations. A [correction](lessons.md#the-corrections-of-the-owner) reaches another agent only through `server/corrections.ts`, and never when it is kept. `server/compass-secret.test.ts` looks for the words of each kept decision in every prompt. A new prompt with words of the owner has to pass it.
 
 ## From a click to a pull request
 

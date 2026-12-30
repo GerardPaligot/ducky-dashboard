@@ -49,7 +49,9 @@ export function LaunchTitle({
           : lessons
             ? draft?.compass
               ? "Write the principles and goals"
-              : "Write the accepted rules"
+              : draft?.cleanup
+                ? "Do an accepted cleanup"
+                : "Write the accepted rules"
             : draft?.writes
               ? "New work"
               : from?.title}
@@ -59,7 +61,9 @@ export function LaunchTitle({
           project,
           item,
           repair && `${repair.branch} is broken`,
+          draft?.cleanup && lessons?.cleanup?.title,
           lessons &&
+            !draft?.cleanup &&
             counted(
               acceptedIn(lessons).length,
               draft?.compass ? "file" : "accepted rule",

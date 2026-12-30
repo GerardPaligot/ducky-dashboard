@@ -30,6 +30,10 @@ function noticeOf(request: LessonRequest) {
       return "Closed";
     case "reopen":
       return "The proposals wait for you again";
+    case "never":
+      return request.on
+        ? "An agent will read it"
+        : "It is one correction again";
   }
 }
 

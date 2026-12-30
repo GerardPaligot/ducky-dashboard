@@ -33,6 +33,7 @@ import { clear } from "./cleared.ts";
 import { headsOf } from "./compass.ts";
 import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
+import { shownGarden } from "./garden.ts";
 import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
 
 // What the server reads from Git and GitHub.
@@ -132,6 +133,7 @@ function overview(): Snapshot {
     },
     agents,
     findings: findingsIn(data),
+    garden: shownGarden(projects),
     fixes: fixesOf(data.prs, data),
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),

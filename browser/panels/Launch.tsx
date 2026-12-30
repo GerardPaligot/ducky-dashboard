@@ -18,9 +18,11 @@ import { type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
 import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
 import { compassEntry, withAccepted } from "../lib/compass.ts";
+import { gardenEntry, gardenTitle, withCleanup } from "../lib/garden.ts";
 import { lessonEntry } from "../lib/lessonsWork.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
@@ -88,7 +90,9 @@ function Launch(draft: Draft) {
                   : request.lessons
                     ? draft.compass
                       ? "An agent writes the files"
-                      : "An agent writes the rules"
+                      : draft.cleanup
+                        ? "An agent does the cleanup"
+                        : "An agent writes the rules"
                     : undefined,
         ),
       );
@@ -181,12 +185,16 @@ function Change(draft: Draft & { plan: Plan }) {
   );
 }
 
-// The form of the accepted principles and goals is the one of the accepted rules.
+// The form of the accepted principles and goals, and the one of an accepted cleanup, are the one
+// of the accepted rules.
 function Accepted(draft: Draft) {
   const ducky = useDucky();
-  const data = withAccepted(ducky.data, draft.lessons!);
+  const accepting = draft.cleanup ? withCleanup : withAccepted;
+  const add = (data: Snapshot) => accepting(data, draft.lessons!);
+  // The prompt is made from what the page shows.
+  const own = { data: add(ducky.data), shown: add(ducky.shown) };
   return (
-    <DuckyContext.Provider value={{ ...ducky, data }}>
+    <DuckyContext.Provider value={{ ...ducky, ...own }}>
       <Launch {...draft} />
     </DuckyContext.Provider>
   );
@@ -194,18 +202,23 @@ function Accepted(draft: Draft) {
 
 export const launch: Popup<Draft> = {
   className: "project-form launch-form",
-  origin: ({ challenge, compass, from, lessons, source }) =>
+  origin: ({ challenge, cleanup, compass, from, lessons, source }) =>
     challenge
       ? designEntry(challenge.design)
       : lessons
         ? compass
           ? compassEntry({ projectId: lessons.projectId, waits: 0 })
-          : lessonEntry(lessons)
+          : cleanup
+            ? gardenEntry({
+                ...{ id: lessons.projectId, projectId: lessons.projectId },
+                title: gardenTitle,
+              })
+            : lessonEntry(lessons)
         : (from ?? source),
   Content: ({ plan, ...draft }) =>
     plan ? (
       <Change {...draft} plan={plan} />
-    ) : draft.compass ? (
+    ) : draft.compass || draft.cleanup ? (
       <Accepted {...draft} />
     ) : (
       <Launch {...draft} />

@@ -2,15 +2,17 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { launchPrompt } from "./launch.ts";
-import { applyProblem, leakIn, sameWords } from "./lessons.ts";
-import { instructionLimit, promptLimit } from "./schema/launch.ts";
 import {
-  mostRules,
-  ruleTextLimit,
-  type Lesson,
-  type LessonRule,
-} from "./schema/lessons.ts";
+  applyProblem,
+  copiesWords,
+  leakIn,
+  lessonMethod,
+  sameWords,
+} from "./lessons.ts";
+import { instructionLimit, promptLimit } from "./schema/launch.ts";
+import { mostRules, type Lesson, type LessonRule } from "./schema/lessons.ts";
 import { type ProfileId } from "./schema/profiles.ts";
+import { ruleTextLimit } from "./schema/rule-parts.ts";
 import { withServices } from "./services.ts";
 
 const uuid = (n: number) =>
@@ -128,6 +130,39 @@ test("The agent that writes the rules gets the accepted ones as data, and one pe
   assert.match(prompt, /open one pull request/);
   assert.match(prompt, new RegExp("`ducky/" + uuid(1) + "`"));
   assert.doesNotMatch(prompt, /without explicit permission/);
+});
+
+test("Each stronger way comes first, and says what its text and its proof need", () => {
+  const method = lessonMethod({
+    ...{ address: "http://ducky", key: "k", repository: "example/app" },
+    principles: "docs/principles.md",
+  });
+  assert.match(
+    method,
+    /`structure`\).*`type`\).*`check`\).*`test`\).*`text`\) only at the end/,
+  );
+  assert.match(method, /say in `why`/);
+  assert.match(method, /name that text in `replaces`/);
+  assert.match(method, /Never copy the words of the owner/);
+  const accepted = (more: object) =>
+    promptOf("auto", "", lessonWith([add(1, { answer: "accepted", ...more })]));
+  const proof = /fails on the old mistake, and passes after the correction/;
+  assert.match(accepted({ how: "structure" }), /the mistake is impossible/);
+  assert.match(accepted({ how: "type" }), proof);
+  const replaces = { file: "docs/a.md", text: "Use a zone." };
+  assert.match(
+    accepted({ replaces }),
+    /takes the place of the text in `docs\/a\.md` that says:\n {3}> Use a zone\./,
+  );
+  // The principles are written as texts, and their prompt stays as it was.
+  assert.doesNotMatch(accepted({ how: "text" }), proof);
+});
+
+test("Six words in a row are a copy, whatever their signs", () => {
+  const said = "Please, never show the HOUR of a plant!";
+  assert.ok(copiesWords("We show the hour of a plant", said));
+  assert.ok(!copiesWords("Never show the hour in winter", said));
+  assert.ok(!copiesWords("Too short", "Too short"));
 });
 
 test("The longest instructions fit with the job to learn, and five long rules with usual ones", () => {

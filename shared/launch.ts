@@ -15,7 +15,8 @@ import {
 import { startOf, startsAt, updatePrompt } from "./early.ts";
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
-import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
+import { cleanMethod, cleans } from "./garden.ts";
+import { acceptedIn, applies, applyMethod } from "./lessons.ts";
 import { interfaceMethod } from "./interface.ts";
 import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
@@ -614,7 +615,9 @@ export function launchPrompt(
               : repair
                 ? repairs
                 : learned
-                  ? applies
+                  ? learned.cleanup
+                    ? cleans
+                    : applies
                   : writing
                     ? writesDesign
                     : challenge
@@ -738,20 +741,25 @@ export function launchPrompt(
                   ),
                 )
               : learned
-                ? applyMethod(
-                    acceptedIn(learned),
-                    project?.repository,
-                    launchBranch(request.requestId),
-                  )
-                : request.profile === "lesson-finder"
-                  ? lessonMethod(project?.repository)
-                  : looks
-                    ? lookMethod()
-                    : approves
-                      ? approveMethod()
-                      : judges
-                        ? judgeMethod()
-                        : externalOf(code),
+                ? learned.cleanup
+                  ? cleanMethod(
+                      learned.cleanup,
+                      acceptedIn(learned),
+                      project?.repository,
+                      launchBranch(request.requestId),
+                    )
+                  : applyMethod(
+                      acceptedIn(learned),
+                      project?.repository,
+                      launchBranch(request.requestId),
+                    )
+                : looks
+                  ? lookMethod()
+                  : approves
+                    ? approveMethod()
+                    : judges
+                      ? judgeMethod()
+                      : externalOf(code),
           ]
             .filter(Boolean)
             .join("\n"),

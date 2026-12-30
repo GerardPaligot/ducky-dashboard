@@ -36,6 +36,13 @@ type Known = {
   stores: Pick<Stores, "compass">;
 };
 
+// The commit of the default branch now, as this Mac knows it.
+export const defaultCommit = ({ git }: Pick<Services, "git">, cwd: string) =>
+  git
+    .defaultBranch(cwd)
+    .then((base) => (base ? git.commitAt(cwd, base) : undefined))
+    .catch(() => undefined);
+
 // Undefined for a project without a code service. A file that Ducky could not read is
 // "unreadable", because nothing may wait for it.
 export async function filesOf(
@@ -45,10 +52,7 @@ export async function filesOf(
   if (!hasCode(project)) return;
   const paths = stores.compass.pathsOf(project.id);
   const cwd = project.sourceId;
-  const commit = await git
-    .defaultBranch(cwd)
-    .then((base) => (base ? git.commitAt(cwd, base) : undefined))
-    .catch(() => undefined);
+  const commit = await defaultCommit({ git }, cwd);
   const read = async (kind: CompassKind): Promise<ProjectFile> => {
     const path = paths[kind];
     const without = (state: "long" | "unreadable") => ({

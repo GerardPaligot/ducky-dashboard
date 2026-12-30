@@ -16,7 +16,7 @@ export function overviewOf(
   const project = data.projects?.find((p) => p.id === projectId);
   const { completions, designs, findings, fixes, held, lessons, overlaps } =
     data;
-  const { compass, plans, publications, roadmaps, workflows } = data;
+  const { compass, garden, plans, publications, roadmaps, workflows } = data;
   return {
     ...{ findings, fixes, overlaps, publications },
     health: projectId
@@ -35,6 +35,11 @@ export function overviewOf(
     designs: designs?.filter(isHere),
     roadmaps: roadmaps?.filter(isOwn),
     compass: compass?.filter(isOwn),
+    garden: garden && {
+      looks: garden.looks.filter(isOwn),
+      cleanups: garden.cleanups.filter(isOwn),
+      starts: garden.starts.filter(isOwn),
+    },
     lessons: lessons && { ...lessons, list: lessons.list.filter(isOwn) },
   };
 }

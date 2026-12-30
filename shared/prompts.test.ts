@@ -60,7 +60,10 @@ const talking = {
 const approving = { "design-checker": "559bcd090b8fb12e" };
 
 // The use that learns from the reviews.
-const learning = { "lesson-finder": "05d6105a1be4bbb5" };
+const learning = { "lesson-finder": "a7ea8c79ff54c0e8" };
+
+// The use that looks for what to clean. Ducky adds its method at the start.
+const cleaning = { "cleanup-finder": "7fae74f4c4028e2f" };
 
 // The uses that came with the Guardian.
 const guarding = {
@@ -98,6 +101,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
+    ...cleaning,
   });
 });
 
@@ -107,9 +111,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "965478f987691105",
-  "Asana project": "b6545de0f70752af",
-  "Asana parent task": "57184fd48323c8fb",
+  "GitHub Issues": "189019e588d03214",
+  "Asana project": "89d01f2c3726d14c",
+  "Asana parent task": "5071a33b14dc2ad8",
 };
 
 test("Every message stays the same for each kind of task list", () => {

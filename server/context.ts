@@ -25,6 +25,8 @@ import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
+import { createCorrections } from "./corrections.ts";
+import { createGarden } from "./garden.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -195,6 +197,10 @@ export function createContext(
       .list()
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
+    const gardeners = stores.garden.looks
+      .list()
+      .filter((l) => l.projectId === projectId && l.state.kind === "working")
+      .map((l) => projects.assignment(l.id));
     const guides = [
       ...stores.compass.proposals.list(),
       ...stores.compass.tests.list(),
@@ -231,6 +237,7 @@ export function createContext(
         ...designers,
         ...enders,
         ...learners,
+        ...gardeners,
         ...guides,
         ...testers,
       ].flatMap((step) => step?.orchestrator ?? []),
@@ -367,6 +374,7 @@ export function createContext(
     (visible) => ({
       lessons: lessonEngine.shown(visible),
       compass: compassEngine.shown(visible),
+      garden: gardenEngine.shown(visible),
     }),
     talks,
     csrf,
@@ -413,8 +421,15 @@ export function createContext(
     projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
       snapshots.projectSnapshot(project, catalog),
   };
-  const lessonEngine = createLessons(proposing, slots, () => overview.recent());
   const choiceEngine = createChoices(stores);
+  const correctionEngine = createCorrections(choiceEngine, stores);
+  const lessonEngine = createLessons(
+    proposing,
+    slots,
+    () => overview.recent(),
+    correctionEngine,
+  );
+  const gardenEngine = createGarden(proposing, slots, () => overview.recent());
   const compassEngine = createCompass(proposing, choiceEngine, () =>
     overview.recent(),
   );
@@ -522,6 +537,7 @@ export function createContext(
     resultEngine,
     roadmapEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
+    ...{ correctionEngine, gardenEngine },
     quotaReader,
     slots,
     address,
@@ -537,6 +553,7 @@ export function createContext(
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     findCompass: compassEngine.find,
+    findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {

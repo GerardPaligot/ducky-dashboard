@@ -44,6 +44,8 @@ export type Draft = {
   lessons?: Lesson;
   // `lessons` are then the accepted principles and goals.
   compass?: true;
+  // `lessons` is then one accepted cleanup with its rule.
+  cleanup?: true;
   // The design to challenge, in the version that the owner reads.
   challenge?: { design: ShownDesign; version: string };
 };

@@ -33,6 +33,7 @@ import {
 import { authorName } from "../../shared/workflows-words.ts";
 import { answererIn, answererNames } from "./blocked.ts";
 import { compassLineOf, compassTitle } from "./compass.ts";
+import { gardenLineOf, gardenTitle } from "./garden.ts";
 import { writerOf } from "./lessons.ts";
 import { counted } from "./results.ts";
 
@@ -51,6 +52,7 @@ export type WorkflowLineId =
   | "conflicts"
   | "blocked"
   | "lessons"
+  | "garden"
   | "compass";
 
 export type WorkflowLine = {
@@ -263,9 +265,23 @@ export function workflowLines(
     anyTime: [
       ...(workflow.on ? anyTime : anyTime.map(off)),
       // The switch of the workflow does not stop it.
-      ...(stays ? [] : [lessons(project, data), compass(project, data)]),
+      ...(stays
+        ? []
+        : [
+            lessons(project, data),
+            garden(project, data),
+            compass(project, data),
+          ]),
     ],
   };
+}
+
+// How far the cleanups of the Gardener are.
+function garden(project: DuckyProject, data: Snapshot): WorkflowLine {
+  const line = { id: "garden", title: gardenTitle } as const;
+  return project.sourceId === teamId
+    ? { ...line, mark: "on", says: inEach }
+    : { ...line, ...gardenLineOf(project, data) };
 }
 
 // How far the principles and the goals are.

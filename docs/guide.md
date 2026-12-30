@@ -448,6 +448,7 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 | **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                                                                                                                               |
 | **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).              | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                                                                                                                                   |
 | **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                                                                                                                                        |
+| **Gardener**       | –                                                                                      | – It reads the whole project and [proposes cleanups](#let-a-gardener-find-what-to-clean).                                                                                                                                                                                                                    |
 | **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals). Its settings also start the agent that compares the findings of a [test on known bugs](#test-a-reviewer-on-known-bugs). |
 | **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent).                                                                                                           |
 
@@ -2065,7 +2066,7 @@ Ducky records numbers, categories, times and IDs, on your Mac only. It never rec
 
 ## Learn from the reviews
 
-The reviewers often write the same comment again and again. Ducky shows what each one brought, and an agent can propose rules that avoid the comments that come back. Nothing changes in the project before you merge. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
+The reviewers often write the same comment again and again, and you correct the same mistake twice. Ducky shows what each reviewer brought, and an agent can propose rules that avoid what comes back. Nothing changes in the project before you merge. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
 
 ### What the reviewers bring
 
@@ -2085,15 +2086,41 @@ Open a project and choose **Results**. At the end, **What the reviewers bring** 
 
 The project needs an [Assistant](#create-the-bots-of-a-project). Without one, the page offers to create it. In the tab **Workflow**, open the line **Rules from the reviews** and choose **Learn from the reviews**.
 
-One new agent starts with the settings of the Assistant. It is not your conversation with it, and it counts in no limit. It reads the pull requests that were merged since the last time, 50 at most. At least three must be new. It proposes at most five rules, and only for a mistake that came back in at least three pull requests and was fixed there. It can also propose to remove a rule that nobody needs any more. When nothing is worth a rule, the page says so.
+One new agent starts with the settings of the Assistant. It is not your conversation with it, and it counts in no limit. It reads the pull requests that were merged since the last time, 50 at most. At least three must be new, or it needs [corrections of you](#your-corrections-become-rules). It proposes at most five rules, and only for a mistake that came back: in at least three pull requests where it was fixed, or in what you wrote. It can also propose to remove a rule that nobody needs any more. When nothing is worth a rule, the page says so.
 
 Under **When does it learn?**, choose **Every week** if Ducky must start it by itself. It is **When I ask** until you change it. It then starts when seven days passed since the last time and ten pull requests were merged since. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. While it waits, the page says why. It also waits while [fewer than 500 GitHub points are left](#when-few-github-requests-are-left). A click on **Learn from the reviews** still works then.
 
 If the agent ends without an answer, or its tool does not show the project any more, the project says so under **Needs you**, with the reason. Open it, choose **Close**, then ask again. Nothing is lost, because the next agent reads the same pull requests. An agent at work can be closed only while its tool does not answer. Otherwise, stop the agent first.
 
+### Your corrections become rules
+
+A correction is what you write to change the work of a bot: a change of a design, work that you send back, or a message to the final check. The agent that learns reads the latest ones. Two about the same mistake are worth a rule.
+
+**Your corrections** lists them in the line **Rules from the reviews**. The screen of a task shows those of its own work. Choose **Never again** beside one, and it is enough alone. A second click takes it back. When a rule has it, the list says **A rule has it**.
+
+- An answer to a question, a new wish and a refused plan are no corrections. Ducky cannot always tell, so the agent leaves out those that are none.
+- What you write in Orca or Paseo does not count, because Ducky does not read it.
+- With corrections, you can choose **Learn from the reviews** before three pull requests were merged.
+- The agent must not copy your words. Ducky refuses a rule with six of your words in a row.
+- A correction that is aside for the [test of the principles](#test-the-principles) is not given to the agent, unless you choose **Never again**.
+
+### The five ways to prevent a mistake
+
+The agent takes the first one that works, because a stronger way needs nobody to remember it.
+
+| Way           | What it does                                           |
+| ------------- | ------------------------------------------------------ |
+| **Structure** | The code is built so that the mistake is not possible. |
+| **Type**      | The types refuse it.                                   |
+| **Check**     | A command finds it, and says what to do instead.       |
+| **Test**      | A test fails.                                          |
+| **Text**      | The agents read it, such as in `AGENTS.md`.            |
+
+A text says why no check or test can do it. When a stronger way takes the place of a text, the panel shows that text, and it goes away in the same pull request.
+
 ### Decide about each rule
 
-When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says if it is a test, an automatic check or a text, and in which file it goes. It says how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead.
+When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead.
 
 - Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
@@ -2101,13 +2128,13 @@ When you have to decide, **Needs you** has one line about the rules, such as **4
 - The cross only closes the panel. The proposals and your answers stay, and **Needs you** opens the panel again.
 - The button **Close**, below the rules, drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
 
-**A refused rule can come back.** Ducky keeps it, with its comments. The next agents add the new comments about it. When twice as many comments are about it as when you refused it, you see it once more, and the panel says so. A removal that you refused never comes back.
+**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back.
 
 ### Apply them
 
 Choose **Apply** when you decided about each rule and accepted at least one. The form of a start opens. If you cancel it, you are back in the panel. Choose who writes the rules, and read the prompt. It has the accepted rules only. This work cannot be planned for later.
 
-The agent writes the rules, shows that each new test or check finds the mistake, and opens one pull request. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, it goes on from there. **Only you merge this pull request**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge), because every later agent follows these rules.
+The agent writes the rules, shows that each new structure, type, check or test finds the mistake, and opens one pull request. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, it goes on from there. **Only you merge this pull request**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge), because every later agent follows these rules.
 
 The line **Rules from the reviews** in the tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
 
@@ -2117,6 +2144,41 @@ The line **Rules from the reviews** in the tab **Workflow** says how far it is. 
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+
+## Let a Gardener find what to clean
+
+A **Gardener** reads the whole project and proposes at most three cleanups, each with a rule that prevents it from coming back. Nothing changes in the project before you merge. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
+
+| Who                                                   | What it looks at                    | What you get                                        |
+| ----------------------------------------------------- | ----------------------------------- | --------------------------------------------------- |
+| **Gardener**                                          | The whole project                   | A few cleanups, each with its rule and pull request |
+| [**Simplifier**](#simplify-code)                      | One pull request or one task        | Less code there, for the same result                |
+| [**Learn from the reviews**](#learn-from-the-reviews) | Mistakes that came back in the work | Rules, all in one pull request                      |
+
+### Ask for a look
+
+Create a Gardener in the tab **Team**. In the tab **Workflow**, open the line **Cleanups** and choose **Look for cleanups**. The project needs a code service.
+
+A new agent looks first at what changed since the last look. It looks for the same thing in several places, code that nobody uses, a workaround that spreads, a check that was turned off for one line, a file that became too long, and two ways to do one thing. It also looks for old comments, and for rules in `AGENTS.md` or `CLAUDE.md` that something enforces already. When there is nothing to clean, the page says so.
+
+Under **When does it look?**, choose **After 20 merges** or **After 50 merges** if Ducky must start it by itself. It is **When I ask** until you change it. As this starts without a click, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time) and waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** pauses it too. It waits as well until you decided about the last cleanups and each accepted one has its pull request.
+
+If the agent ends without an answer, **Needs you** says **The look stopped**, with the reason. Choose **Close the look**, then ask again.
+
+### Decide about each cleanup
+
+**Needs you** has one line for each project, such as **2 cleanups to decide**. It opens the panel **Cleanups**. Each cleanup says what is wrong, what to do, what gets better, what can break, its rule and its places. If open work changes the same files, the panel names it. This stops nothing.
+
+- **Accept** opens the form of a start. Choose who does the cleanup, and read the prompt. Each cleanup has its own pull request. **Only you merge it**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge).
+- **Refuse** keeps it away. A second click takes it back, until a newer look starts. A refused cleanup comes back only when it has twice as many places.
+- Change **What to do** or the rule if you want other words, then choose **Save the text**. **Accept** waits until then. Ducky refuses a [text that must not be public](#decide-about-each-rule), as for a rule.
+- A cleanup can also remove a text that something enforces already. The panel names what does it, and what it said when the agent broke the rule in a temporary copy.
+
+If the agent of an accepted cleanup stops before its pull request, the line **Cleanups** offers **Show it again** and **Leave it**.
+
+### What the Gardener can do
+
+It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer. **This is a prompt and not a sandbox**, as for [the agent that learns](#what-the-agent-can-read-and-do). So you read each cleanup before you accept it.
 
 ## Principles and goals
 

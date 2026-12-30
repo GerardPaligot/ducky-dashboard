@@ -40,6 +40,7 @@ const table: Record<KindId, Uses> = {
     task: ["security-fixer", "security-finder"],
     pull: ["security-reviewer"],
   },
+  gardener: { own: ["cleanup-finder"] },
   challenger: { task: ["challenger"], pull: ["challenger"] },
   assistant: {
     own: [

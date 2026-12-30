@@ -1,0 +1,59 @@
+.cleanup-text {
+  display: grid;
+  gap: 4px;
+}
+.popup .cleanup-text {
+  margin: 10px 0 0;
+}
+.cleanup-text > small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.cleanup-places ul {
+  display: grid;
+  gap: 2px;
+}
+.cleanup-places code {
+  overflow-wrap: anywhere;
+}
+.cleanup-overlap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+.cleanup-done {
+  margin-top: 12px;
+}
+.garden > .muted {
+  margin-top: 10px;
+}
+.own-corrections {
+  display: grid;
+  gap: 8px;
+}
+.task-screen > .own-corrections {
+  margin-top: 18px;
+}
+.own-corrections li + li {
+  margin-top: 12px;
+}
+.popup .own-words,
+.own-words {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.own-corrections .lesson-actions {
+  margin-top: 6px;
+}
+.own-corrections > .textbtn {
+  justify-self: start;
+  padding-left: 0;
+  color: var(--accent);
+}
+@media (max-width: 670px) {
+  .own-corrections > .textbtn {
+    min-height: 40px;
+  }
+}

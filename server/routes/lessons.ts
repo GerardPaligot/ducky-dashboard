@@ -1,12 +1,13 @@
+import { z } from "zod";
 import { lessonPath } from "../../shared/lessons.ts";
 import { lessonAnswer, lessonRequest } from "../../shared/schema/lessons.ts";
 import { type Access } from "../access.ts";
 import { howToTeach } from "../lessons.ts";
-import { refuse, type Routes } from "../route.ts";
+import { ok, refuse, type Routes } from "../route.ts";
 
 const access: Access = { only: "lesson" };
 
-export const lessons: Routes = ({ lessonEngine }) => [
+export const lessons: Routes = ({ correctionEngine, lessonEngine }) => [
   {
     method: "POST",
     path: "/api/lessons",
@@ -15,6 +16,17 @@ export const lessons: Routes = ({ lessonEngine }) => [
       return parsed.success
         ? lessonEngine.handle(parsed.data)
         : refuse(400, "Check the rule, then try again.");
+    },
+  },
+  // What the owner wrote to correct a bot. Only for the page.
+  {
+    method: "GET",
+    path: "/api/lessons/corrections",
+    answer({ query }) {
+      const { data } = z.uuid().safeParse(query.get("project"));
+      return data
+        ? ok(correctionEngine.shown(data))
+        : refuse(400, "Choose a project.");
     },
   },
   // All that the agent that learns can do in Ducky. A new right is a new line here, and

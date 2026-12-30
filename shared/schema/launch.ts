@@ -45,6 +45,8 @@ const launchFields = {
   repair: commitId.optional(),
   // The proposals whose accepted rules it writes, instead of a task.
   lessons: z.uuid().optional(),
+  // Present when `lessons` is the ID of an accepted cleanup.
+  cleanup: z.literal(true).optional(),
 };
 
 export const instructionLimit = { project: 4096, global: 8192 };

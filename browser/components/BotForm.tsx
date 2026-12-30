@@ -71,6 +71,7 @@ function placesOf(kind: KindId, use: ProfileId, stays: boolean) {
   ];
   if (places.length) return listed.format(places);
   if (use === talkJob) return "in a conversation of the task";
+  if (use === "cleanup-finder") return "on a project";
   return chatJobs.includes(use)
     ? "in a conversation of the project"
     : "in a workflow";
